@@ -379,6 +379,9 @@ b3855f1c385a300c ok benchmarks/parallel/cases/map_medium.cml
 cf176f129a0d3a56 ok benchmarks/parallel/cases/markov_chain.cml
 ee356df8f4ae3b3f ok benchmarks/parallel/cases/mc_pi.cml
 0fdd04de4931d055 ok benchmarks/parallel/cases/merge_sort.cml
+aacd850c52be5ea0 ok benchmarks/parallel/cases/merge_sort_blocks.cml
+b4aaeeca3d343a55 ok benchmarks/parallel/cases/merge_sort_blocks_jit.cml
+7070fca3444eba6b ok benchmarks/parallel/cases/merge_sort_blocks_prepared.cml
 e3cc5887badbf852 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 9e72cd29ee135973 ok benchmarks/parallel/cases/serial_math.cml
@@ -414,6 +417,8 @@ c9cc02e4f25cbaee ok benchmarks/rq3/autodiff/tuple_state_while_loop.cml
 f39b22f068d730d7 ok benchmarks/rq3/autodiff/known_defects/scalar_weight_in_tensor_loop.cml
 7972d34879517fe8 ok benchmarks/rq3/autodiff/refusals/local_tensor_literal_argument.cml
 cc0d1d606e7e6296 ok benchmarks/rq3/autodiff/refusals/nested_if_recursion.cml
+b89bc1e89fba3217 ok benchmarks/rq3/capture/lang/fairseq_beam.cml
+2ac19aeb3cab1c2d ok benchmarks/rq3/capture/lang/mingpt_generate.cml
 88f516482ba9ab56 ok benchmarks/rq3/capture/lang/odeint_adaptive.cml
 b2e853ae3e6c7e26 ok benchmarks/rq3/capture/lang/reinforce_episode.cml
 8674af8d1ebc7143 ok benchmarks/tools/onnx_capabilities.cml
@@ -586,7 +591,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-ce56feb8c6b54f5e ok src/stdlib/opt.cml
+d99c03a4410679a5 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -608,7 +613,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-9a735aa6ad5ae831 ok src/stdlib/tiles.cml
+c03765df1ed1080a ok src/stdlib/tiles.cml
 8d39c9b59fcb803b ok src/stdlib/time.cml
 313ff2dca102d170 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -3723,7 +3728,7 @@ c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 9800d0e679f12d7c ok test/cases/modules/pass_as_value/take_module_pass.cml
 05aa4e511a4cc9d5 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
 af96a1c0ee9522e9 ok test/cases/modules/pass_as_value/take_opt_two_segments.cml
-7fe0d1d9946ec988 ok test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
+945078abfadac827 ok test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
 07e90fbd2c0e745d ok test/cases/modules/pass_as_value/take_tiles_census.cml
 e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 8c07ed2ce3f365a5 ok test/cases/modules/pass_as_value/unknown_name.cml
@@ -4511,6 +4516,7 @@ aabe3f7fc7c73e47 ok test/cases/opt/inline/empty_entry_targets_fallback.cml
 adb735409e27d0e7 ok test/cases/opt/inline/loop_wait_after_inline.cml
 c1dc84dcecee4add ok test/cases/opt/inline/no_param_reverse_root.cml
 ac85b6eaa9117881 ok test/cases/opt/inline/registry_sweep_unique_arm.cml
+7b616f4b59028396 ok test/cases/opt/inline/rule_tag_kept.cml
 36f866e824160412 ok test/cases/opt/inline/scc_entry_guard_recursion.cml
 e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
@@ -4726,6 +4732,7 @@ b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
+730112689b83a2d5 ok test/cases/probe/ssa-path-write/arm_writes_a_tuple.cml
 8411225738eee514 ok test/cases/probe/ssa-path-write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml

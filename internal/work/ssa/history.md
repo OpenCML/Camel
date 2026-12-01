@@ -489,3 +489,17 @@ reached a build with no answer for it.
 **为什么到"打印"才拦**：`PassEffectContainment` 是**交回检查**（`pass.cpp:2247-2302`）。运行路径不交回图 ⇒ 12 例全跑得通（`rc=0`，除 `python_output_before_fault` 是故意 `rc=1`）；`std::nop` 交回空程序 ⇒ 不查；只有 `std::gir`/`std::agir`/`std::opt` 这类交回图的 pass 才触发。
 
 **⇒ 归因改挂**：这条缺陷**不属于 ssa 事项**，已另立事项 `effect-declarations`（`internal/work/effect-declarations/history.md`）承接方案与冻结后的活；本事项只留这条"归因改正"的记录。全文 `D:\Temp\task-658\report.md`（+ `evidence-12cases.txt`、`default-gir-scan.txt`、`probe1-python-main.txt`、`sample-python-main.ssa.dot`）。
+
+## 2026-12-01 `a branch arm` 类归零与 `beginArm` 的搁置
+
+`scanBodyForSsa` 把**降级自己引入的 `EXEC`**（复合字面量的操作数域、解构声明的名字域——`GCT::Node::operands` 就是那个标志）当成程序写的块，于是臂里写元组值 `t = (t.0+1, t.1*2)` 被判成"跨过无人携带的区域"，按 `a branch arm` 拒；同一段体把元组换成 `float` 就收。修法：SSA 路径上不把这种域当区域（`armRegions` 一门关死），cell 路径的 walk 一字未动。
+
+读数（同一普查脚本、语料 4564）：`a branch arm` 首条/任意 **2/2 → 0/0**；`--lowering ssa` 全跑 `exit 0` **3170 → 3174**；拒绝 **173 → 169**；`--changed` 新增红 **0**。全表首条计数（before → after）：VarArg 87→88、captured 54→51、flat 21→21、ArmCrossingValue 5→6、ArmValueType 1→2、loop-carried 3→1、arm **2→0**。
+
+两个 arm 用例落点变化（不是新类）：`perm_query_types.cml` 首条拒 → `a branch arm that reads a value the other arm built`（114:5）；`fusion_group_profile.cml` 首条拒 → `a var handed to a call that writes it through its var parameter`（42:9）。
+
+**搁置**：设计页规则 2 的另一半（每条臂从分支入口的值开始，存枝 `988c636dd7` 的 `SsaEnv::beginArm`；也是 `-d` 里"臂读到另一臂写的值"那半）会把 `ssa_lowering.arm_crossing.ssa` 的**负向期待翻成正向**（含 desc 与行/列）。决策者对 SSA 的立场是"不挂冻结"⇒ 单列一张卡，冻结后做，不抢冻结前窗口。
+
+## 2026-12-01 合入 integration（`7a037aed565f` → 尖 `19e738f91f`）
+
+**分支臂携带**（`builder_ssa.cpp` +16/−1）：SSA 体扫描把 lowering 自己引入的 `EXEC`（复合字面量操作数区、解构声明名字区）当成"程序写过的一块"，于是 `var` 持有元组、在臂里写被拒成 `a branch arm`；改法是这类区**只在 SSA 路径上不开 region**。读数：`a branch arm` **2 → 0**；`--lowering ssa` 全跑 `exit 0` 3170 → **3174**（+1 是新探针进语料）；`:var/new` 在 SSA 图上 0；枝面 `10 plan(s), 1 red, 0 new`（红=基线）。宿主真建 26.0 s。记录：`read.bare` 在、`read.lane` 不在（两命名并存，取有内容那份）。

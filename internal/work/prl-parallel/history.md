@@ -415,3 +415,25 @@ Camel Invariant Violation:
 **`offered/taken` 不是用例的固定属性**：`shapes.cml` `-t 8` 300 次 `offered` 1685–4289（254/300 恰 1685）、`taken` 183–463；引用须带负载与机器。
 
 **读数纪律**：读数一律对**冻结产物**跑——同机别的车道会重建 `out/latest`，读到半覆盖的 stdlib 会得到 `'println' is not exported`（37 条）与 SIGBUS（1 条）；冻结后同批 1200 次在高负载下全过。
+
+## 2026-12-01 P0 定位：一条过时注释，一根没接上的线
+
+**先撤回一条机制**（同前两次撤回同一规格，不进论文当结论）：早先据 `taskflow.h:124-125` 的注释判断"分配里触发的回收不经过 poll"，**不成立**——`gen.cpp:622-660` 的 `allocUnlocked` 在分配点只 `requestCollectionAtSafepointUnlocked`（置 pending，对象 old 出生），真正收集只在 `safepoint()`（`gen.cpp:388-436`，断言 `atSafepoint_`）。**那句注释是过时的。**
+
+**真正的洞**：`hosted.cpp:33-40` 的 `fastVmSafepointSlowPath` 在没有 `poll` hook 时直接 `autoSpace().safepoint()` 就地收集；而 `handoff.cpp:264-305` 的 `runForkBody`（被取走的 fork 在别的 worker 上跑）只装了 `FastVmForkScope`、**没装 `FastVmSafepointScope`** ⇒ 取走线程的每个 call-boundary 安全点都在本线程收集，不设 `stopRequested_`、不等别区空 ⇒ 别的 worker 区内持裸指针时对象被搬走。
+
+**与插桩读数一致**（`mark_map_arr` 一处插桩，70 次）：字面判据"写进 `res` 的地址 ≠ map 开始时地址"在 30/30（连 `-t 1` 10/10）都成立（poison 每个安全点都搬，代码的重读接住了）⇒ **不能判**；能判的是"**一次 `set` 之内地址被换掉**"：**6/70，6/6 都在失败运行**，59 次正确运行 0 次。写入时 `depth=1` 70/70、`poison_now=0` 70/70 ⇒ 地址是在这次 `set` 期间被换掉的。
+
+**修法**：`runForkBody` 里 `callPrepared` 之前加 `const FastVmSafepointScope safepoints({&pollSafepoint, &region});`（1 行）。判据：开 poison 三宽度（默认/`-t 8`/`-t 1`）各 3×20 全对无 134/139；**不开 poison 默认宽度 3×20 全对**；`stress/para/handoff_prl_poison` 修前红/修后绿；`feat/para`+`smoke` fast 无新红。
+
+**三条纪律由此再确认**：注释不能当机制（第三例）；"字面判据"要问它能不能区分正确与错误运行（第二例）；"无 poison 全对"与"`offered=0`"同规格——都不是证据。
+
+## 2026-12-01 决策者 `D-1201-094`：改了两条口径，其中一条是我派错的
+
+**② 我先前那条派工作废。** 我给 `lane-ssa-residue` 的口径是"`worthTask` 的 Call 分支里递归被调不再算值得一个 task"——**照字面做会把"两半并发"一起关掉**（229 要的正是两半各跑各的）。决策者改成的规格是**粒度**：上面几层递归各起一个 task；**task 数到线程数的若干倍以后，下层递归在本线程按字节码直接跑**；**等待子任务的工作线程去执行别的任务（`corun` 或等价），不许自旋**。判据：`merge_sort_pure` 的 `task_graphs` **不再 ∝ n（给上限式）**、`merge_sort_pure` 吃满 ≥5×、不可分叉形状 `prl` 不慢于 `fvm`、`-t 1/2/4/8` 无活可干时 `cpu/wall` **不随线程数升**。
+
+**① 计时口径也改了**：不再用"把打乱移出墙钟的变体"作验收，而是**在程序里用 `time::now()` 在排序调用前后各取一次**，打乱与输入生成留在区间外；**先验两次取时确实夹住排序**（`main` 是 sync，用 `diag` 或一次已知时长的对照确认）。验收仍是 `prl` 吃满 vs `fvm -t 1` **≥5×**、逐值一致；整程序墙钟与三段分解**同窗照报**，不替换。
+
+**其余五条**：③ `handoff.cpp` 的"在飞 fork 再 fork"在 P0 落地前不动；④ 宿主 `prl -t 1` 比 `fvm -t 1` 快 1.63×、与工作站符号相反 ⇒ **宿主不出性能结论**，工作站同窗重取；⑤ `jit:exec` 只在 `std::jit` 作执行阶段才有机器码 ⇒ **记缺陷**（负责人要的正是"叶子机器码 + 上层 `prl` 调度"），查最小改法先报；⑥ P0 一行认可，`taskflow.h:124-125` 过时注释**同一笔**改；⑦ shuffle 排进冻结前、优先级在 ①②⑥⑤ 之后，判据"同一 key 逐值不变、CPU 与峰值内存回到 10-14 的 1.2 倍内"，**12-03 18:00 不绿单件回退**。
+
+**纪律**：这一轮里有两条是"我派的工被读数与决策者否掉"——`worthTask` 口径与三点 diff。**派工前先把"这个改法会不会关掉已有的并行/已有的事实"问一遍**，再下笔。

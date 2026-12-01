@@ -270,8 +270,23 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             // (`armBody`), and its statements are statements of the arm.
             // A branch is a region of the walk on the SSA path, where the arms of a statement
             // branch are the depth whose writes the JOIN carries.
+            //
+            // An `EXEC` the lowering introduced is not a block the program wrote: it holds the
+            // operands of a composite literal (`{ a: f(), b: g() }`, `(x, y)`) or the names of a
+            // destructuring declaration (`let (p, q) = f()`), and `GCT::Node::operands` says which
+            // of the two an `EXEC` is. Its expressions take the ordering of the block they stand
+            // in, so it opens no region and refuses no name carried across it. Read as a block, it
+            // made a `var` written as a tuple in an arm (`t = (t.0 + 1.0, t.1 * 2.0)`) look like a
+            // write across a region nothing carries, and the shape of the value decided whether the
+            // name could be carried -- which is the one thing the carrying rule must not depend on.
+            //
+            // Asked on the SSA path only, where the region is a carrying decision: the cell
+            // lowering keeps the walk it has always had, so this reading of an `EXEC` does not
+            // reach it and its answers do not move.
             const bool opens =
-                opensRegion(node->type()) || (armRegions && node->type() == GCT::NodeKind::BRCH);
+                (opensRegion(node->type()) &&
+                 !(armRegions && node->type() == GCT::NodeKind::EXEC && node->operands())) ||
+                (armRegions && node->type() == GCT::NodeKind::BRCH);
             const bool region  = node != body && opens && !(armRegions && armBody);
             const size_t inner = declares ? depth : (region ? depth + 1 : depth);
             // The arms of a branch are a depth whose writes are carried, and a loop body is

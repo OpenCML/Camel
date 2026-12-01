@@ -46,6 +46,10 @@
 #   -Pool <dir>                                    list the worktrees under <dir>: free (detached and
 #                                                  clean) or busy, the branch, clean or dirty, and
 #                                                  whether the branch is merged into -Integration.
+#                                                  A tree the settings name as `mergeWorktree` -- the
+#                                                  promotion's publish tree, which lives in the same
+#                                                  directory as the slots -- is listed `reserved`
+#                                                  and is never counted free nor handed out.
 #
 # Exit codes: 0 the tree exists and its guard spoke; 2 refused before anything was made (the path or
 # the branch is taken, the base does not resolve); 1 the tree exists and is NOT guarded -- the
@@ -134,6 +138,31 @@ function Copy-GateSettings {
     } else {
         Write-Host "warning: $settingsSource does not exist, so the new tree has no settings file; a develop push from it will be refused until one is written" -ForegroundColor Yellow
     }
+}
+
+# Trees a lane may not take, whatever their state: the promotion's publish trees. They are the
+# settings' `mergeWorktree` -- the same list the pre-push hook reads as "the one worktree allowed to
+# push develop" -- and the publish tree usually sits *inside* the pool's directory. "Detached and
+# clean, therefore free" is the pool's own rule, and it hands that tree to a lane; a lane's work there
+# leaves the next promotion measuring a whole layer and then refusing to publish, because the publish
+# commits its records in that tree. The listing marks one of these `reserved` and the take refuses it,
+# so the pool cannot hand it out.
+function Get-ReservedTrees {
+    $file = Join-Path $repoRoot 'internal/tools/camel-gate.local.json'
+    if (-not (Test-Path -LiteralPath $file)) { return @() }
+    try { $settings = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json } catch { return @() }
+    $value = $settings.PSObject.Properties['mergeWorktree']
+    if ($null -eq $value) { return @() }
+    $text = if ($value.Value -is [System.Array]) { (@($value.Value) | ForEach-Object { "$_" }) -join ';' } else { "$($value.Value)" }
+    @(($text -split ';') | Where-Object { "$_".Trim() } | ForEach-Object {
+        try { ([System.IO.Path]::GetFullPath("$_".Trim())).TrimEnd('\', '/') } catch { '' }
+    } | Where-Object { $_ })
+}
+$reservedTrees = @(Get-ReservedTrees)
+function Test-ReservedTree {
+    param([string] $Given)
+    $full = ([System.IO.Path]::GetFullPath($Given)).TrimEnd('\', '/')
+    @($reservedTrees | Where-Object { $_ -ieq $full }).Count -gt 0
 }
 
 # The claim "husky exited 0" is about a directory; this claim is about a push. Exits 1 when the guard
@@ -420,8 +449,13 @@ if ($Pool) {
         Write-Stop "'$Integration' does not resolve to a commit" @('The listing says whether a branch is merged into it. Nothing was listed.')
     }
     $poolFull = [System.IO.Path]::GetFullPath($Pool).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
-    $slots = @(Get-Worktrees | Where-Object { $_.Path.StartsWith($poolFull, [System.StringComparison]::OrdinalIgnoreCase) })
+    $inPool = @(Get-Worktrees | Where-Object { $_.Path.StartsWith($poolFull, [System.StringComparison]::OrdinalIgnoreCase) })
+    $reservedHere = @($inPool | Where-Object { Test-ReservedTree $_.Path })
+    $slots = @($inPool | Where-Object { -not (Test-ReservedTree $_.Path) })
     Write-Host "pool $($poolFull.TrimEnd('\')): $($slots.Count) worktrees, merged into $Integration at $($integrationSha.Substring(0, 9))"
+    foreach ($tree in $reservedHere) {
+        Write-Host ("{0,-16} reserved  (the promotion's publish tree; never a slot, whatever its state)" -f (Split-Path -Leaf $tree.Path))
+    }
     $free = 0
     foreach ($slot in ($slots | Sort-Object Path)) {
         $name = Split-Path -Leaf $slot.Path
@@ -481,6 +515,13 @@ if ($Reuse) {
         Write-Stop "no -Branch and no -Detach" @('Give the branch the slot switches to, or -Detach <ref>. Nothing was changed.')
     }
     $slotPath = Resolve-SlotOrStop $Reuse
+    if (Test-ReservedTree $slotPath) {
+        Write-Stop "$slotPath is the promotion's publish tree, not a slot" @(
+            'It is the settings'' mergeWorktree: the tree scripts/promote.mjs checks out the measured',
+            'commit in, commits the records in and pushes develop from. A lane in it leaves the next',
+            'promotion measuring a whole layer and then refusing to publish.',
+            'Take a slot the pool lists as free instead. Nothing was changed.')
+    }
     $claimName = Split-Path -Leaf $slotPath
     $claimSha = if ($Detach) { "$Detach" } else { "$Base" }
     Assert-LeaseFree -SlotName $claimName -Commit $claimSha

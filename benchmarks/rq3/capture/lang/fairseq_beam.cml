@@ -1,0 +1,54 @@
+// Port of the beam-search loop of fairseq's `SequenceGenerator`, for the RQ3 capture column's second
+// sample.
+//
+// Source: https://github.com/facebookresearch/fairseq
+// Functions taken: the `_generate` loop of `fairseq/sequence_generator.py` (`while True` over steps,
+// the `if self.search.stop_on_max_len and step >= max_len: break` bound) and `finalize_hypos`.
+//
+// Scale, one place: the same numbers as benchmarks/rq3/capture/fairseq_beam.py#generate_beam
+// (bsz=1, beam_size=2, vocab_size=8, max_len=16, eos=0).
+//
+// Scores are carried in thousandths of a log-probability so the three back ends read the same bits:
+// round s's log-probabilities are the sample's deterministic stand-ins,
+// lprob(s, v) = ((s * 3 + v * 5) % 7 - 3) * 1000.
+let bsz = 1
+let beam_size = 2
+let vocab_size = 8
+let max_len = 16
+let eos = 0
+
+func lprob(step: int, v: int) => int {
+    return ((step * 3 + v * 5 + 7) % 7 - 3) * 1000
+}
+
+// The best `beam_size` candidates over the vocabulary: the sample's
+// `torch.topk(total.reshape(-1), beam_size)` on a two-entry beam.
+func best(step: int, s0: int, s1: int) => int[] {
+    let a = s0 + lprob(step, 0);
+    let b = s1 + lprob(step, 1);
+    if a >= b then {
+        [0, a, 1, b]
+    } else {
+        [1, b, 0, a]
+    }
+}
+
+// One round of the loop. `fin` is how many sentences are already finalized; with bsz = 1 the first
+// round that picks `eos` finalizes the only sentence and the remaining count reaches zero.
+func search(step: int, s0: int, s1: int, fin: int) => int[] {
+    if step >= max_len then {
+        [step, fin, s0, s1]
+    } else {
+        let cand = best(step, s0, s1);
+        if cand[0] == eos then {
+            [step + 1, 1, cand[1], s1]
+        } else {
+            search(step + 1, cand[1], cand[3], fin)
+        }
+    }
+}
+
+func main() sync {
+    let out = search(0, 0, 0, 0);
+    `beam step=${out[0]} finalized=${out[1]} score=${out[2]}`->println
+}

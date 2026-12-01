@@ -128,3 +128,28 @@
 **论文口径（最终）**：`127 = 95 条落在 6 个独立断言位点 + 21 条条目钉 Release 安装目录 + 11 条另 7 种形状`；95 的构成 = `54+14+12+8+2+1 = 91` 直接 + **4 条下游**。消失的 26 = **22 条来自本次两个修 + 4 条同一守卫的下游**；第 8 个根 `frame.h(154)` 在 127 之外单列。
 
 **给下一个用 Debug 的车道的提醒**：中间尖实验建过 `a356c4f23e` 的 Debug 产物 ⇒ 下一次要 Debug 读数**先 `-Config Debug -Build debug` 重建**。
+
+## 2026-12-01 `boxOf` 的 `__root__` 释放点（判据 1 命中）
+
+`.macro`（绿）与 `.macro.opt`（红）的 `.macro` 行级 trace 对照：**两个形状都错，绿的那个错在最后**。`.macro` 在 `__root__` 的 `pos 6` 就把两个模块盒 give 到 `holders=0 / disposed=1`（后续没有读者，所以不炸）；`.macro.opt` 把调用链内联成 214 个位置，同一条 give 落在 `pos 20`，程序后面还要再读一次 ⇒ SIGABRT。
+
+被调图名与计划：`__root__` 里两个 CALL 是 `autodiff:with_grad`（line 30）与 `autodiff:grad`（line 35）；红形状的 8 条行级 trace（`dbg=1/2` 两个盒）`graph=` 全是 `__root__`，**没有任何别的图的行命名这两个盒** ⇒ 判据 1 命中：问题在 `__root__` 自己的 plan。
+
+`__root__` tail 链：`produced 19 / copies 7 / give-backs 21 / kept 1 / packed 4 / tail 33`，两盒 `kept 0`、只有 `packed`；`at 8 value 14 kind 8`（CALL）是中间那条边，而 `keptByProgram` 的传播（`exec_plan.cpp:1487-1501`）**只跟 `packersOf`、不跟 Call 边** ⇒ 修法：把 **tail 链上的 Call 边**纳入 `keptByProgram` 传播（"被调用者接手即 kept"），并必须钉住绿形状不变。
+
+第二个候选（"模块静态区接管 ⇒ kept"）被读数否掉：`planValueUses` 里加 `dataIndex < 0` 一类后，`__root__` 的 `produced 19 / copies 7 / give-backs 21 / kept 1 / packed 4` **逐字未变** ⇒ 模块级 `state::ref` 节点的 `dataIndex` 不是负的，该类在这张图里不存在。
+
+## 2026-12-01 `known_fail` 名单普查（25 条，不是 42）
+
+**真正的 `known_fail` 标记 25 条**（先前"42"里有 17 行是注释/散文/`[defaults]` 里提到该词）。判据：`known_fail = true` 或 `known_fail = [..]` 才算条目。
+
+- **drift = 13 / 25**（该条的计划或 case 文件在 2026-11-29 之后被改过）。
+- **"判词变了但没人注意"的候选 = 4 条（5 行）**：`autodiff::second_order_refused_vjp`（**已实测：pin 逐字 same，保留**）、`onnx::pass_export_equals_export_model`×2、`onnx::ort_loop_values_dynamic`、`onnx::ort_loop_loaded_weights`（后三者**依赖宿主 onnxruntime CPU kernel，未跑，保留，冻结夜抽跑**）。
+- `nested.*`（7 条）与 `editview::generic_block` 虽 drift 但**没钉字符串** ⇒ 保留 + 冻结夜抽跑。
+- 其余 13 条结构完整（有结束条件、有主）⇒ 保留。
+
+**`autodiff::second_order_refused_vjp` 当尖原文**（`std::nvm`/`std::fvm` 同，`rc=1`）：`error[RuntimeDiag::RuntimeError]: … and what that returns is not a function that is named or built in it. …`；pin 的 34 字符整段出现 ⇒ **same**。红的原因与 pin 写的一致，`known_fail_ends_when` 仍未到。
+
+## 2026-12-01 合入 integration（`c6a1e7a525`）
+
+Debug `#3` 的真修（`src/stdlib/transforms/jvp.cpp` +12/−4：`StreamType` 的值**就是**它的 step 函数，设计原则 5.4）合入：Debug `pass 65/fail 4 → 67/fail 2`，Release 不变；枝面 `1 plan(s), 0 red, 0 new`；宿主真建 25.7 s。

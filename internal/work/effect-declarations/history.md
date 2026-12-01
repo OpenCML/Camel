@@ -32,3 +32,7 @@
 **孪生三处（本次不动的依据）**：`builder_diagnostics.cpp:1132-1139` 早已读写分开（**本次改动的先例**，判的是"作者子句 vs 体"，另一问题）；`resources.cpp:2015-2031` 只消费 `beyond` 翻译成节点级判词，inherit 收窄，改了反而造第二份真相；`builder.cpp:1911-1917` 是发布口，动它改"类型承诺什么"= 方案 (b)，未批。
 
 **仍红的 11 例**：算子没声明 6、调用点无函数类型 4、python 归算子族 1 —— 等 (a) 补声明与 (b) 发布口，冻结后按序。
+
+## 2026-12-01 合入 integration（`d2aff7a75b`）
+
+7 笔合入：遍带 `uses …` 声明后**保留其资源**（不再被当值拒绝的那条路径取代）；枝面 `-AsMerge` `20 plan(s), 1 red, 0 new`（红=基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`）。宿主真建 25.2 s（`builder.h`/`builder_expr.cpp`/`builder_modules.cpp` 被读）。合并时第一次被 `Recorded preimage for 'test/selection/coverage-table.json'` 拒，按工具指示从新尖重跑，第二次落。

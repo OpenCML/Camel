@@ -754,6 +754,42 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
             }
         }
     }
+    // Which repetitions may run their rounds in blocks (runEachInBlocks): an EACH whose two regions
+    // hold no other repetition and no tail call. A repetition is either wholly in blocks or wholly
+    // linear, and the linear walk reads the answer without a lock.
+    plan->eachInBlocks.assign(plan->shared->loops.size(), 0);
+    {
+        const auto &loops = plan->shared->loops;
+        for (size_t l = 0; l < loops.size(); ++l) {
+            const auto &loop = loops[l];
+            if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
+                continue; // a LOOP carries state: its rounds have an order
+            }
+            bool plain = true;
+            for (size_t other = 0; other < loops.size() && plain; ++other) {
+                if (other == l) {
+                    continue;
+                }
+                const auto &o = loops[other];
+                // A repetition that starts inside this one would be entered from several blocks at
+                // once; one this repetition stands inside of would enter it again every round.
+                if (o.begin >= loop.begin && o.begin <= loop.position) {
+                    plain = false;
+                }
+                if (o.begin < loop.begin && o.position >= loop.begin) {
+                    plain = false;
+                }
+            }
+            // A tail call leaves the graph, not the round: it has no meaning inside a block.
+            for (size_t at = loop.begin; plain && at <= loop.position; ++at) {
+                const gc_node_ref_t ref = plan->topo[at];
+                if (ref < plan->graph->nodeCount() && plan->isTailCall(ref)) {
+                    plain = false;
+                }
+            }
+            plan->eachInBlocks[l] = plain ? 1 : 0;
+        }
+    }
     if (plan->structured && options_.diag) {
         size_t parallelScopes = 0;
         size_t chains         = 0;
@@ -1668,6 +1704,59 @@ void TaskflowExecSchedPass::runItems(
     }
 }
 
+namespace {
+
+/// The rounds `frame` says the repetition `loop` has: the length of its array, or the difference of
+/// the two bounds of its range (taken the way the round loop takes them, so no array of a range is
+/// ever built).
+size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.intervalIterates) {
+        const int64_t from = camel::execute::detail::intervalBoundValue(frame, loop.intervalFrom);
+        const int64_t to   = camel::execute::detail::intervalBoundValue(frame, loop.intervalTo);
+        return to > from
+                   ? static_cast<size_t>(static_cast<uint64_t>(to) - static_cast<uint64_t>(from))
+                   : size_t{0};
+    }
+    ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
+    camel::execute::requireFirstDimension(iterated, loop.origin);
+    return iterated->size();
+}
+
+/// The index of the repetition whose Begin event is at topo index `at`, or SIZE_MAX.
+size_t eachStartingAt(const camel::runtime::ExecPlan &plan, size_t at) {
+    for (const uint32_t code : plan.loopEventsAt(at)) {
+        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) ==
+            camel::runtime::ExecLoopEvent::Begin) {
+            return code / 3;
+        }
+    }
+    return SIZE_MAX;
+}
+
+/// Whether the join's value is one round's result, which is where a repetition stops early.
+bool eachJoinsOneRound(camel::runtime::ExecLoop::Join join) {
+    return join == camel::runtime::ExecLoop::Join::First ||
+           join == camel::runtime::ExecLoop::Join::Fastest;
+}
+
+/// The join's word, as the design and the graph's label spell it.
+std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
+    switch (join) {
+    case camel::runtime::ExecLoop::Join::Keep:
+        return "keep";
+    case camel::runtime::ExecLoop::Join::First:
+        return "first";
+    case camel::runtime::ExecLoop::Join::Fastest:
+        return "fastest";
+    case camel::runtime::ExecLoop::Join::Loop:
+        return "loop";
+    default:
+        return "collect";
+    }
+}
+
+} // namespace
+
 void TaskflowExecSchedPass::runLinearBody(
     GraphPlan &plan, Frame *frame, std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region) {
     auto *graph = plan.graph;
@@ -1689,6 +1778,17 @@ void TaskflowExecSchedPass::runLinearBody(
             if (tillNode == nodeRef) {
                 tillNode = kInvalidNodeRef;
             } else {
+                continue;
+            }
+        }
+        // An EACH whose rounds may run at once: the whole repetition runs here, in blocks, and the
+        // walk goes on at the node that ends it -- where the End event closes the loop on the stop
+        // the blocks left in it.
+        if (!shared.loops.empty() && !plan.eachInBlocks.empty()) {
+            const size_t loopIndex = eachStartingAt(shared, i);
+            if (loopIndex != SIZE_MAX && plan.eachInBlocks[loopIndex] != 0 &&
+                runEachInBlocks(plan, shared.loops[loopIndex], frame, region)) {
+                i = static_cast<size_t>(shared.loops[loopIndex].position) - 1;
                 continue;
             }
         }
@@ -1759,6 +1859,366 @@ void TaskflowExecSchedPass::runLinearBody(
             break;
         case GCNodeKind::Loop:
             // The rounds ran at the events of the plan; the state is the value.
+            break;
+        case GCNodeKind::Oper:
+            if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
+                region.leave();
+                (void)executeLinearMarkedOperator(graph, nodeRef, frame);
+                break;
+            }
+            if (OperatorTable::instance().callsGraphs(
+                    graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
+                region.leave();
+                (void)executePreparedOperator(graph, nodeRef, frame, &plan);
+                break;
+            }
+            region.enter();
+            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            region.leave();
+            break;
+        default:
+            region.enter();
+            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            break;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// An EACH run in blocks
+// ---------------------------------------------------------------------------------------------
+//
+// An EACH's rounds have no order against each other (exec_plan.h, ExecLoop::Join), so the rounds
+// of one repetition may run in several frames at once. The linear walk hands the whole repetition
+// here when it reaches the loop's `begin`: the rounds are cut into blocks, a block runs in a frame
+// of its own on a task of the pool, and the join the node carries decides what the rounds' results
+// become.
+//
+//   Position  a round writes its result at its own position of the value array the parent started,
+//             so the blocks write into that array and no merge and no order remain.
+//   Keep      a block appends what its rounds keep to an array of its own (a shared length is the
+//             one thing parallel appends cannot have), and the parent appends the blocks' arrays
+//             in the order of their rounds.
+//   First     the value is one round's result, of the lowest round that kept one: no round above
+//             the lowest keeping round starts, and the parent takes that round's boxed value.
+//   Fastest   the same one-round value, from whichever round keeps one first: the block that keeps
+//             one first records itself the winner, and the others stop what they have not started.
+//
+// A round here runs the nodes of the two regions of the loop and nothing else: it does not leave
+// the frame it runs in (a tail call) and it does not start a repetition of its own. The plan says
+// which repetitions are that plain (GraphPlan::eachInBlocks), and the rest run the linear way.
+//
+// Faults follow the rule the concurrent element calls already follow: the rounds that have started
+// run to their end, no round above the smallest known fault starts, and the smallest index is the
+// fault reported. What a round's effects did is not undone: the rounds of an EACH have no order,
+// so there is nothing to undo them to.
+bool TaskflowExecSchedPass::runEachInBlocks(
+    GraphPlan &plan, const camel::runtime::ExecLoop &loop, Frame *frame, TaskflowGcRegion &region) {
+    using camel::core::rtdata::fromSlot;
+    using camel::core::rtdata::toSlot;
+    using camel::runtime::ExecLoop;
+    auto *graph = plan.graph;
+
+    region.enter();
+    // The value starts once, here: positions for `Position`, an empty array for `Keep`, the null
+    // slot for the two one-round joins.
+    camel::execute::detail::startEachValue(*frame, loop);
+    // The repetition is over as far as the walk is concerned: it resumes at the node that ends it,
+    // whose End event closes the loop on the stop written here (loopEnd's `round < 0` branch), so
+    // the value's leave rule -- the trim of a `Keep`, the give-back of a loop's exit -- runs there
+    // as it does after a linear run.
+    frame->set(loop.roundSlot, toSlot(int64_t{-1}));
+    const size_t rounds = eachRoundCount(*frame, loop);
+    if (rounds == 0) {
+        return true;
+    }
+
+    const bool keep     = loop.join == ExecLoop::Join::Keep;
+    const bool oneRound = eachJoinsOneRound(loop.join);
+
+    const size_t workers = std::max<size_t>(1, executor_.num_workers());
+    const size_t blocks  = std::min(rounds, std::max<size_t>(1, workers * 4));
+    const size_t grain   = (rounds + blocks - 1) / blocks;
+
+    // One block's record: the rounds it ran, what it kept or found, the frame it ran in (which also
+    // keeps the array or the box it produced alive until the merge) and its fault, with the round
+    // it happened in -- the round, not the block, is the index a fault is reported by.
+    struct Block {
+        size_t begin    = 0;
+        size_t end      = 0;
+        size_t round    = 0;
+        size_t ran      = 0; // rounds this block started
+        Frame *frame    = nullptr;
+        ::Array *kept   = nullptr;
+        slot_t found    = NullSlot;
+        bool foundRound = false;
+        size_t foundAt  = 0;
+        std::exception_ptr error;
+        size_t faultAt = 0;
+    };
+    std::vector<Block> blockRecords(blocks);
+    struct Shared {
+        // The two stops of the one-round joins, and they are different stops. `first` stops only at
+        // a round: no round above the lowest round that kept a value or faulted starts, and the
+        // rounds below it must still run -- one of them may keep a lower value. `fastest` stops the
+        // whole repetition: a race has a winner and the rounds not started are abandoned.
+        std::atomic<size_t> hitRound{std::numeric_limits<size_t>::max()};
+        std::atomic<bool> won{false};
+        std::atomic<int64_t> winner{-1};
+    } shared;
+
+    const uint32_t parentDepth = region.thread().callDepth;
+    const auto parentDomain    = region.thread().faultDomain;
+
+    // Publishes a hit at once: the rounds that have not started must not, and they read this before
+    // each round rather than after the block that found it is over.
+    const auto publishHit = [&](size_t blockIndex, size_t round) {
+        if (loop.join == ExecLoop::Join::Fastest) {
+            int64_t expected = -1;
+            if (shared.winner.compare_exchange_strong(expected, static_cast<int64_t>(blockIndex))) {
+                shared.won.store(true, std::memory_order_release);
+            }
+            return;
+        }
+        size_t before = shared.hitRound.load(std::memory_order_relaxed);
+        while (round < before && !shared.hitRound.compare_exchange_weak(before, round)) {
+        }
+    };
+
+    const auto runBlock = [&](size_t b) {
+        Block &block = blockRecords[b];
+        try {
+            Frame *child = framePool_.acquire(graph->frameLayout());
+            block.frame  = child;
+            // The values the rounds read from outside the repetition: the frame's own, copied
+            // before the block starts. The static area is the graph's and is shared, not copied.
+            const auto *dynamic = child->runtimeDataLayout();
+            for (size_t idx = 1; idx < dynamic->size(); ++idx) {
+                const auto slotIdx = static_cast<camel::runtime::gc_data_idx_t>(idx);
+                child->set(slotIdx, frame->get<slot_t>(slotIdx));
+            }
+            if (keep) {
+                auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+                child->set(
+                    loop.stateSlot,
+                    ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
+            }
+            child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
+            TaskflowGcRegion taskRegion;
+            InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            taskRegion.enter();
+            // The condition's ports name the first round of this block; the rounds after it are
+            // bound by the `loopEnd` that ended the round before (the same call the linear run
+            // makes).
+            camel::execute::detail::bindEachRound(*child, loop, block.begin, 0, loop.condPortCount);
+            for (size_t r = block.begin; r < block.end; ++r) {
+                block.round = r;
+                if (oneRound) {
+                    const bool stop = loop.join == ExecLoop::Join::Fastest
+                                          ? shared.won.load(std::memory_order_acquire)
+                                          : r > shared.hitRound.load(std::memory_order_acquire);
+                    if (stop) {
+                        break;
+                    }
+                }
+                ++block.ran;
+                runNodesInRange(plan, child, taskRegion, loop.begin, loop.condEnd);
+                const bool skipped = camel::execute::loopTest(*child, loop);
+                if (fromSlot<int64_t>(child->get<slot_t>(loop.roundSlot)) < 0) {
+                    break; // the space ran out: this block had rounds the loop does not have
+                }
+                if (!skipped) {
+                    runNodesInRange(plan, child, taskRegion, loop.condEnd, loop.position);
+                }
+                const bool more =
+                    camel::execute::loopEnd(*child, loop, camel::execute::loopRoundSafepoint([&] {
+                        taskRegion.leave();
+                        taskRegion.poll("taskflow each round");
+                        taskRegion.enter();
+                    }));
+                if (!more) {
+                    if (oneRound) {
+                        const slot_t value = child->get<slot_t>(loop.stateSlot);
+                        if (value != NullSlot) {
+                            block.found      = value;
+                            block.foundRound = true;
+                            block.foundAt    = r;
+                            publishHit(b, r);
+                        }
+                    }
+                    break; // the one-round joins stop here
+                }
+            }
+            if (keep) {
+                block.kept = child->get<::Array *>(loop.stateSlot);
+            }
+        } catch (...) {
+            block.error   = std::current_exception();
+            block.faultAt = block.round;
+            // A fault is a stop of its own for `first`: no round above the smallest round that
+            // faulted starts (design principles 3.6, the rule the element calls already follow).
+            if (loop.join == ExecLoop::Join::First) {
+                size_t before = shared.hitRound.load(std::memory_order_relaxed);
+                while (block.faultAt < before &&
+                       !shared.hitRound.compare_exchange_weak(before, block.faultAt)) {
+                }
+            }
+        }
+    };
+
+    for (size_t b = 0; b < blocks; ++b) {
+        blockRecords[b].begin = std::min(rounds, b * grain);
+        blockRecords[b].end   = std::min(rounds, blockRecords[b].begin + grain);
+    }
+    tf::Taskflow flow;
+    flow.for_each_index(size_t{0}, blocks, size_t{1}, runBlock);
+    region.leave();
+    runOnExecutor(flow);
+    region.enter();
+
+    // `diag=true`: what this repetition was given and what it started. A round's start is not
+    // otherwise visible -- `std::profile` counts the rounds of the thread that records, and these
+    // ran on the pool's -- so the count is read here, from the blocks themselves.
+    if (options_.diag) {
+        size_t started = 0;
+        for (const Block &block : blockRecords) {
+            started += block.ran;
+        }
+        std::cerr << std::format(
+            "[taskflow] each '{}' at origin {}: {} of {} round(s) started, {} block(s), {}\n",
+            graph->name(),
+            loop.origin,
+            started,
+            rounds,
+            blocks,
+            eachJoinWord(loop.join));
+    }
+
+    // The smallest fault, and the hit it may be behind: a fault before the lowest keeping round is
+    // the result, one after it is not (design principles 3.6 and the `find` rule).
+    size_t faultAt = std::numeric_limits<size_t>::max();
+    std::exception_ptr fault;
+    for (const Block &block : blockRecords) {
+        if (block.error && block.faultAt < faultAt) {
+            faultAt = block.faultAt;
+            fault   = block.error;
+        }
+    }
+    bool haveHit    = false;
+    size_t hitAt    = std::numeric_limits<size_t>::max();
+    slot_t hitValue = NullSlot;
+    if (oneRound) {
+        const int64_t winner = shared.winner.load(std::memory_order_acquire);
+        if (loop.join == ExecLoop::Join::Fastest && winner >= 0) {
+            const Block &block = blockRecords[static_cast<size_t>(winner)];
+            haveHit            = block.foundRound;
+            hitAt              = block.foundAt;
+            hitValue           = block.found;
+        } else {
+            for (const Block &block : blockRecords) {
+                if (block.foundRound && block.foundAt < hitAt) {
+                    haveHit  = true;
+                    hitAt    = block.foundAt;
+                    hitValue = block.found;
+                }
+            }
+        }
+    }
+
+    const auto releaseFrames = [&] {
+        for (Block &block : blockRecords) {
+            if (block.frame != nullptr) {
+                framePool_.release(block.frame);
+                block.frame = nullptr;
+            }
+        }
+    };
+
+    if (fault && (!haveHit || faultAt < hitAt)) {
+        releaseFrames();
+        std::rethrow_exception(fault);
+    }
+    if (haveHit) {
+        frame->set(loop.stateSlot, hitValue);
+        releaseFrames();
+        return true;
+    }
+    if (keep) {
+        auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+        ::Array *value  = frame->get<::Array *>(loop.stateSlot);
+        for (const Block &block : blockRecords) {
+            if (block.kept == nullptr) {
+                continue;
+            }
+            const size_t kept = block.kept->size();
+            for (size_t i = 0; i < kept; ++i) {
+                value->appendSlot(block.kept->get<slot_t>(i), arrayType);
+            }
+        }
+    }
+    releaseFrames();
+    return true;
+}
+
+void TaskflowExecSchedPass::runNodesInRange(
+    GraphPlan &plan, Frame *frame, TaskflowGcRegion &region, size_t from, size_t to) {
+    auto *graph = plan.graph;
+    const std::span<const gc_node_ref_t> nodes(plan.topo);
+    gc_node_ref_t tillNode = kInvalidNodeRef;
+    gc_node_ref_t skipNode = kInvalidNodeRef;
+    gc_node_ref_t joinNode = kInvalidNodeRef;
+    // Same as the whole walk: the (tail, join) pairs of the arms that enclose a nested branch.
+    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> enclosingArms;
+
+    for (size_t i = from; i < to; ++i) {
+        const gc_node_ref_t nodeRef = nodes[i];
+        const auto *node            = requireNode(graph, nodeRef);
+        if (tillNode != kInvalidNodeRef) {
+            if (tillNode == nodeRef) {
+                tillNode = kInvalidNodeRef;
+            } else {
+                continue;
+            }
+        }
+        if (skipNode == kInvalidNodeRef && !enclosingArms.empty() && nodeRef == joinNode) {
+            skipNode = enclosingArms.back().first;
+            joinNode = enclosingArms.back().second;
+            enclosingArms.pop_back();
+        }
+        if (skipNode != kInvalidNodeRef && skipNode == nodeRef) {
+            skipNode = kInvalidNodeRef;
+            tillNode = joinNode;
+        }
+        if (node->kind == GCNodeKind::Brch) {
+            region.leave();
+            region.poll("taskflow each branch boundary");
+            region.enter();
+            const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+            frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
+            const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
+            GUARD(
+                jumpIdx < graph->armCountOf(nodeRef),
+                "Taskflow each BRCH arm index is out of range.");
+            if (skipNode != kInvalidNodeRef) {
+                enclosingArms.emplace_back(skipNode, joinNode);
+            }
+            joinNode = body->join;
+            tillNode = branchArmEntryForLinear(graph, nodeRef, jumpIdx, nodes);
+            skipNode = tillNode == joinNode
+                           ? kInvalidNodeRef
+                           : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
+            continue;
+        }
+        switch (node->kind) {
+        case GCNodeKind::Func:
+        case GCNodeKind::Call:
+            (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
+            break;
+        case GCNodeKind::Data:
+        case GCNodeKind::Port:
+        case GCNodeKind::Loop:
+            // A data node's value is in its slot already; a repetition inside this one is refused
+            // when the plan is built, so the only LOOP node met here is this one's own.
             break;
         case GCNodeKind::Oper:
             if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {

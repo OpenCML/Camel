@@ -947,6 +947,23 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::vector<GraphId> subGraphs() const { return refsWithRole(kGraphRefNested); }
     std::vector<GraphId> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
     std::vector<GraphId> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
+    /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
+    /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`
+    /// in the reference table (kGraphRefRule is built from those facts, graph.cpp). A pass that
+    /// would move this graph's body into its caller asks this first: the rule is the derivative of
+    /// *this function*, read through the function where it is called, and a body spliced into a
+    /// caller leaves no call to read it through -- the caller would take the rule's answer as its
+    /// own (docs/design-principles.cn.md, "内联保留来源"). Both inliners ask it, so they leave the
+    /// same calls: `opt::inline` (`expandable` in stdlib/opt.cml) and `std::cxx::inline`
+    /// (stdlib/std/cxx/opt/inline/engine.cpp).
+    bool declaresRule() const {
+        for (size_t r = 0; r < refs().size(); ++r) {
+            if (refRoles(r) & kGraphRefRule) {
+                return true;
+            }
+        }
+        return false;
+    }
     /// The graph this one was lifted from, and kInvalidGraphId for a graph that was not lifted.
     /// `jvp` writes it on every graph it builds from a primal, so a transform looking at a call of
     /// a lifted graph can reach the function the call meant without guessing from the name.

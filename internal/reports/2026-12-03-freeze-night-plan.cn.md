@@ -433,3 +433,25 @@ nothing was read or pushed
 **已落尖的一辆（同日）**：`lane/tools-merge-batch-check-once`（压成一笔 `c6a47a37ff`）⇒ `integration bad2e432fc → 4ec44f6d7a`；`merged 1 / builds 0`、`-NoBuild` 生成步 11.4 s exit 0、两道 `--check` 绿、逐笔 `trace` 干净。**新的推前门禁（check→regen→check on the tree to be pushed）从下一批起生效。**
 
 **prl 两格同时动**：窗口读数（W4 配方、三条腿 × `P=1/4/8/16` × 5 次、`-Table`、`stats=true` 的 offered/taken、补 `bytecode=false` 档）与代码面定位（默认路径链条、4.3.3 分界提交、"绕过还是退化"的判定、修法候选须说明不放大 `-t 8` 错数缺陷）。**裁 (A)**：在要量的那棵树上（当尖 `4ec44f6d7a`）建 Release 再量，不用 `a160d8b60e` 的旧产物。
+
+## RQ3 的判读口径（2026-12-01 定，冻结夜照此写）
+
+**不写定值。** RQ3 的桶表要连"哪次跑、语料多大、负载区间"一起写。今天这一轮（树 `87028974c8`、13:22:53 起、`-Nodes -CodeLines` 每程序四遍、load 33→87、语料 4591）：
+
+```
+identical 2455 | different 21 | refused-same-diagnostic 1942 | timeout 14 | other 159 | total 4591
+graph nodes  Lang 409,958   C++ 473,469（3314 program(s) that compiled）
+code lines   Lang 232,012   C++ 219,548（4591 program(s) that compiled）
+```
+
+**±2 抖动是真的**：同一棵树、同一命令、同一判据，两跑之间 **`identical` −2、`different` +2**，其余四桶一格不差（load 16→42 与 33→87）。⇒ **"分歧 N 条"是会计小幅变动的量**，冻结夜重跑允许 ±2，论文里写成"在哪一次跑上读到 N，重跑在本量级内可动"。
+
+**对负载不敏感的桶可以当锚**：`refused-same-diagnostic`（1942 两跑同）、`timeout`（14，与页同数）、`other`（159 两跑同）。
+
+**页上 `4433` 那张表不能引用**：语料 +158、`refused` +248、`other` −95、节点 +13.7%/+14.8%、代码行 −0.8%/−1.4%；且该树之后尖又落了 `opt`/`cse` 工作列的改动 ⇒ **RQ3 必须在冻结尖重跑**。
+
+**`different` 的条目级名单放在冻结夜那一趟**（带 `-RecordsOut`）：只有在冻结尖上出的名单才有引用意义；今天不补跑。
+
+## 引用要能验证（今天因此整批红过一次）
+
+`scripts/check-doc-links.mjs` 的 `names()` 按 `::` 切分、取最后一段按词匹配 ⇒ 符号引用写成 **`file#Class::member`**，不是 `file#Class.member`。**样本程序（`benchmarks/rq3/capture/lang/*.cml`）里的引用也算引用**：写错一处，`check-doc-links --citations` 就 exit 1，**整批合并**（每棵新树的 `-AsMerge`）都做不成。冻结夜签名前先跑一次 `node scripts/check-doc-links.mjs --citations`。
