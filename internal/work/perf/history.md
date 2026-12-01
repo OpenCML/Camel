@@ -246,3 +246,8 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
  · `lane/tools-meta-promote @ dfd251ebdb0c`（晋级读整层的 `plans` 计数）在队列第 6 位。
 
 ⇒ 本事项**不派人**（再派只会多一条车道去等同一个合并位）；合并位是瓶颈，已把队列总表发给它按序装。
+
+## 2026-12-01T08:3x H2 五段柱的补测脚本进 `lane/backend-speed @ a58b59483e`
+
+`internal/tools/rq2-h2-parts.ps1`（529 行，`-Commands` 从行自己的日志回放 13 条剖面命令、`-Table` 出 §6.4 五段柱；柱高 = 无探针墙 × 剖面份额；缺剖面 `not_measured` + exit 2，绝不写 0）。`-SelfTest` PASS。
+`-AsMerge` 是 `exit 2` 但**空选择非红**：`internal/tools/` 被 `--changed` 映射到 `feat/docs_links.plan.toml`（`tier = "slow"`），快层 0 条；先例 `29f633be28` 同形状已在尖。⇒ **该脚本在构建机快层里永远不会被执行**，所以冻结夜窗口第 1 步必须跑 `-SelfTest` 并记 `SELFTEST_RC`。
