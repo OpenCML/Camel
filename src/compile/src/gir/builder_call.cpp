@@ -2224,15 +2224,26 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // calling it (`graphs_of` reads the graphs the value names) leaves a `var`
                 // parameter a writing convention of a call that never happens here, and the call
                 // reaches no rule for its own reason -- the "no matching function" report below.
-                const auto &operatorTableForVar = camel::core::OperatorTable::instance();
-                bool groupCallsGraphs           = false;
-                for (size_t rule = 0; rule < ops->resolvers().size(); ++rule) {
-                    const camel::core::OperId oper = ops->operAt(rule);
-                    if (oper != camel::core::kNoOper && operatorTableForVar.callsGraphs(oper)) {
-                        groupCallsGraphs = true;
-                        break;
+                //
+                // This question and the one `selectedCallsItsArgument` answers below are two
+                // questions at two moments, and neither can stand for the other: here nothing is
+                // chosen yet, so the answer has to be "some candidate would call it" -- the
+                // conservative one -- or a group whose chosen rule never calls the value would
+                // refuse a `var` parameter for a reason that is not the reason. The asymmetries
+                // are deliberate and known: this side skips a candidate without an operator
+                // identity (`kNoOper`) where the selected side reads it as "calls arguments", and
+                // this side asks nothing about a macro where the selected side answers no for one.
+                const auto groupCallsItsArgument = [](const auto &group) {
+                    const auto &table = camel::core::OperatorTable::instance();
+                    for (size_t rule = 0; rule < group.resolvers().size(); ++rule) {
+                        const camel::core::OperId oper = group.operAt(rule);
+                        if (oper != camel::core::kNoOper && table.callsGraphs(oper)) {
+                            return true;
+                        }
                     }
-                }
+                    return false;
+                };
+                const bool groupCallsGraphs = groupCallsItsArgument(*ops);
                 for (const auto *inputs : {&withInputs, &normInputs}) {
                     for (const Argument &input : *inputs) {
                         Type *type = valueTypeOf(nodeTypeOf(input.node));
@@ -2667,9 +2678,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             };
             const auto &operatorTable = camel::core::OperatorTable::instance();
             const bool targetIsMacro  = operatorTable.isMacro(targetOperator->uri());
+            // The other question, asked after resolution has picked the rule that runs: "will the
+            // one chosen call it". It cannot be answered by the group question above -- a group may
+            // hold both a rule that calls the value and one that only reads the graphs it names --
+            // and the two asymmetries between them are deliberate: a macro operator answers no here
+            // (the group side asks nothing about macros), and an operator with no operator identity
+            // answers yes here (the group side skips those candidates).
+            const auto selectedCallsItsArgument = [](bool isMacro, camel::core::OperId oper) {
+                if (isMacro) {
+                    return false;
+                }
+                return oper == camel::core::kNoOper ||
+                       camel::core::OperatorTable::instance().callsGraphs(oper);
+            };
             const bool callsArguments =
-                !targetIsMacro && (targetOperator->oper() == camel::core::kNoOper ||
-                                   operatorTable.callsGraphs(targetOperator->oper()));
+                selectedCallsItsArgument(targetIsMacro, targetOperator->oper());
             for (const auto *inputs : {&withInputs, &normInputs}) {
                 for (const Argument &input : *inputs) {
                     Type *type = valueTypeOf(nodeTypeOf(input.node));
