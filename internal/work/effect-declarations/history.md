@@ -18,3 +18,17 @@
 **建议次序（车道给的，协调者附议）**：先做 (b) 的发布口（两个口、十几行 + 一条计划条目，把 12 例降到 0、只减不增），同时做 (a) 的第一格（给 `onnx:run` 补一行声明，定下 4 个 onnx 例是不是"漏声明"这么简单）；(c) 等作者裁定。
 
 **边界**：冻结前不动（语义改动）；`task-658` 只读只跑，未改源码/用例/计划、未 `-Generate`/`--update`/未推。证据 `D:\Temp\task-658\{report.md,evidence-12cases.txt,default-gir-scan.txt,probe1-python-main.txt,sample-python-main.ssa.dot}`。
+
+## 2026-12-01 结论：#5 `pure` 读外部资源不再算超承诺（方案 (i)，改检查一处）
+
+**裁定**：决策者 `D-1201-079 ①` —— 原则 3.3 原句"`pure` 承诺函数没有写入……读什么都可以（读是依赖）"优先 ⇒ **检查让步**，不走 (b) 改发布口、不走 (c) 改原则。
+
+**改动**：`lane/effect-declarations-pure-reads @ 08806945eb`（一笔，`src/kernel/runtime/resources.cpp:1560-1564`，7+/1-）：external 只在不被 `covers` 覆盖时才进 `beyond`。`covers` 本来就是"`pure` 只问写"（`resource_semantics.cpp:624-630`），所以 **读 external 被覆盖、写 external 仍算超承诺**；判词串 `an effect outside the program` 一字未改。
+
+**判据（命令 + 读数）**：`camel <case> std::gir std::nop` —— #5 `rc=1 containment=1` → **`rc=0 containment=0`**；其余 11 例逐例 `rc=1/containment=1` **全部不变**；三个效应计划 `[SUMMARY] total: 112, pass: 75, fail: 0, skip: 37` **改前改后逐字相同**；交回 `-AsMerge`（`744` entries）`total: 3012, pass: 742, fail: 0`、`RUN_EXIT=0`、`[TREE] clean`。
+
+**一处口径（记下来，免得后人再混）**：`effects_syntax.plan.toml:234` 那条用例**跑程序**、改前改后都过，**测不到这条检查**；能测它的读法是"把图交回来"（`std::gir std::nop`）。⇒ 若要为这条检查钉一条回归，须在 `test/plans/**` 加一条 `std::gir std::nop` 条目（**元层，决策者域**，未批）。
+
+**孪生三处（本次不动的依据）**：`builder_diagnostics.cpp:1132-1139` 早已读写分开（**本次改动的先例**，判的是"作者子句 vs 体"，另一问题）；`resources.cpp:2015-2031` 只消费 `beyond` 翻译成节点级判词，inherit 收窄，改了反而造第二份真相；`builder.cpp:1911-1917` 是发布口，动它改"类型承诺什么"= 方案 (b)，未批。
+
+**仍红的 11 例**：算子没声明 6、调用点无函数类型 4、python 归算子族 1 —— 等 (a) 补声明与 (b) 发布口，冻结后按序。
