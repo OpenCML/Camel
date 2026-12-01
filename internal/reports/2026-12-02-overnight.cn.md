@@ -1,128 +1,110 @@
-# 2026-12-02 夜班记录：合进尖的八辆车、三个窗口、四处翻案
+# 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃
 
-本页只记这一班**发生了什么、以什么读数收尾、哪些还不能引用**。逐项的证据页在
-`internal/reports/2026-12-02-*.cn.md`；本页是索引与判词。
+本页记这一班**发生了什么、以什么读数收尾、哪些还不能引用**。逐项证据页在
+`internal/reports/2026-12-02-*.cn.md`（本页给判词与指针）。
 
 **上一版（00:00 版）整篇存档**：`internal/reports/2026-12-02-overnight-0000.cn.md`
-（冻结前十项缺陷、SSA、整层读数、21:00–23:50 的批次记录都在那里；本页只写本班与它不同的部分）。
+（冻结前十项缺陷、SSA、21:00–23:50 的批次记录都在那里）。
 
 ## 0. 一句话
 
-**尖从 `96ab2e3d40` 走到 `61b20a1880`，八辆车道成批落地（车 9、10 在验）；三个工作站窗口拿到
-48 + 12 + 30 个无污染格；四处此前的判断被读数推翻（`race.fastest`、fold 草稿视图、
-`cpp` 启动 4 ms、`-tier fast` 本地跑）；两处工具被两条车道同时写坏/掩盖（`pairs.ps1`、
-`phases.mjs`）；`fold` 的 2.5× 与 prl 的窗口数**仍未拿到**。**
+**尖从 `61b20a1880` 走到 `8f124a6a84`**（文档合并；代码尖 `2d002bbb7a`），**车 12、13、10、14 落地**，
+车 15–19 在队里；**整层读数（`tier all`、`b2659bd964`）出现 28 条新增红，其中 25 条是 JIT 的
+`SIGSEGV`**——本班头号问题，已定性到**一笔**（`2b789d691c`）；**五处此前的判断被读数推翻**
+（`fold` 的 worklist 假设、`each` 的尾调用假设、`nvm` 列的 2.1×、`cpp` 列"后端不支持"、`startup-reading.mjs` 的量具）；
+一处我的操作失误（文档提交落到残留 `tmp` 枝上，已复原、无内容丢失）。
 
-## 1. 合进 integration 的车（按合入顺序）
+## 1. 合进 integration 的车
 
-| # | 枝 | 内容 | 合并提交 |
+| # | 枝 | 内容 | 合并提交 / 尖 |
 |---|---|---|---|
-| 1 | `prl-parallel-nested-subflow` | 嵌套 subflow 的 `prl` 路径 | 早于本班 |
-| 2 | `jit-array-inline` | `len` 成为一条指令 | `88949010c6` |
-| 3 | `pass-as-function-deep-recursion-v2` | 长链按栈用量拒绝、不按计数 | `3e905f699d` |
-| 4 | `cc-eval-perf-e-size-mlp`（`-v2`） | 一个 MLP 训练程序、六个宽度、`cpp` 列按设计留空 | `1ba775edbc` |
-| 5 | `perf-fold-quadratic` | `is_written_slot` 改成 O(1) 表 | `865178d7ea` |
-| 6 | `cc-eval-perf-bounds`（`-v2`） | `bound = T₁ ÷ T_serial`，一律取程序自报的 span | `25fca1f619` |
-| 7 | `perf-region-port-orphans` | 内联拼接清掉无人读的孤立端口 | `c7e50cc9c3` |
-| 8 | `cc-eval-runtime-cost-kit` | 五件量具，三种合规口径 | `9394d2717f` |
-| 9 | `concurrency-race-fastest` | 行为锁定用例（验中） | — |
-| 10 | `cc-eval-startup-threepart` | 启动段量具 + `cpp` 三段量具 | 待合 |
+| 12 | `builder-call-comment`（`-v2`，压成一笔） | 调用的两个问题保两个名字；去掉带日期的评审页引用 | `5cf05a7172` |
+| 13 | `concurrency-race-fastest` | 纯递归臂的足迹 = 空集 ⇒ `fib` 的 race 保住 `EACH[fastest]`；函数值调用回退并具名告警 | `1f5dba42f4` / `1f9ee79121` |
+| 10 | `cc-eval-startup-parsefix` | 启动量具的模板能解析（`loop` 计数循环）；金表行由 `no` 改为 `ok` | `1a7fd14ab9` / `53adf1758d` |
+| 14 | `each-body-void-diag` | 体内无返回值成为具名诊断，不再中止编译器 | `0093cfd6ff` / `2d002bbb7a` |
 
-车 4/6/8 都是同一形状：**往 `benchmarks/cc/paper-data/` 加 `.cml` ⇒ AST 记录必然缺行**
-（`frontend.ast_record_changed` 判 `missing`）。合并位先预检、再用
-`check.py snapshot --update --only <glob>` 补，行的集合差可逐行核对（车 6 的 `+5/−1+1`、
-车 8 的 `+2`）。
+**队列**：15 `fold-worklist` → 16 `cc-eqsat-b1`（`cf5030733c`）→ 17 `cc-runtime-cost`（`df8e7cd817`）
+→ 18 `loop-without-state`（`6e59a5c4c4`）→ 19 `cc-eval-readings-startup-definition`（`a4c8e15dcf`）。
 
-## 2. E3 逐遍数（可复算，方法 = `e3_loc.py`）
+## 2. 整层读数：25 条 JIT `SIGSEGV` 已定性到一笔
 
-在尖 `a7dfddbdc9` 上按归档自己的方法复算，逐遍：
+`tier all` / `-Backends all` / `-Jobs 8` / 尖 `b2659bd964`：
 
-| 阶段 | Camel 侧 | 原生侧 |
-|---|---|---|
-| cse | 57 → 131 | 102 → 120 |
-| dce | 26 → 28 | 81 → 79 |
-| fold | 47 → 52 | 423 → 323 |
+```
+[SUMMARY] total: 16575, pass: 16327, fail: 45, skip: 166, known failures: 37, killed by a signal: 26
+[load] 16.02 → 23.32 (1m) ⇒ 时长不可引
+```
 
-**两条使用限制（写进论文页）**：
+- **甲 新增 28**：**JIT 崩溃簇 14**（`compile.generics` 的 `pipeline.{jit,inline_jit}` +
+  `linear.jit_framed` 的 `framed.faults.{isolated,index,rem,div}.{jit,inline_jit}`、`depth.jit`、`compiled`，
+  **全部 `expected exit 0, got signal SIGSEGV (rc=139)`**）+ **poison 镜像 11**（`gc_poison_sweep` 下同一批）
+  + **目录册 2** + **账本 1**。
+- **乙 转绿 10**：`ref.foreach_gives_back.*` 4、`closure_capture_gives_its_box_back.*` 4、
+  `plan_refs.closure_holder`、`ref_handle_capture.runs`。**丙 仍在 17**。
+- **定性三条证据**：① 串行 `-Jobs 1` 同二进制仍 `rc=139`（`stderr` 0 字节）⇒ 不是并发/环境；
+  ② `git bisect` 6 步 ⇒ **`2b789d691c` first bad**；③ **单笔 revert 后三条代表例全 `PASS`**
+  （`pipeline.jit 31.83 ms`、`pipeline.inline_jit 31.35 ms`、`framed.faults.compiled 74.35 ms`）。
+- **根因**：该笔把 `:struct/len_arr` 提成 **LEN 指令**（8 文件 +100/−21），**JIT 侧没接住新指令的
+  寄存器/栈形状** ⇒ 任何走到数组 `len` 的 JIT 程序崩。**与 loop 无关**（独立证据一致）。
+- **处置**：给修 90 分钟时间盒（修 JIT 侧、不撤优化），**07:20 修不好就 `revert -m 1 88949010c6`**。
 
-1. fold 的 323 与归档的 423 **不可直接相减**：归档区间绑在旧路径
-   `src/passes/opt/generic/generic.cpp`，当尖已移到 `src/stdlib/std/cxx/opt/generic/generic.cpp`
-   并重排。要比重必须先按 `e3_loc.py:18-19/:32-39` 的锚点逐 part 重新锚定，且
-   `algebraic`、`inlining` 两个新段**单列**。
-2. cse 的 57 → 131 不是"长出来的"：当尖的 cse 段本身就是 57–307 = 251 行的区段。
+## 3. 五处翻案（读数推翻了判断）
 
-规模：`opt.cml` 729 行；`generic.cpp` 2304 行；stages 合计 1310 行 / 全文 1706 行代码，
-另有 396 行未归入任何阶段的 helper。
+1. **`fold` 的 worklist 不会赢**：四条假设全被否掉——`users()` 单次 0.23 s（0.17%）、轮数四档恒 2、
+   `is_written_slot` 已在尖、`flatten`/`unique` 0.11 s（对 131.6 s 差 ~1200×）。剩唯一自洽解释是
+   **读写交替的交互项**（`replace` 让草稿读者视图失效）。**3.14× 为最终读数、2.5× 压不过**；
+   worklist 版不进合并队列。
+2. **`each` 不分块不是"尾调用"**：`taskflow.cpp:781-783`、`:807-813` 的限制确实存在，但对
+   `each for x in xs do f(x)` **不触发**（四种形状全 `blocks=1`，真分了 32 块）。真因是 `obstacleOf`：
+   图里有 EACH ⇒ `buildStructuredPlan` 抛 `it has a loop` ⇒ `structured=false` ⇒ 作用域检查整段跳过
+   ⇒ `obstacle` 空 ⇒ `runs as bytecode` ⇒ EACH 到不了 `runEachInBlocks`。修法已批（最小改动，
+   不是"每轮自己的帧"）。
+3. **`nvm` 列的 2.1× 不存在**：A 类八格 `nvm_s/nvm_opt` = 0.944 / 1.195 / 0.983 / **1.444**；
+   且 opt 格是**预算受限的 opt**（`OptimizationStoppedShort`、`growth_budget 4096`、非不动点）
+   ⇒ 这个比值**不是"opt 的收益"**。
+4. **`cpp` 列一直空不是"后端不支持"**：`size-sweep.mjs` 三处驱动 bug（缺 `-I include`、链接库名不分平台、
+   `size` 没在运行期传）修好后 cpp 四格全 `ok`、输出随 size 从 15 变 239。
+5. **`startup-reading.mjs` 量出物理上不可能的数**：`b1/fvm/opt=1` 报 1381.2 ms，而同一程序 size=500 的
+   **整进程墙钟只有 1289–1294 ms**（段比进程长）：相位递归求和 + 把 `pass/std::run`（执行）算进启动。已派修。
 
-## 3. 四个窗口（工作站，绑核 + 高性能 + 逐格负载）
+## 4. 窗口读数
 
-| 段 | 内容 | 格 / run | 结论 |
-|---|---|---|---|
-| 1 | 区间制 `opt=0/1` × 四后端 | 48 / 144 | 全部 `same`；逐格负载最大 24%（6.7 线程） |
-| 2 | W4 的 C0–C3 端到端 | 12 / 120 | `exit 0 × 120`；负载最大 34%（9.5 线程） |
-| 3 | `perf-cores` 六腿（`fvm -t 1`、`prl -t 1/2/4/8/16`） | 30 / 150 | 0 失败；每格给中位/min/max |
-| 5 | `nvm` 列 | **未成** | 单格 `a1 std::nvm` 302 s 单核 100% 后被停，见 §5 |
+- **merge_sort（`b2659bd964`，23 min）**：8e6 `T_S/T_1` = **0.321×（并行净亏 3.1×）**、1e8 = **3.478×**；
+  `[prl] offered=0 taken=0 inlined=0` + `5 tasks`（两档逐字相同）⇒ **卡在归并本身串行，不是 ceiling**；
+  `data_digest` 每档唯一。**决策者口径：不接受改写成 3.478× 了事**，三路已派。
+- **`nvm` 单格**：`std::nvm` = **99.995%**（`a1 n=42` 260.3 s）⇒ **程序规模、非量具** ⇒ 降档
+  （`a1 n=32`、`a3 n=12`）；`a3 n=12` probe 通过（11.95 s、`stdout 14200`、99.77%）。
+- **段 5 A 类八格**（`reps=1`，2 min 02 s，integrity 全 ok、`rc` 全 0、stdout 全对）：见 §3 第 3 条；
+  后两格线程 17.6/18.3 ⇒ **不是理想净窗**。
+- **段 5 `b/c` 类八格：决定不做**（论文不必需；估时 b2 227 s、c4 429 s 等都要降档，降档后与 A 类
+  不同批、不可比，**多一批不可比的行不如少一批**），标 `not_measured`。
+- **`perf-e-size`**：三后端在 `n=64/1024` 上**分不开**（最小差 <1%）⇒ 不作"谁更快"的引用；
+  PyTorch 慢约 7× **待同工作量核对**。
 
-**段 2 的比率**（端到端，只引中位）：`C1 monte_carlo` 的 `T_S/T_1` = **1.67×**；
-C0/C2/C3 分别为 0.97× / 0.97× / 0.93×（短跑，启动占大头）。
-**端到端口径与区间制不可互换**；这 12 格是 W4 的 C0–C3，**不是** `local-rewrite.csv` 那张
-RQ2 消融表。
+## 5. 不能引用的数
 
-## 4. 四处翻案（本班最贵的读数）
+- 任何 `load > 8` 时的绝对秒数（整层读数、车 16 的 `-AsMerge` 都在构建机负载 16–34 上）。
+- `fold` 的 423 与"423→456"（456 是函数口径，423 是块级含脚手架；**只能写 407→456**）。
+- `nvm` 列与段 1 任何后端列的比值（降档行）；`nvm_s/nvm_opt` 当"opt 的收益"（预算受限）。
+- merge_sort 的"5×"（未达）；`prl` 8e6 的并行收益（净亏）。
+- 手写探针的叶子/合并两段（该探针在 `prl` 下完全不并行 ⇒ 分段不可比）。
 
-1. **`race.fastest` 不是"慢臂总是赢"的缺陷**：非递归慢臂下 `-t 8` 连续 5 次取到快臂（987 ms）、
-   `-t 1` 连续 5 次取到第一轮（1.12e12 ns）。此前 12 次以上"慢臂总赢"全部来自**静默降级**：
-   程序写的 `race` 在轮足迹为 `unnamed`（递归调用）或 `writes` 时被改写成有序 `LOOP`，
-   且**设计上不报警告**（`builder_control.cpp:3184-3192`："Nothing is reported: the shape
-   changes, the meaning does not"）。决策者裁：`writes` 这一支**记成设计**；`unnamed` 这一支是
-   **资源推断在递归上过保守**，冻结前在 `builder_resources.cpp` 的 `reach` 里对同一强连通分量
-   取不动点，修好后 `fib` 应当落 `EACH[fastest]`。
-2. **"草稿视图读到旧值"是误读**：探针显示 `constant_inputs 0→1`，剩下的 `opers: 1` 是
-   **锚定节点**（`anchor=true`，`opt.cml:384-386` 明写 `replace` 拒绝锚定节点），
-   `foldable = !is_anchor && !is_written_slot` ⇒ 新建草稿读到的字段逐字相同。**没有草稿视图缺陷。**
-3. **`cpp` 的启动不是 4–6 ms**：那只是第三段（`main` 体之外）。三段合计 **2.97 s（plain）/
-   3.42 s（opt）**，其中 g++ 编译 **2.9–3.9 s**、翻译 34–390 ms。凡写"`cpp` 启动 4–6 ms"或拿它
-   跟 `fvm`/`jit` 比启动的句子都要改。
-4. **本地跑测试会把计时窗打掉**：`lane/each-body-void-diag` 的树在**工作站**上跑了
-   `run-tests.mjs --tier fast`，`perf-e-size` 的守卫报 `another camel.exe appeared` 并中止。
-   铁律 22 的界是"窗口内不跑别的"，**不是**"低于 20 线程算干净"。
+## 6. 流程事故（都当场处理）
 
-## 5. 还没拿到的数（必须继续追）
+- **共用工作树**：一条车道把另一条的窗口树切到自己的枝并提交（已复原、枝保留）；另一次外来
+  `camel.exe` 打断窗口 25 分钟。**工作树是资源，越界写一次就可能毁掉别人的一整个窗口。**
+- **`pre-push` 逐笔扫新增行**：`jit-array-inline`、`pass-as-function`、`builder-call-comment` 三辆都是
+  "先加带日期的句子、后一笔删" ⇒ **首笔永远过不去**。处置：`reset --soft` 压成一笔、树不变。
+- **生成物缺口**：`merge-batch` 的 generated-files 那步**不含 `docs/diagnostics.md`**
+  （`scripts/generated-files.json` 没列它）⇒ 改 `registry.tsv` 的车合批后它会红。已写进合并位步骤。
+- **`paper-data` 清单是说明书**：车 16 查出四处"记录与现实不一致"；已形成**四查清单**
+  （`must_be_written` 路径 / `status` 与驱动一致 / `notes`·`commands` 不描述旧方法 / 列与契约），
+  记入 `cc-eval-readings`：**改完代码要回读清单**。
 
-- **`fold` 的 2.5×**：`is_written_slot` 的 O(1) 表已合（3.88× → **3.14×**），worklist 两版实测
-  **更慢**（换基后仍慢 2.4×–31.8×）：代价不在轮数，而在 `users()` 在草稿上是线性的。
-  已授权把 `users` 做成 O(度数)（`fold_pass` 的前提），仍不过 2.5× 就如实报"压不过"。
-  途中挖到一处真缺陷：**草稿上没有判活查询**，`kind`/`inputs`/`users` 对已折掉的节点一律抛
-  `the node is not in its graph`；已加 `alive(n)`（只加不改、`kind` 语义未动）。
-- **`prl` 的窗口数**：本窗口按同一次构建、记 sha、两个分母（`fvm -t 1` 与 `nvm -t 1`）量；
-  `1.9×` 无出处，**不引**；`len` 那条指令（`2b789d691c`）改了分母，跨它前后的比值不可比。
-- **`perf-e-size` 的六档**：D1（`n=1024`）与 D3（`n=64`）是论文点，本班被外来负载中止一次
-  （04:34–04:35 那两行 `1024/nvm` 作废：40.09 s 与 45.91 s 自差 14.5%，就是污染的样子）。
-  重排后只保这两档（18 次），其余四档标 `not_measured`；**本页写作时该重跑尚未落数**，
-  D1/D3 的中位与 spread 见后续页。另记一条口径：**pytorch 行不适用 Camel 的 `wall≈seg` 规则**
-  （python 的 wall 含解释器启动 + `import torch`，约 1.5–2 s），pytorch 行只查 `rc`、BENCH 行与负载。
-- **段 5 的 `nvm` 列**：`a1 --arg n=42 std::nvm` 单格 302 s 单核 100%，先做单格分桶诊断
-  （`startup / frontend / std::opt / std::nvm / 其余 d0` + `total_ns`），再决定是否把 `n` 降到 32。
+## 7. 这一班还欠什么
 
-## 6. 事故与判词（写给下一个班）
-
-1. **两条车道共写一个脚本**：`pairs.ps1` 从 149 行被扩到 192 行时写了 4 处
-   `$cells += (if …)` —— PowerShell 里括号包 `if` 不是合法表达式，段 3 一起跑就抛错、白跑 75 s。
-   现在 `pairs.ps1` 归窗口车道，prl 用 `pairs-prl.ps1`/`analyze-prl.ps1` 副本。
-2. **量具污染量具**：窗口车道的 28 核逐进程 `Get-Counter` 把 `WmiPrvSE` 顶到 56–61%，它把窗口读成
-   66% 并当成"别的车道在压"。改成单次 `_Total` 后是 14.9–37.7%（7.6 线程）⇒ **段 1/2/3 的
-   "0 格脏"成立**，那个 66% 是假的。
-3. **共享目录的 helper 会消失**：`D:\Temp\w1-rq1-v2\phases.mjs` 被别的车道移走，
-   `run_cell.ps1` 的取相位会**静默返回 `NA`**。现在驱动启动先验 helper、`NA` 就地判
-   `incomparable`、自解 JSON 的驱动不再依赖它。
-4. **流水线缓冲**：`seg5.log` 0 字节不是"没跑"，是 `pwsh -Command` 重定向没刷 + 卡在 gate 循环。
-   现在每格每步 `Add-Content`，gate 失败也留行。
-
-## 7. 纸面可引 / 不可引
-
-**可引**：E3 逐遍数（带方法与两条限制）；`bound = T₁ ÷ T_serial` 的定义与五程序；
-段 1 的 48 格、段 2 的 12 格、段 3 的 30 格（各自带 provenance 与负载行）；
-`cpp` 三段之和；`fold` 的 3.88× → 3.14×（**只作"改了索引之后的变化"，不作"平方已消除"**）。
-
-**不可引**：任何"`cpp` 启动 4–6 ms"；任何跨 `2b789d691c` 的 prl 比值；任何没带树 sha 的 prl 比值；
-"1.9×"；"Lang 规则替代了 6,719 行 C++"；`saturate` 与 `vmap` 的可引性（只有 2 个库可引）。
+- **JIT 的修或撤**（07:20 时间盒）。
+- **merge_sort 的修回**（三路读数未回）。
+- **`each` 分块的修**（`obstacleOf` 一处；判据 = `fib` `-t 8` 取快臂 `987`）。
+- **段 6 size-sweep / 段 4 commit cost / 段 7 rewrite-eqsat 计数列**：等窗；段 6 优先（论文要）。
+- **`startup-reading.mjs` 的修** 与 `perf-startup` 两行同口径。
