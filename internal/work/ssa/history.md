@@ -428,3 +428,10 @@ reached a build with no answer for it.
 - 读数：`[PASS] ssa_lowering.arm_crossing.{legacy.nvm,legacy.fvm,legacy.jit,ssa}`、`[SUMMARY] total: 25, pass: 25, fail: 0`；无假拒（`corpus_arm` 2/2、`inplace_append` 2/2、`effects_kept` 151/151）。
 - 合并位一次挡回：新 `.cml` 没录 golden 行 ⇒ 窄路补 1 行（5029 → 5030）。
 - 下一件：`capacity.fold_clone_limit`。
+
+## 2026-12-01 `capacity.fold_clone_limit` 判读（协调者摘要，冻结前不修）
+
+- **红在哪儿（关键区分）**：`-Plan test/plans/feat/mm/capacity.plan.toml -Tier all` ⇒ `[FAIL] capacity.fold_clone_limit 126.94 ms`、`[INFO] expected exit 1, got signal SIGSEGV (rc=139, 126.94 ms)`、`[stdout] (empty)`、`[SUMMARY] total: 18, pass: 17, fail: 1, killed by a signal: 1`。**拒绝本身是对的**：取回的输出里有 `… an allocation of 15.3 MB does not fit in any of the 1 segment(s) … (name=RuntimeDiag::MemoryExhausted, code=0x04000014)`，**内容断言满足**；错的只是**拒绝之后的退出清理**（进程被 SIGSEGV 打死）。
+- **定位**：`block_mb=24/64` ⇒ OOM 报完后 SIGSEGV；`block_mb=128/256/512/1024`，以及"不带 `constant_budget`（折不出 15.3 MB 常量）"⇒ `exit 0` 无信号 ⇒ **崩溃只在 OOM 展开这条路上**。
+- **结构证据**：`15.3 MB = 2,000,000 × 8 B` 是一份被折出的常量；拒绝里 `15.3 MB of the limit is reserved and 15.3 MB of that is in use` ⇒ 第一份已占 24 MB 块空间、失败的是下一份（commit 编码时按图克隆的那份）。机制与页 `internal/reports/2026-12-01-the-guard-that-answers-alive.cn.md` 的带符号栈一致（`Store::~Store` → `setNodeFactSlotOf` → `__dynamic_cast` 对已析构的栈上 `Graph`；`facts.cpp:703-711` 的 `aliveLocked` 因图没走 `forgetGraph` 而答"活着"）。
+- **裁决**：**冻结前不动**（修法要动 `Graph` 的"结束必通告"或 `alive_` 的 identity 反查，任一条都碰 `graph`/`facts` 契约面；卡片 `internal/backlog.md` 已排「冻结后」，期望不改 `D-1201-063 ⑫`）。论文写这一条时**不许**写成"内存耗尽没被拒绝"，要写"拒绝正确、清理崩溃"。
