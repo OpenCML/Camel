@@ -393,7 +393,7 @@ c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 29bd1fcea7b59075 ok benchmarks/parallel/cases/kfold.cml
 c35cb3daf33c6026 ok benchmarks/parallel/cases/mandelbrot_rows.cml
 6b15d9be40b2d823 ok benchmarks/parallel/cases/map_heavy.cml
-8c6e42a794a029db ok benchmarks/parallel/cases/map_light.cml
+87fcd8cebd09a4e9 ok benchmarks/parallel/cases/map_light.cml
 893ba5c865ead56f ok benchmarks/parallel/cases/map_medium.cml
 cf176f129a0d3a56 ok benchmarks/parallel/cases/markov_chain.cml
 f28f548770888741 ok benchmarks/parallel/cases/mc_pi.cml
