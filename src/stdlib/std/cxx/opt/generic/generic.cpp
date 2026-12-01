@@ -1470,9 +1470,47 @@ size_t foldDraft(
     std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
     auto &draft   = transaction.edit();
     size_t folded = 0;
+    // The worklist: every node slot is seeded once, and a fold puts back the nodes that read what
+    // was folded, so a node is asked again only when something it reads changed. The graph order is
+    // almost always a topological one, in which case the seed alone settles every node in one pass;
+    // the push is what settles an order that is not (`fold_round` of the Camel side does the same
+    // with the node order, and keeps its round as the belt).
+    std::deque<gc_node_ref_t> work;
+    for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
+        work.push_back(seed);
+    }
+    // Puts the users of a node this visit folded back on the worklist, whatever the body did to
+    // reach its `continue`: the users are read before the body edits, since replacing a node takes
+    // its users with it.
+    struct RequeueOnFold {
+        std::deque<gc_node_ref_t> &work;
+        const std::vector<gc_node_ref_t> users;
+        const size_t &folded;
+        const size_t before;
+        ~RequeueOnFold() {
+            if (folded != before) {
+                for (gc_node_ref_t user : users) {
+                    work.push_back(user);
+                }
+            }
+        }
+    };
     for (bool changed = true; changed;) {
         changed = false;
-        for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        while (!work.empty()) {
+            const gc_node_ref_t id = work.front();
+            work.pop_front();
+            if (!draft.alive(id)) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> users;
+            for (gc_node_ref_t user : draft.normUsersOf(id)) {
+                users.push_back(user);
+            }
+            for (gc_node_ref_t user : draft.withUsersOf(id)) {
+                users.push_back(user);
+            }
+            const RequeueOnFold requeue{work, std::move(users), folded, folded};
             // A branch whose condition is static is replaced by the taken arm.
             if (const auto *h = draft.header(id); h && h->kind == GCNodeKind::Brch) {
                 if (pruneBranch(transaction, id)) {
@@ -1617,9 +1655,14 @@ size_t foldDraft(
             changed = true;
         }
         // Constants can sharpen the types downstream (a reshape to a now constant shape), which
-        // the type folders turn into further constants.
+        // the type folders turn into further constants, and a sharpened type is a change no node's
+        // visit announced: the next round is seeded with every slot again.
         if (changed) {
             (void)camel::runtime::reinferDraftTypes(draft);
+            work.clear();
+            for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
+                work.push_back(seed);
+            }
         }
     }
     const size_t removed = eraseOrphanedChainGates(transaction);
@@ -1708,7 +1751,19 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     // gate forwards the value it reads and changes nothing else (camel::runtime::ungated,
     // camel/runtime/draft.h; docs/design/effects/edges.cn.md 4.6 and 5.3). The gate keeps its place
     // and its wait either way, so this merges the computation and leaves the order it carried.
-    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+    // The worklist: every slot is seeded once, and a merge puts the nodes that read what was merged
+    // back on it, so a node is keyed again after an operand of its became the node it now reads --
+    // the sweep that merges a chain of duplicates reaches its end instead of merging one level.
+    std::deque<gc_node_ref_t> work;
+    for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
+        work.push_back(seed);
+    }
+    while (!work.empty()) {
+        const gc_node_ref_t id = work.front();
+        work.pop_front();
+        if (!draft.alive(id)) {
+            continue;
+        }
         if (!isPureOper(transaction, id) || isWrittenInPlace(draft, id) || readsVariable(id)) {
             continue;
         }
@@ -1743,8 +1798,18 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
                 if (!attrs.has_value()) {
                     continue;
                 }
+                std::vector<gc_node_ref_t> users;
+                for (gc_node_ref_t user : draft.normUsersOf(id)) {
+                    users.push_back(user);
+                }
+                for (gc_node_ref_t user : draft.withUsersOf(id)) {
+                    users.push_back(user);
+                }
                 draft.setNodeAttrs(kept, *attrs);
                 replaceNode(transaction, id, kept);
+                for (gc_node_ref_t user : users) {
+                    work.push_back(user);
+                }
                 ++merged;
                 replaced = true;
                 break;
