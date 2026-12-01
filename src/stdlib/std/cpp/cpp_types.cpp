@@ -1022,7 +1022,7 @@ ProgramValues::hoist(const std::string &type, const std::string &expr, const std
         return it->second;
     }
     // In the namespace `lit`: a name there cannot be hidden by a parameter or a local.
-    const std::string name = constantNames_.unique(hint);
+    const std::string name = constantNames_.unique(cppIdentifier(hint));
     constants.emplace(key, "lit::" + name);
     constants_ += std::format("const {} {}{{{}}};\n", type, name, expr);
     return "lit::" + name;
