@@ -806,7 +806,7 @@ edd0cd3945cca735 ok test/cases/compile/collections/err_set_subscript.cml
 ad93e1eb559b5cb7 ok test/cases/compile/collections/fault_untyped_array.cml
 37c79615eda7e412 ok test/cases/compile/collections/generics.cml
 d17c241d2d459fce ok test/cases/compile/collections/graph_shape.cml
-6be1738f29bf57af ok test/cases/compile/collections/len_of_map_is_its_items.cml
+b05b706e6716b878 ok test/cases/compile/collections/len_of_map_is_its_items.cml
 d5d2bb81e930a52f ok test/cases/compile/collections/macro_constant_trees.cml
 94e5b431ca5fb2d9 ok test/cases/compile/collections/macro_constants.cml
 79508ad8fc780630 ok test/cases/compile/collections/map_basic.cml
