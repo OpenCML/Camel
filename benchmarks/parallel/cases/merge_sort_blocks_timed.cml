@@ -1,0 +1,34 @@
+// test/cases/para/core/merge_sort_blocks_timed.cml: `merge_sort_blocks.cml` with the sorting timed
+// inside the program. `now()` is read once before the first sort call and once after the last, and
+// the difference is printed as `sort_seconds=`, so the reading is the sorting and not the process:
+// the shuffle that makes the input is outside that interval.
+//
+// The two data lines are the case's own output, so a leg that sorts wrongly cannot pass by printing a
+// plausible duration; only the third line differs between legs. Why an interval and not a wall clock:
+// the shuffle is 70% of this shape's serial run, and a wall clock that includes it cannot say what the
+// scheduler did with the part it can actually split.
+
+import { sort, merge_sorted } from array
+import { seed, shuffle, next_key } from random
+import { now } from time
+
+func mergesort(arr: int[], leaf: int) => int[] {
+    return if len(arr) <= leaf then sort(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort(leaf)
+        let rhs = arr[mid..len(arr)]->mergesort(leaf)
+        return merge_sorted(lhs, rhs)
+    }
+}
+
+func main(n: int, leaf: int) sync {
+    seed(1)
+    let arr = (0 .. n)->shuffle<next_key()>
+    let t0 = now()
+    let res = mergesort(arr, leaf)
+    let t1 = now()
+    res[0..16]->println
+    res[len(res) - 4..len(res)]->println
+    println("sort_seconds")
+    println(t1 - t0)
+}
