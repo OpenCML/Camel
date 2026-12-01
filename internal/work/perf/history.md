@@ -299,3 +299,17 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 ⇒ **回退发生在 10-15 与 10-23 之间（era A 之内）**，不是"越过 era A 才低"。同一夹具只换树的拆解把它归到**数据生成（shuffle）的代价**：`shuffle` cpu 在 era A 内 0.241 → 0.853（3.5×），而 `peak` 两端都是 9、`task_graphs` 两端都是 7 ⇒ 切分没变。
 
 **读数纪律（已进 `camel-lane`）**：`cpu/wall` 不能跨时段比（同一夹具 load 79 时 0.88、load 52 时 1.59）；可比的只有同一次运行内的加速比与 `cpu`，且每个数都要带当时 load 与 `[provenance]`。
+
+### 2026-12-01 `#jit` 叶子：能力缺口，不是契约 bug（`D-1201-094 ⑤`）
+
+**机制（三问的答案）**
+- `jit::compile` **不生成机器码**，只做重写（`src/stdlib/jit/src/compile_pass.cpp:104-165`，在调用点写一个 `jit:exec` 节点，内核 `jitExecKernel`）；
+- 机器码由 **FastVM 通道在图版本第一次被调用时懒编译**（`FastVMSchedPass::ensureJitCodeFor`，`fastvm.cpp:1776-1808`），**挂在图版本上**（`FastVmState.jitEntry`，`fastvm.cpp:86-96`），不在节点、不在 pass 里；
+- `std::prl` 看不到：`fastVmRunningPass()` 是 **thread-local**、只有 FastVM 自己设置（`module.cpp:128`）⇒ `nullptr` ⇒ `refuse`（那句 "the back end named no operator"）；hosted 解释器是"只解释、JIT 永远关"的实例；
+- `std::fvm` 看不到：它用 `FastVMConfig{}`（JIT **Disabled**），`ensureJitCodeFor` 第一道 `if (!jitEnabled()) return false;`；只有 `std::jit` 用 `makeDefaultFastVmJitConfig()`。
+⇒ **`jit:exec` 注册是全的，缺的是一个 JIT 打开的 FastVM 实例**：**能力缺口（没给别的调度器留接缝）**，不是契约 bug。措辞：`#jit` 叶子不能被 `std::prl` 调度。
+
+**最小改法（约 30 行 / 3 文件，排冻结后）**：`makeDefaultFastVmJitConfig()` 声明挪出匿名命名空间 → `jitEnabled()` 加 public 访问器 → `module.cpp:128` 改成"没有在跑的 JIT FastVM 就取一个 thread-local 的"，外加每线程持有者与 `ensureJitCodeFor` 的**进程级锁**（`jitFnOf(graph) || jitCompileFailedOf(graph)` 是 check-then-set，跨线程不原子）。
+
+**为什么冻结前不做（决定性读数）**：`-t 1`、n=2e6 次叶子调用，`std::fvm` **0.16 s** vs `jit::compile` + `std::jit hot_threshold=0` **9.23 s（58×）**；`-vv` 里 "reused its prepared version" **2,000,000 次，一次不落** ⇒ **叶子确实是机器码**，慢在**每次越界约 4.5 µs**（取帧 + 根集 + `RunScope`，`SYS 3.86 s` 是分配/GC），且**数组操作在机器码里仍走 `invokeNativeOperator`**。
+⇒ **"叶子机器码 + `prl` 调度"只有在每次叶子调用有几十 µs 以上的活时才划算**；逐元素 `#jit` 叶子修好接缝也快不起来。

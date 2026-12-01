@@ -414,3 +414,13 @@ ninja: build stopped: subcommand failed.
 ⇒ 处置：**整个退役**（删枚举、消息、两表各一行，生成器重生成两份文档，一笔，`--check` 绿），不再选"只改措辞"。派工第一步是**在当尖复核"有没有发射点"**，有就退回措辞版。
 
 **教训**：引用 `file:line` 之前先在**要报的那棵树**上 `git grep` 一次——我引的是一份已经前进过的树里的行号，等于把旧事实当现行事实；这跟"注释不能当机制"是同一类错。
+
+## 2026-12-01 `0x000223` 退役落地读数
+
+枝 `lane/misc-0x000223-retire @ bacf0efa75`（基 `10c6195f4f`）：**6 文件 / +6 / −62**（枚举 1 行、消息 8 行、两表各 1 行、两份生成器产出的文档）；`diagnostics-catalog --write` 得 **341 codes**，`camel-for-ai --write` 在有本树安装的构建机上生成；`-AsMerge` **`total 7799 / pass 4699 / fail 1`**，唯一红 = 基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`；`status` 0 行。
+
+**留着的两处不动**：`pass_as_value.plan.toml:207` 的 `expect_output_not_contains`（负断言，名字失效后永远成立，改它等于动期望）；`internal/work/**` 与 `internal/plans/**` 里的历史记录。
+
+## 2026-12-01 promotion 109
+
+`develop 21ff1489bd36 → cdc6e22ad50e`，`verdict: no new red`，`new=0 / fixed=0`，`[SUMMARY] total 7494 / pass 7467 / fail 1 / skip 23 / known 3`，`[plans] 418/418`；`accepted_missing_cases` 恰好 1 条（`75adf89318` 把 `value.module_pass_that_states_resources_is_refused` 改名为 `…_keeps_its_uses` 并翻成正例，`moved-entries.json` 有记），**不是放过红**。前一车被完整性门拒（无记录、无发布、不持锁）。记录枝 `7637ba5c45` 已按 records-only 合并落地（`10c6195f4f`）。
