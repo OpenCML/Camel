@@ -338,6 +338,11 @@ param(
     # the local settings file decides.
     [string]$StateDir = '',
     [ValidateSet('Release', 'Debug')][string]$Config = 'Release',
+    # The build the plan reads, handed to the runner as `--build <value>` (`release` = out/latest,
+    # `debug` = out/debug). `-Config Debug` builds that install; it does not make a plan read it,
+    # because the runner chooses by layer (`--tier debug` -> out/debug) and a fast-layer run would
+    # read out/latest. Empty passes no `--build` and leaves the runner's own choice alone.
+    [ValidateSet('release', 'debug')][string]$Build = '',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 16,
@@ -1287,9 +1292,11 @@ if ($null -ne $loadStart) {
 }
 
 
-# The install the plan will actually use: `--tier debug` makes the plan runner read out/debug;
-# every other run reads out/latest. The -NoBuild guard checks that directory (H149).
-$verifyTag = if ($Tier -eq 'debug') { 'debug' } else { 'latest' }
+# The install the plan will actually use: `--tier debug` makes the plan runner read out/debug and
+# every other run reads out/latest, unless `-Build` names the install. The -NoBuild guard checks that
+# directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
+# and a guard still checking out/latest would accept a Debug install nobody verified.
+$verifyTag = if ($Build) { if ($Build -eq 'debug') { 'debug' } else { 'latest' } } elseif ($Tier -eq 'debug') { 'debug' } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
@@ -2530,6 +2537,10 @@ try {
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
+    # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
+    # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
+    # the debug layer. Empty is nothing, and the runner's choice stands.
+    $buildArg = if ($Build) { " --build '$Build'" } else { '' }
     # The back ends this run asks the runner to keep, said on this side, because two of the three ways
     # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
     # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
@@ -2586,7 +2597,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # -- the list is the one taken against that base -- but the list is what it reads.
         $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
         $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -2596,7 +2607,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
     } else {
         ':'
     }
