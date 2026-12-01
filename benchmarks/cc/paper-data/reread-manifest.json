@@ -179,8 +179,8 @@
         "site": "workstation",
         "window": "night-2",
         "est_minutes": 15,
-        "depends_on": ["a size sweep driver"],
-        "status": "needs-driver",
+        "depends_on": ["the size sweep driver, size-sweep.ps1"],
+        "status": "written",
         "commands": [
           {
             "site": "workstation",
@@ -189,9 +189,9 @@
             "produces": "one line per (size, back end, repetition) with the nine sizes of the mock; the script runs the same timed command line run_cell.ps1 runs, with --arg size=<n> replacing the bench_args of programs.tsv"
           }
         ],
-        "notes": "the driver does not exist yet: it is a loop around the matrix's own timed command line, and its only new decision is the size list. It is also the natural home of the perf-e-size sweep."
+        "notes": "the driver is in the tree -- size-sweep.ps1 around size-sweep.mjs: a loop around the matrix's own timed command line whose only new decision is the size list. It is also the natural home of the perf-e-size sweep."
       },
-      "gaps": { "driver": "benchmarks/cc/paper-data/size-sweep.ps1 is to be written by the measurement line (benchmarks/, not test/)" }
+      "gaps": { "driver": "driven: size-sweep.ps1 is in the tree and runs (on the build host it wrote 16 rows for b1 at n=50,100, every row ok, cpp included), and its numbers are still not readings until the night window takes them on a quiet machine" }
     },
     {
       "csv": "perf-e-size",
@@ -368,8 +368,8 @@
         "site": "workstation",
         "window": "night-1 for the counts, night-2 for the times",
         "est_minutes": 12,
-        "depends_on": ["the eqsat timer", "perf-matrix's nvm_s for the share"],
-        "status": "needs-driver",
+        "depends_on": ["the eqsat timer, rewrite-eqsat.mjs", "perf-matrix's nvm_s for the share"],
+        "status": "written",
         "commands": [
           {
             "site": "workstation",
@@ -380,13 +380,13 @@
           {
             "site": "workstation",
             "cwd": "the tree",
-            "run": "camel <D-program> std::cxx::saturate --time-phases=<f>  (with the stage's own time::timed span around it)",
-            "produces": "saturation_s from the span, time_saturation as that over perf-matrix's nvm_s for the same program, and the two optimiser times from the pass rows"
+            "run": "node benchmarks/cc/paper-data/rewrite-eqsat.mjs --camel <profile build> --out <csv>",
+            "produces": "saturation_s from the depth-0 name=pass detail=std::cxx::saturate row of the profile build's --time-phases timeline (its own wall_ns, not a wall clock around a child), time_greedy and time_eqsat from the in-program time::timed spans of rewrite-timed.cml, and time_saturation once perf-matrix's nvm_s is handed in"
           }
         ],
         "notes": "the mock's eqsat is the tree's saturate road; the paper's word and the code's word should be reconciled in one line before the table is rendered. The share column depends on perf-matrix, so it is one of the few cells that reads across two tables."
       },
-      "gaps": { "timer": "the W8 script deliberately takes no timing; the four time columns need a timer this plan cannot name as existing" }
+      "gaps": { "timer": "driven: rewrite-eqsat.mjs takes the saturation time from the profile timeline's depth-0 name=pass detail=std::cxx::saturate row and writes that row verbatim into the CSV's note; the W8 script still deliberately takes no timing, and time_greedy/time_eqsat stay the in-program spans of rewrite-timed.cml" }
     },
     {
       "csv": "rewrite-native",
