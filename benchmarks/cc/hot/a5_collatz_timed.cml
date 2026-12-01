@@ -1,0 +1,36 @@
+// The A-class HotSpot program of `README.md`, measured the way `D-1201-107` ① asks: the hot load
+// (`total`) is framed by `time::timed`, which runs one call as a dependency and answers it in whole
+// nanoseconds (design principles 3.4 -- two `now()` moments lose the resolution and can be folded,
+// merged or left asynchronous). Everything else -- start-up, parse, the compilation of the program,
+// and in the `whole` run the `std::opt` pass -- is outside that call: a pass named on the command
+// line has run before `main` starts, so the same file serves (A) no optimisation and (B) `std::opt`.
+//   camel a5_collatz_timed.cml std::fvm --arg lim=30000            // (A)
+//   camel a5_collatz_timed.cml std::opt std::fvm --arg lim=30000   // (B)
+import { timed } from time
+
+func next(x: int) => int {
+    return if x % 2 == 0 then x / 2 else 3 * x + 1
+}
+
+func steps(n: int) => int {
+    let r = loop x = n, c = 0 while x != 1 do {
+        (next(x), c + 1)
+    }
+    return r.1
+}
+
+func total(f: (n: int) => int, lim: int) => int {
+    let r = loop i = 1, s = 0 while i <= lim do {
+        (i + 1, s + f(i))
+    }
+    return r.1
+}
+
+func main(lim: int) sync {
+    // `timed` runs a function of one argument; the hot load takes two, so the call is wrapped once
+    // (the wrapper `bench::timeit` writes for the same reason) and the number is the load's own.
+    let call = func (u: int) => int { total(steps, lim) }
+    let (r, nanoseconds) = timed(call, 0)
+    println(r)
+    'BENCH load_ns={}'->format<nanoseconds>->println
+}
