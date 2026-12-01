@@ -645,3 +645,15 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 · `test/plans/**` 零悬空；`test/cases/**` 之间没有按路径的 `import`（这一类在当尖无实例，用计数说话）。
 
 **边界（写在文件头注释里，也记在这里）**：它只回答"这个字符串是否指向一个存在的文件"，**不回答"这个字符串是代码还是说明"**；注释里的路径也会被列出，由读者与 `--allow` 判定。要区分就得按文件类型做词法剥离，那会让"只读量具"变重——保持现在这样并写明边界。
+
+## 2026-12-01 合并工具的生成物步骤验收（`task-636`，`D-1201-073 ①`）
+
+- **改造**（`lane/tools-merge-batch-camel-checks`，已进尖 `c053dda61271`）：`scripts/generated-files.json` 给需要 `camel` 的生成物条目加 `host` 标记；`merge-batch.mjs` 本地只跑 `coverage-table` 与 `internal/reports/README.md`，四页生成物（`docs/stdlib-reference.md` + 三个 `camel-for-ai*`）走 `camel-remote.ps1 -Generate`（check → 需要才 regenerate → 再 check → 同一次调用把文件送回）；`stdlib-reference.mjs:2112-2121` 那句与代码不符的注释（"need no install at all"）改对。
+- **分工读数（原文）**：`merge-batch: check test/selection/coverage-table.json … exit 0`、`check internal/reports/README.md … exit 0`、`regenerate on the host (docs/stdlib-reference.md, …camel-for-ai-stdlib-signatures.md, …camel-for-ai.md, …camel-for-ai-diagnostics.md), with the build of this batch` ⇒ `exit 0 (9.7 s)`；**整份日志 `grep verify-doc` = 0 命中** ⇒ 本地不再需要为这道 check 特批构建。
+- **不空转的证据（坏页演练，`--push` 未给、跑完即删）**：
+  - 宿主那步点名该文件：`regenerate on the host (… docs/stdlib-reference.md …)` ⇒ `exit 0 (12.0 s)`；
+  - 修复**真的落进合并提交**：`7d449ae8a6 generated files checked and regenerated on the merged tree`，`docs/stdlib-reference.md | 9983 insertions(+), 1 deletion(-)`；
+  - 合并提交里的页与好页 **`sha256 423d332bfcf3…` 相等**；跑完 `status --porcelain -uall` **0 行**。
+- **判据措辞的更正**：原判据"坏页必须让批被拦住"**在正常输入下构造不出来**——`generated-files.json` 的语义是 `check 红 → regenerate → 再 check`，坏页一定修得好；"再 check 仍红才拦"这条路径保留但不作为本轮证据。改为"**宿主那步介入并点名该文件、且修复内容真的折进提交**"。
+- **两条"页过期"红已消**（尖 `f746a42e33fe`、宿主）：`[PASS] registry.reference_is_generated 1.11 s`（同计划另一红 `registry.migrations_stay_migrated` 是既有红，与页无关）、`[PASS] docs.ai_reference.current 527.00 ms`。
+- **一条硬性质（写给冻结页）**：合并位树**必须干净**——"改一行不提交"进不到 cheap check，`merge-batch` 当场拒：`the seat … is not the committed tree this batch reads: 1 path(s) are edited or untracked`（exit 2）。演练只能"提交在演练枝、不推、跑完即删"。
