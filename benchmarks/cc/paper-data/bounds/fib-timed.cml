@@ -1,0 +1,30 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// perf-bounds variant of `benchmarks/parallel/cases/fib.cml`: the same work, wrapped in the two
+// spans the bound is read from. The original case is not touched.
+//
+//   T1        the whole work (`fib(30)`), as one `time::timed` span, run with `std::prl -t 1`.
+//   T_serial  this program's serial segments, summed. It has one, and it is the whole work: two
+//             recursive calls with no path between them are still one scalar call chain -- the
+//             program has no parallel part at all, so its bound is 1 by construction. The second
+//             span below is the same call again.
+//
+// The point of this case is the bound, not a ratio: it is in the five so that the table shows a
+// program where the upper bound is 1 and says why.
+
+import { timed } from time
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    let (check, total_ns) = timed(func (u: int) => int { fib(30) }, 0)
+    // the serial segment: the whole recursion, again -- see the head comment
+    let (check2, serial_ns) = timed(func (u: int) => int { fib(30) }, 0)
+    println(check)
+    'BOUNDS program=fib total_ns={} serial_ns={} segments=1 check={}'
+        ->format<total_ns, serial_ns, check + check2>
+        ->println
+}
