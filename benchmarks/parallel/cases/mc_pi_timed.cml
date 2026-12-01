@@ -1,0 +1,27 @@
+// `mc_pi.cml` with the sampling timed inside the program: `now()` is read once before the map that
+// samples and once after the reduce that sums it, and the difference is printed as `mpi_seconds`,
+// so the reading is the sampling and not the process. The two parameters are constants, so there is
+// nothing else to keep outside that interval; the print is outside it too.
+//
+// The first line is the case's own data line, so a leg that samples wrongly cannot pass by printing
+// a plausible duration: only the last two lines (the label and the interval) differ between legs.
+// Why an interval and not a wall clock: the twelve streams are the part a scheduler can split, and a
+// wall clock that includes the process's start-up cannot say what the scheduler did with it.
+
+import { pi_hits } from sim
+import { now } from time
+
+func main() sync {
+    let repeat = 16
+    let samples_per_worker = 2000000
+    let t0 = now()
+    let total_hits = (0 .. repeat)->map<func (i: int) => int {
+        pi_hits(samples_per_worker, i * 7919)
+    }>->reduce<func (acc: int, cur: int) => int {
+        acc + cur
+    }, 0>
+    let t1 = now()
+    println(format<total_hits>('Total hits = {}'))
+    println("mpi_seconds")
+    println(t1 - t0)
+}
