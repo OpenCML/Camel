@@ -169,12 +169,84 @@ template <typename Value>
     return out;
 }
 
+namespace {
+
+/// Orders `positions` by their draws: `(draw, position)` ascending, the total order the shuffle
+/// body states as `(value < value) || (value == value && position < position)`. One pass per 8 bits
+/// of the draw, the buckets distributed in place (`draws` and `positions` moved together); a bucket
+/// of at most `kRadixLeaf` entries is finished by an insertion sort on the same total order, which
+/// is cheaper than another 256-way pass.
+void radixDrawsByPosition(uint64_t *draws, uint32_t *positions, size_t lo, size_t hi, int shift) {
+    const size_t count = hi - lo;
+    if (count < 2) {
+        return;
+    }
+    constexpr size_t kRadixLeaf = 24;
+    if (shift < 0 || count <= kRadixLeaf) {
+        for (size_t i = lo + 1; i < hi; ++i) {
+            const uint64_t draw     = draws[i];
+            const uint32_t position = positions[i];
+            size_t j                = i;
+            while (j > lo &&
+                   (draws[j - 1] > draw || (draws[j - 1] == draw && positions[j - 1] > position))) {
+                draws[j]     = draws[j - 1];
+                positions[j] = positions[j - 1];
+                --j;
+            }
+            draws[j]     = draw;
+            positions[j] = position;
+        }
+        return;
+    }
+    uint32_t bucket[256] = {};
+    for (size_t i = lo; i < hi; ++i) {
+        ++bucket[(draws[i] >> shift) & 0xFF];
+    }
+    size_t begin[257];
+    begin[0] = lo;
+    for (size_t d = 0; d < 256; ++d) {
+        begin[d + 1] = begin[d] + bucket[d];
+    }
+    size_t next[256];
+    for (size_t d = 0; d < 256; ++d) {
+        next[d] = begin[d];
+    }
+    // The distribution of the counting sort, in place: each entry is carried to the bucket its
+    // digit names and the entry that stood there is carried on, until one belongs to the bucket
+    // being filled.
+    for (size_t d = 0; d < 256; ++d) {
+        while (next[d] < begin[d + 1]) {
+            uint64_t draw     = draws[next[d]];
+            uint32_t position = positions[next[d]];
+            size_t home       = (draw >> shift) & 0xFF;
+            while (home != d) {
+                std::swap(draws[next[home]], draw);
+                std::swap(positions[next[home]], position);
+                ++next[home];
+                home = (draw >> shift) & 0xFF;
+            }
+            draws[next[d]]     = draw;
+            positions[next[d]] = position;
+            ++next[d];
+        }
+    }
+    for (size_t d = 0; d < 256; ++d) {
+        if (bucket[d] > 1) {
+            radixDrawsByPosition(draws, positions, begin[d], begin[d + 1], shift - 8);
+        }
+    }
+}
+
+} // namespace
+
 /// `xs->shuffle<k>` for an array of numbers: `xs[permutation(k, len(xs))]`, with the permutation
 /// the positions ordered by one uniform draw each, the f64 `uniform` of the key folded with the
 /// position, ties in position order (stdlib/random.cml). The draws are made as the whole-array
-/// draw makes them and ordered together with their positions, and the elements are written
-/// straight to the result, so the permutation and the array of draws are never built: the result
-/// is the body's bit for bit, with 16 bytes of working memory for each element in place of 40.
+/// draw makes them and ordered together with their positions by `radixDrawsByPosition`, and the
+/// elements are written straight to the result, so the permutation and the array of draws are never
+/// built as the body builds them: the result is the body's bit for bit, with 12 bytes of working
+/// memory for each element in place of 40, and the order made in radix passes over the bits of a
+/// draw rather than in comparisons.
 template <typename T> slot_t shuffleOf(ArgsView &with, ArgsView &norm) {
     const philox::Key key = readKey(with.get<Struct *>(0));
     ::Array *xs           = norm.get<::Array *>(0);
@@ -184,21 +256,40 @@ template <typename T> slot_t shuffleOf(ArgsView &with, ArgsView &norm) {
     if (n == 0) {
         return toSlot(out);
     }
-    struct Draw {
-        double value;
-        philox::u64 position;
-    };
-    std::vector<Draw> draws(n);
-    for (size_t i = 0; i < n; ++i) {
-        draws[i] = {uniformBits<double>(blockOf(foldKey(key, i), 0)), i};
-    }
-    std::sort(draws.begin(), draws.end(), [](const Draw &a, const Draw &b) {
-        return a.value < b.value || (a.value == b.value && a.position < b.position);
-    });
     const T *from = xs->dataAs<T>();
     T *to         = out->dataAs<T>();
+    if (n > static_cast<size_t>(0xFFFFFFFFull)) {
+        // A position is 32 bits in the radix path; an array that large keeps the comparison sort.
+        struct Draw {
+            double value;
+            philox::u64 position;
+        };
+        std::vector<Draw> draws(n);
+        for (size_t i = 0; i < n; ++i) {
+            draws[i] = {uniformBits<double>(blockOf(foldKey(key, i), 0)), i};
+        }
+        std::sort(draws.begin(), draws.end(), [](const Draw &a, const Draw &b) {
+            return a.value < b.value || (a.value == b.value && a.position < b.position);
+        });
+        for (size_t i = 0; i < n; ++i) {
+            to[i] = from[draws[i].position];
+        }
+        return toSlot(out);
+    }
+    // A draw is the 53-bit integer `uniformBits<double>` makes (`high * 2^26 + low` times 2^-53),
+    // so ordering draws by that integer is ordering them by the values the body orders, and two
+    // draws are equal exactly when their integers are.
+    std::vector<uint64_t> draws(n);
+    std::vector<uint32_t> positions(n);
     for (size_t i = 0; i < n; ++i) {
-        to[i] = from[draws[i].position];
+        const philox::Block w = blockOf(foldKey(key, i), 0);
+        draws[i]              = (w.word[0] >> 5) * 67108864ull + (w.word[1] >> 6);
+        positions[i]          = static_cast<uint32_t>(i);
+    }
+    // 53 bits: the most significant digit is bits 48..55.
+    radixDrawsByPosition(draws.data(), positions.data(), 0, n, 48);
+    for (size_t i = 0; i < n; ++i) {
+        to[i] = from[positions[i]];
     }
     return toSlot(out);
 }
