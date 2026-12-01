@@ -1,7 +1,7 @@
 title = "graph.cml 的 exit 按原则 3.8 改成 => Node?，连同用到它的用例"
 owner = "coordinator"
-stage = "开发"
+stage = "等冻结"
 since = "2026-12-01T11:14+08:00"
 branches = []
-criteria = ["src/stdlib/graph.cml 的 exit 变成 => Node?，调用侧显式解包", "probe.editview 全绿，设计稿示例与库逐字一致"]
-links = []
+criteria = ["先定语义：`none` 指『图里没有出口节点』（按 11-30 实测从不发生）还是『出口类型是 Void』——这一句不定，签名改了也是二选一各写一半", "src/stdlib/graph.cml 的 exit 变成 => Node?，17 个调用侧显式解包（match/?:），不为编译改判据", "n_exit_of_a_void_graph.cml 的期望从『故障 + 判词』改成 null，并补『无空』一侧的用例（今天只有 void 一侧）；判词原文见 11-30 那页", "『全绿』的口径要写清：包不包 known failure（当尖 probe.editview 是 fail 0 / known 1：editview.generic_block）", "重生成 docs/stdlib-reference.md 与 docs/reference/camel-for-ai-stdlib-signatures.md（两处都写着 exit: (d: Graph) => Node）"]
+links = ["internal/reports/2026-11-30-exit-a-graph-that-yields-nothing.cn.md"]
