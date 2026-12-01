@@ -1305,6 +1305,61 @@ bool passesWhatItReadsOn(
     if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Access) {
         return true;
     }
+    // An operator that builds code out of what it was handed, and then runs that code, does not end
+    // the values packed inside it: `with_grad` and `grad` are the shape -- the closure they are
+    // given captured the boxes, the operator builds a program from it and runs that program, and
+    // the boxes are still read after this call has returned
+    // (`modules.autodiff/grad_captured_var_written.macro.opt` read one after the graph that
+    // released it had given its last reference back, and the count found it disposed). The table's
+    // own rule is where a packed reference comes back: where the packing value dies (exec_plan.h,
+    // the note before `RefGiveBack`), and such an operator keeps that packing value past the call
+    // -- so the row is not laid and the packed value counts as kept (the note on `refKeptAt`).
+    //
+    // What is *not* this case, and the reason this asks the operator rather than the type of the
+    // value that carries it: an operator that calls the closure once per element and lets it go
+    // when the call returns. `foreach`, `map`, `filter` and `reduce` are those shapes; a
+    // `state::Ref` an element function captured comes back at the operator's position
+    // (`test/passes/test/plan_refs.cpp`, the note on the `PLAN_REF_MARKED` line;
+    // `ref.foreach_gives_back`), because that is where the packing value dies. The declaration that
+    // tells the two apart is the element-call one an operator states
+    // (`OperatorTable::elementCalls`, the `:mark/*_arr` rows in builtin_semantics.cpp): an element
+    // caller runs the closure and ends it there. A CALL is not this case: a value read by a call
+    // and packed into nothing comes back at that call, and the value a call *runs* is what the call
+    // ends
+    // (`return false` below), which is the answer the shape with `let read = func () { ... };
+    // read()` needs.
+    if (node->kind == GCNodeKind::Oper) {
+        const auto *body = graph.nodeBodyAs<GCOperBody>(at);
+        const bool elementCalls =
+            body != nullptr && camel::core::OperatorTable::instance().isMarked(body->oper);
+        if (!elementCalls) {
+            for (const camel::execute::ExecutionPredecessor &predecessor :
+                 camel::execute::executionPredecessorsOf(graph, at)) {
+                if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data ||
+                    predecessor.node >= carried.size()) {
+                    continue;
+                }
+                const std::vector<gc_node_ref_t> &packed = carried[predecessor.node];
+                if (std::find(packed.begin(), packed.end(), value) == packed.end()) {
+                    continue;
+                }
+                const GCNode *carrier = graph.node(predecessor.node);
+                const camel::core::type::Type *carrierType =
+                    carrier != nullptr ? carrier->dataType() : nullptr;
+                if (carrierType == nullptr) {
+                    continue;
+                }
+                const camel::core::type::TypeCode code = carrierType->code();
+                // The carrier is the closure or stream this operator was handed: what it captured
+                // goes where the operator runs it, not where the value is passed in.
+                if (code == camel::core::type::TypeCode::Function ||
+                    code == camel::core::type::TypeCode::Stream) {
+                    return true;
+                }
+            }
+        }
+    }
+
     switch (node->kind) {
     case GCNodeKind::Func:
         return true;
