@@ -1,0 +1,528 @@
+#!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The paper's data contract, as a script.
+ *
+ * The paper's tables and figures read one CSV per table and figure from the archive repository's
+ * mock data, by file name and by column. A frozen night replaces those files with readings of the
+ * same shape, and the paper then re-renders without being edited. This script writes that shape:
+ * `columns.json` holds the names and the columns, and each subcommand fills the cells it can read
+ * from the tree it runs in.
+ *
+ * Two rules decide every cell, and they are the reason several columns are empty:
+ *
+ *   - **It never times anything itself.** A time cell is copied from a reading a program took
+ *     *inside* itself (`time::now()`, `--time-phases`, `std::profile`). A clock this script started
+ *     around a child process measures that process's wall time, which is a different quantity and
+ *     not the one the contract names. Where a column needs such a reading and none exists, the cell
+ *     stays empty.
+ *   - **It never invents a cell.** A column with no reading in the tree is empty, and the meta file
+ *     beside the CSV names that column and the reason. An empty cell is a fact about the reading; a
+ *     filled-in guess would look like a reading.
+ *
+ * It writes data and nothing else: one CSV and one meta file per family. It draws no conclusion and
+ * edits no page.
+ *
+ * Usage:
+ *   node benchmarks/cc/paper-data/paper-data.mjs <subcommand|all> [options]
+ *
+ * The subcommands are the names in `columns.json` plus `runtime-cost`. Options:
+ *
+ *   --out <dir>              where the CSVs and their meta files go ($TMPDIR/camel-paper-data)
+ *   --camel <path>           the binary whose sha256 goes into every meta file
+ *   --window <text>          the measuring window, recorded in every meta file
+ *   --tier <name>            the layer the readings were taken at ("fast")
+ *   --backends <list>        the back ends the readings cover
+ *   --matrix-bench <path>    the RQ1 matrix's bench-sized cells: 13 columns, one line per repetition
+ *   --ablation <path>        the RQ2 ablation's per-configuration table
+ *   --w8 <path>              the saturating-versus-greedy reading
+ *   --rewrite-quality <path> the Lang-versus-C++ per-case table
+ *   --libraries <path>       the library size reading
+ *   --stage-faults <path>    the injected-fault reading
+ *   --runtime-cost <path>    a long table of the runtime-cost items, if one was measured
+ */
+
+import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(HERE, '..', '..', '..')
+const CONTRACT = JSON.parse(fs.readFileSync(path.join(HERE, 'columns.json'), 'utf8'))
+
+// The runtime-cost paragraph: eight placeholders and the sentence's total. The item names are this
+// script's short handles for those eight numbers; `program`, `metric`, `take` and `unit` are copied
+// from the measuring page, and `unit` is filled only where that page states one.
+const RUNTIME_COST = {
+  name: 'runtime-cost',
+  paper: 'the runtime-cost paragraph of RQ1',
+  placeholders: 8,
+  columns: ['item', 'program', 'backend', 'metric', 'value', 'unit', 'reps', 'take', 'meta'],
+  rows: [
+    { item: 'commit-select', program: 'benchmarks/e8-commit', metric: 'commit time, tiered check', take: 'median', meta: 'one fixed replace at 10^2 to 10^6 nodes; the whole curve is reported' },
+    { item: 'commit-all', program: 'benchmarks/e8-commit', metric: 'commit time, every check asked', take: 'median', meta: 'the same commit as commit-select, with every check asked' },
+    { item: 'version-live-max', program: 'opt::cse then with_grad, 10^4 rounds', metric: 'graph_versions_max', meta: 'graph_versions_final and the collection count are reported beside it' },
+    { item: 'first-exec', program: 'opt::cse then with_grad, 10^4 rounds', metric: 'exec:plan and fvm:bytecode, per new version', unit: 'ms', take: 'median', meta: 'the bytecode share of the first execution is reported beside it' },
+    { item: 'stage-per-step', program: 'the training program of the running example', metric: 'loss->opt::cse->with_grad over one training step', meta: 'both intervals framed by time::now() in the program' },
+    { item: 'stage-per-run', program: 'the training program of the running example', metric: 'the same stage over the whole main body', meta: 'compile time is outside the interval' },
+    { item: 'frontend-share-min', program: 'every RQ1 program', metric: 'frontend time over whole-process wall time', meta: 'the minimum over the programs' },
+    { item: 'frontend-share-max', program: 'every RQ1 program', metric: 'frontend time over whole-process wall time', meta: 'the maximum over the programs' },
+    { item: 'combined-share', program: 'the training program of the running example', metric: 'commit + first execution + stage, over the main body', meta: 'each item is reported apart as well' }
+  ]
+}
+
+const exit2 = (message) => {
+  process.stderr.write(`paper-data: ${message}\n`)
+  process.exit(2)
+}
+
+function argValue(argv, flag, fallback = '') {
+  const i = argv.indexOf(flag)
+  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : fallback
+}
+
+function git(args) {
+  try {
+    return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
+function sha256Of(file) {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  } catch {
+    return ''
+  }
+}
+
+/** Splits a CSV line, honouring the quoting the readings use (double quotes, doubled inside). */
+function splitCsvLine(line) {
+  const cells = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cell += '"'
+        i += 1
+      } else if (ch === '"') {
+        quoted = false
+      } else {
+        cell += ch
+      }
+    } else if (ch === '"') {
+      quoted = true
+    } else if (ch === ',') {
+      cells.push(cell)
+      cell = ''
+    } else {
+      cell += ch
+    }
+  }
+  cells.push(cell)
+  return cells.map((c) => c.trim())
+}
+
+/**
+ * Reads a reading's CSV. `skip` says how many leading lines are the reading's provenance rather
+ * than table (a reading often carries its tip and its instrument above the header).
+ */
+function readReading(file, { skip = 0 } = {}) {
+  if (!file || !fs.existsSync(file)) return null
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
+  const table = lines.slice(skip).filter((l) => l.length > 0)
+  if (table.length === 0) return null
+  return { header: splitCsvLine(table[0]), rows: table.slice(1).map(splitCsvLine), file }
+}
+
+function cell(reading, row, name) {
+  const i = reading.header.indexOf(name)
+  return i >= 0 && i < row.length ? row[i] : ''
+}
+
+function median(values) {
+  const numbers = values.map(Number).filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
+  if (numbers.length === 0) return ''
+  const middle = Math.floor(numbers.length / 2)
+  return numbers.length % 2 === 1 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2
+}
+
+function csvText(header, rows) {
+  const escape = (value) => {
+    const text = value === undefined || value === null ? '' : String(value)
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  }
+  const lines = [header.map(escape).join(',')]
+  for (const row of rows) lines.push(header.map((name) => escape(row[name])).join(','))
+  return `${lines.join('\n')}\n`
+}
+
+// ---------------------------------------------------------------- the twelve families
+
+/**
+ * One function per family. Each returns `rows` (objects keyed by the contract's column names, so a
+ * row cannot drift out of alignment with the header), the readings it consumed, the command each
+ * filled column comes from, and the reason each empty column is empty.
+ */
+const GENERATORS = {
+  'perf-matrix': (options) => {
+    const reading = readReading(options.matrixBench)
+    const byId = new Map()
+    if (reading) {
+      for (const row of reading.rows) {
+        const id = cell(reading, row, 'program')
+        if (!id) continue
+        if (!byId.has(id)) byId.set(id, { id })
+        const backend = cell(reading, row, 'backend')
+        const opt = cell(reading, row, 'opt')
+        // `exec_ms` is the program's own in-process execution time (--time-phases), not a clock
+        // around the process: it is the only time a plan cell of this table may carry.
+        byId.get(id)[opt === '1' ? `${backend}_opt` : backend] = cell(reading, row, 'exec_ms')
+      }
+    }
+    const expectedOf = (id) => {
+      const file = path.join(ROOT, 'benchmarks', 'rq1', 'matrix', 'expected', `${id}-bench.txt`)
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split(/\r?\n/)[0] : ''
+    }
+    const rows = [...byId.values()].map((entry) => ({ ...entry, expected: expectedOf(entry.id) }))
+    return {
+      rows,
+      inputs: [options.matrixBench],
+      columnsFrom: {
+        id: 'matrix program id',
+        nvm_s: 'matrix exec_ms, back end nvm, opt 0, check-sized cell',
+        nvm: 'matrix exec_ms, back end nvm, opt 0',
+        nvm_opt: 'matrix exec_ms, back end nvm, opt 1',
+        fvm: 'matrix exec_ms, back end fvm, opt 0',
+        fvm_opt: 'matrix exec_ms, back end fvm, opt 1',
+        jit: 'matrix exec_ms, back end jit, opt 0',
+        jit_opt: 'matrix exec_ms, back end jit, opt 1',
+        prl: 'matrix exec_ms, back end prl, opt 0',
+        prl_opt: 'matrix exec_ms, back end prl, opt 1',
+        cpp: 'matrix exec_ms, back end cpp, opt 0',
+        cpp_opt: 'matrix exec_ms, back end cpp, opt 1',
+        expected: 'benchmarks/rq1/matrix/expected/<id>-bench.txt, first line'
+      },
+      unreadable: {
+        name: 'programs.tsv carries an id and a size, not a display name',
+        class: 'the paper groups the programs, and that grouping is in no reading here',
+        cpython: 'the reference implementations are not in this tree: benchmarks/rq1/crosslang runs them only from --refs, and does not time them',
+        node: 'as cpython',
+        gxx: 'as cpython',
+        tensor: 'no reading in this tree carries this column',
+        tensor_peer: 'as tensor'
+      }
+    }
+  },
+
+  'perf-startup': (options) => {
+    const reading = readReading(options.matrixBench)
+    const groups = new Map()
+    if (reading) {
+      for (const row of reading.rows) {
+        const key = `${cell(reading, row, 'backend')}|${cell(reading, row, 'opt')}`
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(cell(reading, row, 'startup_ms'))
+      }
+    }
+    // The contract's row is `column, ms, ms_opt`: one row per column of table perf-matrix.
+    const rows = []
+    for (const [key, values] of groups) {
+      const [backend, opt] = key.split('|')
+      if (opt === '1') continue
+      const optValues = groups.get(`${backend}|1`) || []
+      rows.push({ column: backend, ms: median(values), ms_opt: median(optValues) })
+    }
+    return {
+      rows,
+      inputs: [options.matrixBench],
+      columnsFrom: {
+        column: 'the matrix back end name',
+        ms: 'matrix startup_ms, opt 0, median over the programs',
+        ms_opt: 'matrix startup_ms, opt 1, median over the programs'
+      },
+      unreadable: { column: 'which of the contract\'s 17 rows each back end is cannot be read here: the mock file names them' }
+    }
+  },
+
+  'perf-b1-size': () => ({
+    rows: [],
+    inputs: [],
+    columnsFrom: {},
+    unreadable: {
+      all: 'no size-sweep driver: benchmarks/rq1/matrix/run_cell takes -Size check|bench only, and programs.tsv holds one size per program'
+    }
+  }),
+
+  'perf-e-size': () => ({
+    rows: [],
+    inputs: [],
+    columnsFrom: {},
+    unreadable: {
+      all: 'no size-sweep driver, and no page maps the E-class rows to the tensor benchmark harness',
+      pytorch: 'the tensor harness times PyTorch models (mlp, lenet, gru, transformer), not the E-class rows'
+    }
+  }),
+
+  'perf-cores': () => ({
+    rows: [],
+    inputs: [],
+    columnsFrom: {},
+    unreadable: {
+      all: 'the prl window names three programs (merge sort, binary trees, fib) where this table has five (C0 to C4), and the RQ1 matrix carries no C3 program',
+      C3: 'no program of that name is in benchmarks/rq1/matrix/programs.tsv'
+    }
+  }),
+
+  'perf-bounds': () => ({
+    rows: [],
+    inputs: [],
+    columnsFrom: {},
+    unreadable: { all: 'no instrument computes an upper bound, and the definition of the bound is written down nowhere in this tree' }
+  }),
+
+  'local-rewrite': (options) => {
+    const reading = readReading(options.ablation)
+    const rows = reading
+      ? reading.rows.map((row) => ({
+        program: 'mlp',
+        config: cell(reading, row, 'config'),
+        read: cell(reading, row, 'read_data'),
+        scalar: cell(reading, row, 'scalar'),
+        tensor: cell(reading, row, 'tensor_ops'),
+        infer: cell(reading, row, 'evaluation'),
+        handoff: cell(reading, row, 'handoff')
+      }))
+      : []
+    return {
+      rows,
+      inputs: [options.ablation],
+      columnsFrom: {
+        program: 'the RQ2 ablation runs the mlp training program (benchmarks/README.md, RQ2 ablation)',
+        config: 'matrix.csv config',
+        read: 'matrix.csv read_data',
+        scalar: 'matrix.csv scalar',
+        tensor: 'matrix.csv tensor_ops',
+        infer: 'matrix.csv evaluation',
+        handoff: 'matrix.csv handoff'
+      },
+      unreadable: { row: 'the contract has one row per row of the figure, the reading one per configuration' }
+    }
+  },
+
+  'rewrite-eqsat': (options) => {
+    const reading = readReading(options.w8)
+    const rows = reading
+      ? reading.rows.map((row) => ({
+        program: cell(reading, row, 'program'),
+        cost_greedy: cell(reading, row, 'greedy_nodes'),
+        cost_eqsat: cell(reading, row, 'saturate_nodes')
+      }))
+      : []
+    return {
+      rows,
+      inputs: [options.w8],
+      columnsFrom: {
+        program: 'the reading program column',
+        cost_greedy: 'greedy_nodes: GRAPH_STATS of the greedy road',
+        cost_eqsat: 'saturate_nodes: GRAPH_STATS of the saturating road'
+      },
+      unreadable: {
+        time_greedy: 'the saturating-versus-greedy reading takes no time: the page says that reading waits for a workstation window',
+        time_eqsat: 'as time_greedy',
+        time_saturation: 'as time_greedy',
+        saturation_s: 'as time_greedy'
+      }
+    }
+  },
+
+  'rewrite-native': (options) => {
+    const reading = readReading(options.rewriteQuality)
+    const stages = [...new Set((reading ? reading.rows : []).map((row) => cell(reading, row, 'rewrite')).filter(Boolean))]
+    return {
+      rows: stages.map((stage) => ({ stage })),
+      inputs: [options.rewriteQuality],
+      columnsFrom: { stage: 'the per-case table rewrite column' },
+      unreadable: {
+        lines_lang: 'no page carries a line count per rewrite stage: the sizes in the tree are per file group (552 against 8768 and 5504)',
+        lines_cxx: 'as lines_lang',
+        same_graph_pct: 'the agreement page reports two units, per function and per document; neither is per stage, and the paper must pick one',
+        time_ratio: 'no page carries a per-stage time ratio',
+        run_ratio: 'as time_ratio'
+      }
+    }
+  },
+
+  libraries: (options) => {
+    const reading = readReading(options.libraries, { skip: 2 })
+    const rows = reading
+      ? reading.rows.map((row) => {
+        const kind = cell(reading, row, 'decl_kind')
+        return {
+          library: cell(reading, row, 'category'),
+          lines: cell(reading, row, 'lines_wc_l'),
+          rules: kind === 'rule' ? cell(reading, row, 'decl_count') : ''
+        }
+      })
+      : []
+    return {
+      rows,
+      inputs: [options.libraries],
+      columnsFrom: {
+        library: 'the size reading category',
+        lines: 'lines_wc_l: physical lines, the count wc -l gives',
+        rules: 'decl_count where decl_kind is rule'
+      },
+      unreadable: {
+        operators: 'the run-time operator count is per module (benchmarks/cc/perf-w/w9-module-operators.mjs) and these rows are per file group; the two key spaces differ',
+        contract: 'the meaning of this column is written nowhere in this tree',
+        metric: 'as contract',
+        value: 'as contract',
+        metric2: 'as contract',
+        value2: 'as contract'
+      }
+    }
+  },
+
+  'stage-faults-roots': () => ({
+    rows: [],
+    inputs: [],
+    columnsFrom: {},
+    unreadable: {
+      all: 'the root causes are recorded as a markdown table in internal/reports/2026-11-28-progen-findings/tab-stage-faults.md; transcribing prose into cells would not be a reading'
+    }
+  }),
+
+  'stage-faults-injected': (options) => {
+    const reading = readReading(options.stageFaults)
+    const rows = reading
+      ? reading.rows.map((row) => ({
+        kind: cell(reading, row, 'class'),
+        fault: cell(reading, row, 'shape'),
+        injected: cell(reading, row, 'injection')
+      }))
+      : []
+    return {
+      rows,
+      inputs: [options.stageFaults],
+      columnsFrom: {
+        kind: 'the fault reading class column',
+        fault: 'the fault reading shape column',
+        injected: 'the fault reading injection column'
+      },
+      unreadable: {
+        caught_commit: 'the reading names the layer that caught a fault in found_by, per row and in prose; the two counts this table wants are summed nowhere',
+        caught_difftest: 'as caught_commit'
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- writing
+
+function buildMeta(name, family, produced, options) {
+  const tree = git(['rev-parse', 'HEAD'])
+  const dirty = git(['status', '--porcelain', '-u', 'normal']).split('\n').filter(Boolean).length
+  return {
+    csv: `${name}.csv`,
+    columns: family.columns,
+    rows: produced.rows.length,
+    placeholders: family.placeholders ?? null,
+    paper: family.paper,
+    // The four pieces the contract asks to travel with every file, in the order it asks for them.
+    tree: tree ? { sha: tree, dirty_files: dirty } : { read: false, why: 'git could not read the tree' },
+    binary: options.camel && fs.existsSync(options.camel)
+      ? { path: options.camel, sha256: sha256Of(options.camel) }
+      : { read: false, why: 'no binary was named with --camel, so no build is claimed' },
+    columns_from: produced.columnsFrom,
+    backend_and_tier: { backends: options.backends, tier: options.tier },
+    machine_and_window: {
+      host: os.hostname(),
+      platform: `${os.platform()} ${os.release()}`,
+      logical_cpus: os.cpus().length,
+      load_1m: os.loadavg()[0] || 0,
+      window: options.window
+    },
+    timing: 'program-internal only: every time cell is copied from a reading the program took inside itself; this script starts no clock',
+    unreadable: produced.unreadable,
+    inputs: produced.inputs.filter(Boolean),
+    generated_at: new Date().toISOString()
+  }
+}
+
+function writeOne(name, family, produced, options) {
+  const csvFile = path.join(options.out, `${name}.csv`)
+  const metaFile = path.join(options.out, `${name}.meta.json`)
+  fs.writeFileSync(csvFile, csvText(family.columns, produced.rows), 'utf8')
+  fs.writeFileSync(metaFile, `${JSON.stringify(buildMeta(name, family, produced, options), null, 2)}\n`, 'utf8')
+  const empty = produced.rows.reduce(
+    (sum, row) => sum + family.columns.filter((column) => !row[column]).length,
+    0
+  )
+  process.stdout.write(
+    `wrote ${name}.csv rows=${produced.rows.length} columns=${family.columns.length} empty_cells=${empty}\n`
+  )
+}
+
+function runtimeCostFamily(options) {
+  const reading = readReading(options.runtimeCost)
+  return {
+    rows: reading
+      ? reading.rows.map((row) => Object.fromEntries(RUNTIME_COST.columns.map((column) => [column, cell(reading, row, column)])))
+      : RUNTIME_COST.rows.map((row) => ({ ...row })),
+    inputs: [options.runtimeCost],
+    columnsFrom: reading ? { value: 'the long table handed in with --runtime-cost', unit: 'as handed in' } : {},
+    unreadable: reading
+      ? {}
+      : { value: 'no runtime-cost reading was handed in, so every value is empty until a measuring window fills it' }
+  }
+}
+
+function main() {
+  const argv = process.argv.slice(2)
+  const wanted = argv[0] && !argv[0].startsWith('--') ? argv[0] : ''
+  const out = path.resolve(argValue(argv, '--out', path.join(os.tmpdir(), 'camel-paper-data')))
+  const options = {
+    out,
+    camel: argValue(argv, '--camel'),
+    window: argValue(argv, '--window'),
+    tier: argValue(argv, '--tier', 'fast'),
+    backends: argValue(argv, '--backends'),
+    matrixBench: argValue(argv, '--matrix-bench', path.join(ROOT, 'benchmarks', 'rq1', 'matrix', 'matrix-bench.csv')),
+    ablation: argValue(argv, '--ablation', path.join(ROOT, 'benchmarks', 'rq2', 'matrix.csv')),
+    w8: argValue(argv, '--w8', path.join(ROOT, 'benchmarks', 'cc', 'perf-w', 'w8-field-equality.csv')),
+    rewriteQuality: argValue(argv, '--rewrite-quality', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'B-rewrite-quality.csv')),
+    libraries: argValue(argv, '--libraries', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'A-libraries.csv')),
+    stageFaults: argValue(argv, '--stage-faults', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'C-stage-faults.csv')),
+    runtimeCost: argValue(argv, '--runtime-cost')
+  }
+
+  const families = new Map(CONTRACT.csvs.map((family) => [family.name, family]))
+  families.set(RUNTIME_COST.name, RUNTIME_COST)
+
+  if (!wanted) exit2(`name a subcommand: ${[...families.keys(), 'all'].join(', ')}`)
+  fs.mkdirSync(out, { recursive: true })
+
+  if (wanted === 'all') {
+    for (const [name, family] of families) {
+      const produced = name === RUNTIME_COST.name ? runtimeCostFamily(options) : GENERATORS[name](options)
+      writeOne(name, family, produced, options)
+    }
+    return
+  }
+
+  const family = families.get(wanted)
+  if (!family) exit2(`no such subcommand: ${wanted}`)
+  const produced = wanted === RUNTIME_COST.name ? runtimeCostFamily(options) : GENERATORS[wanted](options)
+  writeOne(wanted, family, produced, options)
+}
+
+main()

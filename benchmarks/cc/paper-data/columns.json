@@ -1,0 +1,77 @@
+{
+  "note": "The paper's tables and figures read these files from the archive repository's mock data, by name and by column. This list is the contract those files are written against: the name of each CSV and the columns it carries, in order, as the paper's own table states them. It is data, not a reading: nothing here is measured, and a column that no reading fills is left empty rather than guessed.",
+  "csvs": [
+    {
+      "name": "perf-matrix",
+      "paper": "table perf-matrix",
+      "placeholders": 204,
+      "columns": ["id", "name", "class", "nvm_s", "nvm_opt", "fvm", "fvm_opt", "jit", "jit_opt", "prl", "prl_opt", "cpp", "cpp_opt", "cpython", "node", "gxx", "tensor", "tensor_peer", "expected"]
+    },
+    {
+      "name": "perf-startup",
+      "paper": "the startup row of table perf-matrix",
+      "placeholders": 17,
+      "columns": ["column", "ms", "ms_opt"]
+    },
+    {
+      "name": "perf-b1-size",
+      "paper": "figure perf-dynamics",
+      "placeholders": 63,
+      "columns": ["n", "nvm", "fvm", "jit", "cpp"]
+    },
+    {
+      "name": "perf-e-size",
+      "paper": "figure perf-dynamics",
+      "placeholders": 44,
+      "columns": ["n", "nvm", "fvm", "jit", "cpp", "pytorch"]
+    },
+    {
+      "name": "perf-cores",
+      "paper": "figure perf-dynamics",
+      "placeholders": 34,
+      "columns": ["cores", "C0", "C1", "C2", "C3", "C4"]
+    },
+    {
+      "name": "perf-bounds",
+      "paper": "the upper bound line of figure perf-dynamics",
+      "placeholders": 8,
+      "columns": ["program", "bound"]
+    },
+    {
+      "name": "local-rewrite",
+      "paper": "figure local-rewrite",
+      "placeholders": 112,
+      "columns": ["program", "config", "row", "read", "scalar", "tensor", "infer", "handoff"]
+    },
+    {
+      "name": "rewrite-eqsat",
+      "paper": "figure rewrite-quality",
+      "placeholders": 25,
+      "columns": ["program", "cost_greedy", "cost_eqsat", "time_greedy", "time_eqsat", "time_saturation", "saturation_s"]
+    },
+    {
+      "name": "rewrite-native",
+      "paper": "figure rewrite-quality",
+      "placeholders": 20,
+      "columns": ["stage", "lines_lang", "lines_cxx", "same_graph_pct", "time_ratio", "run_ratio"]
+    },
+    {
+      "name": "libraries",
+      "paper": "table libraries",
+      "placeholders": 26,
+      "columns": ["library", "lines", "rules", "operators", "contract", "metric", "value", "metric2", "value2"]
+    },
+    {
+      "name": "stage-faults-roots",
+      "paper": "table stage-faults",
+      "placeholders": 13,
+      "columns": ["group", "where", "symptom", "cause", "root_causes", "caught_by"]
+    },
+    {
+      "name": "stage-faults-injected",
+      "paper": "table stage-faults",
+      "placeholders": 22,
+      "columns": ["kind", "fault", "injected", "caught_commit", "caught_difftest"]
+    }
+  ]
+}
