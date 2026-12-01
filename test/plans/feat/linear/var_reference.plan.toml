@@ -1339,14 +1339,19 @@ verify_script = """
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
   // The row for this program's one update: named the way the program writes it, at its own place,
   // and the verdict is the plan's -- the copying form it names is not the form it runs.
+  //
+  // It is `copied` now: the array the append writes into is `[1, 2, 3]`, a static-area constant, and
+  // a constant read is no longer given a build-time copy (design principles 3.5; the plan answers
+  // `initialValueMadeHere` false for a `Data` node with `dataIndex < 0`). The program holds that
+  // constant and the name holds it too, so the update may only copy -- one copy, decided here
+  // instead of at the declaration.
   const rows = lines.filter((l) => /^COPIES element_assigned_append\.cml:\d+:\d+ append (in-place|by-count|declared|copied)$/.test(l))
   assert(rows.length === 1, 'one append row: ' + lines.join(' | '))
-  assert(rows[0].endsWith(' in-place'), 'the plan chose the in-place form for the append: ' + rows[0])
-  // The counts agree with the rows: one update, decided in place, nothing copied. A reading and a
+  assert(rows[0].endsWith(' copied'), 'the plan copies the append onto a constant it cannot write: ' + rows[0])
+  // The counts agree with the rows: one update, copied once, nothing in place. A reading and a
   // number that disagree is the thing this entry exists to catch.
-  const summary = 'COPIES main updates 1 in-place 1 by-count 0 declared 0 copied 0'
-  assert(lines.includes(summary), 'the main graph counts the in-place append: ' + lines.join(' | '))
-  assert(!lines.some((l) => /^COPIES main updates .* copied [1-9]/.test(l)), 'nothing in main copies: ' + lines.join(' | '))
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
 timeout_ms = 30000
@@ -3483,7 +3488,12 @@ async ({ input, assert }) => {
     const fs = await import('node:fs')
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const u = report.inplace_updates
-    assert(u.plan_reuse_input === 1, `the plan did not reuse the input's storage: ${JSON.stringify(u)}`)
+    // The value in the cell starts from a static-area constant, and a constant read is no longer
+    // given a build-time copy: the plan answers `initialValueMadeHere` false for that `Data`
+    // (`dataIndex < 0`), so the update copies the constant's storage instead of writing it. One
+    // copy, and it is the one this case reads: the reuse moved from the declaration to the plan.
+    assert(u.plan_reuse_input === 0, `the plan reused the constant's storage it may not write: ${JSON.stringify(u)}`)
+    assert(u.plan_copy === 1, `the plan's one copy is the constant's storage kept whole: ${JSON.stringify(u)}`)
     assert(u.plan_by_array_count === 0, `the array's own count answered where the graph ordered the read: ${JSON.stringify(u)}`)
 }
 """

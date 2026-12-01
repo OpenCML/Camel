@@ -380,7 +380,7 @@ expect_output_not_contains = ["[Warn]"]
 # would print a sorted `before`.
 [[tests]]
 name = "new_values.sort_rebinding.copies"
-desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- six in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
+desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- four in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
@@ -394,8 +394,8 @@ verify_script = """
   // where it has one: both counts are non-zero, which is what this entry reads. The per-row list
   // belongs to a graph and a row line does not carry its graph's name, so the counts are read off
   // the three summaries below rather than by walking the rows.
-  const main = 'COPIES main updates 9 in-place 6 by-count 0 declared 0 copied 3'
-  assert(lines.includes(main), 'main counts six in place and three copied: ' + lines.join(' | '))
+  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5'
+  assert(lines.includes(main), 'main counts four in place and five copied: ' + lines.join(' | '))
   // The `var` parameter is a cell, so its sort is the two-layer answer and not this decision: the
   // plan lays no row for it and the array's own count decides (`by-count`).
   const param = 'COPIES sorted_param updates 1 in-place 0 by-count 1 declared 0 copied 0'
