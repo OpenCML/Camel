@@ -542,3 +542,11 @@ db7d934528   10-21   0.666         66.6
 **两条臂**（不进树）：`D:\Temp\prl-arms\call 臂.cml`、`call_loopfree 臂.cml`；明日窗口四腿（`fvm -t 1` / `prl -t 1` / `prl -t 8` / `prl` 默认）× 5 次中位、绑核，`fvm -t 1` 定第①项、`prl -t 8 / -t 1` 定第②项。
 
 **另**：`prl-slot-init` 的未初始化槽修法已落尖（`3ff9fd5017`），读数 Debug `41/26/0/15`、Release 同、`-AsMerge` `868/541/0/327`、`[PASS] concurrent_alloc.prl_fans_out 84.27 ms`；`taskflow.cpp:1641` 的 `!takeTaskGraphBudget()` 才是真正的 cap（`:1383` 上限 `+= 2`）。
+
+
+## 2026-12-02（夜）
+
+- **`race.fastest` 的"prl 缺陷"判词**撤回**：非递归慢臂下 `prl -t 8` 连续 5 次取到快臂（987 ms ×5），`-t 1` 连续 5 次取到第一轮（1.124999250000e12 ns ×5）；600 run 在 load 22 下 0 非正确。此前 12 次以上"慢臂总赢"全部来自**静默降级**——程序写的 `race` 在轮足迹为 `unnamed`（递归调用）或 `writes` 时被改写成有序 `LOOP`，且**设计上不报警告**（`builder_control.cpp:3184-3192`）。
+- **决策者裁（`D-1202-005 ①`）**：`writes` 那一支**记成设计、不报警告**；`unnamed` 那一支是**资源推断在递归上过保守的缺陷**——纯递归函数的足迹应当为空，按原则 3.3 应在调用图强连通分量上取最小不动点。**冻结前修**：`builder_resources.cpp` 的 `reach` 里对同一 SCC 内的递归调用取不动点，而不是一律 `anyOf`；修好后 `fib` 夹具应落 `EACH[fastest]`；原来那条"递归臂降级"用例改成钉"足迹确实不可命名时才降级"（**经由函数值调用**）；`unnamed` 导致的降级**加一条警告**（点名原因与位置），`writes` 不加。已派车道，判据含"`fib` 的 `race` 在修后 `std::gir` 里是 `EACH[fastest]!`"。
+- **merge_sort 的窗口块仍未跑**：`1.9×` **无出处**（`git grep` 4 处命中都与 merge 无关）⇒ 不引。本窗口按**同一次构建、记 sha、两个分母**（`fvm -t 1` 与 `nvm -t 1`）量；`len` 那条指令（`2b789d691c`）改了分母，**跨它前后的比值不可比**，页首必须写明。正确性由窗口内 `data_digest`（stdout 前两行非空数据的 sha 前 12 位）验，同档所有腿所有次指纹必须唯一；隔离读数：只改秒数指纹不变（`323A1593C326`）、改数据指纹变（`31B95868809E`）。
+- **`merge_sort` 不走 EACH 块路径**（递归 + 嵌套 subflow）⇒ `each … block(s), fastest` 不出现**不是缺陷**，报告要照实写"本程序不走 EACH 块路径"。
