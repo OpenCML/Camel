@@ -580,7 +580,7 @@ e93f1469bf1e485c ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-79c0d1e259572142 ok src/stdlib/jit.cml
+31881b8830a3ccf1 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -4514,6 +4514,7 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
+c5f18e5f29d31fd7 ok test/cases/opt/jit_compile/scale_with.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
 47aceb879df1b2b9 ok test/cases/opt/loop_collect/loop_collect_twice.cml
 fbfa50d9dbcca19b ok test/cases/opt/loop_collect/loop_collect_two_loops.cml
