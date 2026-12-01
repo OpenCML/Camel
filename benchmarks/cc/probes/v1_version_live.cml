@@ -18,7 +18,8 @@ func h() => float {
 
 func step(acc: float, i: int) => float {
     let g = with_grad(h);
-    return acc + g<0.5>()
+    let (value, slope) = g<0.5>();
+    return acc + value + slope
 }
 
 func main() sync {
