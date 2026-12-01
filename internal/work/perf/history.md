@@ -313,3 +313,15 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 
 **为什么冻结前不做（决定性读数）**：`-t 1`、n=2e6 次叶子调用，`std::fvm` **0.16 s** vs `jit::compile` + `std::jit hot_threshold=0` **9.23 s（58×）**；`-vv` 里 "reused its prepared version" **2,000,000 次，一次不落** ⇒ **叶子确实是机器码**，慢在**每次越界约 4.5 µs**（取帧 + 根集 + `RunScope`，`SYS 3.86 s` 是分配/GC），且**数组操作在机器码里仍走 `invokeNativeOperator`**。
 ⇒ **"叶子机器码 + `prl` 调度"只有在每次叶子调用有几十 µs 以上的活时才划算**；逐元素 `#jit` 叶子修好接缝也快不起来。
+
+### 2026-12-01 shuffle 卡片排序（第一步落地）与调度器粒度（结构成果）
+
+**⑦ shuffle 第一步**（`lane-backend-speed`）：`shuffleOf` 的 `std::vector<Draw>` + `std::sort` 换成 `radixDrawsByPosition`（8 bit×8 趟、桶内原地分发、≤24 元素改插入排序；排序键用抽签值的 53 位整数），单文件 `src/stdlib/random/operators.cpp +106/−15`。
+- **CPU 1.42 → 0.74 s（1.92×）**、峰值 RSS **294 → 263 MB（−10.6%）**（同夹具、n=8e6、`std::fvm -t 1`）；
+- **行为逐字节不变**：150/150 seed 全排列 md5 相同（串 `9b2c0b0d75…`）、n=8e6 全排列 `98c69353…`、指纹 `1ed587cd…`、`merge_sort` 输出 `1d9e1b76…`；
+- `-AsMerge` 零红；枝 `perf-shuffle @ 14099e116f`。
+- **不主张 1.2×**：10-14 的 shuffle 基线是 CPU 0.37 s，而今天抽签路径本身抽 8e6 个二元组就要 0.37 s ⇒ 串行段底座就是抽签；要进 0.44 s 必须第二步 SIMD 抽签（冻结后）。**RSS 1.2× 结构性达不到**（精确排列的排序态 ≥12 B/元素）。
+
+**② 调度器粒度（结构成果）**：`task_graphs` 从 `2^k−1`（n=8e6 时 524287）压到 **`2×workers−1 = 15`，与 n 无关**（两道上限：`forkLevel >= forkDepthCeiling_` 的 scope inline、`taskGraphBudget_ = workers*4+16`；`fanout_all=true` 绕过）；`worthTask` 未动（决策者口径：递归被调仍值得一个 task）、EACH 那半未动、`handoff.cpp` 未动；`-AsMerge 861/538/0`、`feat/para` 0 红。枝 `lane/prl-parallel-fork @ 87e2722d37`，**待区间读数**（验收 ≥5×，叶子 ≥3×/合并 ≤1.2× 只作诊断）。
+
+**叶子的算术**：1024 个块每个只 ≈0.235 ms 的活，而一次 fork（flow+region+提交+唤醒）是毫秒级 ⇒ 以"每层一个 flow"切叶子必然亏；叶子段要 ≥3× 只能走"一个 flow、N 条 chain"的 marked 算子那条路（EACH 车道）。
