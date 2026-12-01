@@ -3,7 +3,6 @@
 
 // Public module boundary: function graphs are inspected, never traced by executing the body.
 
-#include "camel/core/type/native.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/mm/root_handle.h"
@@ -16,6 +15,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/tree.h"
 #include "camel/execute/devices.h"
@@ -37,8 +37,10 @@
 #include "tiles/program.h"
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -93,6 +95,22 @@ template <class F> slot_t checked(Ask ask, F &&body) {
 }
 template <class F> slot_t checked(F &&body) {
     return checked(Ask{"tiles", std::string{}}, std::forward<F>(body));
+}
+
+/// A run that wanted a device and found none runs the `#gpu` scope on the host, and says so
+/// (design principles 13.4): the first time, once for the process, with the reason the probe gave
+/// -- no device, or a driver or NVRTC that did not load. A `--devices cpu` run selected the host on
+/// purpose, so nothing fell back and nothing is said; a `--devices <ordinal>` run named a device
+/// that must exist, and start-up refuses it before any graph runs.
+///
+/// One line for the process and not one per graph: a program with ten tagged scopes falls back ten
+/// times to the same host, and ten identical lines is noise a reader learns to skip.
+void warnHostFallback(const std::string &reason) {
+    static std::once_flag once;
+    std::call_once(once, [reason] {
+        std::cerr << "warning: tiles: no device for a #gpu scope, so the host runs it"
+                  << " (reason: " << reason << ")\n";
+    });
 }
 
 /// The startup check of `--devices` (GPU plan 5.3): every ordinal the run named must be one this
@@ -505,13 +523,16 @@ slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     });
 }
 slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const auto ordinal = configuredCudaOrdinal();
+    std::string probeMiss;
     const bool gpu = checked([&] {
-        if (!configuredCudaOrdinal())
+        if (!ordinal)
             return false;
         try {
             (void)deviceInfo();
             return true;
-        } catch (const BackendUnavailable &) {
+        } catch (const BackendUnavailable &e) {
+            probeMiss = e.what();
             return false;
         }
     });
@@ -523,13 +544,16 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
     bool refusalShape = false;
     // Whether the run has a device at all. A run without one is not a missing program: the host
     // runs the program, and `--devices cpu` names that on purpose.
+    const auto ordinal = configuredCudaOrdinal();
+    std::string probeMiss;
     const bool device = checked([&] {
-        if (!configuredCudaOrdinal())
+        if (!ordinal)
             return false;
         try {
             (void)deviceInfo();
             return true;
-        } catch (const BackendUnavailable &) {
+        } catch (const BackendUnavailable &e) {
+            probeMiss = e.what();
             return false;
         }
     });
@@ -560,6 +584,14 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
         // `#gpu` scope the host is this operator's own contract — the device when it can serve
         // the graph, the host otherwise — and stays.
         auto *fn = with.get<::Function *>(0);
+        // The first scope of a run that wanted a device and found none: the host runs it, and the
+        // run says so once (design principles 13.4). Reaching this call is what says the scope is
+        // there -- the pass writes it in place of a `#gpu` scope and leaves an untagged program
+        // alone -- while the segment's own graph no longer carries the fact, so it is the call and
+        // not a placement read here. `--devices cpu` chose the host, so it never falls back and
+        // never says this.
+        if (!device && ordinal)
+            warnHostFallback(probeMiss);
         if (device && bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
             // A refusal with no operator names the class the compiler could not build, which is
             // always about the use's shapes or types; one with an operator says which one.

@@ -1,0 +1,34 @@
+/**
+ * Two `#gpu` scopes in one program, so the one warning a run without `--devices` says can be
+ * counted: the warning is one line for the process, not one per graph (design principles 13.4).
+ * `double` and `plus` are their host twins: a program that falls back computes what it would have
+ * computed on the device, so the two numbers are the twin's numbers.
+ */
+
+import { reshape, sum } from tensor
+
+#gpu
+func double(x: f32[3]) => f32[3] {
+    x * 2.0
+}
+
+#gpu
+func plus(x: f32[3]) => f32[3] {
+    x + 1.0
+}
+
+func double_host(x: f32[3]) => f32[3] {
+    x * 2.0
+}
+
+func plus_host(x: f32[3]) => f32[3] {
+    x + 1.0
+}
+
+func main() sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    println(sum(double(x)))
+    println(sum(plus(x)))
+    println(sum(double_host(x)))
+    println(sum(plus_host(x)))
+}
