@@ -5,14 +5,17 @@
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
+#include "camel/execute/pass/detail/pass_declarations.h"
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/program.h"
 
 #include <iostream>
+#include <sstream>
 
 using namespace camel::core::error;
 
@@ -34,6 +37,73 @@ class PassCallDriver final : public GraphIRPass {
 
 } // namespace
 
+namespace {
+
+/// The pass specification a call writes: the pass's own name and, for each `with` parameter the call
+/// gave, the word a command line would write for it -- `std::jgir canonical=true`. A call's `with`
+/// parameters are the same parameters a pipeline word gives (`std`'s `jgir::<F>` is declared
+/// `with <canonical: bool = false, egraph: bool = false>`), and the declaration is what names them:
+/// the slots of the call's `with` view are in the declaration's order, so a parameter is matched to
+/// its name by its place (design principles 9.3).
+///
+/// The value is written the way the declaration's type reads a word. A `string` parameter takes a
+/// word as written, so the value is quoted and its quotes and backslashes escaped: a value with a
+/// space stays one word. A function-valued parameter has no word of its own -- the word names the
+/// function, and a call already holds the value, not a name -- so a call that writes one is refused
+/// here rather than run with the parameter dropped (the defect this function exists to end).
+std::string passSpecOfCall(
+    const std::string &uri, ArgsView &with, const camel::core::context::context_ptr_t &ctx) {
+    const std::string display = passDisplayName(uri);
+    // A name the table does not give (a draft a rewrite folds has no operator identity to name: the
+    // call there is the same node, but its view carries no operator) is the empty word, and
+    // `applyRegisteredPass` is the one that reports it. A call that wrote no parameter has the name
+    // as its whole word.
+    if (display.empty() || with.size() == 0) {
+        return display;
+    }
+    const size_t sep          = display.find("::");
+    const std::string module  = sep == std::string::npos ? std::string() : display.substr(0, sep);
+    const std::string name =
+        sep == std::string::npos ? display : display.substr(sep + std::string("::").size());
+    const auto *declaration = camel::execute::detail::findPassDeclaration(module, name, ctx);
+    if (declaration == nullptr || with.size() > declaration->params.size()) {
+        // A declaration that cannot be read names nothing, and a call cannot write more parameters
+        // than the declaration has: the name is written without words and the pipeline reports what
+        // it always reports for that pass.
+        return display;
+    }
+    std::string spec = display;
+    for (size_t i = 0; i < with.size(); ++i) {
+        const PassParam &param = declaration->params[i];
+        if (param.type == PassParamType::Function) {
+            // A function-valued parameter has no word of its own: the word names the function
+            // (`rewrite::extract<cost>` and the pass parameters that take a cost function), and a
+            // call holds the value rather than a name. No word is written for it, which is the same
+            // thing as a word not written: the declaration's default stands.
+            continue;
+        }
+        std::ostringstream word;
+        camel::core::rtdata::printValue(word, with.slot(i), with.type(i));
+        std::string text = word.str();
+        if (param.type == PassParamType::String) {
+            // A quoted value is what keeps a string with a space one word (bindArgs reads a quoted
+            // word as the string constant it is, and a bare word as its own text).
+            std::string quoted = "\"";
+            for (const char c : text) {
+                if (c == '"' || c == '\\')
+                    quoted += '\\';
+                quoted += c;
+            }
+            quoted += '"';
+            text = std::move(quoted);
+        }
+        spec += " " + param.name + "=" + text;
+    }
+    return spec;
+}
+
+} // namespace
+
 /// The pass-as-function path, one kernel for every pass a program can name: the operator the call
 /// runs names the pass (its URI is what the stage registered its kernel under), the ordinary
 /// argument is the function value it is applied to, and the answer is a function value of the same
@@ -52,8 +122,10 @@ class PassCallDriver final : public GraphIRPass {
 /// Then the word the command line would have written is what runs: `applyRegisteredPass` resolves
 /// the pass, builds it with the declaration's parameters, runs it, and asks the boundary checks it
 /// asks a pipeline word (docs/design/effects/analysis.cn.md 4.1). That is what makes a program's
-/// call and a pipeline's word one entry rather than two implementations that agree today.
-slot_t applyPassToFunctionValue(ArgsView &norm, camel::core::context::Context &ctx) {
+/// call and a pipeline's word one entry rather than two implementations that agree today -- the
+/// call's `with` arguments are written into that word (`passSpecOfCall`), so a parameter means the
+/// same thing on both sides.
+slot_t applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
     const camel::core::OperId oper = norm.oper();
     const std::string uri(camel::core::OperatorTable::instance().uri(oper));
     ASSERT(!uri.empty(), "A pass call names an operator the table knows.");
@@ -70,7 +142,7 @@ slot_t applyPassToFunctionValue(ArgsView &norm, camel::core::context::Context &c
     // a pass: a call written in a program prints what the command line would have printed.
     std::ostream &out = std::cout;
     const auto run =
-        applyRegisteredPass(subjectProgram, passDisplayName(uri), ctx.handle(), out, &driver);
+        applyRegisteredPass(subjectProgram, passSpecOfCall(uri, with, ctx.handle()), ctx.handle(), out, &driver);
     if (driver.hasErrorValue()) {
         // The pass's own answer when it failed: the call is fallible, and the value travels the
         // way any `(f: F) => F!` hands a failure on.
@@ -109,8 +181,8 @@ slot_t applyPassToFunctionValue(ArgsView &norm, camel::core::context::Context &c
     return camel::core::rtdata::makeOk(camel::core::rtdata::toSlot(result), fallible);
 }
 
-slot_t passCallOperator(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
+slot_t passCallOperator(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
+    return applyPassToFunctionValue(with, norm, ctx);
 }
 
 namespace {
