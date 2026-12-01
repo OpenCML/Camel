@@ -2041,6 +2041,10 @@ function laneReadingRecord(options, outcome, start) {
           backEndsNotSelectedNames: summary.notSelectedNames ?? [],
         tier: options.tier,
         dirty,
+        // The patch the run carried, when the checkout was not clean: what was measured is `commit` plus
+        // this change, and the hash is what names the change. `camel-remote.ps1` sets it -- that side builds
+        // the patch -- and it is absent for a run of a clean checkout, which is every run that has a tree.
+        patch: process.env.CAMEL_PATCH_SHA256 || null,
         total: summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky,
         pass: summary.pass,
         fail: summary.fail,

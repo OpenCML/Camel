@@ -2352,6 +2352,13 @@ try {
     $patchText = Get-Content $patchFile -Raw
     if ($null -eq $patchText) { $patchText = '' }
     $changedCount = ([regex]::Matches($patchText, '(?m)^diff --git ')).Count
+    # The change by content, not by count. The run's record says `dirty=<n>` and, when this run carried a
+    # patch, `patch=<sha256>`; the host computes none of it because the patch is built here. An empty patch
+    # gets no hash: a clean tree has no change to name.
+    $patchHash = ''
+    if ($changedCount -gt 0) {
+        $patchHash = (Get-FileHash -LiteralPath $patchFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
     Write-Host ("[camel-remote] {0}: pushed {1}, {2} changed file(s), {3} untracked ({4:N1} s)" -f `
         $name, $branch, $changedCount, $untracked.Count, $sw.Elapsed.TotalSeconds)
     if ($changedCount -gt 0) {
@@ -3567,6 +3574,9 @@ export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
 export CAMEL_TOKENS="`${CAMEL_TOKENS:-24}"
 export CAMEL_LANE='$name'
 export CAMEL_BRANCH='$branch'
+# The patch this run carries, by content (empty for a clean tree): the run's record writes it as
+# `patch=<sha256>` beside `dirty=<n>`, so a reading of HEAD plus a change says which change.
+export CAMEL_PATCH_SHA256='$patchHash'
 # How long a build waits for its tokens, and a test case for its one token, before giving up
 # (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
 export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'

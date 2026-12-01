@@ -45,6 +45,10 @@ export function formatLaneRecord(record) {
         `mode=${record.mode}`,
         `base=${record.base ?? ''}`,
         `dirty=${record.dirty}`,
+        // The change a dirty run carried, by content: `dirty=` says how many paths, this says which change.
+        // Two readings of one HEAD with different patches under them are not the same reading, and without
+        // the hash the only thing left to compare is the count.
+        ...(record.patch ? [`patch=${record.patch}`] : []),
         `cases=${record.cases}`,
         `plans=${record.plans.map(toSlashes).join(',')}`,
         ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
