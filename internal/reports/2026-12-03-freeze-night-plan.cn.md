@@ -234,9 +234,13 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
   - `42997d7ff2` 上（`task-652` 第二次全量读数）：**又回到 `[stdout] merge-batch: 100 checks, 5 failed`**，可见的一条是 `[stdout] FAIL  the regeneration is one merge commit with a Lane-Reading trailer`，其余 4 条在控制台省略的 21 行里；`84d6755c0b`（当天最后一次落尖）同样是 `100 checks, 5 failed`，5 条名字为 `pages and their generated table arrive meanwhile…`、`a page that arrives meanwhile and fails the link check…`、`the file is regenerated once for the batch and its check runs once`、`files that share one command are regenerated and checked by it once`、`the regeneration is one merge commit with a Lane-Reading trailer`。
   - **为什么两种形状并存**：夹具用的 `integration` 基提交随起跑点不同 ⇒ 有时 `--changed` 选不出计划、在 setup 就 `exit 2`，有时进到 100 个检查、5 条失败。⇒ **写论文/写页面时不要判某一句"已过期"**，要写"两种形状都见过，取决于基提交"。（工具没坏、合并动作照常可用），但**"五个检查失败"那句话在当尖上不成立**；§5.1 引用时要带提交名。
 - **旧判词留档**：`e8b1a0044c` 那次改完没同步改夹具，5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对实测 `check,write,check,check`，期望提交主题 `generated files regenerated on the merged tree` 对实测多了 `checked and`。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。：`e8b1a0044c`（`scripts/merge-batch.mjs` `+156/−44`、`scripts/generated-files.json`、`camel-remote.ps1`）**没有同步改** `test/tools/merge-batch.test.mjs`，而 5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对**实测 `check,write,check,check`**，期望提交主题 `generated files regenerated on the merged tree` 对**实测多了 `checked and`**。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。
-  ⇒ **对冻结夜的含义**：**合并动作照常可用**（今天 `fsh-dev`、`misc-prl-poison-stress`、`ssa-residue` 都正常走），红的是"自检的期望"，不是"合并的行为"。
+  ⇒ **已修（2026-12-01 晚，冻结前）**：`scripts/merge-batch.mjs` 现在按"**这批是否改了构建输入**"决定宿主生成步带不带 `-NoBuild`——`BUILD_INPUTS = ['src','stdlib','third_party','cmake','CMakeLists.txt','conanfile.txt']`，`git diff --name-only <base> <tip> -- <这些路径>` **非空 ⇒ 不带 `-NoBuild`**（那一步自己建它要用的 install），**为空 ⇒ 逐字不变**。两向读数：代码车 `lane/pass-as-function-census-value` 打 `the batch changes 2 path(s) the build reads … so this run builds the install it generates with`、`took 23.6 s`、`camel-built` 与 `camel-read` 两个记录都写下；读数车打 `with the install this tree was built for (-NoBuild)`、`took 8.4 s`（不建）、`builds` 数不变。⇒ **冻结夜若有代码车，走标准批即可，不必手工绕过。**
+
+**对冻结夜的含义**：**合并动作照常可用**（今天 `fsh-dev`、`misc-prl-poison-stress`、`ssa-residue` 都正常走），红的是"自检的期望"，不是"合并的行为"。
 - **`selfchecks.host_tokens` 的 4 个失败 = 读数机制与环境不一致**：判词一致地打印 `pool size=3 … reading=/proc/locks … free=3 held=0 peak=0`——**读不到"被持有"的事实**；这一片最近三笔 `b93f139cd0` / `b95c0cfe09` / `b35ad61d07` 都在动 `/proc/locks` 与 lease 计数。**原因未证**（可能该跑法下 flock 不体现在 `/proc/locks`）。
-  ⇒ **对冻结夜的含义**：令牌池的**行为**未必坏，坏的是"它对持有量的读数"；论文里写"读数不可用"，不写"令牌池坏了"。
+  ⇒ **已修（2026-12-01 晚，冻结前）**：`scripts/merge-batch.mjs` 现在按"**这批是否改了构建输入**"决定宿主生成步带不带 `-NoBuild`——`BUILD_INPUTS = ['src','stdlib','third_party','cmake','CMakeLists.txt','conanfile.txt']`，`git diff --name-only <base> <tip> -- <这些路径>` **非空 ⇒ 不带 `-NoBuild`**（那一步自己建它要用的 install），**为空 ⇒ 逐字不变**。两向读数：代码车 `lane/pass-as-function-census-value` 打 `the batch changes 2 path(s) the build reads … so this run builds the install it generates with`、`took 23.6 s`、`camel-built` 与 `camel-read` 两个记录都写下；读数车打 `with the install this tree was built for (-NoBuild)`、`took 8.4 s`（不建）、`builds` 数不变。⇒ **冻结夜若有代码车，走标准批即可，不必手工绕过。**
+
+**对冻结夜的含义**：令牌池的**行为**未必坏，坏的是"它对持有量的读数"；论文里写"读数不可用"，不写"令牌池坏了"。
 - **两处都归决策者**（合并工具、锁与令牌池）；**协调者不代改**，只在您确认"新调用序列是意图"之后派一条只改夹具的车道。
 
 ### 5.4 新增 `.cml` 必须带 `ast_hashes.txt` 那一行——`stress` 层也不例外（2026-12-01 实测）
@@ -262,6 +266,8 @@ ast hashes: 1 file(s) read, 1 stale (0 mismatch, 1 missing, 0 gone)
 - **口径类 ~33**（`editview` 全族 + `context.*`/`typeof.*`/`body_literal`）：`[INFO] expected exit 1, got signal SIGABRT` —— 用例要"被拒绝并给诊断"，**Debug 在给出诊断前先撞断言** ⇒ 断言先于诊断策略，属口径差异。
 - **真缺陷候选 3**：`draft_undo.cpp(712)` 的 `Guarantee: rollbackTo leaves the draft the mark found`（`mark 3/draft 5`、`mark 7/draft 8`）已由 `lane/draft-undo-audit` 处理；`tree.h(66)` 的 `node->parent_ == nullptr`（同一 AST 节点被两次挂父）归冻结后。
 - **待定位 ~49**（`stdlib` 21 / `rules` 12 / `limit` 10 / `probe` 5 + `commit_checks…` 那条非 signal 的 `[Error] opt::cse … declares pure`）：只有 `full output:`，需第二遍逐条采 `stderr.txt`。
+
+**已修（2026-12-01 晚，冻结前）**：`scripts/merge-batch.mjs` 现在按"**这批是否改了构建输入**"决定宿主生成步带不带 `-NoBuild`——`BUILD_INPUTS = ['src','stdlib','third_party','cmake','CMakeLists.txt','conanfile.txt']`，`git diff --name-only <base> <tip> -- <这些路径>` **非空 ⇒ 不带 `-NoBuild`**（那一步自己建它要用的 install），**为空 ⇒ 逐字不变**。两向读数：代码车 `lane/pass-as-function-census-value` 打 `the batch changes 2 path(s) the build reads … so this run builds the install it generates with`、`took 23.6 s`、`camel-built` 与 `camel-read` 两个记录都写下；读数车打 `with the install this tree was built for (-NoBuild)`、`took 8.4 s`（不建）、`builds` 数不变。⇒ **冻结夜若有代码车，走标准批即可，不必手工绕过。**
 
 **对冻结夜的含义**：冻结夜只跑 **Release** 层；论文里**只能写"Release 层绿"**，另加一句"Debug 层另有 127 条断言/崩溃，未计入本表"并给这组分布。**"树是绿的"这句话，在本次数据下是不成立的。**
 
@@ -362,6 +368,8 @@ nothing was read or pushed
 **为什么"先手工建一次再起批"救不了**：宿主判据是 `find src include modules … -newer "$art_bin"`（`camel-remote.ps1` L3860-3866）⇒ 比的是**合并树上源文件的 mtime**，而批的合并动作**必然重写**这些文件 ⇒ 它们的 mtime 永远是"批开始的那一刻"，**永远比先建的二进制新**。
 
 **两条"能过闸但都该拒绝"的路**：`-AllowStale` 会让这一步**用旧二进制生成页面**（`CAMEL_GATE_STALE_ALLOWED` 写进读数，正是本条红的成因）；`touch -d` 改源文件 mtime 到二进制之前是**伪造时间戳骗闸**。**两条都不许**。
+
+**已修（2026-12-01 晚，冻结前）**：`scripts/merge-batch.mjs` 现在按"**这批是否改了构建输入**"决定宿主生成步带不带 `-NoBuild`——`BUILD_INPUTS = ['src','stdlib','third_party','cmake','CMakeLists.txt','conanfile.txt']`，`git diff --name-only <base> <tip> -- <这些路径>` **非空 ⇒ 不带 `-NoBuild`**（那一步自己建它要用的 install），**为空 ⇒ 逐字不变**。两向读数：代码车 `lane/pass-as-function-census-value` 打 `the batch changes 2 path(s) the build reads … so this run builds the install it generates with`、`took 23.6 s`、`camel-built` 与 `camel-read` 两个记录都写下；读数车打 `with the install this tree was built for (-NoBuild)`、`took 8.4 s`（不建）、`builds` 数不变。⇒ **冻结夜若有代码车，走标准批即可，不必手工绕过。**
 
 **对冻结夜的含义**
 - 冻结夜的读数车（计划/用例车）**不受影响**——它们 `builds 0`；

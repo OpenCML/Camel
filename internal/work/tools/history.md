@@ -680,3 +680,20 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 - `genShared`：实测调用序列是 `check,check`（两文件本来新鲜、命令被调两次没有 write），夹具**如实**改成断言 `check,check` 并改掉那句"命令只跑一次"的注释；
 - **剩 2 条 arrival 红是第三个口径**：`pages and their generated table arrive meanwhile` / `a page that arrives meanwhile and fails the link check`，都停在第一推被**真钩子** `scripts/hooks/pre-push:168` 以 `pre-push: an unreadable range is not a clean one.` 拒掉（`the range f098948c53ea..8f2054de`）；工具把它**误读成"集成尖动了"**，去 `re-merging over 1 commit(s)…`，然后 `merge-batch: the batch does not merge onto f098948c53ea ()`（括号空）⇒ `pushed REFUSED (exit 1)`。
 - ⇒ 这属"**工具怎么反应于'推被钩子拒'**"的缺口（误判为尖移动），**归决策者的工具/钩子域**；**不为绿改断言**，另记。
+
+## 2026-12-01T19:30:00+08:00 协调者：三笔交回，两向读数齐；`merge_batch` 自检的红从 5 → 2
+
+**枝 `lane/tools-merge-batch-check-once @ 817bbbde79`**（三笔，`status` 0 行，未推）：
+- `288b536df0` `-Build` 直通（`camel-remote.ps1` `+16/−5`，判据三条全过，`camel-remote-args.test.ps1` `55 checks, 0 failed`）；
+- `601a360d74` 夹具与去重复 check（`2 files +8/−15`）：`check,write,check`、提交主题 `generated files checked and regenerated on the merged tree`、`genShared` 如实断言 `check,check`、删掉工具里"提交后再 check 一遍"的循环；
+- `817bbbde79` **宿主生成步按构建输入决定是否构建**（`1 file +40/−14`）：新增 `BUILD_INPUTS = ['src','stdlib','third_party','cmake','CMakeLists.txt','conanfile.txt']` 与 `changedBuildInputs(a,b)`；`regenerateOnHost(entries, baseSha, tip)` **空 ⇒ 仍 `-NoBuild`（逐字不变）/ 非空 ⇒ 不带 `-NoBuild`**；两处矛盾注释统一；`main()` 调用点加判据来源注释。
+
+**两向读数（`merge-seat-1 @ origin/integration`，`--push` 未给）**
+- **向二 · 代码车**（`lane/pass-as-function-census-value @ 0088fc3af0`，改 `src/stdlib/tiles.cml` + `tiles/src/census.cpp`）：`exit=0`、`the batch changes 2 path(s) the build reads (…), so this run builds the install it generates with`、`regenerate on the host took 23.6 s (exit 0)`、`[STEP] Stamped out/latest/build-info.json: 98b049cd15 (clean), 1412 source files`、`builds 1, 22.5 s`、`reading 13 plan(s), 0 red, 0 new against 2026-12-01-promotion-106-reds.tsv`；**`camel-built/98b049cd159d…` = True（`Release 2026-12-01T11:20:58…`）与 `camel-read/98b049cd159d….lane` = True（`total=2060 pass=1391 fail=0 backends=fvm`）两个记录都在**。
+- **向一 · 读数车**（本枝：只动 `scripts/`、`test/tools/`、`internal/tools/`）：`with the install this tree was built for (-NoBuild)`、`took 8.4 s`（**不建**）、`builds 1, 23.0 s`（与今天同）、`reading 3 plan(s), 0 red, 0 new` ⇒ **"空 ⇒ 逐字不变"成立**。
+
+**`selfchecks.merge_batch`：`100 checks, 2 failed`**（原 5 红；`genTwo`/`genShared`/`the regeneration is one merge commit with a Lane-Reading trailer` 三条已绿）。剩两条 arrival 红是第三口径（`pre-push: an unreadable range is not a clean one.` → 工具误判"尖动了"），归决策者的工具/钩子域，**断言未放宽**。
+
+**一条事实（不是缺陷）**：`camel-read/<sha>.summary.json` 副本**不写**，只写 `.lane` + `camel-built`；合并位按这两个判"被读过/被建过"，`.summary.json` 不是判据。
+
+**排批顺序**：先本枝落尖（新工具生效），再 `lane/pass-as-function-census-value @ 0088fc3af0`（代码车必须在新工具上跑，否则仍会撞 `-NoBuild refused`）。
