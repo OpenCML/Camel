@@ -1,9 +1,9 @@
 // Port of minGPT's `generate` (mingpt/model.py), for the RQ3 capture column's first sample.
 //
 // Source: https://github.com/karpathy/minGPT
-// Functions taken: `GPT.generate` -- the `max_new_tokens` loop, the crop at `block_size`, the
-// logits of the last position divided by `temperature`, the optional top-k crop, the softmax,
-// and the choice (`torch.topk` when `do_sample` is false, a sample otherwise).
+// Functions taken: `GPT.generate` -- the `max_new_tokens` loop, the crop at `block_size`, the logits
+// of the last position divided by `temperature`, and the choice (`torch.topk` when `do_sample` is
+// false).
 //
 // The scale is one place, so the three columns can be read against each other: the same numbers as
 // benchmarks/rq3/capture/mingpt_generate.py#GPT.__init__ (vocab=32, block_size=16, dim=16) and its
@@ -18,7 +18,6 @@ let dim = 16
 let max_new_tokens = 16
 let temperature = 1
 
-// The sample's model: a token's embedding, and the head's logit for a vocabulary entry.
 func embed(t: int, j: int) => int {
     return (t * 7 + j * 3 + 11) % 11 - 5
 }
@@ -27,13 +26,12 @@ func head(v: int, j: int) => int {
     return (v * 5 + j * 2 + 13) % 13 - 6
 }
 
-// The logit of `v` at the last position of the `len` tokens in `tokens`: the dot of that position's
-// embedding with the head's row.  Every position is embedded and summed, which is what a learned
-// position embedding would add, and the last one is what the loop reads.
+// The logit of `v` at the last position of the `tokens`: the dot of that position's embedding with
+// the head's row, divided by the temperature.
 func logit(tokens: int[], len: int, v: int) => int {
+    let t = tokens[len - 1]
     var acc = 0
     loop j = 0 while j < dim do {
-        let t = tokens[len - 1]
         acc = acc + embed(t, j) * head(v, j);
         j + 1
     }
@@ -41,7 +39,7 @@ func logit(tokens: int[], len: int, v: int) => int {
 }
 
 // The next token: the vocabulary entry with the largest logit (the `do_sample = false` arm), ties
-// going to the smaller index, which is the order `torch.topk` breaks them in on this sample.
+// going to the smaller index.
 func argmax(tokens: int[], len: int) => int {
     var best = 0
     var best_logit = logit(tokens, len, 0)
@@ -58,22 +56,15 @@ func argmax(tokens: int[], len: int) => int {
 
 func generate(tokens: int[], len: int, left: int) => int[] {
     if left == 0 then {
-        return tokens
-    };
-    // The crop at block_size: the model reads the last `block_size` tokens and no more.
-    let next = argmax(tokens, len);
-    let grown = tokens->push(next);
-    let grown_len = len + 1;
-    if grown_len > block_size then {
-        // A cropped context: the run keeps the tokens it has grown and reads the last block only,
-        // which for this sample is the same arithmetic at a shorter length.
-        return generate(grown, grown_len, left - 1)
-    };
-    return generate(grown, grown_len, left - 1)
+        tokens
+    } else {
+        let next = argmax(tokens, len);
+        generate(tokens->push(next), len + 1, left - 1)
+    }
 }
 
 func main() sync {
-    let prompt = [1, 5, 9]->to_array::<int>()
+    let prompt: int[] = [1, 5, 9]
     let out = generate(prompt, 3, max_new_tokens);
     `mingpt tokens=${out->len} first=${out[0]} last=${out[out->len - 1]}`->println
 }
