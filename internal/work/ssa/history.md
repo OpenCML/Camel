@@ -420,3 +420,11 @@ reached a build with no answer for it.
 `-AsMerge`（干净树、当尖、**整层 fast**）：`BUILD_EXIT=0`、`[tier] fast: 392 plan file(s), 4942 declared, 4942 started`、`[SUMMARY] total: 8352, pass: 4921, fail: 1, skip: 3429, back end not selected: 3410, known failures: 1`、`RUN_EXIT=1` **只由基线那条** `transpose_loop_escape.two_values_of_two_kinds.nvm` 决定（新增红 0）、`checks: 1 run, 0 failed`；四条探针全 PASS（`inplace_append_arm.runs/.dump`、`ip.ssa_arm_value_refused`、`ip.legal_shape_ssa`）⇒ `arm.plan.toml` 2/2、`ssa.plan.toml` 2/2。
 
 **规矩补一条**：golden 只用 `-AstOnly '<两条>'` 这种窄路，**禁止 `-Plan <目录> -UpdateAstHashes`**（整表重录会丢记录）。
+
+## 2026-12-01 第五步落地（协调者摘要）
+
+- 判断：当尖上不是具名拒绝，是 internal error —— `git grep 'ArmCrossingValue'` / `arm.*crossing` 在 `src` 零命中；不变量在运行时判（`branch_arms.cpp:378-390`，契约 4.1）。最小 8 行形状在 `--lowering ssa` 下给 `camel: internal error: Runtime graph 'main' breaks the branch-arm invariant: OPER 6 (:struct/append_arr) runs between BRCH 4 and its JOIN 3 and belongs to two arms, 0 and 1`；默认 lowering `exit 0`、打印 `[1]`。
+- 落地 `6df91126f4`：`builder_control.cpp` 在两臂建完、JOIN 之前按 region 归属判跨臂读；新增 `LoweringClass::ArmCrossingValue`，沿用 `SemanticDiag::LoweringNotImplemented`（0x00021F），`registry.tsv` / `semantic.cpp` / `docs/diagnostics.md` 未动，`--verify-doc` rc=0。改后：`arm_crossing.cml:12:5: [Error]: --lowering ssa does not handle a branch arm that reads a value the other arm built yet`。
+- 读数：`[PASS] ssa_lowering.arm_crossing.{legacy.nvm,legacy.fvm,legacy.jit,ssa}`、`[SUMMARY] total: 25, pass: 25, fail: 0`；无假拒（`corpus_arm` 2/2、`inplace_append` 2/2、`effects_kept` 151/151）。
+- 合并位一次挡回：新 `.cml` 没录 golden 行 ⇒ 窄路补 1 行（5029 → 5030）。
+- 下一件：`capacity.fold_clone_limit`。

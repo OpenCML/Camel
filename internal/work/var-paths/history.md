@@ -347,3 +347,12 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 换底后 `git diff --stat origin/integration..HEAD` = 2 files / 2+/2−，但 `git diff -w` 的增删行数 = **0**（两侧 `}` 与 `expect_stdout = "5\n5\n"` 逐字相同，只差行尾空白；CR 计数两侧同为 34/906）⇒ **没有内容可交**。
 
 **处置**：`archive/lane-varpaths-m1 @ 561aefdeda` 归档，枝删、工作树移除；不跑 `-AsMerge`（无实质改动，跑了只会得到当尖的读数）。
+
+## 2026-12-01 收口（协调者摘要）
+
+这张卡的前提在当尖上不成立，而实测把真空白补上了，事项关。
+
+- `f(p.a)`（`var p = {a:1,b:2}`）已被接受，打印 `2 2`（写回落在 `p.a`，`p.b` 不动）；`p.a = 9` ⇒ `9 2`；`combine(p.a, p.b)` ⇒ `This call writes back into 'p' twice.`（`VarArgumentSameRoot`）；`combine(p.a, q.a)` ⇒ `2 12`；`let p; bump(p.a)` 仍 `ImmutablePassedToVarParam`；顶层 `var p` ⇒ `TopLevelVarMutable`。
+- 两处判定点已经是同一个：实参侧 `builder_call.cpp:3120 → requireWritableRoot`（`builder_with.cpp:49-71`）与赋值侧 `pathAssignmentOf`（`builder_operator_writes.cpp:337`）都问 `isWritableNameRoot`；统一它们是 `f3d50be5d8`，路径写回是 `3695ad8cc2`。"两份真相"这条不存在。
+- 落的用例 `761470c306`：`test/cases/linear/byref/path_arg_field_same_root.cml` + `var_path_argument.plan.toml` 的 `field_same_root`（只加用例，`src` 未动）。读数：`[SUMMARY] total: 36, pass: 12, fail: 0, skip: 24`、`[PASS] field_same_root.fvm`；`array_alias` 9/9/0；`gate.case_ledger` / `gate.plan_inventory` PASS。
+- 教训：卡是旧的——派工前先在基上跑判据，这条算一次正例。
