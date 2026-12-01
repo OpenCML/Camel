@@ -191,3 +191,26 @@ out/latest/bin/camel --lowering ssa <case> std::gir std::nop                    
 2. "一例多形状"没测（每例只取第一条 `does not handle`）。
 3. **`退回 cell = 0` 是空列**，必须配 §5 的 legacy 对照一起写（3156 例里 33 例图上确有 `:var/new`，1~4 个），否则会被读成"没量"。
 4. **12 例 containment 是独立缺陷线**（ssa 图违反交回契约），别混进形状表当失败。
+
+### 具名拒绝 173 例的形状（当尖 `ed86f29a6357`，本节 §口径对账 的补充）
+
+**命令**：每例一跑 `camel --lowering ssa <case> std::nop`，取 stderr 里**每一条** `error[SemanticDiag::LoweringNotImplemented]: … does not handle <档> yet: <位置>`；`jobs=4`、语料 4564、`wall=45.2 s`。读数 `D:\Temp\shapes-tip.tsv`、页 §七。
+
+| 档（`loweringClassName` 原文） | 按首条归类 | 任意出现 |
+|---|---:|---:|
+| `` a `var` handed to a call that writes it through its `var` parameter `` | **87** | 93 |
+| `` a captured `var` `` | **54** | 55 |
+| `` flat (sequence, `var` read and written, arithmetic, call) `` | **21** | 21 |
+| `` a loop-carried `var` `` | **3** | 14 |
+| `` a branch arm `` | **2** | 2 |
+| `` an exported value (a `var` at the top level of a module) `` | **0** | 0 |
+| **六档合计** | **167** | |
+| `` a branch arm that reads a value the other arm built ``（`ssa_lowering.h:56`） | **5** | 7 |
+| `` a branch arm whose value does not fit the JOIN's type ``（`ssa_lowering.h:49`） | **1** | 1 |
+| **总计** | **173** | = `ssaRefused` ✓ |
+
+**两条必须写进论文的更正**
+1. **"六档"已不是全集**：差 6 的来处是两档**后加**的形状（`ArmCrossingValue` 5、JOIN 类型不合 1，见 `src/compile/src/gir/ssa_lowering.h:44-56`），加上 `exported value` 从 60 降到 0 ⇒ 当尖是**七档 + 一档归零**。引"六档"会算不平。
+2. **粒度上限（写清楚，别当成"一例一形状"）**：拒绝在 `builder_expr.cpp:554-557` 提交诊断后 `throw BuildAbortException()`，而 `gct/builder.cpp:343-352` 是**逐条顶层语句** `try/catch` ⇒ 能拿到"每条顶层语句的第一条拒绝"，**同一条语句里的第二个形状拿不到**。例证：`benchmarks/rq1/matrix/a3_queens.cml` 三个顶层 `var` 各一条 = 3 条。
+
+**一例多形状（同一份读数）**：173 例共 **237 条**拒绝；1 条 130 例、2 条 33 例、3 条 5 例、4 条 2 例、5 条 2 例、8 条 1 例。**≥2 种档的 19 例（11%）**，只有 4 种组合：`Flat+LoopCarried` **10**、`Captured+VarArgument` **7**、`ArmCrossingValue+Flat` 1、`ArmCrossingValue+Flat+LoopCarried` 1；另有 **24 例"同档多条"**。
