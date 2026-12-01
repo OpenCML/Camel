@@ -6184,10 +6184,22 @@ private:
                 buf << cur.separators.top();
             }
             if(cur.pos->is_group()) {
-                start_group(buf, cur.pos->as_group(), cur);
-                if(!cur.pos) {
-                    os << buf.str();
-                    return;
+                if(cur.pos->as_group().size() == 0) {
+                    // VENDORED CHANGE, camel -- carry this block over a clipp upgrade. A group with
+                    // no members is a shape the grammar a `--help` lists has: a subcommand that takes
+                    // no word of its own is an empty group, and its name is read from the command line
+                    // rather than by the grammar. Stock clipp descends into it (`++cur.pos` in
+                    // `start_group`), lands one past the last member and reads through that position on
+                    // the next turn of this loop, which ended the process with a SIGSEGV instead of
+                    // printing a usage line. It has nothing to print, so the walk steps over it as it
+                    // steps over a sibling.
+                    cur.pos.next_sibling();
+                } else {
+                    start_group(buf, cur.pos->as_group(), cur);
+                    if(!cur.pos) {
+                        os << buf.str();
+                        return;
+                    }
                 }
             }
             else {

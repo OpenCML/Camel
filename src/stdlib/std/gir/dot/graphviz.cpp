@@ -407,7 +407,77 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             exitId);
     }
 
+    /// A node of a region stands in the cluster of that region, inside those of the regions it is
+    /// in; dot merges the clusters of one name. The line the caller has just written is moved into
+    /// them. Nodes and ports are placed by this one rule: a port of a loop's condition or body is
+    /// drawn where it is read, not at the top of the graph.
+    const auto placeInRegions = [&](camel::runtime::gc_node_ref_t nodeRef, size_t lineStart) {
+        if (!config_.regions || graph->regionCount() <= 1 || graph->nodeRegion(nodeRef) == 0) {
+            return;
+        }
+        std::vector<uint32_t> chain;
+        for (uint32_t r = graph->nodeRegion(nodeRef); r != 0; r = graph->region(r)->parent) {
+            chain.push_back(r);
+        }
+        string line = res.substr(lineStart);
+        res.resize(lineStart);
+        for (auto at = chain.rbegin(); at != chain.rend(); ++at) {
+            const camel::runtime::GCRegion &region = *graph->region(*at);
+            string title                           = "region";
+            switch (region.kind) {
+            case camel::runtime::GCRegionKind::Arm:
+                title = std::format("arm {}", region.index);
+                break;
+            case camel::runtime::GCRegionKind::LoopCond:
+                title = "loop condition";
+                break;
+            case camel::runtime::GCRegionKind::LoopBody:
+                title = "loop body";
+                break;
+            case camel::runtime::GCRegionKind::EachCond:
+                title = "each condition";
+                break;
+            case camel::runtime::GCRegionKind::EachBody:
+                title = "each body";
+                break;
+            case camel::runtime::GCRegionKind::Inline: {
+                const auto *source = program_->graph(region.inlineOf);
+                title              = "inlined " + (source ? source->name() : string("?"));
+                break;
+            }
+            case camel::runtime::GCRegionKind::Block:
+                title = "block";
+                break;
+            default:
+                break;
+            }
+            res += std::format(
+                "{}{}subgraph cluster_{}_r{} {{ label=\"{}\";\n",
+                baseIndent_,
+                indent_,
+                funcId,
+                *at,
+                escape(title));
+            if (region.attrs != camel::core::attr::kNoAttrs) {
+                res += std::format(
+                    "{}{}region_attrs=\"{}\";\n",
+                    baseIndent_,
+                    indent_,
+                    escape(camel::core::attr::text(region.attrs)));
+            }
+        }
+        res += line;
+        for (size_t i = 0; i < chain.size(); ++i) {
+            res += baseIndent_ + indent_ + "}\n";
+        }
+    };
+
+    // The ports the graph names at its top -- the function's parameters and its closure values --
+    // are printed here, and the vector remembers them so the walk over the graph's nodes below does
+    // not print one of them a second time.
+    std::vector<camel::runtime::gc_node_ref_t> graphPorts;
     auto emitPort = [&](camel::runtime::gc_node_ref_t ref, const char *nodeType) {
+        graphPorts.push_back(ref);
         const auto *port = lookupRecord(graph, ref);
         GUARD(port != nullptr, "Runtime port record is missing.");
         const auto info    = portInfo(graph, ref);
@@ -427,6 +497,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                                          ", shape=circle, style={}, tooltip=\"{}\"",
                                          string(nodeType) == "CLOSURE_PORT" ? "dashed" : "solid",
                                          escape(label + "\n" + recordTooltip(funcName, *port)));
+        const size_t lineStart = res.size();
         res += std::format(
             "{}{}{} [label=\"{}\", type=\"{}\"{}{}];\n",
             baseIndent_,
@@ -436,6 +507,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             nodeType,
             metadata,
             styling);
+        placeInRegions(ref, lineStart);
     };
     for (auto ref : graph->withPorts())
         emitPort(ref, "PORT");
@@ -563,65 +635,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 std::format("{}\\n{}{}", escape(label), escape(tooltip), roleTooltip),
                 classAttr);
         }
-        // A node in a region stands in the cluster of the region, inside those of the regions
-        // it is in; dot merges the clusters of one name.
-        if (config_.regions && graph->regionCount() > 1 && graph->nodeRegion(nodeRef) != 0) {
-            std::vector<uint32_t> chain;
-            for (uint32_t r = graph->nodeRegion(nodeRef); r != 0; r = graph->region(r)->parent) {
-                chain.push_back(r);
-            }
-            string line = res.substr(lineStart);
-            res.resize(lineStart);
-            for (auto at = chain.rbegin(); at != chain.rend(); ++at) {
-                const camel::runtime::GCRegion &region = *graph->region(*at);
-                string title                           = "region";
-                switch (region.kind) {
-                case camel::runtime::GCRegionKind::Arm:
-                    title = std::format("arm {}", region.index);
-                    break;
-                case camel::runtime::GCRegionKind::LoopCond:
-                    title = "loop condition";
-                    break;
-                case camel::runtime::GCRegionKind::LoopBody:
-                    title = "loop body";
-                    break;
-                case camel::runtime::GCRegionKind::EachCond:
-                    title = "each condition";
-                    break;
-                case camel::runtime::GCRegionKind::EachBody:
-                    title = "each body";
-                    break;
-                case camel::runtime::GCRegionKind::Inline: {
-                    const auto *source = program_->graph(region.inlineOf);
-                    title              = "inlined " + (source ? source->name() : string("?"));
-                    break;
-                }
-                case camel::runtime::GCRegionKind::Block:
-                    title = "block";
-                    break;
-                default:
-                    break;
-                }
-                res += std::format(
-                    "{}{}subgraph cluster_{}_r{} {{ label=\"{}\";\n",
-                    baseIndent_,
-                    indent_,
-                    funcId,
-                    *at,
-                    escape(title));
-                if (region.attrs != camel::core::attr::kNoAttrs) {
-                    res += std::format(
-                        "{}{}region_attrs=\"{}\";\n",
-                        baseIndent_,
-                        indent_,
-                        escape(camel::core::attr::text(region.attrs)));
-                }
-            }
-            res += line;
-            for (size_t i = 0; i < chain.size(); ++i) {
-                res += baseIndent_ + indent_ + "}\n";
-            }
-        }
+        placeInRegions(nodeRef, lineStart);
     };
 
     // The values with several writings, each as a dashed cluster: the class node stands for the
@@ -659,6 +673,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
         res += baseIndent_ + indent_ + "}\n";
     }
 
+    // Every node the graph holds, in the graph's own order. An edge is drawn for each input a
+    // node reads, so a node that an edge reads has to be drawn too; a port of a region -- a loop's
+    // state, the value an arm hands on -- is one of those, and it is not one of the graph's own
+    // ports (those are printed above, and `graphPorts` keeps them out of here).
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const auto nodeRef = it.ref();
         const auto *node   = *it;
@@ -669,6 +687,19 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             continue; // written in the cluster of its class, above
         }
         emitNode(nodeRef, node);
+    }
+    // The ports of a region come after them: an identifier is handed out where a node is first
+    // written, so drawing the region ports here leaves the identifiers of every other node as they
+    // were and gives the new lines the numbers past them (`pointerToIdent`).
+    for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+        const auto nodeRef = it.ref();
+        const auto *node   = *it;
+        if (!node || node->kind != camel::runtime::GCNodeKind::Port) {
+            continue;
+        }
+        if (std::find(graphPorts.begin(), graphPorts.end(), nodeRef) == graphPorts.end()) {
+            emitPort(nodeRef, "PORT");
+        }
     }
 
     for (size_t i = 0; i < graph->withPorts().size(); ++i) {

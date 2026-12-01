@@ -26,7 +26,7 @@ namespace camel::execute {
 /// Applies the pass the call names to the function value it is given: the operator's URI is the
 /// pass (`std:cxx::cse`, `transforms:reinterp`), the ordinary argument is the function, and the
 /// answer is a function value of the same type -- `(f: F) => F!`.
-slot_t applyPassToFunctionValue(ArgsView &norm, camel::core::context::Context &ctx);
+slot_t applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 /// The operator every filed pass kernel answers a call with. One function for all of them, because
 /// the pass is the URI the call names and not a property of the operator entry: an executor that
