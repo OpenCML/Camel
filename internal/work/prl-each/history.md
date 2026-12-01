@@ -25,3 +25,11 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 
 - **`each` 的体给不出值时不再打死进程**（`D-1202-005 ②`）：原来 `each for x in xs do note(x)` 触发编译期不变量 `builder_control.cpp(3182)` ⇒ **rc=134** `Camel Invariant Violation`。改成点名诊断 `SemanticDiag::EachBodyGivesNoValue`（`rc=1`、位置指向体、help 给"只为效应遍历"的写法），**不再出 Invariant Violation**；`each for x in xs do x * 2` ⇒ `[2, 4, 6]` 不受影响。
 - **一处语言面缺口（报决策者）**：决策者那句提示写的 **`loop for x in xs do …` 在当尖不是关键字**——parser 报 `SyntaxDiag::UnexpectedToken: Unexpected 'for'; expected '}'`；本树能跑的"只为效应遍历"是内建 `foreach`：`xs->foreach<func (x: int) { println(x) }>` ⇒ 打印 1/2/3、rc=0（实测）。诊断 help 因此写**能编译的形状**并注明"设计原则里的 `loop for … do` 是同一件事，本树拼作 `foreach`"；要不要补这个关键字归决策者。
+
+## 2026-12-02（夜）：`loop for x in xs do …` 无状态循环头（车 18）
+
+- 枝 `lane/loop-without-state @ 6e59a5c4c4`（基 `53adf1758d`，2 笔 / 11 文件 +116/−33）：`loopExpr` 不再要求状态；`loop for x in xs do println(x)` 能解析、能跑、**值是 `void`**；声明了状态的头一字未动；`loop while c do …` 仍拒（`KeywordAsIdentifier: 'while' is a keyword`）。
+- **一处非显然的实现事实（这条最值钱）**：**LOOP 节点本身的值不能改成 `void`**——核里要求它的值等于机器状态（`()` 或携带的 `var`）。第一版把节点标成 `void`，`loop for x in xs do total = total + x`（体里写外层 `var`）立刻报 `Runtime graph 'main' has LOOP node 16: its value is a 'void', the state is 'int'`。定稿：节点仍按状态定型，**程序看到的值另给一个 void 静态值**（`materializeStaticValue(NullSlot, Type::Void())`，只在 `declaredStates == 0` 时用）；核里只放宽"无状态的 for 循环"那一条守卫（`norm.size() < iterableAt`）。**这就是"不为让检查变绿改语义"的正面例子：改的是"程序可见的值"，不是"机器状态"。**
+- 读数：`loops` 计划 `-Backends all` 163/163（新 case 四后端全 PASS，`without_state` 33.17/29.36/27.36/44.95 ms）；`benchmarks` 23/23；`feat/linear` 1053 里 3 红全是既有红；与 `foreach` 对跑逐值相同（nvm/fvm/jit 三后端 `[1,2,3]`）；金行 `e83c78fc9b0ea6af ok test/cases/loops/without_state.cml`；`snapshot` 5086 files / 0 not in snapshot；`-AsMerge @ 6e59a5c4c4` 5259 / 2940 pass / 1 fail（唯一红 = `transpose_loop_escape…nvm`）。
+- **文档本来就写好了这条**：`docs/language/06_expressions.md` 6.8.6 早有"不写状态：循环的值是 `void`"与 `loop for x in [1,2,3] do println(x)` 的例子——**是解析器落后于文档**，所以这枝只补了生成的语法块（`check-grammar.mjs --write`，否则 `parse.frontend.grammar.reference_in_step` 会红）与 01 引言那一句。
+- 待办：`each`-void 诊断的 `help` 改回字面 `loop for x in xs do println(x)`（`lane/prl-each-help-loop-for`，要在车 14 进尖之后开枝）。
