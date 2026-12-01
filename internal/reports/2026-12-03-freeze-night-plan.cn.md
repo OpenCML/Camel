@@ -199,3 +199,27 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 4. **为什么一个月没红**：`test/passes/test/undo_selfcheck.cpp:107-120` 的 `UndoClass::Nodes` 探针只 `setNodeRuntimeFlags(id, old ^ 1u)`（体内改写），**从不追加/删除节点** ⇒ 自检从未走过"数一半"；Release 里 `SelfCheckMode::Off`（`draft.h:1000-1004`）连副本都不拍。
 
 **处置（冻结前不动）**：写侧让表缩回去 = 推翻"id 不复用"契约（三个 `gateIds_/brchIds_/joinIds_` 会指错节点）⇒ **大改**；**小修**是 `sameNodes` 改成比"图"（活节点数 + 标记前每个 id 的体与五张读者表，并要求 `id >= snapshot.nodes.size()` 的槽必须是 `nullptr`，约 10 行）——**但那是判据变化，归决策者裁**。⇒ 两条 Debug 红冻结前保持红，冻结后一次做掉；顺带补一条**会追加节点的 undo 自检探针**（覆盖缺口就在这里）。
+
+## 五、2026-12-01 晚新增：两条**实质红**（不是时钟）+ 一条扫描上限（`D-1201-076` 待选项）
+
+### 5.1 `selfchecks.merge_batch` 与 `selfchecks.host_tokens` 在当尖上是实质红
+
+当尖 `509c6a638f`，`-Plan test/plans/feat/tools/selfchecks.plan.toml -Tier slow`：
+```
+[FAIL] selfchecks.merge_batch       42.15 s
+  [INFO] expected exit 0, got exit 1
+  [stdout] merge-batch: the process-trace check could not read lane/a (the seat has no scripts/check-process-traces.mjs); merging it unchecked
+  [stdout] merge-batch: 100 checks, 5 failed
+[FAIL] selfchecks.host_tokens       83.05 s
+  [stdout] selftest: 4 failed
+[SUMMARY] total: 48, pass: 32, fail: 2, skip: 14
+```
+- **这两条都不在 43 行红表里 ⇒ 是新的**。**冻结夜写论文时按"已知红"处理，别当成今天才坏的回归**。
+- **别拿上午 09:51 那份的"预算红"来解释**：那份跑在树 `58dc922966`（比当尖落后 51 笔），红在 `used 38800 ms of CPU against a 150000 ms timeout`（3.87×）；**当尖这次红在退出码**，整份输出里**没有** `used … against … timeout` 那一行 ⇒ **两者不可比，抬 `timeout_ms` 也不会让它变绿**（已撤掉那个抬界派工）。
+- 线索（未证实）：`scripts/merge-batch.mjs:1087` 要求**每个**合成 seat 都有 `scripts/check-process-traces.mjs`，而 `test/tools/merge-batch.test.mjs:811` 只给其中一个 seat 写了它；最近动这一片的是 `e8b1a0044c` / `89973d900a` / `3a49a2df6b` / `6d48a2115f`。**工具归决策者**，先判归属再改。
+- **对冻结夜的影响**：合并工具自己的自检是红的，**合并动作本身照常可用**（这批 `fsh-dev`、批 A/B/C 都正常落地），但"自检绿"这条不能写进论文。
+
+### 5.2 一条扫描上限（不是失败，但会让读数漏看）
+
+合并位报：`[camel-remote] not scanning D:\Temp for hand-made checkouts: 35446 entries, over the 4096 this reading walks; its registered worktrees are still in the list above`。
+⇒ **`D:\Temp` 下临时目录已 35446 项**，超过它扫 4096 项的上限，于是它跳过扫描"手搓 checkout"、只认**注册过的 worktree**。这是它自己声明的行为，不是失败；但**若有人（或某条车道）在 `D:\Temp` 里手工建树而没注册，那棵树不会被看见**。冻结夜前后避免在 `D:\Temp` 手搓树；清理 `D:\Temp` 由协调者另办。
