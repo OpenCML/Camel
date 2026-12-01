@@ -1,0 +1,58 @@
+// Port of the beam-search loop of fairseq's `SequenceGenerator`, for the RQ3 capture column's second
+// sample.
+//
+// Source: https://github.com/facebookresearch/fairseq
+// Commit taken: the `_generate` loop of `fairseq/sequence_generator.py` (`while True` over steps, the
+// `if self.search.stop_on_max_len and step >= max_len: break` bound) and `finalize_hypos`.
+//
+// Scale, one place: the same numbers as benchmarks/rq3/capture/fairseq_beam.py#generate_beam
+// (bsz=1, beam_size=2, vocab_size=8, max_len=16, eos=0).
+//
+// Scores are carried in thousandths of a log-probability so the three back ends read the same bits:
+// step s's log-probabilities are the sample's deterministic stand-ins, lprobs[v] = ((s * 3 + v * 5) % 7
+// - 3) * 1000. What the table reads is kept: the loop runs until every sentence is finished or the
+// length bound is reached, and the number of rounds is decided round by round.
+let bsz = 1
+let beam_size = 2
+let vocab_size = 8
+let max_len = 16
+let eos = 0
+
+func lprob(step: int, v: int) => int {
+    return ((step * 3 + v * 5 + 7) % 7 - 3) * 1000
+}
+
+// The best `beam_size` candidates over the vocabulary, in descending score: the sample's
+// `torch.topk(total.reshape(-1), beam_size)` on a two-entry beam.
+func best(step: int, s0: int, s1: int) => int[] {
+    let l0 = lprob(step, 0)
+    let l1 = lprob(step, 1)
+    let a = s0 + l0
+    let b = s1 + l1
+    if a >= b then {
+        return [0, a, 1, b]
+    };
+    return [1, b, 0, a]
+}
+
+// One round: the beam's scores plus this round's log-probabilities, the best `beam_size` kept.
+// `fin` is how many sentences are already finalized; with bsz = 1 the first round that picks `eos`
+// finalizes the only sentence.
+func search(step: int, s0: int, s1: int, fin: int) => int[] {
+    if step >= max_len then {
+        return [step, fin, s0, s1]
+    };
+    let cand = best(step, s0, s1);
+    let idx = cand[0];
+    let score = cand[1];
+    if idx == eos then {
+        // `finalize_hypos` takes the sentence out; the remaining count reaches zero and the loop ends.
+        return [step + 1, 1, score, s1]
+    };
+    return search(step + 1, score, cand[3], fin)
+}
+
+func main() sync {
+    let out = search(0, 0, 0, 0);
+    `beam step=${out[0]} finalized=${out[1]} score=${out[2]}`->println
+}
