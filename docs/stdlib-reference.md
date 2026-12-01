@@ -7666,14 +7666,14 @@ memory.
 census: (f: F) => F! when is_function::<F>()
 ```
 
-Prints the operator surface of the program and consumes it: one `TILES_CENSUS` line with the
-number of surface operators, how many the device's capability table names and how many it does
-not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one `TILES_CENSUS_GAP`
-line per operator no device program exists for. The surface is what a `#gpu` scope asks the
-device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator of the gap, so
-the list is the work the support surface has left. It reads the program where the pipeline
-stands, which is why `std::macro` is written before it when a derived graph's operators are to be
-counted.
+Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
+with the number of surface operators, how many the device's capability table names and how many
+it does not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one
+`TILES_CENSUS_GAP` line per operator no device program exists for. The surface is what a `#gpu`
+scope asks the device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator
+of the gap, so the list is the work the support surface has left. It reads the program where the
+pipeline stands, which is why `std::macro` is written before it when a derived graph's operators
+are to be counted.
 
 - Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 

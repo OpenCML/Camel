@@ -586,7 +586,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-dbd7db466149a8a8 ok src/stdlib/opt.cml
+ce56feb8c6b54f5e ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -608,7 +608,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-996830d801dc880f ok src/stdlib/tiles.cml
+9a735aa6ad5ae831 ok src/stdlib/tiles.cml
 8d39c9b59fcb803b ok src/stdlib/time.cml
 313ff2dca102d170 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -3724,6 +3724,7 @@ c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 05aa4e511a4cc9d5 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
 af96a1c0ee9522e9 ok test/cases/modules/pass_as_value/take_opt_two_segments.cml
 7fe0d1d9946ec988 ok test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
+07e90fbd2c0e745d ok test/cases/modules/pass_as_value/take_tiles_census.cml
 e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 8c07ed2ce3f365a5 ok test/cases/modules/pass_as_value/unknown_name.cml
 1e4f99c4ca6956b0 ok test/cases/modules/pass_not_found/declares_not_exported.cml
@@ -4758,6 +4759,7 @@ f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml
 9b035fabea72a252 ok test/cases/smoke/core/prl_scheduler.cml
+8cd886b6b955923b ok test/cases/stress/handoff_prl_poison.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml

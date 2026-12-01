@@ -2827,7 +2827,12 @@ namespace {
 /// type", which names neither the length nor the side that wrote it, for a literal whose elements
 /// all fit.
 std::string arrayLengthReason(const data_ptr_t &data, Type *type) {
-    const auto *stated = type != nullptr ? tt::as_ptr<ArrayType>(type) : nullptr;
+    // A type that is not an array states no length: this question is only ever about the array
+    // case, and the caller reads an empty answer as "not this case" and asks its next question.
+    if (type == nullptr || type->code() != TypeCode::Array) {
+        return {};
+    }
+    const auto *stated = tt::as_ptr<ArrayType>(type);
     const auto written = data != nullptr ? std::dynamic_pointer_cast<ArrayData>(data) : nullptr;
     if (stated == nullptr || written == nullptr) {
         return {};

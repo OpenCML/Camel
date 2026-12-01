@@ -1347,6 +1347,7 @@ class Backward final : public VjpBuilder {
     }
     std::optional<vjp_node_t> gradientOf(vjp_node_t node) const override;
     void accumulateGradient(vjp_node_t node, vjp_node_t gradient) override;
+    bool accumulateMemberGradient(vjp_node_t node, size_t index, vjp_node_t gradient) override;
     bool isActive(vjp_node_t node) const override;
 
   private:
@@ -3451,6 +3452,32 @@ void Backward::accumulateGradient(vjp_node_t node, vjp_node_t gradient) {
     if (const auto primal = primalOf(node)) {
         accumulate(*primal, gradient);
     }
+}
+
+// The member-wise half of `accumulateGradient`, and the shape the accumulator already keeps
+// (`Tangent::elements`): one field's gradient goes into that field's own slot, and the fields
+// nobody wrote stay empty until `materialize` reads the whole gradient and puts the zero of each
+// of them in its place -- the same value the caller would have built member by member, with the
+// zero of every *other* member built once instead of once per read.
+bool Backward::accumulateMemberGradient(gc_node_ref_t node, size_t index, gc_node_ref_t gradient) {
+    const auto primal = primalOf(node);
+    if (!primal) {
+        return false;
+    }
+    Type *type = typeOf(forwardTransaction_, *primal);
+    if (!isAggregate(type) || index >= aggregateSize(type)) {
+        return false;
+    }
+    if (!active_.contains(*primal)) {
+        return true; // a value no parameter flows into: `accumulate` drops the gradient too
+    }
+    ++contributions_[*primal];
+    accumulateInto(
+        gradients_[*primal].elements[index],
+        aggregateElement(type, index),
+        gradient,
+        *primal);
+    return true;
 }
 
 bool Backward::isActive(vjp_node_t node) const {

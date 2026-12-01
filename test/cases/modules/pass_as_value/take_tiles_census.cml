@@ -1,0 +1,28 @@
+import tiles
+import { relu, sum } from tensor
+import { graph_of, name } from graph
+
+// The subject the pass is applied to: the program `cases/modules/tiles/census.cml` runs on the
+// command line, written as a function the pass can be given. Every operator in it is in the device's
+// capability table, so the census reads four operators, all of them the device's, and no gap -- the
+// same reading the case next door pins for the command-line word.
+func subject(x: f32[]) => f32 {
+    let a = relu(x + [4.0, 5.0, 6.0] as f32[])
+    let b = a * [2.0, 2.0, 2.0] as f32[]
+    return sum(b)
+}
+
+// `tiles::census` is a declaration of `stdlib/tiles.cml` the way `std::opt` is one of `stdlib/std.cml`,
+// so a program takes it by its module and its name and a call applies it. The pass reads the surface
+// of the graph it is handed and hands the program back unchanged -- a reading changes nothing -- and
+// the four `TILES_CENSUS` lines are the kernel's own print, which is what says the call reached the
+// pass the module registered rather than a copy of it. The name printed after them is the graph the
+// call handed back: a pass that dropped the program would have nothing for a call written
+// `(f: F) => F!` to answer with, and the run would end at `PassInternalError` instead. Taking the
+// value also instantiates the declaration's `when` condition, which a pipeline word does not, so this
+// case is why `stdlib/tiles.cml` imports `is_function` from `types`.
+func main() spelling sync {
+    let p = tiles::census
+    let g = p(subject) !! subject
+    println(name(graph_of(g)))
+}

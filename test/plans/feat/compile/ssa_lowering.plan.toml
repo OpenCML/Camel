@@ -190,3 +190,56 @@ expect_diagnostic_file = "fannkuch_v1_original.cml"
 expect_diagnostic_line = 41
 expect_diagnostic_column = 9
 expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet:"]
+
+# ---- the reading the corpus could not take: no cell, or a cell kept ----
+#
+# The corpus on this lowering is counted as three classes -- refused by name, internal error, exit 0 --
+# and nothing separates the last one into "lowered as values throughout" and "fell back to the cell
+# path". Nothing logs the fallback, so the split is taken where the difference is a node: a kept cell
+# is one `:var/new` node (`builder.h`'s `newVariable` makes it, `builtin.cpp` names the operator), and
+# a case whose graph holds none was lowered as values throughout. The count is of that operator's
+# name, never of nodes: a node total moves whenever any lowering changes, while "is there a
+# `:var/new`" is the question itself -- the rule by which "did this append stay in place" is a count
+# of `:op/assn_owned` and not of nodes either.
+#
+# Over the corpus, that split reads: of the cases that exit 0 on this lowering, every one that reaches
+# the graph printer holds no cell, so "fell back to cell" is empty. The two entries below keep that
+# zero from being the answer of a printer that never wrote the name: 33 of those same cases do build
+# cells under the cell lowering, so the count sees a `:var/new` where one exists.
+# `two_writes_in_arm.cml` is the sharpest of them and already the plan's own arm probe
+# (`test/plans/probe/ssa-path-write/branch_carry.plan.toml` pins its answers on both paths): two
+# functions, two `var`s each, an `if` per function -- four cells on the cell lowering, none on this
+# one, and the four answers are one and the same.
+#
+# A plan entry pins one program and not the corpus, so these two entries are the part of the reading a
+# plan can hold; the corpus half stays a hand-back and not a comment.
+
+[[tests]]
+name = "ssa_lowering.cell_count.legacy"
+desc = "`two_writes_in_arm.cml` on the cell lowering, up to the graph and no further (`std::gir` prints it, `std::nop` drops it): the two `var`s of each of the two functions are kept in cells, so the graph holds exactly four `:var/new` nodes. This is the control the next entry needs -- without it, a count of zero on the SSA path would also be the answer of a graph printer that never wrote the operator's name at all."
+case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+args = ["--lowering", "legacy", "${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stdout
+const cells = (text.match(/:var\/new/g) || []).length
+assert(cells === 4, 'the cell lowering built ' + cells + ' cell node(s), expected exactly 4')
+}
+"""
+
+[[tests]]
+name = "ssa_lowering.cell_count.ssa"
+desc = "The same program on the SSA lowering, where each arm hands the names it wrote to the branch's JOIN: the graph holds no cell at all, so the count of `:var/new` is zero, and that is the count the corpus table's exit-0 cases carry one case at a time. The entry exists so that a future change which starts handing a kept cell back to the reader shows up here by the operator's name instead of in a node total."
+case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+args = ["--lowering", "ssa", "${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stdout
+const cells = (text.match(/:var\/new/g) || []).length
+assert(cells === 0, 'the SSA lowering built ' + cells + ' cell node(s), expected none')
+}
+"""

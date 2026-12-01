@@ -204,3 +204,21 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::PassDeclarationStatesResources"
 expect_output_contains = ["The pass 'tiles::compile' states 'uses var driver", "so it cannot be taken as a value"]
 expect_output_not_contains = ["internal error", "std::bad_alloc", "NativeResourceMismatch", "ImportNameNotExported"]
+
+# The third side of a module's pass being a value: a pass that only reports. `tiles::census` reads the
+# operator surface of the graph it is handed, and the four `TILES_CENSUS` lines are the kernel's own
+# print -- nothing in the program writes them. The name printed after them is the graph the call
+# handed back, which is what a call written `(f: F) => F!` needs in order to answer at all: before the
+# pass handed its program back, this program ended at `PassInternalError` ("the pass failed without an
+# error value and the call it was made from has none to hand back"). The four lines are the same ones
+# the command-line word prints, pinned in `tiles.plan.toml` (`census.device_surface_has_no_gap`): one
+# pass, two routes, one reading.
+[[tests]]
+name = "value.module_pass_that_reports_hands_the_program_back"
+desc = "`tiles::census` taken as a value and called: the kernel prints the surface of the subject's graph and hands the program back unchanged, so the call answers with the graph it was given instead of failing with `PassInternalError`."
+case = "../../../cases/modules/pass_as_value/take_tiles_census.cml"
+args = ["${case}", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 0
+expect_stdout_exact = "TILES_CENSUS ops=4 device=4 gap=0\nTILES_CENSUS_DEVICE tensor:add\nTILES_CENSUS_DEVICE tensor:multiply\nTILES_CENSUS_DEVICE tensor:relu\nTILES_CENSUS_DEVICE tensor:sum\nsubject\n"
+expect_output_not_contains = ["PassInternalError", "internal error"]

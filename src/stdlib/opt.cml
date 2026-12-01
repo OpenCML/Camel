@@ -168,34 +168,44 @@ func graph_has_hit(g: Graph) => bool {
     }>
 }
 
-// Every node a round merges is paired with the node it keeps before any edit: an edit acts on the
-// draft at once, so a node replaced earlier in the round is a handle that names nothing, and
-// comparing a later node against it would ask a question of a node that is gone.
-func merge_hits_of(g: Graph) => void {
-    let ns = nodes(g)
-    let hits = ns->filter<func (n: Node) => bool {
-        is_hit(ns, n)
-    }>
-    let keeps = hits->map<func (n: Node) => Node {
-        keep_of(ns, n)
-    }>
-    zip(hits, keeps)->foreach<func ((n, k)) => void {
-        replace(n, k)
-    }>
+// One sweep of the node order over the draft: each node is compared with the nodes the draft holds
+// when the sweep reaches it, so a node whose operand an earlier merge of this same sweep rewired is
+// compared as it now reads -- the sweep that folds a chain of duplicates reaches its end, instead of
+// merging one level per transaction. A node replaced earlier is gone from `nodes(g)`, so the keep a
+// later node finds is one the graph still holds (`keep_of` asks the draft, not a snapshot).
+func merge_sweep(g: Graph) => bool {
+    var changed = false
+    let visited = nodes(g)
+    loop i = 0 while i < len(visited) do {
+        let n = visited[i]
+        if !is_anchor(n) then {
+            let keep = keep_of(nodes(g), n)
+            if keep != n then {
+                replace(n, keep)
+                changed = true
+            }
+        }
+        i + 1
+    }
+    return changed
 }
 
-func merge_hits::<F>(f: F) => F! sync {
+// Commits a sweep that merged something, and abandons one that merged nothing: the program the
+// sweep started from is then the answer.
+func merge_hits::<F>(f: F) => F! when is_function::<F>() sync {
     let d = open(f)
-    graphs(d)->foreach<func (g: Graph) => void {
-        merge_hits_of(g)
+    let changed = graphs(d)->map<func (g: Graph) => bool {
+        merge_sweep(g)
+    }>->any<func (did: bool) => bool {
+        did
     }>
-    return commit::<F, F>(d)
+    return if changed then committed(d)->merge_hits else abandoned(d, f)
 }
 
 /// Equal values written twice are one node, until none is left.
 /// @example (func (x: int) { x * 2 + x * 2 })->cse
 export func cse::<F>(f: F) => F! when is_function::<F>() {
-    return if graphs_of(f)->any<graph_has_hit> then merge_hits(f)->cse else f
+    return if graphs_of(f)->any<graph_has_hit> then merge_hits(f) else f
 }
 
 // ---- dead values ----
@@ -340,10 +350,16 @@ func fold_one(n: Node, budget: int) => bool sync {
     }
 }
 
-// One round over the nodes it evaluates: whether it replaced anything.
-func fold_round(hits: Node[], budget: int) => bool {
-    return hits->map<func (n: Node) => bool {
-        fold_one(n, budget)
+// One round over the nodes it visits: whether it replaced anything. A node is asked when the
+// sweep reaches it, not when the round starts, so an operand folded earlier in the same sweep makes
+// its users foldable here: the node order is a topological one (a node is made after what it reads,
+// `nodes` answers in that order), so the sweep that folds a chain visits it in the order that folds
+// it whole, and one transaction reaches the fixpoint of that order instead of one node per round.
+// The round below keeps its belt for a graph whose order is not topological (a rewrite may put a
+// user before its input): that order needs a second sweep, and the round recurses for it.
+func fold_round(visited: Node[], budget: int) => bool {
+    return visited->map<func (n: Node) => bool {
+        if evaluated(n) then fold_one(n, budget) else false
     }>->any<func (did: bool) => bool {
         did
     }>
@@ -362,13 +378,14 @@ func abandoned::<F>(d: Graph, f: F) => F! sync {
     return f
 }
 
-// Folds round after round until a round replaces nothing, which is the end. A round whose nodes
-// `eval` all refused (a constant expression that can only fault is left as written and warned
-// about) is such a round, and recursing on the function it started from would not stop, so it is
-// abandoned.
+// Folds in one sweep of the node order until a sweep replaces nothing, which is the end (see
+// `fold_round` for why one sweep is the fixpoint of a topological order and the round recurses for
+// any other). A round whose nodes `eval` all refused (a constant expression that can only fault is
+// left as written and warned about) is such a round, and recursing on the function it started from
+// would not stop, so it is abandoned.
 func fold_rounds::<F>(f: F, budget: int) => F! when is_function::<F>() sync {
     let d = open(f)
-    let changed = fold_round(all_nodes(graphs(d))->filter<evaluated>, budget)
+    let changed = fold_round(all_nodes(graphs(d)), budget)
     return if changed then committed(d)->fold_rounds(budget) else abandoned(d, f)
 }
 

@@ -139,11 +139,22 @@ function treeLine() {
  * Whether a file is a page no selection rule looks at: it sits under internal/ and neither a file rule,
  * a directory rule nor the self rule selects a plan for it. Such a file is not a row and not part of the
  * file list the table pins, so adding one (a note, a review, a collaboration page) leaves the table as
- * it was. A page under internal/ that a rule does select (plans, reports, questions, tools, the
+ * it was. A page under internal/ that a rule does select (plans, questions, tools, the
  * backlog) stays: a rule reads it, and so does the table.
  */
 function isInertPage(file) {
     return file.startsWith('internal/') && plansForChanges([file]) === null
+}
+
+/**
+ * The report and work-history pages: a change to one of them selects no test, so neither is in the file
+ * list nor a row. The table then answers what a change reads and nothing else, and adding a page leaves
+ * the table as it was.
+ */
+const RECORD_PREFIXES = ['internal/reports/', 'internal/work/']
+
+function isRecord(file) {
+    return RECORD_PREFIXES.some((prefix) => file.startsWith(prefix))
 }
 
 /**
@@ -244,7 +255,7 @@ function main() {
     const dirRules = loadDirectoryRules()
 
     const files = repositoryFiles()
-        .filter((file) => file !== outRelative && !isInertPage(file))
+        .filter((file) => file !== outRelative && !isInertPage(file) && !isRecord(file))
         .sort()
     if (files.length === 0) die(`${rel(ROOT)} holds no file git would list`)
     const fileSet = new Set(files)
@@ -396,7 +407,7 @@ function main() {
         inputs: {
             selection: sha256(fs.readFileSync(SELECTION_PATH, 'utf8')),
             files: sha256(files.join('\n')),
-            filesScope: 'every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches',
+            filesScope: 'every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/',
             plans: sha256(planInput)
         },
         totals: {
