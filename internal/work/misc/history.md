@@ -357,3 +357,17 @@ only these back ends run, and `all` runs every one)
 - **历史读数 28 行全缺**（11-29 前 25 行当年无此参数，读数有效、命令今天照抄才退化）；其中 `2026-11-29-the-whole-tree-in-one-reading.cn.md:3`（`-Tier all`、`total: 16336`）与 `2026-11-02-a-lambdas-rest-parameter.cn.md:580` 最像整层。唯一合格的历史引用是 `internal/work/prl-parallel/history.md:73`。
 - `internal/tools/*.ps1` 里**没有任何一处**用 `-Plan test/plans`/`all` 真跑整层（`gpu`、`--changed` 的 `smoke+feat` 兜底不算）。
 - 一条结构性问题：冻结页 `:43/:60` 的判据句是**对的**，但它 `:41-42` 让人"照 copyable 页的命令逐条跑"，而 copyable 页那 3 条正是缺的 ⇒ **判据对、被它指过去的命令错**。这类"判据页指着命令页、命令页与判据不一致"的接缝，改写时要把命令**内联在判据旁边**。
+
+## 2026-12-01T11:00:00+08:00 本地 Debug 构建今天不可用（缺 Debug 版 CPython 导入库），用 `-Config Debug` 绕
+
+**现象**（车道树 `Camel-wt\editview-block-type`，`npm run debug`）：
+```
+FAILED: python/Debug/_camel.pyd
+lld-link: error: could not open 'python312_d.lib': no such file or directory
+clang++: error: linker command failed with exit code 1
+ninja: build stopped: subcommand failed.
+```
+**根因**：缺 **Debug 版 CPython 导入库**（全树 `python312*.lib` 0 个、`src/stdlib/sdks/` 是空目录）；`camel.exe` 本身**链接成功**，只倒在 python 扩展这一步，`npm run debug` 因此没走到 collect、`out/` 不存在。
+**试过无效的**：`$env:CAMEL_SKIP_PYTHON='1'`——`build/` 已按"python 打开"配置缓存，环境变量只在**首次 configure** 时读；要绕过去得重新 configure（`-DCAMEL_ENABLE_PYTHON=OFF`），那属于动构建配置，**不做**。
+**可用替代（记住这条，别再踩）**：`camel-remote.ps1` **本来就有 `-Config Debug`**（`internal/tools/camel-remote.ps1:340`），宿主上的 `out/debug` 由它负责 ⇒ **要 Debug 读数就走 `-Config Debug`**，别在本地建 Debug。
+**顺带**：`src/stdlib/sdks/` 空 ⇒ 任何要建 Debug 的人都会撞同一面墙；这不是代码问题，是工作站缺 SDK 归档（归负责人/环境，不由我们装）。
