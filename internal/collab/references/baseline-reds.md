@@ -128,6 +128,26 @@ new=0
 
 注：`transpose` 那 8 条即 `task-325`（C4 挡路的那条）要处理的对象。
 
+## 慢层四条基线红（`[provenance] tip a238be3135`，`-Tier all`，2026-12-01 实测）
+
+**这四条是慢层（`tier = "slow"`）的基线红，不是任何一枝引入的。** 快层**按设计看不到**它们：`tier=fast`
+的选择根本不运行 `tier = "slow"` 的用例，所以 promotion 的 `no new red` 与它们同时红着并不矛盾 ——
+**不要再在快层读数里找这四条的影子**；要判它们，按本页上面的三层口径在同一个尖上用 `-Tier all` 读。
+
+读法：`camel-remote.ps1 -Path <seat> -Tier all -Plan <plan>`（用例本身快，`fixes_apply` 约 1 s，
+`progen_check` 60–165 s；慢层用例在 `camel-remote` 默认的 `fast` 档下会被判成
+`this run selected no test at all`，那不是红）。
+
+| plan | 用例 | 尖上的失败句（原文） | 转红的点 / 归属 |
+|---|---|---|---|
+| `feat/compile` | `catalog.coverage_zero` | `diagnostics coverage: 1 problem(s); the registry declares 341 code(s), the tests cite 334 name(s) and 22 number(s)` + `- 0x030000D2 SemanticDiag::CaptureAfterRecursiveCall is declared and no test mentions it` | `a160d8b60e`（02:08）**绿**；`9c5839bf52`（02:20，合 `lane/editview-p3-m1`）起红，当时是 `RuntimeDiag::DeclaredSignatureMismatch` / `RuntimeDiag::DeclaredEffectExceeded` 两条无测试；那两条后来补上，今天只剩 `CaptureAfterRecursiveCall` 一条，它失去唯一断言是 `b59dcd8fea`（删了 `compile.module_load/load.recursive_late_var`） |
+| `feat/compile` | `catalog.pinned_coverage` | `diagnostic codes a case asserts by code: 320 of 341 (3 named exception(s), 18 with no assertion)` | 门槛是 `scripts/diagnostics-catalog.mjs:1503` 的 `PINNED_COVERAGE_RECORDED = 16`，`:1544` 的 `missing.length > 16` 判红。`e34d40b718`（11-30 22:56）是 **16（绿）**；`188595dd8e`（23:00）加入 `RuntimeDiag::JitExecHasNoKernel` 无断言 ⇒ 17（该 code 后来补上）；`b59dcd8fea`（06:30）让 `SemanticDiag::CaptureAfterRecursiveCall` 与 `SemanticDiag::IgnoredSideEffect` 同时失去唯一断言 ⇒ 18 |
+| `feat/compile` | `fixes_apply` | `FAIL leading-zero-09: the text format names the fix in a help: line` 与 `FAIL every code marked 'edit' has a case that produces a fix and removes the diagnostic (16 code(s)): no case proves: SemanticDiag::EditBlockTypeNotAFunction, SemanticDiag::TopLevelVarMutable` | 文本格式那条是**慢性红**：`d86ae11d6e9c`（11-28 21:13）与 `7f5445f9f1d0`（11-30 14:59）上已经是这条失败 —— JSON 的 `data.fixes` 在（"applying it removes the diagnostic" 过），只有 `--diag-format text` 不出 `help:` 行。两个 `edit` code 无 `expectFix` 是今天两笔：`4541384f36`（05:43，`SemanticDiag::EditBlockTypeNotAFunction` 0x000225）与 `b59dcd8fea`（06:30，`SemanticDiag::TopLevelVarMutable` 0x000224，registry 第 710 / 712 行把两行标成 `edit`） |
+| `feat/opt` | `progen_check` | `17 wrong`（25 programs × 41 pipelines = 1025 cells），每一格同一类：`REFUSED_UNLOCATED: Pass 'std::opt' failed with an internal error: Runtime graph 'w34$spec19' breaks its edge invariants (1 violation(s)):` + `graph 'w34$spec19' node 3 (10): passes a string as ordinary argument 0 of 'r1$spec40', which takes a int.` | **真缺陷、≥3 天**：`d86ae11d6e9c`（11-28 21:13）读 **35 wrong**，`7f5445f9f1d0`（11-30 14:59）、`e34d40b718`、`10c6195f4ff0`（promotion-110 尖）、今天全是 17 wrong。`std::opt` 造出 `string→int` 的调用边，被 `src/kernel/runtime/graph_edges.cpp:1061`（`checkCall`）的不变量挡下并当成 pass 的内部错误 |
+
+注：`catalog.*` 与 `progen_check` 的失败**条数会随代码变动**（`progen_check` 从 35 → 17，`pinned_coverage`
+从 16 → 17 → 18），所以判它们要比**名字与那句失败**，不比条数；上表的条数是 `a238be3135` 这一个尖的读数。
+
 ## 命名口径
 
 红表里写 `poison:<plan>:<case>`，磁盘上的用例名是 `poison_<plan>_<case>`。**条数对不上时先核这两套写法，别先怀疑回归。**
