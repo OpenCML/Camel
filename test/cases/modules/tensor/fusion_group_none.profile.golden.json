@@ -2,10 +2,10 @@
  "allocations": {
   "blocks": 0,
   "bytes": 0,
-  "calls": 75,
+  "calls": 68,
   "inside_blocks": 0,
   "inside_bytes": 0,
-  "inside_calls": 61,
+  "inside_calls": 54,
   "inside_ns": 0,
   "ns": 0
  },
@@ -33,7 +33,7 @@
  ],
  "loops": [
   {
-   "operators_per_round": 25.0,
+   "operators_per_round": 24.0,
    "origin": "L0",
    "rounds": 3,
    "samples": 2
@@ -93,16 +93,6 @@
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
-   "alloc_calls": 3,
-   "alloc_ns": 0,
-   "calls": 3,
-   "device": "cpu",
-   "ns": 0,
-   "uri": ":op/fill"
-  },
-  {
-   "alloc_blocks": 0,
-   "alloc_bytes": 0,
    "alloc_calls": 0,
    "alloc_ns": 0,
    "calls": 3,
@@ -133,7 +123,7 @@
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
-   "alloc_calls": 16,
+   "alloc_calls": 12,
    "alloc_ns": 0,
    "calls": 1,
    "device": "cpu",
@@ -222,7 +212,7 @@
   }
  ],
  "operators": {
-  "calls": 88,
+  "calls": 85,
   "ns": 0,
   "overhead_ns": 0,
   "untimed": 0
@@ -242,11 +232,11 @@
   "allocations_per_round": {
    "blocks": 0.0,
    "bytes": 0.0,
-   "calls": 13.0,
+   "calls": 12.0,
    "ns": 0
   },
   "kernels_per_round": 0.0,
-  "operators_per_round": 25.0,
+  "operators_per_round": 24.0,
   "origin": "L0",
   "rounds": 3,
   "samples": 2,
