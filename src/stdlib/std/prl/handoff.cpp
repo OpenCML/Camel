@@ -615,6 +615,18 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
             }
         }
     }
+    // A repetition whose rounds may run in blocks is not one sequential run either. A plan that
+    // holds one is never structured -- the scopes are what a loop refuses ("it has a loop") -- so
+    // the test above says nothing about it, and a graph whose only parallel work is an EACH was
+    // serial here: handed to the bytecode interpreter whole, its repetition never reached the walk
+    // that runs the rounds in blocks (runEachInBlocks). The repetition is what the scheduler holds
+    // the graph for, so it is an obstacle to "one sequential run" in both modes: the serial set and
+    // the image a loop adds.
+    for (const uint8_t inBlocks : plan.eachInBlocks) {
+        if (inBlocks != 0) {
+            return "it has a repetition whose rounds can run at once";
+        }
+    }
     return {};
 }
 
