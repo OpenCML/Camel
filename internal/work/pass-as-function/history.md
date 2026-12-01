@@ -284,3 +284,11 @@ diff --stat origin/integration...HEAD: 7 files, +171
 - ② **作废**：module-ref 落地后没有"每模块协议表"——通用入口答所有 `registerModulePass` 内核（`std_pass_call.cpp:55-59`、`builder_modules.cpp:1395-1397` 自述）。这条写在 14:42，比 module-ref 落地早六小时。
 - ③ **与设计页冲突**：`docs/design-principles.cn.md:675` 的合成链里写着 `->tiles::compile`，而它声明了资源 ⇒ 按今天的规则永远不能当值。**这是设计 vs 实现的矛盾，不是车道的活**；原则优先，冲突记为缺陷，另有决策者一行裁定（字面要求 vs 举例）。
 - 顺带缺陷候选（不现在动）：`WhenPredicateNotImported` 把声明位置报成**驱动文件**的不存在行（`--> /tmp/…cml:74:58`，而文件只有 10 行），诊断丢了模块文件名。
+
+## 2026-12-01T11:50:00+08:00 决策者 `D-1201-076 ②③`：census 交回程序（现在做）；`PassDeclarationStatesResources` 改规则（冻结后）
+
+**② `tiles::census` 返回 `nullptr` —— 批 (a)，现在做。** 决策者口径："**报告型的遍应当把程序原样交回**（与 `std::gir` 打印后交回同一条，也是论文'翻译阶段交回原图'那句）"。⇒ `src/stdlib/tiles/src/census.cpp:89-92` 由 `return nullptr;` 改为 `return program;`（照 `src/stdlib/graph/probe.cpp:43-48`），并改 `tiles.cml` 里 census "consumes it" 那句描述。**读数不变即收**。卡片 `task-648`，车道 `lane-kinds-oper`。
+
+**③ `PassDeclarationStatesResources`（`0x000223`）—— 改规则，冻结后做。** 决策者判断："**它是实现限制，不是设计**：通用遍调用入口被声明成 `pure`、无资源，于是声明了资源的遍没法当值；按'遍即函数'，当值时值的类型应当带上遍声明的资源。所以改的是**规则**（入口按遍的声明带上 `uses`），不是原则 `:675` 的例子。"
+- ⇒ `module-pass-value` 第 ③ 条**保留**为**冻结后判据**，**不摘**。
+- ⇒ **论文不写"任何遍都能当值"这类全称句**。
