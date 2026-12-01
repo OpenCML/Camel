@@ -5,11 +5,35 @@
 # status: same (output equals the reference) | different | refused (non-zero exit; detail is the
 # diagnostic) | timeout. Needs CAMEL_HOME (a build's out/latest), python3 only for a missing
 # expected file. The expected output of a size is expected/<id>-<size>.txt.
-# Times (milliseconds; see README "Time columns"): exec_ms is the in-process execution (the
-# scheduling pass of `camel --time-phases`, or the `camel-time` line a std::cpp program writes with
-# CAMEL_TIME=1); the rest of the process is frontend_ms, passes_ms and startup_ms. For cpp the
-# translation and the C++ compiler run are translate_ms and compile_ms, and wall_ms is the run of
-# the built program. NA where a number does not exist (a cell that did not run).
+# Environment: CAMEL (the executable), CXX (the C++ compiler), CPP_INCLUDES (include directories)
+# and CPP_LIBS (library directories for a host whose libstdc++ is older than libcamel.so's; see the
+# cpp branch) override the defaults; CELL_TIMEOUT / OPT_CHECK_TIMEOUT bound a run.
+# Times (milliseconds; see README "Time columns" for the whole table):
+#   exec_ms   the in-process execution: the scheduling stage's `pass` row of the `camel
+#             --time-phases` timeline, or the `camel-time` line a std::cpp program writes with
+#             CAMEL_TIME=1.
+#   frontend_ms, passes_ms, translate_ms   the other depth-0 rows of that timeline: parse+compile+
+#             encode, every pass that is not the scheduling one, and std::cpp.
+# startup_ms   the start-up as the paper defines it: **the whole process's wall clock minus the
+#             interval the program spends inside its own `main` body** (整进程墙钟 − 程序内 main 体区间,
+#             D-1202-008). What is left is the loader,
+#             the runtime's start-up, everything the pipeline does before `main` runs (parse, the
+#             front end, the passes) and the exit path -- the user's view of start-up, which is the
+#             one the paper keeps.
+#             For the Camel back ends the `main` body is the scheduling stage (`exec_ms` is its row),
+#             so the cell subtracts `exec_ms` from the process wall.
+#             For `cpp` the body is read from the executable itself: `main-body.mjs` writes a copy
+#             of the generated source with two `steady_clock` reads framing `main`'s body, that copy
+#             is what gets built and run, and its stderr line `CAMEL_MAIN_BODY_NS=<n>` is the
+#             interval. The same insertion `cpp-three-part.mjs` uses for the paper's cpp row, so the
+#             two agree by construction rather than by coincidence.
+#             NOT this column any more, and not to be mixed with pages that carry it: an earlier
+#             revision computed `wall_ms - exec_ms - frontend_ms - passes_ms` (cpp: `wall_ms -
+#             exec_ms`), which excludes the front end and the passes and is a much smaller number
+#             (17 ms against 127 ms on b1/fvm/opt/bench). Those pages are frozen at that reading.
+#   wall_ms   wall clock of the process the cell runs: `camel` for the Camel back ends, the built
+#             program for `cpp`. For cpp, translate_ms and compile_ms cover the toolchain steps.
+# NA where a number does not exist (a cell that did not run).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 id=$1; be=$2; opt=$3; size=$4
@@ -39,22 +63,38 @@ if [ "$be" = cpp ]; then
   # program that calls an operator with no standalone translation (the warning
   # TranslationLinksRuntime; B1 and C2 use math::bit_xor) is linked with libcamel.
   inc=(); for d in ${CPP_INCLUDES:-$CAMEL_HOME/include}; do inc+=(-I"$d"); done
+  # CPP_LIBS (space separated) adds library search directories and an explicit -lstdc++ in front of
+  # the compiler's own choice. It is for a host whose system libstdc++ is older than the one
+  # libcamel.so was built against: with GLIBCXX_3.4.30 in /usr/lib and libcamel.so needing 3.4.36,
+  # the link dies with "undefined reference to ...@GLIBCXX_3.4.36" and the cell is recorded as
+  # refused. Empty (the default) leaves the link line exactly as it was.
+  libs=(); [ -n "${CPP_LIBS:-}" ] && { for d in $CPP_LIBS; do libs+=(-L"$d"); done; libs+=(-lstdc++); }
   if "$camel" "$file" "${passes[@]}" std::cpp std::nop --time-phases="$work/tp.json" > "$work/prog.cpp" 2> "$work/build.log"; then
     phases "$work/tp.json"; frontend_ms=$fe; passes_ms=$ps; translate_ms=$tr
     link=(); grep -q TranslationLinksRuntime "$work/build.log" && link=(-L"$CAMEL_HOME/libs" -lcamel -Wl,-rpath,"$CAMEL_HOME/libs")
+    # The copy that gets built is the instrumented one: it prints the `main` body interval at exit
+    # and is otherwise the cell's program (same stdout). A translation with no `int main(` fails
+    # here rather than silently building the uninstrumented source, which would leave startup_ms
+    # measuring something else.
+    node "$here/main-body.mjs" "$work/prog.cpp" "$work/prog-timed.cpp" >> "$work/build.log" 2>&1; irc=$?
     t0=$(now)
-    ${CXX:-clang++} -std=c++20 -O2 -ffp-contract=off "${inc[@]}" "$work/prog.cpp" "${link[@]}" -o "$work/prog" >> "$work/build.log" 2>&1; crc=$?
+    [ "$irc" = 0 ] && ${CXX:-clang++} -std=c++20 -O2 -ffp-contract=off "${inc[@]}" "$work/prog-timed.cpp" "${link[@]}" "${libs[@]}" -o "$work/prog" >> "$work/build.log" 2>&1; crc=$?
+    [ "$irc" != 0 ] && crc=$irc
     t1=$(now); compile_ms=$(ms $t0 $t1)
   else crc=1; fi
   if [ "$crc" = 0 ]; then
     t0=$(now)
-    CAMEL_TIME=1 timeout "$limit" "$work/prog" "${argv[@]}" > "$work/out" 2> "$work/err"; rc=$?
+    # A linked programme loads libcamel from $CAMEL_HOME/libs. The link line carries an rpath, but a
+    # build tree that was moved or a programme copied elsewhere loses it, and the failure is instant
+    # and unhelpful (on Windows 0xC0000135): keep the directory on the loader's path as well.
+    LD_LIBRARY_PATH="$CAMEL_HOME/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+      CAMEL_TIME=1 timeout "$limit" "$work/prog" "${argv[@]}" > "$work/out" 2> "$work/err"; rc=$?
     t1=$(now); wall_ms=$(ms $t0 $t1)
     ns=$(sed -n 's/^camel-time exec_ns=//p' "$work/err" | tail -1)
-    if [ -n "$ns" ]; then
-      exec_ms=$(awk -v n="$ns" 'BEGIN{printf "%.1f", n/1e6}')
-      startup_ms=$(awk -v w="$wall_ms" -v e="$exec_ms" 'BEGIN{printf "%.1f", w-e}')
-    fi
+    [ -n "$ns" ] && exec_ms=$(awk -v n="$ns" 'BEGIN{printf "%.1f", n/1e6}')
+    mb=$(sed -n 's/^CAMEL_MAIN_BODY_NS=//p' "$work/err" | tail -1)
+    # whole process wall - the interval inside `main`: loader, runtime start-up and exit path.
+    [ -n "$mb" ] && startup_ms=$(awk -v w="$wall_ms" -v m="$mb" 'BEGIN{printf "%.1f", w-m/1e6}')
   else
     rc=build; cp "$work/build.log" "$work/err"; : > "$work/out"
   fi
@@ -64,7 +104,8 @@ else
   t1=$(now); wall_ms=$(ms $t0 $t1)
   if [ "$rc" = 0 ]; then
     phases "$work/tp.json"; frontend_ms=$fe; passes_ms=$ps; exec_ms=$sc
-    [ "$fe" != NA ] && startup_ms=$(awk -v w="$wall_ms" -v f="$fe" -v p="$ps" -v e="$sc" 'BEGIN{printf "%.1f", w-f-p-e}')
+    # whole process wall - the scheduling stage, which is the program's own `main` body here.
+    [ "$sc" != NA ] && startup_ms=$(awk -v w="$wall_ms" -v e="$sc" 'BEGIN{printf "%.1f", w-e}')
   fi
 fi
 norm() { sed -e 's/\r$//' -e 's/[ \t]*$//' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
