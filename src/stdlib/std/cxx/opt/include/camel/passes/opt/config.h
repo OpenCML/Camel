@@ -97,6 +97,10 @@ enum class InlineDecline : uint8_t {
     InlinedCopy,      // the call lies in an inlined copy of the callee: the function would be
                       // copied into itself (the inline history; design 9.4)
     Strategy,         // the inline strategy does not select this call
+    RuleTag,          // a declaration tag of the callee names a rule graph (`#vjp(rule)` and the
+                      // like): the rule is read through the call, so the call is left as it is
+                      // (GCGraph::declaresRule; the same fact `opt::inline` reads as
+                      // `declaration_tags`)
 };
 
 /// One direct call the engine examined and did not inline, by the names of the two graphs.

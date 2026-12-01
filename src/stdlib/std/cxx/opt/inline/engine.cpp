@@ -1147,6 +1147,19 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                          calls,
                          leftCallOrigin(context.get(), draft, id, calleeGraph)});
                 };
+                // A declaration that writes a rule tag (`#vjp(rule)`, `#jvp(rule)`,
+                // `#transpose(rule)`) keeps every call of it as a call. The rule is the derivative
+                // of that function, read through the function where it is called (a declaration
+                // fact of the callee's graph, `declaration_tags` in Camel); with the body spliced
+                // into the caller there is no call left to read it through, and the caller takes
+                // the rule's answer as its own -- a gradient of the caller whose declared type is
+                // not the rule's answer is refused at run time, and a caller that calls the
+                // decorated function twice answers the rule once. `opt::inline` (`expandable`,
+                // stdlib/opt.cml) asks the same fact, so the two inliners leave the same calls.
+                if (calleeGraph->declaresRule()) {
+                    decline(InlineDecline::RuleTag);
+                    continue;
+                }
                 if (shouldSkipRecursiveInline(
                         nextGraph,
                         calleeGraph,

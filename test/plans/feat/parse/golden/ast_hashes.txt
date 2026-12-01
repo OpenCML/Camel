@@ -588,7 +588,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-ce56feb8c6b54f5e ok src/stdlib/opt.cml
+d99c03a4410679a5 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -4513,6 +4513,7 @@ aabe3f7fc7c73e47 ok test/cases/opt/inline/empty_entry_targets_fallback.cml
 adb735409e27d0e7 ok test/cases/opt/inline/loop_wait_after_inline.cml
 c1dc84dcecee4add ok test/cases/opt/inline/no_param_reverse_root.cml
 ac85b6eaa9117881 ok test/cases/opt/inline/registry_sweep_unique_arm.cml
+7b616f4b59028396 ok test/cases/opt/inline/rule_tag_kept.cml
 36f866e824160412 ok test/cases/opt/inline/scc_entry_guard_recursion.cml
 e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
