@@ -1329,9 +1329,9 @@ Program next = tx.commit();                // 冻结被改的图、校验 3.10�
 
 GraphDraft                                 // 前端与遍共用
     addData / addPort / addOper / addFunc / addCall / addFill / addAccs
-    // 转换与拷贝不是建节点的门：它们是 addOper 加 ':op/cast' / ':op/copy'（今天由
-    // Builder::conversionNodeOf / Builder::copyNodeOf 用 addOperNode 建，addCastNode /
-    // addCopyNode 已不在代码里）
+    // 转换与拷贝不是建节点的门：转换是 addOper 加 ':op/cast'（Builder::conversionNodeOf）。
+    // 建图期不造拷贝节点：var 名字的自有存储与静态区常量在原地写时的复制，由执行计划安排
+    // （静态区常量在原地写判定里算作被共享），不在图上留 ':op/copy'
     addBranch(选择子, case 值, 臂) -> (brch, join)     // 成对地建，不出现"先建空的再整体重写"
     addLoop(kind, cond, body, 初值, 捕获) / addGate(值, 等待)
     // 同步不是建节点的门：`sync` 块里语句的先后是 Sync 的边，走下面的 link
