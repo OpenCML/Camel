@@ -189,9 +189,12 @@ function expectFix({ label, file, name, title, edits, accepted }) {
     // carries, so this compares the two formats with each other and not with a copy of one of them.
     {
         const shown = run(path.join(CASE_DIR, file), ['--diag-format', 'text', '--color', 'never'])
-        const lines = shown.stdout.split('\n')
+        // A report in the text format goes to stderr -- stdout carries the program's output, and a
+        // case this file repairs may run -- so both streams are searched, and the failure line
+        // prints what was looked at rather than the empty stdout.
+        const lines = (shown.stdout + shown.stderr).split('\n')
         const heading = lines.indexOf(`help: ${title}`)
-        check(heading >= 0, `${label}: the text format names the fix in a help: line`, shown.stdout)
+        check(heading >= 0, `${label}: the text format names the fix in a help: line`, shown.stdout + shown.stderr)
         if (heading >= 0) {
             const replaced = edits.every((e) => e.replacement === '')
                 ? source.split('\n')[edits[0].range.start.line]
