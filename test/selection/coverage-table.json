@@ -2,7 +2,7 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:8d7fddb9ae1f2db4ea4dafa9fda9c0a14a4735fc788e665261fe70c92c19d65d","files":"sha256:8aaa03841a48dbe480985bf36426b92b157a019f0a8c2abfd8950844c6b22471","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:5fc4fcf86c656edecf4173c65e5ebaed8e44a014ae207d167dce196ab3593dc3"},
+    "inputs": {"selection":"sha256:8d7fddb9ae1f2db4ea4dafa9fda9c0a14a4735fc788e665261fe70c92c19d65d","files":"sha256:8aaa03841a48dbe480985bf36426b92b157a019f0a8c2abfd8950844c6b22471","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:ffcc09f680d8c1f256af5d1ca19092d1367969a485663ca93b4d33d53a94d0b5"},
     "totals": {"files":8717,"rows":2067,"dirRows":870,"fileRows":985,"noneRows":212,"uncoveredRows":172,"excludedRows":40,"uncoveredNotAllowlisted":20,"planFiles":531,"casesInLayer":7494},
     "groups": [
         {"group":"marketing","files":80,"excludedByRule":0,"allowlisted":true},
