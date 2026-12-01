@@ -759,6 +759,11 @@ Builder::compositeLiteralInType(node_handle_t node, Type *target, const GCT::nod
         return nullptr;
     }
     node_handle_t result = currGraph_->addStaticDataNode(typed);
+    if (varied_ && currGraph_->outerGraph().get() != nullptr) {
+        // A constant read in a varied graph is copied into the round that reads it, and that copy
+        // is a call of `copy` rather than the node kind it used to be (plan 2.3, step 1).
+        result = copyNodeOf(result, typed->type());
+    }
     registerNodeOrigin(context_, result, origin, "gir.data.literal");
     return result;
 }
