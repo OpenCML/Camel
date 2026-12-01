@@ -75,6 +75,7 @@ const FAMILY = [
             'captured.cml': 1,
             'closure_dispatch.cml': 2,
             'fold_and_dispatch.cml': 1,
+            'stream_pull.cml': 7,
             'widened_own_values.cml': 1
         }
     },
@@ -82,9 +83,11 @@ const FAMILY = [
         uri: ':enum/make',
         corpus: 'defun',
         owner:
-            'the defunctionalizer, for a value that becomes an enum -- no case of ' +
-            'test/cases/opt/defun reaches that path today, and this pin is what says so',
-        names: {}
+            'the defunctionalizer, for a value that becomes an enum -- stream_pull.cml ' +
+            "reaches it since a pulled stream takes its enum's place",
+        names: {
+            'stream_pull.cml': 6
+        }
     }
 ]
 
