@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-341 diagnostics: 319 errors, 22 warnings. 16 carry a machine-applicable edit, 325 say why they carry none.
+341 diagnostics: 319 errors, 22 warnings. 15 carry a machine-applicable edit, 326 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -293,7 +293,7 @@ prints one entry.
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
-| `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | yes |
+| `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -3037,7 +3037,19 @@ The function '{1}' uses '{0}' only after it is called in its own recursion, wher
 A function that calls itself, directly or through other functions, must use a variable it captures, or be complete, before the recursive call that would pass it: a call is ordered among the uses of the variables it was known to use, and a function value holds what the function captured when it was made. Use '{0}' before the recursive call, or pass it as a parameter.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/module_load/recursive_late_local_var.cml`, run as `camel --diag-format short test/cases/compile/module_load/recursive_late_local_var.cml`)
+
+```camel
+func main() sync {
+    var count = 0
+    func walk(n: int) => int sync {
+        let rest = if n > 0 then walk(n - 1) else 0
+        count += 1
+        return rest + count
+    }
+    println(walk(3))
+}
+```
 
 ### AmbiguousName
 
@@ -9636,7 +9648,7 @@ func main() => int {
 
 **Fix**
 
-A machine-applicable edit is attached where the report knows the text to write: `data.fixes` of `--diag-format json` carries the range and the replacement.
+None: context: the block has to stand where a function type is expected, and moving it there is not one edit
 
 **Message**
 

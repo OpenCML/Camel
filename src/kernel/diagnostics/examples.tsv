@@ -65,6 +65,7 @@ SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_eleme
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
 SemanticDiag::CallingIncompleteFunction	test/cases/compile/module_load/order_values.cml
+SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_local_var.cml
 SemanticDiag::CapturedVarHandedToVarParameter	test/cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml
 SemanticDiag::CapturedVarWrittenAfterTheClosure	test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml
 SemanticDiag::ClosureAssignsCapturedName	test/cases/compile/var_closure/err_closure_assigns_captured.cml
