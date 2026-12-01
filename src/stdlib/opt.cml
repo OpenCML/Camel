@@ -202,8 +202,15 @@ func merge_key(n: Node, regions: Region[], keep: Map<int, int>) => string {
 }
 
 // The merges one graph needs: the number of a node to the number of the node it becomes, and how many
-// merges there are. A map does not answer how many entries it holds, so the count is carried beside it:
-// a plan holds no merge when the count is zero, and that is the sweep's whole stopping test.
+// merges there are.
+//
+// The count is carried beside the map because `len` does not answer how many entries a `Map` holds: a
+// map of ONE entry reads 8, and the number a longer one reads bears no relation to its size. So a test
+// for "this plan merges nothing" written as `len(plan) == 0` is not a stopping test at all -- it reads
+// an answer that happens to be 0 for an empty map and is whatever the runtime's internals say
+// otherwise, which is exactly the kind of default that looks right until the pass silently stops
+// merging (that bug cost one round of this change: the counts read 8 and the sweep gave up). A count of
+// zero, kept by the only code that puts an entry in the map, is the whole stopping test.
 //
 // The first node of the graph that answers a value is the one the others become, in the order `nodes`
 // gives. A node that is merged into nothing is absent from the map. A node that anchors its graph is

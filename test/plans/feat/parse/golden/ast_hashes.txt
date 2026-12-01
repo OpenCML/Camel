@@ -383,6 +383,7 @@ e1712796e098cde8 ok benchmarks/parallel/cases/mc_pi_timed.cml
 aacd850c52be5ea0 ok benchmarks/parallel/cases/merge_sort_blocks.cml
 b4aaeeca3d343a55 ok benchmarks/parallel/cases/merge_sort_blocks_jit.cml
 7070fca3444eba6b ok benchmarks/parallel/cases/merge_sort_blocks_prepared.cml
+eab11f8fc5508b95 ok benchmarks/parallel/cases/merge_sort_blocks_timed.cml
 e3cc5887badbf852 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 92a740b4b91e35f4 ok benchmarks/parallel/cases/monte_carlo_timed.cml
@@ -593,7 +594,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-3c79a4a861d68ad9 ok src/stdlib/opt.cml
+94cbdc81d8b733c8 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
