@@ -319,3 +319,8 @@ merge-batch: regenerate on the host took 23.5 s (exit 0)
 5. **属实现、不需新裁定**：设计明文 `design-principles.cn.md:19/:652/:675`，裁定齐（`D-1126-194`/`-196`/`D-1201-076 ②③`）。
 
 **当晚实测**：换底后枝面 `-AsMerge` = `total 5162 / pass 5154 / fail 2 / skip 6`，红 = 一条基线红 + **`fvm_in_program`** ⇒ **只走通一半**（`->run` 已真出 `ok`，trace 在）。**处置：不换底、不落，记"未交付、冻结后接着修"**；崩点已夹到"子跑回来、把答案存进调用者帧之后的紧随一条指令"，`applyFrom` 真进 `entryGraph_` 的两份 trace（6640/6644 行）存档。
+
+## 2026-12-02（报点 10:00 前）
+
+- **`lane/pass-as-function-deep-recursion @ 6458eb2f2c` 内容已在尖上，按存档后删**：落点是 `3e905f699d Merge lane/pass-as-function-deep-recursion-v2 into integration` + `808a0ec694`（"a program that calls the bytecode VM on a function value is refused by name"）+ `bd63acba39`（"a long chain is refused by the stack's usage, not a count"，`--stat` 与原枝那笔逐行相同：11 files `+138/−1`）。三重证据：`git cherry` 对 `6458eb2f2c` 是 `-`（patch-id 等价）；逐行包含只缺"注释 2 行 + `docs/diagnostics.md` 生成计数 1 行"；`pass_call_operator.cpp:143-145` 的守卫在尖上逐字存在（`+17/−15` 只是注释折行）。⇒ 标签 `archive/pass-as-function-deep-recursion-6458eb2f2c`（drop 理由写进标签消息）后删；**不 rebase、不跑空转的 `-AsMerge`**。
+- 附带事实：`docs/diagnostics.md` 是生成物、**不由车道提交**（合并时统一重生成）；`long_expression.plan.toml` 的 add/add 两份**语义完全相同**（非注释行各 36 行、逐行无差异），只差文件头注释 2 行。

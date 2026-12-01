@@ -200,3 +200,9 @@ default 8192 KB : var N=600 exit=0 | var N=700 exit=139 | var N=3000 exit=139
 - **A 侧对照**（`7b9eca0a16^`=`4b363795dc`，4 份 slow 计划）**57/57 PASS** ⇒ 不是红表漏记，是今晚真新红；二分第一盏坏灯 = `7b9eca0a16`。
 - **处置**：revert -m 1 → `ca1cfa8c8a`；重做车 `lane/autodiff-return-sink-narrow`（两处收窄）交回全绿。详见 `internal/work/autodiff/history.md` 同日条目。
 - **纪律升级（第二次撞到）**：**交回的五条判据没覆盖到的行为面，不能因为"全绿"就宣布没变**——"窄读证不了语义"（`opt-cse-map` 那次），"窄读也证不了 slow 层的引用计数"（这次）。
+
+## 2026-12-02（报点 10:00 前）
+
+- **JIT 的 LEN 崩溃（25 条 SIGSEGV）根因与修法**：`2b789d691c` 把数组长度读升成一条 `LEN` 指令，而 `src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp` 的 `collectRuntimeConstructs`（`:390`，**唯一决定 framed/frameless 的表**）**漏了 `LEN`**；`:1693` 把 LEN 编成 `emitCallHelper(pc, helperBytecode)`（helper 在 `trampoline.cpp:708`，需要帧与 safepoint）⇒ 只含 LEN 的图（`if i >= len(xs) then …`）被判 frameless、却发出 helper 调用 ⇒ 无 calling convention ⇒ rc=139。修法 8 行：补 `case OpCode::LEN: add(pc, "LEN", fallback + " contains LEN"); break;`。**lowering、regalloc、ABI、解释器一字未动**。
+- 读数：`feat/compile/generics` jit 65/62/0、`feat/linear/jit_framed` jit 57/31/0、`feat/mm/gc_poison_sweep` jit 5704/4190/0（11 条 poison 镜像逐名 PASS）、`-AsMerge` 848/549/0、解释器侧 65/62/0 不回归。**晋级 115：整层 420 plan、total 7546 / pass 7519 / fail 1（唯一红是基线 `transpose_loop_escape…nvm`）、new_reds 0 —— 25 条在整层里消失**；**没有动用 `revert -m 1`**。`lane/jit-array-inline`（`88949010c6`）是对的，缺的只是这 8 行。
+- 口诀：**改 `.cml` 的任何注释/文本 ⇒ 该文件的 AST 行必须重录，且新语法只有宿主构建能录**（本地 `camel-parsecheck` 是 12-01 的构建，会写假 `no`）；`-d` 对**没有 upstream** 的枝拿 HEAD 判，所以"存档 ref 永远先打"。

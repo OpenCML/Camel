@@ -718,3 +718,7 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **记录名事实（冻结夜核记录用）**：车道自有读数转记到合并提交时，`camel-read/<新尖>` 写**无 `.lane` 后缀**的名字；带 `.lane` 的是"闸自己读的"那一路。**两种名都要看。**
 
 **coverage-table（同日口径更正）**：红尖来自**纯文档落尖**（新增 `internal/reports/*` 会改 `files` 输入的 sha，`internal/reports/` 行 745→746），`merge-batch` 自己落的批是绿的（`98b049cd`、`95d11050` 与 `8195ade7b2` 均 exit 0）。⇒ 工具侧加的"推前最终门禁"价值是"推的就是查过的"；**红尖由协调者的落文档流程负责**：在要推的树上 `--check` → 红则 `--tier fast` 重生成 → 再 `--check` → 才推，且重生成与文档同一笔。
+
+## 2026-12-02（报点 10:00 前）
+
+- **诊断断言 pin（车 25 v2，`lane/diag-pin-assertions-v2 @ 47af1e1ff8b1`，合 `918caa4d12`）**：三个"到了却没有用例按名断言"的码现在各有用例按名断言（`EachBodyGivesNoValue` / `EachFallbackToOrderedLoop` / `PassCalledFromInsideItsOwnRun`）；原枝与已落的车 20/22 在 `comprehension.plan.toml` 冲突，解成"两者都留"（车 20 的 word 版 needle + 按名断言行）。`--pinned-coverage-check` exit 0；`PINNED_COVERAGE_RECORDED = 16` **是上限、不抬高**——记录说"最多还有 16 个无断言"，读数达标即满足，不是"把上限抬到 19 来容纳缺口"。旧枝 `lane/diag-pin-assertions @ dd1e156219` 已被 v2 取代 ⇒ 本地标签 `archive/diag-pin-assertions-dd1e156219` 已打，删枝等工作树 `D:/Temp/diagpin` 退位。
