@@ -1974,14 +1974,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::PassDeclarationStatesResources,
-            {
-                "PassDeclarationStatesResources",
-                "The pass '{0}' states '{1}', so it cannot be taken as a value.",
-                "A pass is a value through the operator its module registered for a call of it: that entry is the general pass call, pure, handing back the program, and it declares no resources. A declaration that states what the pass touches would have to agree with that entry, and the entry has nothing to agree with: use the pass as a pipeline word, or state its resources where its operator is declared.",
-            },
-        },
-        {
             SemanticDiag::TopLevelVarMutable,
             {
                 "TopLevelVarMutable",
