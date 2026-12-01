@@ -65,6 +65,6 @@ mm.gc_poison_sweep/poison:consistency.attempt:attempt.translate.cpp	all	coordina
 # retired at abfd390a1e (green there): opt.effects_kept/pass_written.inventory.nvm	slow	lane-arrangeable	[PASS] 2.74 s
 docs.ai_reference/docs.ai_reference.current	slow	coordinator	a generated page is stale; regenerating it needs a tree with a built install (generator runs `camel inspect --ops`)
 mm.gc_poison_sweep/poison:modules.rules:rules.every_exported_rule_enters_the_check	slow	lane/block-hash	the bound is the work's own time, not a bound: used 312687 ms of CPU against a 1200000 ms timeout, below the 4x margin
-mm.gc_poison_sweep/poison:para.handoff:shapes.prl	slow	lane/prl-parallel	differs from poison:para.handoff:shapes.nvm: stdout_normalized
+mm.gc_poison_sweep/poison:para.handoff:shapes.prl	slow	lane/prl-parallel	NOT a wording problem: prl reads a moved object under the poisoned GC (20 runs: 4 wrong values, 1 SIGSEGV rc=139; nvm 10/10 correct, prl unpoisoned 10/10 correct). Triaged 2026-12-01, not fixed; the freeze night must write it as a real defect with one slot.
 modules.stdlib_registry/registry.reference_is_generated	slow	coordinator	a generated page is stale: `docs/stdlib-reference.md is out of date: run node scripts/stdlib-reference.mjs --write`; regenerating needs a built install
 # Note: consistency.attempt/attempt.translate.cpp and its poison copy are still red here; lane/plan-inventory-gaps (feba36c82c) removes them, after which this layer reads 26. The freeze night must count on the freeze commit, not on this number.
