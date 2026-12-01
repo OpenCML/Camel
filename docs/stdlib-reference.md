@@ -6607,6 +6607,81 @@ a node as one value.
 - Example (a fragment, not compiled): `is_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `touches_variable`
+
+```camel
+touches_variable: (n: Node) => bool
+```
+
+Whether reading the node twice may read two values: one of its inputs is a value a write may
+land in, or an operation that reads a variable. It is the C++ cse's `readsVariable`, and it is
+what makes two equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1` again reads
+the cell twice, and the second read may answer something else -- so a sweep that merges equal
+expressions asks it rather than listing the kinds that read a cell.
+
+- Example (a fragment, not compiled): `touches_variable(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `ungated`
+
+```camel
+ungated: (n: Node) => Node
+```
+
+The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
+changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value behind a gate
+is what the gate's first ordinary input carries. A node that is no gate is its own value. The
+walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
+an expression compares the values and not the places they were written in.
+
+- Example (a fragment, not compiled): `ungated(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `reaches`
+
+```camel
+reaches: (a: Node, b: Node) => bool
+```
+
+Whether the second node is computed from the first: a path runs from the first to the second
+over the edges a value and an order travel (`passes::generic::reaches`). A rewrite never puts
+the value of a node in the place of a node it is computed from -- a transaction refuses that
+(`replace`) -- so a pass asks this before it replaces, and skips the candidate it holds when
+the answer says the node it would remove is one the candidate is computed from.
+
+- Example (a fragment, not compiled): `reaches(a, b)`
+- Why it is not compiled: a and b are two nodes of the surrounding pass
+
+#### `control_regions`
+
+```camel
+control_regions: (n: Node) => int[]
+```
+
+The control regions the node lies in, as their ids in ascending order: the arms, loop
+conditions and loop bodies around it, and nothing else. An `inline` body, a block and a dead
+region are not control regions: they do not decide when the node runs. Two nodes may only be
+merged when they lie in exactly the same ones, so the survivor runs whenever the node it
+replaces would have (`armRegions`, std/cxx/opt/generic/generic.cpp).
+
+- Example (a fragment, not compiled): `control_regions(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `attributes_merge`
+
+```camel
+attributes_merge: (a: Node, b: Node) => bool
+```
+
+Whether the attributes of two nodes may become one: each attribute's key says whether two nodes
+that differ in it may be merged and what the one keeps (`attr::merge`,
+camel/core/node_attrs.h), so an answer of false says the nodes must not be merged at all. It is
+a read, and the set the merged node keeps is `merge_attributes`'s to write: a sweep asks this
+while it plans and asks that when it replaces one node with the other.
+
+- Example (a fragment, not compiled): `attributes_merge(a, b)`
+- Why it is not compiled: a and b are two nodes of the surrounding pass
+
 #### `is_constant`
 
 ```camel
@@ -6991,6 +7066,23 @@ Removes a node whose value nobody reads.
 - Failure: fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `erase(n)`
 - Why it is not compiled: n is a node of the surrounding draft
+
+#### `merge_attributes`
+
+```camel
+merge_attributes: (kept: Node, other: Node) => bool
+```
+
+Merges the attributes of two nodes a rewrite is about to make one: the node `kept` keeps the
+attributes of both, as each attribute's key says they combine (`attr::merge`,
+camel/core/node_attrs.h), and the answer says whether they could. False means an attribute
+refuses -- the two nodes must not be merged, and `kept` is left as it was. It is the step the
+C++ cse takes before it replaces a node with an equal one: attributes are not part of the key,
+because a pair of nodes that differ in one may still become one, with the merged set.
+
+- Failure: fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over.
+- Example (a fragment, not compiled): `merge_attributes(kept, n)`
+- Why it is not compiled: kept and n are nodes of the surrounding draft
 
 #### `eval`
 

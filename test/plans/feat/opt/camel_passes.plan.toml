@@ -109,6 +109,34 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "3\n2\n7\n3\n2\n7\n3\n2\n7\n"
 
+[[tests]]
+name = "camel_passes.cse_keeps_the_exit_node"
+desc = "The node a graph hands out is an anchor: the sweep merges the equal expression written before it into that value and leaves the exit where it is. The plan is not allowed to name the exit as a node to replace -- `graph.replace` refuses it, and the round would stop instead of merging the rest, which is what the first version of the map-keyed sweep did."
+case = "../../../cases/opt/camel_passes/cse_exit_node.cml"
+args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+const fail = (why) => {
+    throw new Error("opt::cse on a graph whose exit is one of two equal expressions: " + why)
+}
+if (doc.format !== "camel.gir" || doc.canonical !== true) {
+    fail("the run did not print the canonical document: " + input.normalized.stdout.slice(0, 200))
+}
+const graphs = doc.graphs || []
+if (graphs.length < 2) {
+    fail("the document holds " + graphs.length + " graph(s), not the two the program has")
+}
+for (const g of graphs) {
+    const nodes = g.nodes || []
+    if (!g.exit) {
+        fail("the graph " + g.id + " hands out no node")
+    }
+    if (!nodes.some((n) => n.id === g.exit)) {
+        fail("the graph " + g.id + " hands out " + g.exit + ", which is not one of its nodes")
+    }
+}
+"""
+
 # ---- dead values ----
 
 # The dead values are not in the compiled graph by themselves: a `let` of the source that no

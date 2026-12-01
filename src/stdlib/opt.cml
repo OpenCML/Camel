@@ -29,7 +29,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, bit_pattern, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
+import { Node, Graph, Draft, NodeKind, graphs_of, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, touches_variable, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, writes_captures, constant, id, open, replace, erase, eval, commit, abort, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
 import { is_function } from types
@@ -56,140 +56,215 @@ func all_nodes(gs: Graph[]) => Node[] {
 
 // ---- common subexpressions ----
 
-// Whether the two nodes hold the same value of the type T.
-func same_value::<T>(a: Node, b: Node) => bool {
-    let x = constant::<T>(a)
-    let y = constant::<T>(b)
-    return if x != null && y != null then x == y else false
-}
-
-// Whether the two nodes are constants of one type and one value. A float is compared by its bit
-// pattern and not by `==`: `0.0 == -0.0` holds in Camel while the two constants are different
-// values of the graph, so a pattern that is not readable on either side is no match.
-// Whether the two nodes hold one float bit pattern: two spellings of one number (`1.0`, `1e0`)
-// are one pattern, and `0.0` and `-0.0` are two. A node whose pattern is not readable (not a
-// scalar float) matches nothing, so two unreadable nodes are not merged either.
-func same_bit_pattern(a: Node, b: Node) => bool {
-    let x = bit_pattern(a)
-    let y = bit_pattern(b)
-    return if x != null && y != null then x == y else false
-}
-func same_constant(a: Node, b: Node) => bool {
-    return match type_text(a) {
-        case 'int' => same_value::<int>(a, b)
-        case 'i32' => same_value::<i32>(a, b)
-        case 'bool' => same_value::<bool>(a, b)
-        case 'float' => same_bit_pattern(a, b)
-        case _ => false
-    }
-}
-
 // A constant the sweep may merge: a static value that no node may write in place.
 func mergeable_constant(n: Node) => bool {
     return kind(n) == NodeKind::Data && is_constant(n) && !is_written_slot(n)
 }
 
-// Whether the two lists name the same nodes in the same order.
-func same_nodes(xs: Node[], ys: Node[]) => bool {
-    return len(xs) == len(ys) && zip(xs, ys)->all<func (p: (Node, Node)) => bool {
-        p.0 == p.1
-    }>
+// A field of a key: the field's length, then the field. Fields are written one after the other, and
+// a length says where one ends, so no pair of lists of fields can be read as one another whatever
+// text a field holds -- an operator's name, a type's name, the attributes, the numbers of the nodes a
+// node reads.
+func key_field(text: string) => string {
+    return string(len(text)) + ':' + text
 }
 
-// A pure operation the sweep may merge: one a pass may arrange anywhere (`may_be_rearranged`:
-// pure *and* unable to fault). The merge pulls the computation back to its first writing, so a
-// node that may fault stays where the program wrote it -- what it does when it fails is
-// observable, and moving it ahead of an effect would show the failure sooner. Reading no value
-// that may be written in place, and not one itself: an operation over such a value is not one
-// value, the two times it is written are two results. A pure operator that must run where the
-// program writes it (a rule's value, a `fact`) is not merged either: running it is the
-// declaration itself.
+// A pure operation the sweep may merge: one a pass may recompute (`may_be_recomputed`: pure,
+// foldable, and not a macro or a call that may not end -- the C++ sweep's `isPureOper`), whose own
+// value no write lands in, and none of whose inputs is a value a write lands in or an operation that
+// reads a variable. The last is `readsVariable` of the C++ sweep (`touches_variable`): reading the
+// same expression twice with a write in between reads two values -- `x + 1`, then `x += 5`, then
+// `x + 1` -- so the two nodes are not one value and are not merged. A pure operator that must run
+// where the program writes it (a rule's value, a `fact`) answers `may_be_recomputed` false: running
+// it is the declaration itself.
 func mergeable_operation(n: Node) => bool {
-    return kind(n) == NodeKind::Oper && may_be_rearranged(n) && op_text(n) != '' && !is_written_slot(n) && !inputs(n)->any<is_written_slot> && !with_inputs(n)->any<is_written_slot>
+    return kind(n) == NodeKind::Oper && may_be_recomputed(n) && op_text(n) != '' && !is_written_slot(n) && !touches_variable(n)
 }
 
-// The control region a node lies in: the innermost region the node is in that decides *when* it
-// runs -- an arm of a branch, a loop's condition, a loop's body -- or the body itself (region 0)
-// when the node lies in none of them. It is the key the C++ sweep compares (`armRegions`,
-// std/cxx/opt/generic/generic.cpp: the walk up the parents keeps `Arm`, `LoopCond` and
-// `LoopBody` and nothing else).
+// The control regions a node lies in, as one text: the ids the graph gives them, in ascending order.
+// It is the key the C++ sweep compares (`armRegions`, std/cxx/opt/generic/generic.cpp: every `Arm`,
+// `LoopCond` and `LoopBody` on the walk up the node's region's parents, and nothing else). Two nodes
+// may become one only when they lie in exactly the same ones, so the survivor runs whenever the node
+// it replaces would have.
 //
 // A region an `inline` made is **not** a control region: the inlined body runs where the call it
-// replaced was, not at a moment of its own, and the same holds of a `Block` region and of a
-// region the sweep itself left `Dead`. Asking for the innermost region instead makes an inlined
-// node answer with the region `inline` made and the call site's own node answer with the body --
-// two answers for one moment of the run -- and the sweep then never merges an inlined expression
-// with the one it duplicates, which is what the four-node gap between `opt::cse` and
-// `std::cxx::cse` after `std::cxx::inline` was.
-func control_region_of(r: Region) => Region {
-    return if is_control_region(r) then r else match region_parent(r) {
-        case null => r
-        case p => control_region_of(p)
+// replaced was, not at a moment of its own, and the same holds of a `Block` region and of a region
+// the sweep itself left `Dead`. Asking for the innermost region instead makes an inlined node answer
+// with the region `inline` made and the call site's own node answer with the body -- two answers for
+// one moment of the run -- and the sweep then never merges an inlined expression with the one it
+// duplicates, which is what the four-node gap between `opt::cse` and `std::cxx::cse` after
+// `std::cxx::inline` was. Naming the whole chain and not one region also keeps two nodes of two
+// different outer arms apart when both lie in an arm of the same shape.
+func region_text(n: Node) => string {
+    let rs = control_regions(n)
+    var text = ''
+    loop i = 0 while i < len(rs) do {
+        if i == 0 then { text = string(rs[i]) } else { text = text + ',' + string(rs[i]) }
+        i + 1
+    }
+    return text
+}
+
+// The number of the node a node was merged into, or the node's own number: what an input adds to a
+// key is the value it now names, so a node that reads a node an earlier merge of the same sweep took
+// away is keyed as the node that stands in its place. That is what makes one pass reach the end of a
+// chain of duplicates instead of merging one level per transaction -- the rule the C++ sweep keeps on
+// its worklist, kept here by never keying a node before the nodes it reads.
+func kept_number(n: Node, keep: Map<int, int>) => int {
+    let i = id(n)
+    return keep->get<i> ?? i
+}
+
+// The numbers of the nodes a list names, in order, as one text: `3,0,12`. The numbers are what a key
+// compares, so the operands of two nodes are compared as the values they name now, not as the nodes
+// the program spelled. An operand is read through the gates it passes through (`ungated`): a gate
+// forwards the value it reads and changes nothing else, so two expressions whose operands differ only
+// in the gates between them compute one value, and the merge keeps the gate where it is.
+func numbers_of(ns: Node[], keep: Map<int, int>) => string {
+    var text = ''
+    loop i = 0 while i < len(ns) do {
+        let number = string(kept_number(ungated(ns[i]), keep))
+        if i == 0 then { text = number } else { text = text + ',' + number }
+        i + 1
+    }
+    return text
+}
+
+// The value a constant of the type T holds, as text: `7`, `true`.
+func constant_as_text::<T>(n: Node) => string {
+    return match constant::<T>(n) {
+        case null => ''
+        case v => string(v)
     }
 }
 
-func is_control_region(r: Region) => bool {
-    let k = region_kind(r)
-    return k == RegionKind::Arm || k == RegionKind::LoopCond || k == RegionKind::LoopBody
+// The value a constant holds, as text. Only the types `same_constant` compared are read, below: a
+// constant of another type than `int`, `i32` and `bool` is never merged, for Camel cannot read the
+// bits of a float, so `0.0 == -0.0` holds while the two constants are different values of the graph.
+func constant_text(n: Node) => string {
+    let t = type_text(n)
+    return if t == 'int' then constant_as_text::<int>(n) else if t == 'i32' then constant_as_text::<i32>(n) else constant_as_text::<bool>(n)
 }
 
-func control_region(n: Node) => Region {
-    return control_region_of(region_of(n))
+/// Whether a constant of this node's type is one the sweep compares by value.
+func comparable_constant(n: Node) => bool {
+    let t = type_text(n)
+    return t == 'int' || t == 'i32' || t == 'bool'
 }
 
-// Whether the two operations are the same computation: the same operator on values of the same
-// type, the same operands in the same order, in the same control region, with the same permissions
-// and the same attributes.
-func same_operation(a: Node, b: Node) => bool {
-    return op_text(a) == op_text(b) && type_text(a) == type_text(b) && permissions(a) == permissions(b) && tags(a) == tags(b) && control_region(a) == control_region(b) && same_nodes(inputs(a), inputs(b)) && same_nodes(with_inputs(a), with_inputs(b))
+// The key of a node that holds a constant: the type, the control regions it lies in, and the value.
+func constant_key(n: Node) => string {
+    return 'c' + key_field(type_text(n)) + key_field(region_text(n)) + key_field(constant_text(n))
 }
 
-// Whether one node may stand for the other in a graph: as a constant of the same value, or as
-// the same operation. Two constants are one value only in one control region, because a value
-// written in the body and one written in an arm are two writings of the same number, not one node
-// of the graph; the C++ sweep keys them by the same walk (`armRegions`) it keys operations by.
-func same_node(a: Node, b: Node) => bool {
-    return (mergeable_constant(a) && mergeable_constant(b) && control_region(a) == control_region(b) && same_constant(a, b)) || (mergeable_operation(a) && mergeable_operation(b) && same_operation(a, b))
+// The key of a node that computes: the operator, the type it answers, the permissions, the control
+// regions it lies in, and the values it reads (and those it reads as with-arguments), each by the
+// number of the node that stands for it now. The attributes are **not** in the key: a pair of nodes
+// that differ in one may still become one, and `attr::merge` says what the one keeps -- asked in the
+// plan (`attributes_merge`) and taken at the apply (`merge_attributes`). Permissions are in it: two
+// operations granted different permissions may compute different bits, so merging them would give one
+// permissions it was not granted (design principles 7.5, docs/design/op-semantics 6.4).
+func operation_key(n: Node, keep: Map<int, int>) => string {
+    return 'o' + key_field(op_text(n)) + key_field(type_text(n)) + key_field(string(permissions(n))) + key_field(region_text(n)) + key_field(numbers_of(inputs(n), keep)) + key_field(numbers_of(with_inputs(n), keep))
 }
 
-// The node `n` is replaced by: the first node of its graph that has the same value, or `n`
-// itself when it is the first. "First" is the order `nodes` answers in the draft: a node's `id`
-// exists only once the commit publishes the program. That first node is never a node the same
-// round merges away, which is what makes one transaction enough for a round.
-func keep_of(ns: Node[], n: Node) => Node {
-    let same = ns->filter<func (m: Node) => bool {
-        m == n || (!is_anchor(m) && same_node(n, m))
-    }>
-    return same[0]
+// The key two nodes are merged by, or the empty text for a node the sweep never merges (an anchor, a
+// value written in place, an operation that reads a variable or must run where the program wrote it,
+// a constant of a type whose values Camel cannot compare). No key is empty: one starts with `c` or
+// `o`. Two nodes are one value when they are the same computation: the same operator on values of the
+// same type, the same operands in the same order, in the same control regions, with the same
+// permissions -- and the same constant is that same value of one type.
+func merge_key(n: Node, keep: Map<int, int>) => string {
+    return if mergeable_constant(n) && comparable_constant(n) then constant_key(n) else if mergeable_operation(n) then operation_key(n, keep) else ''
 }
 
-func is_hit(ns: Node[], n: Node) => bool {
-    // A node that anchors its graph is not merged away: the transaction does not replace or erase
-    // it, and a round that tried would stop on the refusal instead of merging the rest.
-    return !is_anchor(n) && keep_of(ns, n) != n
-}
-
-func graph_has_hit(g: Graph) => bool {
+// The merges one graph needs: the number of a node to the number of the node it becomes, and how many
+// merges there are.
+//
+// The count is carried beside the map because `len` does not answer how many entries a `Map` holds: a
+// map of ONE entry reads 8, and the number a longer one reads bears no relation to its size. So a test
+// for "this plan merges nothing" written as `len(plan) == 0` is not a stopping test at all -- it reads
+// an answer that happens to be 0 for an empty map and is whatever the runtime's internals say
+// otherwise, which is exactly the kind of default that looks right until the pass silently stops
+// merging (that bug cost one round of this change: the counts read 8 and the sweep gave up). A count of
+// zero, kept by the only code that puts an entry in the map, is the whole stopping test.
+//
+// The first node of the graph that answers a value is the one the others become, in the order `nodes`
+// gives. A node that is merged into nothing is absent from the map. A candidate takes a node only when
+// the node it would replace is not computed from it (`reaches`: a node computed from another is never
+// put in its place, and a transaction refuses it) and when the two nodes' attributes may become one
+// (`attributes_merge`: an attribute whose key refuses keeps the nodes apart). A node that anchors its
+// graph is never merged away -- the transaction does not replace or erase it, and a round that tried
+// would stop on the refusal instead of merging the rest -- so it is neither a key's first writing nor
+// a node a key is looked up for.
+func merge_plan(g: Graph) => (Map<int, int>, int) {
     let ns = nodes(g)
-    return ns->any<func (n: Node) => bool {
-        is_hit(ns, n)
-    }>
+    var keep: Map<int, int> = [] as Map<int, int>
+    var first: Map<string, int> = [] as Map<string, int>
+    var merges = 0
+    loop i = 0 while i < len(ns) do {
+        if !is_anchor(ns[i]) then {
+            let key = merge_key(ns[i], keep)
+            if key != '' then {
+                let seen = first->get<key>
+                if seen == null then { first = first->put<key, i> }
+                if seen != null then {
+                    let kept = seen ?? i
+                    if !reaches_node(ns[i], ns[kept]) && attributes_merge(ns[kept], ns[i]) then {
+                        keep = keep->put<i, kept>
+                        merges = merges + 1
+                    }
+                }
+            }
+        }
+        i + 1
+    }
+    return (keep, merges)
 }
 
-// One sweep of the node order over the draft: each node is compared with the nodes the draft holds
-// when the sweep reaches it, so a node whose operand an earlier merge of this same sweep rewired is
-// compared as it now reads -- the sweep that folds a chain of duplicates reaches its end, instead of
-// merging one level per transaction. A node replaced earlier is gone from `nodes(g)`, so the keep a
-// later node finds is one the graph still holds (`keep_of` asks the draft, not a snapshot).
-func merge_sweep(g: Graph) => bool {
+// The plans of a function's graphs, in the order `graphs_of` gives them.
+func plans_of(gs: Graph[]) => (Map<int, int>, int)[] {
+    var plans: (Map<int, int>, int)[] = []
+    loop i = 0 while i < len(gs) do {
+        plans = plans->append<merge_plan(gs[i])>
+        i + 1
+    }
+    return plans
+}
+
+/// Whether any of these plans merges something.
+func any_plan_has_hit(plans: (Map<int, int>, int)[]) => bool {
+    var hit = false
+    loop i = 0 while i < len(plans) && !hit do {
+        if plans[i].1 > 0 then { hit = true }
+        i + 1
+    }
+    return hit
+}
+
+// Applies one graph's plan to the draft it belongs to: each node the plan names is replaced by the
+// node it becomes, after the two nodes' attributes have been merged into the one that stays.
+//
+// The plan's numbers are places in the order the program had before the draft opened, and the draft's
+// own `nodes` is the order its nodes were **made** in -- a different order whenever an edit made a node
+// (`inline` does), which is why the plan is not read off the draft's `nodes`: the transaction refused
+// the replacement that mis-numbering produced ("the replacement is the node itself or is computed from
+// it"). `nodes_before_edits` answers the order the plan was built in, with the draft's own nodes, so a
+// number names one node on both sides. It refuses once an edit removed a node of that order, so it is
+// read before the graph's first `replace`.
+//
+// Every node a plan names becomes one the graph holds (the first writing of its value), so the
+// replacements of one graph can be read in the order the numbers give.
+func apply_plan(g: Graph, plan: (Map<int, int>, int)) => bool {
+    let ns = nodes_before_edits(g)
+    let keep = plan.0
     var changed = false
-    let visited = nodes(g)
-    loop i = 0 while i < len(visited) do {
-        let n = visited[i]
-        if !is_anchor(n) then {
-            let keep = keep_of(nodes(g), n)
-            if keep != n then {
-                replace(n, keep)
+    loop i = 0 while i < len(ns) do {
+        let to = keep->get<i>
+        if to != null then {
+            let kept = ns[to ?? i]
+            if merge_attributes(kept, ns[i]) then {
+                replace(ns[i], kept)
                 changed = true
             }
         }
@@ -198,22 +273,36 @@ func merge_sweep(g: Graph) => bool {
     return changed
 }
 
-// Commits a sweep that merged something, and abandons one that merged nothing: the program the
-// sweep started from is then the answer.
-func merge_hits::<F>(f: F) => F! when is_function::<F>() sync {
+/// Whether any graph's plan merged something.
+func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
+    var changed = false
+    loop i = 0 while i < len(gs) && i < len(plans) do {
+        if apply_plan(gs[i], plans[i]) then { changed = true }
+        i + 1
+    }
+    return changed
+}
+
+// Commits a round that merged something, and abandons one that merged nothing: the program the
+// round started from is then the answer.
+func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
     let d = open(f)
-    let changed = graphs(d)->map<func (g: Graph) => bool {
-        merge_sweep(g)
-    }>->any<func (did: bool) => bool {
-        did
-    }>
-    return if changed then committed(d)->merge_hits else abandoned(d, f)
+    let changed = apply_plans(graphs(d), plans)
+    return if changed then committed(d)->merge_rounds else abandoned(d, f)
+}
+
+// The rounds of one sweep: a round reads the merges the whole program needs off the program itself,
+// and commits them in one transaction, so a chain of duplicates is done in a round per dependency
+// depth rather than a transaction per node.
+func merge_rounds::<F>(f: F) => F! when is_function::<F>() sync {
+    let plans = plans_of(graphs_of(f))
+    return if !any_plan_has_hit(plans) then f else merge_round(f, plans)
 }
 
 /// Equal values written twice are one node, until none is left.
 /// @example (func (x: int) { x * 2 + x * 2 })->cse
 export func cse::<F>(f: F) => F! when is_function::<F>() {
-    return if graphs_of(f)->any<graph_has_hit> then merge_hits(f) else f
+    return merge_rounds(f)
 }
 
 // ---- dead values ----
