@@ -970,6 +970,46 @@ bool Builder::reachOfFunc(
     if (calleeType == nullptr) {
         return false;
     }
+    // A call to a body that is still being written is a call inside the cycle that body closes: the
+    // reach it should read is the least fixed point's current value, which starts at the empty set
+    // and grows with what the body itself writes, not the unknown a call with no measurement reads
+    // (design principles 3.3: the reach of the bodies of one strongly connected component is the
+    // least fixed point of the component's walk). Reading it as unknown made a pure recursive
+    // function's footprint unnameable -- `anyOf`, which `eachRoundsConflict` names `unnamed` -- and
+    // that is a fact about the cycle, not about a resource.
+    if (const auto inProgress = inProgressReach_.find(callee.get());
+        inProgress != inProgressReach_.end()) {
+        measuredThroughOpenCallee_ = true;
+        return readCalleeSignature(
+            walk,
+            graph,
+            transaction,
+            inProgress->second,
+            calleeType->withTypesCount(),
+            false,
+            /*withArgBase=*/0,
+            id,
+            callee);
+    }
+    if (const auto state = bodyStates_.find(callee.get());
+        state != bodyStates_.end() && state->second == BodyState::Open) {
+        // The first call of the cycle: the fixed point starts at bottom, so the body contributes
+        // nothing yet. The entry stays for the rest of this build, which is what a later caller in
+        // the same component -- and this body's own settled walk -- reads; the settle replaces it
+        // with the value the whole component converges to.
+        measuredThroughOpenCallee_ = true;
+        const auto seeded          = inProgressReach_.try_emplace(callee.get(), emptyReach());
+        return readCalleeSignature(
+            walk,
+            graph,
+            transaction,
+            seeded.first->second,
+            calleeType->withTypesCount(),
+            false,
+            /*withArgBase=*/0,
+            id,
+            callee);
+    }
     // A call reads the signature of the function it calls -- the clause it wrote, or, when it wrote
     // none, the set its body was measured to reach (design principles 3.3). A call through a value
     // reads the same signature below, so a function's resources have one reading and both paths
@@ -1240,6 +1280,11 @@ void Builder::measureInferredResources() {
     // process may give the same id to another body, so this compile's measurements replace the
     // earlier ones (resource_transition.h).
     clearMeasuredReaches();
+    // The provisional values a build read from a body that was still open are replaced by this
+    // settle's own reading of every body: from here on a call reads `inferredResources_`, which
+    // starts at bottom for every body and grows to the least fixed point.
+    inProgressReach_.clear();
+    measuredThroughOpenCallee_ = false;
     for (const ModuleUnit *unit : unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             bodies.push_back(graph);

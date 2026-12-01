@@ -1,0 +1,18 @@
+// A recursive arm is not an unnameable one: `fib` is a pure recursive function, so the reach of its
+// body is the least fixed point of the cycle `fib` closes -- the empty set -- and the `race` that
+// calls it keeps its `EACH[fastest]`. (Before the fixed point was read through the cycle, this same
+// program was lowered to an ordered `LOOP` with `fallback.reason="unnamed"` and warned about it.)
+//
+// The case reads the shape, not a winner: whether the rounds of this program can run out of order is
+// the scheduler's reading of the graph it was handed, and this graph is one the scheduler runs as a
+// single sequential run -- so the winner here would say nothing about `fastest`. What this case pins
+// is that no fallback happened: no `LOOP for-while`, no `fallback.reason`, and no
+// EachFallbackToOrderedLoop warning.
+
+func fib(n: int) => int {
+    return if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    println(race for x in [0, 1, 2, 3, 4, 5, 6, 7] do if x == 0 then fib(26) else fib(16))
+}

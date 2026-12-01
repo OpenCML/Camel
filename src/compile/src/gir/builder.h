@@ -1679,6 +1679,19 @@ class Builder {
     // wrote `uses`/`pure` keeps the clause (its contract with its callers), and one that wrote no
     // clause carries what its body was measured to reach (design principles 3.3).
     std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
+    // The bodies whose measurement is running right now, with the least fixed point's value so far
+    // (design principles 3.3: a body's reach is measured on the calls' strongly connected
+    // components as a least fixed point). A call to a body that is still being written is a call
+    // inside the cycle that body closes, so it reads the value here -- bottom to begin with, which
+    // is the fixed point's start -- rather than the unknown a call with no measurement reads. That
+    // unknown made a pure recursive function's footprint unnameable (`anyOf`: `eachRoundsConflict`
+    // then names the fallback `unnamed`), which is a fact about a cycle, not a resource.
+    mutable std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+        inProgressReach_;
+    // Whether the measurement just taken read a body that was still open, so it is a provisional
+    // value of a cycle rather than the settled one: the settle (`measureInferredResources`)
+    // publishes that body's set, and this measurement does not promise it on the signature.
+    mutable bool measuredThroughOpenCallee_ = false;
     // The signature a declared function's values are made from, by the graph whose body was
     // declared for it: the one place a conflict between two occurrences of a type variable is
     // resolved back to a declaration, to report it there and to read the settled set from

@@ -3185,11 +3185,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // one inside an EACH body or condition whatever the repetition declared (`eachBodyWrite`,
     // runtime/resources.cpp) -- so this repetition is a sequence: the EACH draft just built is
     // given up and the rounds are lowered as a LOOP. The condition's accesses are read too -- a
-    // condition that writes is as unorderable as a body that does. Nothing is reported: the shape
-    // changes, the meaning does not, and the values are the ones the ordered lowering gives, in the
-    // rounds' order. The keyword's join goes with the fallback (`eachJoinOf`): a `find` or a `race`
-    // still gives one round's result and stops at the round it meets first, which is the value the
-    // word names.
+    // condition that writes is as unorderable as a body that does. Nothing is reported for a round
+    // that writes: the shape changes, the meaning does not, and the values are the ones the ordered
+    // lowering gives, in the rounds' order. The keyword's join goes with the fallback
+    // (`eachJoinOf`): a `find` or a `race` still gives one round's result and stops at the round it
+    // meets first, which is the value the word names.
+    //
+    // A footprint that cannot be *named* is a different answer, and it is reported: the round's
+    // resources are unknown, so the order the lowering gives is a choice the compiler made rather
+    // than a fact about the program, and a `race` that silently became `first` is a promise the
+    // reader would not otherwise see broken (EachFallbackToOrderedLoop). What the arm's reach could
+    // not name is said in the reason; the shape itself is still the ordered one.
     {
         std::vector<draft_node_ref_t> made;
         const draft_node_ref_t first = condPart != nullptr
@@ -3197,6 +3203,22 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                            : bodyPart->firstNode;
         std::string reason;
         if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
+            if (reason == "unnamed") {
+                const char *word = "each";
+                switch (gct->eachForm()) {
+                case camel::core::RepetitionForm::Race:
+                    word = "race";
+                    break;
+                case camel::core::RepetitionForm::Find:
+                    word = "find";
+                    break;
+                default:
+                    break;
+                }
+                diags_->of(SemanticDiag::EachFallbackToOrderedLoop)
+                    .atOrigin(gct->origin())
+                    .commit(std::string(word), reason);
+            }
             return buildCollectedLoop(
                 gct,
                 combiner.join,
