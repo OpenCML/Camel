@@ -1,4 +1,4 @@
-// `mc_pi.cml` with the sampling timed inside the program: `now()` is read once before the map that
+// `mc_pi.cml` with the sampling timed inside the program: `now()` is read once before the `each` that
 // samples and once after the reduce that sums it, and the difference is printed as `mpi_seconds`,
 // so the reading is the sampling and not the process. The two parameters are constants, so there is
 // nothing else to keep outside that interval; the print is outside it too.
@@ -15,9 +15,8 @@ func main() sync {
     let repeat = 16
     let samples_per_worker = 2000000
     let t0 = now()
-    let total_hits = (0 .. repeat)->map<func (i: int) => int {
-        pi_hits(samples_per_worker, i * 7919)
-    }>->reduce<func (acc: int, cur: int) => int {
+    let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, i * 7919)
+    let total_hits = hits->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     let t1 = now()
