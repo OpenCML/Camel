@@ -37,9 +37,19 @@ timeout_ms = 600000
 
 [[tests]]
 name = "kit.train_timed"
-desc = "The training programme runs with opt::cse in front and prints its three TRAIN- spans."
+desc = "The training programme runs with opt::cse in front and prints its three TRAIN- spans and the two shares of the chain."
 kind = "behavior"
 case = "train-timed.cml"
 args = ["${case}", "opt::cse", "std::nvm"]
-expect_stdout_contains = ["TRAIN-CHAIN seconds=", "TRAIN-STEP seconds=", "TRAIN-MAIN seconds="]
+expect_stdout_contains = ["TRAIN-CHAIN seconds=", "TRAIN-STEP seconds=", "TRAIN-MAIN seconds=", "TRAIN-CHAIN-PER-STEP ratio=", "TRAIN-CHAIN-PER-MAIN ratio="]
 timeout_ms = 300000
+
+[[tests]]
+name = "kit.e8_commit_diff"
+desc = "The two forms of the commit reading agree at one size: the direct span and the A - B subtraction, on the same binary."
+kind = "behavior"
+tool = "node"
+case = "e8-commit-diff.mjs"
+args = ["${case}", "--smoke"]
+expect_stdout_contains = ["E8-DIFF 100,ok,", "the two forms agree"]
+timeout_ms = 600000

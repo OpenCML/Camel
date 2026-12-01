@@ -17,8 +17,17 @@
 //     update `w - lr * g`;
 //   - `TRAIN-MAIN seconds=`   -- the whole work of `main`: three steps and one chain run over them.
 //
-// The prints are outside every span, and no warm-up is subtracted: each span is one call, and a
-// driver that wants repetitions runs the programme again.
+// and two ratios of those spans, which are the two cells the runtime-cost table reads here:
+//
+//   - `TRAIN-CHAIN-PER-STEP ratio=` -- the chain over one training step (contract ⑤);
+//   - `TRAIN-CHAIN-PER-MAIN ratio=` -- the chain over the whole `main` body (contract ⑥, whose
+//     denominator is the framed `main` body and not the process wall clock -- compilation is not
+//     inside it).
+//
+// The prints are outside every span. Each phase is called once untimed before the spans begin (the
+// first call pays for its plan and bytecode), and nothing is subtracted from the spans themselves:
+// each span is one call of a warmed function, and a driver that wants repetitions runs the
+// programme again.
 //
 //   camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::nvm
 
@@ -45,6 +54,13 @@ func step(w: float) => float {
 }
 
 func main() sync {
+    // One untimed call of each phase first: the first call of a function pays for its plan and its
+    // bytecode, and a span that always runs first would charge that to the chain and to nothing
+    // else -- the ⑤ ratio read 3.0× that way. The warm-up is not subtracted from anything: it
+    // simply runs before the spans, so each span measures a call of a warmed function.
+    let _warm_chain = chain()
+    let _warm_step = step(1.5)
+
     let (_, chain_ns) = timed(func (u: int) => float { chain() }, 0)
     let (_, step_ns) = timed(func (u: int) => float { step(1.5) }, 0)
     let (_, main_ns) = timed(func (u: int) => float {
@@ -57,4 +73,11 @@ func main() sync {
     'TRAIN-CHAIN seconds={:.9f}'->format<float(chain_ns) / 1000000000.0>->println
     'TRAIN-STEP seconds={:.9f}'->format<float(step_ns) / 1000000000.0>->println
     'TRAIN-MAIN seconds={:.9f}'->format<float(main_ns) / 1000000000.0>->println
+
+    // The two shares the contract page reads off this programme (⑤ and ⑥ of
+    // `internal/plans/2026-12-01-paper-data-contract.cn.md`): the chain over one step, and the chain
+    // over the whole `main` body. They are ratios of two spans measured in this same run, never of a
+    // span and a wall clock.
+    'TRAIN-CHAIN-PER-STEP ratio={:.6f}'->format<float(chain_ns) / float(step_ns)>->println
+    'TRAIN-CHAIN-PER-MAIN ratio={:.6f}'->format<float(chain_ns) / float(main_ns)>->println
 }

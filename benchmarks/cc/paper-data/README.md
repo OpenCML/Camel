@@ -17,9 +17,10 @@ order, taken from the contract's own table. It is data, not a reading.
 | `paper-data.mjs` | the generator: one subcommand per file, plus `all` |
 | `check-headers.mjs` | the header check: every file's header against `columns.json`, every row against its header, the meta file's four pieces, and the implementation behind every pass |
 | `kit-smoke.plan.toml` | the smoke run of the instruments below: each one runs and prints its fields; not a measurement |
-| `e8-commit-gen.mjs` | the E8 commit programme: the whole edit inside two spans, `E8-A` ending in `commit` and `E8-B` in `abort` |
+| `e8-commit-gen.mjs` | the E8 commit programme: one fixed `target` graph, the rest of the program's statements in filler functions, and the whole edit inside two spans -- `E8-A` ending in `commit`, `E8-B` in `abort` |
 | `e8-commit-cost.mjs` | the commit's cost: `E8-A` minus `E8-B`, on one binary under both `--commit-check` values, per size |
-| `train-timed.cml` | the timed training chain (`loss -> with_grad` with `opt::cse` in front), one step, and the whole `main` body, as three spans |
+| `e8-commit-diff.mjs` | the check that the subtraction is worth its subtraction: the same commit read two ways on the same binary -- `benchmarks/e8-commit/gen_e8_commit.mjs` times `commit` alone, and the differential form reads `A - B`; the two must agree per size, and the target's node count must be equal |
+| `train-timed.cml` | the timed training chain (`loss -> with_grad` with `opt::cse` in front), one step, and the whole `main` body, as three spans, plus the two ratios the runtime-cost table reads (chain over a step, chain over `main`) |
 | `size-sweep.mjs` | the whole-run reading of one matrix programme over a size sweep and four back ends |
 | `rewrite-eqsat.mjs` | the rewrite reading: `time_greedy` and `time_eqsat` from in-program spans, `time_saturation` from the profile build's phase timing |
 | `rewrite-timed.cml` | the programme the rewrite reading times, once under the greedy pipeline and once under the saturating one |
