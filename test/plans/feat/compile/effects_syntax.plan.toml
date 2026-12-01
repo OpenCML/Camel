@@ -848,6 +848,15 @@ expect_exit = 0
 expect_stdout_exact = "true\n"
 
 [[tests]]
+name = "pure.reads_an_external_resource.graph"
+desc = "The same program handed back as a graph instead of run (`std::gir std::nop`): that is the road the pass-commit check sits in, and the `fs:exists` read stays a reach a `pure` promise allows, so the pass that returns this program reports nothing. The entry above cannot see this check -- it runs the program, and a program that runs leaves no graph for `RuntimeDiag::PassEffectContainment` to weigh. Measured by putting back the wider clause in `src/kernel/runtime/resources.cpp` (an effect outside the program counted as beyond the declaration whatever it wrote): this entry is the one that goes red, and the one above stays green."
+kind = "behavior"
+case = "../../../cases/effects/pure_reads_an_external_resource.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast", "PassEffectContainment"]
+
+[[tests]]
 name = "pure.write_of_an_external_resource_is_refused"
 desc = "The counter-example: writing an external resource is still refused, and the report names the resource that was written -- `console` -- rather than the reach outside the program."
 kind = "negative"
