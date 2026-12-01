@@ -81,7 +81,7 @@ total:                                               2659
 | **P3** §4-3 · 慢层 **23** 个 checker、**398 s**、`checks: 23 run, 4 failed`；`[load]` **40.68→70.6** | `-Check all` 跑过的 checker 数、总时长、失败的 checker 数 | 树 `2653a3f1d7` → 枝尖 `130ee8d7ef` | `pwsh -File internal/tools/camel-remote.ps1 -Check all` | `2653a3f1d7`（第一次 `-Check all` 读数；sweep 页 `:9` 与审计页 `:70` 都写了） | 可重跑·**不可比**（忙机读数；脚本自己打 `[load] WARNING`） |
 | **P4** §4-4 · `no-child` **5521.5 s**（8 槽合计）÷ 8 = **690 s** ≈ 墙钟 **758.8 s** 的 **91%**；`pre-spawn` **5521.1 s**（**99.99%**） | `[PASS]/[FAIL]/[XFAIL]/[SKIP]` 的 ms 相加；槽位合计 ÷ 槽数 = 平均每槽，与墙钟之比；`pre-spawn` = 子进程启动前的部分 | 一次 run 的 `worker.log` / `summary.json` | `pwsh -NoProfile -File internal/tools/test-time-breakdown.ps1 -Summary <run>/summary.json` | 页未写那次 run 的树；量具在尖上 | 可重跑·**不可比**（那次 `worker.log` 不在仓库；量具读别的 run 只给形状） |
 | **P5** §4-5 · 计划面：`feat/linear` 基 `887ea7f867` **309/0**、枝尖 `aee4931cdb` **298/11**；`feat/linear` 全计划 **321** 条读 **884/843/37**、`feat/consistency` **415** 条读 **1205/1193/12** | 一条计划的 `total/pass/fail` 三元组 | `test/plans/feat/**` | `pwsh -File internal/tools/camel-remote.ps1 -Path <树> -Tier fast -Plan feat/linear`（换 `-Plan feat/consistency`） | 前两格写了（基/枝尖的提交）；后两格**没写树** | 前两格可重跑·对过；后两格**缺树** ⇒ §2 A2 |
-| **Q1** 晋级 104 · 整树快层 **5053 / 5029 / 1**（另 **21** skip、**2** known），tip **`1eac75ba21`** | 整棵 `test/plans` 快层的 `total/pass/fail`（+skip/known） | `test/plans` 全树 | `node scripts/test.js test/plans --tier fast --jobs 8` | `1eac75ba21`（记录页写死在 `2026-12-01-promotion-104.record.json:11-15`） | 可重跑·对过（与晋级位同一层；红名在 `2026-12-01-promotion-104-reds.tsv`） |
+| **Q1** 晋级 104 · 整树快层 **5053 / 5029 / 1**（另 **21** skip、**2** known），tip **`1eac75ba21`** | 整棵 `test/plans` 快层的 `total/pass/fail`（+skip/known） | `test/plans` 全树 | `node scripts/test.js test/plans --tier fast --jobs 8 --backends all` | `1eac75ba21`（记录页写死在 `2026-12-01-promotion-104.record.json:11-15`） | 可重跑·对过（与晋级位同一层；红名在 `2026-12-01-promotion-104-reds.tsv`） |
 | **Q2** 闸门 · 整树快层另一次读数 **5049 / 5025 / 1**（21 skip、2 known） | 同上，另一次 | 同上 | 同上 | 页未写树（只有 `internal/work/commit-check/history.md:222` 那行） | 可重跑·**缺树**（同一层的两次读数差 4 条，没有树名就没法说清是不是同一棵树）⇒ §2 A2 |
 
 ### 1.3 三页自身的元数（不是论文数，但确实出现在页里）
@@ -105,7 +105,7 @@ total:                                               2659
 | **T3** `1298 of 1298 symbol citation(s) verified, 2862 path citation(s) across 7828 file(s)` | 符号引用与路径引用的核对条数 | 全树引用 | `node scripts/check-doc-links.mjs --citations` | `5f0009e7bb` | 可重跑·对过 |
 | **T4** 全树过程痕迹 **459 处**（**7282** 文件 / **190 499** 注释行） | 全树历史欠账注释行数（**不是门**，只当读数） | 全树 | `node scripts/check-process-traces.mjs --root .` | `5f0009e7bb` | 可重跑·对过（红是欠账，冻结前不清） |
 | **T5** 诊断注册表 **340 codes** | `registry.tsv` 里的诊断码条数（**不是行数**：该文件 713 行，一条码占多行） | `src/kernel/diagnostics/registry.tsv` | `node scripts/diagnostics-catalog.mjs --check` | 页未写树 | 可重跑·**缺树**（本页在 `09678ed8e8` 上数到 713 行 ⇒ 340 与 713 是两个口径，页里必须写"codes"） |
-| **T6** 整树快层 `total: 8520, pass: 5048, fail: 1, skip: 3468, back end not selected: 3447, known failures: 2` | 快层的六个汇总计数 | `test/plans` 全树 | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast` | 页未写树（与 Q1 的 `1eac75ba21` 不是同一次：5053 vs 5048） | 可重跑·**缺树**；且**同一层三次读数 5053 / 5049 / 5048**（差 5 条），没有树名 + 没有跑次就没法解释 ⇒ §2 C5 |
+| **T6** 整树快层 `total: 8520, pass: 5048, fail: 1, skip: 3468, back end not selected: 3447, known failures: 2` | 快层的六个汇总计数 | `test/plans` 全树 | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast -Backends all` | 页未写树（与 Q1 的 `1eac75ba21` 不是同一次：5053 vs 5048） | 可重跑·**缺树**；且**同一层三次读数 5053 / 5049 / 5048**（差 5 条），没有树名 + 没有跑次就没法解释 ⇒ §2 C5 |
 | **T7** `docs.snippets_compile` **51.26 s cpu of 120.00 s budget**；`2 stale snippet problem(s) in 203 reader-facing document(s) (358 snippet(s) checked)` | 文档示例编译的 CPU 时间与预算；例外面向文档数、检查过的 snippet 数 | `docs/**` | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/perf/docs_links.plan.toml -Tier slow` | 页未写树 | 可重跑·**缺树**（行号 `:639`/`:213`/`:218`/`:602` 也只在那一版文档上成立） |
 
 ---
@@ -293,3 +293,10 @@ TOTAL tokens=2659  residual-tokens=1148  distinct=235  found=235  not-found=0
 - 本页**只读 + 只新增本页**：没有改论文正文（正稿不在仓库）、没有改代码、没有改测试、没有改任何署名的页，没有推远端。
 - **找不到的东西**：论文正稿（`*.tex` 0 命中）、派工点名的第三页 `…-freeze-night-plan.cn.md`（0 命中，用 `submission-checklist` 代替）、W2 的提交段脚本、§4-1 的 gdb 驱动、§3-1 那次读数的树。这几件都写"找不到"，没有补猜。
 - 一条给冻结夜的话：**C7（求导 39/35,785 vs 10/6,456）要先在正文里写清定义再交稿**——两个数都对，混着写会被审稿人当成自相矛盾；它恰好是这次"数没有树"教训里最容易误判的一条。
+## 2026-12-01 口径更正：整层命令必须带 `-Backends all`（本页命令已改）
+
+`test/tools/run-tests.mjs:1242` 的默认是 `backends: ['fvm']`，`internal/tools/camel-remote.ps1:2532` 不给 `-Backends` 就**一个字都不传**（`:2540` 也只在给了才打印），两者都是 **2026-11-29 `95054b67a7`** 一起落地的。⇒ **本页那些"整棵 `test/plans`"的命令原来漏了它，今天照抄只会跑 `fvm` 一套**：`[SUMMARY]` 会出现 `back end not selected: 3447`，`total` 停在 8520 而不是 16276 量级，与 `internal/reports/red-baseline.tsv` 的基线**不可直接比**。
+
+已做的更正：`camel-remote` 形态加 `-Backends all`，本地 `scripts/test.js` / `run-tests.mjs` 形态加 `--backends all`（两者都接受 `--backends <list>|all`，`--help` 原文可查）。
+
+**本页记录的历史读数是在没有该参数的口径下读的**（`5053 / 5049 / 5048`、`8520/5048/1` 那一族）：它们仍然是真实读数，但**是 fvm-only 层**；要得到与基线可比的总数，用更正后的命令重跑，并核对 `total` 与 `back end not selected` 两个数。
