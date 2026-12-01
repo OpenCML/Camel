@@ -41,7 +41,13 @@ PIPELINE = ["std::macro", "std::opt", "onnx::export_model", "std::nop"]
 PROGRAMS = [
     "export_fold.cml",
     "export_train_step.cml",
-    "export_branch.cml",
+    # The branch is asked twice about the same function: by the pass, through the program that is
+    # nothing but that function (`export_branch_pass.cml`), and by the operator, through the
+    # companion that saves it from inside (`export_branch_pass_save.cml`, in SAVED_DOORS). The old
+    # `export_branch.cml` is a program that does more than compute -- `main` prints and writes the
+    # model with `onnx:save` -- so the pass refuses it by name (`TranslationRefused, 0x0400000B`),
+    # which is the rule of the pass; it keeps its own entry in `modules.onnx`, where it is a run.
+    "export_branch_pass.cml",
     "export_dynamic.cml",
     "export_train_step_dynamic.cml",
     "export_train_step_adam.cml",
@@ -74,6 +80,7 @@ PROGRAMS = [
 # and the pipeline-did-not-run assertion are the ones they always were.
 SAVED_DOORS = {
     "export_fold.cml": "export_fold_save.cml",
+    "export_branch_pass.cml": "export_branch_pass_save.cml",
     "export_dynamic_recursion.cml": "export_dynamic_recursion_save.cml",
     "export_var_compound.cml": "export_var_compound_save.cml",
     "export_var_local.cml": "export_var_local_save.cml",
