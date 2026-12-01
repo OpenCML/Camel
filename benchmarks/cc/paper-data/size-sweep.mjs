@@ -28,6 +28,12 @@
 // 66% and 94% on a quiet machine. The column stays in the header so a reader can see the driver
 // knew to ask, and stays blank so it cannot be mistaken for a reading.
 //
+// Any row whose `status` is not `ok` carries the reason in `note`: the child's first `error[...]`
+// line when it printed one, else its first non-empty line, else the spawn's own error (`ENOENT` for
+// a binary that is not there). `first_line` keeps its single meaning -- the programme's own first
+// line of output -- because folding a failure reason into it costs the column its meaning. A bare
+// `refused` beside a millisecond count is what let a missing binary read as a back end refusing.
+//
 // The cpp row is three commands -- generate, compile, run -- and `--whatif` prints all three. The
 // compile line carries the installation's include path, its library directory and the runtime
 // library (`-llibcamel` on Windows, `-lcamel` plus an rpath on POSIX); the run is given a `PATH`
@@ -142,7 +148,31 @@ function run(exe, argv, cwd, limitSec, extraEnv) {
     })
     const wallMs = Date.now() - started
     const timedOut = r.error && (r.error.code === 'ETIMEDOUT' || String(r.error.message).includes('timed out'))
-    return { exit: timedOut ? 124 : (r.status ?? 1), wallMs, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') }
+    // A child that never started has no status and no stderr: `spawnSync` puts the reason in `error`
+    // (`ENOENT` for a binary that is not there). Dropping it is what made a missing `--camel` path
+    // look like a back end refusing to run.
+    return {
+        exit: timedOut ? 124 : (r.status ?? 1),
+        wallMs,
+        stdout: String(r.stdout || ''),
+        stderr: String(r.stderr || ''),
+        error: r.error ? String(r.error.message || r.error.code || '').split('\n')[0] : '',
+    }
+}
+
+// The reason a step failed, for the `note` column: the first non-empty `error[...]` line of the
+// child's stderr when there is one (that is the runtime's own diagnosis), else its first non-empty
+// line (a compiler or the spawn's own `ENOENT`). `first_line` keeps its meaning -- the programme's
+// own first line of output -- so the reason goes in its own column instead of being folded into that
+// one.
+function failureReason(stdout, stderr, error) {
+    const lines = [String(stderr || ''), String(stdout || '')]
+        .flatMap((text) => text.split(/\r?\n/))
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+    const diagnosed = lines.find((line) => /error\[|error:|^ENOENT|no such file/i.test(line))
+    const picked = diagnosed || lines[0] || error || ''
+    return picked.replace(/,/g, ';').slice(0, 160)
 }
 
 function loadPercent() {
@@ -188,7 +218,7 @@ const cppExeEnv =
         : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }
 const program = programOf(args.id)
 const work = fs.mkdtempSync(path.join(os.tmpdir(), `size-sweep-${args.id}-`))
-const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct']
+const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct', 'note']
 const lines = []
 lines.push(`# size-sweep  id ${args.id}  programme ${path.relative(root, program).replace(/\\/g, '/')}`)
 lines.push(`# sizes: ${args.sizeList.join(',')}  backends: ${args.backendList.join(',')}  opt: ${args.opt}  reps: ${args.reps}`)
@@ -201,7 +231,7 @@ for (const backend of args.backendList) {
     let dead = false
     for (const size of args.sizeList) {
         if (dead) {
-            lines.push([size, backend, 0, 'skipped', '', '', '', '', '', ''].join(','))
+            lines.push([size, backend, 0, 'skipped', '', '', '', '', '', '', 'a larger size was not tried: an earlier size timed out'].join(','))
             continue
         }
         for (let rep = 1; rep <= args.reps; rep++) {
@@ -235,6 +265,9 @@ for (const backend of args.backendList) {
             let wallMs = gen.wallMs
             let compileMs = ''
             let compileError = ''
+            // Why the row is not `ok`, in its own column: a bare `refused` beside a millisecond
+            // count is what let a missing binary read as a back end refusing, twice.
+            let note = status === 'ok' ? '' : status === 'timeout' ? `timeout after ${args.timeout} s` : failureReason(gen.stdout, gen.stderr, gen.error)
             if (status === 'ok' && backend === 'cpp') {
                 fs.writeFileSync(cpp, gen.stdout, 'utf8')
                 const compileStarted = Date.now()
@@ -246,18 +279,22 @@ for (const backend of args.backendList) {
                         String(cc.stderr || '')
                             .split('\n')
                             .find((l) => /error/.test(l)) || 'the translation did not build'
+                    note = failureReason('', cc.stderr, cc.error ? String(cc.error.message || '') : '')
                 } else {
                     // The size is a run-time argument: the generated programme reads `--arg size=`,
                     // exactly as the matrix runs it. Passing it only at translation time would leave
                     // the whole cpp curve at the programme's default size.
                     const ran = run(bin, exeArgv, work, args.timeout, cppExeEnv)
                     wallMs = ran.wallMs
-                    if (ran.exit !== 0) status = 'run-failed'
+                    if (ran.exit !== 0) {
+                        status = 'run-failed'
+                        note = failureReason(ran.stdout, ran.stderr, ran.error)
+                    }
                     gen.stdout = ran.stdout
                 }
             }
             const firstLine = status === 'compile-failed' ? compileError : String(gen.stdout).split('\n').find((l) => l.trim()) || ''
-            lines.push([size, backend, rep, status, wallMs, gen.wallMs, compileMs, firstLine.replace(/,/g, ';').slice(0, 60), '', load].join(','))
+            lines.push([size, backend, rep, status, wallMs, gen.wallMs, compileMs, firstLine.replace(/,/g, ';').slice(0, 60), '', load, note].join(','))
             rows++
             if (status !== 'ok') break
         }
