@@ -1311,6 +1311,30 @@ if (-not (Test-Path (Join-Path $Path 'package.json'))) {
     exit 2
 }
 $name = Split-Path -Leaf $Path
+
+# The promotion's publish tree is not a lane's tree. It sits in the directory the slot pool hands out,
+# beside the seats' own worktrees, and "detached and clean" is what the pool calls a free slot, so a
+# lane that takes "a free slot" can take it. A reading taken there leaves work in the tree the publish
+# checks the measured commit out in and commits the records in, and the publish then refuses -- after
+# the whole layer has been measured. The trees a publish runs in are the settings' `mergeWorktree` --
+# the same list the pre-push hook reads as "the one worktree allowed to push develop" -- and this
+# refuses a run in one of them here, before any transfer or build, instead of letting the tree be
+# dirtied and the refusal come from the publish.
+#
+# `-Clean` and `-Cancel` are not refused: the first drops the checkout on the host and the second ends
+# a run holding the host lock, and neither reads a plan, so both are recovery the publish may need.
+if (-not $Clean -and -not $Cancel) {
+    $publishTrees = @(($cfg.mergeWorktree -split ';') | Where-Object { "$_".Trim() } | ForEach-Object {
+        try { [System.IO.Path]::GetFullPath("$_".Trim()).TrimEnd('\', '/') } catch { '' }
+    })
+    $mine = $Path.TrimEnd('\', '/')
+    if (@($publishTrees | Where-Object { $_ -and ($_ -ieq $mine) }).Count -gt 0) {
+        Write-Host "[camel-remote] $Path is the promotion's publish tree (settings key mergeWorktree): it is reserved for publish, so no build, plan run, generate or golden rewrite runs here"
+        Write-Host "[camel-remote] take a pool slot instead -- pwsh -NoProfile -File internal/tools/new-worktree.ps1 -Pool (the directory holding it) -- and leave this tree detached and clean for scripts/promote.mjs"
+        Write-Host "[camel-remote] the pool listing marks this tree 'reserved' and never hands it out"
+        exit 2
+    }
+}
 # A `-FetchFile` that names a file inside a run directory is asking for a reading, and a cancelled run
 # has none: its result directory carries the marker the cancel wrote (who cancelled, when, which run),
 # and reading the file anyway would turn "this run was stopped" into a reading that looks finished.
