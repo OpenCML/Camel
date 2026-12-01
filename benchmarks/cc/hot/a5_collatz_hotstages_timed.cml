@@ -1,0 +1,43 @@
+// (C) of `D-1201-107` ①: the program applies the stage chain to its own hot function, and the two
+// spans are separate -- `chain_ns` is the chain (`opt::fold` -> `opt::cse` -> `opt::inline` ->
+// `opt::dce` on the function value `steps`), `load_ns` is the hot load that follows it. Both are
+// `time::timed` spans (whole nanoseconds, design principles 3.4): a span is the duration of one call
+// and not the difference of two clock readings. Both calls are inside `main`, after the program was
+// compiled; the loading and compiling of the `opt` library happens before the program starts and is
+// in neither span -- `--time-phases` reads it in its `compile` entry, beside these numbers.
+// No `std::opt` on the command line.
+//   camel a5_collatz_hotstages_timed.cml std::fvm --arg lim=30000
+import opt
+import { timed } from time
+
+func next(x: int) => int {
+    return if x % 2 == 0 then x / 2 else 3 * x + 1
+}
+
+func steps(n: int) => int {
+    let r = loop x = n, c = 0 while x != 1 do {
+        (next(x), c + 1)
+    }
+    return r.1
+}
+
+func total(f: (n: int) => int, lim: int) => int {
+    let r = loop i = 1, s = 0 while i <= lim do {
+        (i + 1, s + f(i))
+    }
+    return r.1
+}
+
+func main(lim: int) sync {
+    // The stages as one call of one argument, so `timed` can frame the chain itself: what the call
+    // is asked for is the rewritten function, and the rewrite faults fall back to the original.
+    let stages = func (f: (n: int) => int) => (n: int) => int {
+        return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
+    }
+    let (hot, chainNanoseconds) = timed(stages, steps)
+    let call = func (u: int) => int { total(hot, lim) }
+    let (r, loadNanoseconds) = timed(call, 0)
+    println(r)
+    'BENCH chain_ns={}'->format<chainNanoseconds>->println
+    'BENCH load_ns={}'->format<loadNanoseconds>->println
+}
