@@ -67,6 +67,29 @@ def shim_path(out: Path, capacity: int) -> Path:
     return target
 
 
+def camel_cli(home: Path, tree: Path) -> str:
+    """The CLI to measure in a built tree.
+
+    A tree's `out/latest/bin` holds `camel` on Linux and `camel.exe` on Windows. `camel.real` is the
+    name the installed layout gives the same program behind its `bin/camel` wrapper; no build
+    produces it, so looking for it in a tree finds nothing and the shim would then be reported as
+    having sampled no program at all.
+    """
+    named = os.environ.get("CAMEL_BIN")
+    if named:
+        return named
+    for name in ("camel", "camel.exe"):
+        candidate = home / "bin" / name
+        if candidate.is_file():
+            return str(candidate)
+    print(
+        f"no camel binary at {home / 'bin'} (looked for camel, camel.exe): build {tree} once, "
+        "or set CAMEL_BIN to the CLI to measure",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
+
 def run(tree: Path, case: str, steps: int, passes, samples: Path, capacity: int, index: int) -> dict:
     """"Run the program under the shim; returns the exit code and the counters the file states."""
     home = tree / "out" / "latest"
@@ -77,7 +100,7 @@ def run(tree: Path, case: str, steps: int, passes, samples: Path, capacity: int,
     environment["LD_PRELOAD"] = str(shim_path(samples, capacity))
     environment["CAMEL_ALLOCSHIM_SITES"] = str(path)
     environment["CAMEL_ALLOCSHIM_EVERY"] = "1"
-    argv = [str(home / "bin" / "camel.real"), case, "--arg", f"steps={steps}", *passes]
+    argv = [camel_cli(home, tree), case, "--arg", f"steps={steps}", *passes]
     done = subprocess.run(argv, cwd=str(tree), env=environment, capture_output=True, text=True)
     return {
         "tree": str(tree),
@@ -143,7 +166,10 @@ def symbolize(addresses, maps) -> dict:
 # A stack is cut to the frames of the program: from the first frame whose binary is the CLI or the
 # core library to the frame before `main`. Everything before that is the measuring (`note_alloc`),
 # the C allocator and the C++ `operator new` on top of it; everything after is the runtime's start.
-PROGRAM_BINARIES = ("camel.real", "libcamel.so")
+# Both CLI names are here on purpose: `camel` is the ELF a tree's `out/latest/bin` holds, and
+# `camel.real` is the deployment layout's name for the same program (a tree never produces it), so a
+# stack from an older capture is trimmed the same way as one from today's build.
+PROGRAM_BINARIES = ("camel", "camel.real", "libcamel.so")
 
 
 def trim(frames):
@@ -194,12 +220,18 @@ def main() -> int:
     parser.add_argument("--runs", type=int, default=3, help="runs per tree; the per-site minimum is compared")
     args = parser.parse_args()
 
+    trees = {"before": Path(args.before).resolve(), "after": Path(args.after).resolve()}
+    for tree in trees.values():
+        # Before anything is written: a tree with no binary would sample every stack empty, and the
+        # diff would then read "no site moved" -- a result where there is none.
+        camel_cli(tree / "out" / "latest", tree)
+
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
 
     runs = {}
     lists = {}
-    for label, tree in (("before", Path(args.before).resolve()), ("after", Path(args.after).resolve())):
+    for label, tree in trees.items():
         per_run = []
         for index in range(args.runs):
             one = run(tree, args.case, args.steps, args.passes, out, args.capacity, index)

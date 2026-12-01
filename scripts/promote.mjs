@@ -86,6 +86,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -710,6 +711,79 @@ function listPlanTree(config, tree, values) {
     return cases
 }
 
+/**
+ * The plan files the whole fast layer is read from, as the list, the count and a content digest.
+ *
+ * A promotion reads the whole layer, not the plans a change selected: the merge gate is the place that
+ * narrows a reading to the plans a batch touched, and a promotion that inherited a selection would call
+ * every case the selection left out absent (or compare a partial reading against a whole one). The list
+ * is read through the runner's own loading and tier filter (`loadPlans`), the same functions the layer
+ * run uses, so the count here and the `[tier] fast: N plan file(s)` the run prints are two readings of
+ * one rule rather than two rules; the job records whether they agreed (`count_matches_run`).
+ *
+ * The digest covers the list *and* each plan file's bytes, so a change inside a plan that leaves the
+ * list the same still changes the hash: a job that says "the same 456 plans" about a tree whose plans
+ * were edited would otherwise be right about the names and wrong about the reading.
+ */
+async function layerPlans(tree) {
+    const root = path.join(tree, 'test', 'plans')
+    const list = []
+    // A tree this script can measure without a plan tree is the fixture kind (the self-test's stub
+    // repository): there is no layer to name, and saying `0 plan file(s)` with the reason is a fact,
+    // while refusing here would make every stub promotion fail for a property of the stub.
+    if (fs.existsSync(root)) {
+        // The tree's own runner, not this worker's: a target that *is* the plans root is filtered of the
+        // directories the whole tree leaves out (perf, stress), and `plansOfTarget` decides that by
+        // comparing the target with *its own* module's plans root. Imported from this worker, the root is
+        // this checkout's, so a target in the measuring tree never looked like the layer's root and the
+        // list came back one plan longer than the run's own count (a perf plan the layer leaves out). The
+        // runner in the measuring tree is the one the layer ran, so its rule is the run's rule.
+        const runner = await import(pathToFileURL(path.join(tree, 'test', 'tools', 'run-tests.mjs')).href)
+        const selected = runner.loadPlans([root], 'fast')
+        for (const plan of selected.plans) list.push(path.relative(tree, plan.__planPath).split(path.sep).join('/'))
+        list.sort()
+    }
+    const digest = crypto.createHash('sha256')
+    for (const rel of list) {
+        const content = crypto.createHash('sha256').update(fs.readFileSync(path.join(tree, rel))).digest('hex')
+        digest.update(`${rel}\t${content}\n`)
+    }
+    return {
+        scope: 'test/plans (the whole plan tree), tier fast',
+        list,
+        count: list.length,
+        hash: digest.digest('hex'),
+        ...(fs.existsSync(root) ? {} : { note: 'the tree has no test/plans, so there is no layer to name' }),
+    }
+}
+
+/**
+ * The plan count a layer run itself printed, from the worker's log (`[tier] fast: N plan file(s)`), so the
+ * job can say whether reading the layer and reading the plan list agreed. Null when no layer run happened
+ * (a promotion that reused the merge seat's reading) or when the line is not there: "not compared" is a
+ * fact to record, not a pass.
+ */
+function layerRunPlanCount(dir) {
+    const logPath = path.join(dir, 'worker.log')
+    if (!fs.existsSync(logPath)) return null
+    const text = fs.readFileSync(logPath, 'utf8')
+    const found = [...text.matchAll(/\[tier\] fast: (\d+) plan file\(s\)/g)]
+    return found.length ? Number(found[found.length - 1][1]) : null
+}
+
+/**
+ * Writes one step's record into `job.json` under its own name. `updateJob` merges at the top level, so a
+ * step that passed `{ steps: { measure: … } }` would replace the whole `steps` object and drop the other
+ * step's record; this keeps the others and only rewrites its own, which is what "each step writes its own
+ * record, the plan step and the report step do not write over each other" means in practice.
+ */
+function recordStep(dir, name, patch) {
+    const job = readJob(dir)
+    const steps = { ...((job && job.steps) || {}) }
+    steps[name] = { ...((steps[name] || {})), ...patch, recordedAt: new Date().toISOString() }
+    updateJob(dir, { steps })
+}
+
 function parseRedTable(text) {
     const names = new Set()
     for (const raw of text.split(/\r?\n/)) {
@@ -930,6 +1004,28 @@ async function runWorker(flags) {
         }
         if (at() !== tip) throw new Error('the measuring tree moved while the layer ran, so the reading is not about the tip')
 
+        // ---- the plan list this reading stands for
+        // What the promotion read, said as a list and a count, so `job.json` can be checked against the
+        // run it claims to summarise: the whole fast layer, not a selection. The run's own
+        // `[tier] fast: N plan file(s)` is the other side of that check.
+        const layerPlanList = await layerPlans(tree)
+        const layerPlanCount = config.batchReading ? null : layerRunPlanCount(dir)
+        const countMatchesRun = layerPlanCount === null ? null : layerPlanCount === layerPlanList.count
+        updateJob(dir, {
+            plans: { ...layerPlanList, layer_count: layerPlanCount, count_matches_run: countMatchesRun },
+        })
+        recordStep(dir, 'measure', {
+            plans: layerPlanList,
+            layer_count: layerPlanCount,
+            count_matches_run: countMatchesRun,
+            backends: values.backends,
+            reading_source: config.batchReading ? 'merge batch' : 'layer run',
+        })
+        appendLog(
+            dir,
+            `[plans] ${layerPlanList.count} plan file(s) in the whole fast layer${layerPlanCount === null ? ', not compared with a run this job started' : countMatchesRun ? `, the run printed ${layerPlanCount}` : `, but the run printed ${layerPlanCount}`}`,
+        )
+
         // ---- the reading has to be complete
         // A run that finished exits 0 (every case green or known) or 1 (some case red, or the
         // checkout left a path behind): that is the plan runner's own exit code, and
@@ -1107,12 +1203,14 @@ async function runWorker(flags) {
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: WHOLE_SCOPE,
-            // Which back ends this reading read, and why: `all` when the layer holds entries that
-            // declare more than one (every copy of them is read), else the selection's answer. A row
-            // that said only the totals would let a reading on fvm alone and a reading on every back
-            // end look the same to the next person comparing the two.
-            backends: backendsRead,
-            jobs: config.jobs,
+              // Which back ends this reading read, and why: ll when the layer holds entries that
+              // declare more than one (every copy of them is read), else the selection's answer. A row
+              // that said only the totals would let a reading on fvm alone and a reading on every back
+              // end look the same to the next person comparing the two.
+              backends: backendsRead,
+              // The same list, count and digest the job records, so the record on the records branch and
+              // the job's own account of the reading cannot say different things about what was read.
+              plans: layerPlanList,            jobs: config.jobs,
             measured_at: new Date().toISOString(),
             readings,
             comparison: {
@@ -1143,6 +1241,12 @@ async function runWorker(flags) {
         }
         fs.writeFileSync(path.join(out, recordName), JSON.stringify(record, null, 2) + '\n')
         updateJob(dir, { files: [redsName, durationsName, recordName].map((name) => path.join(out, name)) })
+        recordStep(dir, 'records', {
+            plans: layerPlanList,
+            promotion,
+            red_table_rows: red.size,
+            files: [redsName, durationsName, recordName],
+        })
         appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
 
         // ---- publish
