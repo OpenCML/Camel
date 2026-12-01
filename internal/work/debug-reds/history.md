@@ -102,3 +102,29 @@
 **C 与 G 分开计**（同一诊断、不同主语：调度 pass vs 改写 pass）⇒ 论文写"effect containment 共 3 条、两个主语"。
 **第 8 个根 `frame.h(154)`（`attempt.library.inline_opt.prl`）在 127 之外，单列一行。**
 *待决策者裁定*：那 21 个条目是否改成相对路径（测试计划归决策者）；协调者默认冻结后改。
+
+## 2026-12-01 决策者 `D-1201-082 ①`：21 条条目的处置与论文写法
+
+- **冻结后**把 `test/plans/feat/modules/stdlib_faults.plan.toml` 里那 21 个 `expect_diagnostic_file = "../../../../out/latest/stdlib/…"` 改成相对路径（同计划里 2 条写 `stdlib/array.cml` 的已经绿），改后重跑 Debug 整层取新红数。
+- **论文写法（已定）**：`Debug 127 条红 = 95 条落在 7 个不变量位点 + 21 条条目钉了 Release 安装目录 + 11 条另 7 种形状`；**第 8 个根 `frame.h(154)` 单列，不在 127 内**。
+- 那 11 条另 7 种形状：`JsonTooDeep` 耗尽原生栈(2)、autodiff capture 写的 effect containment(2)、tensor golden 快照/哈希漂移(3)、rules 静默 SIGSEGV(2)、改写 pass 上的 effect containment(1)、transpose 拒绝函数形状(1)。
+- 重算读数（`ed86f29a63`，Debug 整层 36 计划）：`127 → 101`，`disappeared 26 = 22（本次两个修）+ 4（`draft_undo.cpp:712`，待指认那一笔）`，`new 0`。
+
+## 2026-12-01 根表更正：**7 个根 → 6 个独立根**（`draft_undo.cpp(712)` 是下游症状）
+
+**取证（只读，`D:\Temp\task653\mid\`）**
+- `git log --oneline 84d6755c0b..ed86f29a63 -- src/kernel/runtime/draft_undo.cpp` ⇒ **空**（区间 49 笔提交）；
+- 硬证：两端**同一 blob** —— `84d6755c0b:draft_undo.cpp` 与 `ed86f29a63:draft_undo.cpp` 都是 `debd93496939`；
+- 该文件最后一次被改是 `e3cee818e2`，`merge-base --is-ancestor e3cee818e2 84d6755c0b` = true ⇒ 在基线之前；
+- **中间尖实验**（`a356c4f23e` = 基线 + `arrayLengthReason` 守卫）：`mm/writings`、`opt/rewrite_application`、`opt/savepoint` 三个计划 `rc=0` ⇒ 那 4 条**在中间尖就转绿**；而帧序 14 条（`limits` 10 + `linear/faults` 2 + `runtime_negative` 1 + `consistency/attempt` 1）**仍红**，到本尖才消失。
+
+**归因（两段分开）**
+- **22 条** = A 组 8（`type.h:45`/`ArrayType`）+ 帧序 14（`frame.h:597`）；
+- **4 条**（`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`）= **同一个 `arrayLengthReason` 守卫的下游症状**，无独立提交。
+- **机制一句话**：伪 `ArrayType*` 上读出的伪长度让 `rejectLiteralData` 在错误位置抛 `BuildAbortException`，draft 没走正常回滚就被判"没回到 mark"；守卫补上后诊断走正路，回滚不再被冤枉。
+
+**⇒ 根表**：`tree.h(66)` 54/54、`frame.h(597)` 0/14、`type.h(45)` 4/12、`draft_session.cpp(1048)` 8/8、~~`draft_undo.cpp(712)`~~ 4/0（并入 `type.h(45)`）、`pass_call_operator.cpp(59)` 2/2、`graph.h(1082)` 1/1、无站点 32/32；合计 127 → **101**。
+
+**论文口径（最终）**：`127 = 95 条落在 6 个独立断言位点 + 21 条条目钉 Release 安装目录 + 11 条另 7 种形状`；95 的构成 = `54+14+12+8+2+1 = 91` 直接 + **4 条下游**。消失的 26 = **22 条来自本次两个修 + 4 条同一守卫的下游**；第 8 个根 `frame.h(154)` 在 127 之外单列。
+
+**给下一个用 Debug 的车道的提醒**：中间尖实验建过 `a356c4f23e` 的 Debug 产物 ⇒ 下一次要 Debug 读数**先 `-Config Debug -Build debug` 重建**。
