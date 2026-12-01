@@ -160,6 +160,14 @@ export func order_inputs(n: Node) => Node[]
 /// @example users(n)
 export func users(n: Node) => Node[]
 
+/// Whether `n` is still in its graph. A draft that replaces or erases a node takes it out, and every
+/// other question about it is refused (`kind(n)`, `inputs(n)`, `users(n)` all diagnose "the node is
+/// not in its graph"); this one answers false instead, so a pass that keeps node handles across its
+/// own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
+/// @example-fragment n is a node of the surrounding pass
+/// @example alive(n)
+export func alive(n: Node) => bool
+
 /// The nodes that read the value of `n` (ordinary or with input), once each.
 /// @example-fragment n is a node of the surrounding pass
 /// @example len(value_users(n)) == 0

@@ -593,6 +593,19 @@ slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
     return handleArray(HandleKind::Node, items);
 }
 
+/// Whether the node is still in its graph. A node a draft erased is gone from it, and every other
+/// question about it is refused (`graph.kind`, `graph.inputs`, `graph.users` all answer "the node
+/// is not in its graph"): this is the one question that can be asked about such a node, and the
+/// answer is false. A published graph is frozen, so its nodes stand.
+slot_t aliveKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle = norm.get<Handle *>(0);
+    if (handle->transaction() == nullptr) {
+        return toSlot<Bool>(true);
+    }
+    const auto &draft = handle->transaction()->graph();
+    return toSlot<Bool>(draft.header(handle->index()) != nullptr && draft.alive(handle->index()));
+}
+
 slot_t kindKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView node = viewOf(handle, "graph.kind");
@@ -1492,6 +1505,7 @@ const std::vector<ReadOp> &readOps() {
         {"sync_inputs", syncInputsKernel},
         {"order_inputs", orderInputsKernel},
         {"users", usersKernel},
+        {"alive", aliveKernel},
         {"value_users", valueUsersKernel},
         {"is_constant", isConstantKernel},
         {"constant_bytes", constantBytesKernel},
