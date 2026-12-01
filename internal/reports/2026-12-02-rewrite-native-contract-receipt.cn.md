@@ -1,8 +1,9 @@
-# 契约页 `rewrite-native` 一行：填表回执（占位不是记录）
+# 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock）
 
 - 页别：**回执**。契约页本体（`internal/plans/2026-12-01-paper-data-contract.cn.md`）与 `docs/` 未动。
-- 尖：`0e3220272705`（构建机树 `0e32202727`；计数都在那棵树上量的）
+- 尖：`0e3220272705`（构建机树 `0e32202727`；本页的当尖计数都在那棵树上量的）
 - 一张表交一行：`rewrite-native`（图 rewrite-quality，20 个占位）
+- **2026-12-02 03:2x 更正**：本页第一版把这组数判成"mock、不得引用"，**错**。决策者指出它们是归档里 E3 的真记录（见 §二），Camel 树里只看得到 `make_mock.py` 抄进去的副本，我按"本树所见"下了判词。**本页已改**；D-1202-001 三④ 里"47/57/26 那组作废"一句由决策者撤回。
 
 ---
 
@@ -22,91 +23,68 @@
 
 拆成列：`lines_lang` = **47/57/26**，`lines_cxx` = **423/102/81**，`same_graph_pct` = **87.7/95.2/99.8**。
 
-## 二、判词（本回执的核心一句）
+## 二、这组数的真出处（归档，不在本树）
 
-> **契约页这一行的三个数是占位（mock），不是记录；`benchmarks/cc/paper-data/paper-data.mjs:354-359` 也自认读不出 per-stage 行数。**
-
-契约页 `:38` 把三列写在同一句里、**没有标 "mock"**，读的人会以为它们是量测记录。实际出处：
+**树/记录标识：`29ea0a011`**（`Camel-Archive` 下的 CC 论文归档）：
 
 ```
-internal/plans/paper-data-mock/rewrite-native.csv:1
-# mock data: invented to show the layout; not a measurement (eval/DESIGN.md)
+CC2027/eval/results/29ea0a011/summary.md
+  :11-13  逐遍的 Lang / C++ 行数（fold / cse / dce 三行）
+  :23-27  函数级同构份额 iso：514/586、558/586、585/586
+CC2027/eval/results/29ea0a011/DELTA.md
+  :30     注明 fold 的 423 含 foldFromTypes
 ```
 
-该表三行（与契约页六个字一字不差，另带没人引的两个比值）：
+**与契约页的对应关系（逐位吻合）**：`514/586 = 87.7%`、`558/586 = 95.2%`、`585/586 = 99.8%` ⇒ `same_graph_pct` 的三格就是这三条函数级比值（**函数级、`iso` 口径**，不是文档级）。
 
-```
-fold,47,423,87.7,7.4,1.02
-cse,57,102,95.2,6.5,1.01
-dce,26,81,99.8,4.1,1.0
-```
+**为什么在 Camel 树里看起来像 mock**：`internal/plans/paper-data-mock/make_mock.py:167-172` 把这些**归档记录抄进了 mock 表**（变量名 `nat`），于是 `paper-data-mock/rewrite-native.csv:1` 同时带着"`# mock data: invented to show the layout; not a measurement`"这行头注释与真实的九个数。**树里能看到的只有副本，看不到归档原件**——这正是"归档记录不在本树"的典型形状。
 
-生成脚本 `internal/plans/paper-data-mock/make_mock.py:167-172` 里这组数的变量名就是 `nat`（假数）。
+⇒ **本页结论：`47/57/26`、`423/102/81`、`87.7/95.2/99.8` 可引，但必须带树 `29ea0a011`。**
 
-⇒ **`47/57/26`、`423/102/81`、`87.7/95.2/99.8` 出自 `internal/plans/paper-data-mock/rewrite-native.csv:1`，该文件首行自述 `# mock data: invented to show the layout; not a measurement`，任何一处不得引用。**
+## 三、冻结尖上重读的口径（决策者裁定）
 
-生成器自认（`benchmarks/cc/paper-data/paper-data.mjs:354-359`）：
+1. **先照 E3 的方法逐遍数**：E3 怎么切"一个遍的行从哪算到哪"，**以 `summary.md:11-13` 与 `DELTA.md:30` 为准**（`fold` 那条含 `foldFromTypes`）；
+2. **做不到再退到文件组粒度**，并把"退到了"报给决策者——**不许两种粒度混着写**；
+3. 冻结尖上重读出来的数**带当尖的树 sha**，与 `29ea0a011` 那组并列时两棵树都要写。
+
+## 四、当尖的文件组粒度事实（当尖实测，可作退路的那个粒度）
+
+树 `0e3220272705`，构建机、只量计数：
+
+| 项 | 值 | 命令 |
+|---|---|---|
+| `lines_lang`（Lang 六遍，**同 1 个文件**） | **729 行 / 1 文件**（`src/stdlib/opt.cml`） | `awk 'END{print NR}' src/stdlib/opt.cml` |
+| `lines_cxx`（C++ 实现，`std/cxx/opt/**`） | **8,999 行 / 27 文件** | 逐文件 `awk 'END{print NR}'` 求和 |
+| 其中四遍实现面 | **6,023 行 / 9 文件**（`generic/*` + `inline/engine.cpp` + `constant_bytes.cpp`） | 同上 |
+
+**这是"规模"事实，不是契约的 per-stage 列**：Lang 六遍共用一个文件、C++ 27 个文件没有逐遍划分，所以文件组粒度**不可能**按 stage 切开。要改画成文件组图，由图的口径决定（决策者：**改成文件组粒度，同意**，图注写"文件组粒度、非逐遍"）。
+
+## 五、第三个数版本（11-28），同样过期
+
+`552 / 8,768 / 5,504`（`internal/reports/cc-eval-prelim/2026-11-28/summary-B-rewrite-quality.md:65-71`）：Camel `opt.cml` 1 文件 552 行；C++ 27 文件 8,768 行（`wc -l`）；四遍实现面 7 文件 5,504 行。当尖已长到 **729 / 8,999 / 6,023** ⇒ **11-28 那组不得再引**（三版并列时各带自己的树）。
+
+| 版本 | Lang | C++ | 实现面 | 树 |
+|---|---|---|---|---|
+| E3 归档记录 | 47 / 57 / 26 | 423 / 102 / 81 | — | **`29ea0a011`（可引）** |
+| 11-28 早读 | 552（1 文件） | 8,768（27 文件） | 5,504（7 文件） | 11-28（过期） |
+| 当尖 | **729（1 文件）** | **8,999（27 文件）** | **6,023（9 文件）** | `0e3220272705` |
+
+**注意三版的粒度不同**：E3 是**逐遍**（三个 stage 各一行），另两版是**文件组**。并列时不许把粒度混在一起说。
+
+## 六、生成器自认的那段（是"生成器过期"，不是"数不存在"）
+
+`benchmarks/cc/paper-data/paper-data.mjs:354-359` 写着：
 
 ```
 lines_lang: 'no page carries a line count per rewrite stage: the sizes in the tree are per file group (552 against 8768 and 5504)'
-lines_cxx: 'as lines_lang'
 same_graph_pct: 'the agreement page reports two units, per function and per document; neither is per stage, and the paper must pick one'
-time_ratio: 'no page carries a per-stage time ratio'
-run_ratio: 'as time_ratio'
 ```
 
-## 三、五列各自怎么填
+**读法更正**：这是**生成器只认识本树**时的自述（它只找到 11-28 那份文件组读数），**不等于归档里没有逐遍记录**——`29ea0a011` 里有。它同时也把 `same_graph_pct` 的"两个单位"问题写清了：**本稿取函数级**（决策者裁定）。
 
-| 列 | 回执 | 依据 |
-|---|---|---|
-| `stage` | 有（fold / cse / dce） | 对子表与 E3 页的 stage 名 |
-| `lines_lang` | **本稿不填** | 无 per-stage 配方：Lang 六个遍共 **1 个文件**（`src/stdlib/opt.cml`，729 行），切不出三行 |
-| `lines_cxx` | **本稿不填** | 同上：C++ 27 文件、无逐遍划分 |
-| `same_graph_pct` | **可填，但必须选单位**（见四） | E3 页，树 `16983cd4dc` |
-| `time_ratio` / `run_ratio` | **本稿不填**（占位，需窗口） | `paper-data.mjs:358-359` |
+## 七、给填表人的四句
 
-## 四、`same_graph_pct` 的口径（收成两句）
-
-- **函数级**：合计 **4635/5110 = 90.70%**；或按 stage 三格：fold/plain **87.74%**、cse/plain **96.01%**、dce/plain **100.00%**。
-- **文档级 74.44%（1089/1463）** 只能作为"另一种单位"**并列**，不许与函数级混算。
-- 图注必须写明**单位**（函数级 / 文档级）与**哪一列**（plain / after_inline）。
-- 树标 **`16983cd4dc`**——那是 `internal/reports/2026-11-30-e3-the-opt-corpus-two-units.cn.md` 自己那一页的尖，**不是今天的尖**。
-- 出处：`internal/reports/2026-11-30-e3-the-opt-corpus-two-units.cn.md:29-49`。
-
-## 五、行数两列不填；"规模"事实留给决策者
-
-当尖实测（`awk 'END{print NR}'` 物理行，构建机树 `0e32202727`）：
-
-- **Lang：`src/stdlib/opt.cml` 1 个文件 / 729 行**（覆盖 fold、cse、dce、inline、algebra、saturate 六个遍）
-- **C++：`src/stdlib/std/cxx/opt/**` 27 个文件 / 8,999 行**；其中四遍实现面（`generic/*` + `inline/engine.cpp` + `constant_bytes.cpp`）**9 个文件 / 6,023 行**
-
-**这是"规模"事实，不是契约的 per-stage 列。**
-
-> **若改画可用这一对**：`opt.cml` 1 文件 729 行 对 C++ 27 文件 8,999 行（实现面 9 文件 6,023 行）——当尖实测，要改图由决策者定。
-
-## 六、同一族的数还有第三个版本，同样过期
-
-那句 `552 against 8768 and 5504` 的出处是 **2026-11-28** 的读数：
-
-`internal/reports/cc-eval-prelim/2026-11-28/summary-B-rewrite-quality.md:65-71`
-
-```
-| side | what | files | lines |
-| Camel | `src/stdlib/opt.cml` (`fold`, `cse`, `inline`, `dce`) | 1 | 552 |
-| C++ | `src/stdlib/std/cxx/opt/**` | 27 | 8768 (wc -l 是应使用的数) |
-| C++ | of which the four rewrites' implementation surface (`generic/*`, `inline/engine.cpp`, `constant_bytes.cpp`) | 7 | 5504 |
-```
-
-当尖已长到 **729 / 8,999 / 6,023** ⇒ **同一族的数有第三个版本（552 / 8,768 / 5,504，树 11-28），同样过期，不得再引。**
-
-三个版本并列（只为说明"别引错"，三版都不进论文）：
-
-| 版本 | 树 / 日期 | Lang | C++ 全组 | 实现面 | 性质 |
-|---|---|---|---|---|---|
-| 契约页引的 | 未署 | 47/57/26 | 423/102/81 | — | **mock（不得引用）** |
-| 11-28 记录 | `cc-eval-prelim/2026-11-28` | 552 | 8,768 | 5,504 | 真实读数，**已过期** |
-| 当尖判词用 | `0e32202727`（2026-12-02） | 729 | 8,999 | 6,023 | 真实读数，**文件组粒度** |
-
-## 七、给决策者的一句话
-
-`rewrite-native` 的行数两列**本稿不填**（无 per-stage 配方；只有文件组 `729 / 8,999 / 6,023` 的当尖数），份额列**可填**（函数级 90.70%，或 plain 列三格，带树 `16983cd4dc`，并写明单位与配置列）；`time_ratio`/`run_ratio` 本稿不填。契约页那九个数与 11-28 那三个数**都不得进论文**。
+1. `lines_lang`/`lines_cxx` **可填**，写成"逐遍（E3 方法）"并带 **`29ea0a011`**；冻结尖重读不通再退文件组并报决策者。
+2. `same_graph_pct` **可填**，**函数级**，三格 87.7 / 95.2 / 99.8（= `29ea0a011` 的 514/586、558/586、585/586）；文档级不填。
+3. `time_ratio` / `run_ratio` 本稿不填（无记录，需窗口）。
+4. 任何引用必须写清**哪棵树、哪种粒度**；**绝不允许**把 `29ea0a011` 的逐遍数与当尖的文件组数放进同一行。
