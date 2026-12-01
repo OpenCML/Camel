@@ -8,17 +8,19 @@ tags = ["feat", "para"]
 
 [[tests]]
 name = "bootstrap_medians"
-desc = "Checks PRL can execute repeated sample processing and parallel sort reductions coherently."
+desc = "Eight bootstrap replicas sorted by one `each` over the sampled arrays: the medians, their mean and their standard deviation are the numbers the same program gives when the replicas are walked one at a time, and the two stage durations are the only lines that differ between runs."
 kind = "behavior"
 case = "../../../cases/para/core/bootstrap_medians.cml"
-args = ["${case}", "${run_prl}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
+expect_stdout_starts_with = "Generating 200000 source values...\nPreparing bootstrap samples sequentially...\nSorting 8 sampled arrays in parallel...\nmedians = [99594, 99942, 99931, 99982, 99714, 99558, 99370, 100466]\nmean = 99819.62\nstdev = 338.95\nsample preparation took "
+expect_stdout_matches = ["^sample preparation took [0-9]+\\.[0-9][0-9] seconds$", "^parallel sorting stage took [0-9]+\\.[0-9][0-9] seconds$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# 15 s: the work is PRL thread-pool startup plus a small fixed sample set. Measured 0.85-1.01 s
-# alone on the shared host at load 70-150 and 1.20 s with three copies at once; 4.8 s would be
-# the bare four times the worst measurement, and this leaves that 4x over a host three times
-# busier while still catching a hang in seconds.
-timeout_ms = 15000
+# 120 s: the serial side (`std::nvm`) shuffles 200000 values and sorts eight 40000-element
+# replicas one after another; the parallel sides are far under a second. The bound is the hang
+# guard, not a timing claim: the case is in the fast layer for its values.
+timeout_ms = 120000
 
 [[tests]]
 name = "file_chunk_hash"
