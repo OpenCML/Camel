@@ -130,3 +130,5 @@ RUN_EXIT=0
   `[PASS] grad_captured_var_written.default 53.27 ms`、`[PASS] autodiff.effect_in_callee_of_looped_body.fvm 163.84 ms`；`autodiff.plan.toml` total 296 / pass 239 / fail 0 / skip 56 / known 1（known 1 是既有记账）；`autodiff_library_reverse.plan.toml` 128 / 69 / 0 / 59。
   手跑交叉验证（排除"靠 skip 混过去"）：`grad_captured_var_written.cml` rc=0 stdout `1|2|19.0|6.0|2|6.0`；`library_effect_in_callee_of_looped_body.cml` 在 fvm 与 nvm 上均 rc=0、stdout `(3.71, 2.8)`。
   ⇒ **#6 撤回之后"原则 10.5 与 plan_refs 谁对"仍未定（决策者冻结后定），但这一格今天可以记"绿"**。
+
+- **停留上限（插件提醒 1d10h）处置**：本事项 `owner = "decision-maker"`、经手是 `dm-autodiff`（不在我方名册里可派的那些格子里）⇒ **本班不派车道、不换手**（铁律 28：有人在做就不换手；不是空格能补的活）。冻结前这一格的记法今天已经定死：**绿**（见上一条）。仍在等的一件事是 **`#6` 撤回之后"原则 10.5 与 plan_refs 谁对"**，决策者已明说**冻结后定**，所以它不是"卡住"，是"按裁决排队"。
