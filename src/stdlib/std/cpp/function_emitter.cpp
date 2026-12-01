@@ -1659,10 +1659,12 @@ std::optional<std::string> FunctionEmitter::functionValue(
         capture += std::format("{}c{} = {}", k ? ", " : "", k, captures[k]);
         captured += std::format(", c{}", k);
     }
-    const std::string text = std::format(
-        "Function(graph={}, tupleSlots={})",
-        function->name(),
-        function->closureNodes().size());
+    // The text of a function value is its signature, the one the interpreter writes: `printScalar`
+    // in `rtdata/print.cpp` writes the type's own formatter, because which graph a constant stands
+    // for is not observable from the program (design principles 5.2) and the same function compiled
+    // twice would otherwise read as two values. The identity text (`Function(graph=..., tupleSlots=
+    // ...)`) names the node in the graph view, and a generated program prints no node.
+    const std::string text = spelled != nullptr ? spelled->toString() : *type;
     return std::format(
         "{}({}, [{}](rt::Depth depth{}) {{ {}{}(depth{}{}); }})",
         *type,

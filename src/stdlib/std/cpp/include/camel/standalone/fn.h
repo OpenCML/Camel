@@ -35,8 +35,9 @@ template <typename R, typename... A> class Fn<R(A...)> {
   public:
     Fn() noexcept = default;
 
-    /// A function value running `code(depth, args...)`; `text` is what printing it writes
-    /// (the runtime's `Function(graph=..., tupleSlots=...)`).
+    /// A function value running `code(depth, args...)`; `text` is what printing it writes, the
+    /// value's signature (`(x: int) => int pure`), which the emitter spells from the type -- the
+    /// interpreter writes the same text for the same value.
     template <typename F> Fn(const char *text, F code) {
         auto *holder       = new Holder<F>{{1, &invoke<F>, &destroy<F>, text}, std::move(code)};
         rep_               = holder;
