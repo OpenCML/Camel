@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-342 diagnostics: 320 errors, 22 warnings. 16 carry a machine-applicable edit, 326 say why they carry none.
+341 diagnostics: 319 errors, 22 warnings. 16 carry a machine-applicable edit, 325 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -292,7 +292,6 @@ prints one entry.
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
-| `0x03000223` | [SemanticDiag::PassDeclarationStatesResources](#passdeclarationstatesresources) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | yes |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
@@ -9594,49 +9593,6 @@ func combine(var x: int, var y: int) => int {
 func main() sync {
     var a: int = 1
     println(combine(a, a))
-}
-```
-
-### PassDeclarationStatesResources
-
-`0x03000223` · Error · `SemanticDiag::PassDeclarationStatesResources`
-
-**Fix**
-
-None: choice: the repair is to keep the pass a word, or to say its resources where its operator is declared
-
-**Message**
-
-```text
-The pass '{0}' states '{1}', so it cannot be taken as a value.
-```
-
-**Help**
-
-```text
-A pass is a value through the operator its module registered for a call of it: that entry is the general pass call, pure, handing back the program, and it declares no resources. A declaration that states what the pass touches would have to agree with that entry, and the entry has nothing to agree with: use the pass as a pipeline word, or state its resources where its operator is declared.
-```
-
-**Example** (`test/cases/modules/pass_as_value/take_pass_that_states_resources.cml`, run as `camel test/cases/modules/pass_as_value/take_pass_that_states_resources.cml std::nvm`)
-
-```camel
-// A pass whose declaration states what it touches is a word of the pipeline and not a value.
-//
-// `stdlib/tiles.cml` declares `compile` with the clause `uses var driver`, and a pass is a value
-// through the operator its module registered for a call of it: that entry is the general pass call,
-// which declares no resources. Taking the name as a value would have to compare the clause against
-// an entry that says nothing, so the name is refused -- and the refusal quotes the clause, because
-// the import is right and what is missing is the pass's resources on its operator. The refusal is
-// a diagnostic, not an internal error: the program below is otherwise a program.
-import tiles
-
-func subject(x: int) => int {
-    return x + 1
-}
-
-func main() spelling sync {
-    let p = tiles::compile
-    println("took")
 }
 ```
 
