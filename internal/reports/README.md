@@ -475,11 +475,12 @@
 | 2026-11-02 | [`2026-11-02-what-each-transpose-call-becomes.cn`](2026-11-02-what-each-transpose-call-becomes.cn.md) — 每一处 `transpose(f)(值…, ȳ)` 要改成什么（迁移表） |
 | 2026-10-25 | [`2026-10-25-flip-landing-checklist.cn`](2026-10-25-flip-landing-checklist.cn.md) — 翻转线落地检查清单（协调者自用，仓库外） |
 
-## 格式不合：5 页
+## 格式不合：6 页
 
 > 文件名里没有日期、或正文开头没有 `#` 标题的 `.cn.md` 页。它们照样列在这里，没有静默跳过；
 > 上面的索引与这一节合起来，恰好各点一次目录里每一个 `.cn.md` 页。
 
+- `cc-2026-12-01-prl-p0-acceptance.cn.md` — 文件名里没有日期
 - `comment-trace-cleanup.cn.md` — 文件名里没有日期
 - `p0-6-boundary-check-promises-vs-checks.cn.md` — 文件名里没有日期
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
