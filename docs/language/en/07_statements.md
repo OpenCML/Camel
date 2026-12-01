@@ -48,7 +48,7 @@ func bump(start: int) => int {
 ```
 
 - An initial value is required. The type can be omitted and is inferred from the initial value; when the type is written, the initial value must be of that type (a literal is interpreted according to the type written: `let a: i32 = 3`, `let b: f32 = 1`, `let c: float = 0.1 + 0.2`; an operation between literals is computed with its exact value before it is put in, see [3.2](03_data_model.md#32-numbers)). Any other expression must already have the declared type, or a type it accepts: `var acc: V = p` with `p: V` is fine, and nothing is converted on the way (`let x: float = n` with `n: int` is `SemanticDiag::DeclaredTypeMismatch`; write `float(n)`). **Text is not converted either**: `let x: int = '42'` is `DeclaredTypeMismatch` (the message says a `string` cannot be used as an `int`); write `int('42')` or `parse_int('42')`. A declared `T?` or `T!` takes a `T` by putting it into that form ([3.4](03_data_model.md#34-may-be-null-t-and-may-fail-t)).
-- The scope is the enclosing block (or the module top level). The same name cannot be declared again in the same scope; inner blocks and lambdas can shadow outer names.
+- The scope of a `let` is the enclosing block, and the module top level is one; the scope of a `var` is its own block only -- the module top level is not one, because a `var` written there is a compile error (`SemanticDiag::TopLevelVarMutable`). The same name cannot be declared again in the same scope; inner blocks and lambdas can shadow outer names.
 - **Destructuring**: a tuple can be destructured, and several names can be declared at once:
 
   ```cml
