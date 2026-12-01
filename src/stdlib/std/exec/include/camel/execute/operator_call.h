@@ -50,6 +50,13 @@ namespace camel::execute {
 /// read by the thread that prints the line. Relaxed is enough because nothing is decided by these
 /// numbers -- they say how often a path was taken, not which of two events came first -- and the
 /// print reads them once, after the last call returned.
+///
+/// Nothing is added when nobody asked for the counts. The addition is not free in the place it
+/// would stand: `planOf` and `siteOfSlot` are on the path of every operator call and of the JOIN a
+/// loop body with a branch reaches once a round, so an unwritten request to count put one cache
+/// line's worth of writes per call on every worker of a run. `std::prl -t 8` showed what that
+/// costs: a loop with one branch a round (`monte_carlo`) ran at 1.01x the single-threaded interval,
+/// and at 6.1x once the counts were taken only when asked.
 inline std::atomic<bool> &execPlanCountsAsked() {
     static std::atomic<bool> asked{false};
     return asked;
@@ -119,11 +126,13 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     bool asked           = false;
     const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);
     if (asked) {
-        execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
-        if (heldOwner) {
-            planOwnerSwitchCount().fetch_add(1, std::memory_order_relaxed);
+        if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
+            execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
+            if (heldOwner) {
+                planOwnerSwitchCount().fetch_add(1, std::memory_order_relaxed);
+            }
         }
-    } else {
+    } else if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
         execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
     }
     return plan;
@@ -155,10 +164,12 @@ inline OperatorCallSite siteOfNode(
     GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
     bool asked       = false;
     const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if (asked) {
-        execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
-    } else {
-        execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
+    if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
+        if (asked) {
+            execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
+        } else {
+            execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
+        }
     }
     return OperatorCallSite{plan, frame, node};
 }
