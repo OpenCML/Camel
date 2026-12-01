@@ -3612,17 +3612,25 @@ class Builder {
     bool eachRoundsConflict(
         DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
         std::string *reason) const;
-    /// The LOOP a comprehension falls back to when its rounds conflict: it collects the rounds'
-    /// values in the rounds' order, the shape `values.cml`'s non-conflicting entries keep and the
-    /// one a `for` with `xs->append<v>` has (design principles 3.10, 4.2). The EACH draft is given
-    /// up first -- its regions end and the nodes the arms made are erased -- because a region's
-    /// kind cannot change once it is made. `reason` is the criterion `eachRoundsConflict` named;
-    /// the LOOP carries it as `fallback.reason` (a symbol), so a reader of the graph can tell a
-    /// fallback apart from a loop the program wrote and say which criterion made it one.
+    /// The LOOP a repetition falls back to when its rounds conflict: the EACH draft is given up
+    /// (its regions end and the nodes the arms made are erased, because a region's kind cannot
+    /// change once it is made) and the rounds run in the rounds' order, in the shape the join asks
+    /// for. `collect` and `keep` collect the rounds' values into an array -- the shape
+    /// `values.cml`'s non-conflicting entries keep, the one a `for` with `xs->append<v>` has
+    /// (design principles 3.10, 4.2). `find` and `race` keep one round's result in a `T?` and stop
+    /// at the first round that gave one: `if c then v else state` with `while state is null`, so
+    /// the rounds after the hit are not started at all -- which is what a `find` is even when the
+    /// rounds are not ordered (`docs/design/repetition`), and the round an ordered `race` meets
+    /// first. A range's space is materialized as the array it stands for (`to_array`, the
+    /// prelude's declaration): the EACH form computes a round's element from the two bounds and
+    /// the round's number, and a LOOP has no such round. `reason` is the criterion
+    /// `eachRoundsConflict` named; the LOOP carries it as `fallback.reason` (a symbol), so a reader
+    /// of the graph can tell a fallback apart from a loop the program wrote and say which
+    /// criterion made it one.
     node_handle_t buildCollectedLoop(
-        const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-        const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
-        const std::string &reason);
+        const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
+        Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+        std::vector<draft_node_ref_t> &made, const std::string &reason);
     /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
     /// and the bracket comprehension collect by position (or keep, when a condition tells the
     /// rounds apart); `find` stops at the first round whose condition holds and `race` at the
