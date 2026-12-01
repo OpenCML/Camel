@@ -474,3 +474,24 @@ expect_exit = 0
 expect_stdout_contains = ["PASS no environment switch outside the ledger"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
+
+#  ---- The generator's own reading, cheap enough for the fast layer ----
+
+# The rest of this plan is slow: `registry.docs_complete` compiles every example of every
+# module. A change to `scripts/stdlib-reference.mjs` is selected onto this plan alone
+# (`test/plan-selection.json`), and at the fast layer there is then no entry to read -- the
+# merge gate refuses with "this run selected no test at all". This entry is that reading:
+# the comparison of the declarations against what the modules register, which is what such
+# a change moves, in about half a second.
+
+[[tests]]
+name = "registry.verify_ops"
+desc = "Every operator a module registers has a declaration that answers to it, and every declaration is read: the one entry of this plan the fast layer can run"
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/stdlib-reference.mjs"
+args = ["${case}", "--verify-ops"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+tier = "fast"

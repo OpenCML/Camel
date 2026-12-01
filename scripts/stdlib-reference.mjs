@@ -3224,6 +3224,12 @@ const EXAMPLE_STOPS = {
             'the last operand is the stream a tee reads, and no example program has one',
         'src/stdlib/python.cml#call#1':
             'the callable is a Python object from `attr`, and `sqrt` is a name the surrounding program binds',
+        'src/stdlib/hot.cml#read_profile#1':
+            'the example writes `empty` for the error it expects, and `empty` comes from `stream`, which this module does not import',
+        'src/stdlib/hot.cml#is_hot#1':
+            'the example passes `empty` as the profile, and `empty` comes from `stream`, which this module does not import',
+        'src/stdlib/hot.cml#optimize_hot#1':
+            'the example passes `empty` as the profile, and `empty` comes from `stream`, which this module does not import',
         },
     // `an internal error` is gone. The class held the examples that reached the
     // compiler with a function-typed parameter bound by name: `split`'s own example, which kept a
@@ -4347,4 +4353,3 @@ if (mode === '--write' || mode === '--verify-doc') {
     console.log(USAGE)
     process.exit(2)
 }
-
