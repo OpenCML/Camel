@@ -387,3 +387,11 @@ ninja: build stopped: subcommand failed.
 3. 逐条 `git branch -d`（**`-d` 不是 `-D`**：git 自己会拒未合并的；`git branch -d` 拒绝的一条都没出现，即这 32 条确实都已合）。
 **结果**：`merged candidates = 32 → deleted = 32, refused = 0`；本地分支总数 331（其中大部分是 `docsgen/` 与旧 `lane/` 未合/存档枝，未动）。
 **未动**：未合的四条（`dm/each-syntax-2`、`lane/fvm-signature-probe`、`lane/opt-inline-vjp-tag`、`lane/ssa-loop-carried`）与它们的存档标签；主检出 `D:\Projects\Camel`（决策者 `D-1201-077 ⑪`：只做 `--ff-only`，删分支也在 `Camel-wt\docs` 里做）。
+
+## 2026-12-01 rq3 采集样本与小车的两条记账
+
+**交付**：`lane/misc-rq3-capture-lang @ d7872a5726`（2 笔）：`benchmarks/rq3/capture/lang/mingpt_generate.cml`（`vocab=32 / block_size=16 / dim=16 / max_new_tokens=16 / temperature=1`）、`fairseq_beam.cml`（`bsz=1 / beam_size=2 / vocab=8 / max_len=16 / eos=0`），规模参数与 JAX 孪生写在同一 `file:line`；两例 `-t 1` 跑通（33 ms / 27 ms）。`ast_hashes.txt +2` 是**新增 `.cml` 的必然产物**（`5038 lines recorded, 2 added, 0 removed`），用门自己的 `-UpdateAstHashes -AstOnly <两文件>` 重录。
+
+**教训（铁律 27 的注脚）**：**压提交不能对"已换过底的树"做 `reset --soft`** —— 它按 HEAD 的父提交重排，会把换底带上来的别人文件算成自己的删除。本轮一度把刚合进来的 `src/stdlib/std/prl/taskflow.{cpp,h}` 记成 **−476 行**；正确做法是**从当尖重放**（先 `checkout` 自己要的文件，再重记快照）。车道自查发现并从当尖重放修好，`diff --stat` 删除侧回到 0。
+
+**W3 运行时代价**：口径页由决策者 18:00 前给；在它之前 W3 不出数。已备七个候选探针（启动固定开销、解释器执行、JIT 预热/热态、首次编译、单步延迟、内存峰值、GC 次数/字节）。
