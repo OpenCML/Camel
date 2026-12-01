@@ -39,3 +39,20 @@
 **修法（已批准动手）**：`arrayLengthReason` 入口加守卫 `type == nullptr || type->code() != TypeCode::Array ⇒ return {}`（6 行内）。判据：8 条断言消失且出现 `DeclaredTypeMismatch`（line/column 对上）、Release `feat/compile` 与 `feat/autodiff` 改前/改后新红 0、**B 组 4 条仍炸且与本次改动无关**。
 
 **B 组（冻结后）**：候选排除 `jvp.cpp:459-460`、`jvp_operator.cpp:94-98`、`autodiff/operators.cpp`（都已有 `code() == Function` 守卫）；剩下同形面 `src/kernel/core/data/composite/func.cpp:41`（`FunctionData::funcType()` 无条件 `as_ptr<FunctionType>`）与 `transpose/walk.cpp:5043/5075`。**拿不到栈**：`-Config Debug -StackTrace` 仍打 `Stack Trace: (not available on this platform)`（`D:\Temp\task654\stacktrace-run.log`）⇒ 冻结后要么 gdb backtrace，要么加一次临时打印。
+
+## 2026-12-01 结论：#2 `frame.h(597)` 是"先取帧、后记账"的空窗，一处换序（Debug 10 红转绿，Release 不变）
+
+**根因（一处）**：`src/stdlib/std/fvm/gotovm.cpp:638` `acquireFrameForCall` 在 `:652 push` **之前**；而 `push` 的第一件事就是上限判定并抛（`fastvm.cpp:742-745`，`kEntryCalls = 1`，`limits.h:41`）。抛的那一刻**池里多了一帧、`stackDepth_` 还没 +1、`frameStack_` 那条没写** ⇒ 展开路径（`gotovm.cpp:1089` 起）按调用栈从 `currFrame` 归还，**第一次 `release` 就不是池顶**（`frame.h:589-597`）。
+**判定**：**(a) 异常路径漏了"登记"这一半**；观测形态是 (b)（LIFO 违例），但归还循环本身序是对的；**(c) 排除**（复用路没参与，`stackDepth_` 记账自洽，不一致的是"池里的帧"与"栈里的记录"）。
+
+**关键对照（比"全部转绿"更能证明因果）**：`limit.value.exceeds` 绿 / `limit.direct.exceeds` 红——`label_CALL` 是**先判上限再取帧**（`:583`→`:584`），值调用没有空窗；`limit.moved.value.after_inline.*` 红是因为 inline 后变成直接调用；`after_saturate.*` 绿是因为 saturate 不产生直接调用。
+
+**改动**：`lane/witness-frame-order @ e3405dfb1a`（父 `ea062afec2`，+6/−1，两条语句换序 + 一段注释），**只换序、不加 `requireNestedCallRoom`**（判词字节不变，最小改动）。
+
+**判据（命令 + 读数）**：Debug × `consistency.limits` × `-Tier all`，两边各自 tip 新构建：改前 `total 141 / pass 43 / fail 10 / skip 88` `RUN_EXIT=1` → 改后 **`total 141 / pass 53 / fail 0 / skip 88` `RUN_EXIT=0`**；同一计划 `-Tier fast`：`129/31/10/88` → `129/41/0/88`；**Release `129/41/0/88` 前后逐字相同**（Release 静默越过是因为整段守卫在 `EXEC_WHEN_DEBUG` 里，`release` 只把 `top_` 往回拨）。
+
+**两条未做（记录在案）**
+1. **同形第二处 `gotovm.cpp:730/741`**（无 JIT 编译分支，`acquire` 在 `push` 之前）——按"≤1 处"这轮不碰；且 `ENABLE_FASTVM_JIT=OFF` 的构建今天连 `nojit-compile` 都过不了 ⇒ 与 `tools` 事项的 `nojit-build-jitrefusal` 一起做（冻结后）。
+2. **"14 条"对不上**：根表在 `84d6755c0b` 上是 14 条，`ea062afec2` 上两种 tier 都是 **10 条**（名字集相同）⇒ 差集 4 个名字与"被哪一笔改掉/改名"必须能指到提交，**否则论文里的 14 是没树的数**；已派原车道补这条对账。
+
+**未测（明说）**：Debug **整层**没跑（只跑该计划）；`nvm/jit/prl` 后端未测（计划只选 `fvm`，`back end not selected: 88`）。冻结夜整层跑一次补齐。
