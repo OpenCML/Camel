@@ -7660,6 +7660,25 @@ memory.
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
 
+#### `compile`
+
+```camel
+compile: <constant_budget: int = 8388608> (f: F) => F! uses var driver when is_function::<F>()
+```
+
+Outlines the regions the device can run and replaces each with the operator that runs a device
+kernel, handing the rewritten graph back: a rewrite pass, it does not execute the program (the
+scheduling pass written after it does); the card is chosen at run time with `--devices`, never
+by a pass parameter.
+The fold this pass runs before the cut (`foldTypedOperators`, the very fold `std::cxx::fold`
+reaches) materializes at most this many bytes of constants; a larger value is left as the
+computation that builds it (design principles 9.6), and 0 materializes none. The default is
+written here and nowhere else -- the C++ side reads it from this declaration, so the
+`constant_budget=` word and the default are one thing.
+
+- Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
+- Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
+
 #### `census`
 
 ```camel
