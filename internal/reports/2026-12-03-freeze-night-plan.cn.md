@@ -257,3 +257,62 @@ ast hashes: 1 file(s) read, 1 stale (0 mismatch, 1 missing, 0 gone)
 - **待定位 ~49**（`stdlib` 21 / `rules` 12 / `limit` 10 / `probe` 5 + `commit_checks…` 那条非 signal 的 `[Error] opt::cse … declares pure`）：只有 `full output:`，需第二遍逐条采 `stderr.txt`。
 
 **对冻结夜的含义**：冻结夜只跑 **Release** 层；论文里**只能写"Release 层绿"**，另加一句"Debug 层另有 127 条断言/崩溃，未计入本表"并给这组分布。**"树是绿的"这句话，在本次数据下是不成立的。**
+
+## 6. 冻结夜：论文数字的三批重跑序列（2026-12-01 彩排产出，照抄即可）
+
+**总纲**：**批 A 先跑**（无窗口依赖、10 条）；**批 B 独占一次工作站窗口**（约 30 min）；**批 C 是两次长跑，C1 在前、C2 在后**，C2 之后接 §4-4。**H2 那两行（W1 的 H2 三遍与 H2 剖面）是另一个窗口，不在这三批里。**
+
+### 6.1 批 A —— 不依赖计时窗口（10 条，构建机/工作站皆可）
+
+前置（每条都在它下面照抄）：
+```powershell
+$T = "<构建树>"; $C = Join-Path $T 'out\latest\bin\camel.exe'
+$env:CAMEL_HOME = Join-Path $T 'out\latest'; $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"; cd $T
+```
+| # | 命令 | 期望 | 判定看 |
+|---|---|---|---|
+| A1 | `node benchmarks/cc/perf-w/w8-field-equality.mjs` | p1 45/17、p2 55/25、p3 36/13，都 IDENTICAL；svm 115、spectral_norm 415/208/601 仍在 `rewrite::extract` 内部错 | 打印里 `IDENTICAL` 这个词 + 那三对数字 |
+| A2 | 五库计数式：`git ls-files -- <路径> \| Measure-Object -Line` 与逐文件行数求和（`src/stdlib/autodiff`、`quant`、`onnx`、饱和族、vmap 族） | 求导 **39 文件 / 36,168 行**（子树 10 / 6,456）；量化 1/72；ONNX 22/15,822；饱和 25/8,370（C++ 21/6,719 + cml 4/1,651）；vmap 5/1,847；规则 203 / 1 / 77 / 37+6 / 27 | 五组"文件数/行数"与页面**逐位相等** |
+| A3 | `node benchmarks/cc/perf-w/w9-module-operators.mjs --bin "$C"` | **455**（math 96、tensor 110、graph 70、json 37、rewrite 18、onnx 5 …） | 总数 455；**不带 `--bin` 且树里没二进制会 exit 2** |
+| A4 | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal\|chain --target 10000 --budget 120` | literal 上 `std::stats` 只报 **5 节点**；chain 上 `opt::fold`/`opt::cse` 120 s 内不返回、`std::cxx::inline` 返回但 Δ0 | `5 nodes` / `not returned within 120 s` / `Δ0` |
+| A5 | `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/opt/budget_bound.plan.toml` | 3 条；有界值 **467 / 1477 / 4043**（界 B+200 = 1224/2248/4296），stdout 都以 8660 结尾 | `[SUMMARY] total: 3, pass: 3, fail: 0` + stdout 里三个值 |
+| A6 | `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/modules/onnx.plan.toml` | 123 条；`model_run_mlp` 425.24 ms、三跑 154/148/3、五数 stdout 43 B | `[SUMMARY] total: 123`；时间/五数只在 case 的 stdout 里（`[load]` 高时不作数） |
+| A7 | `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/linear` | 321 条量级（页面 `feat/linear` 884/843/37 是整计划面口径） | `[SUMMARY]` 三元组，**同树比、不跨树比** |
+| A8 | `& "$C" showcase/c3-char-transformer/grow/stage8_causal_attn.cml --arg count=200` | exit 0 + 200 步提交段输出 | **只看 exit code**；秒数在构建机不作数 |
+| A9 | `& "$C" test/cases/feat/mm/gc/gc_soak.cml 'std::profile top=0 hints=false' --arg rows=20000 --arg reps=2000000 std::fvm` | 算子表 + 阶段表两张百分表 | 两张表都在；**只与本尖自己的读数比** |
+| A10 | `git grep -ci 'ssa' -- src` | 1295（`8e76dad555`）→ 1282（`f75a33d86`） | 这个整数，与页面同树那一列比 |
+
+**批 A 钉住**：W8 三对 IDENTICAL、W9-1 五组规模与规则条数、W9-2 的 455、W10-2 三格"取不到"、§3-1 三档、§3-2 的 425.24 ms 与 154/148/3、§4-5 三元组、§4-2 两张百分表、§3-4 的"无边界"列。
+**还差**：§3-4 的**词边界 64 与 `residue=0`**（`ssa-residue-recount.ps1`，只能 Windows 侧）、W2/§4-1 的秒数（窗口）、W3/W6（缺脚本，无命令）。
+
+### 6.2 批 B —— 工作站计时窗口（第 1/2/3/6 行，约 30 min）
+
+前置（**每项都要进读数**）：绑核 **核 2、掩码 `0x4`**；进程高优先级；`powercfg /getactivescheme` 记 GUID → `powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c`（跑完按原 GUID 还原）；窗口内不跑别的；前后各记一次负载 `unit=busy*logical(1.5 s)`。
+```powershell
+pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend fvm -Reps 3 -Cores 2,3 -WorkRoot D:\Temp\w1-rq1
+pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id b4 -Backend fvm -Reps 3 -Cores 2,3 -WorkRoot D:\Temp\w1-rq1
+pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend jit -Reps 3 -Cores 2,3 -WorkRoot D:\Temp\w1-rq1
+pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend cpp -Reps 3 -Cores 2,3 -WorkRoot D:\Temp\w1-rq1
+pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend prl -Reps 3 -Cores 2,3 -WorkRoot D:\Temp\w1-rq1
+pwsh -File internal/tools/rq1-cell-reps.ps1 -Csv D:\Temp\w1-rq1\cells-prl-reps3.csv
+pwsh -File internal/tools/rq1-cell-reps.ps1 -Column frontend_ms
+pwsh -File internal/tools/rq1-cell-reps.ps1 -Column startup_ms
+pwsh -File internal/tools/rq1-cell-reps.ps1 -Column compile_ms
+(Measure-Command { & $C benchmarks/parallel/cases/fib.cml std::fvm -t 1 }).TotalSeconds
+(Measure-Command { & $C benchmarks/parallel/cases/fib.cml std::prl -t 1 }).TotalSeconds
+(Measure-Command { & $C benchmarks/parallel/cases/fib.cml std::prl -t P }).TotalSeconds
+```
+**期望**：W1-1 a1 fib fvm **32,692.3** / jit **994.8** / cpp **605.8** ms；b4 sieve fvm **968.6** / cpp **1,882.1** ms（**cpp 列是手编基线、不是 `std::cpp` 产物**，引用必须写明）；W1-2 a1 **40,631** / c4 **65,636** / c1 **45,319** ms（极差 44.04–49.71 s），prl/fvm **1.24 / 2.01**；W1-3 frontend_ms 12.7/13.3/12.5、startup_ms 16.7–17.9（fvm）、compile_ms 1,592（1,474–2,058）；W4 `T_4 = 41.6 ≥ T_1 = 37.2`、`T_1/T_S ≤ 1.1`（taken=8；**绝对秒数在 load>5 时不可比**）。
+**收尾**：还原电源、再记一次负载、写 `window-<stamp>.json`。
+**还差**：`-Opt 1` 那一档（§二 第 1b 行）、H2 三遍与 H2 剖面（**另一条窗口**，`rq2-h2-parts.ps1 -SelfTest` 先跑、`SELFTEST_RC` 记进读数）。
+
+### 6.3 批 C —— 两条长活（顺序 C1 → C2，C2 之后接 §4-4）
+
+```powershell
+# C1（~400 s；Windows 侧 pwsh + 宿主槽；不与 C2 并行，同一棵树锁）
+pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path "<构建树>" -Check all -Jobs 4 -NoGpuWatch -QueueOnTreeLock -SlotWaitSeconds 5400
+# C2（最长的一条）
+node scripts/test.js test/plans --tier fast --jobs 8
+```
+**期望**：C1 = **23 个 checker / 398 s / `checks: 23 run, 4 failed`**、`[load] 40.68→70.6`；C2 = 晋级 **5053 / 5029 / 1**（21 skip、2 known，tip `1eac75ba21`），闸门 **5049 / 5025 / 1**。两次读数是**另一天/另一负载**下的同一命令，不是两条命令。
+**C2 之后**：§4-4（`test-time-breakdown.ps1 -Summary <那次 run>/summary.json`）。**§4-1 启动开销缺脚本**（驱动不在仓库）。
