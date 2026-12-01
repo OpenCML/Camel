@@ -441,3 +441,12 @@ reached a build with no answer for it.
 - 批 A（基 `6008fd71a8b6`）进尖，tip `60a9c775eccc3c3822c4526ea87f889a930c1616`；`lane/ssa-residue @ 9b8af031a0` 落地为 `105248e60620`（gir：一条臂里读另一条臂建的值，按名字拒绝`，6 文件 95+/1−，st hashes 5030 / 0 stale`）。
 - 读数：批 A `merged 6 / builds 1 (22.4 s) / reading 25 plan(s), 1 red, 0 new`——那 1 红是基线 `transpose_loop_escape…nvm`，**0 new**。
 
+
+## 2026-12-01 判据改判（只读盘点的结论）
+
+盘点（尖 `f746a42e33`，只读）结论：原 14 条里**达成 8、过期或作废 4、未达成 2**，且未达成那 2 条都不该照原样做。
+- **达成 8**：A1 `fannkuch n=2/3/4`（`06b816a026` 起、尖上 `regress/nested_loop_stale_read.plan.toml:57/68/79` 有 `expect_stdout_exact`、promotion-105 红表 `fannkuch` 0 行）、A2（实质：九类 `LoweringClass` + 11 条目；`lane/ssa-path` 本身已归档，**别按字面等它"进 integration"**）、A3（`2026-12-01-ssa-corpus-shapes.cn.md` 4522 例 / 235 拒 / 3073 通，带 §4「退回 cell 分不出来」的洞）、C8–C10（`arm_last_use.cml` + 页 §4「0 个 `:op/assn_owned`、1 个 `:struct/append_arr`」⇒ **确实没原地**；`e9c6573823`、`247605e849` 皆 anc=0）、D11（promotion-105 三名字各 0 行）、D13（只剩基线红 `transpose_loop_escape.two_values_of_two_kinds.nvm`）。
+- **作废/过期 4**：B5 `aad39fe319` 未取且 `lane/ssa-path` 已归档；B6 依附 B5；D12「10/10」实为 **11 条目 / 25 runs**，"fannkuch 四条"所在的 `probe/ssa-path-write/fannkuch.plan.toml` 不在树里；D14 要钉的 `297f59bec6` 已被摘。
+- **未达成 2**：B1 `LoopInArm`（尖上 `git grep LoopInArm src` = **0 命中**；现在补它 = 新造回退，撞 `D-1201-054`「合并后的接受面不得比 integration 窄」）；B7 无物可测。
+- **判据因此改成 5 条**（见 `item.toml`）：`LoopInArm` **整族移出本事项**，归冻结后的 `var` 写回收敛（`D-1201-056 ②`）；D12/D14 按今天的树重写口径；补第 15 条 `ArmCrossingValue` 具名拒（`builder_control.cpp:2414`，随 residue 进尖）。
+- **下一步派**：`ssa：给 --lowering ssa 一条"没有造 cell"的读数，补上形状表「退回 cell」那一列（用例：cell 记数 0 vs 默认 ≥1；整层复扫两列相加 = 3073）`。

@@ -276,3 +276,11 @@ diff --stat origin/integration...HEAD: 7 files, +171
 - **真实的两件事（留档）**：① 尖上 `known_fail` 指向的 `ConvTranspose` / `MaxUnpool` 缺核是真实外部限制，标记活着（`[stderr] NOT_IMPLEMENTED : Could not find an implementation for ConvTranspose`）；② 本枝的一条路迁移没有做成，冻结夜不写它的进展。
 - **裁决**：`lane/export-model-one-road @ 14cc423cfd8d` 与 `lane/export-model-one-road-programs-evidence @ e26ddb42d481` 都打存档标签、都不装、枝先不删；重做方向进 backlog（逐程序先用尖的形状实测能否导出，不许先改文件再报结果）。
 - 连带：`lane/export-model-one-road-perf-mark` 撤（存档标签、枝已删）——`PROGRAMS` 不收窄 ⇒ perf 层那个标记永远活着，删它就是假绿。
+
+## 2026-12-01 `module-pass-value` 盘点（只读，`task-644`）
+
+`module-pass-value` 的三条判据只有①还站着，且**不存在"给 tiles / graph 写协议表"这项活**：
+- ① 机制成立：`graph::probe_handle` 取值 `rc=0`、调用跑完自测序列并以**文档写明的** abort 收尾（`graph.cml:609-612`「the abort the region guard raises」，不是缺陷）；`tiles::census` 在宿主树因缺 `import { is_function } from types` 被 `WhenPredicateNotImported` 拒、当流水线词 `rc=0`（尖上那行 import 已由 `36ed88c471` 补上）⇒ **只差一条重建树上的用例认证**；`tiles::compile` **按规则不可能当值**（`PassDeclarationStatesResources`：它声明 `uses var driver, external`，而值只能走**纯**的通用调用入口）。
+- ② **作废**：module-ref 落地后没有"每模块协议表"——通用入口答所有 `registerModulePass` 内核（`std_pass_call.cpp:55-59`、`builder_modules.cpp:1395-1397` 自述）。这条写在 14:42，比 module-ref 落地早六小时。
+- ③ **与设计页冲突**：`docs/design-principles.cn.md:675` 的合成链里写着 `->tiles::compile`，而它声明了资源 ⇒ 按今天的规则永远不能当值。**这是设计 vs 实现的矛盾，不是车道的活**；原则优先，冲突记为缺陷，另有决策者一行裁定（字面要求 vs 举例）。
+- 顺带缺陷候选（不现在动）：`WhenPredicateNotImported` 把声明位置报成**驱动文件**的不存在行（`--> /tmp/…cml:74:58`，而文件只有 10 行），诊断丢了模块文件名。
