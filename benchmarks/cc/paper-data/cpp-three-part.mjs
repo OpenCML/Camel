@@ -14,9 +14,16 @@
  *
  * The three parts, and who measured each
  * --------------------------------------
- *  1. `translate_ms`  -- the `std::cpp` translation process: read from that process's own phase
- *     accounting (`--time-phases`), summed over every phase but `teardown`. It is a reading the
- *     runtime took inside itself, not a clock this script started.
+ *  1. `translate_ms`  -- the `std::cpp` translation process's own work: the **depth-0** rows of that
+ *     process's `--time-phases` timeline except `teardown` and except the scheduling row. It is a
+ *     reading the runtime took inside itself, not a clock this script started; `translate_wall_ms`
+ *     is the call's wall clock beside it, so the segment can be seen to fit inside the call.
+ *     **Read differently since 2026-12-02.** The revision before it summed every `wall_ns` reachable
+ *     from the timeline object, walking nested entries: a parent phase and its children were each
+ *     counted, so `translate_ms` ran several times the work it named (and the `translate_phases`
+ *     column listed the doubling). Rows written before the change are inflated and have to be
+ *     re-read, not compared. The change is the same one `startup-reading.mjs` needed, for the same
+ *     reason.
  *  2. `compile_ms`    -- `g++` compiling the generated source. **External process**: no clock inside
  *     `g++` records anything for us, so this is the wall time of a child process, and every row says
  *     so in `part2_instrument`. It is the only part measured this way, and it is labelled because a
@@ -27,6 +34,7 @@
  *     copy of the generated source instrumented with `std::chrono::steady_clock` (`CAMEL_MAIN_BODY_NS`
  *     on stderr); the copy lives in `--work`, the generated source in the tree is not edited. What is
  *     left is the loader, the static initialisers and the exit path -- the executable's start-up.
+ *     Same insertion, and the same column shape, as `benchmarks/rq1/matrix/main-body.mjs`.
  *
  * `sum_ms = translate_ms + compile_ms + outside_main_ms`, and it is written as its own column so that
  * whoever fills the paper's cell copies one number and can still see its three parts. The sum is
@@ -49,7 +57,7 @@
  *
  * Output columns
  * --------------
- *   program,opt,translate_ms,compile_ms,outside_main_ms,sum_ms,translate_phases,part2_instrument,note
+ *   program,opt,translate_ms,translate_wall_ms,compile_ms,outside_main_ms,sum_ms,translate_phases,part2_instrument,note
  */
 
 import fs from 'node:fs'
@@ -152,31 +160,48 @@ function linkLine(options) {
   return LINK_LINE_CACHE
 }
 
-/** Sum every phase `--time-phases` recorded except `teardown` (see startup-reading.mjs). */
+/**
+ * The translation process's own work, from its `--time-phases` timeline: the **depth-0** rows except
+ * `teardown` and except the scheduling row.
+ *
+ * Depth 0 only, and the rows are recognised by `name`/`detail`/`depth` rather than by walking the
+ * object: an earlier revision here summed every `wall_ns` it could reach -- nested entries included --
+ * and so counted a parent phase together with its children. The `translate_phases` column showed the
+ * damage (`startup+mm_init+context+builtin_module+parse+gct+resolve+parse+gct+...`: the children of
+ * `startup` and the inner phases of every pass, each added to its parent) and the number came out
+ * several times the work it claimed to measure.
+ *
+ * The scheduling row is excluded because this is the translation call (`std::cpp` followed by
+ * `std::nop`): that row is where the program *runs*, and running it is not translating it. It is the
+ * same boundary the cpp row's third part draws with `main-body.mjs` -- each part is a segment of its
+ * own process, never the whole process, and the wall of the call is written beside it
+ * (`translate_wall_ms`) so the containment can be checked.
+ *
+ * Refusal instead of a guess: no depth-0 row, more than one scheduling row, or a total that is not
+ * smaller than the wall leaves `translate_ms` empty and puts the reason in `note`.
+ */
+const SCHEDULING = new Set(['nvm', 'fvm', 'jit', 'prl', 'run', 'nop'])
+
+// A pass row's `detail` is the pass as written, plus whatever settings it took (`std::opt safe_fp=true`);
+// the bare back-end word (`nop`) and the namespaced one (`std::nop`) are the same pass.
+function schedulingName(detail) {
+  return String(detail || '').trim().split(/\s+/)[0].replace(/^std::/, '')
+}
+
 function sumTranslatePhases(phasesPath) {
   const doc = JSON.parse(fs.readFileSync(phasesPath, 'utf8'))
-  const summed = []
-  let wallNs = 0
-  const walk = (node, name) => {
-    if (node === null || typeof node !== 'object') return
-    if (Array.isArray(node)) {
-      node.forEach((child) => walk(child, name))
-      return
-    }
-    if (typeof node.wall_ns === 'number') {
-      // The phase's own name, not the key it hangs under: the entries live in an array, so the key
-      // is `phases` for every one of them.
-      const phaseName = node.name || node.phase || name
-      if (/teardown/i.test(phaseName)) return
-      wallNs += node.wall_ns
-      summed.push(phaseName)
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (value !== null && typeof value === 'object') walk(value, key)
-    }
+  const entries = Array.isArray(doc.phases) ? doc.phases : []
+  const top = entries.filter((e) => e && e.depth === 0 && typeof e.wall_ns === 'number')
+  const scheduled = top.filter((e) => e.name === 'pass' && SCHEDULING.has(schedulingName(e.detail)))
+  const label = (e) => (e.name === 'pass' ? `pass/${String(e.detail || '').trim()}` : String(e.name || ''))
+  const counted = top.filter((e) => !scheduled.includes(e) && !/teardown/i.test(String(e.name || '')))
+  const known = counted.reduce((sum, e) => sum + e.wall_ns, 0)
+  return {
+    wallNs: known,
+    summed: counted.map(label),
+    scheduled: scheduled.map(label),
+    refused: top.length === 0 ? 'no-depth-0-rows' : scheduled.length !== 1 ? 'no-single-scheduling-row' : null
   }
-  for (const [key, value] of Object.entries(doc)) walk(value, key)
-  return { wallNs, summed }
 }
 
 /**
@@ -239,7 +264,9 @@ function runOne(program, opt, options, compiler, includes) {
     process.stdout.write(`[dry-run] ${exe} ${program.args.join(' ')}   (instrumented copy: ${instrumented})\n`)
     return null
   }
+  const t0Translate = process.hrtime.bigint()
   const translate = spawnSync(options.camel, translateArgv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const translateWallNs = Number(process.hrtime.bigint() - t0Translate)
   if (translate.status !== 0 || !fs.existsSync(phases) || !translate.stdout || translate.stdout.trim().length === 0) {
     return { tag, note: `translate failed (exit ${translate.status}); ${(translate.stderr || '').trim().split('\n')[0] || 'no stderr'}` }
   }
@@ -251,7 +278,18 @@ function runOne(program, opt, options, compiler, includes) {
   for (let i = 0; i < lines.length; i += 1) if (lines[i] === '}') lastBrace = i
   const sourceText = lastBrace >= 0 ? lines.slice(0, lastBrace + 1).join('\n') + '\n' : translate.stdout
   fs.writeFileSync(cppSource, sourceText)
-  const { wallNs: translateNs, summed } = sumTranslatePhases(phases)
+  const { wallNs: translateNs, summed, refused: translateRefused } = sumTranslatePhases(phases)
+  // A translation segment must fit inside the call it came from. The old recursive sum did not (it
+  // could exceed it); a row that says so is worth more than a number, so the refusal travels with
+  // the row and takes `sum_ms` with it.
+  const translateRefusal = translateRefused
+    ? translateRefused
+    : translateNs >= translateWallNs
+      ? `translate segment ${ms(translateNs)} ms is not smaller than the call's wall ${ms(translateWallNs)} ms`
+      : null
+  if (translateRefusal) {
+    process.stderr.write(`[cpp-three-part] refused the translate segment for ${tag}: ${translateRefusal}\n`)
+  }
 
   // (2) compile: external process, wall clock, labelled as such. The command is the tree's own link
   // line (`test/tools/cppexec/run.py --link-line`), because a generated program needs the headers, the
@@ -298,13 +336,19 @@ function runOne(program, opt, options, compiler, includes) {
   return {
     program: program.id,
     opt,
-    translate_ms: ms(translateNs),
+    translate_ms: translateRefusal ? '' : ms(translateNs),
+    translate_wall_ms: ms(translateWallNs),
     compile_ms: ms(compileNs),
     outside_main_ms: ms(outsideNs),
-    sum_ms: ms(translateNs + compileNs + outsideNs),
+    // The sum of the three parts exists only when all three do: an addend that refused would make
+    // the total a number nobody can check.
+    sum_ms: translateRefusal ? '' : ms(translateNs + compileNs + outsideNs),
     translate_phases: summed.join('+'),
     part2_instrument: 'external process wall clock (g++ has no in-process clock for us)',
-    note: `main body ${ms(mainBodyNs)} ms (not part of the start-up)`
+    note: [
+      `main body ${ms(mainBodyNs)} ms (not part of the start-up)`,
+      translateRefusal ? `translate not read: ${translateRefusal}` : ''
+    ].filter(Boolean).join('; ')
   }
 }
 
@@ -343,11 +387,11 @@ function main() {
   }
   if (options.dryRun) {
     process.stdout.write(`[dry-run] ${programs.length} programs x ${modes.join('/')} = ${programs.length * modes.length} cpp rows\n`)
-    process.stdout.write('[dry-run] fields: program,opt,translate_ms,compile_ms,outside_main_ms,sum_ms,translate_phases,part2_instrument,note\n')
+    process.stdout.write('[dry-run] fields: program,opt,translate_ms,translate_wall_ms,compile_ms,outside_main_ms,sum_ms,translate_phases,part2_instrument,note\n')
     return 0
   }
 
-  const header = ['program', 'opt', 'translate_ms', 'compile_ms', 'outside_main_ms', 'sum_ms', 'translate_phases', 'part2_instrument', 'note']
+  const header = ['program', 'opt', 'translate_ms', 'translate_wall_ms', 'compile_ms', 'outside_main_ms', 'sum_ms', 'translate_phases', 'part2_instrument', 'note']
   const lines = [header.join(',')]
   let failures = 0
   for (const row of rows) {
