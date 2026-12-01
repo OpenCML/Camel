@@ -149,3 +149,7 @@
 - 其余 13 条结构完整（有结束条件、有主）⇒ 保留。
 
 **`autodiff::second_order_refused_vjp` 当尖原文**（`std::nvm`/`std::fvm` 同，`rc=1`）：`error[RuntimeDiag::RuntimeError]: … and what that returns is not a function that is named or built in it. …`；pin 的 34 字符整段出现 ⇒ **same**。红的原因与 pin 写的一致，`known_fail_ends_when` 仍未到。
+
+## 2026-12-01 合入 integration（`c6a1e7a525`）
+
+Debug `#3` 的真修（`src/stdlib/transforms/jvp.cpp` +12/−4：`StreamType` 的值**就是**它的 step 函数，设计原则 5.4）合入：Debug `pass 65/fail 4 → 67/fail 2`，Release 不变；枝面 `1 plan(s), 0 red, 0 new`；宿主真建 25.7 s。

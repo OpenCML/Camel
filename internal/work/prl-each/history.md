@@ -15,3 +15,7 @@
 **判据**：① `each` 在 `nvm/fvm/prl` 一致 `24/24`（树的 each/find/race 用例 + comprehension 降级 + 四 join 探针；顺序 10/10 精确；效果形态三后端同文）；② `prl -t 8` 64×400000 负载：cpu/wall **4.1**（load 51）/ **6.9**（load 29），`-t 1` ≈0.76–0.98；③ 4096 轮 `find if x>3` 只起 **5–8** 轮、`find if x>3000` 起 3003、`race do x` 起 2、`collect` 控制 4096。
 
 **四条既有缺陷（不在本枝修）**：① 效果形态的 `each/find/race` 回落成 LOOP，而 LOOP over `Range` 被拒（`it iterates over a 'Range'`）⇒ 效果形态的 EACH 轮不可达；② join 跟体形不跟关键字（`find … if mark(x)` → `keep`/`collect`，`race … do pick(x)` → `collect`）；③ `std::profile` 看不见这些轮（`profile.cpp:665` 在非记录线程上提前返回）；④ `state::fetch_add` 在 EACH 体里被拒（branch-arm invariant）⇒ **语言内的计数源今天不可用**，轮数只能从运行时读。
+
+## 2026-12-01 合入 integration（`bda957f9f3`）
+
+EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 `8 plan(s), 0 red, 0 new`，宿主真建 39.8 s，记录 `.lane` 与无后缀两份都在。这是最干净的一种车形（`builds 1 / 0 red / 0 new / 两份记录都在`），可当模板。
