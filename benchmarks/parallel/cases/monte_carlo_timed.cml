@@ -1,0 +1,38 @@
+// `monte_carlo.cml` with the simulation timed inside the program: `now()` is read once before the
+// comprehension that runs the streams and once after it, and the difference is printed as
+// `mc_seconds`, so the reading is the simulation. The sum over the per-stream hits and the print are
+// outside that interval; the streams are a comprehension (nothing orders one against another), so
+// the interval is the part a scheduler is answerable for.
+//
+// The first line is the case's own data line, so a leg that simulates wrongly cannot pass by
+// printing a plausible duration: only the last two lines (the label and the interval) differ
+// between legs.
+
+import { now } from time
+
+func stream_hits(seed: int, m: int) => int sync {
+    var a = seed * 7919 + 1
+    var b = seed * 104729 + 3
+    var hits = 0
+    loop k = 0 while k < m do {
+        let x = (a * 48271 + 12345) % 2147483647
+        let y = (b * 48271 + 7) % 2147483647
+        let u = x % 1048576
+        let v = y % 1048576
+        hits = hits + (if u * u + v * v <= 1099511627776 then 1 else 0)
+        a = x
+        b = y
+        k + 1
+    }
+    return hits
+}
+
+func main(seeds: int, m: int) sync {
+    let t0 = now()
+    let per_seed = [ stream_hits(s, m) for s in 0 .. seeds ]
+    let t1 = now()
+    let total = loop acc = 0 for v in per_seed do acc + v
+    println(total)
+    println("mc_seconds")
+    println(t1 - t0)
+}
