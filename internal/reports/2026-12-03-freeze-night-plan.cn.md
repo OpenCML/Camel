@@ -387,3 +387,49 @@ nothing was read or pushed
 
 **结论**：A1/A3/A4/A5/A6/A8/A9 **相符可写**；**A2 求导 36,175**（页 36,168）与 **ONNX 15,837**（页 15,822）**行数已漂移**；**A7 `feat/linear` 是 `total: 607, pass: 299, fail: 0, skip: 308`，页的 321 不成立**；**A10 本尖 1286**（页 1282/1295 是两棵旧树）。**A2 的规则条数 `77` 与 `37+6` 无可复现表达式 ⇒ 删格或补路径**。逐条明细见 `2026-12-01-paper-numbers-copyable.cn.md` 的「批 A 实测结果」。
 **冻结夜要做的**：这十条在**冻结提交**上再跑一次（命令与判据已在 §6.1），行数类的三条（36,175 / 15,837 / 1286）**必须重算**——它们是"随语料走"的数，不是常数。
+
+### 冻结夜彩排（2026-12-01，树 `87028974c8`）
+
+**同一套表达式、同一台构建机，对论文头条数逐条重跑。结论：与本页 §批 A 的判定一致，另发现一处新漂移。**
+
+| 数字 | 论文/页里的值 | 本次读数（`87028974c8`） | 差 |
+|---|---|---|---|
+| 求导 文件/行 | 39 / 36,175 | **39 / 36,175**（子树 10 / 6,456） | 0 |
+| ONNX 文件/行 | 22 / 15,837 | **22 / 15,837** | 0 |
+| `feat/linear` | 321 | **`total: 607, pass: 299, fail: 0, skip: 308`** | **321 不成立**（与 `93d1cd4103` 那次完全同数 ⇒ 不是今天漂的） |
+| drop rule `transpose` / `jvp+transpose` / `rules.cml` | 77 / 203 / 37 | **77 / 126+77=203 / 37** | 0 |
+| drop rule `+6` | 6 | **跑不出来**：按同一表达式在 `laws.cml` / `opt.cml` / `rewrite.cml` 三处都是 0 | **缺定义**（页面没给 6 条清单） |
+| `git grep -ci 'ssa' -- src` | 1286 | **1286**（253 个文件逐文件求和） | 0 |
+| ONNX 注册表 `add("` | 77（`3d2cd2625a`） | **80** | **+3（新漂移）** |
+
+**可复现性判定**
+- **只在语料变时才漂**：`36,175` / `15,837` / `1,286` 与 `93d1cd4103` 逐位相同（两棵树之间的 `src/stdlib` 语料没动）⇒ 冻结尖若再落 `src/stdlib` 改动，这三个数**会一起漂**，冻结夜必须重算、不许照抄。
+- **本来就对不上**：`feat/linear 321`（既不是 `total` 也不是 `pass`）⇒ 论文这一格必须改数或改口径并写明是哪一列。
+- **今天已漂**：`add("` **77 → 80**（+3）。这条今天就该改。
+- **缺定义**：`+6`（`laws.cml` 里 18 行匹配 "rule" 的全是注释与函数名，没有任何 `rule` 声明）。
+
+**命令原文**（每条都在页 §A 的同一处，未加参数）：求导/ONNX/vmap/饱和 = `git ls-files -- src/stdlib/…` + 逐文件 `(Get-Content -LiteralPath <f> | Measure-Object).Count`；规则 = `Select-String '^\s*(export\s+)?rule\s'`；注册表 = `Select-String 'add\("([^"]+)"' src/stdlib/onnx/lowering.cpp`；`feat/linear` = `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/linear`。`[provenance] tip 87028974c8… | binary built 2026-12-01T12:40:13 | sha256 038471662a19`。
+
+### 论文三处改数（决策者 `D-1201-082 ③` 已定，照此改）
+
+1. `feat/linear`：**写 `607 total / 299 pass / 308 skip`**，`321` 撤掉（它是旧口径，两次读数都给不出 321）。
+2. **ONNX 注册表 `add("`：现在就是 `80`**（`77` 是 `3d2cd2625a` 上的旧值，今天已漂 +3）。
+3. **drop rule 去掉 `+6`，只写 `37`**（`+6` 没有可复现定义：`laws.cml`/`opt.cml`/`rewrite.cml` 按同一表达式都是 0）。
+
+### 冻结前最后五件（决策者 `D-1201-084`：由"冻结后做"改判回冻结前做）
+
+**理由（决策者原话的要点）**：那些是他的决定，而"冻结前不动语义面"站不住——**冻结夜本来就在冻结树上重测**。prl（`D-1201-083`）优先占格，其余按此排满；**每件到 12-03 18:00 不绿就单件回退，论文写当时的实状**。
+
+| 件 | 事项 | 做成什么样算绿 |
+|---|---|---|
+| ① 求导捕获变量 `SIGABRT`（`state/module.cpp(106)` `boxOf`） | `release-abort` | 按"被闭包捕获的句柄活到闭包最后一次调用"修在**内存计划一侧**；`grad_captured_var_written` 四格全过、Release 不再 abort、闭包读盒四后端各 3 次全过、`feat/autodiff` 无新红 |
+| ② 求导成员读的反向按成员累加 | `autodiff` | 不为每次成员读物化整块零；`step.elementwise` 每步总分配不高于旧规则集记录值（或给出更高的原因）；梯度与中心差分照旧一致 |
+| ③ `opt::fold` / `opt::cse` 一轮内不动点 + 工作列 | `refactor` | 两份实现同改；1 万节点链在预算内返回；W6 语料规范输出逐个不变；`feat/opt` 两侧比对全绿 |
+| ④ Debug 三处真缺陷（#3 `Type`→`FunctionType`、#2 出错帧释放顺序、#1 AST 双亲含 41 行 `ast_hashes` 机械重录与 `data.h` 契约） | `debug-reds` | 各自那几条 Debug 红转绿；Release 快层无新红；三处独立可回退 |
+| ⑤ 声明了资源的遍当值：通用遍调用入口按声明带 `uses` | `effect-declarations` | `tiles::compile` 能进 `->` 组合当值且类型里带 `uses`；`module-pass-value` 第③条转绿 |
+
+**开工时的一条环境实况**：teammate 上限 16 已满 ⇒ 这五件复用**已交回的空闲车道**接，没有新开成员；分支与工位都按事项编号起。
+
+**已落尖的一辆（同日）**：`lane/tools-merge-batch-check-once`（压成一笔 `c6a47a37ff`）⇒ `integration bad2e432fc → 4ec44f6d7a`；`merged 1 / builds 0`、`-NoBuild` 生成步 11.4 s exit 0、两道 `--check` 绿、逐笔 `trace` 干净。**新的推前门禁（check→regen→check on the tree to be pushed）从下一批起生效。**
+
+**prl 两格同时动**：窗口读数（W4 配方、三条腿 × `P=1/4/8/16` × 5 次、`-Table`、`stats=true` 的 offered/taken、补 `bytecode=false` 档）与代码面定位（默认路径链条、4.3.3 分界提交、"绕过还是退化"的判定、修法候选须说明不放大 `-t 8` 错数缺陷）。**裁 (A)**：在要量的那棵树上（当尖 `4ec44f6d7a`）建 Release 再量，不用 `a160d8b60e` 的旧产物。

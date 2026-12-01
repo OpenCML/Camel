@@ -1405,10 +1405,11 @@ const genTwo = generatedScenario('gen-two', (work) => {
     return ['lane/a', 'lane/b'];
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
-check('the file is checked, regenerated once for the batch, and checked again', genTwo.calls.join(',') === 'check,write,check', genTwo.calls.join(','));
+check('the file is checked, regenerated once for the batch, and checked again on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check,check', genTwo.calls.join(','));
 
 // Two listed files that one command writes and checks: the step walks the entries and runs that check
-// for each of them, and a current file is not rewritten, so the batch pays two checks and no write.
+// for each of them, and a current file is not rewritten, so the batch pays two checks and no write;
+// the gate before the push runs the same two checks again on the tree it sends.
 const genSharedBase = {
     ...generatedBase,
     'generated2.txt': 'second\n',
@@ -1430,7 +1431,7 @@ const genShared = addedScenario(
     genSharedBase,
 );
 const sharedCalls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
-check('files that share one command are each checked by it, and neither is rewritten', genShared.status === 0 && sharedCalls.join(',') === 'check,check', `${genShared.out}\n${sharedCalls.join(',')}`);
+check('files that share one command are each checked by it, and neither is rewritten', genShared.status === 0 && sharedCalls.join(',') === 'check,check,check,check', `${genShared.out}\n${sharedCalls.join(',')}`);
 const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
 check(
     'the tree holds the regenerated file, with both lanes sources',

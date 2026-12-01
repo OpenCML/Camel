@@ -214,3 +214,31 @@ out/latest/bin/camel --lowering ssa <case> std::gir std::nop                    
 2. **粒度上限（写清楚，别当成"一例一形状"）**：拒绝在 `builder_expr.cpp:554-557` 提交诊断后 `throw BuildAbortException()`，而 `gct/builder.cpp:343-352` 是**逐条顶层语句** `try/catch` ⇒ 能拿到"每条顶层语句的第一条拒绝"，**同一条语句里的第二个形状拿不到**。例证：`benchmarks/rq1/matrix/a3_queens.cml` 三个顶层 `var` 各一条 = 3 条。
 
 **一例多形状（同一份读数）**：173 例共 **237 条**拒绝；1 条 130 例、2 条 33 例、3 条 5 例、4 条 2 例、5 条 2 例、8 条 1 例。**≥2 种档的 19 例（11%）**，只有 4 种组合：`Flat+LoopCarried` **10**、`Captured+VarArgument` **7**、`ArmCrossingValue+Flat` 1、`ArmCrossingValue+Flat+LoopCarried` 1；另有 **24 例"同档多条"**。
+
+**`退回 cell = 0` 的含义（补：这一列不是空的）**
+
+`--lowering ssa` 的"退回 cell"读数为 0，含义是全语料 **4564 例里没有一例**的 ssa 图上出现 `:var/new`（没有一个 `var` 保住共享位置）。**这个 0 是同一条判据在同一棵树上量出来的，不是空列**：同一批程序换 `--lowering legacy` 再数，**148 例**的图里共有 **270 个** `:var/new`（每例 1~15 个）——计数法看得见 cell；其中 ssa 也能跑通的 **33 例**（每例 1~4 个）在同一二进制下 ssa 侧**逐个为 0**，另 115 例 ssa 直接拒绝、进不了这一列。⇒ 这 33 例是 **legacy 的对照读数**，不是 ssa 的退回。读数：`D:\Temp\ssa-cells\cells-tip.tsv`，判据 `camel --lowering legacy|ssa <case> std::gir std::nop` 数 stdout 的 `:var/new`，树 `73060ab4a3`，`jobs=3`。
+
+### 冻结夜彩排（2026-12-01，冻结尖 `bad2e432fc`）
+
+**三条恒等式都成立**，但其中一条的**组合变了**：
+```
+4564 = 3170 + 173 + 55 + 1166            （逐项 0 差）
+3301 = 3290 + 11                          ← 论文写的是 3289 + 12，冻结尖上是 3290 + 11
+173  = 167 + 5 + 1                        （六档 167 = VarArg 87 + Captured 54 + Flat 21 + LoopCarried 3 + Arm 2 + ExportedValue 0）
+```
+| 读数 | 论文（`ea062afec2`） | 冻结尖（`bad2e432fc`） | 类别 |
+|---|---:|---:|---|
+| 语料 / ssa 跑通 / 拒绝 / 内部 / 其它 | 4564 / 3170 / 173 / 55 / 1166 | 同左 | 可复现 |
+| 默认 ok | 3301 | 3301 | 可复现 |
+| **graphOk** | 3289 | **3290** | **已漂 +1** |
+| **containment** | 12 | **11** | **已漂 −1** |
+| 六档 / arm-crossing / JOIN-type | 167 / 5 / 1 | 同左 | 可复现 |
+| 旁证：ssa value-only / gir 拒收 | 3158 / 12 | 3159 / 0 | 随上两格漂 |
+| 旁证：legacy 对照 | 148 例 / 270 个（ssa 0） | 同左 | 可复现 |
+
+**漂移的唯一原因是一例真变化**：`test/cases/effects/pure_reads_an_external_resource.cml` —— `graph: containment → graphOk`，`ssaGraph: ssaGirFailedValueOnly → ssaValueOnly`。区间里落了 `87c7350191 work: pure reads of an external resource are no longer an over-promise`（另有 `08806945eb` 的 containment 判据）⇒ 这一例的图现在**通过交回检查**。**不是语料变（`git diff --name-status ea062afec2 bad2e432fc -- '*.cml'` 无输出，两边 4564），不是读法变（同脚本、桶定义未改）。**
+
+**⇒ 论文要改两处数**：`graphOk 3289 → 3290`、`containment 12 → 11`，式子写成 `3301 = 3290 + 11`。`12` 在 `ea062afec2` 上是真值，不是错值。
+
+**冻结夜的两个操作前提（不写会卡住）**：① 宿主**没有任何产物的 `revision` 在冻结尖上**（merge-seat-1 `73060ab4a3`、merge-seat-2 `9927c40069`、publish `ea062afec2`），且宿主裸库**最初没有该尖的对象**——需先把冻结尖推到宿主裸库再 `detach + npm run build`（增量约 1 分钟）；② `npm run build` 的 `LD_LIBRARY_PATH` 必须带 `~/camel-eval/conda/envs/clang/lib`，否则 `--version` 报 `GLIBCXX_3.4.32` 找不到。
