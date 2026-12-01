@@ -168,6 +168,21 @@ class RuntimeGraphDraftSession {
     void noteMadeGraph(GCGraph *graph);
     /// The graphs this transaction made, in the order they were made.
     const std::vector<GCGraph *> &madeGraphs() const { return madeGraphs_; }
+    /// Records what a graph that was made by copying another one copied: the source graph, and for
+    /// each node of the copy the source node it came from (`kInvalidNodeRef` for a node the copy
+    /// added). The caller reads that off the draft it copied with -- the draft dies at the encode,
+    /// and this record outlives it -- and the commit reads it to answer for the pairs of accesses
+    /// the source already left unordered, which a graph this commit made whole has no version to be
+    /// compared against (`commitViolation`, `derivedFrom`). A record that names no node, or whose
+    /// source is the graph itself, is not kept: the copy is then a graph with no derivation, and
+    /// every pair it carries is judged as new.
+    void noteDerivation(
+        const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources);
+    /// What `graph` was copied from, or null when this session copied nothing into it.
+    const GCGraph *derivationSourceOf(GraphId graph) const;
+    /// The source node of `node` of `graph`, for a graph with a derivation. Empty when there is
+    /// none: every node of it is judged as new.
+    std::span<const gc_node_ref_t> derivationNodesOf(GraphId graph) const;
     /// The ids of the graphs this session made itself (`adoptGraph`, `noteMadeGraph`), and of the
     /// graphs it adopted from a program that declared them made (`adoptProgram`, see
     /// `Program::madeGraphs`) and that the work table then holds: what a commit records on the
@@ -363,6 +378,13 @@ class RuntimeGraphDraftSession {
     /// order they were made: they are delivered by every commit of the session, the closure being
     /// the graphs the root reaches and these.
     std::vector<GCGraph *> madeGraphs_;
+    /// The derivations this session recorded (`noteDerivation`), by the id of the graph it made:
+    /// the source graph, and for each node of the copy the source node it was copied from.
+    struct Derivation {
+        const GCGraph *source = nullptr;
+        std::vector<gc_node_ref_t> nodeSources;
+    };
+    std::unordered_map<uint32_t, Derivation> derivations_;
     /// The ids of the graphs this session encoded for itself (`adoptGraph`): the record a commit
     /// carries to the program it hands back. Mutable because `adoptGraph` is a const operation on
     /// the work table and this is the book it keeps of it.

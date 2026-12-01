@@ -560,12 +560,32 @@ class CommitCheckWalks;
 /// type the graph itself carries (`Draft<F>` opened from the head, the declaration written at the
 /// position). Left null, the graph's own type is the declaration -- the reading a program's
 /// `commit` and every pass take.
+///
+/// `derivedFrom` is the graph a graph this commit *made whole* was copied from, and `derivedNodes`
+/// the record of which of its nodes the copy has: `derivedNodes[copyRef]` is the source node the
+/// copy's node `copyRef` was copied from, `kInvalidNodeRef` for a node this commit added. A pass
+/// that specializes or clones a graph opens a draft decoded from it, and the session records what
+/// the draft copied when it encodes the copy (`RuntimeGraphDraftSession::noteDerivation`).
+///
+/// Such a graph has no version in the program the commit started from, so `before` is null for it
+/// and every pair it carries is judged as new; but the pairs of accesses the *source* already left
+/// unordered are not this commit's doing, and refusing them would refuse the program for what it
+/// already was -- the reading an edit made in place gets from `before`. What is passed over is
+/// exactly those pairs and no more: only a pair both of whose nodes the copy has (both named in
+/// `derivedNodes`) is exempted, and it is the source's pair that is looked up. A node this commit
+/// added has no source, so any pair it takes part in is judged as it is for a new graph -- a pair
+/// the source did not have, or one the copy cannot name a source for, is refused. An empty record
+/// exempts nothing: the graph keeps the whole new-graph reading. The parameter changes what a copy
+/// owes and nothing else: `mayAlias`, the pair rule of analysis 4.1 and the diagnostic are
+/// untouched, and the source is read for the order question only -- never for the effect one, which
+/// is a question about the body this commit publishes.
 std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
     std::span<const gc_node_ref_t> changed = {}, const GCGraph *before = nullptr,
     const Program *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
     const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr,
-    const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false);
+    const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false,
+    const GCGraph *derivedFrom = nullptr, std::span<const gc_node_ref_t> derivedNodes = {});
 
 /// The implementation of `CommitCheckWalks`: one walk per program (the one the commit publishes
 /// and, when there is one, the one it started from), each with the resolver that reads a callee's
@@ -582,7 +602,7 @@ class CommitCheckWalks {
         const Program &, const GCGraph &, std::span<const gc_node_ref_t>,
         std::span<const gc_node_ref_t>, const GCGraph *, const Program *, bool, bool,
         const EditNote *, std::size_t, CommitCheckWalks *, const camel::core::type::FunctionType *,
-        bool);
+        bool, const GCGraph *, std::span<const gc_node_ref_t>);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
