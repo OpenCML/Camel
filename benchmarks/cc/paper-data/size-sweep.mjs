@@ -190,11 +190,19 @@ for (const backend of args.backendList) {
                 const bin = path.join(work, `prog-${tag}${process.platform === 'win32' ? '.exe' : ''}`)
                 fs.writeFileSync(cpp, gen.stdout, 'utf8')
                 // A translation whose bridge for an operator has no standalone form links the
-                // runtime instead, and says so in the generated file.
+                // runtime instead, and says so in the generated file. The import library's name
+                // differs by platform: `libcamel.lib` on Windows, `libcamel.so` on POSIX, where the
+                // matrix's own POSIX runner (`run_cell.sh`) passes `-lcamel` and an rpath. One
+                // `-llibcamel` spelling only ever found one of the two.
                 const links = /TranslationLinksRuntime/.test(`${gen.stdout}\n${gen.stderr}`)
-                const linkArgs = links ? ['-L', libsDir, '-llibcamel'] : []
+                const linkArgs =
+                    !links
+                        ? []
+                        : process.platform === 'win32'
+                            ? ['-L', libsDir, '-llibcamel']
+                            : ['-L', libsDir, '-lcamel', `-Wl,-rpath,${libsDir}`]
                 const compileStarted = Date.now()
-                const cc = spawnSync(clang, ['-O2', '-std=c++20', '-I', includeDir, cpp, ...linkArgs, '-o', bin], { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
+                const cc = spawnSync(clang, ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp, ...linkArgs, '-o', bin], { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
                 compileMs = String(Date.now() - compileStarted)
                 if (cc.status !== 0) {
                     status = 'compile-failed'
