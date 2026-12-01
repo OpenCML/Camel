@@ -439,6 +439,8 @@ std::optional<UndoClass> undoMismatch(const GraphDraft &draft, const UndoSnapsho
 // identity of its own (`id()`), it is the version the session is building, so it is the other of
 // the two representations that derive from it. The base adds no member and is not a way to read the
 // draft -- that is `GraphView` and its adapter (`kernel/graph/draft_view.h`).
+class WrittenSlotsIndex;
+
 class GraphDraft : public camel::graph::Graph {
   public:
     /// The face this draft is read through (`camel/graph/graph.h`): the draft adapter, made on the
@@ -551,6 +553,10 @@ class GraphDraft : public camel::graph::Graph {
     gc_cnt_t nodeCount() const { return liveNodeCount_; }
     size_t nodeSlotCount() const { return nodesById_.size(); }
     bool empty() const { return liveNodeCount_ == 0; }
+    /// The values of this draft that a write may land in, kept as the draft changes: a lookup per
+    /// question instead of a walk of the graph per question (`draft_writes.h`). The draft tells the
+    /// index what it wrote (`noteUser`) and what it dropped (`noteErased`); nothing else may.
+    WrittenSlotsIndex &writtenSlots() const;
     /// Changes whenever the graphs this draft refers to may have changed: a node was added,
     /// erased or rewritten, a payload was handed out for writing, a constant or a dependency
     /// was added. Equal revisions of one draft mean the same references.
@@ -1440,6 +1446,10 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<GraphId> payloadGraphs_;
     std::unordered_map<GraphId, uint32_t> payloadGraphIndex_;
     std::vector<DraftNode *> nodesById_;
+    /// The written-slot index (`writtenSlots` above), built on the first question and kept in step
+    /// with the writes this draft makes. A shared_ptr to an incomplete type: the index is defined
+    /// where the write judgement lives (draft_writes.h), and a draft does not include that header.
+    mutable std::shared_ptr<WrittenSlotsIndex> writtenSlots_;
     std::vector<std::unique_ptr<DraftUserLists>> users_; // by node id; null: no users
     std::vector<GCRegion> regions_; // region 0 (the body), made with the draft, then the others
     uint32_t insertRegion_ = 0;

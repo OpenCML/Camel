@@ -221,6 +221,97 @@ WrittenSlots::WrittenSlots(const GraphTransaction &transaction)
     }
 }
 
+namespace {
+
+/// The value a write through `id` lands in: a GATE names no value of its own, it forwards its
+/// first normal input's, so a write through a gate writes that value (draft_writes.h says so, and
+/// `WrittenSlots` above unions the two for the same reason).
+gc_node_ref_t valueWrittenBy(gc_node_ref_t id, const GraphDraft &draft) {
+    // A chain of gates is short (the builder forwards through one); the bound only keeps a
+    // malformed draft from spinning.
+    for (size_t hops = 0; hops < 4096; ++hops) {
+        const camel::runtime::DraftNodeHeader *header = draft.header(id);
+        if (header == nullptr || header->kind != GCNodeKind::Gate) {
+            return id;
+        }
+        const auto forwarded = draft.normInputsOf(id);
+        if (forwarded.empty()) {
+            return id;
+        }
+        id = forwarded.front();
+    }
+    return id;
+}
+
+} // namespace
+
+void WrittenSlotsIndex::forget(gc_node_ref_t user) {
+    const auto found = writes_.find(user);
+    if (found == writes_.end()) {
+        return;
+    }
+    for (const gc_node_ref_t target : found->second) {
+        const auto entry = writtenBy_.find(target);
+        if (entry != writtenBy_.end() && entry->second > 0 && --entry->second == 0) {
+            writtenBy_.erase(entry);
+        }
+    }
+    writes_.erase(found);
+}
+
+void WrittenSlotsIndex::noteUser(const GraphDraft &draft, gc_node_ref_t user) {
+    forget(user);
+    if (draft.header(user) == nullptr) {
+        return;
+    }
+    std::vector<gc_node_ref_t> targets;
+    for (const bool isWith : {false, true}) {
+        const auto inputs = isWith ? draft.withInputsOf(user) : draft.normInputsOf(user);
+        for (size_t i = 0; i < inputs.size(); ++i) {
+            if (!isWrittenArgument(draft, user, isWith, i)) {
+                continue;
+            }
+            const gc_node_ref_t target = valueWrittenBy(inputs[i], draft);
+            ++writtenBy_[target];
+            targets.push_back(target);
+        }
+    }
+    if (!targets.empty()) {
+        writes_.emplace(user, std::move(targets));
+    }
+}
+
+void WrittenSlotsIndex::noteErased(gc_node_ref_t id) {
+    forget(id);
+    // Nothing writes the value the node held any more.
+    writtenBy_.erase(id);
+}
+
+void WrittenSlotsIndex::rebuild(const GraphDraft &draft) {
+    writtenBy_.clear();
+    writes_.clear();
+    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (draft.header(id) != nullptr) {
+            noteUser(draft, id);
+        }
+    }
+    stale_ = false;
+}
+
+bool WrittenSlotsIndex::isWritten(const GraphDraft &draft, gc_node_ref_t id) {
+    if (stale_) {
+        rebuild(draft);
+    }
+    return writtenBy_.contains(valueWrittenBy(id, draft));
+}
+
+WrittenSlotsIndex &GraphDraft::writtenSlots() const {
+    if (!writtenSlots_) {
+        writtenSlots_ = std::make_shared<WrittenSlotsIndex>();
+    }
+    return *writtenSlots_;
+}
+
 // ---- The dead-write judgement, both sides of a commit ---------------------------------------
 //
 // One reading of one rule (design principles 9.7): "written in place" above says where a write
