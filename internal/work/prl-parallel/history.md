@@ -366,3 +366,21 @@ Camel Invariant Violation:
 **另立一条（不同判据，别混）**：`taskflow.cpp(2171)` `fillClosureCallFrame` 的 `closure->size() == closureNodes.size()`（"Taskflow closure size mismatch"）——`closure` 是 C++ 参数，跨 `planFor(...)`（`taskflow.cpp:628-663`）与 `framePool_.acquire(...)`（`:2145-2151`）到 `:2171` 才读。
 
 **留档**：`D:\Temp\prl-inflight-root-a-plus-b.patch`（21222 B，含临时插桩，**不应用、不进仓库**）、`D:\Temp\prl-inflight-evidence.md`、`prl-inflight-*.log`。树已回退干净（`src/` 与 `36_gc_handle_rules.md` 均 checkout、`status` 空）。
+
+## 2026-12-01T20:25:00+08:00 协调者：错值的**形状**定出来了——`inner_sum` 的某一项被读成 0，整项从和里消失
+
+**`task-659` 第二轮（`lane-block-hash`，一次构建、`-Jobs 1`、每批带 load）**：红率随负载摆（`-t 8` 20 跑：10/9/5/3 红；`-t 1` 40/40 全绿，全 `786497`），不是插桩造成的。
+
+**四个候选全部由读数排除（都是"计数为零"式的排除）**
+- `fastvm.cpp:277-293 takePendingFork` / `:258-264 forkWriteSlot`：40 跑 `offers==joins`（143–192）、`slotChangedUnderFork=0`、`abandoned=0`、`leftPending=0` ⇒ 从挂起到写回，槽里没有别人写进去的值。
+- 算子级数组读写：`invokeNativeOperator` 每跑 42–48 次，全是 `:op/tag_null_value`×12、`:op/tag_is_null`×12、`:op/access_key`×18；带数组首参的 2/3 元调用 **0**。
+- `fastvm.cpp:1225-1362 evalMarkedOperator_{map,reduce}_arr`：每跑 `maps=0 reduces=0`。
+- `gotovm.cpp` `ACC/ACCS/LTST/LEND`：每跑循环退出 `exits=0`（40 跑全零；`ACCS` 只走 Tuple/Struct，`gotovm.cpp:403-428`）。
+⇒ `inner_sum` 不是循环、不进标记内核、不走算子表 ⇒ 经 `std::prl` 优化管线后**展开成直线字节码**（一项一条 `CALL`+`IADD`）。与上一轮"不是计数差、是槽内容差"吻合。
+
+**正面结果（可用程序定义离线复核）**：26 种不同红值里 **21 种精确等于"第 k 步的 `inner_sum` 少一项"**（少数少两项）：`585260`=k0 少 234、`700007`=k3 少 90、`786263`=k5 少 234、`643308`=k3 少 149、`647152`=k3 少 145、`105313`=k2 少 90、`730759`=k3 少 58、`783707`=k4 少 90、`69474`=k1 少 56、`779243`=k4 少 234、`876354`=k1 少 145、`683231`=k1 少 234、`561623`=k3 少 234、`781909`=k4 少 148、`698085`=k3 少 92、`786352`=k5 少 145、`786407`=k5 少 90、`815424`=k2 少 234、`777476`=k4 少 57+234、`786173`=k5 少 90+234、`484371`=k1 少 234+102。剩 5 种（`728992`/`856934`/`808170`/`663501`/`922532`）此形状解释不了，**单列不硬凑**。
+**读法**：某一项在某一刻被读成 `NullSlot`(0)，和里就整项消失。仍**未分开**"写回落点槽 ≠ 和链读的槽"与"同一帧里展开项与 fork 落点撞槽"两种机制。
+
+**下一轮（成本盒内最后一轮，已派）**：① `joinPendingFork` 记 `(site, 落点槽, 值)` + 该帧此后第一次读该槽的 `(pc, 槽, 值)`，第一次对不上即分歧处；② 同一次构建记"一帧内项落点槽有无重复（撞槽）"。两者都空 ⇒ prl 判**横幅、冻结后做**。
+
+**论文口径**：prl 这一列仍**不写**"已知缺陷"以外的结论；可写的是"错值形状 = 和里少一项（一项被读成 0）"，这是**读数**。证据 `D:\Temp\p659b-probe.patch`（23131 B）+ `p659{b,c,d,e,e2,e3}.log`，证据页 §九。
