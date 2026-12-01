@@ -1,0 +1,17 @@
+/**
+ * Two `var` arguments of one call whose paths start at the same name: `p.a` and `p.b` are two
+ * write-backs into `p`, and the callee's final value for it would be two values, so the call is
+ * refused by the name the paths start with -- which element a subscript names is known only at run
+ * time, so the name is what is judged (docs/design-principles.cn.md 3.5, 198).
+ */
+
+func combine(var x: int, var y: int) {
+    x = x + 1
+    y = y + 10
+}
+
+func main() sync {
+    var p = { a: 1, b: 2 }
+    combine(p.a, p.b)
+    println(p.a, p.b)
+}
