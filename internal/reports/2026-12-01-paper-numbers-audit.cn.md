@@ -276,7 +276,9 @@ Select-String '^\s*add\("([^"]+)",' on src/stdlib/onnx/lowering.cpp
 | vmap | **5 / 1 847** | 1 / 664、4 / 1 183 | 5 / 1 847 | **是** |
 | **饱和** | **cml 半边可复现：4 / 1 607**；C++ 半边**复现不出** | — | 19 / 8 526（cml 4 / 1 607，C++ 15 / 6 919） | **cml 精确对上；C++ 对不上** |
 
-`rule` 条数：`int8 1 / jvp 126 / transpose 77 / vmap 27 / rules.cml 37`；`add()` **67**（`tensor` 52 / `nn` 6 / `:op/` 6 / `:tangent/` 2 / `math` 1）。**全部与页里相等。**
+`rule` 条数：`int8 1 / jvp 126 / transpose 77 / vmap 27 / rules.cml 37`（五项与页里相等）；`add()` 的旧写法是 **67**（`tensor` 52 / `nn` 6 / `:op/` **6** / `:tangent/` 2 / `math` 1）。
+
+**2026-12-01 更正（数要带树：树 `3d2cd2625a`，命令 `git show 3d2cd2625a:src/stdlib/onnx/lowering.cpp` 再 `Select-String 'add\("([^"]+)"'`）**：同一棵树上 `add("` 实为 **77** 行、77 个名字互不相同 ⇒ `tensor` 52 / `nn` 6 / `math` 1 / `:op/` **16** / `:tangent/` 2。旧写法那 67 与 77 **差 10，全在 `:op/`**：那 10 个是**原地变体**（名字以下划线结尾）——`add_ / div_ / eq_ / ge_ / gt_ / le_ / lt_ / mul_ / neg_ / sub_`；只数非原地形态正好 67（67 就是按这个口径数的，旧文没写明）。**正文用 77，并写"其中 10 个是 `:op/` 的原地变体"**；若要写 67，必须同样写明"只数非原地形态"，否则读的人以为 `:op/` 只有 6 个。
 
 ### ④ 一致 / 不一致：差在哪，缺的是哪一句
 
