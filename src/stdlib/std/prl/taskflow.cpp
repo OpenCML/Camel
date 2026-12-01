@@ -253,6 +253,20 @@ struct InheritedDepth {
     camel::core::error::InheritedFaultIsolation isolation_;
 };
 
+// The fork level a task continues at: how many forked scopes the activation it runs is below. While
+// the object lives the running thread counts from `level`; afterwards it has what it had (a worker
+// that picked the task up runs other scopes next, and each of them is at the level its own caller
+// reached, not at this one).
+struct InheritedForkLevel {
+    InheritedForkLevel(TaskflowGcGate::ThreadState &thread, uint32_t level)
+        : thread_(thread), saved_(thread.forkLevel) {
+        thread.forkLevel = level;
+    }
+    ~InheritedForkLevel() { thread_.forkLevel = saved_; }
+    TaskflowGcGate::ThreadState &thread_;
+    uint32_t saved_;
+};
+
 int64_t steadyNowNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
@@ -618,6 +632,16 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
         }
     }
     return heavy;
+}
+
+bool TaskflowExecSchedPass::takeTaskGraphBudget() {
+    uint64_t left = taskGraphBudget_.load(std::memory_order_relaxed);
+    while (left != 0) {
+        if (taskGraphBudget_.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 uint64_t TaskflowExecSchedPass::nextPlanEpoch() {
@@ -1339,6 +1363,29 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
 
     forceLinear_ = options_.linear;
     fanOutAll_   = options_.fanOutAll;
+    // The depth a scope splits at, from the shape of the machine and not from a measurement: two
+    // leaves per worker, the reading `takeCallForFork` states on the bytecode side, so a recursion
+    // that halves its work per level splits until the leaves are about two per worker. One worker
+    // splits nothing: a task it has to run itself costs a region and a submission and saves no
+    // time. The count is a call-nest level, so the ceiling is a level too: the entry graph's own
+    // activation is already below one forked scope (the run starts the root scope from a task).
+    {
+        const size_t workers = executor_.num_workers();
+        uint32_t ceiling     = 0;
+        if (workers > 1) {
+            ceiling = 2;
+            for (size_t lanes = 2; lanes < workers; lanes <<= 1) {
+                ++ceiling;
+            }
+        }
+        forkDepthCeiling_ = ceiling;
+        // The same reading bounds the total: a few task graphs per worker for the split, plus room
+        // for the scopes a program opens one after another. Past it a scope runs inline, so the
+        // count of task graphs a run can start is a function of the machine, never of n.
+        taskGraphBudget_.store(
+            workers > 1 ? static_cast<uint64_t>(workers) * 4 + 16 : 0,
+            std::memory_order_relaxed);
+    }
     gcTraceFlag().store(options_.gcStats >= 2, std::memory_order_relaxed);
     // A run whose work is the collection stress asks for its collections one for one
     // (`gc_stress=true`); every other run keeps the gate's pacing.
@@ -1567,7 +1614,18 @@ slot_t TaskflowExecSchedPass::evalGraph(
 void TaskflowExecSchedPass::runScope(
     GraphPlan &plan, PlanScope &scope, Frame *frame, std::atomic<uint32_t> &tailNode,
     TaskflowGcRegion &region) {
-    if (scope.sequential || nativeStackIsTight(region.thread())) {
+    // A scope splits into task graphs only while its activation is still near the top of the split:
+    // deeper than the ceiling a task per level costs more than the level's own work, and a
+    // recursion that forked at every level of its own tree would run one task graph per node of it
+    // (design principles 3.6 and 9.10: a shape with nothing coarse left to split runs inline, and
+    // the same call is one activation on one thread, not a thread of its own). The run's budget is
+    // the same rule for the whole program: it is what keeps the count of task graphs a function of
+    // the machine rather than of n. `fanout_all` turns the rule off on purpose -- a reading that
+    // has to come from the program rather than from the rule -- so it splits at every level as it
+    // always did.
+    if (scope.sequential || nativeStackIsTight(region.thread()) ||
+        (!fanOutAll_ &&
+         (region.thread().forkLevel >= forkDepthCeiling_ || !takeTaskGraphBudget()))) {
         runItems(plan, scope.items, frame, tailNode, region);
         return;
     }
@@ -1600,6 +1658,9 @@ void TaskflowExecSchedPass::runScope(
                                             taskRegion.thread(),
                                             self->parentDepth,
                                             self->parentDomain);
+                                        InheritedForkLevel forked(
+                                            taskRegion.thread(),
+                                            self->parentForkLevel);
                                         runItems(
                                             *planPtr,
                                             scopePtr->chains[chain],
@@ -1622,10 +1683,11 @@ void TaskflowExecSchedPass::runScope(
     }
 
     taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
-    instance->frame        = frame;
-    instance->tailNode     = &tailNode;
-    instance->parentDepth  = region.thread().callDepth;
-    instance->parentDomain = region.thread().faultDomain;
+    instance->frame           = frame;
+    instance->tailNode        = &tailNode;
+    instance->parentDepth     = region.thread().callDepth;
+    instance->parentForkLevel = region.thread().forkLevel + 1;
+    instance->parentDomain    = region.thread().faultDomain;
     region.leave(); // the calling thread waits for (and helps with) the tasks from here on
     runOnExecutor(instance->flow);
     std::exception_ptr error = std::exchange(instance->error, nullptr);
