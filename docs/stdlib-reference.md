@@ -6459,6 +6459,20 @@ The nodes that read `n` as an input of any kind, once each, in NodeId order.
 - Example (a fragment, not compiled): `users(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `alive`
+
+```camel
+alive: (n: Node) => bool
+```
+
+Whether `n` is still in its graph. A draft that replaces or erases a node takes it out, and every
+other question about it is refused (`kind(n)`, `inputs(n)`, `users(n)` all diagnose "the node is
+not in its graph"); this one answers false instead, so a pass that keeps node handles across its
+own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
+
+- Example (a fragment, not compiled): `alive(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `value_users`
 
 ```camel
