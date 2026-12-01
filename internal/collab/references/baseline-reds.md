@@ -102,6 +102,12 @@ new=0
 - 任何"新增红 0"的读数，都只在**同一个尖端**上才成立（见 `pitfalls.md`「同一个绿还必须在同一个尖端上」）。
 - 本页只做分组登记，供派卡时挑；分组来自各车道的逐名读数，附 `[provenance] tip`。
 
+## `feat/linear` 两条基线红（`[provenance] tip 41e5fcb805`，`-Tier all -Backends all`，2026-12-01 实测）
+
+同尖对跑确认：**尖上就有、不是任何一枝引入的**。`var_pipelines` 约 90 s（`92.95 s` / `89.02 s` 两次），`backend_differential.tree` 0.7–0.9 s（`682.90 ms` / `916.56 ms` 两次）。两条都在 `test/plans/feat/linear`；`feat/trans` 122/122、`feat/para` 102 全绿，所以"`--changed` 选路把它带出来"时只看这两条即可，别把它俩记成回归。
+
+`backend_differential.tree` 尤其要在改 `src/stdlib/std/fvm/` 任何指令时重读一次：它比的是三个后端的结果，`LEN` 那次就是靠它先亮的（详见 `lane/jit-array-inline` 的交回）。
+
 ## `feat/opt` 9 条 —— **历史读数，不是今天的基线**（`[provenance] tip d41b67101f` 内容对照，`371f202832` 上逐名相同）
 
 | 组 | 用例 |
