@@ -382,6 +382,7 @@ ee356df8f4ae3b3f ok benchmarks/parallel/cases/mc_pi.cml
 aacd850c52be5ea0 ok benchmarks/parallel/cases/merge_sort_blocks.cml
 b4aaeeca3d343a55 ok benchmarks/parallel/cases/merge_sort_blocks_jit.cml
 7070fca3444eba6b ok benchmarks/parallel/cases/merge_sort_blocks_prepared.cml
+eab11f8fc5508b95 ok benchmarks/parallel/cases/merge_sort_blocks_timed.cml
 e3cc5887badbf852 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 9e72cd29ee135973 ok benchmarks/parallel/cases/serial_math.cml
