@@ -1,0 +1,43 @@
+// Permute (A)/(B), D-1201-107 ①: `var` parameters written back inside the recursion; the whole
+// permutation count is one `time::timed` span (whole nanoseconds, design principles 3.4).
+//   camel a4_permute_timed.cml std::fvm --arg n=7              // (A)
+//   camel a4_permute_timed.cml std::opt std::fvm --arg n=7     // (B)
+//
+// The array is made inside `load`, so its construction is inside the span: a `var` parameter has to
+// be given a variable, and a variable made in `main` cannot be handed on through the one-argument
+// function `timed` takes (a closure captures a value, not the name). That is n writes of zero
+// against a permutation count of tens of milliseconds, and it is the one part of the frame that is
+// not the count itself.
+import { timed } from time
+
+func swap(var v: int[], i: int, j: int) => int sync {
+    let t = v[i]
+    v[i] = v[j]
+    v[j] = t
+    return 0
+}
+
+func permute(var v: int[], k: int) => int sync {
+    return if k == 0 then 1 else {
+        let k1 = k - 1
+        let first = permute(v, k1)
+        let r = loop i = k1, total = first while i >= 0 do {
+            swap(v, k1, i)
+            let sub = permute(v, k1)
+            swap(v, k1, i)
+            (i - 1, total + sub)
+        }
+        1 + r.1
+    }
+}
+
+func load(n: int) => int sync {
+    var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    return permute(v, n)
+}
+
+func main(n: int) sync {
+    let (r, nanoseconds) = timed(load, n)
+    println(r)
+    'BENCH load_ns={}'->format<nanoseconds>->println
+}

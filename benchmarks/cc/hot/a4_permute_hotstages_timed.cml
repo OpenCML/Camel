@@ -1,0 +1,55 @@
+// Permute (C), D-1201-107 ①: the chain runs on `permute` inside `main` and is one `time::timed`
+// span; the permutation count that follows is another (whole nanoseconds, design principles 3.4).
+//   camel a4_permute_hotstages_timed.cml std::fvm --arg n=7
+//
+// The array is made inside `load` for the reason `a4_permute_timed.cml` records: a `var` parameter
+// has to be given a variable, and a variable made in `main` cannot be handed on through the
+// one-argument function `timed` takes.
+//
+// **Refused on the tree this file was written on** (2026-12-01, `D-1201-107` ①), and kept as the
+// program that shows where: the chain cannot be framed by `timed` when the hot function has `var`
+// parameters.
+//   a4_permute_hotstages_timed.cml:41:49: [Error]: Invalid call to 'timed' with argument types
+//   (var v: int[], k: int) => int: an operator calls a function argument with values, and a
+//   function with a var parameter must be given a variable.
+// So permute has (A) and (B) but no (C); `a3_queens_hotstages_timed.cml` is the same refusal.
+import opt
+import { timed } from time
+
+func swap(var v: int[], i: int, j: int) => int sync {
+    let t = v[i]
+    v[i] = v[j]
+    v[j] = t
+    return 0
+}
+
+func permute(var v: int[], k: int) => int sync {
+    return if k == 0 then 1 else {
+        let k1 = k - 1
+        let first = permute(v, k1)
+        let r = loop i = k1, total = first while i >= 0 do {
+            swap(v, k1, i)
+            let sub = permute(v, k1)
+            swap(v, k1, i)
+            (i - 1, total + sub)
+        }
+        1 + r.1
+    }
+}
+
+func load(n: int, hot: (var v: int[], k: int) => int) => int sync {
+    var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    return hot(v, n)
+}
+
+func main(n: int) sync {
+    let stages = func (f: (var v: int[], k: int) => int) => (var v: int[], k: int) => int {
+        return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
+    }
+    let (hot, chainNanoseconds) = timed(stages, permute)
+    let call = func (u: int) => int { load(n, hot) }
+    let (r, loadNanoseconds) = timed(call, 0)
+    println(r)
+    'BENCH chain_ns={}'->format<chainNanoseconds>->println
+    'BENCH load_ns={}'->format<loadNanoseconds>->println
+}

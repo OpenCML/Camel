@@ -1,0 +1,25 @@
+// Fibonacci (C), D-1201-107 ①: the chain on the recursive hot function, as `a1_fib_hotstages.cml`
+// writes it, with the chain and the call as two `time::timed` spans (whole nanoseconds).
+// That file's header records that the chain ends in an internal error (the value the graph
+// `opt::cse<(n: int) => int>` hands on has type `((n: int) => int)!` while the graph declares
+// `((n: int) => int pure)!`); this file reads whether that is still true on this tree and, when it
+// is refused, is the program that shows where.
+//   camel a1_fib_hotstages_timed.cml std::fvm --arg n=28
+import opt
+import { timed } from time
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main(n: int) sync {
+    let stages = func (f: (n: int) => int) => (n: int) => int {
+        return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
+    }
+    let (hot, chainNanoseconds) = timed(stages, fib)
+    let call = func (u: int) => int { hot(n) }
+    let (r, loadNanoseconds) = timed(call, 0)
+    println(r)
+    'BENCH chain_ns={}'->format<chainNanoseconds>->println
+    'BENCH load_ns={}'->format<loadNanoseconds>->println
+}
