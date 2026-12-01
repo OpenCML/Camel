@@ -1033,7 +1033,7 @@ function readDeclarations(file, module, options = {}) {
                 return one !== null && answer !== null && one[1] === answer[1]
             })()
             if (!relative.startsWith('stdlib/signatures/') && !declarationBody(after, lines, i) &&
-                passShaped && pendingUri === null &&
+                passShaped && pendingUri === null && !(options.registered?.get(module.name)?.has(name) ?? false) &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(after)) {
                 doc = []
                 withText = ''
@@ -1116,7 +1116,7 @@ native: !declarationBody(after, lines, i),
 // operator, the signature file that keeps the computed ones. The computed entries come first:
 // they are the module's entry points (`encode`, `decode_as`), and the rest follow in the order
 // of the declaration file.
-function parseDeclarations(module) {
+function parseDeclarations(module, options = {}) {
     const files = [sourceOf(module)]
     if (module.computed) {
         files.unshift(computedOf(module))
@@ -1125,7 +1125,7 @@ function parseDeclarations(module) {
     const sectionNotes = new Map()
     const sections = []
     for (const file of files) {
-        const part = readDeclarations(file, module)
+        const part = readDeclarations(file, module, options)
         for (const [name, notes] of part.sectionNotes) {
             // A section may be declared in both files (the computed file and the declarations):
             // the introduction is the one that has text, so a bare `// ---- name ----` used only to
@@ -1192,7 +1192,7 @@ function signatureText(entry) {
     return `${entry.name}: ${withPart}(${entry.norm.join(', ')}) => ${stated || (entry.inferred ? '?' : 'void')}${clause}`
 }
 
-function renderDoc() {
+function renderDoc(registered = new Map()) {
     const out = []
     out.push('# Standard Library Reference')
     out.push('')
@@ -1244,7 +1244,7 @@ out.push('Not in this reference: the profiler (`perf`).')
     out.push('|---|---|---|')
     const parsed = MODULES.filter((module) => pendingReason(module) === null).map((module) => ({
         module,
-        entries: parseDeclarations(module),
+        entries: parseDeclarations(module, { registered }),
     }))
     for (const { module, entries } of parsed) {
         const anchor = module.name === 'globals' ? 'built-in-functions' : module.name
@@ -2126,6 +2126,17 @@ function thisTreeCamel(why) {
     return exe
 }
 
+// The registered operators grouped by module. One `camel inspect --ops` answers every module, so the
+// caller reads it once and hands the table down: a declaration whose name the module registers as an
+// operator is not the pass the same shape also describes, and the page must print it either way.
+function registeredByModule(operators) {
+    const table = new Map()
+    for (const op of operators) {
+        if (!table.has(op.module)) table.set(op.module, new Set())
+        table.get(op.module).add(op.name)
+    }
+    return table
+}
 function registeredOperators() {
     const exe = thisTreeCamel('--verify-ops')
     const run = spawnSync(exe, ['inspect', '--ops', PROBE], {
@@ -3129,6 +3140,8 @@ const EXCEPTIONS = {
                 'the rule writes `(x: T, ...rest)`, a pack with no type, so no position maps to the declaration',
             'println (:io/println)#parameter':
                 'the rule writes `(x: T, ...rest)`, a pack with no type, so no position maps to the declaration',
+            'inline (graph:inline)#parameter':
+                'the rule writes `(at: Node, fn: G, ...args) => Node uses var at`, a pack with no type, so no position maps to the declaration',
         },
         'function-typed parameter': {
             'attempt (:mark/attempt)#parameter':
@@ -3566,14 +3579,14 @@ function verifyOps() {
         const ops = allOps.filter((op) => !op.name.includes('::'))
         if (allOps.length === 0) {
             // A module whose only native kernels are private exports no operator to verify.
-            if (!parseDeclarations(module).some((e) => !e.value && e.native)) continue
+            if (!parseDeclarations(module, { registered: registeredByModule(allOps) }).some((e) => !e.value && e.native)) continue
             problems.push(`${file}: the module '${registeredName}' registers no operator (is it imported by ${path.relative(REPO_ROOT, PROBE)}?)`)
             continue
         }
         // Values are not operators: inspect --ops does not list them. Only the body-less
         // declarations are verified, whichever language the module is written in: a function
         // with a body is a Camel function, not an operator.
-        const entries = parseDeclarations(module).filter(
+        const entries = parseDeclarations(module, { registered: registeredByModule(allOps) }).filter(
             (e) => !e.value && e.native,
         )
         // The same module's private operators: a kernel an `#impl` function runs is declared
@@ -4037,7 +4050,7 @@ if (bodyProblems.length > 0) {
 }
 if (mode === '--write' || mode === '--verify-doc') {
     announcePending()
-    const text = renderDoc()
+    const text = renderDoc(registeredByModule(registeredOperators()))
     const rendered = (text.match(/^#### /gm) || []).length
     if (rendered === 0) {
         console.log('the reference would have no entry: MODULES and the declarations it reads produced nothing')
