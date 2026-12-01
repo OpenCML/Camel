@@ -829,3 +829,17 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 ## `.cml` 注释里引用别的 `.cml` 写 `file.cml#Symbol`，不写字号（2026-12-01，`lane-ssa-residue` 自伤换来的）
 
 `check-doc-links --citations` 会拒 `'array.cml:400-425': names a line; cite 'array.cml#Symbol' instead`——**一次 `-AsMerge` 因此 exit 1**，而读数看着像闸门红。⇒ 写在 `.cml` 文件头部的说明里引用别处的程序，用 `#Symbol` 形式；`.md` 页里的行号引用不受这条限制。
+
+### 6. 派工前要问"这枝现在归谁"，不只看"这枝还在不在"
+
+`lane/opt-specialize-order` 这件事栽过一次：我按铁律 25 查了旧枝、验了 `merge-tree` 无冲突、就把它派给一条车道"换底复用"；**另一条车道已经在做同一件、并在同一枝上提了交回**（`a76b9404b1`，5 文件 +201/−8，判据齐到可以直落）。两条车道撞同一枝，先派的那条白做了诊断的一半。
+
+**规矩**：派"复用某条旧枝"之前，除铁律 25 的三查之外加两查——① `internal/work/*/item.toml` 的 `branches=` 里这枝挂在哪个事项下（那件事项现在是 `stage = 开发` 还是 `搁置`）；② `git worktree list` 里有没有别的树 check out 着它、那棵树属于哪条车道。**"枝还在、无冲突"不等于"枝没人要"。**
+
+同理适用于"同一个判据派给两条车道"：判据一样、枝名不同也不行——先问要交回的是哪一个。
+
+### 7. "跑不起来"先问脚本到没到那台机器上，不是先怀疑路径
+
+`prl` 序 2 的 300 次 poison 驱动器在构建机上三次 `spawnSync` ENOENT，试了三种取法都不行；真相是那份脚本**从未被跟踪、从未进枝**，主机那份检出里根本没有它（旧版脚本的输出里没有诊断行，这本身就是"跑的不是我这版"的实证）。**先让脚本自证身份**：第一行打出自己的 `sha256`、`cwd`、`CAMEL_HOME`、`PATH` 前三项、候选二进制的 `existsSync`；再谈取法。
+
+顺带查实了一处**同一条约定三处实现**：`test/tools/run-tests.mjs` 自己解析 `camelBinary`/`camelInstall` 并给子进程设 `CAMEL_HOME`（`:684/:698/:718-721`）；`benchmarks/cc/paper-data/paper-data.mjs:524` 只吃外部 `--camel`、不自己找；`internal/tools/camel-remote.ps1` 只传 `--build`、不设环境。写到新脚本里之前，先看这三家怎么取，**别发明第四种**。
