@@ -8,13 +8,13 @@ JIT 的"内联算子白名单"里**一个数组操作都没有**：白名单只�
 
 ```
 x64_encoder.h:2127（Windows x64）/ :2149（SysV x64）  call trampolineOper(slots, ctx, pc)
-trampoline.cpp:454  slot_t trampolineOper(slot_t*, void*, size_t)
-trampoline.cpp:464    ret = vm->invokeNativeOperator(bc, *frame, pc);
-trampoline.cpp:657    result = vm->invokeNativeOperator(bc, *frame, pc);
+`src/stdlib/std/fvm/jit/runtime/trampoline.cpp`:454  slot_t trampolineOper(slot_t*, void*, size_t)
+`:464`    ret = vm->invokeNativeOperator(bc, *frame, pc);
+`:657`    result = vm->invokeNativeOperator(bc, *frame, pc);
 native_call.cpp:13  FastVMSchedPass::invokeNativeOperator(...)
 ```
 
-⇒ **机器码里没有一个字节在直接动数组。** JIT 侧对"数组"唯一的认识是 `trampoline.cpp:539-543`：传参时取一个数组元素进 C 调用，不是数组操作的内联。
+⇒ **机器码里没有一个字节在直接动数组。** JIT 侧对"数组"唯一的认识是 `src/stdlib/std/fvm/jit/runtime/trampoline.cpp:539-543`：传参时取一个数组元素进 C 调用，不是数组操作的内联。
 
 ## 二、数组操作在哪里、各走哪条路
 
