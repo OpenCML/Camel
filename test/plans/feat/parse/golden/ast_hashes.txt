@@ -4611,13 +4611,13 @@ dfe5307a0fe5e59a ok test/cases/opt/rewrite/abandoned_application.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
 2d92990199230e04 ok test/cases/para/core/asian_option_mc.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml
-2da32e1310f82620 ok test/cases/para/core/bootstrap_medians.cml
+646b0c9d220e9f9f ok test/cases/para/core/bootstrap_medians.cml
 4e204edfcca1535f ok test/cases/para/core/closure_capture_gives_its_box_back.cml
-b2d419f425c52b5c ok test/cases/para/core/concurrent_alloc.cml
+faff5887c0d11831 ok test/cases/para/core/concurrent_alloc.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
-8f92e08e525666e9 ok test/cases/para/core/file_chunk_hash.cml
+03423a028903fff9 ok test/cases/para/core/file_chunk_hash.cml
 dd094c0d8665b36a ok test/cases/para/core/keep_keeps_every_round.cml
 64dd722937c1a18f ok test/cases/para/core/map_chunks.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
