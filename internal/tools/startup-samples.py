@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Startup sampling: a new instrument, and this file is its definition.
 
 The 2026-11-30 reading page measured a process's startup with an external script that
