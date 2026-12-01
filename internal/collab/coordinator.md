@@ -795,3 +795,16 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 - 每次想提交文档时先问："这是结论吗？是论文要引用的吗？是待裁决定的依据吗？"——**三问有一问否，就不进仓库**（进通道消息或 `D:\Temp`）。
 - 一批文档里**先攒够**再合：与晋级时间对齐，一次 `merge --no-ff docs/notes6`。
 - `history.md` 一次只加"结论段"，形如：`## <日期> 结论：<一句> / 判据：<命令 + 读数> / 根因：<file:line> / 证据：<路径>`。
+
+## 推文档时最容易撞的两条（2026-12-01，协调者自己撞了，各作废过一次推）
+
+**① 钩子只认"推上去的那个尖本身就是合并提交"**（`scripts/hooks/pre-push:225-268 check_integration_shape`）：它沿**第一父链**从被推的尖走到远端尖，链上**每一笔都必须是合并**。所以"先合并、再重生成表、再提交"这种顺序会**被拒**——重生成那笔是单亲，正好落在第一父链上（原文：`pre-push: refusing … is a lane commit that went straight in` / `(it has one parent) every arrival is a merge`）。
+正确顺序只有一种：**在文档枝上先重生成并提交 → `git checkout -B tmp origin/integration` → `git merge --no-ff <文档枝>` → 推这个合并提交**。推的尖是合并，第一父链每笔都是合并，重生成那笔只在第二父一侧。
+
+**② `git reset --hard origin/integration` 不能写在"推失败也照跑"的位置**：一次循环里推被拒之后照跑 reset，把刚做的那笔文档提交从枝上抹掉了（只剩 reflog：`git reflog show <文档枝>`）。本轮丢的是 `a036790e17`（`D-1201-111` 的读数页），靠 `git reset --hard a036790e17` 找回。
+⇒ 落地脚本里 reset / 快进只在 `$LASTEXITCODE -eq 0` 分支里做；推被拒就**保留本地枝**并报出来。
+
+## `out/latest` 重建期间，同一棵树的毒化批次读数不可用（2026-12-01，`lane-block-hash` 实测并自行作废）
+
+那一遍毒化批次与 `-AsMerge` 并发跑，得到 `[map/poison-default]` **116/300 非正确**、`[map/poison-t8]` **21/300**；不并发后复跑 100/100，完整八批 **2400/2400** 全对。差别在 `-AsMerge` **重建了 `out/latest`**：批次用的是"复制出来的可执行文件"，**可执行文件复制了，`out/latest/lib` 里的 `.so` 没复制**，跑到一半被换掉。
+⇒ 规则：**任何"毒化/压力批次"读数必须与"重建 `out/latest`"互斥**；复制可执行文件躲不掉，只能等重建结束。作废的读数要在交回里写明作废，不许混进判据。
