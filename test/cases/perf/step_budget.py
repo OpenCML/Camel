@@ -180,6 +180,34 @@ ATTENTION = {"32x32x16": {"forward": 512, "backward": 1024},
 # Generating the step
 
 
+def body_of(lines: str) -> list[str]:
+    """The non-blank lines of a block with their common indentation removed."""
+    kept = [line for line in lines.splitlines() if line.strip()]
+    width = min((len(line) - len(line.lstrip(" ")) for line in kept), default=0)
+    return [line[width:] for line in kept]
+
+
+def replace_block(text: str, anchor: str, replacement: str) -> str:
+    """`text` with the block `anchor` replaced by `replacement`, both compared by body.
+
+    The comparison is on the text rather than on the indentation: a program that is re-indented is
+    the same program, and one that says something else is not. The block is replaced at the
+    indentation the file itself uses, so the generated program keeps the layout it was written with.
+    """
+    wanted = body_of(anchor)
+    lines = text.split("\n")
+    starts = [start for start in range(len(lines) - len(wanted) + 1)
+              if body_of("\n".join(lines[start:start + len(wanted)])) == wanted]
+    if len(starts) != 1:
+        raise SystemExit(f"train_step.cml changed shape: the block {anchor!r} occurs "
+                         f"{len(starts)} times, expected 1")
+    start = starts[0]
+    width = min(len(line) - len(line.lstrip(" "))
+                for line in lines[start:start + len(wanted)] if line.strip())
+    lines[start:start + len(wanted)] = [" " * width + line for line in body_of(replacement)]
+    return "\n".join(lines)
+
+
 def generate(cell: dict, steps: int, warmup: int = 3, phase: str = "full",
              prints: bool = True) -> str:
     """train_step.cml at this cell, with the phase's timed body and optionally its prints."""
@@ -194,31 +222,26 @@ def generate(cell: dict, steps: int, warmup: int = 3, phase: str = "full",
     # profile's rows to the loop's own calls, so a row divided by the round count is a per-step
     # number rather than a per-step plus two evaluations.
     for name in ("before", "after"):
-        old = f"    let {name} = loss<{'model' if name == 'before' else 'trained'}>(x, labels)"
-        if text.count(old) != 1:
-            raise SystemExit(f"train_step.cml changed shape: {old!r} not found once")
-        text = text.replace(old, f"    let {name} = 0.0")
+        text = replace_block(text,
+                             f"let {name} = loss<{'model' if name == 'before' else 'trained'}>"
+                             "(x, labels)",
+                             f"let {name} = 0.0")
     if not prints:
-        for line in ('        if bench && i >= warmup then {\n'
-                     '            `naive bench step=${i} ms=${elapsed * 1000.0:.6f}`->println\n'
-                     '            }\n',
-                     '        `naive step=${i} loss=${value:.9f}`->println\n'):
-            if text.count(line) != 1:
-                raise SystemExit(f"train_step.cml changed shape: {line!r} not found once")
-            text = text.replace(line, "")
+        for block in ("if bench && i >= warmup then {\n"
+                      "    `naive bench step=${i} ms=${elapsed * 1000.0:.6f}`->println\n"
+                      "    }\n",
+                      "`naive step=${i} loss=${value:.9f}`->println\n"):
+            text = replace_block(text, block, "")
     if phase == "forward":
         # No gradient and no update: the same forward graph, called once per round.
-        old = ("        let (value, gradient) = loss_grad<m>(x, labels)\n"
-               "        let next = adam(m, gradient, st, lr)")
-        if text.count(old) != 1:
-            raise SystemExit("train_step.cml changed: the timed body is not the expected one")
-        text = text.replace(old, "        let value = loss<m>(x, labels)\n"
-                                 "        let next = (m, st)")
+        text = replace_block(text,
+                             "let (value, gradient) = loss_grad<m>(x, labels)\n"
+                             "let next = adam(m, gradient, st, lr)",
+                             "let value = loss<m>(x, labels)\n"
+                             "let next = (m, st)")
     elif phase == "forward-backward":
-        old = "        let next = adam(m, gradient, st, lr)"
-        if text.count(old) != 1:
-            raise SystemExit("train_step.cml changed: the update is not the expected one")
-        text = text.replace(old, "        let next = (m, st)")
+        text = replace_block(text, "let next = adam(m, gradient, st, lr)",
+                             "let next = (m, st)")
     return text
 
 
