@@ -2288,11 +2288,64 @@ void forEachUnorderedPair(
     }
 }
 
+/// What a commit may read the graph a copy was copied from for: the source, the record of which of
+/// its nodes the copy has, and the source's own reads of the program that published it.
+///
+/// A pass that specializes or clones a graph publishes a graph with no version in the program the
+/// commit started from, so `before` is null for that graph and every pair of accesses it carries
+/// would be judged as new. But a pair the source already left unordered is not this commit's doing,
+/// and refusing it would refuse the program for what it already was -- the reading an edit made in
+/// place gets from `before`. The source is read for the order question only, at the one pair a
+/// commit is about to refuse, and only a pair both of whose nodes the copy has is asked: a node the
+/// copy added (`kInvalidNodeRef` in `nodeSources`) has no source, so any pair it takes part in is
+/// judged as it is for a new graph, and a record of nothing exempts nothing.
+struct DerivedSource {
+    const GCGraph *graph = nullptr;
+    std::span<const gc_node_ref_t> nodeSources;
+    const Resolver *resolver = nullptr;
+};
+
+/// Whether the graph this copy was copied from already left this pair of accesses unordered, read
+/// under the declarations that published it.
+bool sourceLeftPairUnordered(
+    const DerivedSource &derived, gc_node_ref_t first, gc_node_ref_t second) {
+    if (derived.graph == nullptr || derived.resolver == nullptr ||
+        first >= derived.nodeSources.size() || second >= derived.nodeSources.size()) {
+        return false;
+    }
+    const gc_node_ref_t sourceFirst  = derived.nodeSources[first];
+    const gc_node_ref_t sourceSecond = derived.nodeSources[second];
+    if (sourceFirst == kInvalidNodeRef || sourceSecond == kInvalidNodeRef ||
+        !derived.graph->containsNodeRef(sourceFirst) ||
+        !derived.graph->containsNodeRef(sourceSecond)) {
+        return false;
+    }
+    const NodeAccessTable table(*derived.graph, *derived.resolver);
+    const gc_node_ref_t pair[2] = {sourceFirst, sourceSecond};
+    bool unordered              = false;
+    forEachUnorderedPair(
+        *derived.graph,
+        table,
+        pair,
+        [&unordered](
+            gc_node_ref_t /*x*/,
+            gc_node_ref_t /*y*/,
+            gc_node_ref_t /*first*/,
+            gc_node_ref_t /*second*/,
+            const ResourceConflict &) {
+            unordered = true;
+            return false;
+        });
+    return unordered;
+}
+
 /// The order question as the commit asks it: the first pair in the regions the commit touched that
-/// no path orders, and that the graph did not already leave unordered (`already`).
+/// no path orders, that the graph did not already leave unordered (`already`), and that the graph
+/// this one was copied from, if it was, did not leave unordered either (`derived`).
 std::optional<CommitViolation> orderIncomplete(
     const Program &program, const GCGraph &graph, const NodeAccessTable &table,
-    std::span<const gc_node_ref_t> scope, const std::vector<UnorderedPair> &already) {
+    std::span<const gc_node_ref_t> scope, const std::vector<UnorderedPair> &already,
+    const DerivedSource *derived = nullptr) {
     std::optional<CommitViolation> found;
     forEachUnorderedPair(
         graph,
@@ -2308,6 +2361,11 @@ std::optional<CommitViolation> orderIncomplete(
                 // The graph left these two unordered before this commit touched either of them, so
                 // this commit did not break it: refusing here would refuse the program for what it
                 // already was, which is a question for the pass boundary and not for an edit.
+                return true;
+            }
+            if (derived != nullptr && sourceLeftPairUnordered(*derived, first, second)) {
+                // The graph this copy was copied from left these two free already, and it is the
+                // same pair of accesses: the pass that copied it did not take an order away.
                 return true;
             }
             const uint64_t origin =
@@ -2595,7 +2653,8 @@ std::optional<CommitViolation> commitViolation(
     std::span<const gc_node_ref_t> changed, const GCGraph *before, const Program *beforeProgram,
     bool asksEffects, bool asksOrder, const EditNote *edits, size_t editCount,
     CommitCheckWalks *walks, const camel::core::type::FunctionType *declaration,
-    bool declarationStated) {
+    bool declarationStated, const GCGraph *derivedFrom,
+    std::span<const gc_node_ref_t> derivedNodes) {
     // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
@@ -2769,6 +2828,29 @@ std::optional<CommitViolation> commitViolation(
             }
         }
     }
+    // A graph this commit made whole has no version in the program it started from, so it has
+    // nothing to be compared against and `before` is null for it -- but a graph a pass built by
+    // copying another one does have a source (`derivedFrom`, `derivedNodes`: the record the session
+    // keeps of what the draft copied, `RuntimeGraphDraftSession::noteDerivation`). The pairs the
+    // source already left unordered are not this commit's doing, and the order reading passes over
+    // exactly those (see `DerivedSource`): it asks the source about the one pair it is about to
+    // refuse, so a graph whose pairs are all ordered costs nothing and no list of the source's
+    // pairs is built.
+    //
+    // The source is read with the commit's before-walks: they are the reads of the program that
+    // published it (`CommitCheckWalks`), built once per commit and only when something asks. When
+    // the commit was given no walks it builds none here and the source is not read -- the pairs are
+    // judged as the new graph's, which refuses rather than excuses.
+    DerivedSource derivedSource;
+    if (asksOrder && alreadyUnordered.empty() && before == nullptr && derivedFrom != nullptr &&
+        !derivedNodes.empty() && walks != nullptr) {
+        walks->impl_->walksBefore();
+        derivedSource = DerivedSource{
+            .graph       = derivedFrom,
+            .nodeSources = derivedNodes,
+            .resolver    = &*walks->impl_->beforeResolver,
+        };
+    }
     if (!asksOrder) {
         return std::nullopt;
     }
@@ -2782,7 +2864,13 @@ std::optional<CommitViolation> commitViolation(
     if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
         return withSignatureNote(*eachWrite);
     }
-    return orderIncomplete(program, graph, table, scope, alreadyUnordered);
+    return orderIncomplete(
+        program,
+        graph,
+        table,
+        scope,
+        alreadyUnordered,
+        derivedSource.graph != nullptr ? &derivedSource : nullptr);
 }
 
 bool commitAddsAccess(

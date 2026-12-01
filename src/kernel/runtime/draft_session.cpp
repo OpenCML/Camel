@@ -34,6 +34,7 @@
 #include <mutex>
 #include <queue>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace camel::runtime {
@@ -1228,6 +1229,31 @@ bool RuntimeGraphDraftSession::hasDraft(const GCGraph *graph) const {
     return graph != nullptr && drafts_.contains(const_cast<GCGraph *>(graph));
 }
 
+void RuntimeGraphDraftSession::noteDerivation(
+    const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources) {
+    // What a copy copies is what the draft it was made with copied, and only a draft that kept its
+    // node ids can answer for a pair of the source at all -- one that numbered its nodes anew names
+    // none of them. The caller is the one that knows the draft, so it says so by recording nothing.
+    if (made == nullptr || source == nullptr || source == made || nodeSources.empty()) {
+        return;
+    }
+    derivations_[toValue(made->id())] = Derivation{
+        .source      = source,
+        .nodeSources = std::move(nodeSources),
+    };
+}
+
+const GCGraph *RuntimeGraphDraftSession::derivationSourceOf(GraphId graph) const {
+    const auto at = derivations_.find(toValue(graph));
+    return at == derivations_.end() ? nullptr : at->second.source;
+}
+
+std::span<const gc_node_ref_t> RuntimeGraphDraftSession::derivationNodesOf(GraphId graph) const {
+    const auto at = derivations_.find(toValue(graph));
+    return at == derivations_.end() ? std::span<const gc_node_ref_t>{}
+                                    : std::span<const gc_node_ref_t>(at->second.nodeSources);
+}
+
 GraphTransaction *RuntimeGraphDraftSession::tryDraft(const GCGraph *graph) {
     if (!graph) {
         return nullptr;
@@ -1905,7 +1931,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
             fresh.at(graph),
             allocatedBytes.at(graph));
     };
-    const auto heldBefore = [&](GCGraph *graph) { return program_->graph(graph->id()) == graph; };
+    const auto heldBefore = [&](const GCGraph *graph) {
+        return program_->graph(graph->id()) == graph;
+    };
 
     std::vector<GCGraph *> first;
     for (auto *graph : closure) {
@@ -2240,6 +2268,23 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 notes = at->second->transaction->edit().editNotes();
             }
         }
+        // The graph this commit made the whole of, when it made it by copying another one: a pass
+        // that specializes or clones opens a draft decoded from the source graph, and the session
+        // records what that draft copied when it encodes the copy (`noteDerivation`). It is the
+        // order question's `before` for a graph that has none: the pairs of accesses the source
+        // already left unordered are not this commit's doing, and only a pair both of whose nodes
+        // the copy has is passed over (`commitViolation`'s `derivedFrom`). A source the commit did
+        // not start from is not read -- this commit publishes new declarations for what it rewrote,
+        // and an old version is not the promise the graph was published under.
+        const GCGraph *derivedFrom = nullptr;
+        std::span<const gc_node_ref_t> derivedNodes;
+        if (owned && copy != nullptr) {
+            if (const GCGraph *source = derivationSourceOf(copy->id());
+                source != nullptr && heldBefore(source)) {
+                derivedFrom  = source;
+                derivedNodes = derivationNodesOf(copy->id());
+            }
+        }
         // `graph` is the version this session started from, and `program_` is the program that holds
         // it: the reading of what the commit started from is taken there and not in `*committed`
         // (`resources.h`, `beforeProgram`), because this commit is publishing new declarations for
@@ -2257,7 +2302,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 notes.size(),
                 sharedWalks ? &*sharedWalks : nullptr,
                 declaration,
-                declarationStated)) {
+                declarationStated,
+                derivedFrom,
+                derivedNodes)) {
             throw GraphCommitRefused(*violation);
         }
     }

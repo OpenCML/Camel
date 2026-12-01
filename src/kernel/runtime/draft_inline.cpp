@@ -765,6 +765,22 @@ GCGraph *encodeSpecializedGraph(
         draft.setTypeSpecializationRoot(baseGraph->id());
     }
     auto *encoded = draft.encode(mangledName, name);
+    // What this copy took from the graph it was decoded from: the session keeps it, and the commit
+    // reads it to answer for the pairs of accesses the source already left unordered, which a graph
+    // the commit made whole has no version to be compared against. Read off the draft here because
+    // the draft dies at the encode. A draft that numbered its nodes anew names none of the
+    // source's, and a draft that was built has no source: neither records anything.
+    if (draft.baseGraph() != nullptr && draft.keepsNodeIds()) {
+        std::vector<gc_node_ref_t> nodeSources(draft.nodeSlotCount(), kInvalidNodeRef);
+        for (gc_node_ref_t draftId = 0; draftId < draft.nodeSlotCount(); ++draftId) {
+            // The source node this node was copied from; a node the copy added has none and keeps
+            // `kInvalidNodeRef`, so no pair through one is ever passed over.
+            if (draft.alive(draftId)) {
+                nodeSources[draftId] = draft.sourceRefOf(draftId);
+            }
+        }
+        session.noteDerivation(encoded, draft.baseGraph(), std::move(nodeSources));
+    }
     session.adoptGraph(encoded);
     return encoded;
 }
