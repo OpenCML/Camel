@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：474 页（`<日期>-<主题>.cn.md`）
+## 索引：475 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -17,6 +17,7 @@
 | 2026-12-02 | [`2026-12-02-overnight-0000.cn`](2026-12-02-overnight-0000.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃 |
 | 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
+| 2026-12-02 | [`2026-12-02-paper-readings-ledger.cn`](2026-12-02-paper-readings-ledger.cn.md) — 论文可用数台账（冻结前最后一版）：每一句 → 哪一个数 → 哪棵树、哪个二进制、哪个窗 |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
