@@ -718,14 +718,21 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::span<const camel::runtime::gc_node_ref_t> topoNodes);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
+    // The answer is the node's value for a caller that runs the node on its own thread: a copy of
+    // what the node left in its own slot. A node whose body waits for a flow it put on the executor
+    // answers NullSlot instead -- its value is only in the slot, because nothing may cross that
+    // wait on the waiting thread's stack (executeLinearNodeBody, the default branch).
+    // `region`: the region the caller holds, when it holds one. A node that waits for a flow leaves
+    // it for the wait and enters again after it: a thread never waits for another task while it
+    // holds a region (taskflow.h, "Regions and the gate"), so the wait is made with none.
     slot_t executeLinearNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
     /// The node itself, with no count around it: `executeLinearNode` runs its position's rows after
     /// it, the way `executePreparedNode` does for the task path.
     slot_t executeLinearNodeBody(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
     /// Runs a marked operator by the way its declaration says it calls its function; the value of
     /// `attempt` (which the scheduler runs itself), nullopt for the others (their result is in
     /// the node's slot).
