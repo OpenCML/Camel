@@ -538,3 +538,74 @@ assert(minor >= 15, `${minor} minor collections, expected the loop to have fille
 }
 """
 timeout_ms = 120000
+# ---------------------------------------------------------------------------------------------
+# The graph space's live set does not grow with the number of rounds: a round builds a program
+# (`with_grad(h)` under `opt::cse`) and drops it, and what stays live is the pipeline's own
+# programs and versions. The same bound is asserted at two round counts, so a cache keyed on the
+# program, a handle never given back or a pin never raised makes the second reading larger.
+# `--gc graph_mb=1` is the probe's own command (`benchmarks/cc/probes/v1_version_live.cml`): the
+# graph space asks for a collection every megabyte it grows, so the live set is read inside the
+# loop, not once at exit.
+# ---------------------------------------------------------------------------------------------
+
+[[tests]]
+name = "gc_pacing.versions_bounded_1e3"
+desc = "A thousand rounds that each build and drop a program: the largest live set any collection found is the pipeline's own (a few programs, tens of versions), and nothing is live at exit."
+kind = "behavior"
+case = "../../../cases/feat/mm/gc/versions_do_not_pile_up.cml"
+args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=1000", "${run_fvm}"]
+
+expect_exit = 0
+expect_stdout_contains = ["versions rounds=1000 total=5750.000000"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const m = /versions rounds=([0-9]+) total=([0-9.eE+-]+)/.exec(input.normalized.stdout)
+assert(m !== null, `no result line: ${input.normalized.stdout}`)
+assert(Number(m[1]) === 1000, `rounds ${m[1]}, expected 1000`)
+assert(Math.abs(Number(m[2]) - 5750) < 1e-6, `total ${m[2]}, expected 5750: the rounds ran the gradient`)
+const line = /\[camel\] spaces: .*/.exec(input.normalized.stderr)
+assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
+const field = (name) => {
+  const f = new RegExp(name + '=([0-9]+)').exec(line[0])
+  assert(f !== null, `no ${name} in: ${line[0]}`)
+  return Number(f[1])
+}
+assert(field('graph_collections') >= 1, `the graph space never collected: ${line[0]}`)
+assert(field('graph_programs_max') <= 8, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own few: ${line[0]}`)
+assert(field('graph_versions_max') <= 80, `${field('graph_versions_max')} versions were live after a collection, expected the pipeline's own: ${line[0]}`)
+assert(field('graph_programs_final') <= 8 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
+name = "gc_pacing.versions_bounded_1e4"
+desc = "Ten times the rounds, the same bound: the live set is the pipeline's own whatever the number of rounds, which is the claim the paper's version-liveness row makes."
+kind = "behavior"
+case = "../../../cases/feat/mm/gc/versions_do_not_pile_up.cml"
+args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=10000", "${run_fvm}"]
+
+expect_exit = 0
+expect_stdout_contains = ["versions rounds=10000 total=57500.000000"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const m = /versions rounds=([0-9]+) total=([0-9.eE+-]+)/.exec(input.normalized.stdout)
+assert(m !== null, `no result line: ${input.normalized.stdout}`)
+assert(Number(m[1]) === 10000, `rounds ${m[1]}, expected 10000`)
+assert(Math.abs(Number(m[2]) - 57500) < 1e-6, `total ${m[2]}, expected 57500: the rounds ran the gradient`)
+const line = /\[camel\] spaces: .*/.exec(input.normalized.stderr)
+assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
+const field = (name) => {
+  const f = new RegExp(name + '=([0-9]+)').exec(line[0])
+  assert(f !== null, `no ${name} in: ${line[0]}`)
+  return Number(f[1])
+}
+assert(field('graph_collections') >= 10, `only ${field('graph_collections')} collections in ten times the rounds: the space was not collected as it grew: ${line[0]}`)
+assert(field('graph_programs_max') <= 8, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own few (ten times the rounds must not raise it): ${line[0]}`)
+assert(field('graph_versions_max') <= 80, `${field('graph_versions_max')} versions were live after a collection, expected the pipeline's own (ten times the rounds must not raise it): ${line[0]}`)
+assert(field('graph_programs_final') <= 8 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
+}
+"""
+timeout_ms = 180000
