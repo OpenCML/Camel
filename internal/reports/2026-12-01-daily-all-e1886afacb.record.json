@@ -1,0 +1,119 @@
+{
+  "kind": "daily-all",
+  "date": "2026-12-01",
+  "tip": "e1886afacb21b3fa05574ff49e6fcca0ab3b99bd",
+  "measured_tip": "e1886afacb21b3fa05574ff49e6fcca0ab3b99bd",
+  "tier": "all",
+  "scope": "test/plans (the whole plan tree) only: -Plan test/plans -Tier all -Backends all; the perf/** and stress directories the whole tree leaves out are NOT part of this reading",
+  "jobs": 8,
+  "jobs_note": "one run at jobs 8 on a host whose 1m load was 13.72 before and 20.77 after; both above the 8 the runner warns at, so correctness is readable and no duration is",
+  "host": "the build host, the merge seat's checkout at e1886afacb; the run itself is the only writer",
+  "binary_built": "built by this run alone: binary built 2026-12-01T22:39:28+08:00; sha256 bf35bf17d168",
+  "first_reading": false,
+  "reading": {
+    "total": 16559,
+    "pass": 16329,
+    "fail": 27,
+    "skip": 166,
+    "known": 37,
+    "killed_by_signal": 1,
+    "reds_by_tier": {
+      "fast": 1,
+      "slow": 26
+    },
+    "skips_by_tier": {
+      "fast": 23,
+      "slow": 112,
+      "milestone": 31
+    },
+    "load_before": [13.72],
+    "load_after": [20.77],
+    "load_note": "the run's output carried HOST_LOAD_START/END (1m) only; the 5m/15m triplets were not printed"
+  },
+  "run_exit": 1,
+  "run_name": "20261201_223239_52308_9ghw",
+  "comparison": {
+    "with": "2026-12-01-daily-all-126f9065f2-reds.tsv",
+    "comparable": true,
+    "why": "same selection: -Plan test/plans -Tier all, both taken with every back end read",
+    "added_raw": 10,
+    "gone_raw": 26,
+    "added_note": "the 10 are one cluster on the reference give-back and belong to one merge, named below; 27 = 43 - 26 + 10",
+    "between_the_two_tips": "12 merges landed on integration between 126f9065f2 and e1886afacb, all in the evening of 12-01"
+  },
+  "new_reds": [
+    "compile.ref\tref.foreach_gives_back.fvm",
+    "compile.ref\tref.foreach_gives_back.jit",
+    "compile.ref\tref.foreach_gives_back.nvm",
+    "compile.ref\tref.foreach_gives_back.prl",
+    "linear.ref_handle_capture\tref_handle_capture.runs",
+    "para.core\tclosure_capture_gives_its_box_back.fvm",
+    "para.core\tclosure_capture_gives_its_box_back.jit",
+    "para.core\tclosure_capture_gives_its_box_back.nvm",
+    "para.core\tclosure_capture_gives_its_box_back.prl",
+    "tools.plan_refs\tplan_refs.closure_holder"
+  ],
+  "new_reds_blamed": {
+    "merge": "7b9eca0a169ce41535f241f798068f883e66f79b",
+    "lane": "autodiff-return-sink",
+    "file": "src/stdlib/std/exec/exec_plan.cpp",
+    "lines": 32,
+    "how": "first-parent bisect over 126f9065f2..e1886afacb on ref.foreach_gives_back.fvm: the first bad commit is the merge, its first parent 4b363795dca0 is green",
+    "failure_text": "the table gives back three references at the operator: PLAN_REF_MARKED main at 5 node 5 gives 2",
+    "a_side": "at 7b9eca0a16^ = 4b363795dca0, the four plans (feat/compile/ref, feat/para/core, feat/linear/ref_handle_capture, tools/plan_refs) read [SUMMARY] total: 57, pass: 57, fail: 0 under -Tier slow -Backends all -Jobs 8; all ten names pass"
+  },
+  "vanished_reds": [
+    "compile.diag_catalog\tcatalog.pinned_coverage",
+    "compile.diag_fixes\tfixes_apply",
+    "docs.links\tdocs.snippets_compile",
+    "feat.tools.layer_accounting\trunner.tier_declared_against_started",
+    "gate.case_ledger\tgate.case_ledger",
+    "gate.conformance\tgate.conformance_matrix",
+    "gate.plan_inventory\tgate.plan_inventory",
+    "modules.autodiff\tgrad_captured_var_written.macro.opt",
+    "modules.onnx\tpass_export_equals_export_model",
+    "modules.onnx\tresnetbn_train_step_export",
+    "modules.stdlib_registry\tregistry.parameter_types_match",
+    "modules.stdlib_registry\tregistry.result_types_match",
+    "modules.stdlib_registry\tregistry.signatures_match",
+    "opt.effects_kept\tpass_written.inventory.nvm",
+    "opt.inline_use\tinline_keeps_stdout.drop.nvm",
+    "opt.progen\tprogen_check",
+    "opt.rounds_warning\tbudget.spent_is_not_a_fixpoint",
+    "opt.splice_place\tperf_fib_smoke.opt.fvm",
+    "opt.splice_place\tperf_fib_smoke.opt.jit",
+    "opt.splice_place\tperf_fib_smoke.opt_twice.fvm",
+    "opt.splice_place\tperf_fib_smoke.opt_twice.jit",
+    "step_counts\tstep.count",
+    "step_counts\tstep.elementwise",
+    "tools.plan_launch\tplan_launch.probe_and_selection",
+    "trans.cpp\tagree_with_fvm",
+    "trans.print_determinism\tgir_prints_one_hash"
+  ],
+  "skips": {
+    "count": 166,
+    "by_tier": {
+      "fast": 23,
+      "slow": 112,
+      "milestone": 31
+    },
+    "previous_count": 134,
+    "note": "the previous daily-all published a red table only, no skip names, so the +32 cannot be called new skips; the set is this reading's"
+  },
+  "remedy": {
+    "revert_commit": "83146ae49a4f26153372d825f52cb8df5248cfd8",
+    "merge_tip": "ca1cfa8c8a1d4e3cf492f17ad6ba8fa6af68196b",
+    "diff": "src/stdlib/std/exec/exec_plan.cpp | 32 deletions, 1 file changed",
+    "path": "a single-parent revert is refused on integration (every arrival is a merge), so it landed on revert/exec-plan-give-back and scripts/merge-batch.mjs merged it",
+    "verification": {
+      "four_plans_slow": "total: 57, pass: 57, fail: 0",
+      "fast_layer": "total: 7526, pass: 7499, fail: 1, skip: 23, known failures: 3 -- identical to promotion-111, the one red is the baseline row"
+    },
+    "verdict": "撤销 7b9eca0a16 后 integration 尖 ca1cfa8c8a 上，那 4 份 slow 计划 57/57、整层 fast 与 promotion-111 逐项相同；#6 想解决的那件事（grad_captured_var_written）目前回到未修状态，其正确形状待决策者裁定后由 lane/autodiff-return-sink-narrow 重做。"
+  },
+  "red_table": "2026-12-01-daily-all-e1886afacb-reds.tsv",
+  "red_table_format": "plan\\ttest",
+  "red_table_rows": 27,
+  "red_table_plans": 27,
+  "note": "fast layer adds no red (its one red is the baseline row); the 26 slow reds are the all-tier layer's, and their owners live in internal/reports/red-baseline.tsv (D-1201-065 3); the 10 new ones were reverted with the merge that brought them and are listed here as they were read"
+}
