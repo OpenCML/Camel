@@ -184,3 +184,14 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 1. **车道枝尖不许是生成物/记录提交**（规则 31 早已写着，这里是它第一次以"整枝被跳"的形式咬人）；
 2. 换底后**生成器写出来的页不要提交**——合并时由 `-Generate` 统一重生成并折进合并提交（今天刚验过这条路真的会落进提交）；
 3. 出现这种枝，**改枝的人只能是枝主**；协调者与合并位都不替别人 rebase。
+
+## 2026-12-01 `draft_undo.cpp(712)` 的根因（`task-637`，只读定位，未跑用例）
+
+两条 Debug 红（`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`）是**同一个根因**，**不是"某类写入绕过钩子"**：
+
+1. **审计比的是什么**：`draft_undo.cpp:702-714` 用标记处拍下的**整份草稿副本**逐槽比（`takeUndoSnapshot` `:182-183` 每个节点槽一条），六类依次 `Nodes / Regions / Scalars / Ports / Types / LowLevel`（`undoMismatch` `:234-275`）。
+2. **漏在哪**：`Nodes` 类有**两半**——已有节点的体内改写（`noteOriginalNode` `:346`，有钩子）与**追加节点**（本来无钩子，靠"回滚把计数退回去"补偿）。追加侧 `draft.cpp:1363` `nodesById_.push_back(...)`；补偿侧 `rollbackTo` `:651-661` 调 `eraseNode`，而 `draft.cpp:2069-2070` 只 `nodesById_[id] = nullptr; liveNodeCount_--;` —— **槽留着、表不缩**；`rollbackTo` 也**没有** `nodesById_.resize(mark.nodes)`（同函数里 `staticSlots_`、`lowLevelEdits_`、`lowLevelSeen_` 都截断了，**唯独 `nodesById_` 不截**）。⇒ `sameNodes`（`:73`）第一条 `:74 if (draft.nodeSlotCount() != snapshot.nodes.size()) return false;` 立刻倒（3 槽 vs 5 槽），报 "a write of that class went round its hook"。
+3. **契约顶着**：`draft.h:987-992`「The **ids** are not given back: `addNode` never reuses one… the nodes go and the id space keeps them.」⇒ **槽表逐槽相同这条判据比契约严**。
+4. **为什么一个月没红**：`test/passes/test/undo_selfcheck.cpp:107-120` 的 `UndoClass::Nodes` 探针只 `setNodeRuntimeFlags(id, old ^ 1u)`（体内改写），**从不追加/删除节点** ⇒ 自检从未走过"数一半"；Release 里 `SelfCheckMode::Off`（`draft.h:1000-1004`）连副本都不拍。
+
+**处置（冻结前不动）**：写侧让表缩回去 = 推翻"id 不复用"契约（三个 `gateIds_/brchIds_/joinIds_` 会指错节点）⇒ **大改**；**小修**是 `sameNodes` 改成比"图"（活节点数 + 标记前每个 id 的体与五张读者表，并要求 `id >= snapshot.nodes.size()` 的槽必须是 `nullptr`，约 10 行）——**但那是判据变化，归决策者裁**。⇒ 两条 Debug 红冻结前保持红，冻结后一次做掉；顺带补一条**会追加节点的 undo 自检探针**（覆盖缺口就在这里）。
