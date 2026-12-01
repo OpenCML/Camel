@@ -279,3 +279,20 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 ## 2026-12-01T06:05:00+08:00 两件事：`cpp` 六格重测落页，W1 那页两句作废
 **量具修好并重跑**：`lane/rq1-runner-bridge-path @ 75a5dbfb76`（1 笔、`+43/−8`、只动 `benchmarks/rq1/matrix/run_cell.ps1`）——`$here = $PSScriptRoot`、缺失程序报人话、**带戳目录跑前清空**、桥接格把 `<home>\libs` 前置子进程 `Path`（POSIX `-rpath` 的 Windows 等价物）、`refused` 的 `detail` 补读 `build-N.log` 与退出码；**判据门槛一处未动**。重跑（工作站窗口 05:25:37–05:32:33、mask=CPU 2、HIGH_PRIORITY、队列 0）：**42/42 同输出**，`b1` **129.6 ms**、`c2` **128.4 ms**（与 `expected` 逐字节相同，`exec_ms` 取自 `camel-time exec_ns`），`a2/b2/b3/c0` 的 `cpp` 与 `fvm/jit` 全有数，最大离散 9.2%。
 **页**：`2026-12-01-rq1-cpp-cells-recount.cn.md`（109 行，已落）——上一页两句作废的原因（**产物是 11-30 16:23 残留**；6 格里**只有 `b1`/`c2` 是 cpp 侧问题**，另 4 格是矩阵被复制到 `D:\Temp\w1-matrix`、`fvm/jit` 也各红 12 行）；`2026-12-01-prl-w1-window-readings.cn.md` 页首加更正块、第五节就地补括注，**其余 30 格读数不动**。
+
+## 2026-12-01 poison 下 prl 与 nvm 分叉的只读分诊（`D-1201-074 ⑦`）
+
+- **定性：不是语义分叉，是 `prl` 在毒化 GC 下读到已移动/被回收的对象（UAF / 竞争）。**
+  同一输入、同一二进制，输出没有顺序可言却随机变值，并偶发 SIGSEGV。
+- **命令**（`test/plans/feat/mm/gc_poison_sweep.plan.toml` 的 `[[sweeps]]`，`args = ["--gc-check", "poison"]`、`timeout_scale = 20`）：
+  源条目 `test/plans/feat/para/handoff.plan.toml` 的 `shapes`（`cases/para/handoff/shapes.cml`，`backends_agree = ["exit_code","stdout_normalized"]`），
+  毒化副本实际跑的是 `camel --gc-check poison <case> std::prl` 与 `std::nvm`，两个副本逐行比 `stdout_normalized`。
+- **读数**（宿主当尖二进制 `sha256 465f28485146`；最小程序 `D:\Temp\poison-prl\shapes_min.cml`，单次 ~0.2 s）：
+  - `prl` + 毒化：**20 次里 13 次 `786497`（正确）、3 次别的值（`684860`×2、`771989`、`732681`）、1 次 SIGSEGV（rc=139，无输出）⇒ 异常 5/20**；
+  - `nvm` + 毒化：10/10 `786497`；`prl` **不毒化**：10/10 `786497` ⇒ **毒化是触发条件**；
+  - `inner_sum` 单独（map/reduce + 闭包捕获）毒化 prl：10/10 相同 ⇒ **光有并发内层函数不够**；
+  - 原始整条用例毒化 prl：10 次里 1 次 `drive(0,6,1)` 打出 `105313`（应为 `786497`），其余 10 行输出逐字相同。
+- **触发形状**：串行驱动 `drive` 里调用并行内层函数 `inner_sum`，而驱动自身一直在分配（`churn`/`mix`）——跨安全点保有一个已被移动/回收的对象引用。
+- **性质判定**：`diff` 是**值不同**（不是顺序不同）；错误值每次都不一样 ⇒ 竞争/UAF，不是"没表达清楚的设计差异"。
+- **不许写成**：口径问题、prl 与 nvm 的语义分叉、`[SKIP]` 或余量问题。冻结夜如实写"占一格、已定性、未修"。
+- **不能当证据的东西**：本机 `out/latest` 的 revision 是 `1bd68a04c0`（2026-11-27，"Revert Merge lane/onnx-model…"），**不在 `develop` 也不在 `origin/integration` 的历史里**，用它跑 20 次全同（复现不了）——读数只认宿主当尖二进制。

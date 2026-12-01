@@ -56,6 +56,9 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 **冻结夜前的环境坑（今天实测）**：树里放着**未跟踪**的 `.md` 会让 `-AsMerge` 的 `[provenance] tip` 变成 `(dirty: 1 files)`（树身份丢了），而 `check-doc-links --citations` 会拒**行简写**式引用（`:119`、`…recipe.cn.md:51` 这种），要求全路径。⇒ 窗口里要用的清单**不放进树**（`-Commands` 会现生成），引用一律写全路径。
 
+**第二个量具陷阱（2026-12-01 实测，与 `-Tier` 必须配 `-Plan` 同级）**：**`-Tier all` 不带 `-Backends all`，只跑 `fvm` 一套**。`camel-remote` 的 `-Backends` 不写就传不到 `--backends`，而 runner 的默认是 `backends: ['fvm']`（`test/tools/run-tests.mjs:1242`）；读数上表现为 `back end not selected: 3437`、`total: 14713` 而基线是 `16276` ⇒ **红数看起来更少（28 < 30）却漏了 3437 条跳**，逐名比会把它们误判成"改名"。
+⇒ **冻结夜凡写"整层"的读数，命令行必须同时带 `-Plan test/plans -Tier all -Backends all`**，并在读数里抄下 `total` 与 `back end not selected` 两个数；两者与基线对不上就**不是同一口径，不许比**。
+
 ## 四、冻结夜必须成立的四条
 
 1. **每个数都带树**：论文写"截至冻结树 `<sha>`，语料 N 个程序"；任何读数没有 `build-info.json`
@@ -82,6 +85,19 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    同一份产物上 `--tier debug` 三条全绿（`debug.view_escape_aborts` 等，`total: 3, pass: 3`）。
    ⇒ 论文与冻结页凡写"整层绿"的地方，**必须写明是 Release 层**。
    （入口：`--build debug` 是既有开关，`CAMEL_HOME` 指 `out/debug` 不成立——`run-tests.mjs:720` 会覆盖它。）
+   **五条的分诊结论（`D-1201-074 ⑤`，冻结前能定的已定）**：**2 条"只在 Release 成立"的钉子**
+   （`runtime.invariants.node_body…` 是 `ASSERT` 在 `GUARD` 之上、两种构建都 `abort`；`commit_checks.camel_pass_is_asked…`
+   的两条期望互斥），**3 条真缺陷、两个根**：
+   · `analysis.parallelism.fvm` ⇒ `common/tree.h(66)` `Node already has a parent`，根在 `src/parse/src/ast/builder_expr.cpp:1726-1734`
+     的两个 `for` 把**同一条语句**再 `<<` 进新列表而没有先 `takeAt`（正确惯用法在 `builder_rule.cpp:286-315`）。
+     **复现点就在 stdlib 里**：`src/stdlib/analysis.cml:232` 的 `return view d = f { report_of(shape_of(nodes(d))) }`
+     —— 该用例 `test/cases/opt/analysis/parallelism_counts.cml` 走这条 stdlib，**abort 发生在解析这一个 `view` 块时**；
+     它同时是 41 条 stale golden 里**唯一不在 `test/cases` 的那一条**（⇒ "40 用例 + 1 stdlib"是同一致因的两面）。
+     **冻结前不修**：改一次要动 **41 行 golden AST**（`probe/editview/*` 36、`editview_b/*` 2、`blockscope` 1、`graph_pass` 1、
+     `src/stdlib/analysis.cml` 1，`ast hashes: 5029 file(s) read, 41 stale`）并改 `data.h:437-440` 的契约；Release 仍全绿
+     （`[PASS] analysis.parallelism.fvm`），补丁存 `D:\Temp\ast-balance-takeAt.patch`。
+   · `opt.rewrite_application.abandoned_leaves_nothing` 与 `opt.savepoint.rewrite_and_round` ⇒ `runtime/draft_undo.cpp(712)`
+     `rollbackTo leaves the draft the mark found`（`mark at 3 / draft at 5`、`mark at 7 / draft at 8`，"a write of that class went round its hook"）
 
    **这 5 条的分诊结论（2026-12-01，同一份 `86f84ebca56d` 产物上重跑取回 `[FAIL]`+`[INFO]`+`stderr` 全文）：
    两类，不是一类**——凡把它们笼统写成"5 个缺陷"或笼统写成"环境问题"都是错的。
