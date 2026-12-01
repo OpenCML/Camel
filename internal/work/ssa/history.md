@@ -466,3 +466,12 @@ reached a build with no answer for it.
 - 事实（`task-645` 量到）：12 例在 `std::nop` 上 `exit 0`，但 `std::gir` 交回时被 `PassEffectContainment`（`0x0001AF`，"call site reaches past the type it declares"，`registry.tsv:499`）拒收——**SSA 路径给这些图建出的调用点标 `pure`、体里却有访问**。图已打出、`:var/new` 为 0，所以不影响 cell 计数。
 - 名单：`test/cases/modules/std/python/*`、`test/cases/modules/onnx/*`、`test/cases/consistency/cleanup/python_output_*`、`test/cases/consistency/attempt/resource_release.cml`、`test/cases/effects/pure_reads_an_external_resource.cml`。
 - **不属于 ssa 事项**，单开缺陷卡；**卡位一腾出就开**（板满 256）。
+
+## 2026-12-01T12:35:00+08:00 `lane/ssa-loop-carried` 判为**已被替代**，存档后删
+
+**判决链（合并位只读判，命令与原文都给了）**
+- 那笔改的是 `git show --stat 65cb199165` ⇒ 7 文件 `+204/−13`，核心是新增枚举值 **`LoopInArm`** 与 **`bool readOnly`**（"读一个循环外的值、循环头把它当自己的状态带上"）；
+- **当尖上 `LoopInArm` / `readOnly` / `loop_in_arm` 各 0 命中**，`LoopCarried` 15 命中；尖上 `enum class SsaRefusal : uint8_t { None, Arm, LoopCarried, Captured, PathWrite, ExportedValue, VarArgument }` **没有 `LoopInArm`**——lane 里"arm 里还有循环"那一类，尖上用 `Arm` + `LoopCarried` 两类合起来表达；`struct LoopCarriedState { … bool asValue = false; }` 正是那条 `readOnly` 的意思（走另一条路）；
+- **最有说服力的一条**：lane 自己新增的两个用例 `ssa_lowering.rebinding_loop.loop_carried`、`ssa_lowering.rebinding_loop.still_refused` **逐字在尖上**；尖上还多了 `arm_crossing.{legacy,ssa}` 与 `cell_count.{legacy,ssa}`；
+- 尖上 `still_refused` 的 `desc` 原文已写明 *"…that branch's arms now carry, so the loop-carried refusal this program used to give first is gone…"* ⇒ **尖上比它走得更远**。
+⇒ **更早更弱的一版、不是独立第二份**。处置：`git tag archive/2026-12-01-ssa-loop-carried 65cb199165` + `git branch -D lane/ssa-loop-carried`（在合并位自己的座位里做）。未合分支因此回到 **3 条**（`dm/each-syntax-2`、`lane/fvm-signature-probe`、`lane/opt-inline-vjp-tag`）。
