@@ -9,13 +9,17 @@
 #include <thread>
 
 #include "camel/core/global_config.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/observer.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "graph/graph_view.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <format>
 #include <iostream>
@@ -39,6 +43,8 @@ bool hasLoopNode(GCGraph *graph) {
 }
 
 } // namespace
+
+thread_local TaskflowGcRegion *tActiveHandoffRegion = nullptr;
 
 void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept {
     auto *self = static_cast<TaskflowBytecodeHandoff *>(host);
@@ -129,17 +135,31 @@ namespace {
 /// One call the interpreter handed to another thread. No frame is made for it here: the thread that
 /// runs the activation takes a frame from its own pool and gives it back to that pool, so a frame
 /// never crosses threads and no thread gives back a frame it did not take. What the activation
-/// needs is the site it starts at, the graph it enters, and the arguments -- read from the caller's
-/// frame while that frame was still the caller's own.
+/// needs is the site it starts at, the graph it enters, and the arguments.
+///
+/// Nothing this handle carries between the two threads is a raw slot. The caller leaves its region
+/// for the join that waits for the activation (joinFork), so a collection can run while the handle
+/// is in flight: the arguments live in a tuple the allocator traces, held by `argsRoot`, and the
+/// value is written into the caller's own slot for it, a frame slot, which is a root. Before that,
+/// the two travelled as a bare std::vector and a bare slot_t, and were safe only because the waiting
+/// caller kept its region held -- which is the very wait this join no longer performs.
 struct ForkHandle {
     const Bytecode *site           = nullptr;
     camel::runtime::GCGraph *graph = nullptr;
     size_t entryPc                 = 0;
     size_t openCalls               = 0;
-    std::vector<slot_t> args;
-    /// The one value of the activation, and the fault it ended on when it ended on one. The waiter
-    /// reads both after `done` says the worker is finished.
-    slot_t value = NullSlot;
+    /// The arguments, captured from the caller's frame while it was the caller's own (the offer
+    /// runs on that thread), in an object the allocator traces.
+    Tuple *args = nullptr;
+    /// The root of `args`: made with the handle and dropped with it -- the retire of the handle is
+    /// the one place the hand-off unregisters anything.
+    std::unique_ptr<camel::core::mm::RootHandle> argsRoot;
+    /// Where the value goes: the caller's slot for it (FastVmForkCall::resultSlot) in the caller's
+    /// frame. The thread that runs the activation writes it there, inside its region.
+    ctx::Frame *callerFrame = nullptr;
+    data_idx_t resultSlot   = 0;
+    /// The fault the activation ended on, when it ended on one. The waiter reads it after `done`
+    /// says the worker is finished.
     std::exception_ptr fault;
     /// Where this activation stands, for the join that may have to run it or wait for others:
     /// queued (a task of the pool has it), running (that task has claimed it), claimed by the join
@@ -218,13 +238,45 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         return nullptr;
     }
+    // The arguments go into an object the allocator traces before the activation is offered. A copy
+    // in a std::vector would be a raw pointer outside every root for as long as the join that waits
+    // for this activation lets a collection run; the tuple is reachable from the handle's root for
+    // exactly as long as the handle lives.
+    Tuple *args                  = nullptr;
+    std::unique_ptr<camel::core::mm::RootHandle> argsRoot;
+    try {
+        const data_arr_t srcArgs = call.site->directCallSrcArgs();
+        std::vector<type::Type *> argTypes;
+        argTypes.reserve(srcArgs.size());
+        for (const data_idx_t src : srcArgs) {
+            // The caller's slot states the type the value has there, which is what the collector
+            // needs to trace the field: the call site's own argument list holds codes, not types.
+            argTypes.push_back(call.callerFrame->typeAt<type::Type>(src));
+        }
+        auto &space = camel::core::mm::autoSpace();
+        type::TupleType *const argTupleType = type::TupleType::create(std::move(argTypes));
+        args                                = Tuple::create(call.argValues.size(), space);
+        // The tuple is young and reachable only from the root made here, and this runs inside the
+        // caller's region, so the fields are filled with plain stores: no collection can be running,
+        // and a young object needs no remembered-set entry.
+        std::copy(call.argValues.begin(), call.argValues.end(), args->data());
+        argsRoot = std::make_unique<camel::core::mm::RootHandle>(
+            space, args, argTupleType, "prl.fork.args");
+    } catch (...) {
+        // A call is a call: without a rooted place for its arguments the caller runs it itself,
+        // which is the answer this function gives whenever it does not take the call.
+        forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
+        return nullptr;
+    }
     auto *handle = new ForkHandle{
         call.site,
         call.callee,
         call.entryPc,
         static_cast<size_t>(call.openCalls),
-        call.argValues,
-        NullSlot,
+        args,
+        std::move(argsRoot),
+        call.callerFrame,
+        call.resultSlot,
         std::exception_ptr{},
         {0}};
     {
@@ -290,14 +342,36 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // sets no stop request and waits for no region to empty, so an object can move while
         // another worker holds a raw pointer to it inside one.
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
+        // The activation's region is published for the waits inside it: the join of a fork offered
+        // from this activation has no region of its own to leave, so it leaves this one.
+        const ScopedActiveHandoffRegion activeRegion(region);
         // The frame this activation runs on is this thread's own, taken here and given back here:
         // the caller that offered the call never made one.
-        handle->value = interpreter.vm.callPrepared(
+        // The arguments are read out of the tuple the handle roots: it is a GC object, so the
+        // pointer is asked for here and not kept from the offer -- a collection between the two may
+        // have moved it.
+        std::vector<slot_t> args;
+        if (handle->argsRoot != nullptr) {
+            const Tuple *argsTuple = handle->argsRoot->getAs<Tuple>();
+            args.assign(argsTuple->data(), argsTuple->data() + argsTuple->size());
+        }
+        const slot_t result = interpreter.vm.callPrepared(
             handle->site,
             handle->graph,
             handle->entryPc,
-            handle->args,
+            args,
             handle->openCalls);
+        // The value goes straight into the caller's slot for it, in this thread's region: the caller
+        // is parked in its join and reads it there, and a frame slot is a root -- the one place the
+        // value can wait while a collection runs. A raw slot_t held by the handle would not be.
+        if (handle->callerFrame != nullptr) {
+            const data_idx_t slot = handle->resultSlot;
+            if (slot > 0) {
+                handle->callerFrame->slotBase()[static_cast<size_t>(slot)] = result;
+            } else {
+                handle->callerFrame->set<slot_t>(slot, result);
+            }
+        }
         region.leave();
     } catch (...) {
         // The fault is kept, not raised here: it comes out of the join, on the thread that waited
@@ -320,10 +394,29 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     if (handle->state.compare_exchange_strong(expected, kClaimed, std::memory_order_acq_rel)) {
         runForkBody(raw);
     }
+    // Waiting for this activation is a blocking wait: the region this thread is in is left for the
+    // wait and entered again after it, as every other wait of the scheduler does (taskflow.h, "a
+    // thread never waits for another task while it holds one"). The join has no region of its own,
+    // so it leaves the activation's, published in tActiveHandoffRegion. Holding the region across
+    // the wait is what held the collector off until it gave up; it was also the only thing keeping
+    // the arguments and the value alive, which is why both are roots now.
+    TaskflowGcRegion *const region = tActiveHandoffRegion;
+    if (region != nullptr) {
+        region->leave();
+    }
     while (handle->state.load(std::memory_order_acquire) != kDone) {
         std::this_thread::yield();
     }
-    slot_t value             = handle->value;
+    if (region != nullptr) {
+        region->enter();
+    }
+    // The value is the caller's own slot, written there by the thread that ran the activation.
+    slot_t value = NullSlot;
+    if (handle->callerFrame != nullptr) {
+        const data_idx_t slot = handle->resultSlot;
+        value                 = slot > 0 ? handle->callerFrame->slotBase()[static_cast<size_t>(slot)]
+                                         : handle->callerFrame->get<slot_t>(slot);
+    }
     std::exception_ptr fault = handle->fault;
     if (fault) {
         // A fault is reported where the run would have reached it in program order: the children of
@@ -354,6 +447,11 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
         }
         std::exception_ptr earliest = fault;
         uint64_t earliestSeq        = handle->seq;
+        // The siblings are waited for the same way this activation was: the region is left for the
+        // wait, because a faulted join is still a wait, and the collector is not held off by it.
+        if (region != nullptr) {
+            region->leave();
+        }
         for (void *rawSibling : before) {
             auto *sibling = static_cast<ForkHandle *>(rawSibling);
             // Waited for, not run here: an activation of one of those calls runs whole on the
@@ -366,6 +464,9 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
                 earliest    = sibling->fault;
                 earliestSeq = sibling->seq;
             }
+        }
+        if (region != nullptr) {
+            region->enter();
         }
         {
             std::lock_guard lock(handlesMutex_);
