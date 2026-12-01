@@ -7,3 +7,11 @@
 **前一步不绿不开下一步**；第 ② 步的设计与准备与第 ① 步并行。冻结前做到第几步就是第几步，没做完的接着做、不进定版树；**第 ① 步没有商量余地**。
 
 **这一轮的开局**：① 两条车道在跑（加速期参照 + 构建机二分）；② `lane-editview-a` 领 `lane/prl-each-exec`；⑥ `lane-parked-rebase` 领 `lane/prl-each-dm-triage`（判读活，绑 `misc`）。
+
+## 2026-12-01 `std::prl` 执行 EACH（决策 ②）交回
+
+枝 `lane/prl-each-exec @ 7fd3cb9357`（基点 `1a9ae29813`，1 笔）：`src/stdlib/std/prl/taskflow.cpp +460` / `taskflow.h +16`。落点：`buildGraphPlan` 标出"轮可并行"的重复（EACH 且两区不含其它重复、无尾调用）；线性走查在 Begin 事件把它交给 `runEachInBlocks`，按 join 归并——`collect`（各轮写自己位置，不归并）、`keep`（每块私有数组按块序追加）、`first`（最低命中轮，其上的轮不再开始）、`fastest`（CAS 先到者胜，已运行的轮跑完丢弃，**不加取消**）；故障取最小轮；`prl diag=true` 打印 `N of M round(s) started`（这是唯一的轮数计数源，见缺陷 ③）。
+
+**判据**：① `each` 在 `nvm/fvm/prl` 一致 `24/24`（树的 each/find/race 用例 + comprehension 降级 + 四 join 探针；顺序 10/10 精确；效果形态三后端同文）；② `prl -t 8` 64×400000 负载：cpu/wall **4.1**（load 51）/ **6.9**（load 29），`-t 1` ≈0.76–0.98；③ 4096 轮 `find if x>3` 只起 **5–8** 轮、`find if x>3000` 起 3003、`race do x` 起 2、`collect` 控制 4096。
+
+**四条既有缺陷（不在本枝修）**：① 效果形态的 `each/find/race` 回落成 LOOP，而 LOOP over `Range` 被拒（`it iterates over a 'Range'`）⇒ 效果形态的 EACH 轮不可达；② join 跟体形不跟关键字（`find … if mark(x)` → `keep`/`collect`，`race … do pick(x)` → `collect`）；③ `std::profile` 看不见这些轮（`profile.cpp:665` 在非记录线程上提前返回）；④ `state::fetch_add` 在 EACH 体里被拒（branch-arm invariant）⇒ **语言内的计数源今天不可用**，轮数只能从运行时读。
