@@ -214,3 +214,7 @@ out/latest/bin/camel --lowering ssa <case> std::gir std::nop                    
 2. **粒度上限（写清楚，别当成"一例一形状"）**：拒绝在 `builder_expr.cpp:554-557` 提交诊断后 `throw BuildAbortException()`，而 `gct/builder.cpp:343-352` 是**逐条顶层语句** `try/catch` ⇒ 能拿到"每条顶层语句的第一条拒绝"，**同一条语句里的第二个形状拿不到**。例证：`benchmarks/rq1/matrix/a3_queens.cml` 三个顶层 `var` 各一条 = 3 条。
 
 **一例多形状（同一份读数）**：173 例共 **237 条**拒绝；1 条 130 例、2 条 33 例、3 条 5 例、4 条 2 例、5 条 2 例、8 条 1 例。**≥2 种档的 19 例（11%）**，只有 4 种组合：`Flat+LoopCarried` **10**、`Captured+VarArgument` **7**、`ArmCrossingValue+Flat` 1、`ArmCrossingValue+Flat+LoopCarried` 1；另有 **24 例"同档多条"**。
+
+**`退回 cell = 0` 的含义（补：这一列不是空的）**
+
+`--lowering ssa` 的"退回 cell"读数为 0，含义是全语料 **4564 例里没有一例**的 ssa 图上出现 `:var/new`（没有一个 `var` 保住共享位置）。**这个 0 是同一条判据在同一棵树上量出来的，不是空列**：同一批程序换 `--lowering legacy` 再数，**148 例**的图里共有 **270 个** `:var/new`（每例 1~15 个）——计数法看得见 cell；其中 ssa 也能跑通的 **33 例**（每例 1~4 个）在同一二进制下 ssa 侧**逐个为 0**，另 115 例 ssa 直接拒绝、进不了这一列。⇒ 这 33 例是 **legacy 的对照读数**，不是 ssa 的退回。读数：`D:\Temp\ssa-cells\cells-tip.tsv`，判据 `camel --lowering legacy|ssa <case> std::gir std::nop` 数 stdout 的 `:var/new`，树 `73060ab4a3`，`jobs=3`。
