@@ -1205,7 +1205,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 // A stream is read once on each execution path (design principles 5.4): the check
                 // measured the built graphs above, and what it found is named here, with the rest.
                 reportStreamLinearity();
-                reportIgnoredCapturedWrites();
                 // Before the bodies are let go by reportDroppedEffectsOfBodies.
                 reportUnusedFallibleValues();
                 reportEffectfulConditions();

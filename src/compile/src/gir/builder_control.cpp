@@ -2810,8 +2810,6 @@ node_handle_t Builder::buildBranch(
         gct,
         brchNode,
         joinNode,
-        "The branch",
-        "an arm writes",
         mergeVariable);
 
     if (ssaBranchValue) {
@@ -2894,8 +2892,7 @@ void Builder::mergeArmVariables(
 
 void Builder::attachRegionStatement(
     node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-    node_handle_t chainEntry, node_handle_t chainExit, const std::string &subject, const char *verb,
-    node_handle_t versionOf) {
+    node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf) {
     std::vector<node_handle_t> capturedWrites;
     mergeArmVariables(parts, node, capturedWrites);
     if (versionOf != nullptr) {
@@ -2916,10 +2913,6 @@ void Builder::attachRegionStatement(
     }
     // The name the program wrote, for a variable a closure captured: the port stands for the
     // value the name had where the closure was made, and what the report names is the variable.
-    const auto originOf = [&](node_handle_t variable) {
-        const auto origin = captureOriginOf_.find(variable);
-        return origin != captureOriginOf_.end() ? origin->second : variable;
-    };
     std::vector<DraftGraphBuilder *> callees;
     for (const arm_ptr_t &part : parts) {
         callees.insert(callees.end(), part->callees.begin(), part->callees.end());
@@ -2927,19 +2920,6 @@ void Builder::attachRegionStatement(
     if (ArmBuild *outer = activeArm()) {
         // The parts of this statement are part of the arm it is in.
         outer->callees.insert(outer->callees.end(), callees.begin(), callees.end());
-    }
-    // What the parts write is not an effect: a write to a `var` is a value (design principles
-    // 3.1) -- the branch's value, or the states a loop hands to its next round -- so no part
-    // reports one. What is reported here is a write by a callee a part calls to a variable that
-    // callee captured: that write is not handed back where the call stands
-    // (reportIgnoredCapturedWrites).
-    if (!capturedWrites.empty() && !synced_) {
-        std::vector<node_handle_t> origins;
-        for (node_handle_t variable : capturedWrites) {
-            origins.push_back(originOf(variable));
-        }
-        unit_->pendingIgnoredWrites.push_back(
-            {std::move(callees), origins, gct->origin(), subject, verb});
     }
     if (synced_) {
         // The statement is one statement of the block: the chain enters it and continues from the
@@ -2973,7 +2953,7 @@ void Builder::attachLoopParts(
     }
 
     // Running the loop is like entering an arm, and the LOOP is one statement of the block.
-    attachRegionStatement(loopNode, parts, gct, loopNode, loopNode, "The loop", "its body writes");
+    attachRegionStatement(loopNode, parts, gct, loopNode, loopNode);
 }
 
 node_handle_t Builder::attachVisibleLoopState(
@@ -3284,14 +3264,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
     // Running the EACH is like entering an arm: it uses every variable its regions used and writes
     // those they wrote.
-    attachRegionStatement(
-        eachNode,
-        parts,
-        gct,
-        eachNode,
-        eachNode,
-        "The repetition",
-        "its rounds write");
+    attachRegionStatement(eachNode, parts, gct, eachNode, eachNode);
     LEAVE("EACH");
     return eachNode;
 }
