@@ -1,0 +1,39 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The work segment of a rewritten programme, timed inside the program: one differentiated
+// evaluation of the loss, `time::timed` around it, printed as `REWRITE-WORK seconds=`.
+//
+// It runs under two pipelines, and that is the whole of the difference between the two readings the
+// runtime-cost table compares (`rewrite-eqsat.mjs` runs both):
+//
+//   camel benchmarks/cc/paper-data/rewrite-timed.cml std::opt std::nvm               # greedy
+//   camel benchmarks/cc/paper-data/rewrite-timed.cml std::cxx::saturate std::nvm     # eqsat
+//
+// The rewrite itself is in front of the run, not inside the span: a rewrite pass happens before
+// `main` does, so no program can frame it. That is why the saturation's own duration is read from
+// the profile build's phase timing and not from here (`rewrite-eqsat.cn.md` says which column is
+// which).
+
+import { with_grad } from vjp
+import { timed } from time
+
+with <w: float>
+func loss(x: float) => float {
+    let a = w * x
+    let b = w * x
+    let c = x * x
+    let d = x * x
+    return (a + b) + (c + d)
+}
+
+// The work segment: the gradient and the value of the (already rewritten) loss.
+func work() => float sync {
+    let (value, gradient) = with_grad(loss)<1.5>(2.0)
+    return value + gradient
+}
+
+func main() sync {
+    let (_, nanoseconds) = timed(func (u: int) => float { work() }, 0)
+    'REWRITE-WORK seconds={:.9f}'->format<float(nanoseconds) / 1000000000.0>->println
+}

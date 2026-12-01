@@ -16,6 +16,17 @@ order, taken from the contract's own table. It is data, not a reading.
 | `columns.json` | the twelve file names and their columns, in order |
 | `paper-data.mjs` | the generator: one subcommand per file, plus `all` |
 | `check-headers.mjs` | the header check: every file's header against `columns.json`, every row against its header, the meta file's four pieces, and the implementation behind every pass |
+| `kit-smoke.plan.toml` | the smoke run of the instruments below: each one runs and prints its fields; not a measurement |
+| `e8-commit-gen.mjs` | the E8 commit programme: the whole edit inside two spans, `E8-A` ending in `commit` and `E8-B` in `abort` |
+| `e8-commit-cost.mjs` | the commit's cost: `E8-A` minus `E8-B`, on one binary under both `--commit-check` values, per size |
+| `train-timed.cml` | the timed training chain (`loss -> with_grad` with `opt::cse` in front), one step, and the whole `main` body, as three spans |
+| `size-sweep.mjs` | the whole-run reading of one matrix programme over a size sweep and four back ends |
+| `rewrite-eqsat.mjs` | the rewrite reading: `time_greedy` and `time_eqsat` from in-program spans, `time_saturation` from the profile build's phase timing |
+| `rewrite-timed.cml` | the programme the rewrite reading times, once under the greedy pipeline and once under the saturating one |
+| `rewrite-eqsat.cn.md` | the page that says what each of those three columns is, and what it is not |
+
+The instruments are in the tree because the numbers they write are numbers the paper quotes: the
+size sweep's first run was taken by a copy on one machine, and that copy is gone.
 
 The runtime-cost paragraph of the paper has no mock file — the contract names the file
 `runtime-cost.csv` and no mock defines its header. Its shape is the long table the coordinator chose

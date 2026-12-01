@@ -1,0 +1,45 @@
+# The smoke run of this directory's instruments: each one runs, and each prints the fields the
+# runtime-cost table reads. It is not a measurement -- the numbers are single runs and the sizes are
+# the smallest ones -- so a green here says the kit is wired, and a window still has to be opened for
+# the readings. One entry per instrument.
+id = "cc.paper-data.kit"
+tier = "fast"
+
+[[tests]]
+name = "kit.e8_commit_cost"
+desc = "The commit-cost driver runs one size and prints E8-COST lines under both --commit-check values."
+kind = "behavior"
+tool = "node"
+case = "e8-commit-cost.mjs"
+args = ["${case}", "--smoke"]
+expect_stdout_contains = ["E8-COST 100,tiered,ok,", "E8-COST 100,all,ok,"]
+timeout_ms = 600000
+
+[[tests]]
+name = "kit.size_sweep"
+desc = "The size sweep runs one programme at its smallest size and prints the row count it would write."
+kind = "behavior"
+tool = "node"
+case = "size-sweep.mjs"
+args = ["${case}", "--smoke"]
+expect_stdout_contains = ["ROW 50,nvm,1,ok,"]
+timeout_ms = 600000
+
+[[tests]]
+name = "kit.rewrite_eqsat"
+desc = "The rewrite driver runs both programmes and prints REWRITE lines, one per reading."
+kind = "behavior"
+tool = "node"
+case = "rewrite-eqsat.mjs"
+args = ["${case}", "--smoke"]
+expect_stdout_contains = ["REWRITE time_greedy,", "pipeline std::opt", "REWRITE time_eqsat,", "pipeline std::cxx::saturate", "REWRITE time_saturation,0"]
+timeout_ms = 600000
+
+[[tests]]
+name = "kit.train_timed"
+desc = "The training programme runs with opt::cse in front and prints its three TRAIN- spans."
+kind = "behavior"
+case = "train-timed.cml"
+args = ["${case}", "opt::cse", "std::nvm"]
+expect_stdout_contains = ["TRAIN-CHAIN seconds=", "TRAIN-STEP seconds=", "TRAIN-MAIN seconds="]
+timeout_ms = 300000
