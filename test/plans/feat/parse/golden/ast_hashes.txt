@@ -347,7 +347,7 @@ c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 36c894b986858883 ok benchmarks/cc/hot/a5_collatz_plain.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
-07342a96e521765b ok benchmarks/cc/paper-data/bounds-timed.cml
+0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
 424b390ce3d0fe85 ok benchmarks/cc/paper-data/mlp-e-size.cml
 da7bd6ad41aa2d18 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
 868fe4784d8e6943 ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
