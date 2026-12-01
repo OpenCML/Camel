@@ -449,3 +449,11 @@ ninja: build stopped: subcommand failed.
 - **到底了（可点名一层）**：抹掉发生在 **GIR 建图器**（`src/compile/src/gir/`），不在任何 pass、不在执行。读数：在 `buildProgramOfItsOwn` 里 `builder->rootGraph()` 之后打全部 `Oper` 的 uri —— `BUILDPROG-SUMMARY[opt] oper=37 hasLen=0 hasColl=0 lenUris=-`，即 `opt` 模块被当独立程序构建完后，入口图 **37 个 Oper 节点里没有任何一个 uri 含 `len`，也没有任何一个含 `coll/`**（连 `pv->put<'k',1>` 的 `:coll/map_put` 也不在图里）⇒ **整条"常量 map 构建链（`[] as Map` → `put`）连同 `len(pv)` 在建图阶段就没了**，运行时自然没有 `__coll_len__` 可调（上一轮 LENOP 不响），读者拿到从没写过的槽 = 0。
 - **另排掉两条**（省接手的人重走）：不是 `typeFolder`（全树只有一处 `setTypeFolder` 注册：`src/stdlib/tensor/ops/registry.cpp:298`，`:coll/len` 没有类型折叠器）；不是 `std::opt` 的 `generic.cpp` 折叠（实测该循环在 `opt::cse` 这条 pipeline 里一次都不进入）。
 - **下一步该看的位置**（`src/compile/src/gir/builder_call.cpp`）：约 `:2039-2060`（判定实参"是常量"的三条路 `constantOfNode` / `staticArgOf` / `foldConstantCall`）、约 `:2765-2796`（算子调用的静态求值收尾 `resolutionInputs.statics` → `typeFoldedValues_[targetNode]`，以及谁消费 `typeFoldedValues_` 把它换成 Data 常量节点）。**要打的是"这个算子调用被折成了什么值、折的时候实参的静态表示是什么"**——即 Map 常量在建图器里的表示（是不是 note 22 那种"带类型的槽的容器"而非 `Table` 头，导致 `:coll/len` 的 `size()` 读到 0）。**一句话交接**：`len(Map)` 在 pass 里得 0 = 建图器把一个常量 Map 的 `:coll/len` 折成了 0（`builder_call.cpp` 的静态实参折叠路径），执行期根本看不到这个调用；`coll/map_put` 在同一处一起消失可作旁证。**修法仍排冻结后。**
+
+## 2026-12-01 夜：`len(Map)` 注释改写的落地与"改注释要重录 AST 记录"这条固定代价
+
+`lane/len-map-comment` 重做为一笔（`2571f508f1`，基 `e229d06ec6`），**3 个文件、+4/−6**：用例注释改成实测口径（"程序里长度是表的条目数；pass 里读到的是执行器自己的槽，今天没有 pass 取 `len(Map)`，所以那条读数不由这条用例钉住"）、计划 `desc` 同步、**`test/plans/feat/parse/golden/ast_hashes.txt` 一行重录**。落地：合并提交 `5a054f9e567a`，`builds 1（23.8 s）/ reading 3 plan(s), 0 red, 0 new`。
+
+**为什么必须多这一个文件（值得记成规矩）**：AST 记录哈希的是 **`.cml` 文件本体、含注释** ⇒ **改注释必然让该文件的记录行 stale**，`frontend.ast_record_changed` 会红。上一版 `8d68dacd7fa1` 就是这么被**读数**拦下的（`new red parse.frontend frontend.ast_record_changed`、`pushed no (new reds)`）。**正规做法**：`-UpdateAstHashes -AstOnly <case>` 重录，并**还原工具顺带的排序改动**，让记录 diff 保持 1 行。⇒ **"只改注释"的车并不等于"只动一个文件"**；它与"注释车不用重读"是两件事。
+
+**上一版被 pre-push 钩子拒的真因（我的措辞，不是车道）**：新增注释行里写了被回退的提交号与"曾经/原本"这类过程史。钩子**按每笔非合并提交**扫新增行，后来再补一笔删掉那句话**不解决问题**——枝必须从修好的基重建。⇒ 注释里只写**现在的口径**，不写过程。
