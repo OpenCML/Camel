@@ -2112,9 +2112,15 @@ async function verifyOnly(spec) {
 // ---- checking against the registered operators --------------------------------------------
 
 // The install a run measures: `--camel <path>` on the command line, else this tree's `out/latest`.
-// The stamp check runs once per process, the first time a mode actually needs the compiler, so
-// `--write` / `--verify-doc` / `--audit` -- which read the tree only -- need no install at all, and
-// a mode that compiles pays for one `build-info.js check` rather than one per example.
+// The stamp check runs once per process, the first time a mode actually needs the compiler, so a mode
+// that compiles pays for one `build-info.js check` rather than one per example.
+//
+// The operator lists come from the compiler, not from the tree: `--write` and `--verify-doc` render
+// the page through `registeredOperators()`, which asks the installed `camel --verify-ops` what this
+// tree registers, and `--verify-docs` compiles the examples it documents. Every mode therefore needs
+// this tree's install (or `--camel <path>` pointing at one); none of them reads the tree alone, which
+// is why a seat that does not build cannot run the page's check and the merge step that needs it runs
+// on the build host.
 let installChecked = false
 
 function thisTreeCamel(why) {
