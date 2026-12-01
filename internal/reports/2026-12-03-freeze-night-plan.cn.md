@@ -223,3 +223,11 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 合并位报：`[camel-remote] not scanning D:\Temp for hand-made checkouts: 35446 entries, over the 4096 this reading walks; its registered worktrees are still in the list above`。
 ⇒ **`D:\Temp` 下临时目录已 35446 项**，超过它扫 4096 项的上限，于是它跳过扫描"手搓 checkout"、只认**注册过的 worktree**。这是它自己声明的行为，不是失败；但**若有人（或某条车道）在 `D:\Temp` 里手工建树而没注册，那棵树不会被看见**。冻结夜前后避免在 `D:\Temp` 手搓树；清理 `D:\Temp` 由协调者另办。
+
+### 5.3 那两条红的归属（2026-12-01 晚，`task-651`，只报不改）
+
+- **`selfchecks.merge_batch` 的 5 个失败 = 夹具滞后，不是工具坏了**：`e8b1a0044c`（`scripts/merge-batch.mjs` `+156/−44`、`scripts/generated-files.json`、`camel-remote.ps1`）**没有同步改** `test/tools/merge-batch.test.mjs`，而 5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对**实测 `check,write,check,check`**，期望提交主题 `generated files regenerated on the merged tree` 对**实测多了 `checked and`**。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。
+  ⇒ **对冻结夜的含义**：**合并动作照常可用**（今天 `fsh-dev`、`misc-prl-poison-stress`、`ssa-residue` 都正常走），红的是"自检的期望"，不是"合并的行为"。
+- **`selfchecks.host_tokens` 的 4 个失败 = 读数机制与环境不一致**：判词一致地打印 `pool size=3 … reading=/proc/locks … free=3 held=0 peak=0`——**读不到"被持有"的事实**；这一片最近三笔 `b93f139cd0` / `b95c0cfe09` / `b35ad61d07` 都在动 `/proc/locks` 与 lease 计数。**原因未证**（可能该跑法下 flock 不体现在 `/proc/locks`）。
+  ⇒ **对冻结夜的含义**：令牌池的**行为**未必坏，坏的是"它对持有量的读数"；论文里写"读数不可用"，不写"令牌池坏了"。
+- **两处都归决策者**（合并工具、锁与令牌池）；**协调者不代改**，只在您确认"新调用序列是意图"之后派一条只改夹具的车道。
