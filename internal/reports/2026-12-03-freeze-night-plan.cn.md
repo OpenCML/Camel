@@ -85,6 +85,16 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    同一份产物上 `--tier debug` 三条全绿（`debug.view_escape_aborts` 等，`total: 3, pass: 3`）。
    ⇒ 论文与冻结页凡写"整层绿"的地方，**必须写明是 Release 层**。
    （入口：`--build debug` 是既有开关，`CAMEL_HOME` 指 `out/debug` 不成立——`run-tests.mjs:720` 会覆盖它。）
+   **五条的分诊结论（`D-1201-074 ⑤`，冻结前能定的已定）**：**2 条"只在 Release 成立"的钉子**
+   （`runtime.invariants.node_body…` 是 `ASSERT` 在 `GUARD` 之上、两种构建都 `abort`；`commit_checks.camel_pass_is_asked…`
+   的两条期望互斥），**3 条真缺陷、两个根**：
+   · `analysis.parallelism.fvm` ⇒ `common/tree.h(66)` `Node already has a parent`，根在 `src/parse/src/ast/builder_expr.cpp:1726-1734`
+     的两个 `for` 把**同一条语句**再 `<<` 进新列表而没有先 `takeAt`（正确惯用法在 `builder_rule.cpp:286-315`）。
+     **冻结前不修**：改一次要动 **41 行 golden AST**（`probe/editview/*` 36、`editview_b/*` 2、`blockscope` 1、`graph_pass` 1、
+     `src/stdlib/analysis.cml` 1，`ast hashes: 5029 file(s) read, 41 stale`）并改 `data.h:437-440` 的契约；Release 仍全绿
+     （`[PASS] analysis.parallelism.fvm`），补丁存 `D:\Temp\ast-balance-takeAt.patch`。
+   · `opt.rewrite_application.abandoned_leaves_nothing` 与 `opt.savepoint.rewrite_and_round` ⇒ `runtime/draft_undo.cpp(712)`
+     `rollbackTo leaves the draft the mark found`（`mark at 3 / draft at 5`、`mark at 7 / draft at 8`，"a write of that class went round its hook"）
 
    **这 5 条的分诊结论（2026-12-01，同一份 `86f84ebca56d` 产物上重跑取回 `[FAIL]`+`[INFO]`+`stderr` 全文）：
    两类，不是一类**——凡把它们笼统写成"5 个缺陷"或笼统写成"环境问题"都是错的。
