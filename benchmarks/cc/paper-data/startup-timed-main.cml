@@ -18,14 +18,19 @@
 // wherever the interval is one call; the start-up is a run of statements, so it is two `now()` reads
 // here, exactly as `mc_pi_timed.cml` does for its sampling.
 
+// The `work` below is the placeholder a copy replaces: a counted loop whose total the body prints,
+// written the way the matrix programs write one (`benchmarks/rq1/matrix/a4_permute.cml`: `loop` with
+// its state, the tuple in the body being the next state). It is here so this template is a program
+// the front end accepts and the instrument's interval can be read off a run of it; the files that
+// use it keep their own work.
+
 import { now } from time
 
 func work(n: int) => int {
-    let total = 0
-    for (i in 0 .. n) {
-        total = total + i
+    let r = loop i = 0, total = 0 while i < n do {
+        (i + 1, total + i)
     }
-    return total
+    return r.1
 }
 
 func main(n: int) sync {
