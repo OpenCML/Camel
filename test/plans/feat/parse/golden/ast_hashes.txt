@@ -3185,6 +3185,7 @@ f295c0690f1ed535 ok test/cases/loops/state_in_place_block.cml
 25820fda0e5fe986 ok test/cases/loops/state_in_place_multi.cml
 3249d9f932ff940c ok test/cases/loops/struct_state.cml
 be2d3a6cbe068b2c ok test/cases/loops/tuple_destructure.cml
+06b7deea1c692963 ok test/cases/loops/without_state.cml
 efd773a64269d745 ok test/cases/loops/zero_leaf_state.cml
 c24cf32f5d3c26e1 ok test/cases/macro/hof_calls.cml
 94bdd37b3e083e39 ok test/cases/modules/bytes_fault_from_array.cml

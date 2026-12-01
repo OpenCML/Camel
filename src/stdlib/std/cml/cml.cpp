@@ -3566,10 +3566,11 @@ class CmlPrinter {
         if (view.collectionCount() != 0) {
             fail(ref, "a loop that collects values into arrays");
         }
-        if (view.stateCount() == 0) {
-            // The source spelling of a loop declares at least one state name; a loop without
-            // one has no source form.
-            fail(ref, "a loop without state");
+        if (view.stateCount() == 0 && !view.iterable().has_value()) {
+            // A head with no state is written `loop for x in xs do ...` (design principles 3.10):
+            // the sequence is what the head opens with, and a loop with neither a state nor one
+            // has no source form (the front end refuses it as well).
+            fail(ref, "a while loop without state");
         }
         const size_t states = view.stateCount();
         const bool iterates = view.iterable().has_value();

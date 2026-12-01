@@ -51,6 +51,19 @@ expect_output_not_contains = ["native after fault"]
 timeout_ms = 20000
 
 [[tests]]
+name = "loops.without_state"
+desc = "A loop whose head has no state (design principles 3.10): `loop for x in xs do println(x)` walks a sequence for its effects and gives void, so it is written where a statement goes; a sequence the expression builds, a body that writes an outer `var` (`total = 6`, the carried state of 3.5) and an empty sequence (no round) are the same form. The same output on the four back ends."
+kind = "behavior"
+case = "../../../cases/loops/without_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n10\n20\ntotal = 6\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "loops.shapes"
 desc = "The four shapes of 3.10 on the four back ends: one state over an array (14), two states under a condition whose value is their tuple (5 10), a struct as the state and as the body (11), `for ... while` with an `if` body that stops at the first element above 9 (12) or runs out of elements (-1)."
 kind = "behavior"
