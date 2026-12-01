@@ -32,10 +32,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..', '..', '..')
 
 const binArg = process.argv.indexOf('--bin')
+const defaultBin = path.join(root, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 const bin =
     binArg >= 0 ?
         path.resolve(process.argv[binArg + 1]) :
-        (process.env.CAMEL_BIN ?? path.join(root, 'out', 'latest', 'bin', 'camel.real'))
+        (process.env.CAMEL_BIN ?? defaultBin)
+if (!fs.existsSync(bin)) {
+    // Without a binary every row reads "-" and both roads look equal-but-empty, which is the shape a
+    // real disagreement would not have; refuse instead of writing that table.
+    console.error(`no camel binary at ${bin}: pass --bin <camel> or set CAMEL_BIN`)
+    process.exit(2)
+}
 
 // The page's five programs. Three of them are the instruments the page kept beside it; `svm` is a
 // case; `spectral_norm` is the RQ1 model, chosen by the reading: its greedy road is 415 nodes, the
@@ -67,7 +74,10 @@ function read(program, passes) {
     } catch (error) {
         status = error.status ?? 'spawn-failed'
         out = error.stdout ?? ''
-        stderr = (error.stderr ?? '').split('\n').filter(Boolean).slice(0, 2).join(' | ')
+        // A run that never started has no stderr; without its code the row would say only "no
+        // GRAPH_STATS", which reads the same as a road that ran and printed nothing.
+        const detail = (error.stderr ?? '') || (error.code ? `${error.code} ${String(error.message).split('\n')[0]}` : '')
+        stderr = String(detail).replaceAll('\n', ' ').replaceAll(',', ';')
     }
     const line = out
         .split('\n')
