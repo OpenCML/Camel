@@ -29,6 +29,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -2198,6 +2200,34 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
+    // A reading, not a check: how many graphs this commit actually asks, against how many the
+    // program it publishes holds (`--commit-check all` is the option under test, and a count is
+    // the only thing that tells "all asked every graph" from "all asked what tiered asks"). It is
+    // behind the build's own debug switch and an environment word, because it prints once per
+    // commit and a shipped run must not write it; `NDEBUG` compiles the whole block out.
+    //
+    // The numbers answer the question the paper's table cannot, with no timing in them:
+    //   tier       the option's reading for this commit;
+    //   committed  graphs the published program holds (`Program::graphs`, every graph by id);
+    //   before     graphs the program this session started from held (the same count, before the
+    //              commit: a commit that publishes one graph out of a wide program shows up here);
+    //   encoded    graphs this commit re-encoded (`fresh`);
+    //   asked      entries the check loop below walks.
+#if !defined(NDEBUG)
+    if (const char *countOn = std::getenv("CAMEL_COMMIT_CHECK_COUNT");
+        countOn != nullptr && countOn[0] != '\0' && countOn[0] != '0') {
+        const Program *before = program_.get();
+        std::fprintf(
+            stderr,
+            "[commit-check-count] tier=%s committed_graphs=%zu before_graphs=%zu encoded=%zu "
+            "asked=%zu\n",
+            checkAll ? "all" : "tiered",
+            committed->graphs().size(),
+            before != nullptr ? before->graphs().size() : 0,
+            fresh.size(),
+            asked.size());
+    }
+#endif
     // The walks this commit's questions share (`CommitCheckWalks`, resources.h): a commit that
     // changed several graphs asks each of them the same two questions, and the callees' footprints
     // under them are the same reads. One walk for the commit, and every ask below reuses it; a
