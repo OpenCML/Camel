@@ -1,0 +1,22 @@
+/**
+ * A range walks the integers it names, in two shapes. `for i in 0 .. 4` counts instead of building
+ * the array (design principles 4.2) and is a LOOP over the interval; an EACH takes a round's element
+ * from the two bounds and the round's number, so it never builds the array either. A repetition whose
+ * rounds write a resource is lowered as a LOOP in the rounds' order, and a LOOP walks elements: what
+ * it walks is the array the range's `to_array` names, so the rounds are the integers the range spells
+ * and none of them is refused with "it iterates over a 'Range'".
+ */
+func note(x: int) => int sync {
+    println("note " + string(x))
+    return x * 2
+}
+
+func main() sync {
+    let r = 0 .. 4
+    println(loop s = 0 for i in r do s + i)
+    println(loop s = 0 for i in 0 .. 4 do s + i)
+    println(each for x in 0 .. 4 do note(x))
+    println(each for x in r do note(x))
+    println(find for x in 0 .. 10 if x > 3)
+    println(each for x in 0 .. 6 if x % 2 == 0 do note(x))
+}

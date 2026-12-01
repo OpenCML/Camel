@@ -2490,6 +2490,7 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
+8945da848ef92e5a ok test/cases/consistency/comprehension/each_effect_joins.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
@@ -2505,6 +2506,7 @@ c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cm
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
+89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
@@ -4610,14 +4612,14 @@ dfe5307a0fe5e59a ok test/cases/opt/rewrite/abandoned_application.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
 2d92990199230e04 ok test/cases/para/core/asian_option_mc.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml
-2da32e1310f82620 ok test/cases/para/core/bootstrap_medians.cml
+646b0c9d220e9f9f ok test/cases/para/core/bootstrap_medians.cml
 4e204edfcca1535f ok test/cases/para/core/closure_capture_gives_its_box_back.cml
-b2d419f425c52b5c ok test/cases/para/core/concurrent_alloc.cml
+faff5887c0d11831 ok test/cases/para/core/concurrent_alloc.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
-8f92e08e525666e9 ok test/cases/para/core/file_chunk_hash.cml
-b8aafd72754e5ce1 ok test/cases/para/core/filter_keeps_all.cml
+03423a028903fff9 ok test/cases/para/core/file_chunk_hash.cml
+dd094c0d8665b36a ok test/cases/para/core/keep_keeps_every_round.cml
 64dd722937c1a18f ok test/cases/para/core/map_chunks.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 7f217ca1ac8b5be0 ok test/cases/para/core/map_result_order.cml

@@ -7,6 +7,12 @@ import { seed, shuffle, sample, next_key } from random
 import { stdev } from statistics
 import { now } from time
 
+// The leaf of one bootstrap replica: the sampled array is sorted and its middle element answers.
+func median_of(arr: int[]) => int {
+    let sarr = sort(arr)
+    return sarr[len(sarr) / 2]
+}
+
 func main() sync {
     let source_size = 200000
     let sample_size = 40000
@@ -31,15 +37,10 @@ func main() sync {
     
     'Sorting {} sampled arrays in parallel...'->format<replicas>->println
     let sort_start = now()
-    let medians = [b0, b1, b2, b3, b4, b5, b6, b7]->map<func (arr: int[]) => int {
-        let sarr = sort(arr)
-        return sarr[len(sarr) / 2]
-    }>
+    let medians = each for arr in [b0, b1, b2, b3, b4, b5, b6, b7] do median_of(arr)
     let sort_duration = now() - sort_start
     
-    let wide = medians->map<func (m: int) => float {
-        float(m)
-    }>
+    let wide = each for m in medians do float(m)
     'medians = {}'->format<medians>->println
     'mean = {:.2f}'->format<mean(wide)>->println
     'stdev = {:.2f}'->format<stdev(wide)>->println

@@ -1,10 +1,19 @@
 /**
- * Parallel file hashing workload used to verify chunked IO plus compute stages can fan out and reduce deterministically.
+ * Parallel file hashing workload used to verify chunked IO plus compute stages can fan out and reduce
+ * deterministically. The program writes its own input first, out of the fixed text below, so the size
+ * and every digest it prints are the same on every machine and in every run; it prints no duration,
+ * because a wall-clock reading is not a value this case asserts.
  */
 
-import { exists, file_size, read_chunk } from fs
+import { file_size, read_chunk, write_text } from fs
 import { sha256 } from hash
-import { now } from time
+
+// The input: ten lines of one fixed sentence, written to the path the test plan names.
+func input_text() => string {
+    let line = 'the quick brown fox jumps over the lazy dog 0123456789\n'
+    let lines = each for i in 0 .. 10 do line
+    return lines->join<''>
+}
 
 // SHA-256 applied `rounds` times, each to the hexadecimal text of the one before.
 func sha256_rounds(s: string, rounds: int) => string {
@@ -17,32 +26,27 @@ func digest_chunk(path: string, offset: int, size: int) => string sync {
     return sha256_rounds(block->sha256 !! '', 2047)
 }
 
-func main() sync {
-    let dbg_path = './out/latest/bin/camel-db.exe'
-    let exe_path = './out/latest/bin/camel.exe'
-    let fallback_path = './README.md'
-    let path = if exists(dbg_path) then dbg_path
-    else if exists(exe_path) then exe_path else fallback_path
+// One round of the repetition: the chunk that starts where round `i`'s rounds put it, hashed.
+func chunk_digest(path: string, i: int, chunk_size: int, total_size: int) => string sync {
+    let offset = i * chunk_size
+    let remain = total_size - offset
+    let size = if remain <= 0 then 0
+    else if remain < chunk_size then remain else chunk_size
+    return digest_chunk(path, offset, size)
+}
+
+func main(path: string) sync {
+    let _ = input_text()->write_text<path>
     let total_size = (path->file_size !! 0)
     let chunks = 32
     let chunk_size = (total_size + chunks - 1) / chunks
     
-    'Hashing file: {}'->format<path>->println
     'File size: {} bytes, chunks: {}, chunk size: {} bytes'->format<total_size, chunks, chunk_size>->println
     
-    let start = now()
-    let chunk_hashes = (0 .. chunks)->map<func (i: int) => string {
-        let offset = i * chunk_size
-        let remain = total_size - offset
-        let size = if remain <= 0 then 0
-        else if remain < chunk_size then remain else chunk_size
-        return digest_chunk(path, offset, size)
-    }>
+    let chunk_hashes = each for i in 0 .. chunks do chunk_digest(path, i, chunk_size, total_size)
     let final_digest = sha256_rounds(chunk_hashes->join<''>, 512)
-    let duration = now() - start
     
     'First 4 chunk hashes:'->println
     chunk_hashes[0..4]->println
     'Final digest = {}'->format<final_digest>->println
-    'Chunk hashing completed in {:.2f} seconds'->format<duration>->println
 }
