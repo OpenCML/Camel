@@ -415,3 +415,15 @@ Camel Invariant Violation:
 **`offered/taken` 不是用例的固定属性**：`shapes.cml` `-t 8` 300 次 `offered` 1685–4289（254/300 恰 1685）、`taken` 183–463；引用须带负载与机器。
 
 **读数纪律**：读数一律对**冻结产物**跑——同机别的车道会重建 `out/latest`，读到半覆盖的 stdlib 会得到 `'println' is not exported`（37 条）与 SIGBUS（1 条）；冻结后同批 1200 次在高负载下全过。
+
+## 2026-12-01 P0 定位：一条过时注释，一根没接上的线
+
+**先撤回一条机制**（同前两次撤回同一规格，不进论文当结论）：早先据 `taskflow.h:124-125` 的注释判断"分配里触发的回收不经过 poll"，**不成立**——`gen.cpp:622-660` 的 `allocUnlocked` 在分配点只 `requestCollectionAtSafepointUnlocked`（置 pending，对象 old 出生），真正收集只在 `safepoint()`（`gen.cpp:388-436`，断言 `atSafepoint_`）。**那句注释是过时的。**
+
+**真正的洞**：`hosted.cpp:33-40` 的 `fastVmSafepointSlowPath` 在没有 `poll` hook 时直接 `autoSpace().safepoint()` 就地收集；而 `handoff.cpp:264-305` 的 `runForkBody`（被取走的 fork 在别的 worker 上跑）只装了 `FastVmForkScope`、**没装 `FastVmSafepointScope`** ⇒ 取走线程的每个 call-boundary 安全点都在本线程收集，不设 `stopRequested_`、不等别区空 ⇒ 别的 worker 区内持裸指针时对象被搬走。
+
+**与插桩读数一致**（`mark_map_arr` 一处插桩，70 次）：字面判据"写进 `res` 的地址 ≠ map 开始时地址"在 30/30（连 `-t 1` 10/10）都成立（poison 每个安全点都搬，代码的重读接住了）⇒ **不能判**；能判的是"**一次 `set` 之内地址被换掉**"：**6/70，6/6 都在失败运行**，59 次正确运行 0 次。写入时 `depth=1` 70/70、`poison_now=0` 70/70 ⇒ 地址是在这次 `set` 期间被换掉的。
+
+**修法**：`runForkBody` 里 `callPrepared` 之前加 `const FastVmSafepointScope safepoints({&pollSafepoint, &region});`（1 行）。判据：开 poison 三宽度（默认/`-t 8`/`-t 1`）各 3×20 全对无 134/139；**不开 poison 默认宽度 3×20 全对**；`stress/para/handoff_prl_poison` 修前红/修后绿；`feat/para`+`smoke` fast 无新红。
+
+**三条纪律由此再确认**：注释不能当机制（第三例）；"字面判据"要问它能不能区分正确与错误运行（第二例）；"无 poison 全对"与"`offered=0`"同规格——都不是证据。
