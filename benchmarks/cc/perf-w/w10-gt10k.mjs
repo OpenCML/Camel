@@ -40,7 +40,14 @@ function arg(name, fallback) {
     const index = process.argv.indexOf(name)
     return index >= 0 ? process.argv[index + 1] : fallback
 }
-const bin = path.resolve(arg('--bin', process.env.CAMEL_BIN ?? path.join(root, 'out', 'latest', 'bin', 'camel.real')))
+const defaultBin = path.join(root, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+const bin = path.resolve(arg('--bin', process.env.CAMEL_BIN ?? defaultBin))
+if (!fs.existsSync(bin)) {
+    // With no binary every band reads "-" and the row blames the pass under test; refuse instead of
+    // writing that table.
+    console.error(`no camel binary at ${bin}: pass --bin <camel> or set CAMEL_BIN`)
+    process.exit(2)
+}
 const target = Number(arg('--target', '10000'))
 const shape = arg('--shape', 'literal')
 const budgetSeconds = Number(arg('--budget', '600'))
@@ -90,7 +97,12 @@ function stats(programPath, passes, budgetMs = 0) {
     } catch (error) {
         if (error.signal === 'SIGKILL' || error.code === 'ETIMEDOUT') throw error
         out = error.stdout ?? ''
-        if (out === '') throw new Error(`camel failed with no GRAPH_STATS: ${error.stderr ?? error.message}`)
+        if (out === '') {
+            // A run that never started has no stderr either; without its code this message would
+            // read the same as a program that ran and printed nothing.
+            const detail = error.stderr ?? (error.code ? `${error.code} ${String(error.message).split('\n')[0]}` : error.message)
+            throw new Error(`camel failed with no GRAPH_STATS: ${detail}`)
+        }
     }
     return out
         .split('\n')
