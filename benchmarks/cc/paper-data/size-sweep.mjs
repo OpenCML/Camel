@@ -17,9 +17,28 @@
 //       --backends nvm,fvm,jit,cpp --opt 1 --reps 3 --out <csv>
 //   node benchmarks/cc/paper-data/size-sweep.mjs --smoke      # b1, size 50, nvm, one repetition
 //
+// `--camel` may be relative: it is resolved once against the caller's directory, because every run
+// is spawned with the programme's directory as `cwd` (see `camelBinary`).
+//
 // Cost guard: a back end that times out at one size is marked `timeout` and its larger sizes are
-// `skipped`, so a slow tail cannot eat the window. The window is the caller's; the CPU% seen before
-// each run is recorded beside the numbers.
+// `skipped`, so a slow tail cannot eat the window. The window is the caller's.
+//
+// `load_pct` is written empty on purpose (see `loadPercent`): reading the machine's load on Windows
+// means asking WMI, and that query is itself CPU work in the middle of the measurement -- it read
+// 66% and 94% on a quiet machine. The column stays in the header so a reader can see the driver
+// knew to ask, and stays blank so it cannot be mistaken for a reading.
+//
+// Any row whose `status` is not `ok` carries the reason in `note`: the child's first `error[...]`
+// line when it printed one, else its first non-empty line, else the spawn's own error (`ENOENT` for
+// a binary that is not there). `first_line` keeps its single meaning -- the programme's own first
+// line of output -- because folding a failure reason into it costs the column its meaning. A bare
+// `refused` beside a millisecond count is what let a missing binary read as a back end refusing.
+//
+// The cpp row is three commands -- generate, compile, run -- and `--whatif` prints all three. The
+// compile line carries the installation's include path, its library directory and the runtime
+// library (`-llibcamel` on Windows, `-lcamel` plus an rpath on POSIX); the run is given a `PATH`
+// (or `LD_LIBRARY_PATH`) that contains the library directory, without which the executable exits
+// at once with `0xC0000135` because it cannot find `libcamel`.
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -87,7 +106,14 @@ function expandSizes(text) {
 }
 
 function camelBinary(given) {
-    if (given) return given
+    // Always absolute, even when the caller gave a relative path: every run below is spawned with
+    // `cwd` set to the programme's own directory, so a relative binary name resolves against that
+    // directory and not against the shell's. Measured on the build host, `--camel out/latest/bin/camel`
+    // produced four rows of `refused` with `wall_ms` 1-3 and no error text -- a shape that reads
+    // exactly like "the back end refused" when the truth is that the child was never started. A
+    // driver that fails silently is worse than one that refuses loudly, so the path is resolved once,
+    // here, where the caller can see it.
+    if (given) return path.resolve(given)
     const home = process.env.CAMEL_HOME
     const names = process.platform === 'win32' ? ['camel.exe', 'camel'] : ['camel']
     if (home) for (const n of names) if (fs.existsSync(path.join(home, 'bin', n))) return path.join(home, 'bin', n)
@@ -111,30 +137,52 @@ function programOf(id) {
     throw new Error(`size-sweep: unknown programme id ${id} (no row in benchmarks/rq1/matrix/programs.tsv)`)
 }
 
-function run(exe, argv, cwd, limitSec, env) {
+function run(exe, argv, cwd, limitSec, extraEnv) {
     const started = Date.now()
     const r = spawnSync(exe, argv, {
         cwd,
         encoding: 'utf8',
         timeout: limitSec * 1000,
         maxBuffer: 256 * 1024 * 1024,
-        env: env ? { ...process.env, ...env } : process.env,
+        env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
     })
     const wallMs = Date.now() - started
     const timedOut = r.error && (r.error.code === 'ETIMEDOUT' || String(r.error.message).includes('timed out'))
-    return { exit: timedOut ? 124 : (r.status ?? 1), wallMs, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') }
+    // A child that never started has no status and no stderr: `spawnSync` puts the reason in `error`
+    // (`ENOENT` for a binary that is not there). Dropping it is what made a missing `--camel` path
+    // look like a back end refusing to run.
+    return {
+        exit: timedOut ? 124 : (r.status ?? 1),
+        wallMs,
+        stdout: String(r.stdout || ''),
+        stderr: String(r.stderr || ''),
+        error: r.error ? String(r.error.message || r.error.code || '').split('\n')[0] : '',
+    }
+}
+
+// The reason a step failed, for the `note` column: the first non-empty `error[...]` line of the
+// child's stderr when there is one (that is the runtime's own diagnosis), else its first non-empty
+// line (a compiler or the spawn's own `ENOENT`). `first_line` keeps its meaning -- the programme's
+// own first line of output -- so the reason goes in its own column instead of being folded into that
+// one.
+function failureReason(stdout, stderr, error) {
+    const lines = [String(stderr || ''), String(stdout || '')]
+        .flatMap((text) => text.split(/\r?\n/))
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+    const diagnosed = lines.find((line) => /error\[|error:|^ENOENT|no such file/i.test(line))
+    const picked = diagnosed || lines[0] || error || ''
+    return picked.replace(/,/g, ';').slice(0, 160)
 }
 
 function loadPercent() {
-    if (process.platform !== 'win32') {
-        try {
-            return (Number(fs.readFileSync('/proc/loadavg', 'utf8').split(' ')[0]) * 100).toFixed(1)
-        } catch {
-            return ''
-        }
-    }
-    const ps = spawnSync('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average'], { encoding: 'utf8' })
-    return ps.status === 0 ? Number(String(ps.stdout).trim()).toFixed(1) : ''
+    // Windows: deliberately empty. The gauge that used to live here was one
+    // `Get-CimInstance Win32_Processor` per repetition -- the metric that once made a clean window
+    // read 66 % / 94 % by driving WmiPrvSE itself, and 84 spawns of `powershell` slow the sweep by
+    // ~1.2 s per row. The window's load is the caller's gate reading; `load_pct` is left blank and
+    // the page says so, rather than publishing a number taken with an instrument that perturbs what
+    // it measures.
+    return ''
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -146,12 +194,31 @@ const clang = args.clang || process.env.CLANGXX || 'clang++'
 // include path the translation stops at its first `#include`, which is a build fault of this
 // driver and not a finding about the back end; it used to be recorded as `compile-failed` with no
 // reason attached, and the cpp column came out empty for that reason alone.
-const home = path.dirname(path.dirname(camel))
-const includeDir = path.join(home, 'include')
-const libsDir = path.join(home, 'libs')
+const camelHome = path.dirname(path.dirname(camel))
+const includeDir = path.join(camelHome, 'include')
+const libsDir = path.join(camelHome, 'libs')
+// The generated C++ carries `#include "camel/standalone/runtime.h"` and calls into
+// `camel::standalone::bridge`, so the compile needs the install's include and library directories:
+// without them the cell reads `compile-failed`, which is not the back end refusing. Measured on the
+// mirror: no `-I` gives `fatal error: 'camel/standalone/runtime.h' file not found`; `-I` without
+// `-L`/`-llibcamel` gives `lld-link: error: undefined symbol: ... bridge::call(...)`; with both the
+// exit code is 0. They are passed unconditionally, because a translation that does not need the
+// runtime is unharmed by an unused library and a translation that does need it is not something a
+// marker in the text has to be trusted about.
+// The library's spelling is the platform's: `libcamel.lib` on Windows, `libcamel.so` on POSIX, where
+// the matrix's own POSIX runner (`run_cell.sh`) passes `-lcamel` and an rpath.
+const cppLinkArgs =
+    process.platform === 'win32' ? ['-L', libsDir, '-llibcamel'] : ['-L', libsDir, '-lcamel', `-Wl,-rpath,${libsDir}`]
+// The executable needs to find `libcamel` at run time: without the library directory on its loader
+// path it exits at once with `0xC0000135` (-1073741515) and no output. The generated source says so
+// itself, and `run_cell.ps1` sets the same thing.
+const cppExeEnv =
+    process.platform === 'win32'
+        ? { PATH: `${libsDir}${path.delimiter}${process.env.PATH || ''}` }
+        : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }
 const program = programOf(args.id)
 const work = fs.mkdtempSync(path.join(os.tmpdir(), `size-sweep-${args.id}-`))
-const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct']
+const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct', 'note']
 const lines = []
 lines.push(`# size-sweep  id ${args.id}  programme ${path.relative(root, program).replace(/\\/g, '/')}`)
 lines.push(`# sizes: ${args.sizeList.join(',')}  backends: ${args.backendList.join(',')}  opt: ${args.opt}  reps: ${args.reps}`)
@@ -164,7 +231,7 @@ for (const backend of args.backendList) {
     let dead = false
     for (const size of args.sizeList) {
         if (dead) {
-            lines.push([size, backend, 0, 'skipped', '', '', '', '', '', ''].join(','))
+            lines.push([size, backend, 0, 'skipped', '', '', '', '', '', '', 'a larger size was not tried: an earlier size timed out'].join(','))
             continue
         }
         for (let rep = 1; rep <= args.reps; rep++) {
@@ -175,8 +242,21 @@ for (const backend of args.backendList) {
             if (args.opt) argv.push('std::opt')
             if (backend === 'cpp') argv.push('std::cpp', 'std::nop', `--time-phases=${tp}`)
             else argv.push(`std::${backend}`, '--arg', `size=${size}`, `--time-phases=${tp}`)
+            // The cpp row is three commands, not one: generate, compile, run. `--whatif` has to
+            // print all three -- it printed only the generator for a long time, which hid both a
+            // missing include path and a missing loader path, and a dry run that hides the
+            // commands a real run gets is not a dry run.
+            const cpp = path.join(work, `prog-${tag}.cpp`)
+            const bin = path.join(work, `prog-${tag}${process.platform === 'win32' ? '.exe' : ''}`)
+            const compileArgv = ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp, ...cppLinkArgs, '-o', bin]
+            const exeArgv = ['--arg', `size=${size}`]
             if (args.whatif) {
-                console.log(`  [whatif] ${camel} ${argv.join(' ')}`)
+                // One line per row, the whole chain on it: the generator, and for `cpp` the compile
+                // and the run. A dry run whose line count differs from the row count is a dry run
+                // nobody can diff against a CSV.
+                const parts = [`${camel} ${argv.join(' ')}`]
+                if (backend === 'cpp') parts.push(`${clang} ${compileArgv.join(' ')}`, `${bin} ${exeArgv.join(' ')}`)
+                console.log(`  [whatif] ${parts.join(' ; ')}`)
                 continue
             }
             const gen = run(camel, argv, path.dirname(program), args.timeout)
@@ -185,24 +265,13 @@ for (const backend of args.backendList) {
             let wallMs = gen.wallMs
             let compileMs = ''
             let compileError = ''
+            // Why the row is not `ok`, in its own column: a bare `refused` beside a millisecond
+            // count is what let a missing binary read as a back end refusing, twice.
+            let note = status === 'ok' ? '' : status === 'timeout' ? `timeout after ${args.timeout} s` : failureReason(gen.stdout, gen.stderr, gen.error)
             if (status === 'ok' && backend === 'cpp') {
-                const cpp = path.join(work, `prog-${tag}.cpp`)
-                const bin = path.join(work, `prog-${tag}${process.platform === 'win32' ? '.exe' : ''}`)
                 fs.writeFileSync(cpp, gen.stdout, 'utf8')
-                // A translation whose bridge for an operator has no standalone form links the
-                // runtime instead, and says so in the generated file. The import library's name
-                // differs by platform: `libcamel.lib` on Windows, `libcamel.so` on POSIX, where the
-                // matrix's own POSIX runner (`run_cell.sh`) passes `-lcamel` and an rpath. One
-                // `-llibcamel` spelling only ever found one of the two.
-                const links = /TranslationLinksRuntime/.test(`${gen.stdout}\n${gen.stderr}`)
-                const linkArgs =
-                    !links
-                        ? []
-                        : process.platform === 'win32'
-                            ? ['-L', libsDir, '-llibcamel']
-                            : ['-L', libsDir, '-lcamel', `-Wl,-rpath,${libsDir}`]
                 const compileStarted = Date.now()
-                const cc = spawnSync(clang, ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp, ...linkArgs, '-o', bin], { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
+                const cc = spawnSync(clang, compileArgv, { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
                 compileMs = String(Date.now() - compileStarted)
                 if (cc.status !== 0) {
                     status = 'compile-failed'
@@ -210,25 +279,26 @@ for (const backend of args.backendList) {
                         String(cc.stderr || '')
                             .split('\n')
                             .find((l) => /error/.test(l)) || 'the translation did not build'
+                    note = failureReason('', cc.stderr, cc.error ? String(cc.error.message || '') : '')
                 } else {
                     // The size is a run-time argument: the generated programme reads `--arg size=`,
                     // exactly as the matrix runs it. Passing it only at translation time would leave
                     // the whole cpp curve at the programme's default size.
-                    const loaderPath = links
-                        ? { ...(process.platform === 'win32' ? { PATH: `${libsDir}${path.delimiter}${process.env.PATH || ''}` } : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }) }
-                        : undefined
-                    const ran = run(bin, ['--arg', `size=${size}`], work, args.timeout, loaderPath)
+                    const ran = run(bin, exeArgv, work, args.timeout, cppExeEnv)
                     wallMs = ran.wallMs
-                    if (ran.exit !== 0) status = 'run-failed'
+                    if (ran.exit !== 0) {
+                        status = 'run-failed'
+                        note = failureReason(ran.stdout, ran.stderr, ran.error)
+                    }
                     gen.stdout = ran.stdout
                 }
             }
             const firstLine = status === 'compile-failed' ? compileError : String(gen.stdout).split('\n').find((l) => l.trim()) || ''
-            lines.push([size, backend, rep, status, wallMs, gen.wallMs, compileMs, firstLine.replace(/,/g, ';').slice(0, 60), '', load].join(','))
+            lines.push([size, backend, rep, status, wallMs, gen.wallMs, compileMs, firstLine.replace(/,/g, ';').slice(0, 60), '', load, note].join(','))
             rows++
             if (status !== 'ok') break
         }
-        console.log(`  ${backend} n=${size} ${((Date.now() - started) / 1000).toFixed(1)} s`)
+        if (!args.whatif) console.log(`  ${backend} n=${size} ${((Date.now() - started) / 1000).toFixed(1)} s`)
     }
 }
 lines.push(`# ended: elapsed ${((Date.now() - started) / 60000).toFixed(1)} min  rows ${rows}`)
