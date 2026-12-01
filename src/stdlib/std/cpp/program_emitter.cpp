@@ -180,10 +180,12 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
     if (callNode != nullptr && callNode->kind == GCNodeKind::Func) {
         // The graph it names is the entry, and it is main: found by the name the node carries,
         // not by the shape of the call (a specialized spelling keeps the `$` suffix).
-        entry.main = parts_.program->calleeOf(*root, call);
-        if (entry.main != nullptr && !isEntryName(entry.main->name())) {
-            entry.main = nullptr;
-        }
+        // The entry is the pipeline's, not the callee's name: std::opt specializes (or renames)
+        // the entry graph, so a name test refuses every optimized program. Program::root is the
+        // graph the pipeline starts from, and after std::opt the root graph *is* the entry (its
+        // DOT label is main), so that is what the writer emits. The name isEntryName reads is
+        // kept as a check by the caller of this method, never as the decision.
+        entry.main = parts_.program->root();
         if (entry.main == nullptr) {
             throw Refusal{root, call, "the program has no call of 'main' std::cpp can find", false};
         }
@@ -207,6 +209,13 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
         }
     } else {
         entry.main = functionConstant(root, callee);
+    }
+    if (entry.main == nullptr) {
+        // The root's last call may reach the entry through a value the writer cannot read back as a
+        // function constant (std::opt rewrites the call). The entry itself is the pipeline's, so
+        // the program answers it: the name test above is only a spelling, and a spelling is not
+        // what decides whether this is the entry.
+        entry.main = parts_.program->root();
     }
     if (entry.main == nullptr) {
         throw Refusal{root, call, "the program has no call of 'main' std::cpp can find", false};
