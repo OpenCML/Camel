@@ -248,7 +248,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
                 const TokenRange keyword = load->tokenRange();
                 diags_->of(SemanticDiag::TopLevelVarMutable)
                     .at(keyword)
-                    .fix("write 'let'", TokenRange{keyword.start, keyword.start}, "let")
+                    .fix("write 'let'", TokenRange{keyword.start, keyword.start + 1}, "let")
                     .commit();
                 throw BuildAbortException();
             }
