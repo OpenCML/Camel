@@ -1396,18 +1396,11 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                     return drefNode;
                 }
             }
-            // A pass whose declaration states what it touches (`uses var driver`) is a word of the
-            // pipeline and not a value: taking it as one would enter the operator its module
-            // registered for a pass call, and that entry declares no resources, so the clause and
-            // the entry could never agree. The refusal names the clause -- the import is right, and
-            // what is missing is the pass's resources on the operator it answers with -- where the
-            // generic refusal would tell the writer to check an import that is correct.
-            if (const std::string *clause = passResourceClauseOf(written, name)) {
-                diags_->of(SemanticDiag::PassDeclarationStatesResources)
-                    .atOrigin(gct->origin())
-                    .commit(written, *clause);
-                throw BuildAbortException();
-            }
+            // A pass whose declaration states what it touches (`uses var driver`) is a value like
+            // any other: the operator it answers on is the general pass call, which has no clause
+            // of its own, and the declaration's clause is what that operator's type publishes
+            // (`declareNativeOperator`, builder_modules.cpp). So this name is not refused here; a
+            // name the module does not export still is.
             diags_->of(SemanticDiag::ImportNameNotExported).atOrigin(gct->origin()).commit(name);
             throw BuildAbortException();
         }
@@ -1876,37 +1869,4 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     return castNode;
 }
 
-const std::string *
-Builder::passResourceClauseOf(const std::string &written, const std::string &name) {
-    // A pass is an operator named `protocol:name` (10.1), so the written name becomes the URI by
-    // spelling its separator the operator's way; a name imported by name has no protocol of its
-    // own in the spelling, so the modules the import came from say which one it is.
-    camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    const auto uriOf                  = [](std::string ref) {
-        for (size_t at = ref.find("::"); at != std::string::npos; at = ref.find("::", at)) {
-            ref.replace(at, 2, ":");
-        }
-        return ref;
-    };
-    for (const std::string &candidate : {written, name}) {
-        if (const std::string *clause = table.passResourceStatement(uriOf(candidate))) {
-            return clause;
-        }
-    }
-    if (module_ == nullptr) {
-        return nullptr;
-    }
-    const size_t lastSeparator = written.rfind("::");
-    const std::string bare =
-        lastSeparator == std::string::npos ? written : written.substr(lastSeparator + 2);
-    for (const auto &source : module_->namedImportSourcesOf(Reference(bare))) {
-        if (source == nullptr) {
-            continue;
-        }
-        if (const std::string *clause = table.passResourceStatement(source->name() + ":" + bare)) {
-            return clause;
-        }
-    }
-    return nullptr;
-}
 } // namespace camel::compile::gir
