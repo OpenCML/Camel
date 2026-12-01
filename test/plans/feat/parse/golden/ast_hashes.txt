@@ -2902,6 +2902,7 @@ ae6d8767a3dc9bad ok test/cases/feat/mm/gc/gc_soak.cml
 0055289239b2b054 ok test/cases/feat/mm/gc/gc_training_peak.cml
 b9e3756da0d23eb0 ok test/cases/feat/mm/gc/gc_view_frame_store.cml
 d010bc0c22e82a22 ok test/cases/feat/mm/gc/graph_space_grad.cml
+7c2b4d398af97d55 ok test/cases/feat/mm/gc/versions_do_not_pile_up.cml
 c230428a8d8fbaed ok test/cases/feat/mm/retype/retype_enum_pair.cml
 411a49cd4115f241 ok test/cases/feat/mm/retype/retype_trivial.cml
 9f6ee45c8044fe37 ok test/cases/feat/mm/writings/apart.cml
