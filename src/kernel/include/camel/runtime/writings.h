@@ -383,6 +383,11 @@ struct ExtractStats {
     size_t classes = 0; // values with more than one writing
     size_t rewired = 0; // nodes whose inputs were changed to other writings
     size_t erased  = 0; // writings not chosen
+    // Values whose writings could not be folded: a node's rewrite closed a cycle the graph did not
+    // have, the step undid it, and the writings it reads stayed. Named, not swallowed: this is the
+    // answer a graph whose folds all close a cycle gets, and it is the only case where a class is
+    // left with several writings.
+    size_t classesLeftUnfolded = 0;
 };
 
 /// True when some graph of the program has values with several writings.
