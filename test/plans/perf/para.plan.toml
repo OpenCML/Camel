@@ -140,6 +140,17 @@ expect_stdout_contains = ["[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 timeout_ms = 300000
 
 [[tests]]
+name = "merge_sort_blocks_prepared.fvm_timeit"
+desc = "The same block-leaf shape with the shuffle paid outside the window: read a prepared input, then sort."
+kind = "benchmark"
+case = "../../../benchmarks/parallel/cases/merge_sort_blocks_prepared.cml"
+args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "path=${test_tmp}/merge_sort_blocks_input.bin", "--arg", "n=1000000", "--arg", "leaf=10000", "--arg", "prepare=true", "${case}", "${run_fvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+cpu_budget_ms = 3000
+timeout_ms = 120000
+
+[[tests]]
 name = "monte_carlo_pi.nvm_timeit"
 desc = "Benchmarks the heavy Monte Carlo PI estimator on the baseline NVM scheduler."
 kind = "benchmark"

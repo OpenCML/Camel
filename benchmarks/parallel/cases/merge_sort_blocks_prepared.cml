@@ -1,0 +1,35 @@
+// test/cases/para/core/merge_sort_blocks_prepared.cml: `merge_sort_blocks.cml` with the shuffle paid
+// outside the measuring window. The input is a binary file of the same data -- `seed(1)`, `0 .. n`
+// shuffled by `next_key()`, written by `to_bytes` -- so a run that reads it measures the sort and not
+// the input stage. `prepare=true` writes that file first: a plan entry does that into its own
+// scratch directory, while a measuring window is run with `prepare=false` against a file made before
+// the window opened.
+
+import { sort, merge_sorted, to_bytes } from array
+import { encode } from bytes
+import { read_bytes, write_bytes } from fs
+import { from_bytes } from tensor
+import { seed, shuffle, next_key } from random
+
+func mergesort(arr: int[], leaf: int) => int[] {
+    return if len(arr) <= leaf then sort(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort(leaf)
+        let rhs = arr[mid..len(arr)]->mergesort(leaf)
+        return merge_sorted(lhs, rhs)
+    }
+}
+
+func main(path: string, n: int, leaf: int, prepare: bool) sync {
+    if prepare then {
+        seed(1)
+        let shuffled = (0 .. n)->shuffle<next_key()>
+        let bytes = shuffled->to_bytes
+        bytes->write_bytes<path>
+    }
+    let data = read_bytes(path) !! encode('')
+    let arr = from_bytes::<i64>(data, [n])
+    let res = mergesort(arr, leaf)
+    res[0..16]->println
+    res[len(res) - 4..len(res)]->println
+}
