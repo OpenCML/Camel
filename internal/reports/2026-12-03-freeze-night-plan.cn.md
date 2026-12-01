@@ -43,6 +43,15 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 3. **整层读数**：`-Plan test/plans -Tier all -Backends all`（发布格式），与
    `internal/reports/red-baseline.tsv`（43 行，每行有 owner）逐名比；**新增的才是新红**。
 
+### 三之一、工作站那一半的两条窗口（脚本已在尖上，窗口里先自检）
+
+| 窗口 | 脚本（冻结提交里的） | 窗口里第一步 | 判据 |
+|---|---|---|---|
+| **H2**（`DESIGN §6.4` 的分段墙钟） | `internal/tools/rq2-h2-parts.ps1` | `-SelfTest`，把 `SELFTEST_RC` 记进读数 | `-Opt 0` 是主表、`-Opt 1` 单列一表 |
+| **prl**（`T_S`/`T_1`/`T_P` 三条计时判据） | `internal/tools/prl-window.ps1` | `-SelfTest`，把 `SELFTEST_RC` 记进读数 | 90 次 = 3 程序 × 6 档 × 5 次；表里对账 `sum_s` = 列出的 run 之和、`runs` = 真读到的次数 |
+
+**两条共同的硬规矩**（今天踩过）：**缺输入 `exit 2` 且不写文件**——没有二进制、没有日志、页上找不到命令来源，都不许"写一张空表还退 0"（`benchmarks/cc/perf-w` 那三个脚本就是这样无声骗人的，已修）。prl 那条的命令来源只有一处：`internal/reports/2026-12-01-w4-prl-window-recipe.cn.md` 的 `:51/:54/:57` 三种形 + 设计页 `:80` 的 P 阶梯 + `§四 :96-:98` 三个程序；**页上没有就停，不手写命令补上**。
+
 ## 四、冻结夜必须成立的四条
 
 1. **每个数都带树**：论文写"截至冻结树 `<sha>`，语料 N 个程序"；任何读数没有 `build-info.json`
