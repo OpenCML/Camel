@@ -1458,7 +1458,7 @@ timeout_ms = 20000
 # crash, an internal error or a missing line is the defect returning.
 #
 # `std::cxx::fold` is the pass the old cell named (it was `std::opt::fold` before the passes were
-# separated from `std` -- `src/stdlib/std.cml:354`); `opt::fold` is the Camel rewrite of it, which
+# separated from `std` -- `src/stdlib/std.cml#cxx::fold`); `opt::fold` is the Camel rewrite of it, which
 # is the name a pipeline writes today; `std::opt` is the integrated fixpoint the cell above this one
 # (`p10_opt`) crashed under.
 
