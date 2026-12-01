@@ -241,3 +241,19 @@ ast hashes: 1 file(s) read, 1 stale (0 mismatch, 1 missing, 0 gone)
 ```
 **原因**：`stress` 层**不参与整树读数**，但 `parse.frontend` 的 ast 记录扫描按**"这棵树改过的 `.cml`"**走，**不看 `plan-kinds`**。⇒ **任何新增 `test/cases/**/*.cml` 都要带它的 `ast_hashes.txt` 行**（总行数同样加一），而且**要并进同一笔**（钩子逐笔扫，追加"补 golden"一笔清不掉祖先那笔）。
 **冻结夜若还要加用例**：重录用项目里那条重录路径（`check-ast-hashes --update` 或 runner 的 `-UpdateAstHashes`），**不要手抄哈希**。
+
+### 5.5 定量证据：同一 tip 的 Debug 快层有 **127 条 SIGABRT**，Release 上全绿（2026-12-01）
+
+`task-641`（决策者亲批的一次读数）：`[provenance] tip 3ae12cdec4 | binary built 2026-12-01T09:17:10 | sha256 86f84ebca56d`（指纹与预期一致）`| tier fast | jobs 8`
+```
+[SUMMARY] total: 8494, pass: 4907, fail: 127, skip: 3458, back end not selected: 3437
+[TREE] clean: 0 before, 0 after, 1060 directories watched
+```
+**127 条红全部是 `SIGABRT (rc=134)`**。⇒ **不是"Debug 特有的失败用例"，而是 Release 把断言编掉之后被藏起来的崩溃**。日志在 `D:\Temp\dbg-fast-all\dbgfast.log`（不入仓库）。
+
+**分类（只分类、不修）**
+- **口径类 ~33**（`editview` 全族 + `context.*`/`typeof.*`/`body_literal`）：`[INFO] expected exit 1, got signal SIGABRT` —— 用例要"被拒绝并给诊断"，**Debug 在给出诊断前先撞断言** ⇒ 断言先于诊断策略，属口径差异。
+- **真缺陷候选 3**：`draft_undo.cpp(712)` 的 `Guarantee: rollbackTo leaves the draft the mark found`（`mark 3/draft 5`、`mark 7/draft 8`）已由 `lane/draft-undo-audit` 处理；`tree.h(66)` 的 `node->parent_ == nullptr`（同一 AST 节点被两次挂父）归冻结后。
+- **待定位 ~49**（`stdlib` 21 / `rules` 12 / `limit` 10 / `probe` 5 + `commit_checks…` 那条非 signal 的 `[Error] opt::cse … declares pure`）：只有 `full output:`，需第二遍逐条采 `stderr.txt`。
+
+**对冻结夜的含义**：冻结夜只跑 **Release** 层；论文里**只能写"Release 层绿"**，另加一句"Debug 层另有 127 条断言/崩溃，未计入本表"并给这组分布。**"树是绿的"这句话，在本次数据下是不成立的。**
