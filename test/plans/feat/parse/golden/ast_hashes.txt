@@ -4423,6 +4423,7 @@ cfa392dc1d5096de ok test/cases/opt/e9/rc04_seed72.cml
 0454455aaf7e5529 ok test/cases/opt/e9/rc07_seed140.cml
 f846306e147a4c72 ok test/cases/opt/e9/rc08_seed324.cml
 f6428095f33c3f33 ok test/cases/opt/e9/rc09_seed15.cml
+79473f64d10d4d9f ok test/cases/opt/e9/rc10_seed186.cml
 5e603eef83ec0285 ok test/cases/opt/e9/rc11_seed352.cml
 1f1ba6b40d18b1e9 ok test/cases/opt/e9/rc12_seed165.cml
 c28f3da5df962ba2 ok test/cases/opt/e9/rc13_seed202.cml
