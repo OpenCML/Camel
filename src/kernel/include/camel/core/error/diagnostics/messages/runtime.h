@@ -66,7 +66,8 @@ enum class RuntimeDiag : uint32_t {
     InvalidPassParameter = 0x000060,
     // A pass that does not know values with several writings was given a program that has them
     // (graph store design 3.7); an extraction before it fixes the pipeline.
-    PassNeedsExtraction = 0x000062,
+    PassNeedsExtraction           = 0x000062,
+    PassCalledFromInsideItsOwnRun = 0x000063,
     // A pass named as `<module>::<name>` whose module is there and compiles but provides no such
     // pass. The name is what is wrong, so the message names the module and the passes it
     // does provide and says nothing else; a module that declares the function without exporting

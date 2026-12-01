@@ -853,10 +853,31 @@ void FastVMSchedPass::reportConfig(std::ostream &os) const {
        << " stats=" << (statsPath_.empty() ? std::string("(none)") : statsPath_) << '\n';
 }
 
+const camel::runtime::Program *FastVMSchedPass::applyFrom(
+    const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+    std::ostream &os) {
+    if (entry == nullptr) {
+        return apply(program, os);
+    }
+    // The graph this run starts from, handed to `apply` the way its own body reads it; `apply`
+    // clears it, so a later run of this pass starts at the program's entry again.
+    // Held for the length of the call and cleared on the way out, including through an exception:
+    // the member is read by `apply`, and a throw out of it must not leave a later run starting from
+    // a graph this call named.
+    struct ClearOnExit {
+        const camel::runtime::GCGraph **field;
+        ~ClearOnExit() { *field = nullptr; }
+    } clearOnExit{&entryGraph_};
+    entryGraph_ = entry;
+    return apply(program, os);
+}
+
 const camel::runtime::Program *
 FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
-    GUARD(program->root() != nullptr, "FastVM requires a non-null runtime root graph.");
+    GUARD(
+        entryGraph_ != nullptr || program->root() != nullptr,
+        "FastVM requires a non-null runtime root graph.");
 
 #if !ENABLE_FASTVM_JIT
     // `std::jit` in a build whose JIT has no code generator for this processor: the pass is
@@ -898,7 +919,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
 #endif
     }
 
-    auto *runtimeRoot = program->root();
+    auto *runtimeRoot = entryGraph_ != nullptr ? const_cast<camel::runtime::GCGraph *>(entryGraph_)
+                                               : program->root();
+    entryGraph_       = nullptr;
     camel::execute::RunScope runScope(programs_, *context_, program);
     precompile(*program, runtimeRoot);
 

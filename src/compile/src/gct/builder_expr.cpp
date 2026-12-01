@@ -25,6 +25,7 @@
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/limits.h"
 #include "camel/parse/ast/type.h"
 #include "camel/utils/escape.h"
 #include "camel/utils/number_text.h"
@@ -605,6 +606,19 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
 
 node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     ENTER("Data");
+    // The same refusal as the GIR builder's (builder.cpp, `Builder::visit`): the AST is walked
+    // one operand at a time, so a chain of `n` binary operators is `n` frames of this descent and
+    // the native stack is what pays. About 2 KiB an operand here against about 13 KiB there, which
+    // is why the limit is the stack's usage and not a count -- one count would refuse a legal
+    // depth of one shape and still crash on the other.
+    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
+        const size_t usedKib  = camel::execute::nativeStackUsed() / 1024;
+        const size_t totalKib = camel::execute::nativeStackSize() / 1024;
+        diags_->of(SemanticDiag::ExpressionNestedTooDeep)
+            .atOrigin(ast->load()->origin())
+            .commit(usedKib, totalKib);
+        throw camel::core::error::BuildAbortException{};
+    }
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for visitData");
     const auto &data    = ast->loadAs<AST::DataLoad>();
     node_ptr_t dataNode = nullptr;

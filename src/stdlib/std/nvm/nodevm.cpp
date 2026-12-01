@@ -964,6 +964,29 @@ slot_t NodeVMSchedPass::call(
     }
 }
 
+const camel::runtime::Program *NodeVMSchedPass::applyFrom(
+    const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+    std::ostream &os) {
+    if (entry == nullptr) {
+        return apply(program, os);
+    }
+    (void)os;
+    auto *graph = const_cast<camel::runtime::GCGraph *>(entry);
+    GUARD(graph != nullptr, "NodeVM requires a non-null entry graph.");
+    if (camel::profile::enabled()) {
+        camel::profile::setBackend("std::nvm");
+    }
+    camel::execute::RunScope runScope(programs_, *context_, program);
+    Frame *rootFrame = framePool_.acquire(graph->frameLayout());
+    slot_t result    = call(graph, rootFrame);
+    // No `captureProcessExitCode`: this is a sub-execution a program asked for, not the process's
+    // entry `main`. The exit code is derived against `entryResultDeclared_`, the entry's declared
+    // result type, and this graph is not the entry; taking its answer would also hand the entry's
+    // result handler a graph that is not the entry.
+    (void)result;
+    return nullptr;
+}
+
 const camel::runtime::Program *
 NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();

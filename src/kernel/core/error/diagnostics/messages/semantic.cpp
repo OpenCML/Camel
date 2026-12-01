@@ -1982,6 +1982,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ExpressionNestedTooDeep,
+            {
+                "ExpressionNestedTooDeep",
+                "The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.",
+                "The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

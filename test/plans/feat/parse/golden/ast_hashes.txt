@@ -663,6 +663,9 @@ c4285a578ee25442 ok test/cases/compile/generic_open_rank_rank_zero.cml
 680bdcb0d285346e ok test/cases/compile/invalid_utf8_literal.cml
 44ffaec0ca2b6cee ok test/cases/compile/lambda_tuple_param.cml
 ec9ac090fd1c95bd ok test/cases/compile/let_unpack_wildcard.cml
+2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
+123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
+475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
 7d623d015e0fd445 ok test/cases/compile/nullable_argument.cml
 1116fc43ae2fb49f ok test/cases/compile/nullable_assign.cml
 353eae89ef249e79 ok test/cases/compile/sum_to_refuses_a_shape_it_cannot_reach.cml
@@ -4786,6 +4789,11 @@ d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 a4616e94f870144c ok test/cases/runtime/oper_selection/plain.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
 4a7c569f464b09ab ok test/cases/runtime/oper_shape/two_forms_one_shape.cml
+cc6cd0c38be2d464 ok test/cases/runtime/pass_call/fvm_in_program.cml
+b907169ced5fb756 ok test/cases/runtime/pass_call/non_executing_pass_in_program.cml
+e91e6a1ee54021c8 ok test/cases/runtime/pass_call/nvm_in_program.cml
+650253bc429df5c3 ok test/cases/runtime/pass_call/run_after_opt.cml
+a462663a59f0aef4 ok test/cases/runtime/pass_call/run_in_program.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml

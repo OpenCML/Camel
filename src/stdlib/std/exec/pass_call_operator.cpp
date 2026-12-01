@@ -109,15 +109,18 @@ std::string passSpecOfCall(
 /// argument is the function value it is applied to, and the answer is a function value of the same
 /// type -- `(f: F) => F!`, design principles 9.1.
 ///
-/// The program is the one the argument belongs to, and the pass runs over it from its entry, the
-/// way the same word on a command line runs: `applyRegisteredPass` reads the ambient resources of
-/// the program it is given and refuses a pass that loses them, so a pass given a fragment of a
-/// program (a graph taken out and rooted on its own) reports "changed the ambient resources the
-/// program touches: before console (write), after nothing" -- the fragment does not hold what the
-/// entry does. The function the call asks about is picked out of the program the pass hands back by
-/// its graph id, and the program given in is immutable, so the function the caller still holds is
-/// unchanged. A function the program does not reach is therefore left as it is, which is the same
-/// answer the command line would give: a pass is over a program, not over a graph on its own.
+/// The program is the one the argument belongs to: `applyRegisteredPass` reads the ambient
+/// resources of the program it is given and refuses a pass that loses them, so a pass given a
+/// fragment of a program (a graph taken out and rooted on its own) reports "changed the ambient
+/// resources the program touches: before console (write), after nothing" -- the fragment does not
+/// hold what the entry does. A rewrite pass runs the program from its entry, the way the same word
+/// on a command line runs; an execution pass runs the graph the call is about (`entry` below)
+/// instead, because the program's entry holds the driver's own `main` and running that again from
+/// inside it is the recursion the call must not make. The function the call asks about is picked
+/// out of the program the pass hands back by its graph id, and the program given in is immutable,
+/// so the function the caller still holds is unchanged. A function the program does not reach is
+/// therefore left as it is, which is the same answer the command line would give: a pass is over a
+/// program, not over a graph on its own.
 ///
 /// Then the word the command line would have written is what runs: `applyRegisteredPass` resolves
 /// the pass, builds it with the declaration's parameters, runs it, and asks the boundary checks it
@@ -130,6 +133,17 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     const camel::core::OperId oper = norm.oper();
     const std::string uri(camel::core::OperatorTable::instance().uri(oper));
     ASSERT(!uri.empty(), "A pass call names an operator the table knows.");
+    // The bytecode VM named directly by a program that is still running does not return into that
+    // program: the run comes back and the process dies on the instruction after the call (the
+    // defect `fvm_in_program` stands on). Until that is fixed this road is closed by name, before
+    // the engine is entered -- a diagnostic the caller and its test can read beats a dead process,
+    // and `->run` on the same function value is the road that works today (`std::run` hands the
+    // graph to its target itself, and that road returns correctly). The command line is untouched:
+    // it does not come through here.
+    const std::string named = passDisplayName(uri);
+    if (named == "std::fvm" || named == "std::jit") {
+        throw DiagnosticBuilder::of(RuntimeDiag::PassCalledFromInsideItsOwnRun).commit(named);
+    }
     auto *function = camel::core::rtdata::fromSlot<::Function *>(norm.slot(0));
     ASSERT(function != nullptr, "A pass call is given a function value.");
     // The graph the answer keeps: a rewrite keeps the id of the graph it rewrote, and the function
@@ -142,16 +156,38 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // The pass's own output (a report, a dump) is the run's stdout, the stream the pipeline hands
     // a pass: a call written in a program prints what the command line would have printed.
     std::ostream &out = std::cout;
+    // The graph the call is about: an execution pass runs this one rather than the program's entry,
+    // which holds the driver's own `main` (running that again from inside it is the recursion this
+    // answers). A rewritten graph keeps its id, so the id the value names is the one to ask for; an
+    // id the program no longer holds leaves the pass the program's entry, as it had before.
+    const auto *entry = subjectProgram->graph(subjectId);
     const auto run    = applyRegisteredPass(
         subjectProgram,
         passSpecOfCall(uri, with, ctx.handle()),
         ctx.handle(),
         out,
-        &driver);
+        &driver,
+        entry);
     if (driver.hasErrorValue()) {
         // The pass's own answer when it failed: the call is fallible, and the value travels the
         // way any `(f: F) => F!` hands a failure on.
         return driver.errorValue();
+    }
+    if (run.program == nullptr && run.executedTheProgram) {
+        // An execution pass ran and the program it ran is spent: what the call hands back is the
+        // function value it was given -- the program has finished, the value is still a value. No
+        // empty program is made for it (the repository has no such entry, and making one would be a
+        // change to the lifetime of programs, not to what this call answers).
+        auto *held = camel::core::rtdata::fromSlot<::Function *>(norm.slot(0));
+        ASSERT(held != nullptr, "A pass call is given a function value.");
+        const camel::core::mm::NoCollectionScope noCollection;
+        auto *result = static_cast<::Function *>(
+            held->clone(camel::core::mm::autoSpace(), norm.type(0), false));
+        const auto *fallible = static_cast<const camel::core::type::TupleType *>(norm.resultType());
+        ASSERT(
+            fallible != nullptr && fallible->isFallible(),
+            "A pass call is written as fallible.");
+        return camel::core::rtdata::makeOk(camel::core::rtdata::toSlot(result), fallible);
     }
     if (run.program == nullptr) {
         // The pass reported why: its diagnostics are recorded, and the call has no function value
