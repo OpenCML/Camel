@@ -2067,8 +2067,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // Not the whole dynamic area: a slot of a node inside the loop has no value when a
             // block starts -- nothing has run it -- and copying every slot read it as one. A Debug
             // pool fills a frame with the marker of a slot never written, so that read was the
-            // guarantee's error (`frame.h:154`, "Accessing uninitialized slot"), and a Release
-            // build read whatever the frame held before instead.
+            // guarantee's error (`camel/core/context/frame.h#Frame::get`, "Accessing uninitialized
+            // slot"), and a Release build read whatever the frame held before instead.
             const size_t loopEnd =
                 std::min<size_t>(static_cast<size_t>(loop.position) + 1, plan.topo.size());
             const auto loopSlot = [&](size_t i) {
