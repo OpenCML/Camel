@@ -1,0 +1,405 @@
+{
+  "canonical": true,
+  "decls": [],
+  "entry": "g1",
+  "format": "camel.gir",
+  "graphs": [
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n1",
+      "id": "g0",
+      "nodes": [
+        {
+          "callee": "g1",
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 2,
+          "value": {
+            "graph": "g1",
+            "k": "func"
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n0"
+            }
+          ],
+          "kind": "CALL",
+          "payload": {
+            "call": "indirect"
+          },
+          "type": 5
+        }
+      ],
+      "normalPorts": [],
+      "regions": [],
+      "root": true,
+      "signature": 2
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n11",
+      "id": "g1",
+      "nodes": [
+        {
+          "callee": "g2",
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 3,
+          "value": {
+            "graph": "g2",
+            "k": "func"
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "bool",
+            "v": true
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "bool",
+            "v": false
+          }
+        },
+        {
+          "id": "n3",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n1"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n2"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "std:jgir"
+          },
+          "type": 7
+        },
+        {
+          "id": "n4",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n3"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/tag_is_error"
+          },
+          "type": 4
+        },
+        {
+          "id": "n5",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 5,
+          "value": {
+            "k": "i64",
+            "v": -1
+          }
+        },
+        {
+          "id": "n6",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 5,
+          "value": {
+            "k": "i64",
+            "v": 21
+          }
+        },
+        {
+          "id": "n7",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n9"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/tag_error_value"
+          },
+          "region": 2,
+          "type": 3
+        },
+        {
+          "id": "n8",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n6"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n7"
+            }
+          ],
+          "kind": "CALL",
+          "payload": {
+            "call": "indirect"
+          },
+          "region": 2,
+          "type": 5
+        },
+        {
+          "id": "n9",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n4"
+            }
+          ],
+          "kind": "BRCH",
+          "payload": {
+            "arms": 2,
+            "pair": "n10"
+          },
+          "type": 5
+        },
+        {
+          "id": "n10",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n9"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n5"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n8"
+            }
+          ],
+          "kind": "JOIN",
+          "payload": {
+            "arms": 2,
+            "pair": "n9"
+          },
+          "type": 5
+        },
+        {
+          "id": "n11",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n10"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n10"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n10"
+            }
+          ],
+          "kind": "GATE",
+          "type": 5
+        }
+      ],
+      "normalPorts": [],
+      "regions": [
+        {
+          "id": 1,
+          "index": 0,
+          "kind": "arm",
+          "owner": "n9",
+          "parent": 0,
+          "result": "n5"
+        },
+        {
+          "id": 2,
+          "index": 1,
+          "kind": "arm",
+          "owner": "n9",
+          "parent": 0,
+          "result": "n8"
+        }
+      ],
+      "signature": 2
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n2",
+      "id": "g2",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 5
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 5,
+          "value": {
+            "k": "i64",
+            "v": 2
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n1"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 5
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [],
+      "signature": 3
+    }
+  ],
+  "root": "g0",
+  "tags": [],
+  "types": [
+    {
+      "k": "none"
+    },
+    {
+      "fields": [
+        {
+          "name": "kind",
+          "type": 6
+        },
+        {
+          "name": "message",
+          "type": 6
+        },
+        {
+          "name": "location",
+          "type": 6
+        }
+      ],
+      "k": "struct"
+    },
+    {
+      "exit": 5,
+      "k": "func",
+      "norm": [],
+      "rest": false,
+      "with": []
+    },
+    {
+      "exit": 5,
+      "k": "func",
+      "norm": [
+        {
+          "type": 5,
+          "var": false
+        }
+      ],
+      "rest": false,
+      "with": []
+    },
+    {
+      "k": "bool"
+    },
+    {
+      "k": "int"
+    },
+    {
+      "k": "string"
+    },
+    {
+      "elems": [
+        3,
+        1
+      ],
+      "k": "tuple",
+      "tag": "fallible"
+    }
+  ],
+  "version": 2
+}
