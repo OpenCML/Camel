@@ -6677,7 +6677,15 @@ Whether the attributes of two nodes may become one: each attribute's key says wh
 that differ in it may be merged and what the one keeps (`attr::merge`,
 camel/core/node_attrs.h), so an answer of false says the nodes must not be merged at all. It is
 a read, and the set the merged node keeps is `merge_attributes`'s to write: a sweep asks this
-while it plans and asks that when it replaces one node with the other.
+while it plans, on published graphs, and asks that when it replaces one node with the other,
+inside the draft.
+
+The two are two facts and stay two -- do not simplify them into one. A sweep such as the cse
+reads its plan off published graphs, before any draft is open, and a published graph has
+nowhere to put a write: a single "merge the attributes" fact would have to be a write called on
+a published graph (refused) or a read that answers and changes nothing (a plan that then
+applies a replacement whose kept node lacks the merged set). The pair is what the two moments
+need, and the answer of the read is the only thing the plan may depend on.
 
 - Example (a fragment, not compiled): `attributes_merge(a, b)`
 - Why it is not compiled: a and b are two nodes of the surrounding pass
@@ -7079,6 +7087,10 @@ camel/core/node_attrs.h), and the answer says whether they could. False means an
 refuses -- the two nodes must not be merged, and `kept` is left as it was. It is the step the
 C++ cse takes before it replaces a node with an equal one: attributes are not part of the key,
 because a pair of nodes that differ in one may still become one, with the merged set.
+
+What it may not become is the plan's question: `attributes_merge` answers that one on published
+graphs, where this write cannot go. The pair is the only shape the two moments allow -- a plan
+read before a draft is open, and the set written inside it -- so it is two facts, not one.
 
 - Failure: fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over.
 - Example (a fragment, not compiled): `merge_attributes(kept, n)`
