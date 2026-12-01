@@ -146,6 +146,19 @@ std::string formatShape(std::span<const std::optional<int64_t>> shape);
 std::string formatShape(std::span<const int64_t> shape);
 type::Type *tensorOf(std::optional<type::TypeCode> dtype, std::optional<StaticShape> shape);
 
+/// The facts of a tensor state no element type. A tensor's type always states one (design
+/// principles 5.1), so facts without one are a gap in what produced them and not a value a reader
+/// may supply: `tensorOf` refuses in every build, and the reader names the operator and the node
+/// it asked for. A release build used to read the empty optional here and take whatever the stack
+/// held for the element type -- the language then reported an element type called 'unknown'.
+class MissingElementType : public std::invalid_argument {
+  public:
+    MissingElementType()
+        : std::invalid_argument(
+              "the facts of a tensor state no element type, so there is no tensor element to "
+              "name") {}
+};
+
 /// The element type two operands are computed in: the one element type they both state. An
 /// element type the facts do not pin down is the other operand's.
 std::optional<type::TypeCode>
