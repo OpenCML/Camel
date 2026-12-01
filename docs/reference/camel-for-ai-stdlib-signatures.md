@@ -665,7 +665,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 69 name(s)
+**`graph`** — import { ... } from graph — 70 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -680,6 +680,7 @@ with_inputs: (n: Node) => Node[]
 sync_inputs: (n: Node) => Node[]
 order_inputs: (n: Node) => Node[]
 users: (n: Node) => Node[]
+alive: (n: Node) => bool
 value_users: (n: Node) => Node[]
 kind: (n: Node) => NodeKind
 op: (n: Node) => Op?
