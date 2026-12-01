@@ -382,7 +382,6 @@ ee356df8f4ae3b3f ok benchmarks/parallel/cases/mc_pi.cml
 aacd850c52be5ea0 ok benchmarks/parallel/cases/merge_sort_blocks.cml
 b4aaeeca3d343a55 ok benchmarks/parallel/cases/merge_sort_blocks_jit.cml
 7070fca3444eba6b ok benchmarks/parallel/cases/merge_sort_blocks_prepared.cml
-eab11f8fc5508b95 ok benchmarks/parallel/cases/merge_sort_blocks_timed.cml
 e3cc5887badbf852 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 9e72cd29ee135973 ok benchmarks/parallel/cases/serial_math.cml
@@ -2487,6 +2486,7 @@ f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 7d8e169505149d0c ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
 c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cml
+32e8644d98cd79fd ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml

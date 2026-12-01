@@ -233,12 +233,20 @@ inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
     if (loop.join == camel::runtime::ExecLoop::Join::First ||
         loop.join == camel::runtime::ExecLoop::Join::Fastest) {
-        // The value is one round's result: the body's value is `T?` already, so a null body value
-        // is a round that kept nothing and the slot is left alone. A non-null one is the value --
-        // it is boxed as the one-slot tuple a `T?` is, in the slot that stands for the value. The
-        // rounds stop after it (`loopEnd` writes the stop, the same one an exhausted space writes).
+        // The value is one round's result, and a round keeps nothing only when its body's own type
+        // says it can hand out `null` and it did: a null body value is a round that kept nothing
+        // and the slot is left alone. A body of type `T` always gave a value, and `0` is a value --
+        // the null slot is also what an ordinary zero holds, so asking the slot alone would read
+        // `0` as "nothing kept" and skip the round that found it (`find for x in [0, 1, 2] if x >=
+        // 0` answered `1`, and the same round of a `race` lost to the next one). What the round
+        // gave is boxed as the one-slot tuple a `T?` is, in the slot that stands for the value,
+        // whether or not the body could have been null. The rounds stop after it (`loopEnd` writes
+        // the stop, the same one an exhausted space writes).
         const slot_t result = frame.get<slot_t>(loop.bodyResultSlot);
-        if (result == NullSlot) {
+        const bool bodyCanBeNull =
+            camel::core::type::asNullable(
+                frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot)) != nullptr;
+        if (bodyCanBeNull && result == NullSlot) {
             return;
         }
         const auto *boxType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
