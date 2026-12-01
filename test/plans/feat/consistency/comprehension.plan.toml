@@ -324,7 +324,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
-expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "'foreach'"]
+expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "loop for x in xs do println(x)"]
 
 [[tests]]
 name = "each.a_zero_is_a_value"

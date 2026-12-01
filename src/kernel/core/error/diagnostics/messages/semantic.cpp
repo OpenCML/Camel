@@ -442,7 +442,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "EachBodyGivesNoValue",
                 "The body of this 'each' gives no value, and an 'each' is a value built from what its rounds give.",
-                "A list comprehension 'each for x in xs do <body>' collects the body's value for every round, so the body has to give one: 'each for x in xs do x * 2' collects those products. A body that only has an effect gives nothing to collect -- a walk that keeps no value is 'xs->foreach<func (x: int) {{ println(x) }}>' (the `loop for ... do` form of design principles 3.7 is the same walk; this tree spells it 'foreach').",
+                "A list comprehension 'each for x in xs do <body>' collects the body's value for every round, so the body has to give one: 'each for x in xs do x * 2' collects those products. A body that only has an effect gives nothing to collect -- a walk that keeps no value is 'loop for x in xs do println(x)'.",
             },
         },
         {
