@@ -7,33 +7,33 @@
       "name": "same_resource_order",
       "case": "test/cases/linear/runtime/same_resource_order.cml",
       "reading": "9\n0\n",
-      "exit": 9,
+      "exit": 0,
       "principle": "3.3, the effects that run on one resource run in written order",
-      "what": "Two println calls on stdout are written one after the other; the first prints 9 before the second prints 0, and main returns the first."
+      "what": "Two println calls on stdout are written one after the other; the first prints 9 before the second prints 0, and main returns the first. Old: exit 9 by the entry value (before ee550f53dc); now the value is written out and exit 0. Recorded from ee550f53dc: a declared return type is the ask to write the value out, and the exit code is only what process::exit sets."
     },
     {
       "name": "same_resource_order_call",
       "case": "test/cases/linear/runtime/same_resource_order_call.cml",
       "reading": "1\n2\n3\n",
-      "exit": 123,
+      "exit": 0,
       "principle": "3.3, a call is one effect on the resources its callee reaches",
-      "what": "A call whose callee prints keeps its place between the println calls written beside it."
+      "what": "A call whose callee prints keeps its place between the println calls written beside it. Old: exit 123 by the entry value (before ee550f53dc); now exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
     },
     {
       "name": "dce_effect_under_pure_arithmetic",
       "case": "test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml",
       "reading": "5\n",
-      "exit": 7,
+      "exit": 0,
       "principle": "3.4, the effects of the statements a sync block writes happen",
-      "what": "The statement of a sync block prints 5 whether or not anything reads its value; dropping the unread subtraction may not drop the print."
+      "what": "The statement of a sync block prints 5 whether or not anything reads its value; dropping the unread subtraction may not drop the print. Old: exit 7 by the entry value (before ee550f53dc); now exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
     },
     {
       "name": "inline_argument_effect",
       "case": "test/cases/opt/effects/inline_argument_effect.cml",
-      "reading": "9\n",
-      "exit": 5,
+      "reading": "9\n5\n",
+      "exit": 0,
       "principle": "3.4, an argument is used where the call is written",
-      "what": "The argument println(9) runs although the callee never reads that parameter; inlining may not drop it with the unused port."
+      "what": "The argument println(9) runs although the callee never reads that parameter; inlining may not drop it with the unused port. Old: stdout 9 only, exit 5 by the entry value (before ee550f53dc); now the value is written out as a second line (stdout 9 then 5) and exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
     },
     {
       "name": "fold_keeps_arm_effect",
@@ -61,3 +61,5 @@
     }
   ]
 }
+
+
