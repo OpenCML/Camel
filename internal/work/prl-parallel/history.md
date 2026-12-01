@@ -341,3 +341,12 @@ Camel Invariant Violation:
 - **`-StackTrace` 在这台宿主上打不出栈**（`Stack Trace: (not available on this platform)`），只点到检查点、点不到调用者；它只作诊断，不判绿红。
 
 **收尾状态**：探针与临时计划全部删除；借用树还回原 detached 点（`c91bf82dec`），工作树与主检出 `status --porcelain -uall` 均 0 行；`src/` 一字未改、无 commit、无 push。证据留在 `D:\Temp\prl-uaf-logs\`（`CREATED.txt`、11 份 batch 日志、`runs.tsv` 190 行、`SUMMARY.md`）。
+
+## 2026-12-01T11:50:00+08:00 决策者 `D-1201-076 ①`：**冻结前修**在飞句柄值（4 小时时间盒）
+
+- **推翻我原先的"冻结前不动"**：理由原话——"RQ1 的 prl 一列加了'不得用于结论'的横幅就等于这一列没有，而缺陷在默认线程宽度、普通 GC 移动下同样可能出错数；并行调度器出错数是可信度问题"。
+- **要做三件（同笔）**：(a) 给 `handles_` 里每个在飞 `ForkHandle` 的 `args`/`value` 一条 tracer（加锁遍历、安全点上更新被移动的引用），或等价地让这些值落进已有根来源；(b) `joinFork` 换成**调度器已登记的阻塞等待**（11-29 答复"不另造"；`taskflow.cpp:1328-1332` 的 `setBlockingWaitHooks` 与 `mm::BlockingWaitScope`）；(c) `docs/technical/36_gc_handle_rules.md` 第 4 节同笔补"**在飞的句柄值必须显式登记**"。
+- **判据**：最小用例毒化 GC **默认宽度 ×3 批各 20 次全 `786497`、无崩溃**；`-t 4/8/12` 各 20 次同样；**Debug 下 `DeadSlot` 断言 0 次**；**W4 那三个程序输出不变**。
+- **到点处置**：4 小时不绿就**回退**、RQ1 的 prl 列横幅照旧、冻结后接着做。
+- **11-29 那条答复当时只落在问题页、没立事项（决策者自认漏了）**，本次随修复一起记进本事项判据：**join 必须用调度器已登记的阻塞等待，不另造**。
+- 卡片：`task-653`，车道 `lane-block-hash`，分支 `lane/prl-inflight-root`。
