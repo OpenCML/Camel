@@ -140,6 +140,14 @@ enum class PortRole : uint8_t {
 enum GCNodeFlag : uint8_t {
     kGCNodeFlagMacro    = 1 << 0,
     kGCNodeFlagConstant = 1 << 1,
+    /// The value this node makes is a **module's top-level value** (design principles 10.1): the
+    /// program's static area holds it from the module's initialization to the program's end, so
+    /// that every function capturing it can read it there. The plan gives the reference back when
+    /// the program ends, not at the value's last use in the root graph (`exec_plan.cpp`,
+    /// `keptByProgram`); the builder sets it where a name of the root graph's top level is bound
+    /// (`builder_expr.cpp`, `topLevelValues_`). It is an ownership fact and not a scheduling one:
+    /// the graph neither moves the value out of the slot the binding writes nor reads it there.
+    kGCNodeFlagStaticHold = 1 << 2,
 };
 
 class GCGraph;
@@ -349,6 +357,9 @@ struct GCNode {
     constexpr bool hasFlag(uint8_t mask) const { return (flags & mask) != 0; }
     constexpr bool isMacro() const { return hasFlag(kGCNodeFlagMacro); }
     constexpr bool isConstant() const { return hasFlag(kGCNodeFlagConstant); }
+    /// Whether the value this node makes is held by the program's static area (a module's top-level
+    /// value): kGCNodeFlagStaticHold.
+    constexpr bool isStaticHold() const { return hasFlag(kGCNodeFlagStaticHold); }
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
 static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");

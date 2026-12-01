@@ -80,7 +80,7 @@
 - `CAST` / `COPY`：不再是节点种类（旧编号 2、3 不复用）；转换是 `:op/cast` 的调用、拷贝是 `:op/copy` 的调用，都由 `OPER` 节点承载。1.10 普查里它们各自的 0.8% 与 0.3% 今天算在 `OPER` 里。
 - `BIND`：已不再定义或使用；部分应用实际做成了闭包（见 3.5 的卡片）。
 - `SYNC`：前端不产生，`inlineCallableInDraft` 在被内联体有多个入口时新建一个（`kernel/runtime/draft_inline.cpp#inlineCallableInDraft`）。
-- 每个节点头上还有：类型指针 `dataType`、槽位 `dataIndex`（正数是帧槽，负数是静态区下标，0 是没有值）、两个标志位（`macro`、`constant`）。【读码 `graph.h#dataType`】
+- 每个节点头上还有：类型指针 `dataType`、槽位 `dataIndex`（正数是帧槽，负数是静态区下标，0 是没有值）、三个标志位（`macro`、`constant`、`staticHold`）。`staticHold` 是所有权事实，不是调度事实：它说"这个节点的值是一个模块的顶层值，程序的静态区持有它到程序结束"，建图器在绑定 root 顶层名字的地方置它（`builder_expr.cpp`），计划的 `keptByProgram` 直接读它、由此决定这次引用在程序结束时才交回而不是在 root 里的最后一次读之后（`exec_plan.cpp`）。【读码 `graph.h#dataType`、`graph.h#GCNodeFlag`】
 
 ### 1.3 边
 

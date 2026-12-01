@@ -1420,6 +1420,11 @@ std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc
     return read;
 }
 
+/// Whether the count applies to the value the node makes: its type is the reference handle the
+/// runtime counts. Declared here because `planValueUses` asks it for the static area's holds; the
+/// definition comes after this function with the other type questions.
+bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
+
 /// The uses of every value, and route 4's "position of the last use" column.
 ///
 /// The rule is written out in the header; what this function adds is the one thing the edges have
@@ -1483,6 +1488,22 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     for (const gc_node_ref_t tailCall : plan.tailCalls) {
         if (tailCall < nodeCount) {
             keptByProgram[tailCall] = 1;
+        }
+    }
+
+    // The static area's holds: a value bound to a module's top level is the program's, and its
+    // reference goes back when the program ends -- not at its last read in the root graph. This is
+    // the graph's ownership fact (`kGCNodeFlagStaticHold`, set where the builder binds a name of
+    // the root graph's top level) read directly, and not something worked out from the tail-call
+    // chain: a closure's box is packed into the closure the same way, and that one has to come home
+    // while the program runs (`para/core`, `closure_capture_gives_its_box_back`), so an edge that
+    // propagated one hold to the other would make the two families say the same thing. Read as a
+    // hold only for a counted handle: another value's rows are inert (`valueIsCounted`), so marking
+    // one kept would only move rows that cannot do anything.
+    for (size_t ref = 0; ref < nodeCount; ++ref) {
+        const GCNode *node = graph.node(ref);
+        if (node != nullptr && node->isStaticHold() && valueIsCounted(graph.view(), ref)) {
+            keptByProgram[ref] = 1;
         }
     }
 
