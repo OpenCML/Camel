@@ -3,6 +3,7 @@
 
 // Template for perf-bounds.csv: one copy per program under test, the three bodies below replaced
 // with that program's own work. The head comment is the contract; the copy keeps it.
+// For the five programs of `benchmarks/cc/paper-data/bounds/` the bound is read per `bounds.json` (the sum of their serial segments); the leaf/merge >=95% rule below does not apply to them.
 //
 // The column is a bound, not a time. It is the ratio of two spans measured inside the program:
 //

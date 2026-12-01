@@ -347,8 +347,13 @@ c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 36c894b986858883 ok benchmarks/cc/hot/a5_collatz_plain.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
-07342a96e521765b ok benchmarks/cc/paper-data/bounds-timed.cml
+0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
 424b390ce3d0fe85 ok benchmarks/cc/paper-data/mlp-e-size.cml
+da7bd6ad41aa2d18 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
+868fe4784d8e6943 ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
+047418cc7bed4079 ok benchmarks/cc/paper-data/bounds/mandelbrot_rows-timed.cml
+fe039c7d440fae4b ok benchmarks/cc/paper-data/bounds/markov_chain-timed.cml
+e7af9dae04c7d52c ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
 7928501dfeb550a7 ok benchmarks/cc/probes/v1_version_live.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
@@ -664,9 +669,6 @@ c4285a578ee25442 ok test/cases/compile/generic_open_rank_rank_zero.cml
 680bdcb0d285346e ok test/cases/compile/invalid_utf8_literal.cml
 44ffaec0ca2b6cee ok test/cases/compile/lambda_tuple_param.cml
 ec9ac090fd1c95bd ok test/cases/compile/let_unpack_wildcard.cml
-2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
-123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
-475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
 7d623d015e0fd445 ok test/cases/compile/nullable_argument.cml
 1116fc43ae2fb49f ok test/cases/compile/nullable_assign.cml
 353eae89ef249e79 ok test/cases/compile/sum_to_refuses_a_shape_it_cannot_reach.cml
@@ -1146,6 +1148,9 @@ fadf941983b62979 ok test/cases/compile/literals/integer_limits.cml
 1c3687b962e4e75e ok test/cases/compile/literals/real_literals.cml
 b067693788429b81 ok test/cases/compile/literals/tensor_literal_out_of_range.cml
 a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
+2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
+123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
+475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
 e7236ff00dcb0436 ok test/cases/compile/match_guard/case_type_mismatch.cml
 88729a3aad93474f ok test/cases/compile/match_guard/enum_not_exhaustive.cml
 ef0c14339a9be82a ok test/cases/compile/match_guard/faulting_guard.cml

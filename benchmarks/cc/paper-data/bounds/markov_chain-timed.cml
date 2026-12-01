@@ -1,0 +1,78 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// perf-bounds variant of `benchmarks/parallel/cases/markov_chain.cml`: the same work, wrapped in
+// the two spans the bound is read from. The original case is not touched.
+//
+//   T1        the whole work (build the transition, advance `steps` rounds, fold the checksum), as
+//             one `time::timed` span, run with `std::prl -t 1`.
+//   T_serial  this program's serial segments, summed. It has one: the rounds themselves. Every
+//             round reads the distribution the previous round wrote, so no round can run beside
+//             another -- the program's parallel degree is 1 by construction, and its serial part is
+//             the whole chain. The second span below is that: the same call again.
+//
+// `--arg states=` and `--arg steps=` size it, as the original.
+
+import { timed } from time
+
+func build_matrix(states: int) => float[] sync {
+    var t: float[] = []
+    loop k = 0 while k < states * states do {
+        let i = k / states
+        let j = k % states
+        let base = 16.0 + float((i * 7 + j * 13) % 5) - 2.0
+        t = t->append<base + (if i % 2 == 0 then 0.5 else -0.5)>
+        k + 1
+    }
+    return t
+}
+
+func next_state(p: float[], t: float[], states: int) => float[] sync {
+    var q: float[] = []
+    loop j = 0 while j < states do {
+        var sum = 0.0
+        loop i = 0 while i < states do {
+            sum = sum + p[i] * t[i * states + j]
+            i + 1
+        }
+        q = q->append<sum>
+        j + 1
+    }
+    let total = loop acc = 0.0 for v in q do acc + v
+    let scale = float(states) / total
+    var r: float[] = []
+    loop k = 0 while k < states do {
+        r = r->append<q[k] * scale>
+        k + 1
+    }
+    return r
+}
+
+func run(states: int, steps: int) => int sync {
+    let t = build_matrix(states)
+    var p: float[] = []
+    loop k = 0 while k < states do {
+        p = p->append<1.0>
+        k + 1
+    }
+    loop s = 0 while s < steps do {
+        p = next_state(p, t, states)
+        s + 1
+    }
+    var checksum = 0
+    loop k = 0 while k < states do {
+        checksum = checksum + int(p[k] * 1000000.0) * (k + 1)
+        k + 1
+    }
+    return checksum
+}
+
+func main(states: int, steps: int) sync {
+    let (check, total_ns) = timed(func (u: int) => int { run(states, steps) }, 0)
+    // the serial segment: the whole chain, again -- see the head comment
+    let (check2, serial_ns) = timed(func (u: int) => int { run(states, steps) }, 0)
+    println(check)
+    'BOUNDS program=markov_chain total_ns={} serial_ns={} segments=1 check={}'
+        ->format<total_ns, serial_ns, check + check2>
+        ->println
+}

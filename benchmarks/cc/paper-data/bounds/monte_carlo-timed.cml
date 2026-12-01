@@ -1,0 +1,48 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// perf-bounds variant of `benchmarks/parallel/cases/monte_carlo.cml`: the same work, wrapped in the
+// two spans the bound is read from. The original case is not touched.
+//
+//   T1        the whole work (every independent stream's draws, and the fold over their hits), as
+//             one `time::timed` span, run with `std::prl -t 1`.
+//   T_serial  this program's serial segments, summed. It has one: a single stream's draw loop --
+//             inside a stream every draw reads the state the previous draw wrote, so the stream is
+//             sequential; the streams themselves are independent, which is the parallel part. The
+//             second span below measures exactly one stream (`stream_hits(0, m)`).
+//
+// `--arg seeds=` and `--arg m=` size it, as the original.
+
+import { timed } from time
+
+func stream_hits(seed: int, m: int) => int sync {
+    var a = seed * 7919 + 1
+    var b = seed * 104729 + 3
+    var hits = 0
+    loop k = 0 while k < m do {
+        let x = (a * 48271 + 12345) % 2147483647
+        let y = (b * 48271 + 7) % 2147483647
+        let u = x % 1048576
+        let v = y % 1048576
+        hits = hits + (if u * u + v * v <= 1099511627776 then 1 else 0)
+        a = x
+        b = y
+        k + 1
+    }
+    return hits
+}
+
+func run(seeds: int, m: int) => int sync {
+    let per_seed = [ stream_hits(s, m) for s in 0 .. seeds ]
+    return loop acc = 0 for v in per_seed do acc + v
+}
+
+func main(seeds: int, m: int) sync {
+    let (total, total_ns) = timed(func (u: int) => int { run(seeds, m) }, 0)
+    // the serial segment: one stream of draws
+    let (one, serial_ns) = timed(func (u: int) => int { stream_hits(0, m) }, 0)
+    println(total)
+    'BOUNDS program=monte_carlo total_ns={} serial_ns={} segments=1 check={}'
+        ->format<total_ns, serial_ns, total + one>
+        ->println
+}
