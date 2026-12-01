@@ -374,7 +374,15 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // is what makes the block's value `G!`. A view block's value is its body's, and its
         // expectation is that body's type; both are the type the position wrote.
         Type *payload = determinedByPosition(expected);
-        if (payload != nullptr && tt::as_ptr<FunctionType>(payload) != nullptr) {
+        // An edit block's position states the function it yields; a view block's states the value
+        // its body gives, at whatever type that is. So only an edit's payload is asked to be a
+        // function, and the question goes to the type rather than to a cast: `as_ptr` is a static
+        // cast (kernel/utils/type.h), so a release build answers non-null for every type while a
+        // build that keeps the assertion aborts here for a view block standing where its body's
+        // value is expected. An edit block whose position expects anything but a function is
+        // refused below, where it is told what the position would have to be.
+        if (payload != nullptr &&
+            (!isEdit || tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
             declaredResult = expected;
         }
     }
