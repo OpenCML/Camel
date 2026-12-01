@@ -325,3 +325,15 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 **② 调度器粒度（结构成果）**：`task_graphs` 从 `2^k−1`（n=8e6 时 524287）压到 **`2×workers−1 = 15`，与 n 无关**（两道上限：`forkLevel >= forkDepthCeiling_` 的 scope inline、`taskGraphBudget_ = workers*4+16`；`fanout_all=true` 绕过）；`worthTask` 未动（决策者口径：递归被调仍值得一个 task）、EACH 那半未动、`handoff.cpp` 未动；`-AsMerge 861/538/0`、`feat/para` 0 红。枝 `lane/prl-parallel-fork @ 87e2722d37`，**待区间读数**（验收 ≥5×，叶子 ≥3×/合并 ≤1.2× 只作诊断）。
 
 **叶子的算术**：1024 个块每个只 ≈0.235 ms 的活，而一次 fork（flow+region+提交+唤醒）是毫秒级 ⇒ 以"每层一个 flow"切叶子必然亏；叶子段要 ≥3× 只能走"一个 flow、N 条 chain"的 marked 算子那条路（EACH 车道）。
+
+### 2026-12-01 读数口径改定（决策者 `D-1201-099`，负责人原话）
+
+**所有并行读数一律是程序内 `time::now()` 框住的被测部分**（排序、采样循环……）；编译、读入、数据生成、打乱都在区间外。**全程序墙钟不再作任何判据**，读数页可附一列备查。
+
+适用范围：`merge_sort`（负责人形状与纯递归两份）、`mc_pi`、`monte_carlo`、W4 配方与论文 RQ1 的 `prl` 一列、性能守卫、`D-1201-096` 的三棵树对照（v0.2.0 与 10-14 读程序自己打印的顶层 `MergeSorted … in … seconds`）。
+
+**作废**：之前按整程序墙钟得出的 `2.05×`、`2.06×`、`0.67×`、`2.3×`、`2.28–2.93×` 等加速比**不再引用**，按新口径重量后替换；论文与读数页里写过这些数的地方一并改。
+
+`mc_pi`、`monte_carlo` 若没有程序内计时，各补一份计时变体（与 `merge_sort_blocks_timed.cml` 同一写法，先用已知时长的忙等验一次计时），原程序不覆盖。
+
+**验收不变**：负责人形状吃满线程，区间上 `prl` 对 `fvm -t 1` ≥ 5×。
