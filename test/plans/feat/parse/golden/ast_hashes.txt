@@ -5061,3 +5061,4 @@ e3aeadf19aa34c40 ok test/tools/selftest/sweep/probe.cml
 7ed0a3516d8897ea ok test/tools/selftest/sweep_names/sources/alpha.cml
 ff18cdbfbd7261f0 ok test/tools/selftest/sweep_names/sources/beta.cml
 bbb284f2d8752216 ok test/tools/selftest/sweep_source/source/boom.cml
+648abe95a983e184 ok test/cases/opt/camel_passes/float_signed_zero.cml
