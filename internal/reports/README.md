@@ -5,14 +5,18 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：469 页（`<日期>-<主题>.cn.md`）
+## 索引：473 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-03 | [`2026-12-03-freeze-night-plan.cn`](2026-12-03-freeze-night-plan.cn.md) — 冻结夜（2026-12-03）执行计划 |
+| 2026-12-02 | [`2026-12-02-copynodeof-and-arm-gate-are-two-things.cn`](2026-12-02-copynodeof-and-arm-gate-are-two-things.cn.md) — `copyNodeOf` 的四个调用点与臂闸门的错副本是两件事 |
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
+| 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
+| 2026-12-02 | [`2026-12-02-fold-draft-visibility-probe.cn`](2026-12-02-fold-draft-visibility-probe.cn.md) — 探针：同一草稿里 `replace` 之后，查询看到的是新值（前提成立） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
+| 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
