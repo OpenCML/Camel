@@ -56,6 +56,9 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 **冻结夜前的环境坑（今天实测）**：树里放着**未跟踪**的 `.md` 会让 `-AsMerge` 的 `[provenance] tip` 变成 `(dirty: 1 files)`（树身份丢了），而 `check-doc-links --citations` 会拒**行简写**式引用（`:119`、`…recipe.cn.md:51` 这种），要求全路径。⇒ 窗口里要用的清单**不放进树**（`-Commands` 会现生成），引用一律写全路径。
 
+**第二个量具陷阱（2026-12-01 实测，与 `-Tier` 必须配 `-Plan` 同级）**：**`-Tier all` 不带 `-Backends all`，只跑 `fvm` 一套**。`camel-remote` 的 `-Backends` 不写就传不到 `--backends`，而 runner 的默认是 `backends: ['fvm']`（`test/tools/run-tests.mjs:1242`）；读数上表现为 `back end not selected: 3437`、`total: 14713` 而基线是 `16276` ⇒ **红数看起来更少（28 < 30）却漏了 3437 条跳**，逐名比会把它们误判成"改名"。
+⇒ **冻结夜凡写"整层"的读数，命令行必须同时带 `-Plan test/plans -Tier all -Backends all`**，并在读数里抄下 `total` 与 `back end not selected` 两个数；两者与基线对不上就**不是同一口径，不许比**。
+
 ## 四、冻结夜必须成立的四条
 
 1. **每个数都带树**：论文写"截至冻结树 `<sha>`，语料 N 个程序"；任何读数没有 `build-info.json`
