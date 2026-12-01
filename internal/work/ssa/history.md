@@ -450,3 +450,12 @@ reached a build with no answer for it.
 - **未达成 2**：B1 `LoopInArm`（尖上 `git grep LoopInArm src` = **0 命中**；现在补它 = 新造回退，撞 `D-1201-054`「合并后的接受面不得比 integration 窄」）；B7 无物可测。
 - **判据因此改成 5 条**（见 `item.toml`）：`LoopInArm` **整族移出本事项**，归冻结后的 `var` 写回收敛（`D-1201-056 ②`）；D12/D14 按今天的树重写口径；补第 15 条 `ArmCrossingValue` 具名拒（`builder_control.cpp:2414`，随 residue 进尖）。
 - **下一步派**：`ssa：给 --lowering ssa 一条"没有造 cell"的读数，补上形状表「退回 cell」那一列（用例：cell 记数 0 vs 默认 ≥1；整层复扫两列相加 = 3073）`。
+
+## 2026-12-01T10:40:00+08:00 `task-645` 交回：cell 计数补上了，**两列相加 3168 而不是 3073**，差额 +95 已逐项归零
+
+**读数（树 `7bf6b63968`，全量 4563 例，`jobs=4`，wall 132.8 s）**：拒绝 174 / 内部错误 56 / **`exit 0` 3168** / 其它语义诊断 1165 / 其它非零且 stderr 空 0；`exit 0` 的 3168 例里 **`:var/new` 计数全部为 0**（其中 3156 例图通过交回检查、12 例被拒收但逐例数也 0）⇒ **退回 cell 一例也没有**。**对照**：同批 3156 例换 `--lowering legacy` 再数，**33 例图上真有 `:var/new`（1~4 个）**（`probe/ssa-path-write/two_writes_in_arm.cml` = 4 等）⇒ **数法看得见 cell，零是真零**。
+**+95 的归因（老数一个没动）**：语料 +41（`.cml` 新增 75 / 删 33）；拒绝 −61（**exported value 60 → 0**、值位置分支臂 17 → 2、`var` 形参写回 78 → 87、新类"臂读另一臂建的值" 6、loop-carried 5 → 3）；内部错误 +21（负样本用例）；`stderr 空 112 → 0` 是**统计口径差**（那 112 例签名文件今天 stderr 里有诊断原文，归入"其它语义诊断"）。
+**判据落在枝上**：`lane/ssa-residue @ da645e3190` —— **只改 `test/plans/feat/compile/ssa_lowering.plan.toml` +53**：`cell_count.legacy`（同一图**恰好 4 个 `:var/new`**）与 `cell_count.ssa`（**0 个**），钉在计划自己的臂探针 `two_writes_in_arm.cml` 上，**判据按算子名不按节点总数**。读数 `-Tier all -Backends nvm,fvm,jit` ⇒ 27/27；`-AsMerge`（尖 `95a1b6e6f7`）⇒ 13/13、`0 fail`；`ast hashes 5035 checked, 0 stale`（未新增 `.cml`）。
+**页面**：`docsgen/ssa-cell-count @ 5096dd7416`（只改 `internal/reports/2026-12-01-ssa-corpus-shapes.cn.md`，+87/−2，§4 第 1 条作废 + 新增第五节）——已由协调者合进尖（`91a4eeca1f`）。
+**一条边界（写在这里备查）**：原先专写的 `no_cell.cml`（两臂都写 `x = x + 2`）撞上本事项自己的 `ArmCrossingValue` 拒（"--lowering ssa does not handle a branch arm that reads a value the other arm built yet"）⇒ **臂可以"只写不读"；臂里读了入口值就进拒的那一类**。因此改钉语料里现成的对照，**未新增 `.cml`**。
+**不属于本事项、单列**：那 12 例（`modules/std/python/*`、`modules/onnx/*`、`consistency/cleanup/python_output_*`、`consistency/attempt/resource_release.cml`、`effects/pure_reads_an_external_resource.cml`）在 `std::nop` 上 `exit 0`，但 `std::gir` 交回时被**效果包含检查**拒收：`Pass 'std::gir' returned a program whose call site reaches past the type it declares`（`RuntimeDiag::PassEffectContainment`，`0x0001AF`，`registry.tsv:499`）——图已打出、`:var/new` 为 0。⇒ **一条效果包含缺陷**；板满，**腾出位再单开卡**。
