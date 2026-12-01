@@ -253,3 +253,10 @@ n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]�
 - 裁定：判据 ② 的原话改成「`nullable` 两条的 `expect_*` 一字不许改；`fusion_group` 的 golden 只许申报过的重录一次、理由必须落在树里」；理由那句已由 `60061aa241` 补进 `test/cases/modules/tensor/fusion_group_profile.py`（+5 行注释）。
 - 块身份：`test/cases/runtime/block_identity.py` + `feat/runtime/block_identity.plan.toml`（`[PASS] runtime.block_identity.a_body_names_its_content`，`block_body` 3/3）⇒ 已有钉住的用例。
 - `iv-region-port` 的 Debug 半边：未复核：主机无 Debug 产物（`out/debug` 里 `camel` / `libcamel.so` / `build-info.json` 全缺，`RUN_EXIT=4`）；Release 快层新增红 0（`fail: 0`、`probe/` 在红表 0 行）。除非决策者批一次 Debug 构建，这条只写"未复核"。
+
+## 2026-12-01 Debug 构建（决策者 `D-1201-072 ④`）
+
+- **编排**：`camel-remote.ps1 -Config Debug -Tier debug -Plan test/plans/debug -Jobs 8 -QueueOnTreeLock -SlotWaitSeconds 3600` ⇒ `BUILD_EXIT=0`、build 211.4 s、`run exit 0`；产物留 `out/debug`，`[provenance] binary built 2026-12-01T09:17:10+08:00 | sha256 86f84ebca56d`。
+- **`--tier debug` 全绿**：`[PASS] debug.view_escape_aborts 193.79 ms`、`[PASS] debug.view_escape_aborts_alias 221.04 ms`、`[PASS] debug.camel_pass_commit_checks_asked_by_the_build 976.21 ms`、`[SUMMARY] total: 3, pass: 3, fail: 0`。
+- **判据 ④ 原文里的 `regions_ensure_refused` 这个仓里不存在**：扫 60 条 `lane/`、`dm/`、`seat/` 枝 `git grep -l 'regions_ensure' <ref> -- test` **0 命中**、尖上 `test/` 下 0 命中，只有本事项两处文字提到它 ⇒ **判据指向一个从来没落进仓的用例**。**真正的 Debug 专用 SIGABRT 用例是 `debug.view_escape_aborts`**（`test/plans/debug/view_escape.plan.toml`：`CAMEL_ASSERT_NOT_VIEW` 在 Debug 里 abort，Linux 上 `signal = SIGABRT`、`exitCode = null`），**已在这次 Debug 产物上通过**。
+- **`feat/runtime` / `feat/opt` 的 Debug 读数待补**：第一次用 `-NoBuild` 跑出来的是 **Release** 产物（`binary built 08:50:47`、`sha256 ef749c566697`），按 `camel-remote.ps1:119` 只有 `-Tier debug` 才读 `out/debug` ⇒ 那两份**不算** Debug 读数；改为 `CAMEL_HOME=<tree>/out/debug node scripts/test.js … --tier fast` 重跑，判据是 `[provenance]` 里 `binary built 09:17:10`、`sha256 86f84ebca56d`。
