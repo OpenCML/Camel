@@ -81,14 +81,18 @@ std::string censusReport(const rt::Program &program) {
     return report;
 }
 
-/// Prints the operator surface and consumes the program: the census is a reading of the program as
-/// the pipeline wrote it, so nothing after it runs.
+/// Prints the operator surface and hands the program back unchanged: the census is a reading of the
+/// program as the pipeline wrote it, and a reading changes nothing, so a pipeline may go on with
+/// the program it was given. That is the shape the other passes that only report have
+/// (`graph::probe_handle`), and it is what a call needs: a pass taken as a value is written
+/// `(f: F) => F!` and has a program to hand back, where a pass that returned nothing left the call
+/// with nothing to return (the internal error `PassInternalError`).
 class CensusPass final : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const rt::Program *apply(const rt::Program *program, std::ostream &os) override {
         os << censusReport(*program);
-        return nullptr;
+        return program;
     }
 };
 } // namespace
