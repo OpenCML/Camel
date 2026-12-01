@@ -499,3 +499,7 @@ reached a build with no answer for it.
 两个 arm 用例落点变化（不是新类）：`perm_query_types.cml` 首条拒 → `a branch arm that reads a value the other arm built`（114:5）；`fusion_group_profile.cml` 首条拒 → `a var handed to a call that writes it through its var parameter`（42:9）。
 
 **搁置**：设计页规则 2 的另一半（每条臂从分支入口的值开始，存枝 `988c636dd7` 的 `SsaEnv::beginArm`；也是 `-d` 里"臂读到另一臂写的值"那半）会把 `ssa_lowering.arm_crossing.ssa` 的**负向期待翻成正向**（含 desc 与行/列）。决策者对 SSA 的立场是"不挂冻结"⇒ 单列一张卡，冻结后做，不抢冻结前窗口。
+
+## 2026-12-01 合入 integration（`7a037aed565f` → 尖 `19e738f91f`）
+
+**分支臂携带**（`builder_ssa.cpp` +16/−1）：SSA 体扫描把 lowering 自己引入的 `EXEC`（复合字面量操作数区、解构声明名字区）当成"程序写过的一块"，于是 `var` 持有元组、在臂里写被拒成 `a branch arm`；改法是这类区**只在 SSA 路径上不开 region**。读数：`a branch arm` **2 → 0**；`--lowering ssa` 全跑 `exit 0` 3170 → **3174**（+1 是新探针进语料）；`:var/new` 在 SSA 图上 0；枝面 `10 plan(s), 1 red, 0 new`（红=基线）。宿主真建 26.0 s。记录：`read.bare` 在、`read.lane` 不在（两命名并存，取有内容那份）。
