@@ -41,7 +41,7 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 2. **论文数清单**：`internal/reports/2026-12-01-paper-numbers-copyable.cn.md` 里标"在构建机跑"的命令，
    逐条跑，记 **命令原文 | 树 sha | 退出码 | 条数**；Windows/工作站侧的 5 条不在这里跑。
 3. **整层读数**：`-Plan test/plans -Tier all -Backends all`（发布格式），与
-   `internal/reports/red-baseline.tsv`（43 行，每行有 owner）逐名比；**新增的才是新红**。
+   `internal/reports/red-baseline.tsv`（**实际 34 行**，每行有 owner；"43 行"是**最新一份全量红表** `2026-12-01-daily-all-126f9065f2-reds.tsv` 的行数，两个数不是一回事）逐名比；**新增的才是新红**。
 
 ### 三之一、工作站那一半的两条窗口（脚本已在尖上，窗口里先自检）
 
@@ -56,7 +56,7 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 **冻结夜前的环境坑（今天实测）**：树里放着**未跟踪**的 `.md` 会让 `-AsMerge` 的 `[provenance] tip` 变成 `(dirty: 1 files)`（树身份丢了），而 `check-doc-links --citations` 会拒**行简写**式引用（`:119`、`…recipe.cn.md:51` 这种），要求全路径。⇒ 窗口里要用的清单**不放进树**（`-Commands` 会现生成），引用一律写全路径。
 
-**第二个量具陷阱（2026-12-01 实测，与 `-Tier` 必须配 `-Plan` 同级）**：**`-Tier all` 不带 `-Backends all`，只跑 `fvm` 一套**。`camel-remote` 的 `-Backends` 不写就传不到 `--backends`，而 runner 的默认是 `backends: ['fvm']`（`test/tools/run-tests.mjs:1242`）；读数上表现为 `back end not selected: 3437`、`total: 14713` 而基线是 `16276` ⇒ **红数看起来更少（28 < 30）却漏了 3437 条跳**，逐名比会把它们误判成"改名"。
+**第二个量具陷阱（2026-12-01 实测，与 `-Tier` 必须配 `-Plan` 同级）**：**`-Tier all` 不带 `-Backends all`，只跑 `fvm` 一套**。`camel-remote` 的 `-Backends` 不写就传不到 `--backends`，而 runner 的默认是 `backends: ['fvm']`（`test/tools/run-tests.mjs:1242`）；读数上表现为 `back end not selected: 3437`、`total: 14713` 而整层基线是 **`16302`**（2026-12-01 在 `dd4684784e` 上的全量读数；更早的卡上写 `16276`，语料已长过两轮） ⇒ **红数看起来更少（28 < 30）却漏了 3437 条跳**，逐名比会把它们误判成"改名"。
 ⇒ **冻结夜凡写"整层"的读数，命令行必须同时带 `-Plan test/plans -Tier all -Backends all`**，并在读数里抄下 `total` 与 `back end not selected` 两个数；两者与基线对不上就**不是同一口径，不许比**。
 
 ## 四、冻结夜必须成立的四条
@@ -226,7 +226,12 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 ### 5.3 那两条红的归属（2026-12-01 晚，`task-651`，只报不改）
 
-- **`selfchecks.merge_batch` 的 5 个失败 = 夹具滞后，不是工具坏了**：`e8b1a0044c`（`scripts/merge-batch.mjs` `+156/−44`、`scripts/generated-files.json`、`camel-remote.ps1`）**没有同步改** `test/tools/merge-batch.test.mjs`，而 5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对**实测 `check,write,check,check`**，期望提交主题 `generated files regenerated on the merged tree` 对**实测多了 `checked and`**。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。
+- **`selfchecks.merge_batch` 原文已变，判词要按新的读（同一天两次读数不同，两处都记）**：
+  - `509c6a638f` 上（§5.1 那段）是 `[stdout] merge-batch: 100 checks, 5 failed`——**五个检查失败**的形状；
+  - `dd4684784e` 上（`task-652` 全量读数）已经不是那个形状：`[INFO] expected exit 0, got exit 1`、`[stdout] (empty)`、`[stderr] Error: exit 2: [INFO] --changed base: 5783dd2d31… -- CAMEL_TEST_BASE` + `[ERROR] --changed: no rule in test/plan-selection.json matches the N changed file(s)`，抛在 `scripts/lib/merge-selection.mjs:28`、拒绝文字在 `scripts/selection-cases.mjs:287`。
+  - **成因**：`test/tools/merge-batch.test.mjs:732` 造的是 `test/cases/new_case.cml`（`test/cases` **根**下），而当前规则把 `test/cases/<子系统>/…` 映射到 `test/plans/feat/<子系统>` ⇒ 根上的文件命中不了任何规则，选择器**按设计 exit 2**。
+  - **归类仍是"夹具路径假设滞后"**（工具没坏、合并动作照常可用），但**"五个检查失败"那句话在当尖上不成立**；§5.1 引用时要带提交名。
+- **旧判词留档**：`e8b1a0044c` 那次改完没同步改夹具，5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对实测 `check,write,check,check`，期望提交主题 `generated files regenerated on the merged tree` 对实测多了 `checked and`。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。：`e8b1a0044c`（`scripts/merge-batch.mjs` `+156/−44`、`scripts/generated-files.json`、`camel-remote.ps1`）**没有同步改** `test/tools/merge-batch.test.mjs`，而 5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对**实测 `check,write,check,check`**，期望提交主题 `generated files regenerated on the merged tree` 对**实测多了 `checked and`**。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。
   ⇒ **对冻结夜的含义**：**合并动作照常可用**（今天 `fsh-dev`、`misc-prl-poison-stress`、`ssa-residue` 都正常走），红的是"自检的期望"，不是"合并的行为"。
 - **`selfchecks.host_tokens` 的 4 个失败 = 读数机制与环境不一致**：判词一致地打印 `pool size=3 … reading=/proc/locks … free=3 held=0 peak=0`——**读不到"被持有"的事实**；这一片最近三笔 `b93f139cd0` / `b95c0cfe09` / `b35ad61d07` 都在动 `/proc/locks` 与 lease 计数。**原因未证**（可能该跑法下 flock 不体现在 `/proc/locks`）。
   ⇒ **对冻结夜的含义**：令牌池的**行为**未必坏，坏的是"它对持有量的读数"；论文里写"读数不可用"，不写"令牌池坏了"。
@@ -316,3 +321,22 @@ node scripts/test.js test/plans --tier fast --jobs 8
 ```
 **期望**：C1 = **23 个 checker / 398 s / `checks: 23 run, 4 failed`**、`[load] 40.68→70.6`；C2 = 晋级 **5053 / 5029 / 1**（21 skip、2 known，tip `1eac75ba21`），闸门 **5049 / 5025 / 1**。两次读数是**另一天/另一负载**下的同一命令，不是两条命令。
 **C2 之后**：§4-4（`test-time-breakdown.ps1 -Summary <那次 run>/summary.json`）。**§4-1 启动开销缺脚本**（驱动不在仓库）。
+
+### 5.6 冻结夜要用的那份全量基线（2026-12-01 `dd4684784e`，`task-652`）
+
+**这份读数的用途**：它是"**`dd4684784e` 那一刻的整层基线**"，不是"冻结夜的尖端基线"——取数期间尖又走了 25 笔（含 `src/kernel/runtime/draft_undo.cpp`、`test/passes/test/undo_selfcheck.cpp`、新 `stress/handoff_prl_poison` 计划与用例、`ast_hashes.txt`、`test/selection/coverage-table.json`）。**冻结夜必须在冻结提交上按同一条命令重跑**，任何差值只在这 25 笔之内可解释。
+
+```
+[provenance] tip dd4684784e220393f6a0f9a4433b678dcafd5954 | binary built 2026-12-01T10:40:08+08:00 | sha256 57e9600827f8 | tier all | jobs 6
+[tier] all: 485 plan file(s), 16302 declared test entries, 16302 started
+[SUMMARY] total: 16302, pass: 16106, fail: 23, skip: 136, known failures: 37, killed by a signal: 2
+[TREE] clean: 0 before, 0 after, 1085 directories watched
+开销：transfer 10.4 s / build 14.9 s / plan 1006.5 s / total 1033 s（`-QueueOnTreeLock` 等待 0.0 s）
+```
+**口径自证（这一条比总数重要）**：`summary.json` 里 `tier=all, jobs=6, build=release, fail=23, skip=136, xfail=37, notoken=0`，**`backendsRead` 12 个**（`fvm, gir, inline_fvm, inline_jit, inline_jit_hot_threshold0, inline_nvm, jit, jit_hot_threshold0, nvm, prl, prl_fanout_all, prl_no_bytecode`）、**`notSelected` 为空** ⇒ 与 §二那个"`-Backends all` 漏传"的假读数（`14713` / `3437`）分得开。
+
+**23 条 `[FAIL]`**（原样，不截）：`catalog.coverage_zero`、`catalog.pinned_coverage`、`fixes_apply`、`progen_check`（41.62 s）、`var_pipelines`（73.93 s）、`runner.backend_matrix`（29.21 s）、`native_state_checkpoints`、`grad_captured_var_written.macro.opt`（**SIGABRT rc=134**）、`resnetbn_train_step_export`（244.05 s）、`ort_core_slice`、`export_loop_for`、`backend_differential.tree`、`capacity.fold_clone_limit`（**SIGSEGV rc=139**）、`registry.docs_complete`、`registry.migrations_stay_migrated`、`step.count`、`step.elementwise`、`load_class.tree`、`tools.autodiff_migration_ledger.ratchet`、`selfchecks.merge_batch`、`selfchecks.host_tokens`、`transpose_loop_escape.two_values_of_two_kinds.nvm`、`runner.exit_reporting_names_the_signal`。
+
+**与红表比对**：对 `red-baseline.tsv`（**34 行**）⇒ `new=1 / fixed=12`，唯一 new 是 `selfchecks.merge_batch`，而它在 `red-baseline.tsv` 里本是**注释掉的 `# retired at 82380b14f2`** 行 ⇒ **是"复活"不是新缺陷**；对最新全量红表 `2026-12-01-daily-all-126f9065f2-reds.tsv`（43 行）⇒ **`new=0 / fixed=20`**，20 条 fixed 逐条验过**不是被跳过**（136 条 `[SKIP]` 里没有它们）。
+
+**两条信号红的处置**：`grad_captured_var_written.macro.opt`（SIGABRT）与 `capacity.fold_clone_limit`（SIGSEGV，`expected exit 1` 却崩）**冻结前不动**，进冻结后的 Debug/断言分诊名单（§5.5 那一族）。
