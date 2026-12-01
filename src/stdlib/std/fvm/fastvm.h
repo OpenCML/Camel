@@ -273,6 +273,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Whether this run already reported that the build has no native code generator for `std::jit`
     /// (see apply): once per pass object, and the sentence names the pass, so it is not repeated.
     bool saidNoCodeGenerator_ = false;
+    /// The graph `applyFrom` was asked for, read and cleared by `apply`: the entry graph of this
+    /// run, and nullptr when the run starts at the program's own entry.
+    const camel::runtime::GCGraph *entryGraph_ = nullptr;
 
     /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
     /// callee: the arguments are taken from the caller's frame here, and the thread that runs the
@@ -547,6 +550,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     virtual const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
+
+    /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
+    const camel::runtime::Program *
+    applyFrom(const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+              std::ostream &os) override;
 
     /// Runs `graph` of `program` and hands back its value: the fast VM's entry for a caller that
     /// holds a graph and arguments rather than a whole program to run. The node VM's `callGraph` is

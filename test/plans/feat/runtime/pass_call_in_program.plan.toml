@@ -1,0 +1,44 @@
+[[tests]]
+name = "runtime.pass_call.run_in_program"
+desc = "`f->run` written in a program runs the function value it was given, not the program's entry (`__root__`, which holds this program's own `main`)."
+kind = "behavior"
+case = "../../../cases/runtime/pass_call/run_in_program.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["42", "ok"]
+
+[[tests]]
+name = "runtime.pass_call.nvm_in_program"
+desc = "`f->nvm` written in a program runs the function value, not the program's entry."
+kind = "behavior"
+case = "../../../cases/runtime/pass_call/nvm_in_program.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["42", "ok"]
+
+[[tests]]
+name = "runtime.pass_call.non_executing_pass_in_program"
+desc = "A pass that does not execute (`std::nop`), called from a program, is still a failure: the empty answer an execution pass leaves does not make every call succeed."
+kind = "behavior"
+case = "../../../cases/runtime/pass_call/non_executing_pass_in_program.cml"
+args = ["${case}"]
+# The call is a failure, and the failure is the run's: the pass reported it and the program stops,
+# where an execution pass that merely leaves no program hands a value back and exits 0.
+expect_exit = 1
+[[tests]]
+name = "runtime.pass_call.fvm_in_program"
+desc = "`f->fvm` runs `f`, not the program's entry."
+kind = "behavior"
+case = "../../../cases/runtime/pass_call/fvm_in_program.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["42", "ok"]
+
+[[tests]]
+name = "runtime.pass_call.run_after_opt"
+desc = "The whole chain a command line writes: `->opt` then `->run`, from inside the program."
+kind = "behavior"
+case = "../../../cases/runtime/pass_call/run_after_opt.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["42", "ok"]

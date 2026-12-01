@@ -2425,7 +2425,7 @@ void setCamelPassCommitChecksEnabled(bool enabled) {
 
 PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec, const context_ptr_t &ctx,
-    std::ostream &os, GraphIRPass *caller) {
+    std::ostream &os, GraphIRPass *caller, const camel::runtime::GCGraph *entry) {
     ResolvedPass resolved = resolvePassWithModule(spec, ctx);
     if (!resolved.factory) {
         // No pipeline source here (a pass run by name from a tool): the first line is the call.
@@ -2449,7 +2449,11 @@ PassRunResult applyRegisteredPass(
     const ProgramEffects effectsBefore = program != nullptr && ctx != nullptr
                                              ? collectEffects(ctx->facts(), *program)
                                              : ProgramEffects{};
-    const camel::runtime::Program *produced = pass->apply(program, os);
+    // A scheduling pass is the one kind that executes, so it is the one kind for which "which graph
+    // the run starts from" is a question: `applyFrom` answers it and its default is `apply`.
+    auto *scheduling                       = dynamic_cast<GraphSchedulePass *>(pass.get());
+    const camel::runtime::Program *produced =
+        scheduling != nullptr ? scheduling->applyFrom(program, entry, os) : pass->apply(program, os);
     if (pass->hasErrorValue()) {
         if (caller != nullptr) {
             caller->failWithErrorValue(pass->errorValue());
@@ -2471,7 +2475,9 @@ PassRunResult applyRegisteredPass(
         }
     }
     if (produced == nullptr) {
-        return {nullptr, true};
+        // The one place an empty answer is an answer: an execution pass ran and there is nothing to
+        // hand on. Every other empty answer is a failure, and stays one (the field is false).
+        return {nullptr, true, scheduling != nullptr && scheduling->executesTheProgram()};
     }
     // The check every pass ends with, for a pass a pass runs by name.
     if (ctx != nullptr && passBoundaryViolation(

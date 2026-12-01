@@ -242,6 +242,9 @@ struct PassRunResult {
     // provisional set until the caller settles.
     const camel::runtime::Program *program = nullptr;
     bool changed                           = false;
+    // An execution pass that succeeded leaves no program: it ran, and what is left is the empty
+    // graph. Every other `program == nullptr` is a failure.
+    bool executedTheProgram = false;
 };
 
 /// Runs the pass `spec` (as the pipeline writes it: `name key=value ...`) on `program`,
@@ -254,7 +257,7 @@ struct PassRunResult {
 PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os,
-    GraphIRPass *caller = nullptr);
+    GraphIRPass *caller = nullptr, const camel::runtime::GCGraph *entry = nullptr);
 /// The source spelling of an operator URI: a pipeline writes `std::opt` for the operator
 /// `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::` (the module separator is the
 /// first colon -- `module:name`, pass_declarations.h). It is the same rule read backwards, and it

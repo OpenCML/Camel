@@ -13,6 +13,18 @@ class GraphSchedulePass : public GraphIRPass {
     virtual const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override = 0;
 
+    /// Runs `program` from `entry` instead of from its own entry graph. `entry == nullptr` is the
+    /// pipeline's case -- the program's entry -- and is answered by `apply` itself, so a pass that
+    /// does not care about an entry keeps exactly the body it had. A pass a program calls gives the
+    /// function value it was handed: running the program's entry there would run the caller's own
+    /// `main` again.
+    virtual const camel::runtime::Program *
+    applyFrom(const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+              std::ostream &os) {
+        (void)entry;
+        return apply(program, os);
+    }
+
     /// Whether this pass executes the program. A scheduling pass usually does -- that is what its
     /// kind means (design principles 9.1) -- and the one that does not is the pass that ends the
     /// pipeline without a run (9.2).
