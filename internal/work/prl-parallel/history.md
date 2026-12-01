@@ -403,3 +403,15 @@ Camel Invariant Violation:
 **论文口径**：可写"错值形状 = 和里少一项（某项被读成 0），21/28 个采样值精确符合"；**不可写**"已定位机制"或"prl 有并发缺陷"。红率必须带 load 与 `-Jobs`。
 
 **证据**：`D:\Temp\p659g-probe.patch`（11439 B，+174/−6：`fastvm.cpp`、`gotovm.cpp`、`handoff.cpp`）、`p659g.log`、`p659b-probe.patch`（23131 B）、`p659{b,c,d,e,e2,e3}.log`、证据页 §九/§十。工作树 `publish` 已交回（`HEAD c387858528`、`status` 空、探针与 `LANE-IN-USE.txt` 删净）。
+
+## 2026-12-01 加速期参照与「不可 fork 的形状」双份损失
+
+**加速期参照（工作站同配方，5 次中位数，树 `42d4603427` = `e63772cd84^`）**：`merge_sort` `fvm -t 1` 0.699 / `prl -t 8` 0.338 ⇒ **2.07×**、cpu/wall **2.31**；`mc_pi` 2.47×、cpu/wall 2.44。`9d94152c05`（10-06）**不可建**（`camel/parse/antlr/OpenCMLLexer.h` 缺失）且**该版本无 `benchmarks/parallel/cases/` 目录** ⇒ 10-06 端点无可比读数。
+
+**`merge_sort` 的 1.26× 不能与 2.07× 直接比**：`merge_sort.cml` 两版之间被重写（叶子 `algo::sorted` → `array::sort`、`merge_sorted_arrays` → `merge_sorted`、打乱加 `next_key()`，`algo` 模块已不存在）；交叉实验两个方向都不可构造（`Unexpected 'module'` / `Unexpected '=>'` 原文）。串行成本 0.699 → 1.3838 s（翻倍）。唯一同程序对照 `mc_pi`：2.47× → 2.31×，**未退化**。
+
+**更要紧的一层**：`merge_sort_pure`（今天尖，`--arg n=1000000 --arg block=16`，清窗）：`fvm -t 1` 8.452 s / `prl -t 8` **29.244 s**、cpu/wall **2.96**、**`[prl] offered=0 taken=0 inlined=0`** ⇒ 递归重调用**没被 fork**，并行路径**烧 3 个核还慢 3.46 倍**（不是安静退回串行）。`[taskflow] graph 'mergesort': 3 scope(s), 1 run as task graphs (5 tasks)`。
+
+**`offered/taken` 不是用例的固定属性**：`shapes.cml` `-t 8` 300 次 `offered` 1685–4289（254/300 恰 1685）、`taken` 183–463；引用须带负载与机器。
+
+**读数纪律**：读数一律对**冻结产物**跑——同机别的车道会重建 `out/latest`，读到半覆盖的 stdlib 会得到 `'println' is not exported`（37 条）与 SIGBUS（1 条）；冻结后同批 1200 次在高负载下全过。
