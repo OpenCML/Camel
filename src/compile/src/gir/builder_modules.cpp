@@ -445,6 +445,49 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
     }
     return out;
 }
+
+/// The spec a published signature was made from: the record an operator's own declaration states,
+/// read back from the `uses` clause the signature carries. `signatureOf` is the direction a spec
+/// takes to a type; this is the one reader that has the type and needs the record -- the general
+/// pass call entry, which has no clause of its own and takes the pass's (design principles 9.1,
+/// 9.3: a pass is a value through its operator, and the declaration is what that value carries).
+camel::core::sem::ResourceSpec resourcesOfSignature(
+    const camel::core::sem::ResourceSignature &signature, const std::string &module) {
+    camel::core::sem::ResourceSpec spec;
+    spec.result         = signature.result;
+    spec.allocates      = signature.allocates;
+    spec.externalEffect = signature.external;
+    spec.spelling       = signature.spelling;
+    // A clause writes a resource of its own module bare (`uses driver`), and the record names it
+    // the way the module that declares it writes it (`tiles:driver`): one resource, one name, or
+    // the registry would hold the same driver twice.
+    const auto qualified = [&module](const std::string &resource) {
+        return resource.find(':') == std::string::npos ? module + ":" + resource : resource;
+    };
+    for (const auto &use : signature.ambient) {
+        camel::core::sem::ResourceAccess access;
+        access.resource = {
+            .cls  = camel::core::sem::ResourceClass::Ambient,
+            .name = qualified(use.name)};
+        access.binding   = {.kind = camel::core::sem::ResourceBinding::Kind::Ambient, .index = 0};
+        access.mode      = use.mode;
+        access.modifiers = use.modifiers;
+        spec.accesses.push_back(std::move(access));
+    }
+    // A parameter use is a resource the call's own operand names, and a pass call's operand is the
+    // function value it is handed: the pass's clause speaks of what the program does not own, so a
+    // signature with parameter uses reaches those too.
+    for (const auto &use : signature.params) {
+        camel::core::sem::ResourceAccess access;
+        access.resource = {.cls = use.cls, .name = use.name};
+        access.binding  = {
+            .kind  = camel::core::sem::ResourceBinding::Kind::Norm,
+            .index = use.index};
+        access.mode = use.mode;
+        spec.accesses.push_back(std::move(access));
+    }
+    return spec;
+}
 } // namespace
 
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
@@ -548,7 +591,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
         return nullptr;
     }();
-    if (written.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+    // A pass is a value through the general pass call entry, and that entry is one kernel for every
+    // pass a program can name (design principles 9.1, 9.3): it declares no resources of its own,
+    // because the clause a pass writes is a fact of the pass's declaration and not of the entry
+    // that runs it. So the declaration supplies what the entry cannot, and there is nothing for the
+    // two to disagree about.
+    const bool passEntry = context_ != nullptr && context_->execMgr().passKernelOf(uri) != nullptr;
+    if (written.mode == camel::core::sem::ResourceSignature::Mode::Concrete && !passEntry) {
         // A clause on a body-less declaration is not a promise to be checked later: it is the
         // signature the module publishes, and it must be the one the operator declares (design
         // effects plan 3.2). The clause says which resources a call touches; the result, the
@@ -578,15 +627,30 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     }
-    // The operator's own resources, when it has any to state. A pure operator's record is the empty
-    // list (its effect is that list, design effects 2), which states nothing about the type: the
-    // declaration would then publish a signature saying "pure" where it wrote no clause at all, and
-    // every place that prints the type would say so. Only a spec with something in it is attached.
     const camel::core::sem::ResourceSpec *declaredSpec =
         declaredFacts != nullptr && declaredFacts->resources && !declaredFacts->resources->none()
             ? &*declaredFacts->resources
             : nullptr;
-    if (declaredSpec != nullptr) {
+    if (passEntry && written.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+        // What the pass declares it touches is what a value of it carries: the entry it answers on
+        // has no clause of its own, so the declaration's is the one the operator's record states
+        // and the one its type publishes (`(f: F) => F!` with `uses var driver` for
+        // `tiles::compile`). One operator, one record (design principles 9.3): the type and the
+        // record are two readings of that one clause, not two statements to compare.
+        //
+        // The entry stated purity for every pass it runs (`Executor::find`, executor.cpp), and a
+        // pass that writes what its clause names does not keep that word: it comes from the
+        // declaration here, where the declaration is.
+        auto &table = camel::core::OperatorTable::instance();
+        table.set(uri, {.pure = false});
+        table.declareResources(uri, resourcesOfSignature(written, module_->name()));
+        funcType = funcType->withResources(written);
+    } else if (declaredSpec != nullptr) {
+        // The operator's own resources, when it has any to state. A pure operator's record is the
+        // empty list (its effect is that list, design effects 2), which states nothing about the
+        // type: the declaration would then publish a signature saying "pure" where it wrote no
+        // clause at all, and every place that prints the type would say so. Only a spec with
+        // something in it is attached.
         funcType = funcType->withResources(
             camel::core::sem::signatureOf(*declaredSpec, funcType->withTypesCount()));
     }
@@ -1398,26 +1462,13 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             const bool nameIsThePass =
                 !graphsAt(name).has_value() && !templateScope_->get(name).has_value();
             const auto declaration = unit_->passDeclarationNodes.find(name);
-            const auto *declaredType =
-                declaration == unit_->passDeclarationNodes.end() || declaration->second->empty()
-                    ? nullptr
-                    : tt::as_ptr<FunctionType>(declaration->second->at(0)->dataType());
-            const bool statesItsResources =
-                declaredType != nullptr && declaredType->resources().mode ==
-                                               camel::core::sem::ResourceSignature::Mode::Concrete;
-            if (callable && nameIsThePass && statesItsResources) {
-                // The declaration is the pass author's own words about what the pass touches, and
-                // a pass is a value through its operator: that entry is the general pass call,
-                // whose record says nothing about resources. The two would have to agree, and they
-                // cannot, so the name is not a value -- recorded, not reported: importing the
-                // module is right, and only taking the name as a value is refused
-                // (`PassDeclarationStatesResources`, builder_expr.cpp).
-                camel::core::OperatorTable::instance().notePassResourceStatement(
-                    passUri,
-                    describeResources(declaredType->resources(), declaredType));
-            }
-            if (callable && nameIsThePass && !statesItsResources &&
-                declaration != unit_->passDeclarationNodes.end() &&
+            // A pass is a value through the operator its module registered for a call of it, and
+            // that entry is the general pass call, which declares no resources of its own: what the
+            // declaration states (`uses var driver`) is therefore what the operator's type carries,
+            // and `declareNativeOperator` publishes it from the declaration (design principles 9.3,
+            // `f->tiles::compile`). So a pass that states its resources is a value like any other,
+            // and taking the name is not refused.
+            if (callable && nameIsThePass && declaration != unit_->passDeclarationNodes.end() &&
                 !unit_->passOperatorDeclarations.contains(name) &&
                 !module_->getNativeEntity(ref).has_value()) {
                 declareNativeOperator(declaration->second);

@@ -457,17 +457,6 @@ class OperatorTable {
     void
     declareUnfoldable(std::string_view protocol, std::initializer_list<std::string_view> operators);
 
-    /// Records that the pass `uri` was declared with a clause saying what it touches (`uses var
-    /// driver`), with the clause as written. A pass is a value through its operator, and that
-    /// operator is the general call entry, which declares no resources: the two would have to
-    /// agree, so such a name cannot be a value. Recorded where the declaration is read and asked
-    /// where a program takes the name as a value, so that the refusal says why
-    /// (`PassDeclarationStatesResources`).
-    void notePassResourceStatement(std::string_view uri, std::string clause);
-    /// The clause `notePassResourceStatement` recorded for `uri`, or nullptr when the pass says
-    /// nothing about its resources.
-    const std::string *passResourceStatement(std::string_view uri) const;
-
     // ---- Queries --------------------------------------------------------------------------
 
     /// Declared traits of the operator, or nullopt when nobody declared it.
@@ -1042,9 +1031,6 @@ class OperatorTable {
     /// The call shape of each URI a declaration named as a function (see `CallForm`), guarded by
     /// mutex_. Merged while modules load: one URI may be declared by several overloads.
     std::vector<std::pair<std::string, CallForm>> callForms_;
-    /// The clause of each pass whose declaration states what it touches, by operator URI
-    /// (see `notePassResourceStatement`). Guarded by mutex_.
-    std::map<std::string, std::string> passResourceStatements_;
     std::atomic<uint64_t> epoch_{0};
 };
 
