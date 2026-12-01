@@ -1631,9 +1631,20 @@ void TaskflowExecSchedPass::runScope(
     // the machine rather than of n. `fanout_all` turns the rule off on purpose -- a reading that
     // has to come from the program rather than from the rule -- so it splits at every level as it
     // always did.
+    //
+    // The budget counts task graphs for the program, not for one activation: a scope a call opened is
+    // where the work is, and charging it against the same counter spends the budget on the first level
+    // of a recursion, after which every deeper scope runs inline however much work is left to split.
+    // So the budget keeps its meaning for the entry graph's own top-level scope (callDepth ==
+    // kEntryCalls), and a scope a call opened is refused only by the depth ceiling above.
+    // takeTaskGraphBudget() decrements a counter, so the short circuit has to reach it only when the
+    // scope is not such a call scope.
+    const bool nestedCallScope = region.thread().callDepth > camel::execute::kEntryCalls &&
+                                 region.thread().forkLevel < forkDepthCeiling_;
     if (scope.sequential || nativeStackIsTight(region.thread()) ||
         (!fanOutAll_ &&
-         (region.thread().forkLevel >= forkDepthCeiling_ || !takeTaskGraphBudget()))) {
+         (region.thread().forkLevel >= forkDepthCeiling_ ||
+          (!nestedCallScope && !takeTaskGraphBudget())))) {
         runItems(plan, scope.items, frame, tailNode, region);
         return;
     }
