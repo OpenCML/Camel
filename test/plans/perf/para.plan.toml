@@ -104,6 +104,52 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 cpu_budget_ms = 115000
 timeout_ms = 180000
 
+# The owner's shape, `benchmarks/parallel/cases/merge_sort_blocks.cml`: 10,000-value blocks ordered
+# by the library's C++ sort operator, the recursion and the merge in Camel, the two halves of every
+# split sharing no path. It sits beside `merge_sort.cml`, at the same total size, so the two readings
+# are of one workload. The budget is 1.63x the median CPU read of one timed iteration on the bytecode
+# VM on the measurement line (1.31 s of CPU at 1.36 s of wall), rounded up; the timeout is twice the
+# busiest wall seen for it.
+[[tests]]
+name = "merge_sort_blocks.fvm_timeit"
+desc = "Benchmarks the owner's block-leaf shape: a C++ leaf sort with Camel recursion above it."
+kind = "benchmark"
+case = "../../../benchmarks/parallel/cases/merge_sort_blocks.cml"
+args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+cpu_budget_ms = 3000
+timeout_ms = 60000
+
+# The same shape with the leaf written in Camel and tagged `#jit`, `benchmarks/parallel/cases/
+# merge_sort_blocks_jit.cml`: the pass `jit::compile` turns the leaf's calls into `jit:exec`. The
+# back end of this entry is `std::jit hot_threshold=0`: `std::fvm` and `std::prl` name no operator
+# for that function today, so they refuse it with `JitExecHasNoKernel` instead of running it slowly.
+# The two lines are the case's whole output, so a wrong sort cannot pass as exit 0. The size here is
+# not the case's own: 1,000,000 values, because this entry reads the pipeline and the two lines, not
+# a duration -- at 8,000,000 the same program takes about 73 s on this back end.
+[[tests]]
+name = "merge_sort_blocks_jit.sorted_output"
+desc = "The Camel leaf under `#jit`: the machine code sorts the blocks and the lines are the case's own."
+kind = "behavior"
+case = "../../../benchmarks/parallel/cases/merge_sort_blocks_jit.cml"
+args = ["--arg", "n=1000000", "--arg", "leaf=10000", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_contains = ["[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]", "[999996, 999997, 999998, 999999]"]
+timeout_ms = 300000
+
+[[tests]]
+name = "merge_sort_blocks_prepared.fvm_timeit"
+desc = "The same block-leaf shape with the shuffle paid outside the window: read a prepared input, then sort."
+kind = "benchmark"
+case = "../../../benchmarks/parallel/cases/merge_sort_blocks_prepared.cml"
+args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "path=${test_tmp}/merge_sort_blocks_input.bin", "--arg", "n=1000000", "--arg", "leaf=10000", "--arg", "prepare=true", "${case}", "${run_fvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+cpu_budget_ms = 3000
+timeout_ms = 120000
+
 [[tests]]
 name = "monte_carlo_pi.nvm_timeit"
 desc = "Benchmarks the heavy Monte Carlo PI estimator on the baseline NVM scheduler."
