@@ -3052,38 +3052,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // target, and which element a subscript names is known only at run time, so the name is
     // what is judged (design principles 3.5, 198).
     std::set<std::string> varArgumentRoots;
-    // The names this call was handed a cell for (`varArgumentCellOf`): what the callee leaves in
-    // each cell is the name's next version, taken once the call is built.
-    std::vector<std::string> varArgumentNames;
     // The node to link and, at a `var` position, the variable the callee writes (if any).
     const auto passArgument =
-        [&](Argument arg, bool isVar, Type *param, const std::string &paramLabel) {
+        [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) {
             if (!isVar) {
                 return Passed{
                     arg.early != nullptr ? arg.early : valueOf(arg.node),
                     node_handle_t{},
                     LinkType::Norm};
-            }
-            // A `var` handed to a `var` parameter, taken as a value: the callee is handed a cell
-            // made for this call, holding the name's current value, and what the callee leaves in
-            // it is the name's next version -- read back against the name when it is next used
-            // (`varArgumentCellOf`, `flushVarArgumentWriteBack`; design principles 3.5: the
-            // parameter's final value is one more value the call hands back). The name keeps
-            // standing for a value: no read of it goes through that cell, and no later call shares
-            // it. The scan refuses every position it cannot name by a signature, so a position
-            // reached here without a cell is a `var` the cell lowering keeps.
-            if (lowering_ == LoweringMode::Ssa && arg.expr != nullptr &&
-                arg.expr->type() == GCT::NodeKind::DREF && !isVarArgumentCell(arg.node)) {
-                const std::string argumentName = moduleLevelName(arg.expr->name());
-                if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, argumentName);
-                    entry != nullptr) {
-                    if (node_handle_t cell =
-                            varArgumentCellOf(entry, ssa_.valueOf(entry), targetNode);
-                        cell != nullptr) {
-                        arg.node = cell;
-                        varArgumentNames.push_back(argumentName);
-                    }
-                }
             }
             // The write-back target is the name the argument path starts with, not the whole path:
             // (a[0], a[1]) writes back into  twice and (v.a, v.b) into  twice, and which
@@ -3123,8 +3099,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // so the cell the declaration would have made is made here, and the name takes the cell
             // path from this use on. Asked before the immutability check below: what that check
             // refuses is a `let`, and a `var` bound to a version is not one.
-            if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF &&
-                !isVarArgumentCell(arg.node)) {
+            if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
                 if (const std::string name = moduleLevelName(arg.expr->name());
                     nodeAt(name).has_value()) {
                     const node_handle_t bound = resolveNodeByRef(name);
@@ -3142,13 +3117,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // `AssignmentTargetNotVariable`
             // ("the target must be a variable"): a diagnostic that does not say what to change is
             // not the one to keep. A name a closure captured is answered by the capture rule.
-            // A `var` the SSA lowering took is no `let` and no cell of the declaration: the cell it
-            // is handed in was made for this call (`varArgumentCellOf`), and what the callee leaves
-            // in it is the name's next version. The immutability rule asks about the name's
-            // binding, which is a value here, not about this cell.
-            if (!isVarArgumentCell(arg.node)) {
-                requireWritableRoot(arg.expr, calleeLabel);
-            }
+            requireWritableRoot(arg.expr, calleeLabel);
             // A write is a `var` argument like any other, but the assignment operator is the write
             // itself: it does not exist after the call, so it cannot carry the cell away. It is
             // remembered apart from the real escapes (a closure capturing the variable, a user
@@ -3182,7 +3151,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         }
                     }
                 }
-            } else if (!isVarArgumentCell(arg.node)) {
+            } else {
                 requireMutableArgument(arg);
             }
             // A `var` parameter is two-way: the callee reads the caller's variable and writes into
@@ -3492,15 +3461,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (arg.written != nullptr) {
             recordWrite(arg.written, targetNode);
         }
-    }
-    // A `var` parameter is a value passed back (design principles 3.5: the parameter's final value
-    // is one more value the call hands back). What the callee left in the cell this call made is
-    // the name's next version, and it is taken here, where the call stands -- not where the name is
-    // next used: the cell was made in this region, and a version built here cannot be read from
-    // outside it (a loop body hands its value on through the head `noteLoopStateWrite` records, an
-    // arm through the JOIN its record feeds).
-    for (const std::string &name : varArgumentNames) {
-        flushVarArgumentWriteBack(name);
     }
     if (targetGraph == nullptr && targetOperator == nullptr) {
         if (synced_) {

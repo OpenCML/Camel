@@ -3456,12 +3456,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // round that last ran (`450971566189` where the sum is `10`). A cell keeps the shape it
         // had: the store in the body is reachable there, so this only widens what a value carries.
         std::unordered_set<std::string> compoundWrites;
-        const std::function<void(const GCT::node_ptr_t &, bool, bool, bool, bool)> scan =
-            [&](const GCT::node_ptr_t &node,
-                bool direct,
-                bool inCarriedRegion,
-                bool inLoopBody,
-                bool inStatement) {
+        const std::function<void(const GCT::node_ptr_t &, bool, bool, bool)> scan =
+            [&](const GCT::node_ptr_t &node, bool direct, bool inCarriedRegion, bool inLoopBody) {
                 if (node == nullptr) {
                     return;
                 }
@@ -3528,49 +3524,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                         }
                     }
                 }
-                // A call handed a `var` argument writes that argument back: a `var` parameter is a
-                // value the call hands back (design principles 3.5), so a body that writes the name
-                // only through such a call writes the name all the same, and the head carries it
-                // like any other write of it (`loop for x in 0 .. 3 do bump(a)`). Which position
-                // that is, the callee's signature says, never the spelling of the name
-                // (argumentMayWriteBack); a callee this scan cannot name is not claimed here, and
-                // the shape keeps whatever the rest of this scan says about it. A cell stays out of
-                // this set, as a path's write stays out of it: the store is reachable in the body,
-                // so the walk runs on the SSA path only (the same reason the path root above is
-                // unwrapped only there).
-                if (lowering_ == LoweringMode::Ssa &&
-                    (node->type() == GCT::NodeKind::LINK || node->type() == GCT::NodeKind::WITH)) {
-                    for (size_t i = 1; i < node->size(); ++i) {
-                        bool definite = false;
-                        if (!argumentMayWriteBack(node, i, {}, &definite) || !definite) {
-                            continue;
-                        }
-                        const GCT::node_ptr_t argument = node->at(i);
-                        if (argument == nullptr || argument->type() != GCT::NodeKind::DREF) {
-                            continue; // a path into the name is the whole variable's write, not
-                                      // this
-                        }
-                        const std::string written = moduleLevelName(argument->name());
-                        // A call nested in an expression of the body's own block still writes the
-                        // name whenever that statement runs, and the name is read from there on, so
-                        // it is a direct write like `x = e`; one inside a region this loop does not
-                        // hand a value back out of is that region's business, as a write there is.
-                        if (inStatement || direct) {
-                            if (seenWrites.insert(written).second) {
-                                directWrites.push_back(written);
-                            }
-                        } else {
-                            nestedWrites.insert(written);
-                            if (inLoopBody || inCarriedRegion) {
-                                if (seenCarriedWrites.insert(written).second) {
-                                    carriedWrites.push_back(written);
-                                }
-                            } else {
-                                outsideWrites.insert(written);
-                            }
-                        }
-                    }
-                }
                 for (size_t i = 0; i < node->size(); ++i) {
                     const GCT::node_ptr_t &child = node->at(i);
                     const bool childLoopBody =
@@ -3578,36 +3531,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     const bool childArm =
                         child != nullptr && (child->type() == GCT::NodeKind::CASE ||
                                              child->type() == GCT::NodeKind::TCASE);
-                    // A statement of the body's block and the expressions inside it are one
-                    // statement: a region in between is a context of its own, and a write there is
-                    // that context's (a branch's JOIN hands it back, a nested loop's head does).
-                    const bool childRegion =
-                        child != nullptr && (child->type() == GCT::NodeKind::CASE ||
-                                             child->type() == GCT::NodeKind::TCASE ||
-                                             child->type() == GCT::NodeKind::BRCH ||
-                                             child->type() == GCT::NodeKind::LOOP ||
-                                             child->type() == GCT::NodeKind::EACH ||
-                                             child->type() == GCT::NodeKind::FUNC ||
-                                             child->type() == GCT::NodeKind::EXEC ||
-                                             child->type() == GCT::NodeKind::SFOR ||
-                                             child->type() == GCT::NodeKind::SLOOP ||
-                                             child->type() == GCT::NodeKind::TMTCH);
-                    scan(
-                        child,
-                        false,
-                        inCarriedRegion || childArm,
-                        inLoopBody || childLoopBody,
-                        (inStatement || direct) && !childRegion);
+                    scan(child, false, inCarriedRegion || childArm, inLoopBody || childLoopBody);
                 }
             };
         const GCT::node_ptr_t body = gct->loopBody();
         if (body != nullptr) {
             if (body->type() == GCT::NodeKind::EXEC) {
                 for (size_t i = 0; i < body->size(); ++i) {
-                    scan(body->at(i), true, false, false, true);
+                    scan(body->at(i), true, false, false);
                 }
             } else {
-                scan(body, true, false, false, true);
+                scan(body, true, false, false);
             }
         }
         // A name a region this loop cannot hand a value back out of writes keeps its cell: that is
