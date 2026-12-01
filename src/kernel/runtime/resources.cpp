@@ -1559,7 +1559,13 @@ BeyondCoverage beyondCoverage(
     }
     // An effect outside the program that names no resource: a concrete reading only, because an
     // undeclared operator's "may have an external effect" is a possibility, not a fact.
-    if (footprint.declared && footprint.external && !declared.external) {
+    //
+    // What a `pure` promise forbids is the write, not the read (design principles 3.3: what a call
+    // reads is a dependency, and `covers` answers a pure promise with "no write" alone), so an
+    // effect outside the program that only reads -- `fs::exists` reaching `fs` -- keeps it, and the
+    // promise that a footprint is not covered by `covers` is what this line adds.
+    if (footprint.declared && footprint.external && !declared.external &&
+        !sem::covers(declared, signatureOfFootprint(footprint, withCount))) {
         beyond.push_back("an effect outside the program");
     }
     std::sort(beyond.begin(), beyond.end());
