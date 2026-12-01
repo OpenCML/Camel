@@ -199,26 +199,26 @@ def generate(cell: dict, steps: int, warmup: int = 3, phase: str = "full",
             raise SystemExit(f"train_step.cml changed shape: {old!r} not found once")
         text = text.replace(old, f"    let {name} = 0.0")
     if not prints:
-        for line in ('            if bench && i >= warmup then {\n'
-                     '                `naive bench step=${i} ms=${elapsed * 1000.0:.6f}`->println\n'
+        for line in ('        if bench && i >= warmup then {\n'
+                     '            `naive bench step=${i} ms=${elapsed * 1000.0:.6f}`->println\n'
                      '            }\n',
-                     '            `naive step=${i} loss=${value:.9f}`->println\n'):
+                     '        `naive step=${i} loss=${value:.9f}`->println\n'):
             if text.count(line) != 1:
                 raise SystemExit(f"train_step.cml changed shape: {line!r} not found once")
             text = text.replace(line, "")
     if phase == "forward":
         # No gradient and no update: the same forward graph, called once per round.
-        old = ("            let (value, gradient) = loss_grad<m>(x, labels)\n"
-               "            let next = adam(m, gradient, st, lr)")
+        old = ("        let (value, gradient) = loss_grad<m>(x, labels)\n"
+               "        let next = adam(m, gradient, st, lr)")
         if text.count(old) != 1:
             raise SystemExit("train_step.cml changed: the timed body is not the expected one")
-        text = text.replace(old, "            let value = loss<m>(x, labels)\n"
-                                 "            let next = (m, st)")
+        text = text.replace(old, "        let value = loss<m>(x, labels)\n"
+                                 "        let next = (m, st)")
     elif phase == "forward-backward":
-        old = "            let next = adam(m, gradient, st, lr)"
+        old = "        let next = adam(m, gradient, st, lr)"
         if text.count(old) != 1:
             raise SystemExit("train_step.cml changed: the update is not the expected one")
-        text = text.replace(old, "            let next = (m, st)")
+        text = text.replace(old, "        let next = (m, st)")
     return text
 
 
