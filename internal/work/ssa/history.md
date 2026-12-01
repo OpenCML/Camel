@@ -557,3 +557,6 @@ reached a build with no answer for it.
 - **`lane/builder-call-comment`**（新尖 `7f85d576fd`，基 `c7e50cc9c3`，1 文件 `+33/−10`）：**它不是"纯注释"**——2 笔，首笔（`f8aeac7cc2`）把两处"调用是否调用自己的参数"的判断收成具名 lambda（`groupCallsItsArgument` / `selectedCallsItsArgument`，自述无行为变更），次笔（`7f85d576fd`）才是把带日期的评审页引用去掉。`patch-id` 与旧枝逐一相同（`b3dc6aa04…`、`e744b76d1…`）。`-AsMerge` `3907/2460/**1**/1446`，0 新红。排队待落。
 - **一条判据（记档）**：两条枝都只变基、内容一字未动（`range-diff` 全 `=` + `patch-id` 相同），这是"救回"与"重写"的分界——不是救回就可以顺手改内容。
 - **另一条按默认判掉的**：`lane/prl-parallel-forkbody-safepoint @ a43f175ed8` 落后 124 笔、`git cherry` = `-`（内容已在尖）、存档标签 `archive/prl-parallel-forkbody-safepoint` 已存在 ⇒ 只剩"删 ref"，而 ref 被工作树 `Camel-wt/autodiff-else-if-chain` 占着（铁律：不 remove 别人的树）⇒ 按"持有树的车道下次被唤起时自己 `worktree remove`"处理，不另开活。
+## 2026-12-02（报点 10:00 前）
+
+- **`copyNodeOf` 删除（车 26，`lane/ssa-var-param-call-rebase @ 7a3b2b5c36`，合 `bfe79df1b4d3`）**：6 文件 `+8/−84`；`new_values.plan.toml` 的 `in-place 6 / copied 3 → 4 / 5` 是随语义设计改动而更新的读数（两个数都留在记录里）。读数 8 plan、1 red、**0 new**。旧枝 `lane/ssa-var-param-call @ 8ed143a86b` 已被取代 ⇒ 标签 `archive/ssa-var-param-call-8ed143a86ba7` 后删。

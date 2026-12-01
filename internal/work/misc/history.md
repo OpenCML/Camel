@@ -477,3 +477,11 @@ ninja: build stopped: subcommand failed.
 - **处置（合并位已固化）**：eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**不带日期/枝名/编号**），并核"树与原枝尖逐字节相同"（git diff 原枝尖 v2 = 0 行）⇒ 只改历史、不改内容。落地 d866edd142，合并提交 5cf05a7172。
 - **派工要求**：派工时直接写"**不要在提交里先写带日期的句子再删**"；如果已经这么写了，**压成一笔再交**（树不变）。
 - **教训的一般形**：钩子按**笔**判，不按**尖**判 ⇒ "整理历史"不能靠"后面再补一笔删掉"，只能靠"从基上重写"。
+
+## 2026-12-02（报点 10:00 前）
+
+- **分支清理**：`lane/*` 从 54 降到 47（动态数）。已合 develop 的枝里 24 条**全部仍被工作树检出**（`+` 行）⇒ 删枝会失败，**只能冻结后清**；清场规矩：先 `status --porcelain -uall` 0 行 → `worktree remove`（**不加 `--force`**）→ `git tag -a archive/<枝>-<短sha>` → `branch -d`。`archive/*` 已 428 个标签 ⇒ **清场一律用标签、不新建枝**；标签**只留本地**（`pre-push` 明确拒绝推 archive 标签）。
+- **`-d` 的两种拒绝含义**：① `not fully merged` = 枝**没有 upstream** 时拿 HEAD 判造成的假拒绝（HEAD 落后于 `origin/develop` 时必现）；② `merged to 'refs/remotes/origin/integration', but not yet merged to HEAD` **exit 0** = 报了成功却删了未合 HEAD 的枝的陷阱。⇒ **存档 ref 永远先打**。
+- **主检出** `D:\Projects\Camel` 已从 `fcbfb94b85` **只快进**到 `4cdf90d80f`（131 files、`+14480/−1250`），`status` 0 行、停在 `develop`。
+- 逐条判删：`rq1-startup-definition`（内容已在尖上：`CPP_LIBS` 在 `run_cell.sh:3`、`README:112` 已写"wall 减程序内区间"、`README:117` 明写"定义变了别混" ⇒ `archive/rq1-startup-definition-9fc6f0c79dd4` + `-D`）；`ssa-var-param-call`（被车 26 取代 ⇒ 存档 + `-D`）；`taskflow-wait`（not-upstream 1 笔、无工作树、无经手人、闸门关 ⇒ 存档 + `-D`，标签里记那一笔主题，将来可 cherry-pick）；`diag-pin-assertions`（被 v2 取代 ⇒ 标签已打、删枝等 `D:/Temp/diagpin` 退位）；`loop-without-state`、`cc-runtime-cost`（均被取代 ⇒ 本地标签）。
+- **"autodiff 事项 superrun"** 不记卡住：`boxof-static-hold` 落地后 `grad_captured_var_written.default` 与 `autodiff.effect_in_callee_of_looped_body.fvm` 在尖上**都是 PASS（不是 134）**，手跑 stdout 与 verify 期望逐字相同。

@@ -123,3 +123,10 @@ RUN_EXIT=0
 - **已撤**：revert `83146ae49a` → merge 尖 `ca1cfa8c8a`（`diff --stat` = 1 file / 32 deletions），撤后 4 份 slow 计划 57/57、整层 fast 与 promotion-111 逐项相同。
 - **重做**：`lane/autodiff-return-sink-narrow @ d0514c78c1`（`+54/−0`）两处收窄——**不盖 `Call` 分支**、**算子只留"跑完还持有"那类**（`OperatorTable::isMarked`/`elementCalls` 排除 `foreach/map/filter/reduce`）；`grad_captured_var_written` 重新 rc=0 六行不变、十条红全绿、`box_of_a_round` 仍 rc=134。
 - **判词**：`#6` 的目的对、**形状过宽**；两处过宽一收，目的与用例契约不冲突。
+
+## 2026-12-02（报点 10:00 前）
+
+- **冻结前记法：绿，不是 134。** `boxof-static-hold` 落地后，在当尖 `a49ffdf731` 上：
+  `[PASS] grad_captured_var_written.default 53.27 ms`、`[PASS] autodiff.effect_in_callee_of_looped_body.fvm 163.84 ms`；`autodiff.plan.toml` total 296 / pass 239 / fail 0 / skip 56 / known 1（known 1 是既有记账）；`autodiff_library_reverse.plan.toml` 128 / 69 / 0 / 59。
+  手跑交叉验证（排除"靠 skip 混过去"）：`grad_captured_var_written.cml` rc=0 stdout `1|2|19.0|6.0|2|6.0`；`library_effect_in_callee_of_looped_body.cml` 在 fvm 与 nvm 上均 rc=0、stdout `(3.71, 2.8)`。
+  ⇒ **#6 撤回之后"原则 10.5 与 plan_refs 谁对"仍未定（决策者冻结后定），但这一格今天可以记"绿"**。

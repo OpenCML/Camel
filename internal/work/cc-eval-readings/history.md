@@ -629,3 +629,12 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 实例：`perf-b1-size` 从"空表 + 无驱动"变成 `n,nvm,fvm,jit,cpp` 5 列、`empty_cells=0`，`check-headers` 该族全绿；此前 cpp 列恒空是驱动三处 bug（缺 `-I`、链接库名不分平台、size 没在运行期传），**不是后端不支持**。
 
 **收口**：四条全过，才允许说"这一族的读数有说明书"；有一条不过，就把那句假记录的成本算在本次交付里——它会让下一个人按错的说明书干活。
+## 2026-12-02（报点 10:00 前）
+
+- **MLP 那一格的前提改判**：不是"只用一个核"，是**并行效率低**（`-t 16` 用 3.22 核只换 1.38×）。拆成"单线程引擎开销 × 并行收益不足"可行，但**必须同一轮同一二进制**——上一轮 torch `OMP=1` 的 15.473 s 与另一条车道测到的 26.74 s 差 42%，且那轮 runner 没记 `threads=` ⇒ **那组数作废**。
+- **`cpu/wall 0.94–0.99` 曾指向 MLP，是误读**：那是 E8 提交段与 train 的 span，不是 MLP。MLP 实测（n=1024, nvm）：无 `-t` 41.679 s / cpu 173.95 / 每段 4.17 核；`-t 16` 36.560 s / 3.22 核；`-t 1` 50.287 s / 0.99 核；torch 16 线程 5.695 s、1 线程 15.473 s。
+- **页与计划**：`mlp-e-size.md` 现在每条命令显式线程数、`:76-77` 写成数字、shakedown 六行标"不可引"（车 31）；新增 `mlp-e-size.plan.toml`（12 条 = 2 宽 × 2 侧 × 3 次，`kind=behavior`、`parallel=false`、`cores=1`，Camel `-t 1` 进 argv 与 name，torch `envs=[OMP_NUM_THREADS=1, MKL_NUM_THREADS=1]` + `expect_stdout_contains=["threads=1"]`）。
+- **结构性事实**：**Windows 上 runner 读不到 `cpu_ms`**（`[CPU] 0/12 … absent: this platform reports no per-process CPU time`）⇒ CPU 时间只能从外面量；`child_ms` 有。`--camel` 必须给**可执行文件**（runner 由 `dirname(dirname())` 反推 `CAMEL_HOME`），给安装目录会 ENOENT。
+- **段 4（E8 提交代价）**：`tiered` 与 `all` 在 10²–10⁵ **无分离**（−0.7% ~ −2.8%、无单调趋势），`cost = A − B` 是 0.299–0.313 ms 平线而 `b_median` 37 → 76–83 µs ⇒ 两侧共同开销被减掉、留常数；**"`all` 是否真生效"仍未核**（要"每次提交实际检查几张图"的计数，程序内 `commit` 也核）⇒ 这 8 行是**原始数不是结论**。10⁶ 档：`tiered` 4 次中位 **598.15 µs**、离散 22.3%、`cpu/wall 0.99`、RSS 本机未测。
+- **段 7（rewrite-eqsat）**：三列时间可测（`time_greedy 3.812 ms` / `time_eqsat 3.566 ms` / `time_saturation 95.0 ms`，**单次无离散**）；`time_saturation` 是 `--time-phases` 的相位桶（depth-0，Release 快照即可，**不需要 profile 构建**），不是进程墙钟。**计数两列 `cost_greedy/cost_eqsat` 未测**：它们读 `GRAPH_STATS` 的 `greedy_nodes/saturate_nodes`，两个驱动都不产、`B-rewrite-quality.csv` 也没有那两列。
+- **量具统一（车 29）**：四处驱动（`e8-commit-cost.mjs`、`rewrite-eqsat.mjs`、`run_e8_commit.ps1`、`run_w10.ps1`）不再边跑边测机器负载——**问负载本身就扰动被量的运行**；列保留、值为空，页写明"窗口自己的 gate 读数是负载"。`load_pct` 旧 CSV 仍带观测者效应，不可信。

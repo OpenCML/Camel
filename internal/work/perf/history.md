@@ -382,3 +382,10 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 - **区域端口的孤立端口在内联器修好**（`lane/perf-region-port-orphans @ b766c0b834`，合 `c7e50cc9c3`）：`src/kernel/runtime/draft_inline.cpp +39`，`inlineCallableInDraft` 清掉**每个克隆出来的、没有草稿表声明也没有人读的 PORT**（有读者的仍留到 commit 的按名拒绝）。`std::opt std::cpp` 的复现 rc=1（466 B）→ **rc=0（5,326 B）**；`a4` rc=1（1,719 B）→ rc=0（250,715 B）；两者跑出 `16` / `623530`，与 `std::fvm` 一致。`feat/opt` 996/0；非 opt 的 `jgir` 逐字节相同。
 - **两条被否的路线（记档）**：① 在 dce 里删端口 ⇒ `feat/opt --tier all` 出 2 条新红（`progen_check`/`progen_seed_4`，`CRASH exit -6`，`the callee declares 0 closure node(s), but the closure tuple holds 1`）——删掉了闭包捕获端口，**撤**；② `dissolveRegionsOf` 是 no-op（只溶解 Arm region 1/2，`ports 0`、`retireRegion` 0 次、`jgir` 字节相同）——**撤**。
 - **fold 的草稿视图是误读**：探针在 `88949010c6` 上显示 `constant_inputs 0→1`，剩的 `opers: 1` 是**锚定节点**（`anchor=true`，`opt.cml:384-386` 写"`replace` 拒绝锚定节点"），`foldable = !is_anchor && !is_written_slot` ⇒ 新建草稿读到的字段逐字相同，**没有草稿视图缺陷**。
+
+## 2026-12-02（报点 10:00 前）
+
+- **merge_sort 的"回退 23%"是我方报点的错**：`4.30×`（10-14 产物 `art-42d46`，用例 `test/cases/para/core/merge_sort.cml`）与 `3.27–3.30×`（今天，`merge_sort_blocks_timed.cml`，`dadfd54e3b` 12-01 才出生）**是两份不同程序的测量，不可相减**。同程序同窗同负载重测：旧用例今天默认 **6.75 s** vs 10-14 **2.13 s** ⇒ **慢 3.2×**，并行因子 **4.24× → 0.97×**（`task_graphs=0`、`cpu/wall 0.99`）；**同一二进制在计时夹具上仍 2.92×**（`task_graphs=63`、`cpu/wall 2.04`）⇒ **不是调度器整体退化，是这份递归被判成不值得并行**（`graphIsHeavy` 假 ⇒ 递归 Call 不进 chain ⇒ `scope.sequential`；顶端只 2 次 handoff、`offered=2/taken=1`、`fork calls=2`、`task_graph_budget_left` 满 128 未扣）。
+- **逐层**（`-t 1` 序列路径今天 **更快**：1e8 9.03 → 6.54、叶层 `array::sort` 0.08 → 0.04 快一倍；3.1e6–6.2e6 各层快 2–3×）：旧用例今天 1.535/3.22/6.75（**每层翻倍 = 纯串行**）vs 10-14 0.89/1.18/2.13。**成本八成压在 128 个叶子的 `array::sort`**（128 × 0.04 ≈ 5.1 s / 串行 6.5 s）⇒ 要拿 5× 只能"让叶子真并行"，不是"把叶子再变快"。
+- **`-t 8` 慢 3.54× 只在 `leaf=1e4`（800 叶）成立**；`leaf=1e6`（8 叶）时 `-t 8` 反而更快（0.208 vs 0.455）⇒ **叶子粒度是这条判据的前提**。`fanout_all` 8e6 = 1.154 s（比默认快 20%，不是解药）。
+- 页：`internal/reports/2026-12-02-merge-sort-layer-comparison.cn.md`（9,301 B / 111 行 / `sha256_16 1005CAB531AC2F06`）；两坑：旧产物要 `<root>\libs` 进 `PATH`（`0xC06D007E`），且**那个 `libs` 只能给旧腿**，否则新 exe 装旧 `libcamel.dll`。
