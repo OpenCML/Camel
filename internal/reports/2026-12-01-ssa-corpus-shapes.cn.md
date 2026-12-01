@@ -154,3 +154,63 @@ const first = await run(['--lowering', 'ssa', file, 'std::nop'])   // bucket: re
 const ssa = await run(['--lowering', 'ssa', file, 'std::gir', 'std::nop'])        // the cell column
 const legacy = ssa.cells === 0 ? await run(['--lowering', 'legacy', file, 'std::gir', 'std::nop']) : null  // control
 ```
+## 口径对账（2026-12-01 晚，`D-1201-080 ⑥` 一件事一页：本节改在原页，不另起）
+
+**结论：`4522` / `3073` / `4562` / `4563` / `3299` 都对，但它们量的是三个不同的量（两棵树 + 两种降级）。论文写当尖那一行。**
+
+| 读数 | 树 sha | 全语料 | 完全 SSA | 退回 cell | ssa 跑通 | 默认 ok | graphOk | containment |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 本节 §1 | `121b433d44` | **4522** | 未分 | 未分 | **3073** | — | — | — |
+| 本节 §5（署名处印 4563） | `7bf6b63968` | **4562** | 3168 | 0 | 3168 | — | — | — |
+| `task-658` 扫描 | `bd77167c0d` | **4562** | 3168 | 0 | 3168 | 3299 | 3287 | 12 |
+| **当尖** | `ea062afec2` | **4564** | **3170** | **0** | **3170** | **3301** | **3289** | **12** |
+
+**七列在当尖闭合**：`4564 = 3170(ssa 跑通) + 173(具名拒绝) + 55(内部) + 1166(其它)`；`完全 SSA + 退回 cell = ssa 跑通`；`4564 = 3301 + 1263`，`3301 = 3289 + 12`。
+
+**命令（每格都能在该行 sha 上重算，宿主 `88zjwei`，cwd = 被测树根）**
+```
+git ls-files 'test/cases/**/*.cml' 'benchmarks/**/*.cml' 'src/stdlib/**/*.cml'   # 语料
+out/latest/bin/camel <case> std::nop                                            # 默认降级能不能编译
+out/latest/bin/camel <case> std::gir std::nop                                   # 默认降级交回的图
+out/latest/bin/camel --lowering ssa <case> std::nop                             # ssa 能不能跑通
+out/latest/bin/camel --lowering ssa <case> std::gir std::nop                    # 数 stdout 里 ':var/new' ⇒ 退回 cell
+```
+`jobs=4`、当尖 `wall = 164.8 s`；脚本不在仓库（`D:\Temp\ssa-census.mjs`）。
+
+**三个数为什么不同（逐条出处）**
+1. `4522 → 4562 = 语料真长了 +40`：`git diff --name-status 121b433d44 7bf6b63968 -- '*.cml'` = A75/D33，其中 2 个新增落在三条 glob 之外（`src/stdlib/jit.cml`、`test/plans/feat/format/golden/each_family.cml`）⇒ `+73−33 = +40`。
+2. `3073 → 3168`：同一问题、更长语料（`7bf6b63968` 与 `bd77167c0d` 的 `.cml` 完全相同，同一条命令两边都读到 3168）。
+3. **`3168 vs 3299 = 两种降级，不是两个时期**：同一棵树逐例 2×2 ⇒ 默认 ok ∩ ssa ok = 3167；默认 ok ∩ ssa 具名拒绝 = 132；默认 notOk ∩ ssa ok = 1 ⇒ `3299 = 3167+132`，`3168 = 3167+1`。**`3299` 是"默认降级能编译"，`3073/3168` 是"ssa 能跑通"，从来不是同一个量。**
+4. **`4563` 不许写进论文**：它只出现在 `68b4a5601e`、`b4c5d6433b` 两个提交上；在 §5 署名的 `7bf6b63968` 上按同一条命令数到 **4562**。
+5. `4562 → 4564（当尖）`：新增 `take_tiles_census.cml`（`0088fc3af0`）、`handoff_prl_poison.cml`（`785fc264b6`），两例都是 `默认 ok / ssa 跑通 / cells=0` ⇒ `3168→3170`、`3299→3301` 各 +2。
+
+**论文写哪一组**：写**当尖那一行**（冻结夜按冻结尖重跑同一组五条命令），**不要写 4563**。
+
+**本表仍缺的四条（照实，别当已量）**
+1. 六个具名形状没在当尖重数（只在 `121b433d44` 上数过：235 例分六档）；当尖的 173 例拒绝只数了总数。
+2. "一例多形状"没测（每例只取第一条 `does not handle`）。
+3. **`退回 cell = 0` 是空列**，必须配 §5 的 legacy 对照一起写（3156 例里 33 例图上确有 `:var/new`，1~4 个），否则会被读成"没量"。
+4. **12 例 containment 是独立缺陷线**（ssa 图违反交回契约），别混进形状表当失败。
+
+### 具名拒绝 173 例的形状（当尖 `ed86f29a6357`，本节 §口径对账 的补充）
+
+**命令**：每例一跑 `camel --lowering ssa <case> std::nop`，取 stderr 里**每一条** `error[SemanticDiag::LoweringNotImplemented]: … does not handle <档> yet: <位置>`；`jobs=4`、语料 4564、`wall=45.2 s`。读数 `D:\Temp\shapes-tip.tsv`、页 §七。
+
+| 档（`loweringClassName` 原文） | 按首条归类 | 任意出现 |
+|---|---:|---:|
+| `` a `var` handed to a call that writes it through its `var` parameter `` | **87** | 93 |
+| `` a captured `var` `` | **54** | 55 |
+| `` flat (sequence, `var` read and written, arithmetic, call) `` | **21** | 21 |
+| `` a loop-carried `var` `` | **3** | 14 |
+| `` a branch arm `` | **2** | 2 |
+| `` an exported value (a `var` at the top level of a module) `` | **0** | 0 |
+| **六档合计** | **167** | |
+| `` a branch arm that reads a value the other arm built ``（`ssa_lowering.h:56`） | **5** | 7 |
+| `` a branch arm whose value does not fit the JOIN's type ``（`ssa_lowering.h:49`） | **1** | 1 |
+| **总计** | **173** | = `ssaRefused` ✓ |
+
+**两条必须写进论文的更正**
+1. **"六档"已不是全集**：差 6 的来处是两档**后加**的形状（`ArmCrossingValue` 5、JOIN 类型不合 1，见 `src/compile/src/gir/ssa_lowering.h:44-56`），加上 `exported value` 从 60 降到 0 ⇒ 当尖是**七档 + 一档归零**。引"六档"会算不平。
+2. **粒度上限（写清楚，别当成"一例一形状"）**：拒绝在 `builder_expr.cpp:554-557` 提交诊断后 `throw BuildAbortException()`，而 `gct/builder.cpp:343-352` 是**逐条顶层语句** `try/catch` ⇒ 能拿到"每条顶层语句的第一条拒绝"，**同一条语句里的第二个形状拿不到**。例证：`benchmarks/rq1/matrix/a3_queens.cml` 三个顶层 `var` 各一条 = 3 条。
+
+**一例多形状（同一份读数）**：173 例共 **237 条**拒绝；1 条 130 例、2 条 33 例、3 条 5 例、4 条 2 例、5 条 2 例、8 条 1 例。**≥2 种档的 19 例（11%）**，只有 4 种组合：`Flat+LoopCarried` **10**、`Captured+VarArgument` **7**、`ArmCrossingValue+Flat` 1、`ArmCrossingValue+Flat+LoopCarried` 1；另有 **24 例"同档多条"**。
