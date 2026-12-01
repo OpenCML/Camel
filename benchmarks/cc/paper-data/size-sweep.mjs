@@ -111,9 +111,15 @@ function programOf(id) {
     throw new Error(`size-sweep: unknown programme id ${id} (no row in benchmarks/rq1/matrix/programs.tsv)`)
 }
 
-function run(exe, argv, cwd, limitSec) {
+function run(exe, argv, cwd, limitSec, env) {
     const started = Date.now()
-    const r = spawnSync(exe, argv, { cwd, encoding: 'utf8', timeout: limitSec * 1000, maxBuffer: 256 * 1024 * 1024 })
+    const r = spawnSync(exe, argv, {
+        cwd,
+        encoding: 'utf8',
+        timeout: limitSec * 1000,
+        maxBuffer: 256 * 1024 * 1024,
+        env: env ? { ...process.env, ...env } : process.env,
+    })
     const wallMs = Date.now() - started
     const timedOut = r.error && (r.error.code === 'ETIMEDOUT' || String(r.error.message).includes('timed out'))
     return { exit: timedOut ? 124 : (r.status ?? 1), wallMs, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') }
@@ -134,6 +140,15 @@ function loadPercent() {
 const args = parseArgs(process.argv.slice(2))
 const camel = camelBinary(args.camel)
 const clang = args.clang || process.env.CLANGXX || 'clang++'
+// The generated C++ is built the way `benchmarks/rq1/matrix/run_cell.ps1` builds it: the
+// installation's headers on the include path, and -- when the translated file says it links the
+// runtime -- the installation's libraries on the link line and on the loader's path. Without the
+// include path the translation stops at its first `#include`, which is a build fault of this
+// driver and not a finding about the back end; it used to be recorded as `compile-failed` with no
+// reason attached, and the cpp column came out empty for that reason alone.
+const home = path.dirname(path.dirname(camel))
+const includeDir = path.join(home, 'include')
+const libsDir = path.join(home, 'libs')
 const program = programOf(args.id)
 const work = fs.mkdtempSync(path.join(os.tmpdir(), `size-sweep-${args.id}-`))
 const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct']
@@ -156,7 +171,7 @@ for (const backend of args.backendList) {
             const tag = `${backend}-${size}-${rep}`
             const tp = path.join(work, `tp-${tag}.json`)
             const load = loadPercent()
-            const argv = [program, 'std::opt']
+            const argv = [program]
             if (args.opt) argv.push('std::opt')
             if (backend === 'cpp') argv.push('std::cpp', 'std::nop', `--time-phases=${tp}`)
             else argv.push(`std::${backend}`, '--arg', `size=${size}`, `--time-phases=${tp}`)
@@ -169,23 +184,46 @@ for (const backend of args.backendList) {
             if (status === 'timeout') dead = true
             let wallMs = gen.wallMs
             let compileMs = ''
+            let compileError = ''
             if (status === 'ok' && backend === 'cpp') {
                 const cpp = path.join(work, `prog-${tag}.cpp`)
                 const bin = path.join(work, `prog-${tag}${process.platform === 'win32' ? '.exe' : ''}`)
                 fs.writeFileSync(cpp, gen.stdout, 'utf8')
+                // A translation whose bridge for an operator has no standalone form links the
+                // runtime instead, and says so in the generated file. The import library's name
+                // differs by platform: `libcamel.lib` on Windows, `libcamel.so` on POSIX, where the
+                // matrix's own POSIX runner (`run_cell.sh`) passes `-lcamel` and an rpath. One
+                // `-llibcamel` spelling only ever found one of the two.
+                const links = /TranslationLinksRuntime/.test(`${gen.stdout}\n${gen.stderr}`)
+                const linkArgs =
+                    !links
+                        ? []
+                        : process.platform === 'win32'
+                            ? ['-L', libsDir, '-llibcamel']
+                            : ['-L', libsDir, '-lcamel', `-Wl,-rpath,${libsDir}`]
                 const compileStarted = Date.now()
-                const cc = spawnSync(clang, ['-O2', '-std=c++20', cpp, '-o', bin], { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
+                const cc = spawnSync(clang, ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp, ...linkArgs, '-o', bin], { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
                 compileMs = String(Date.now() - compileStarted)
                 if (cc.status !== 0) {
                     status = 'compile-failed'
+                    compileError =
+                        String(cc.stderr || '')
+                            .split('\n')
+                            .find((l) => /error/.test(l)) || 'the translation did not build'
                 } else {
-                    const ran = run(bin, [], work, args.timeout)
+                    // The size is a run-time argument: the generated programme reads `--arg size=`,
+                    // exactly as the matrix runs it. Passing it only at translation time would leave
+                    // the whole cpp curve at the programme's default size.
+                    const loaderPath = links
+                        ? { ...(process.platform === 'win32' ? { PATH: `${libsDir}${path.delimiter}${process.env.PATH || ''}` } : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }) }
+                        : undefined
+                    const ran = run(bin, ['--arg', `size=${size}`], work, args.timeout, loaderPath)
                     wallMs = ran.wallMs
                     if (ran.exit !== 0) status = 'run-failed'
                     gen.stdout = ran.stdout
                 }
             }
-            const firstLine = String(gen.stdout).split('\n').find((l) => l.trim()) || ''
+            const firstLine = status === 'compile-failed' ? compileError : String(gen.stdout).split('\n').find((l) => l.trim()) || ''
             lines.push([size, backend, rep, status, wallMs, gen.wallMs, compileMs, firstLine.replace(/,/g, ';').slice(0, 60), '', load].join(','))
             rows++
             if (status !== 'ok') break
