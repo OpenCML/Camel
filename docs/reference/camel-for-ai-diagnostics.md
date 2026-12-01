@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 247
+**Semantic — errors** (`SemanticDiag`) — 248
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -113,6 +113,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EmptyArrayWithoutType` | '{0}' is bound to an empty array '[]' that has no element type. |
 | `PartialApplicationRefused` | The context arguments <{0}> cannot be bound to '{1}' as a value: {2}. |
 | `ComprehensionSourceRefused` | The source of this list comprehension has type '{0}', which has no elements to take. |
+| `EachBodyGivesNoValue` | The body of this 'each' gives no value, and an 'each' is a value built from what its rounds give. |
 | `LogicalOperandNotBool` | The {1} side of '{0}' has type '{2}', not 'bool'. |
 | `ModuleValueCycle` | The value '{0}' depends on itself: {1}. |
 | `CaptureAfterRecursiveCall` | The function '{1}' uses '{0}' only after it is called in its own recursion, where the call could not pass it. |
