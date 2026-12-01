@@ -226,11 +226,13 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 ### 5.3 那两条红的归属（2026-12-01 晚，`task-651`，只报不改）
 
-- **`selfchecks.merge_batch` 原文已变，判词要按新的读（同一天两次读数不同，两处都记）**：
+- **`selfchecks.merge_batch` 有两种失败形状，取决于起跑点（三种读数都记，别判哪一句作废）**：
   - `509c6a638f` 上（§5.1 那段）是 `[stdout] merge-batch: 100 checks, 5 failed`——**五个检查失败**的形状；
   - `dd4684784e` 上（`task-652` 全量读数）已经不是那个形状：`[INFO] expected exit 0, got exit 1`、`[stdout] (empty)`、`[stderr] Error: exit 2: [INFO] --changed base: 5783dd2d31… -- CAMEL_TEST_BASE` + `[ERROR] --changed: no rule in test/plan-selection.json matches the N changed file(s)`，抛在 `scripts/lib/merge-selection.mjs:28`、拒绝文字在 `scripts/selection-cases.mjs:287`。
   - **成因**：`test/tools/merge-batch.test.mjs:732` 造的是 `test/cases/new_case.cml`（`test/cases` **根**下），而当前规则把 `test/cases/<子系统>/…` 映射到 `test/plans/feat/<子系统>` ⇒ 根上的文件命中不了任何规则，选择器**按设计 exit 2**。
-  - **归类仍是"夹具路径假设滞后"**（工具没坏、合并动作照常可用），但**"五个检查失败"那句话在当尖上不成立**；§5.1 引用时要带提交名。
+  - **归类仍是"夹具路径假设滞后"**
+  - `42997d7ff2` 上（`task-652` 第二次全量读数）：**又回到 `[stdout] merge-batch: 100 checks, 5 failed`**，可见的一条是 `[stdout] FAIL  the regeneration is one merge commit with a Lane-Reading trailer`，其余 4 条在控制台省略的 21 行里；`84d6755c0b`（当天最后一次落尖）同样是 `100 checks, 5 failed`，5 条名字为 `pages and their generated table arrive meanwhile…`、`a page that arrives meanwhile and fails the link check…`、`the file is regenerated once for the batch and its check runs once`、`files that share one command are regenerated and checked by it once`、`the regeneration is one merge commit with a Lane-Reading trailer`。
+  - **为什么两种形状并存**：夹具用的 `integration` 基提交随起跑点不同 ⇒ 有时 `--changed` 选不出计划、在 setup 就 `exit 2`，有时进到 100 个检查、5 条失败。⇒ **写论文/写页面时不要判某一句"已过期"**，要写"两种形状都见过，取决于基提交"。（工具没坏、合并动作照常可用），但**"五个检查失败"那句话在当尖上不成立**；§5.1 引用时要带提交名。
 - **旧判词留档**：`e8b1a0044c` 那次改完没同步改夹具，5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对实测 `check,write,check,check`，期望提交主题 `generated files regenerated on the merged tree` 对实测多了 `checked and`。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。：`e8b1a0044c`（`scripts/merge-batch.mjs` `+156/−44`、`scripts/generated-files.json`、`camel-remote.ps1`）**没有同步改** `test/tools/merge-batch.test.mjs`，而 5 条红全落在它新改的"生成文件步骤"上——期望调用序列 `write,check` 对**实测 `check,write,check,check`**，期望提交主题 `generated files regenerated on the merged tree` 对**实测多了 `checked and`**。那行 `merging it unchecked`（缺 `check-process-traces.mjs`）是工具的**容忍分支**（`merge-batch.mjs:1088-1092`），**不是**失败原因。
   ⇒ **对冻结夜的含义**：**合并动作照常可用**（今天 `fsh-dev`、`misc-prl-poison-stress`、`ssa-residue` 都正常走），红的是"自检的期望"，不是"合并的行为"。
 - **`selfchecks.host_tokens` 的 4 个失败 = 读数机制与环境不一致**：判词一致地打印 `pool size=3 … reading=/proc/locks … free=3 held=0 peak=0`——**读不到"被持有"的事实**；这一片最近三笔 `b93f139cd0` / `b95c0cfe09` / `b35ad61d07` 都在动 `/proc/locks` 与 lease 计数。**原因未证**（可能该跑法下 flock 不体现在 `/proc/locks`）。
@@ -366,3 +368,5 @@ nothing was read or pushed
 - **凡改 `src/` 或 `stdlib/` 的车，一律按"冻结后第一辆"排队**（现在有 `lane/pass-as-function-census-value`、`lane/opt-inline-vjp-tag`）；
 - 论文里**不出现依赖这一格的数**（`tiles` 的 `census` 是报告遍，论文没有数靠它）；
 - 工具怎么修（挪到 `readTip` 之后 / 按构建输入判断去掉 `-NoBuild` / 让 `-Generate` 自己先建）**归决策者**，协调者不代改。
+
+**第二份读数（起跑点 `42997d7ff2`，`task-652` 第二次；与上一份逐名相同）**：`[SUMMARY] total: 16302, pass: 16106, fail: 23, skip: 136, known failures: 37, killed by a signal: 2`、`RUN_EXIT=1`；`[provenance] tip 42997d7ff2… | binary built 2026-12-01T11:00:42+08:00 | sha256 e40143eedaf4 | tier all | jobs 6`；`[TREE] clean: 0 before, 0 after, 1087 directories watched`；total 993 s（plan 972.5 s）。口径自证同前：`notSelected = []`、`backendsRead` **12 个**。**与上一份 `dd4684784e` 逐名比 `appeared = 0 / gone = 0`**（23 条红一字不差，只有耗时不同）⇒ 中间那 25 笔没有改动红集。对全量红表 `2026-12-01-daily-all-126f9065f2-reds.tsv`（43 行）仍 **new=0 / fixed=20**。跑完时尖又走了 13 笔，其中 `git diff --stat 42997d7ff2 bdfecaf3c5 -- test/plans test/cases` **为空**（语料未变）⇒ 两份可比。
