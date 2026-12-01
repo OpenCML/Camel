@@ -204,6 +204,55 @@ function localSettings(repo) {
     }
 }
 
+/**
+ * The tree a publish runs in: the one the job was started with, else the settings' `mergeWorktree` --
+ * the one worktree the pre-push hook allows to push `develop` -- else a tree of the promotion's own
+ * under the state directory. `publish` and the start-time check both ask this one function, so a
+ * pre-check cannot pass on a tree the publish would then refuse.
+ */
+function publishTreeOf(flagsOrConfig, repo, dir) {
+    let tree = flagsOrConfig.publishWorktree || flagsOrConfig['publish-worktree'] || null
+    if (!tree) tree = localSettings(repo).mergeWorktree
+    if (Array.isArray(tree)) tree = tree[0]
+    if (typeof tree === 'string' && tree.includes(';')) tree = tree.split(';')[0]
+    if (!tree || tree.startsWith('<')) tree = path.join(path.dirname(path.dirname(dir)), 'publish-tree')
+    return tree
+}
+
+/**
+ * Why `tree` cannot take a publish right now, or null when it can.
+ *
+ * The answer is wanted *before* the layer runs, so that a tree which cannot take the publish costs a
+ * second instead of a measured layer. A lane that checks this tree out leaves its work in it, and the
+ * publish then refuses: it commits the records in that tree, and it checks the measured commit out
+ * there, so the tree has to be a worktree of its own, empty of work and standing on no branch. The
+ * settings' `mergeWorktree` names it, and it sits in the same directory as the pool's slots:
+ *  - absent, or not yet a worktree: the publish makes it, so that is not a refusal;
+ *  - a main checkout: its HEAD is a person's, and the publish would move it;
+ *  - not clean: the publish commits records in that tree, and it would commit somebody's work too;
+ *  - on a branch: a branch there is a lane's, and the publish tree is not lent to a lane.
+ */
+function publishTreeRefusal(tree) {
+    if (!fs.existsSync(tree)) return null
+    if (!fs.existsSync(path.join(tree, '.git'))) {
+        return `the publish tree ${tree} exists but is not a git worktree, so a publish cannot run in it`
+    }
+    if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
+        return `the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`
+    }
+    const status = git(tree, ['status', '--porcelain'], { allowFailure: true })
+    if (status === null) return `the publish tree ${tree} could not be read`
+    if (status !== '') {
+        const said = status.split('\n').map((line) => line.trim()).filter(Boolean)
+        return `the publish tree ${tree} is not clean (${said.slice(0, 3).join('; ')}${said.length > 3 ? `, and ${said.length - 3} more` : ''}); commit or discard that work there, detach the tree, and start again`
+    }
+    const branch = git(tree, ['rev-parse', '--abbrev-ref', 'HEAD'], { allowFailure: true })
+    if (branch && branch !== 'HEAD') {
+        return `the publish tree ${tree} is on branch ${branch}: a branch there is a lane's, and the publish tree is not lent to a lane; move that lane to a pool slot and detach this tree (git -C "${tree}" checkout --detach <the commit integration is at>)`
+    }
+    return null
+}
+
 function stateRootOf(flags, repo) {
     const dir = flags['state-dir'] || localSettings(repo).stateDir
     if (!dir || String(dir).startsWith('<')) {
@@ -524,6 +573,14 @@ function doStart(flags) {
     // promotion that was never published, which the next comparison would take as its baseline.
     if (flags.publish === true && developAt && git(repo, ['merge-base', '--is-ancestor', developAt, tip], { allowFailure: true }) === null) {
         fail(2, `${remote}/${develop} (${developAt.slice(0, 12)}) is not an ancestor of ${tip.slice(0, 12)}, so a publish would not be a fast-forward; merge ${develop} into the integration branch first`)
+    }
+
+    // A publish needs the publish tree, and that need is known before the layer runs. Asking here
+    // costs a second; not asking costs a whole measured layer and a promotion that cannot be
+    // published. The tree is resolved the way `publish` resolves it, by the same function.
+    if (flags.publish === true) {
+        const why = publishTreeRefusal(publishTreeOf({ publishWorktree: flags['publish-worktree'] || null }, repo, path.join(root, 'job')))
+        if (why) fail(2, `${why}; nothing was measured`)
     }
 
     // The tool that judges must be the one the measured commit carries.
@@ -1296,11 +1353,7 @@ function notFastForward(config, repo, developBefore, tip) {
 async function publish({ config, repo, tip, dir, out, names, promotion, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
     const refused = notFastForward(config, repo, developBefore, tip)
     if (refused) throw new Error(refused)
-    let tree = config.publishWorktree
-    if (!tree) tree = localSettings(repo).mergeWorktree
-    if (Array.isArray(tree)) tree = tree[0]
-    if (typeof tree === 'string' && tree.includes(';')) tree = tree.split(';')[0]
-    if (!tree || tree.startsWith('<')) tree = path.join(path.dirname(path.dirname(dir)), 'publish-tree')
+    const tree = publishTreeOf(config, repo, dir)
     if (!fs.existsSync(path.join(tree, '.git'))) {
         setPhase('publish-tree')
         await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: true, what: 'publish' })
@@ -1308,11 +1361,10 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     }
     // The publish checks out the tip in its tree. A main checkout -- a `.git` directory rather than
     // the `.git` file a linked worktree has -- is where a person works, and its HEAD is not the
-    // promotion's to move: the publish runs only in a worktree made for it.
-    if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
-        throw new Error(`the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`)
-    }
-    if (git(tree, ['status', '--porcelain']) !== '') throw new Error(`the publish tree ${tree} is not clean`)
+    // promotion's to move: the publish runs only in a worktree made for it. The same questions `start`
+    // asks before measuring are asked again here, because the tree can be taken between the two.
+    const why = publishTreeRefusal(tree)
+    if (why) throw new Error(why)
     git(tree, ['checkout', '--quiet', '--detach', tip])
     const reportsDir = path.join(tree, config.reports)
     fs.mkdirSync(reportsDir, { recursive: true })
