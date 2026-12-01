@@ -1870,6 +1870,22 @@ let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
 ```
 - Gives: `9.0: w is the first parameter now, and 3 * 2 + 3 is 9`
 
+#### `reinterp`
+
+```camel
+reinterp: (f: F) => F! when is_function::<F>()
+```
+
+Builds the transform's own graph for every function of the program that is made of operators and
+prints what it built, one line per function:
+`REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
+the operator nodes a replacement has to replace; `other` is everything else in the function. The
+graph is the transform's own (a member of one draft group), not the function's.
+
+    camel f.cml transforms::reinterp std::nvm
+
+- Example: `reinterp(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
+
 <a id="vjp"></a>
 
 ## `vjp`: the derivative, as a library
@@ -3281,6 +3297,18 @@ CBLAS, otherwise the canonical kernel's name, which is what the path forwards to
 
 - Pure.
 - Example: `gemm_library()`
+
+#### `fuse`
+
+```camel
+fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+Writes the implementation choices of the tensor operators as node attributes, changing no
+operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
+principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
+
+- Example: `fuse(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
 ### The reductions along an axis, computed rather than declared
 
@@ -7144,6 +7172,22 @@ Drops the draft.
 `==` of the handle types (design principles 4.3): a library defines the operators of its own
 types. Two handles are equal when they name the same thing of the same function.
 
+#### `probe_handle`
+
+```camel
+probe_handle: (f: F) => F! when is_function::<F>()
+```
+
+The self-test of two checks that answer "a node the program has": makes a handle that claims a
+node the program does not have and reports whether the claim was refused where the handle was
+made; then asks `nodeRegion` of the same wrong ref, after printing the body region of a node
+that is there. It is a test, in no pipeline, and naming it is the whole switch: `HANDLE_PROBE
+allowed a node that is there` (the control), `HANDLE_PROBE refused: ...` for the node that is
+not, then `REGION_PROBE body region of node 0: 0` and, instead of a third answer, the abort the
+region guard raises -- 0 is the body, so a node that is not there has no region to be given.
+
+- Example: `probe_handle(func (x: int) => int { x + 1 })` gives `the self-test, as a function a pipeline can name`
+
 #### `check_pass_boundary`
 
 ```camel
@@ -7615,6 +7659,40 @@ memory.
 
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
+
+#### `census`
+
+```camel
+census: (f: F) => F! when is_function::<F>()
+```
+
+Prints the operator surface of the program and consumes it: one `TILES_CENSUS` line with the
+number of surface operators, how many the device's capability table names and how many it does
+not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one `TILES_CENSUS_GAP`
+line per operator no device program exists for. The surface is what a `#gpu` scope asks the
+device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator of the gap, so
+the list is the work the support surface has left. It reads the program where the pipeline
+stands, which is why `std::macro` is written before it when a derived graph's operators are to be
+counted.
+
+- Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
+
+#### `test_outline_compiled`
+
+```camel
+test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+The outline pass the tests drive directly, with the readings they assert as parameters rather
+than as environment variables: `reasons=true` prints, per operator node of the result, the
+declaration and the reason it is in no region (`TILES_OPERATOR_DECLARATION`,
+`TILES_OPERATOR_ID`, `TILES_REGION_REASON`), and `declarations=true` prints the six batches of
+the twenty-one operators of the B group with their ids and contracts (`TILES_DECLARATIONS_1`
+through `TILES_DECLARATIONS_6`). Both default to false: a pipeline that does not ask prints
+`TILES_OUTLINED` and nothing else.
+
+- Failure: error value `GpuScopeUnsupported` when the outlined region holds an operator the device cannot run.
+- Example: `test_outline_compiled(func (x: int) => int { x + 1 })` gives `the test, as a function a pipeline can name`
 
 <a id="pyplot"></a>
 
@@ -8771,7 +8849,13 @@ space, and the empty tuple stands for it: a value that carries no data and that 
 zero_tangent: (x: T) => Tangent<T>
 ```
 
+A zero of the tangent type of `x`. The tangent of a tuple and of a struct is taken member by
+member, in the member's own place, and a zero of that has the same shape; a literal cannot head a
+computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits for the transform
+that lifts one, and a type the arms below do not cover is refused where the types meet.
+
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `zero_tangent(1.0)`
 
 #### `mul_jvp`
 
@@ -9104,6 +9188,7 @@ avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, pa
 for the reason `avg_pool2d_over` gives.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `avg_pool2d_stated_over([1.0, 2.0, 3.0, 4.0], [1, 1, 2, 2], 2, 2, 0)`
 
 #### `avg_pool2d_over`
 
@@ -9160,6 +9245,7 @@ bn_sample_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_sample_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])`
 
 #### `bn_channel_extents`
 
@@ -9170,6 +9256,7 @@ bn_channel_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_channel_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])`
 
 #### `bn_xhat`
 
@@ -9181,6 +9268,7 @@ bn_xhat: (x: T[...], eps: float) => T[...] when is_float::<T>()
 variance being the biased one the operator normalizes with.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_xhat([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0.001)`
 
 #### `bn_scale`
 
@@ -9191,6 +9279,7 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_scale([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [1.0, 1.0, 1.0], 0.001)`
 
 #### `bn_tangents`
 
@@ -9202,6 +9291,7 @@ The three results' tangents as the tuple the operator answers: a rule's right si
 of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_tangents([1.0], [2.0], [3.0])`
 
 <a id="rulesets.vmap"></a>
 
@@ -9811,6 +9901,20 @@ one that runtime has (`'none'` switches the check off).
 - Example: `export_model<out: "/tmp/model.onnx">(func (x: float) { x * 2.0 }, 2.0)`
 - Example: `export_model<out: "/tmp/model.onnx", dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])`
 - Example: `export_model<out: "/tmp/model.onnx", target: "onnxruntime-cpu">(func (x: float) { x * 2.0 }, 2.0)`
+
+#### `export_model`
+
+```camel
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+Writes the model of the program's `main` (or of the one `export_model` call it makes) as an
+ONNX file, translating the function `main` refers to itself. `out` overrides the file the
+`out` argument of `export_model` names (then exactly one call is allowed) and names the file
+when the program makes no request. The three readings below print to standard error and
+change nothing the exporter does: `trace` every lowered call with the facts of its arguments,
+`dump` the simplified graph that is translated (as `std::rgir` does), `prep_stats` the size of
+the function when the export receives it and after the export's own simplification.
 
 #### `save`
 
