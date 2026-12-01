@@ -326,3 +326,34 @@ expect_stdout_exact = "0\n1\n20\nfalse\n1\n0\nnull\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+# The join a repetition is written under, for the rounds that write the console: a round that writes a
+# resource keeps the repetition off the unordered EACH and onto the LOOP that walks the rounds in
+# order, and the word alone decides what the rounds' results become. The three back ends that walk the
+# same ordered LOOP print the same lines.
+[[tests]]
+name = "each.effect_joins_follow_the_word"
+desc = "The four words with a round that prints: find stops at the first round whose condition holds and answers the element of that round, race answers the round it meets first, each with a condition keeps the rounds that hold, and each collects every round. The prints are in round order, so the file states the join as well as the value."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_effect_joins.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "hit 1\n1\nnote 1\n10\nhit 1\nnote 1\nhit 2\nhit 3\nnote 3\nhit 4\n[10, 30]\nnote 1\nnote 2\nnote 3\nnote 4\n[10, 20, 30, 40]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# A range walked by a LOOP, and by an EACH. The LOOP that walks the rounds in order takes the array
+# the range's to_array names, so an effectful run over a range is not refused for being a Range; the
+# EACH takes a round's element from the two bounds and never builds it. Both shapes give the integers
+# the range spells, on all three back ends.
+[[tests]]
+name = "each.range_rounds_are_walked"
+desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either walks the range's array and keeps its rounds in order; a pure find over an interval stops at the lowest round whose condition holds. Every one of them is accepted -- no round is refused with it iterates over a Range -- and the three back ends print the same lines."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/range_rounds.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\n4\nnote 0\nnote 2\nnote 4\n[0, 4, 8]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

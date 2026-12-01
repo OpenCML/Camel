@@ -2489,6 +2489,7 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
+8945da848ef92e5a ok test/cases/consistency/comprehension/each_effect_joins.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
@@ -2504,6 +2505,7 @@ c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cm
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
+89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
