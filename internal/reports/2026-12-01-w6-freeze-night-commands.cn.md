@@ -89,7 +89,9 @@ pwsh -NoProfile -File internal/tools/w6-bucket-count.ps1 -Records <out>/w6-recor
 - **来源**：脚本 `:72`（`-Records`，"only recounts; runs nothing"）。
 - **机器**：工作站（不碰 camel、不碰构建机）。
 - **产物**：stdout 同一组桶计数。
-- **判据**：与第 3 步**逐桶相同**；不同就说明记录文件与那次运行不是同一件事，先查文件，别改数。
+- **判据**：与第 3 步**逐桶相同，并且 `corpus:` 与 `total` 也相同**。
+- **为什么要把 `corpus:`/`total` 也写进判据**（2026-12-01 实测）：`-Records` **不枚举语料**（它数的是文件里的行，`$corpusCount` 恒为 0），脚本里那条"记录数 ≠ 枚举数就 `exit 2`"的守卫**只在跑的模式里生效**。把 records 文件删掉一行再重算，结果只是 `corpus:` 3→2、`total` 3→2，**退出码仍是 0、它自己不点名**。⇒ 只看"五个桶逐桶相同"会漏掉"文件被截短"这一种坏；**必须两处都相同**。若不同：先查 records 文件的行数与第 3 步那次运行是否对得上，**别改数**。
+- 同一次实测的另一半（正面）：改一行 `rc1` 使 `identical 3` 变 `identical 2 + other 1`、改 `rc2 139→0` 使 `different` 桶出现 ⇒ **它确实在按 records 算，不是照抄**；把 `-Camel` 指向不存在的文件、`-Remote` 指向不可达宿主，输出一字不差 ⇒ **这条路真的不启动 `camel`**。
 
 ### 第 5 步 两个尺寸：图节点数与 `std::cpp` 生成的行数
 
