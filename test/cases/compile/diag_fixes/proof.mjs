@@ -395,6 +395,22 @@ expectFix({
     accepted: true,
 })
 
+// A `var` at a module's top level names a value that is bound once, so the text to write is `let`:
+// the same three characters in the same place, and what the fix leaves behind compiles.
+expectFix({
+    label: 'top-level-var',
+    file: 'compile/module_root/top_level_var_refused.cml',
+    name: 'SemanticDiag::TopLevelVarMutable',
+    title: "write 'let'",
+    edits: [
+        {
+            range: { start: { line: 6, character: 0 }, end: { line: 6, character: 3 } },
+            replacement: 'let',
+        },
+    ],
+    accepted: true,
+})
+
 // A name that resolves to nothing: the compiler does not know which name was meant, and a fix that
 // picks one is worse than a sentence.
 expectNoFix({ label: 'unresolved-reference', file: 'compile/semantic/unresolved_reference.cml', name: 'SemanticDiag::UnresolvedReference' })

@@ -239,9 +239,17 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
             // principles 205). The refusal is here, where every top-level declaration is lowered
             // and nowhere else, so a module's own top level and an imported module's are the same
             // reading. A value the module keeps and its functions change is a resource (3.3).
+            //
+            // `var` and `let` are the same three characters in the same place, so the text to
+            // write is known exactly and the refusal carries it as a fix: the registry marks this
+            // code `edit`, and a case that applies the fix has to make the diagnostic go away.
             if (load->stmtType() == AST::StmtType::Data &&
                 stmt->loadAs<AST::DataDeclLoad>()->isVar()) {
-                diags_->of(SemanticDiag::TopLevelVarMutable).at(load->tokenRange()).commit();
+                const TokenRange keyword = load->tokenRange();
+                diags_->of(SemanticDiag::TopLevelVarMutable)
+                    .at(keyword)
+                    .fix("write 'let'", TokenRange{keyword.start, keyword.start}, "let")
+                    .commit();
                 throw BuildAbortException();
             }
             usings = load->scopeUsings();
