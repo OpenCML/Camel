@@ -74,9 +74,27 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    `opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`。
    Debug 产物 `sha256 86f84ebca56d`（`built 2026-12-01T09:17:10`，构建机 `-Config Debug`，一次 211.4 s），
    同一份产物上 `--tier debug` 三条全绿（`debug.view_escape_aborts` 等，`total: 3, pass: 3`）。
-   ⇒ 论文与冻结页凡写"整层绿"的地方，**必须写明是 Release 层**；Debug 层这 5 条红的分诊结论出来前，
-   **不许**把它们写成"已修"或"环境问题"。
+   ⇒ 论文与冻结页凡写"整层绿"的地方，**必须写明是 Release 层**。
    （入口：`--build debug` 是既有开关，`CAMEL_HOME` 指 `out/debug` 不成立——`run-tests.mjs:720` 会覆盖它。）
+
+   **这 5 条的分诊结论（2026-12-01，同一份 `86f84ebca56d` 产物上重跑取回 `[FAIL]`+`[INFO]`+`stderr` 全文）：
+   两类，不是一类**——凡把它们笼统写成"5 个缺陷"或笼统写成"环境问题"都是错的。
+
+   | # | 用例 | 分类 | 原文 |
+   | --- | --- | --- | --- |
+   | 1 | `runtime.invariants.node_body_of_a_node_without_one_is_refused` | **只在 Release 成立的钉子** | Debug 吐 `Camel Debug Assertion Failed:` @ `graph.h(1082)`，`Expression : n != nullptr && n->hasPayload()`；条目期望的是 `GUARD` 那三句（`Camel Invariant Violation` / `node body read on a node that carries none` / `has no payload, …`）⇒ 三个 `does not contain` 由此而来。`ASSERT` 在 `GUARD` 之上、`NDEBUG` 下为空、Debug 先 `abort`；两条路径都按设计 `abort`（`SIGABRT`），**不是实现错**。 |
+   | 2 | `commit_checks.camel_pass_is_asked_when_the_build_asks` | **只在 Release 成立的钉子**（不是 signal） | `[INFO] output does not contain 'CAMEL_CHECKS build asks=0'` 等四条；`stderr` 只有一行 `Pass 'opt::cse' returned a program whose call site reaches past the type it declares: node 1 of graph '__root__' (a call) declares pure; the graph it runs touches an effect outside th…` ⇒ checks build 自己先问一遍，`asks=0` 那套输出必然不出现。同现象 `debug/camel_pass_commit_checks_asked_by_the_build` 钉的正是 `asks=1`，**两条期望互斥**。 |
+   | 3 | `analysis.parallelism.fvm` | **Debug 才看得见的真缺陷**（AST 装载） | `[INFO] expected exit 0, got signal SIGABRT (rc=134)`；`Camel Debug Assertion Failed:` @ `common/tree.h(66)`，`Expression : node->parent_ == nullptr`，`Suggestion : Node already has a parent`。Release 把这条断言编掉 ⇒ 同一个 `Load` 节点被挂两个父亲，**Release 上静默通过**。 |
+   | 4 | `opt.rewrite_application.abandoned_leaves_nothing` | **Debug 才看得见的真缺陷**（撤销/回滚） | `[INFO] expected exit 0, got signal SIGABRT (rc=134)`；`Camel Invariant Violation:` @ `runtime/draft_undo.cpp(712)`，`Guarantee : rollbackTo leaves the draft the mark found`，`Reading : the nodes did not come back from the rollback (mark at 3 node(s), draft at 5); a write of that class went round its hook`。 |
+   | 5 | `opt.savepoint.rewrite_and_round` | 同上，**同一根因** | 同 `draft_undo.cpp(712)`、同 `Guarantee`，`Reading : … (mark at 7 node(s), draft at 8); a write of that class went round its hook`。 |
+
+   ⇒ **冻结页与论文只准这么写**：Debug 层这 5 条红里 **2 条是"只在 Release 成立的钉子"（用例自己 `desc`
+   写着 "in a Release build." / 期望建立在"构建不自问"上），3 条是 Release 看不见的真缺陷，
+   归为两个根因（AST 节点被挂两个父亲；`rollbackTo` 之后有写入绕过 undo 钩子）。**
+   **不许**把后 3 条写成"环境问题"，也**不许**因为前 2 条是口径问题就说"5 条都是口径问题"。
+   **修法（冻结后）**：①②需要计划格式有"按构建限定条目"或"多句之一"字段（`PLAN_FIELDS`
+   无此字段，元层）；③④⑤是语义缺陷，`draft_undo.cpp(712)` 与 `tree.h(66)` 各开一项。
+   **论文如提"撤销/回滚正确"，必须先读这两条。**
 
 ## 五、谁在哪一格
 
