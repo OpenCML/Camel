@@ -2511,6 +2511,7 @@ c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cm
 32e8644d98cd79fd ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
+a5ab291d80549c5c ok test/cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
 89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml

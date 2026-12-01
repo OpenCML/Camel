@@ -357,3 +357,31 @@ expect_stdout_exact = "6\n6\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\nnote 
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+# `race`'s join is `fastest`, and the two readings below are the same program at two thread counts:
+# the arm written first waits 200 ms and answers 10, the arm written second answers 11 at once, and the
+# race runs five times so a winner that is only sometimes the fast arm shows as a mixed column.
+[[tests]]
+name = "each.race_fastest_takes_the_fast_arm"
+desc = "`race` takes the arm that finishes first, not the arm written first: at `-t 8` the rounds have workers, so the arm that answers at once (11) wins every one of the five repetitions while the arm written first waits 200 ms and answers 10. The other half of the same program is `each.race_fastest_falls_back_to_first_on_one_thread`: at `-t 1` there is no fastest to have and the join falls back to `first`, the arm written first -- so the thread count, not the text, is what the winner answers to."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "11\n11\n11\n11\n11\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.race_fastest_falls_back_to_first_on_one_thread"
+desc = "At `-t 1` the same program has one thread, so no round can finish before one started earlier is done: `fastest` falls back to `first` and the arm written first (the slow one, answering 10) wins all five repetitions. The `-t 8` half of this pair is `each.race_fastest_takes_the_fast_arm`: one text, two thread counts, and the winner says which half ran."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "10\n10\n10\n10\n10\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
