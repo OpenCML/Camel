@@ -1,0 +1,16 @@
+// Fibonacci (A)/(B), D-1201-107 ①: the recursive hot function, framed as one `time::timed` call
+// (whole nanoseconds, design principles 3.4).
+//   camel a1_fib_timed.cml std::fvm --arg n=28              // (A)
+//   camel a1_fib_timed.cml std::opt std::fvm --arg n=28     // (B)
+import { timed } from time
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main(n: int) sync {
+    let call = func (u: int) => int { fib(n) }
+    let (r, nanoseconds) = timed(call, 0)
+    println(r)
+    'BENCH load_ns={}'->format<nanoseconds>->println
+}
