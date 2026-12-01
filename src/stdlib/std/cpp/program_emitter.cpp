@@ -226,7 +226,12 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
     }
     if (callNode == nullptr || callNode->kind != GCNodeKind::Call ||
         root->view().inputs(call, PortGroup::Context).empty()) {
-        throw Refusal{root, call, "the program has no call of 'main' std::cpp can find", false};
+        // The call of main was inlined into the root: the root is the program now, and its body
+        // is the body of main. The entry is the root itself, with no call site to read arguments
+        // from (they come from the command line); refusing it would be refusing the program.
+        entry.main = root;
+        entry.call = kInvalidNodeRef;
+        return entry;
     }
     const gc_node_ref_t callee = root->view().inputs(call, PortGroup::Context).front();
     const auto *calleeNode     = root->node(callee);
@@ -521,30 +526,45 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     } else {
         // The arguments of main in the order of a direct call: the normal ones, the `with`
         // ones, then what it captures.
-        call = std::format("{}(0", parts_.functionNames.at(entry.main));
-        // A call-less entry (`entry.call == kInvalidNodeRef`, a program whose last statement is a
-        // loop) has no call site to read arguments from; the guard keeps that shape from being read
-        // as an ordinary one. The refusal is the caller's: this writer only reads what it is given.
+        const auto nameOfEntry = parts_.functionNames.find(entry.main);
+        call                   = std::format(
+            "{}(0",
+            nameOfEntry != parts_.functionNames.end() ? nameOfEntry->second : "main");
         if (entry.call == kInvalidNodeRef) {
-            throw Refusal{
-                root,
-                root->outputNodeRef(),
-                "the entry has no call site to read its arguments from",
-                false};
-        }
-        const auto withInputs = root->view().inputs(entry.call, PortGroup::Context);
-        // A CALL node keeps its callee in `with` 0, so its arguments start after it; a FUNC node
-        // names its callee in the node itself and every `with` input is an argument of main.
-        const auto *calleeNode = root->node(entry.call);
-        const size_t first = calleeNode != nullptr && calleeNode->kind == GCNodeKind::Func ? 0 : 1;
-        for (gc_node_ref_t arg : root->view().inputs(entry.call, PortGroup::Normal)) {
-            call += ", " + argumentText(arg);
-        }
-        for (size_t i = first; i < withInputs.size(); ++i) {
-            call += ", " + argumentText(withInputs[i]);
-        }
-        for (gc_node_ref_t arg : entry.args) {
-            call += ", " + argumentText(arg);
+            // The call of main was inlined into the root: the body of the root is the body of
+            // main, so the entry is the root graph itself and its parameters are read from the
+            // command line. The name the emitted program defines is the root's own when the
+            // program has one, and `main` otherwise.
+            for (auto group : {PortGroup::Normal, PortGroup::Context}) {
+                for (gc_node_ref_t port : entry.main->view().ports(group)) {
+                    const auto at = parameterValue.find(port);
+                    if (at == parameterValue.end()) {
+                        throw Refusal{
+                            root,
+                            port,
+                            "the entry has no call site to read its arguments from",
+                            false};
+                    }
+                    call += ", " + at->second;
+                }
+            }
+        } else {
+            const auto withInputs = root->view().inputs(entry.call, PortGroup::Context);
+            // A CALL node keeps its callee in `with` 0, so its arguments start after it; a FUNC
+            // node names its callee in the node itself and every `with` input is an argument of
+            // main.
+            const auto *calleeNode = root->node(entry.call);
+            const size_t first =
+                calleeNode != nullptr && calleeNode->kind == GCNodeKind::Func ? 0 : 1;
+            for (gc_node_ref_t arg : root->view().inputs(entry.call, PortGroup::Normal)) {
+                call += ", " + argumentText(arg);
+            }
+            for (size_t i = first; i < withInputs.size(); ++i) {
+                call += ", " + argumentText(withInputs[i]);
+            }
+            for (gc_node_ref_t arg : entry.args) {
+                call += ", " + argumentText(arg);
+            }
         }
     }
     call += ")";
@@ -629,7 +649,9 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         // has made a direct call is still that value, and the alternative -- refusing it as a
         // value only a literal could be -- is a hole, not a limit of the language.
         std::vector<gc_node_ref_t> topLevel = entry.args;
-        if (root->node(entry.call)->kind == GCNodeKind::Func) {
+        const auto *entryCallNode =
+            entry.call != kInvalidNodeRef ? root->node(entry.call) : nullptr;
+        if (entryCallNode != nullptr && entryCallNode->kind == GCNodeKind::Func) {
             const auto given = root->view().inputs(entry.call, PortGroup::Normal);
             topLevel.insert(topLevel.end(), given.begin(), given.end());
         }
