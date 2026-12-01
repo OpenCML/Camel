@@ -697,3 +697,13 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **一条事实（不是缺陷）**：`camel-read/<sha>.summary.json` 副本**不写**，只写 `.lane` + `camel-built`；合并位按这两个判"被读过/被建过"，`.summary.json` 不是判据。
 
 **排批顺序**：先本枝落尖（新工具生效），再 `lane/pass-as-function-census-value @ 0088fc3af0`（代码车必须在新工具上跑，否则仍会撞 `-NoBuild refused`）。
+
+## 2026-12-01T20:05:00+08:00 协调者：一次调度错，记下来（同一辆车被两个座位各跑一遍）
+
+**事实**：`census` 车（`lane/pass-as-function-census-value`）我先派给 1 号合并位起批，随后又答应了 2 号合并位的"要不要现在起"。结果 1 号在 `bc8327cf81` 上推成功，2 号两次（`base f0ab4a8ce7` / `base ab8c1edfeb`）都跑完了整批（每次 ~2.8 分钟：宿主建 24 s + 构建 23 s + 读数），**都被 `! [rejected] HEAD -> integration (non-fast-forward)` 拒**——不是钩子、不是红、不是构建失败，**是同一批被跑了两遍**。
+
+**代价**：多花约 6 分钟合并位与两次构建；`99c8940bb44a` 那套 `camel-built`/`camel-read` 记录写的是**没推上去的尖**，按口径**不作数**（判据永远认"落尖那一笔"上的记录）。
+
+**规则（钉死）**：**成批合车道只有 1 号一座**；2 号只做晋级、二分、撤回。派工回执里点明是哪座，不写"合并位"三个字了事。**"等静默窗口"这条路不成立**——文档线 1–3 分钟一笔，永远有动静；推被拒就 `fetch` 换到新尖重来，这是标准动作。
+
+**另一条读数**（同一天，别处）：这台机器上两个座位同时干同一件事时，谁都不知道对方在跑——**只在任务板与 binding 上写"谁在做"，不写在 chat 里**。
