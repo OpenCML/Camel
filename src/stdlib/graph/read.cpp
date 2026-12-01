@@ -1013,13 +1013,15 @@ slot_t isAnchorKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// The written slots of the graph the handle names: `isWrittenInPlace` for every node at once
 /// (`camel/runtime/draft_writes.h#WrittenSlots`), which is the one answer `is_written_slot` and
-/// `touches_variable` both read. A draft is answered fresh -- its places change while it is open,
-/// so there is no version to keep an answer under; a published graph's answer is computed once and
-/// kept while the graph revision is the same.
+/// `touches_variable` both read. A published graph's answer is computed once and kept while the
+/// graph revision is the same; an open draft keeps its own index as it changes
+/// (`GraphDraft::writtenSlots`), so a pass that asks once per node per round does not walk the
+/// graph once per question.
 std::shared_ptr<const camel::runtime::WrittenSlots>
 writtenSlotsOf(const Handle *handle, const NodeView &node, const char *site) {
     if (node.isDraft()) {
-        return std::make_shared<const camel::runtime::WrittenSlots>(*node.transaction);
+        // The index keeps the draft's answer; nothing is snapshot here.
+        return nullptr;
     }
     static std::mutex mutex;
     static std::map<
@@ -1043,14 +1045,26 @@ writtenSlotsOf(const Handle *handle, const NodeView &node, const char *site) {
     return found->second;
 }
 
+/// Whether the value `ref` of the graph the handle names may be written in place. A draft answers
+/// from the index it keeps (`GraphDraft::writtenSlots`, `draft_writes.h`), so the question costs a
+/// lookup; a frozen graph answers from the answer kept for its revision.
+bool writtenInPlace(
+    const Handle *handle, const NodeView &node, gc_node_ref_t ref, const char *site) {
+    if (node.isDraft()) {
+        const camel::runtime::GraphDraft &draft = node.draft();
+        return draft.writtenSlots().isWritten(draft, ref);
+    }
+    return (*writtenSlotsOf(handle, node, site))(ref);
+}
+
 /// Whether the value of the node may be written in place: it is passed to a `var` parameter or
 /// to an operator that changes its operand, directly or through gates. A rewrite must not treat
 /// such a node as one value.
 slot_t isWrittenSlotKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView node = viewOf(handle, "graph.is_written_slot");
-    const auto written  = writtenSlotsOf(handle, node, "graph.is_written_slot");
-    return toSlot<Bool>((*written)(node.isDraft() ? node.ref : handle->index()));
+    const gc_node_ref_t at = node.isDraft() ? node.ref : handle->index();
+    return toSlot<Bool>(writtenInPlace(handle, node, at, "graph.is_written_slot"));
 }
 
 /// Whether reading the node twice may read two values: one of its inputs is a value a write may
@@ -1060,7 +1074,6 @@ slot_t isWrittenSlotKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle     = norm.get<Handle *>(0);
     const NodeView node    = viewOf(handle, "graph.touches_variable");
-    const auto written     = writtenSlotsOf(handle, node, "graph.touches_variable");
     const GCGraph *frozen  = node.isDraft() ? nullptr : &graphOf(handle, "graph.touches_variable");
     const gc_node_ref_t at = node.isDraft() ? node.ref : handle->index();
     std::vector<gc_node_ref_t> inputs;
@@ -1076,7 +1089,7 @@ slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     const auto &table = OperatorTable::instance();
     for (const gc_node_ref_t in : inputs) {
-        if ((*written)(in)) {
+        if (writtenInPlace(handle, node, in, "graph.touches_variable")) {
             return toSlot<Bool>(true);
         }
         // A read of a cell is an operation that declares an access to a variable (`:var/get`): its
