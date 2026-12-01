@@ -42,6 +42,9 @@
  *   --libraries <path>       the library size reading
  *   --stage-faults <path>    the injected-fault reading
  *   --runtime-cost <path>    a long table of the runtime-cost items, if one was measured
+ *   --size-sweep <path>      `size-sweep-<id>.csv`: one row per size, back end and repetition, from
+ *                            `benchmarks/cc/paper-data/size-sweep.ps1` (the run through
+ *                            `size-sweep.mjs`); `perf-b1-size` pivots it to `n,nvm,fvm,jit,cpp`
  */
 
 import { execFileSync } from 'node:child_process'
@@ -141,6 +144,18 @@ function readReading(file, { skip = 0 } = {}) {
   const table = lines.slice(skip).filter((l) => l.length > 0)
   if (table.length === 0) return null
   return { header: splitCsvLine(table[0]), rows: table.slice(1).map(splitCsvLine), file }
+}
+
+/**
+ * As `readReading`, for readings that write their provenance as `#` lines above the header (the size
+ * sweep does). A `#` line is a comment by the convention of every instrument in this directory, so
+ * the count of them need not be passed in.
+ */
+function readReadingSkippingComments(file) {
+  if (!file || !fs.existsSync(file)) return null
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((line) => line.length > 0 && !line.startsWith('#'))
+  if (lines.length === 0) return null
+  return { header: splitCsvLine(lines[0]), rows: lines.slice(1).map(splitCsvLine), file }
 }
 
 function cell(reading, row, name) {
@@ -253,14 +268,63 @@ const GENERATORS = {
     }
   },
 
-  'perf-b1-size': () => ({
-    rows: [],
-    inputs: [],
-    columnsFrom: {},
-    unreadable: {
-      all: 'no size-sweep driver: benchmarks/rq1/matrix/run_cell takes -Size check|bench only, and programs.tsv holds one size per program'
+  'perf-b1-size': (options) => {
+    // The sweep's own reading (`size-sweep.mjs`, one row per size, back end and repetition) is
+    // pivoted here: one row per size, the median over repetitions, in seconds. The reading's first
+    // lines are its provenance (`# sizes: …`), not table, so they are skipped by prefix.
+    const reading = readReadingSkippingComments(options.sizeSweep)
+    if (!reading) {
+      return {
+        rows: [],
+        inputs: [options.sizeSweep],
+        columnsFrom: {},
+        unreadable: {
+          all:
+            'no size sweep was handed in (--size-sweep): the driver is benchmarks/cc/paper-data/size-sweep.mjs, ' +
+            'run through size-sweep.ps1, and its reading is one row per size, back end and repetition'
+        }
+      }
     }
-  }),
+    const bySize = new Map()
+    for (const row of reading.rows) {
+      const n = cell(reading, row, 'size')
+      const backend = cell(reading, row, 'backend')
+      const status = cell(reading, row, 'status')
+      const wallMs = cell(reading, row, 'wall_ms')
+      if (!n || !backend) continue
+      if (!bySize.has(n)) bySize.set(n, { n })
+      const bucket = bySize.get(n)
+      const cellName = `_${backend}`
+      if (status !== 'ok' || !wallMs) continue
+      if (!bucket[cellName]) bucket[cellName] = []
+      bucket[cellName].push(Number(wallMs) / 1000)
+    }
+    const rows = [...bySize.values()]
+      .sort((a, b) => Number(a.n) - Number(b.n))
+      .map((bucket) => {
+        const filled = { n: bucket.n }
+        for (const backend of ['nvm', 'fvm', 'jit', 'cpp']) {
+          const values = bucket[`_${backend}`] ?? []
+          filled[backend] = values.length > 0 ? median(values).toFixed(6) : ''
+        }
+        return filled
+      })
+    return {
+      rows,
+      inputs: [options.sizeSweep],
+      columnsFrom: {
+        n: 'the `size` column: the size the sweep ran at, handed to the programme as `--arg size=<n>`',
+        nvm: 'the median over repetitions of the `wall_ms` of the nvm cell, in seconds',
+        fvm: 'as nvm, with `std::fvm`',
+        jit: 'as nvm, with `std::jit`',
+        cpp: 'as nvm, with `cpp`: the reading\'s `wall_ms` for that back end is the generated programme\'s run, and the generation (`gen_ms`) and the compiler (`compile_ms`) are its own columns'
+      },
+      unreadable: {
+        startup:
+          'this family\'s unit is the whole-run time (start-up, compilation, run), so its cells are a process wall time by the family\'s own definition -- the one place in this table where that is the quantity the paper names'
+      }
+    }
+  },
 
   'perf-e-size': () => ({
     rows: [],
@@ -588,7 +652,8 @@ function main() {
     rewriteQuality: argValue(argv, '--rewrite-quality', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'B-rewrite-quality.csv')),
     libraries: argValue(argv, '--libraries', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'A-libraries.csv')),
     stageFaults: argValue(argv, '--stage-faults', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'C-stage-faults.csv')),
-    runtimeCost: argValue(argv, '--runtime-cost')
+    runtimeCost: argValue(argv, '--runtime-cost'),
+    sizeSweep: argValue(argv, '--size-sweep')
   }
 
   const families = new Map(CONTRACT.csvs.map((family) => [family.name, family]))

@@ -13,9 +13,12 @@
 //     what rewriting them cost.
 //   - `time_saturation` (seconds, the paper's `saturation_s`) is the saturation stage's own
 //     duration. A programme's `main` runs after the rewrite, so no in-program span can frame it;
-//     the number is read from the profile build's phase timing (`--time-phases`), and the profile
-//     build carries the same optimisation parameters as the Release build. When the phase file has
-//     no row for the stage, the cell is empty -- the rule of this directory: a column with no
+//     the number is read from the profile build's phase timing (`--time-phases`) -- the row whose
+//     `name` is `pass` and whose `detail` is `std::cxx::saturate`, at depth 0, taken as that row's
+//     own `wall_ns`. It is **not** a wall clock this script read around a child, and the row it came
+//     from travels in the CSV's `note` column so the number can be checked against the phase file.
+//     The profile build carries the same optimisation parameters as the Release build. When the
+//     phase file has no such row, the cell is empty -- the rule of this directory: a column with no
 //     reading is empty, never guessed.
 //
 // `eqsat` here means saturation plus extraction: `std::cxx::saturate` leaves every value with its
@@ -78,35 +81,36 @@ function runCamel(camel, argv, limitSec) {
     return { exit: r.status ?? 1, wallMs: Date.now() - started, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') }
 }
 
-// The stage's own duration from a `--time-phases` file: the phase whose name carries `saturate`,
-// in seconds. Unknown shape or no such row answers `''` -- never a guess.
-function saturationSeconds(phaseFile) {
+// The saturation stage's own duration, from a `--time-phases` file, in seconds, **and the row it was
+// read from** so the number can be checked against the file rather than taken on trust.
+//
+// The row is named exactly: `name === 'pass'` and `detail === 'std::cxx::saturate'`, at `depth === 0`.
+// A looser test ("some phase whose name mentions saturate") would also match the library's
+// `opt::saturate`, a nested row of the same pass, or a `compile` row that happens to carry the word,
+// and each of those is a different quantity that would land in the same cell and look like the one
+// the paper names. When the named row is absent the answer is `''` -- never a guess, and never the
+// wall time of the run.
+const SATURATING_PASS = 'std::cxx::saturate'
+
+function saturationReading(phaseFile) {
     try {
-        const text = fs.readFileSync(phaseFile, 'utf8')
-        let data
-        try {
-            data = JSON.parse(text)
-        } catch {
-            const line = text.split('\n').find((l) => /saturat/i.test(l))
-            if (!line) return ''
-            const m = /([0-9]+(?:\.[0-9]+)?)\s*(ms|s)\b/.exec(line)
-            if (!m) return ''
-            return Number(m[1]) / (m[2] === 'ms' ? 1000 : 1)
-        }
+        const data = JSON.parse(fs.readFileSync(phaseFile, 'utf8'))
         const rows = Array.isArray(data) ? data : Array.isArray(data.phases) ? data.phases : []
-        // A pass phase carries the pass's name in `detail` and `pass` in `name`, so both are read.
-        const row = rows.find((r) => r && /saturat/i.test(`${r.name || ''} ${r.detail || ''} ${r.pass || ''} ${r.stage || ''}`))
-        if (!row) return ''
-        // The profile build's phase file carries each phase's own wall time in nanoseconds.
-        const value =
-            row.seconds ?? row.s ??
-            (row.wall_ns !== undefined ? Number(row.wall_ns) / 1e9
-                : row.ms !== undefined ? Number(row.ms) / 1000
-                : row.elapsed_ms !== undefined ? Number(row.elapsed_ms) / 1000
-                : undefined)
-        return value === undefined ? '' : Number(value)
+        const row = rows.find(
+            (r) => r && r.name === 'pass' && r.detail === SATURATING_PASS && (r.depth === undefined || r.depth === 0)
+        )
+        if (!row) return { seconds: '', line: `no row name=pass detail=${SATURATING_PASS} depth=0 in ${path.basename(phaseFile)}` }
+        // The phase file carries each phase's own wall time in nanoseconds; anything else in that
+        // field would be a different quantity and is refused rather than converted.
+        if (row.wall_ns === undefined) {
+            return { seconds: '', line: `row name=pass detail=${SATURATING_PASS} carries no wall_ns` }
+        }
+        return {
+            seconds: Number(row.wall_ns) / 1e9,
+            line: `name=pass detail=${SATURATING_PASS} depth=${row.depth ?? 0} wall_ns=${row.wall_ns}`,
+        }
     } catch {
-        return ''
+        return { seconds: '', line: `no readable phase file at ${path.basename(phaseFile)}` }
     }
 }
 
@@ -156,8 +160,19 @@ if (args.smoke) {
     }
     console.log(`PHASE-FILE ${size}B n=${names.length} passes=${names.filter((n) => n.includes('::')).join(' ')}`)
 }
-const saturation = sat.exit === 0 ? saturationSeconds(phaseFile) : ''
-rows.push({ item: 'time_saturation', value: saturation, unit: 's', status: sat.exit === 0 ? 'ok' : 'refused', load: loadPercent(), note: saturation === '' ? 'phase file has no saturation row' : `pipeline std::cxx::saturate` })
+const saturation = sat.exit === 0 ? saturationReading(phaseFile) : { seconds: '', line: `the saturating run exited ${sat.exit}, so no phase file was written` }
+rows.push({
+    item: 'time_saturation',
+    value: saturation.seconds,
+    unit: 's',
+    status: sat.exit === 0 ? 'ok' : 'refused',
+    load: loadPercent(),
+    // The provenance travels in the row, in this order: where the number comes from (the profile
+    // build's phase timeline, not a wall clock), then the row it was read from, verbatim.
+    note:
+        'profile phase, not a wall clock (取 profile 相位、非墙钟): ' +
+        (saturation.seconds === '' ? saturation.line : `${saturation.line} (from --time-phases of the saturating run)`),
+})
 
 for (const row of rows) {
     const value = row.value === '' ? '' : Number(row.value).toPrecision(6)
