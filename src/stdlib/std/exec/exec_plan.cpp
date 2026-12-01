@@ -1305,38 +1305,6 @@ bool passesWhatItReadsOn(
     if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Access) {
         return true;
     }
-    // An operator that runs what it was handed as a program does not end the values packed inside
-    // it either. `with_grad` and `grad` are the shape: the closure they are handed captured the
-    // boxes, the operator builds code out of it and runs that code, and the boxes are read after
-    // this call has returned -- `modules.autodiff/grad_captured_var_written.macro.opt` read one
-    // after the graph that released it had given its last reference back, and the count found it
-    // disposed. Design principles 10.5 puts this in the plan and not in the operator: the packing
-    // value does not die here, so the row is not laid and the packed value counts as kept (the note
-    // on `refKeptAt`, exec_plan.h) -- the same answer a call that hands it on gets.
-    for (const camel::execute::ExecutionPredecessor &predecessor :
-         camel::execute::executionPredecessorsOf(graph, at)) {
-        if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data ||
-            predecessor.node >= carried.size()) {
-            continue;
-        }
-        const std::vector<gc_node_ref_t> &packed = carried[predecessor.node];
-        if (std::find(packed.begin(), packed.end(), value) == packed.end()) {
-            continue;
-        }
-        const GCNode *carrier = graph.node(predecessor.node);
-        const camel::core::type::Type *carrierType =
-            carrier != nullptr ? carrier->dataType() : nullptr;
-        if (carrierType == nullptr) {
-            continue;
-        }
-        const camel::core::type::TypeCode code = carrierType->code();
-        // The carrier is the closure (or stream) the operator was handed: what it captured goes
-        // where the operator runs it, not where the value is passed in.
-        if (code == camel::core::type::TypeCode::Function ||
-            code == camel::core::type::TypeCode::Stream) {
-            return true;
-        }
-    }
     switch (node->kind) {
     case GCNodeKind::Func:
         return true;
