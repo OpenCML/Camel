@@ -1583,6 +1583,7 @@ void ParserImpl::parseEnumStructPattern() {
 }
 
 /// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
+///          | 'loop' loopFor 'do' blockExpr
 /// loopState : identDef '=' logicalOrExpr
 /// loopFor : 'for' identDef 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1592,30 +1593,38 @@ void ParserImpl::parseEnumStructPattern() {
 /// the next round (a tuple when the state has several names); the value of the loop is the last
 /// state. `for` takes the elements of a sequence one per round, `while` goes on as long as its
 /// condition holds, and with both the loop ends when either does.
+/// The state may be left out when the loop only walks a sequence for its effects -- `loop for x in
+/// xs do println(x)`: nothing is carried from one round to the next, so there is no first value to
+/// write either, and the loop's value is void. `while` alone is still refused (a loop with no state
+/// and no sequence would have nothing to end it; 3.10).
 /// The first values, the sequence and the condition are operator expressions, not `if`, `match`
 /// or an assignment (write those in parentheses), so each ends at the comma or keyword that
 /// follows. A comma after a first value starts another name of the state only when a name and
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
-/// A loop needs `for` or `while` (one that has neither could not end; a question to the
-/// language author, the narrow reading meanwhile).
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();
-    for (;;) {
-        const size_t sm = mark();
-        parseIdentDef();
-        if (panic_ || !expect(TK::Assign)) {
+    // `loop for x in xs do ...`: the head opens with the sequence, so there is no state to read.
+    // Only `for` may open that way; `loop while c do ...` keeps the reading below (a state, or the
+    // complaint that the head has nothing to carry).
+    if (cur_ != TK::KwFor || panic_) {
+        for (;;) {
+            const size_t sm = mark();
+            parseIdentDef();
+            if (panic_ || !expect(TK::Assign)) {
+                close(sm, NK::LoopState);
+                return close(m, NK::LoopExpr);
+            }
+            parseLogicalOr();
             close(sm, NK::LoopState);
-            return close(m, NK::LoopExpr);
+            if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign &&
+                !panic_) {
+                bump();
+                continue;
+            }
+            break;
         }
-        parseLogicalOr();
-        close(sm, NK::LoopState);
-        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign && !panic_) {
-            bump();
-            continue;
-        }
-        break;
     }
     bool clause = false;
     if (cur_ == TK::KwFor && !panic_) {

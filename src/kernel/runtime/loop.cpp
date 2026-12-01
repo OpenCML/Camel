@@ -274,7 +274,12 @@ void validateRuntimeLoopInterface(
     }
     const auto norm         = graph->normInputsOf(node);
     const size_t iterableAt = loopHasIterable(kind) ? 1 : 0;
-    if (norm.size() <= iterableAt) {
+    // A `while` loop carries a state, so it has at least one value beside the form: a head with no
+    // state is refused by the front end (`loop while c do ...`). A `for` loop may carry none --
+    // `loop for x in xs do println(x)` walks the sequence for its effects -- and then the sequence
+    // is the only value the node takes; the round hands on the state it already carries, the empty
+    // tuple, and the loop's value is void (design principles 3.10).
+    if (norm.size() < iterableAt) {
         loopFails(graph, node, "it has no state");
     }
     const size_t k = norm.size() - iterableAt;

@@ -1,0 +1,19 @@
+// A loop whose head has no state (design principles 3.10): when the loop
+// only walks a sequence for its effects, the state is left out -- `loop for x in xs do println(x)`
+// -- because nothing is carried from one round to the next, and there is no first value to write
+// either. The loop's own value is void, so it is written where a statement goes.
+//
+// The three walks below are the three shapes of the form: the whole sequence, a sequence the
+// expression builds where the loop is, and a body that writes an outer `var` (which is the loop's
+// carried state, 3.5, and not a value of the loop's own). An empty sequence runs no round at all.
+func main() sync {
+    let xs = [1, 2, 3]
+    loop for x in xs do println(x)
+    loop for d in [10, 20] do println(d)
+    var total = 0
+    loop for x in xs do total = total + x
+    println("total =", total)
+    let empty: int[] = []
+    loop for x in empty do println("never")
+    println("done")
+}

@@ -4077,17 +4077,40 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     // The body gives the next state: of the state's type, or a value that enters it (an
     // `int` where the state is an `int?`, design principles 3.8).
-    Type *bodyType = bodyPart->exitType();
-    if (bodyType == nullptr || !stateType->assignableFrom(bodyType)) {
-        if (bodyType != nullptr && entersImplicitly(stateType, bodyType)) {
-            coerceArmExit(bodyPart, stateType, gct->loopBody());
-        } else {
-            diags_->of(SemanticDiag::LoopBodyTypeMismatch)
-                .atOrigin(gct->loopBody()->origin())
-                .commit(
-                    bodyType ? bodyType->toString() : std::string("void"),
-                    stateType->toString());
-            throw BuildAbortException();
+    //
+    // A head with no state (`loop for x in xs do println(x)`) has nothing to hand on: the body's
+    // value is not a state, and a loop written for its effects is free to give one anyway
+    // (`println` gives an `int`). It is discarded, and the round hands the loop the state it
+    // already carries, which is the empty tuple. The loop's own value is void (3.10).
+    if (stateCount == 0) {
+        auto &draft                = currGraph_->transaction().edit();
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(bodyPart->region);
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+        node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
+        registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
+        if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
+            writeControlLink(bodyPart->output, nothing);
+        }
+        bodyPart->output = nothing;
+        bodyPart->value  = nothing;
+        bodyPart->type   = stateType;
+        draft.setRegionResult(bodyPart->region, nodeIdOf(nothing));
+        draft.setInsertRegion(outerRegion);
+    } else {
+        Type *bodyType = bodyPart->exitType();
+        if (bodyType == nullptr || !stateType->assignableFrom(bodyType)) {
+            if (bodyType != nullptr && entersImplicitly(stateType, bodyType)) {
+                coerceArmExit(bodyPart, stateType, gct->loopBody());
+            } else {
+                diags_->of(SemanticDiag::LoopBodyTypeMismatch)
+                    .atOrigin(gct->loopBody()->origin())
+                    .commit(
+                        bodyType ? bodyType->toString() : std::string("void"),
+                        stateType->toString());
+                throw BuildAbortException();
+            }
         }
     }
 
@@ -4433,8 +4456,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // The program sees the states its head declares: not the collection slots beside them, and not
     // the `var`s the body wrote, which are the loop's own state and no value of the program's (a
     // `loop i = 0 while …` whose body writes an outer `var` is still worth its `i`).
+    //
+    // A head that declares no state hands nothing out: the loop's value is void (design principles
+    // 3.10), so it is written where a statement goes and there is no
+    // value to bind. The node's own value is still the state the rounds hand on -- the empty tuple,
+    // or the `var`s the body wrote -- which is the plan's business and not the program's.
     node_handle_t loopValue = loopNode;
-    if (!collected.empty() || !carried.empty()) {
+    if (declaredStates == 0) {
+        const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
+        loopValue       = currGraph_->view().ref(node);
+        registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else if (!collected.empty() || !carried.empty()) {
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
     }
