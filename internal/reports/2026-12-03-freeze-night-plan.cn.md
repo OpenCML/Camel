@@ -415,3 +415,21 @@ nothing was read or pushed
 1. `feat/linear`：**写 `607 total / 299 pass / 308 skip`**，`321` 撤掉（它是旧口径，两次读数都给不出 321）。
 2. **ONNX 注册表 `add("`：现在就是 `80`**（`77` 是 `3d2cd2625a` 上的旧值，今天已漂 +3）。
 3. **drop rule 去掉 `+6`，只写 `37`**（`+6` 没有可复现定义：`laws.cml`/`opt.cml`/`rewrite.cml` 按同一表达式都是 0）。
+
+### 冻结前最后五件（决策者 `D-1201-084`：由"冻结后做"改判回冻结前做）
+
+**理由（决策者原话的要点）**：那些是他的决定，而"冻结前不动语义面"站不住——**冻结夜本来就在冻结树上重测**。prl（`D-1201-083`）优先占格，其余按此排满；**每件到 12-03 18:00 不绿就单件回退，论文写当时的实状**。
+
+| 件 | 事项 | 做成什么样算绿 |
+|---|---|---|
+| ① 求导捕获变量 `SIGABRT`（`state/module.cpp(106)` `boxOf`） | `release-abort` | 按"被闭包捕获的句柄活到闭包最后一次调用"修在**内存计划一侧**；`grad_captured_var_written` 四格全过、Release 不再 abort、闭包读盒四后端各 3 次全过、`feat/autodiff` 无新红 |
+| ② 求导成员读的反向按成员累加 | `autodiff` | 不为每次成员读物化整块零；`step.elementwise` 每步总分配不高于旧规则集记录值（或给出更高的原因）；梯度与中心差分照旧一致 |
+| ③ `opt::fold` / `opt::cse` 一轮内不动点 + 工作列 | `refactor` | 两份实现同改；1 万节点链在预算内返回；W6 语料规范输出逐个不变；`feat/opt` 两侧比对全绿 |
+| ④ Debug 三处真缺陷（#3 `Type`→`FunctionType`、#2 出错帧释放顺序、#1 AST 双亲含 41 行 `ast_hashes` 机械重录与 `data.h` 契约） | `debug-reds` | 各自那几条 Debug 红转绿；Release 快层无新红；三处独立可回退 |
+| ⑤ 声明了资源的遍当值：通用遍调用入口按声明带 `uses` | `effect-declarations` | `tiles::compile` 能进 `->` 组合当值且类型里带 `uses`；`module-pass-value` 第③条转绿 |
+
+**开工时的一条环境实况**：teammate 上限 16 已满 ⇒ 这五件复用**已交回的空闲车道**接，没有新开成员；分支与工位都按事项编号起。
+
+**已落尖的一辆（同日）**：`lane/tools-merge-batch-check-once`（压成一笔 `c6a47a37ff`）⇒ `integration bad2e432fc → 4ec44f6d7a`；`merged 1 / builds 0`、`-NoBuild` 生成步 11.4 s exit 0、两道 `--check` 绿、逐笔 `trace` 干净。**新的推前门禁（check→regen→check on the tree to be pushed）从下一批起生效。**
+
+**prl 两格同时动**：窗口读数（W4 配方、三条腿 × `P=1/4/8/16` × 5 次、`-Table`、`stats=true` 的 offered/taken、补 `bytecode=false` 档）与代码面定位（默认路径链条、4.3.3 分界提交、"绕过还是退化"的判定、修法候选须说明不放大 `-t 8` 错数缺陷）。**裁 (A)**：在要量的那棵树上（当尖 `4ec44f6d7a`）建 Release 再量，不用 `a160d8b60e` 的旧产物。
