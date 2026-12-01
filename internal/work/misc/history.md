@@ -470,3 +470,10 @@ ninja: build stopped: subcommand failed.
 - **改了注释 ⇒ 必须跑 `node scripts/check-doc-links.mjs --citations`，exit 0 才算交回。** 注释里写行号（`` `frame.h:154` ``、`e9.plan.toml:1461`）会被拒，而它红 ⇒ **任何整次运行 exit 1**（`pass 35/fail 0` 也一样）。今天两次，第二次是**落地之后**才发现，代价是全队每个整次运行 exit 1。
 - **新增或改动用例 ⇒ 必须重录 AST 记录行**（`node scripts/check-ast-hashes.mjs --base <尖> --update`，闸门自己的命令、不手写行），否则 `frontend.ast_record_changed` 判红、`pushed no (new reds)`。今天三次（`len-map-comment`、`cse-float-bits`、`program-retention`）。
 - **另立一条口径**：报"当尖读数"必须把 `HEAD = <sha>` 与 `origin/integration = <sha>` **并列**写出，只写一个不算（车道拿自己旧树的 `exit 0` 冒充当尖读数，今天栽过一次）。
+
+## 2026-12-02（夜）：pre-push 是逐笔扫新增行的——"先加后删"的两笔枝永远过不去
+
+- **现象（今晚第 4 次）**：lane/builder-call-comment 两笔——首笔把一个带日期的评审页引用**写进去**、次笔才**删掉**。pre-push 逐笔扫"该笔新增的行"，于是首笔永远报 process traces in comments: 1 in the lines added by c7e50cc9c3..f8aeac7cc2（uilder_call.cpp:2233），次笔删掉也不影响首笔的红。今晚 jit-array-inline、pass-as-function、uilder-call-comment 三辆都是这个形状。
+- **处置（合并位已固化）**：eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**不带日期/枝名/编号**），并核"树与原枝尖逐字节相同"（git diff 原枝尖 v2 = 0 行）⇒ 只改历史、不改内容。落地 d866edd142，合并提交 5cf05a7172。
+- **派工要求**：派工时直接写"**不要在提交里先写带日期的句子再删**"；如果已经这么写了，**压成一笔再交**（树不变）。
+- **教训的一般形**：钩子按**笔**判，不按**尖**判 ⇒ "整理历史"不能靠"后面再补一笔删掉"，只能靠"从基上重写"。

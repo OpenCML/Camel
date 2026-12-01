@@ -607,3 +607,25 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 - **`runtime-cost-kit` 落尖**（`-v2 @ 5b5fe935aa`，合 `9394d2717f`）：五件量具都在 `benchmarks/cc/paper-data/`，按三种合规口径取数——**跑之前的流水线**、**程序内的 `time::timed`**、**profile 构建的相位文件**。三条口径记档：② 编辑成本 = `add_constant` + `replace(nodes(g)[len/2], added)`；③ `opt::cse` **不能写在程序里**（`F!` 喂不进 `with_grad`）⇒ 只能做流水线；⑤ eqsat 需要 `rewrite::extract cost=rules::nodes`、`time_saturation` 取自 profile 相位文件里的 `name=pass / detail=std::cxx::saturate`。构建机 smoke 4/4。
 - **`startup-threepart` 量具**（`lane/cc-eval-startup-threepart @ e0a0ae518a`，3 文件 `+671`）：启动段 = `--time-phases` 除 `teardown` 外逐相位求和（12 程序 × 2 档 × 4 后端 = **96 行 0 失败**）；`cpp` 拆三段——**翻译**（同一次调用 `--time-phases` 求和）、**g++ 编译**（树自己的链接行跑 `g++` 的墙钟，**唯一**外部进程口径、逐行标注）、**体外**（生成程序进程墙钟 − 注入 `steady_clock` 量的 `main` 体；副本在 `out/`，生成源不动）。⇒ **`cpp` 的启动是 ~2.97 s（plain）/ ~3.42 s（opt）**（编译 2.9–3.9 s、翻译 34–390 ms、体外 5–8.7 ms），**旧页把它当 4–6 ms 是误读**。
 - **`perf-e-size` 的量具落尖**（`-v2 @ b12101ab49`，合 `1ba775edbc`）：一个 MLP 训练程序、六个宽度、一次计时的 8000 步窗口；`nvm`/`fvm`/`jit` 全 rc=0 且 loss 逐位相同；**`cpp` 列按设计留空并引用拒绝原文**（`std::cpp` 还没有张量）；pytorch 同形状同 dtype、单线程。窗口读数（D1 = `n=1024`、D3 = `n=64`）本班被外来负载中止一次，重排只保这两档，**尚未落数**。
+
+## 2026-12-02：paper-data 清单回读四查（纪律，由 `lane-backend-speed` 在车 16 上提出）
+
+`benchmarks/cc/paper-data/` 的三件东西互为说明书：`columns.json`（契约）、`reread-manifest.json`（每一族现在有什么、缺什么、用什么命令取）、`reread-plan.cn.md`（夜场怎么跑）。**代码一改，这三件里就会出现"写着还不存在""写着用做不到的方法取数"的句子——这种记录比代码 bug 更伤人**，因为后来的人照错的说明书干活，还会以为自己照做了。所以：**改完代码要回读清单**。四条，任何一条不成立就算没交付。
+
+**① `must_be_written` 里每一项，路径是否真实存在。**
+比：数组里每一项的 `file` 字段与工作树里是否真有这个路径。做法：逐项 `git ls-files --error-unmatch <path>`（只认已提交的，未跟踪的不算"写了"）。反过来也要查：已经存在的驱动不该留在 `must_be_written` 里。
+实例：`size-sweep.ps1` 已在树里却仍列在 `must_be_written`；`eqsat-timer` 这个路径**从来不存在**（能力一直在 `rewrite-eqsat.mjs` 里）——两个方向的假记录各一条。
+
+**② `entries[].status` 与实际驱动是否一致。**
+比：`status` 与 `reread.commands[].run` 指名的那条命令/那个文件。做法：对 `written` 的族，把 `run` 里的可执行路径抽出来（`node <x>`/`pwsh <x>`/`benchmarks/…`）逐个 `git ls-files --error-unmatch`；对 `needs-driver` 的，确认它指名的东西确实还不存在。**`written` 底下不许出现"还不存在"。**
+实例：`perf-b1-size`、`rewrite-eqsat` 在驱动落地后仍写 `needs-driver`，`gaps` 里还写着"is to be written / need a timer this plan cannot name"。
+
+**③ `notes`/`commands` 是否还在描述旧方法。**
+比：句子描述的取数方法与现在的代码。判据不是"读起来对不对"，而是"**这个方法在物理/口径上能不能产出那个数**"。逐句问三件：(a) 命令说的那个东西还存在于命令行/驱动里吗；(b) 它测的量是否落在它声称的位置（例：`main` 之前跑的阶段，程序内 `time::timed` 段**框不住**——不是风格问题而是不可能）；(c) 是否违反读数纪律（时间只能来自程序内 `time::timed`/`--time-phases`/`std::profile`，不是包着子进程的墙钟）。命中任一条就改句子或改方法，二者选一，不能留着。
+实例：`rewrite-eqsat` 的 `commands` 原写 `camel … --time-phases=<f> (with the stage's own time::timed span around it)`；`notes` 写"the driver does not exist yet"。
+
+**④ 列与契约是否对得上。**
+比：产出的 CSV 与 `columns.json`（以及 `internal/plans/paper-data-mock/<族>.csv` 的 mock 形状）。做法：`node benchmarks/cc/paper-data/paper-data.mjs <族> [--<驱动选项> <reading>] --out <dir>` 之后跑 `check-headers.mjs --dir <dir>`，该族必须出现在 ok 里；再对一眼 mock 的列序与单位（秒/比例），以及空 cell 的数量——**空 cell 必须能在 meta 的 unreadable 里找到理由，找不到理由的空 cell 也是缺陷**。
+实例：`perf-b1-size` 从"空表 + 无驱动"变成 `n,nvm,fvm,jit,cpp` 5 列、`empty_cells=0`，`check-headers` 该族全绿；此前 cpp 列恒空是驱动三处 bug（缺 `-I`、链接库名不分平台、size 没在运行期传），**不是后端不支持**。
+
+**收口**：四条全过，才允许说"这一族的读数有说明书"；有一条不过，就把那句假记录的成本算在本次交付里——它会让下一个人按错的说明书干活。
