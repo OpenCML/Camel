@@ -226,10 +226,10 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **根因**：`exporter.cpp` **两侧**对 `last_arr`/`init_arr` 的引用数都是 `0`（"新实现 + 旧调用面"不成立）；真报错是 **`IOError: TypeCode not registered!`**（`export_tangent_last_arr.cml:26:1` 导出入口处）⇒ **本枝重写导出器时把尖上已有的类型登记面弄丢了**，指向本枝 `value.h(+6)`/`emitter.cpp(+13)`。
 **裁**：算**解冲突收尾**，允许把 `TypeCode` 登记面恢复成尖上语义——只补缺失登记，**不许新登记类型、不许改导出语义**。目标"本枝不引入回归"，不是让本枝新能力成立。
 **红二**（第 5 笔期望 vs 第 4 笔实现）：`emitter.cpp:212` 的 `if (facts.dtype.has_value() && *facts.dtype == type::TypeCode::Array) throw ExportError(…)` 实测未触发（`collect_reverse value=9.0` 照常导出）。先只诊断（条件错 / 路径不到 / 第 4 笔漏层），改法由协调者批；若第 4 笔撑不起该诊断 ⇒ **前 4 笔单独落、第 5 笔退回整理**。两条红很可能是同一根（类型面）。
-## 2026-12-01T05:45:00+08:00 	angent-arr 车落地（ d8c5937de），带出两条新红
+## 2026-12-01T05:45:00+08:00 	angent-arr 车落地（d8c5937de），带出两条新红
 **落地读数**（合并位在当尖上补读）：-Plan test/plans/feat/modules/onnx.plan.toml -Backends nvm,fvm,jit,prl ⇒ 123/123/0、[FAIL] 空。
 **两条新红**（另一次四层验收读数）：opt 920/918/2——egions.survive_commit_body、egions.owner_refused；两条都断言 ` REGIONS count=5 in_inner=2 in_outer=1 `，实际 ` count=7 in_inner=2 in_outer=2 ` ⇒ **in_outer 1→2**，其余 refused 计数一个没变。基线取 102/103/104 的 durations.tsv（那两条三次都 pass）；**promotion-105-reds.tsv 不存在**（105 未跑），先前"105 已跑"是协调者的错，已更正。
-**因果**：真·装车前尖是 **fdd27b2c4**（ d8c5937de 的唯一父）；61d762e908 **已含**该车（merge-base --is-ancestor rc=0），不能用来判因果。
+**因果**：真·装车前尖是 **fdd27b2c4**（d8c5937de 的唯一父）；61d762e908 **已含**该车（merge-base --is-ancestor rc=0），不能用来判因果。
 **处置**：lane-kinds-oper 并行出机制与候选补丁 lane/pass-as-function-region-count；两小时修不好就 evert -m 1；**不许改 in_outer=1 那条断言**。
 
 ## 2026-12-01T05:35:00+08:00 opt/regions 两条红：引进那一笔找到、收窄补丁落地（29224653ce）
@@ -253,3 +253,7 @@ diff --stat origin/integration...HEAD: 7 files, +171
 整理过一次（8 笔 → 2 笔 `f3e29cd69b` + `c48e3f6aaf`，**树与原尖逐字节相同** `35674c3af649…`），但 `git merge-tree --write-tree origin/integration c48e3f6aaf` 只剩两处冲突、**零净增**，其中 `src/kernel/runtime/draft_regions.cpp` 是**倒退**（当尖更晚把 `setRegionPorts` 收窄成"只搬 `Port` 节点"，这枝是更早的无条件版本）⇒ **不合并、不跑 `-AsMerge`**（跑了只会得到一份会被当成"可进队列"的假读数）。
 
 **处置**：`archive/lane-pass-as-function-tangent-arr @ eac094028c` 归档，枝删、工作树移除。**这不是"没人经手"，是"已经做完"**——插件按"pass-as-function 没人经手"报警的口径要改。若论文仍要引这条线，价值只在历史里（含 `b791979844` 那段），要的是归档标记而不是重新压。
+
+## 2026-12-01T08:5x 补一条登记：`lane/pass-as-function-jit-with-arguments`
+
+`internal/work/misc/history.md:193` 的清理记录写着这条枝**已经删过**，但它现在**存在、未合、领先尖 1 笔**（尖 `423da01975`，工作树 `D:/Projects/Camel-wt/resource-eq` 占着）。判定取 **(a) 同名重建、未登记**：那一代已随 `D-1201-022 ③`（with 实参作为 `jit:exec` 的 with 输入）落地并删过，`cc-eval-readings/history.md:372` 记着这条枝对应的事项就是本事项 ⇒ 现在是**同一件事的第二轮**，缺的是这一轮的登记。**已补进本事项 `item.toml` 的 `branches`。** 若装它时 `git cherry origin/integration 423da01975` 全 `-`（即重建了一条 patch 等价的枝），按 (b) 处理：归档、删枝，不动记录。
