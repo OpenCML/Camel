@@ -4712,6 +4712,8 @@ f12c65dd28d23100 ok test/cases/probe/foreach_lambda/range_map.cml
 a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 731b83959ee0edb1 ok test/cases/probe/index_axis/axis_one_too_far.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
+c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
+b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml

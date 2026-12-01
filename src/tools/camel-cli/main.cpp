@@ -300,9 +300,8 @@ int runCommand(int argc, char *argv[]) {
                << "\n]" << endl;
         } else {
             diagOut << "camel: internal error: " << what
-                    << "\nThis is a defect of the compiler, not an error of the program. No shape "
-                       "the program "
-                       "can write reaches it."
+                    << "\nThis is a defect of the compiler, not an error of the program: a shape a "
+                       "program can write reached a build with no answer for it."
                     << endl;
         }
     };
