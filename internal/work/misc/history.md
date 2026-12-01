@@ -371,3 +371,9 @@ ninja: build stopped: subcommand failed.
 **试过无效的**：`$env:CAMEL_SKIP_PYTHON='1'`——`build/` 已按"python 打开"配置缓存，环境变量只在**首次 configure** 时读；要绕过去得重新 configure（`-DCAMEL_ENABLE_PYTHON=OFF`），那属于动构建配置，**不做**。
 **可用替代（记住这条，别再踩）**：`camel-remote.ps1` **本来就有 `-Config Debug`**（`internal/tools/camel-remote.ps1:340`），宿主上的 `out/debug` 由它负责 ⇒ **要 Debug 读数就走 `-Config Debug`**，别在本地建 Debug。
 **顺带**：`src/stdlib/sdks/` 空 ⇒ 任何要建 Debug 的人都会撞同一面墙；这不是代码问题，是工作站缺 SDK 归档（归负责人/环境，不由我们装）。
+
+## 2026-12-01T12:10:00+08:00 决策者 `D-1201-077 ⑪`：主检出只做 `--ff-only`，任何写都不在那里
+
+**我的过失**：今天有一次把 docs/history 的一笔提交落进了负责人主检出 `D:\Projects\Camel` 的 `develop` 上（`0df9b5263f`），随即 `git reset --hard origin/develop` 收回。收回本身没造成残留（status 0 行），但**动作本身是错的**。
+**决策者裁定（照办）**："以后主检出只做 `--ff-only`，任何写都不在那里。"
+⇒ 我的操作口径改成：主检出**只**用于 `git -C D:\Projects\Camel fetch` 与 `merge --ff-only`（晋级之后快进时），**一切提交、分支操作、工作树改动都在 `Camel-wt\<lane>` 或 `Camel-wt\docs` 里做**；`git reset --hard` 在主检出一律不用。

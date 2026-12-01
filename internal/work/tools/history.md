@@ -657,3 +657,11 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 - **判据措辞的更正**：原判据"坏页必须让批被拦住"**在正常输入下构造不出来**——`generated-files.json` 的语义是 `check 红 → regenerate → 再 check`，坏页一定修得好；"再 check 仍红才拦"这条路径保留但不作为本轮证据。改为"**宿主那步介入并点名该文件、且修复内容真的折进提交**"。
 - **两条"页过期"红已消**（尖 `f746a42e33fe`、宿主）：`[PASS] registry.reference_is_generated 1.11 s`（同计划另一红 `registry.migrations_stay_migrated` 是既有红，与页无关）、`[PASS] docs.ai_reference.current 527.00 ms`。
 - **一条硬性质（写给冻结页）**：合并位树**必须干净**——"改一行不提交"进不到 cheap check，`merge-batch` 当场拒：`the seat … is not the committed tree this batch reads: 1 path(s) are edited or untracked`（exit 2）。演练只能"提交在演练枝、不推、跑完即删"。
+
+## 2026-12-01T12:10:00+08:00 决策者 `D-1201-077 ④⑤⑥`（tools 事项）
+
+**④ `merge-batch` 自检的重复 `check` —— 意图已确认，派工去改。** 决策者原话："意图是每组生成文件 `check` →（不新鲜才 `write` → `check`），所以 **`check,write,check` 是意图，第四次重复 `check` 不是**" ⇒ 去掉同一命令重复的最终 check；夹具期望序列改 `check,write,check`；合并提交主题用 `generated files checked and regenerated on the merged tree`。卡片 `task-655`。**这条修好后，`selfchecks.merge_batch` 那条真红消失**（我先前判"夹具滞后"只对了一半：夹具滞后是真的，但工具那第四次 check 也是多余的）。
+
+**⑤ `host_tokens` 自检读 `/proc/locks` —— 记已知红，冻结后做。** 决策者："自检不该依赖 `/proc/locks` 在容器里可见，改成读令牌池自己的记账。" ⇒ 冻结前**不修**，作为**已知红**记在冻结页（原因写清：那个跑法下 `/proc/locks` 看不到 flock 持有）。
+
+**⑥ `camel-remote.ps1` 加 `-Build` 直通 —— 批了，现在加（一行）。** 让 runner 的 `--build` 能选到 `out/debug`；`-Build` 为空时行为逐字不变。卡片同 `task-655`。**同一批还确认了 `draft-undo` 那一格可以用"关 python 的 Debug 产物"取读数，口径照标注写。**

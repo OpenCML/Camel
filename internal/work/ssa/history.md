@@ -459,3 +459,10 @@ reached a build with no answer for it.
 **页面**：`docsgen/ssa-cell-count @ 5096dd7416`（只改 `internal/reports/2026-12-01-ssa-corpus-shapes.cn.md`，+87/−2，§4 第 1 条作废 + 新增第五节）——已由协调者合进尖（`91a4eeca1f`）。
 **一条边界（写在这里备查）**：原先专写的 `no_cell.cml`（两臂都写 `x = x + 2`）撞上本事项自己的 `ArmCrossingValue` 拒（"--lowering ssa does not handle a branch arm that reads a value the other arm built yet"）⇒ **臂可以"只写不读"；臂里读了入口值就进拒的那一类**。因此改钉语料里现成的对照，**未新增 `.cml`**。
 **不属于本事项、单列**：那 12 例（`modules/std/python/*`、`modules/onnx/*`、`consistency/cleanup/python_output_*`、`consistency/attempt/resource_release.cml`、`effects/pure_reads_an_external_resource.cml`）在 `std::nop` 上 `exit 0`，但 `std::gir` 交回时被**效果包含检查**拒收：`Pass 'std::gir' returned a program whose call site reaches past the type it declares`（`RuntimeDiag::PassEffectContainment`，`0x0001AF`，`registry.tsv:499`）——图已打出、`:var/new` 为 0。⇒ **一条效果包含缺陷**；板满，**腾出位再单开卡**。
+
+## 2026-12-01T12:10:00+08:00 决策者 `D-1201-077 ⑨`：12 例效应包含缺陷记成独立缺陷，腾出卡位就开
+
+- 决策者口径：**"SSA 那 12 例违反效应包含记成独立缺陷，腾出卡位就开。"**
+- 事实（`task-645` 量到）：12 例在 `std::nop` 上 `exit 0`，但 `std::gir` 交回时被 `PassEffectContainment`（`0x0001AF`，"call site reaches past the type it declares"，`registry.tsv:499`）拒收——**SSA 路径给这些图建出的调用点标 `pure`、体里却有访问**。图已打出、`:var/new` 为 0，所以不影响 cell 计数。
+- 名单：`test/cases/modules/std/python/*`、`test/cases/modules/onnx/*`、`test/cases/consistency/cleanup/python_output_*`、`test/cases/consistency/attempt/resource_release.cml`、`test/cases/effects/pure_reads_an_external_resource.cml`。
+- **不属于 ssa 事项**，单开缺陷卡；**卡位一腾出就开**（板满 256）。
