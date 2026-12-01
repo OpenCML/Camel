@@ -823,6 +823,9 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 **④ 本机生成的文件送不到构建机：同步范围是 allowlist，不是全树。** `test/results/**`、`benchmarks/artifacts/**` 在构建机上**看不见**（`Error: Cannot open file …`），同步得到的是 `benchmarks/cc/**`、`test/plans/**` 这类目录。同一件事一天里撞了两次：`gen_w10.mjs --out` 那轮成，是因为**文件由远端写**；把同一形状的 chain 程序在**本机**生成再送过去就失败。
 ⇒ 规则：**生成物要么落在同步得到的目录，要么把生成器放进去、让构建机自己生成**；报告"跑不了"时先分辨是"程序不对"还是"文件根本没到"。要改同步清单属于元层（铁律 18），车道不碰。
 
+**⑤ 同一轮里"生成"的文件，到这一轮末尾就没了**（上面 ④ 的另一半，`lane-ssa-residue` 2026-12-01 在 `cse` 四档表上撞到的）。八个格子取回七个空结果，报的是 `Error: Cannot open file …/benchmarks/artifacts/w10gen/w10chain40.cml`——那正是**同一轮**里由生成器写出来的文件。反证是同一份探针在 `std::stats` 前后都读到 `nodes 86 / edges 85 / opers 41`：程序没问题、图不为空，是**文件在轮末被清掉了**。改成"第一轮只生成、第二轮只读"（`-Jobs 1` 各一次）之后八格全取到；运行器自己那句话是 `[TREE] N paths appeared in the checkout and were gone again by the end of the run`。
+⇒ 规则：**不准同轮生成同轮读**——跨轮才留得住。探针要读自己生成的东西时，拆成两次调用（生成一次、读一次），或让**远端**自己生成（生成器随同步过去的目录走，见 ④）。这条与并发无关：`-Jobs 1` 也一样清。
+
 ## `.cml` 注释里引用别的 `.cml` 写 `file.cml#Symbol`，不写字号（2026-12-01，`lane-ssa-residue` 自伤换来的）
 
 `check-doc-links --citations` 会拒 `'array.cml:400-425': names a line; cite 'array.cml#Symbol' instead`——**一次 `-AsMerge` 因此 exit 1**，而读数看着像闸门红。⇒ 写在 `.cml` 文件头部的说明里引用别处的程序，用 `#Symbol` 形式；`.md` 页里的行号引用不受这条限制。

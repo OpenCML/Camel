@@ -503,3 +503,19 @@ reached a build with no answer for it.
 ## 2026-12-01 合入 integration（`7a037aed565f` → 尖 `19e738f91f`）
 
 **分支臂携带**（`builder_ssa.cpp` +16/−1）：SSA 体扫描把 lowering 自己引入的 `EXEC`（复合字面量操作数区、解构声明名字区）当成"程序写过的一块"，于是 `var` 持有元组、在臂里写被拒成 `a branch arm`；改法是这类区**只在 SSA 路径上不开 region**。读数：`a branch arm` **2 → 0**；`--lowering ssa` 全跑 `exit 0` 3170 → **3174**（+1 是新探针进语料）；`:var/new` 在 SSA 图上 0；枝面 `10 plan(s), 1 red, 0 new`（红=基线）。宿主真建 26.0 s。记录：`read.bare` 在、`read.lane` 不在（两命名并存，取有内容那份）。
+
+## 2026-12-01 回退：SSA 写回放开，分支臂不变式上没有答案（`revert/ssa-writeback`，尖 `7ac720cb10`）
+
+**一句话**：`--lowering ssa` 下 `benchmarks/rq1/fannkuch-redux/model.cml` 里 `pc` 那种"`var` 交给会写回它的被调者"的形状，**越过写回拒绝**之后，在 `src/kernel/runtime/branch_arms.cpp` 的分支臂不变式上**炸成内部错误**——放开与承接只落了一半。
+
+**读数**（18:14:45 build，sha256 `28e1e2131d29`，尖 `862935d59d70`）：
+`camel: internal error: Runtime graph 'fannkuch' breaks the branch-arm invariant: OPER 153 (:op/access) runs in the body of LOOP 190 (region 2) and reads OPER 151 (:op/access), which lies in the body of LOOP 158 (region 8): a node reads only the values that run whenever it runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).` 同一句还写着"This is a defect of the compiler, not an error of the program"。
+同一形状在引入笔之前是**干净拒绝**：`SemanticDiag::LoweringNotImplemented`，`model.cml:36:9`，`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet`。
+
+**引入笔**（第一父二分 6 步）：绿 `2e88749530`（17:25）→ 红 `16cd4ecc598b`（17:30，`Merge 021e3e9d33 into integration`；两笔 `021e3e9d33` + `ca9adf2ada`）。
+
+**判据（修好是什么样）**：① 程序跑出**正确结果**（与默认 lowering 同答案），**或** ② 仍给**干净的、具名的拒绝**。**不得**把"内部错误"当期望（铁律 14）。
+
+**为什么不改用例**：用例 pin 的是"这形状今天还没有答案、但拒绝得干净"；改成"期待 internal error"就是把缺陷写成规格。故回退引入笔：`git revert -m 1 16cd4ecc598b`，8 文件 +31/−383；落地后 `corpus_arm`+`ssa_lowering` 两计划 `total 29 / pass 15 / fail 0 / skip 14`。晋级 111 复核：`probe.corpus_arm.fannkuch_model` **PASS 31.16 ms**（回退目标达成）。
+
+**队列纪律**：`lane/ssa-var-param-call` 后续版本在 `branch_arms.cpp` 那条不变式上有答案之前**不得落**（同一条红会以同名回来，晋级被它挡住）。

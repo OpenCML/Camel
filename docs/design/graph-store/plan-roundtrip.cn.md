@@ -738,6 +738,16 @@ func pick(x: int): string { return 'wide' }
 2. **往返性质今天就有反例**：打印成功且能重新编译的 348 个里，**309 个等价、35 个不等价、4 个的打印结果连 `std::jgir canonical=true` 都跑不出来**。这 35 个不是「看起来不整齐」，是打印器**丢节点**或**改接线**，见 §3.9 与 §7。
 
    **更正「4 个跑不出来」（2026-12-02 凌晨）**：那 4 个与 `benchmarks/rq1/binary-trees` 的挂死是**同一个缺陷**，不在打印器里——canonical 给图编号的键把**被调图上一轮的键整段抄进这一轮**，自递归或互相递归的图每轮翻倍，十六轮就再也回不来；`graphKeyOf` 折成摘要之后这一类都回来了（提交 `d3e7b90fa1`，已进 `origin/integration 55f8aca85c86`；`binary-trees max_depth=2`：25 s、0 行 → 42 ms、3595 行；`max_depth=10` 37 ms）。**但 348 个语料的全量复跑还没做，所以上面那个 4 暂不改成 0**——它现在是一条已定位、待复跑的旧数；35 个不等价不在此列。
+
+   **再更正一次：连分母一起换（2026-12-01 晚，尖 `dd0402a88c`）。** 上面第 1、2 条里的 2387 / 348 / 309 / 35 / 4 是**旧尖、旧语料**的数，分母已经不是同一批：语料 **2387 → 4463**（`refused 1338 → 2372`、`frontend 701 → 1156`，诊断类用例变多），打印器覆盖 **348 → 935**（2.7 倍），拒绝族 `49 → 60`。当尖三行原文：
+
+   ```
+   SWEEP files=4463 printed=935 refused=2372 frontend=1156 timeout=0
+   REFUSALS families=60
+   ROUNDTRIP checked=907 equivalent=816 not_equivalent=91 over_budget=0 unfaithful=28
+   ```
+
+   对账：`935 = 907 + 28`、`907 = 816 + 91`。⇒ **能打印 935、能重编译并进入往返 907、等价 816、不等价 91、`std::jgir canonical=true` 跑不出来 28、超时 0。** 这 28 条逐条核过（三趟：打印 / 原文件 canonical / 打印件 canonical，各 120 s 上限）：`print_ok=28 canon_before_ok=28 canon_after_ok=0 timeouts=0` —— **全部是打印出来的源码编译不过**，不在 canonical 那一步（`UnresolvedReference` 10、分支返回类型不一致 5、`Unexpected` 类语法 9、`if` 无 `else` 当值 2、其它 2）；91 条不等价里有 2 条是检查器自己抛 `Traceback`，不是图不同。命令 `camel-remote.ps1 -Tier all -Plan test/plans/feat/trans/cml_sweep.plan.toml`（52.60 s，binary `sha256 f7f420f2f16c`，树 = 尖、`status` 0 行）。**本段以当尖为准。**
 3. **最大的两类缺口是声明与类型**：拒绝理由归并后 131 类，最多的是「算子没有源码形式」463 个、「参数的类型打不出来」273 个、「`with` 参数是命名类型」66 个、「图名不是源码标识符」58 个、「宏图」38 个、「参数是命名类型」35 个、「返回类型是带标签/可空/单元组」31 个、「间接调用少了函数值」26 个。
 4. **优化过的图打不出来**：`camel x.cml std::opt std::cml` 与 `std::cxx::inline std::cml` 今天都拒绝，理由是 `Inline` 区域（`cml.cpp#validateGraph`）。第一份计划把这当成给人用的附带功能；按裁决 9.7（改写必须保持源码程序运行的每个效应）它其实是**必须**能打的一条路。
 5. **等价判定器看不见第三种边**：canonical v2 的节点输入只有 `normal`/`context`/`control` 三种（`gir_canonical.cpp#CanonicalDocument::inputsJson`），**没有顺序边**（实测：一个带 `var` 写与同资源效应的程序，整个 canonical 文档里 `order` 出现 0 次；节点字段只有 `callee/id/inputs/kind/payload/type/value`）。图的边重构落地后每个同资源效应对与每个 `var` 写写对都有顺序边，判定器却看不见——**这是假绿的来源**。
