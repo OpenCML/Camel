@@ -60,6 +60,14 @@ args = ["${case}"]
 expect_exit = 1
 expect_stderr_contains = ["argument 1 of the argument list has type string, the function value's parameter is float"]
 [[tests]]
+name = "graph_function.inline_arity_refused"
+desc = "An argument list that does not match the callee's parameters is refused at `inline`, the step that writes it, and the message says how many each side has."
+kind = "negative"
+case = "../../../cases/modules/graph_function/inline_arity_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["the function value takes 1 argument(s), 0 were given"]
+[[tests]]
 name = "graph_function.inline_edge_type_refused"
 desc = "An operator's input re-pointed to a wrong type is refused at the commit, against the signature the compiler wrote for that call."
 kind = "behavior"

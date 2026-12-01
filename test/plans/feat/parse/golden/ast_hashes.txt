@@ -3407,6 +3407,7 @@ f158251ad32cd1d4 ok test/cases/modules/graph_function/inline.cml
 0ef026613f8207ba ok test/cases/modules/graph_function/inline_args.cml
 be94f960783910e4 ok test/cases/modules/graph_function/inline_args_arities.cml
 05165a36e471546b ok test/cases/modules/graph_function/inline_args_type_refused.cml
+3eb9fab5f7818675 ok test/cases/modules/graph_function/inline_arity_refused.cml
 484217e709c1a814 ok test/cases/modules/graph_function/inline_call_place.cml
 b0d01283f16e38b4 ok test/cases/modules/graph_function/inline_edge_type_kept.cml
 b9354d971097e994 ok test/cases/modules/graph_function/inline_edge_type_refused.cml
@@ -4685,7 +4686,7 @@ fe5250bc58671203 ok test/cases/probe/editview/root_observable_as_function.cml
 66026466ebf23d97 ok test/cases/probe/editview/sec12_step.cml
 e807a9ac9cd2b060 ok test/cases/probe/editview/sec2_count.cml
 f25c15ccece763f9 ok test/cases/probe/editview/sec2_fold.cml
-0dfbef456591b705 ok test/cases/probe/editview/sec2_log.cml
+82e71e9279abfe68 ok test/cases/probe/editview/sec2_log.cml
 49f2b62d7b15813e ok test/cases/probe/editview/sec2_log_as_argument.cml
 bb89f40b0d7b91cd ok test/cases/probe/editview/sec2_log_effect_exceeds_declared.cml
 5504cd0d038ed06d ok test/cases/probe/editview/sec2_log_no_expected_type.cml
