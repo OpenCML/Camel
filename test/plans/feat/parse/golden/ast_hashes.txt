@@ -414,6 +414,8 @@ c9cc02e4f25cbaee ok benchmarks/rq3/autodiff/tuple_state_while_loop.cml
 f39b22f068d730d7 ok benchmarks/rq3/autodiff/known_defects/scalar_weight_in_tensor_loop.cml
 7972d34879517fe8 ok benchmarks/rq3/autodiff/refusals/local_tensor_literal_argument.cml
 cc0d1d606e7e6296 ok benchmarks/rq3/autodiff/refusals/nested_if_recursion.cml
+b89bc1e89fba3217 ok benchmarks/rq3/capture/lang/fairseq_beam.cml
+2943a019fff87c5d ok benchmarks/rq3/capture/lang/mingpt_generate.cml
 88f516482ba9ab56 ok benchmarks/rq3/capture/lang/odeint_adaptive.cml
 b2e853ae3e6c7e26 ok benchmarks/rq3/capture/lang/reinforce_episode.cml
 8674af8d1ebc7143 ok benchmarks/tools/onnx_capabilities.cml
