@@ -51,3 +51,20 @@ feat.tools.exit_reporting/runner.exit_reporting_names_the_signal	slow	lane-oper-
 # 2026-12-01 09:1x the whole-layer reading moved to 82380b14f2: 30 rows (2 new, 15 green, 0 renamed). Two rows below are the 2 new reds.
 consistency.attempt/attempt.translate.cpp	all	coordinator	expected output still says the graph form: 'Function(graph=risky, tupleSlots=0)' (pinned at test/plans/feat/consistency/attempt.plan.toml:468); 25cd1dd67c made the generated C++ print the function's signature instead, so the pin is stale -- being re-recorded
 mm.gc_poison_sweep/poison:consistency.attempt:attempt.translate.cpp	all	coordinator	the same example seen through gc_poison_sweep; goes green with the pin re-record above, not separately
+# --- read again on 2026-12-01 09:40 at abfd390a1e (whole layer, -Plan test/plans -Tier all -Backends all, build host) ---
+# [SUMMARY] total: 16281, pass: 16082, fail: 28, skip: 134, known failures: 37, killed by a signal: 2
+# provenance: tip fd150cbf3891b3e91362b0a35a7ad2ca68bfe484 | sha256 550f342219ee | tier all | jobs 8
+# (read at fd150cbf38; abfd390a1e differs from it only by documentation commits.)
+# The 30 rows above were verified name for name against their own tree (82380b14f2): same 30, no transcription error.
+# At this tree the whole layer is 28: 24 rows still red, 6 retired (below), 4 new (below). No row changed its name.
+# retired at abfd390a1e (green or known-failure there): gate.conformance/gate.conformance_matrix	slow	coordinator	now [PASS] 4.23 s
+# retired at abfd390a1e (now [KNOWN] xfail): modules.onnx/pass_export_equals_export_model	slow	lane/pass-as-function	the pass refuses the rewritten programs; tracked as known
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.signatures_match	slow	lane-stdlib-reds	[PASS] 497.47 ms
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.result_types_match	slow	lane-stdlib-reds	[PASS] 449.65 ms
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.parameter_types_match	slow	lane-stdlib-reds	[PASS] 453.68 ms
+# retired at abfd390a1e (green there): opt.effects_kept/pass_written.inventory.nvm	slow	lane-arrangeable	[PASS] 2.74 s
+docs.ai_reference/docs.ai_reference.current	slow	coordinator	a generated page is stale; regenerating it needs a tree with a built install (generator runs `camel inspect --ops`)
+mm.gc_poison_sweep/poison:modules.rules:rules.every_exported_rule_enters_the_check	slow	lane/block-hash	the bound is the work's own time, not a bound: used 312687 ms of CPU against a 1200000 ms timeout, below the 4x margin
+mm.gc_poison_sweep/poison:para.handoff:shapes.prl	slow	lane/prl-parallel	differs from poison:para.handoff:shapes.nvm: stdout_normalized
+modules.stdlib_registry/registry.reference_is_generated	slow	coordinator	a generated page is stale: `docs/stdlib-reference.md is out of date: run node scripts/stdlib-reference.mjs --write`; regenerating needs a built install
+# Note: consistency.attempt/attempt.translate.cpp and its poison copy are still red here; lane/plan-inventory-gaps (feba36c82c) removes them, after which this layer reads 26. The freeze night must count on the freeze commit, not on this number.
