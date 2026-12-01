@@ -300,3 +300,18 @@ TOTAL tokens=2659  residual-tokens=1148  distinct=235  found=235  not-found=0
 已做的更正：`camel-remote` 形态加 `-Backends all`，本地 `scripts/test.js` / `run-tests.mjs` 形态加 `--backends all`（两者都接受 `--backends <list>|all`，`--help` 原文可查）。
 
 **本页记录的历史读数是在没有该参数的口径下读的**（`5053 / 5049 / 5048`、`8520/5048/1` 那一族）：它们仍然是真实读数，但**是 fvm-only 层**；要得到与基线可比的总数，用更正后的命令重跑，并核对 `total` 与 `back end not selected` 两个数。
+
+## 补：六处"缺树"的计数读数已在尖 `3819d4fde9` 上重量（四件套齐全）
+
+树 `3819d4fde9`；二进制 `Camel v0.2.50 (Build 3b9b72e646fb_archive/bare_integration_20261128_5321_g3819d4fde9)`、`sha256 c53c77d66481`；跑时 load 33.18–37.89（**全是计数，时间列一条不引用**）。产物在宿主 `/tmp/reweigh-20261201/`。
+
+| 行 | 数 | 与旧值的关系 | 命令 |
+|---|---|---|---|
+| **F1/F2**（W8 两路重写逐字段） | p1 **45/17**、p2 55/25、p3 36/13 三次全 `IDENTICAL`；`svm 115` | **与页逐格相同、未漂移**；重跑写回的 `benchmarks/cc/perf-w/w8-field-equality.csv` 与仓库那份**逐字节相同** | `node benchmarks/cc/perf-w/w8-field-equality.mjs --bin "$CAMEL_HOME/bin/camel"` |
+| **H1**（W9-2 模块运行时算子） | **27 模块 / 456**（唯一变动 `tiles 11→12`） | 454（更早）→ 455（`9033673061`）→ **456**；差的 1 个来自 `0088fc3af0`、`b0b1267b9e` 给 tiles 的新算子 | `node benchmarks/cc/perf-w/w9-module-operators.mjs --bin …` |
+| **J1**（W10-2 数组字面量 10 000） | 仍 **5 nodes / 2 opers**（`unit=5000/200000` 都是 5） | 结论照旧成立；**但同一条命令现在 exit 1**（`sizeToBand` 拒写一张够不到档的表，`w10-gt10k.mjs:113-136`）⇒ CSV 不再生成，只能取 stdout | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal --target 10000 --budget 120` |
+| **M1**（`model_run_mlp`） | 五数 `-1.65 / -1.65 / -1.65 / 0.0 / 0.0`，stdout **43 B** | 与页一致；页上 `425.24 ms` 是构建机另一段负载的条目耗时，**不可跨跑比、不进正文** | `node test/tools/run-tests.mjs --tier debug --jobs 1 test/plans/probe/onnx_model_run.plan.toml` |
+| **G1**（W9-1 求导规模） | **39 文件 / 36,210 行**（`src/stdlib/autodiff` 子树 10 / 6,483） | 文件集合与 `09678ed8e8` 逐项相同；行数 36,168→36,210（jvp/transpose 的声明补了例子：`2ce0da2785`、`17f950b361`、`cfb29774af`、`e34feb249d`）。**行数口径用 `awk 'END{print NR}'`**（每个 `\n` 一行、含空行、末行无换行也算），`wc -l` 会少 11 行 | 见交回里的 `git ls-files` 清单（`/tmp/reweigh-20261201/g1-files.txt`） |
+| **I1**（W10-1 四档） | 40 档 80/40/2/80、400 档 800/400/2/800、3000 档 6000/3000/2/6000、6000 档 12000/6000/2/12000（visited/rewrites/rounds/erased） | 与 `docsgen/w10-throughput/w10-viewedit-counts.csv` 四行逐格相同；**40 档确实随规模变**，不能当"与规模无关"；原页的 `run_w10.ps1` 是 Windows harness，构建机无 `pwsh` ⇒ 用 `gen_w10.mjs` + `std::fvm` 的等效只读计数 | `node benchmarks/w10/gen_w10.mjs --nodes N --rounds 1 …; camel … std::fvm \| grep W10-RUN` |
+
+这六行**从"缺件"升为"齐全"**；`H1`/`G1` 的新值取代旧页的数，`J1` 的命令口径要改（拒写表），其余三条补树即可。
