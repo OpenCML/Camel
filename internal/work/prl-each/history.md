@@ -19,3 +19,9 @@
 ## 2026-12-01 合入 integration（`bda957f9f3`）
 
 EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 `8 plan(s), 0 red, 0 new`，宿主真建 39.8 s，记录 `.lane` 与无后缀两份都在。这是最干净的一种车形（`builds 1 / 0 red / 0 new / 两份记录都在`），可当模板。
+
+
+## 2026-12-02（夜）
+
+- **`each` 的体给不出值时不再打死进程**（`D-1202-005 ②`）：原来 `each for x in xs do note(x)` 触发编译期不变量 `builder_control.cpp(3182)` ⇒ **rc=134** `Camel Invariant Violation`。改成点名诊断 `SemanticDiag::EachBodyGivesNoValue`（`rc=1`、位置指向体、help 给"只为效应遍历"的写法），**不再出 Invariant Violation**；`each for x in xs do x * 2` ⇒ `[2, 4, 6]` 不受影响。
+- **一处语言面缺口（报决策者）**：决策者那句提示写的 **`loop for x in xs do …` 在当尖不是关键字**——parser 报 `SyntaxDiag::UnexpectedToken: Unexpected 'for'; expected '}'`；本树能跑的"只为效应遍历"是内建 `foreach`：`xs->foreach<func (x: int) { println(x) }>` ⇒ 打印 1/2/3、rc=0（实测）。诊断 help 因此写**能编译的形状**并注明"设计原则里的 `loop for … do` 是同一件事，本树拼作 `foreach`"；要不要补这个关键字归决策者。
