@@ -395,3 +395,22 @@ ninja: build stopped: subcommand failed.
 **教训（铁律 27 的注脚）**：**压提交不能对"已换过底的树"做 `reset --soft`** —— 它按 HEAD 的父提交重排，会把换底带上来的别人文件算成自己的删除。本轮一度把刚合进来的 `src/stdlib/std/prl/taskflow.{cpp,h}` 记成 **−476 行**；正确做法是**从当尖重放**（先 `checkout` 自己要的文件，再重记快照）。车道自查发现并从当尖重放修好，`diff --stat` 删除侧回到 0。
 
 **W3 运行时代价**：口径页由决策者 18:00 前给；在它之前 W3 不出数。已备七个候选探针（启动固定开销、解释器执行、JIT 预热/热态、首次编译、单步延迟、内存峰值、GC 次数/字节）。
+
+## 2026-12-01 合并前怎么判"有没有东西要合"
+
+今晚一条枝（决策者的 `fsh-dev`）被排进车序，理由是我用 `git diff --stat origin/integration...origin/fsh-dev`（**三点**）看到 `merge-batch.mjs +148`、`opt.cml +73` 等一大票"缺的"。合并位列里一核，**全是假象**：
+
+- **三点 diff 算的是"相对 merge base 的净差"**，不是"尖上缺什么"；`fsh-dev` 里那些车本来就已经在尖上（`git merge-base --is-ancestor` 对它们为真），三点 diff 又把它们算了一遍；
+- 真正的判据是二选一：**两点 diff**（`origin/integration..<枝>`，看尖到枝的差）或**内容相等**——`git merge-tree --write-tree origin/integration <枝>` 的结果树**逐字节等于尖端树** ⇒ 合进来什么也不改（`merge-batch` 原文：`the merge changes nothing: its content is already in the tip`）；
+- **`git cherry` 的 `+` 是假信号**：分支落后时 patch-id 对不上，会报"这两笔还没进来"，而内容其实已在；它判的是"补丁等不等价"，不是"内容在不在"；
+- **祖先关系也不等于内容**：`is-ancestor` 为 1（不是祖先）完全可能"内容全在"（以别的提交或别的方式进尖）。
+
+⇒ 三条分开用：**"有没有东西要合"看内容（merge-tree 结果树 / 两点 diff）；"历史怎么走"看祖先；`cherry` 两者都不能替。** 排在车序之前先核这一条，能省一整车的构建与读数（今晚那车 8.1 s 就结束了，没烧构建）。
+
+## 2026-12-01 `0x000223`（`PassDeclarationStatesResources`）退役
+
+**我这条报错过一次**：我报给决策者的前提是"`builder_expr.cpp:1405` 还在发 `0x000223` 的拒绝，所以只能改措辞"。决策者的答复是：**那一行是旧树**；当尖（`gh/integration`）那里发的是 `ImportNameNotExported`，上面的注释写明"声明了资源的遍是值、这里不拒绝"，`src/` 里只剩定义（`semantic.h:509`、`messages/semantic.cpp:1977`、`registry.tsv:712`、`examples.tsv:201`），`examples.tsv:201` 指的 `take_pass_that_states_resources.cml` 现在**编译通过**。
+
+⇒ 处置：**整个退役**（删枚举、消息、两表各一行，生成器重生成两份文档，一笔，`--check` 绿），不再选"只改措辞"。派工第一步是**在当尖复核"有没有发射点"**，有就退回措辞版。
+
+**教训**：引用 `file:line` 之前先在**要报的那棵树**上 `git grep` 一次——我引的是一份已经前进过的树里的行号，等于把旧事实当现行事实；这跟"注释不能当机制"是同一类错。

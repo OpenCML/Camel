@@ -1121,3 +1121,13 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 写法：**把"为什么"用现在时/一般事实讲**——"a lane that checks this tree out makes the next promotion measure a whole layer and then refuse to publish"，而不是"on 2026-12-01 a lane did so"。**出处（日期、晋级号、枝名）写进提交信息与交回**，不写进注释。
 实例：`lane/misc-publish-tree-guard @ 4adb4106a1bb` 三处注释（`camel-remote.ps1:1317`、`promote.mjs:225`、`promote.mjs:579`）被点名，整车 skipped。
+
+## 量具：`cpu/wall` 不能跨时段比（2026-12-01）
+
+构建机是共享机，**同一棵树的 `cpu/wall` 会随当时负载剧烈漂移**（实测：同一夹具在 load 79 时 0.88、load 52 时 1.59）。所以：
+
+- 可比的只有**同一次运行内**的**加速比**（`串行腿 wall ÷ 并行腿 wall`）与 **`cpu`**；
+- 引用别人的 `cpu/wall` 时**必须同时给当时的 1m load**；没有 load 的 `cpu/wall` **不进交回、不进论文**；
+- 每轮读数都带 `[provenance]`（树 sha + 构建产物路径）与当时 load；缺一项按"读数不成立"处理。
+
+实例：二分里"10-15 高侧 2.24–2.41 vs 10-23 低侧 1.36"这组矛盾，根因就是**两个数不是同一把尺**——同一把尺量出来是加速比 1.51×→1.26×、`cpu` 1.17→2.41 s。
