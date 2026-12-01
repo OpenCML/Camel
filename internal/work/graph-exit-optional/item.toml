@@ -1,0 +1,7 @@
+title = "graph.cml 的 exit 按原则 3.8 改成 => Node?，连同用到它的用例"
+owner = "coordinator"
+stage = "开发"
+since = "2026-12-01T11:14+08:00"
+branches = []
+criteria = ["src/stdlib/graph.cml 的 exit 变成 => Node?，调用侧显式解包", "probe.editview 全绿，设计稿示例与库逐字一致"]
+links = []
