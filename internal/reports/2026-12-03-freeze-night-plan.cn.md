@@ -166,3 +166,8 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 ```
 
 同一句 `a differentiated value passes through it, so its gradient cannot be dropped silently` 出现在两处 ⇒ 那段时间里的红**不是"数错了"，是"算不出来"**：**这正好是论文里"优化器会失败"那句话的实证**，写进去比只写"有一条红"有力。
+## 2026-12-01 合并工具的第二收益：`builds 0`
+
+批 C 真车读数（`b66894bfeda0`）：`merged 1 / skipped 0 / builds 0 (0.0 s) / reading 1 plan(s), 0 red, 0 new / pushed yes`，`reading` 原文 `the merge adds only pages and records`。
+- 旧工具遇"只动计划/记录"的批**也要走一趟构建**；新工具自己判 `the merge adds only pages and records` ⇒ **不构建**。
+- ⇒ 冻结夜里**只改计划/期望/记录的小车不吃构建时间**（这类车在冻结夜最多），真正的代码车照旧构建。这是那套改造的第二收益（第一是"合并位不再需要本地安装"）。

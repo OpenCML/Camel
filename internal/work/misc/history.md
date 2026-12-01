@@ -347,3 +347,13 @@ only these back ends run, and `all` runs every one)
 - 读数：源条目 `[PASS] 2.81 s`（⇒ 75 s 是真界不是放水）；`[SUMMARY] total: 60, pass: 44, fail: 0, skip: 16`；毒化副本 `[PASS] poison:modules.rules:rules.every_exported_rule_enters_the_check 364.95 s`，`total: 165, pass: 149, fail: 0` ⇒ 整个 `rules` 计划在毒化下全绿，没有第二条撞 4× 线。`RUN_EXIT=0` 两次；`check-plan-fields` `findings=0`。
 - 一支为读**单条**毒化副本而做的**选择性收窄**（临时把 sweep 的 `plans` 收成 `["../modules/rules.plan.toml"]`，跑完 `git checkout --`、`status=0`、提交里没有它）：改的是**选择**不是输入，副本仍由 sweep 自己生成（`timeout_scale` 照旧）。**以后同类做法必须写清、不许默认发生。**
 - 枝 `lane/rules-timeout-margin`（内容 `2503d7ca59`）；**待补 `-AsMerge` 枝面读数后排车**。
+
+## 2026-12-01 整层命令里 `-Backends` 的全面审计（`task-642`，只读）
+
+机制（都可自查）：`test/tools/run-tests.mjs:1242` 默认 `backends: ['fvm']`；`internal/tools/camel-remote.ps1:2532` 不给 `-Backends` 就一个字都不传，`:2540` 只在给了才打印 ⇒ **整层漏写时工具不吭声**，唯一线索是 `[SUMMARY]` 里的 `back end not selected: N`。两个参数都是 **2026-11-29 `95054b67a7`** 一起落地的 ⇒ 11-29 之前的报告缺它**不等于当年漏跑**（当年默认全后端），但今天照抄会无声退化成 fvm。
+
+审计结果（`git grep` 命中 43 行）：
+- **要照抄的命令 10 处：7 缺 3 有**。缺的七处已由协调者改（加 `-Backends all` / `--backends all`）：`2026-12-01-paper-submission-checklist.cn.md:29/63`、`2026-12-01-paper-numbers-copyable.cn.md:38/99/125`、`2026-12-02-paper-number-provenance.cn.md:84/108`，并在三页各加一段"口径更正"说明**旧读数（`5053 / 5048 / 8520` 那一族）是 fvm-only 层**、与基线 `16276` 不可直接比。有的是 `2026-12-01-w6-freeze-night-commands.cn.md:118`、`internal/tools/w6-freeze-night-dry-run.ps1:110`、`2026-12-01-daily-all-126f9065f2.cn.md:17`。
+- **历史读数 28 行全缺**（11-29 前 25 行当年无此参数，读数有效、命令今天照抄才退化）；其中 `2026-11-29-the-whole-tree-in-one-reading.cn.md:3`（`-Tier all`、`total: 16336`）与 `2026-11-02-a-lambdas-rest-parameter.cn.md:580` 最像整层。唯一合格的历史引用是 `internal/work/prl-parallel/history.md:73`。
+- `internal/tools/*.ps1` 里**没有任何一处**用 `-Plan test/plans`/`all` 真跑整层（`gpu`、`--changed` 的 `smoke+feat` 兜底不算）。
+- 一条结构性问题：冻结页 `:43/:60` 的判据句是**对的**，但它 `:41-42` 让人"照 copyable 页的命令逐条跑"，而 copyable 页那 3 条正是缺的 ⇒ **判据对、被它指过去的命令错**。这类"判据页指着命令页、命令页与判据不一致"的接缝，改写时要把命令**内联在判据旁边**。
