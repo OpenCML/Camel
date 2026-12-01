@@ -11,7 +11,7 @@ model) and 4.3.3 (serial graphs run as bytecode).
 | `fib` | serial: scalar recursion, built-in operators | the per-call cost |
 | `small_calls` | serial: a tail-recursive loop calling two small helpers | the per-call cost of short calls |
 | `serial_math` | serial: a loop calling a module operator (`math::sqrt`) through a helper | serial code the granularity rule calls heavy |
-| `map_light` | parallel `each` (collect, then keep by a condition) and `reduce`, elements of a few operators | per-element overhead |
+| `map_light` | parallel `map` / `filter` / `reduce`, elements of a few operators | per-element overhead |
 | `map_medium` | parallel `each`, elements a tail-recursive loop of tens of calls | mixed: parallel repetition, serial elements |
 | `map_heavy` | parallel `each`, 64 elements each a recursion of milliseconds | mixed: parallel repetition, serial elements |
 | `collatz_reduce` | parallel `map` whose elements are ordered `reduce`s calling a scalar loop | mixed, nested operators |
