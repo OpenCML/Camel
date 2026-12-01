@@ -820,6 +820,9 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 **③ 同一内容的另一组 sha 会伪装成"没合过"。** `paper-data` 那一车读数全绿，推送时尖被推走，从新尖重跑判 `the merge changes nothing`；`hot-programs` 那一车的唯一一笔在换底时被 git 判"已应用"而跳过——两处都是**同一内容另一组 sha 已经进尖**，而"尖 vs 枝"的反向账（`git diff --numstat 尖 枝`）里表现为"这枝会**删掉**九个文件"。
 ⇒ 规则：**判一辆车要不要合，看 `尖 vs 枝` 的差量与方向**，不看标题也不看"是否 ahead"；出现"反向账"一律按"已合、作废"，并记一行**是谁把它带进去的**（`git log --oneline 尖 -- <路径>`），别重做第三遍。
 
+**④ 本机生成的文件送不到构建机：同步范围是 allowlist，不是全树。** `test/results/**`、`benchmarks/artifacts/**` 在构建机上**看不见**（`Error: Cannot open file …`），同步得到的是 `benchmarks/cc/**`、`test/plans/**` 这类目录。同一件事一天里撞了两次：`gen_w10.mjs --out` 那轮成，是因为**文件由远端写**；把同一形状的 chain 程序在**本机**生成再送过去就失败。
+⇒ 规则：**生成物要么落在同步得到的目录，要么把生成器放进去、让构建机自己生成**；报告"跑不了"时先分辨是"程序不对"还是"文件根本没到"。要改同步清单属于元层（铁律 18），车道不碰。
+
 ## `.cml` 注释里引用别的 `.cml` 写 `file.cml#Symbol`，不写字号（2026-12-01，`lane-ssa-residue` 自伤换来的）
 
 `check-doc-links --citations` 会拒 `'array.cml:400-425': names a line; cite 'array.cml#Symbol' instead`——**一次 `-AsMerge` 因此 exit 1**，而读数看着像闸门红。⇒ 写在 `.cml` 文件头部的说明里引用别处的程序，用 `#Symbol` 形式；`.md` 页里的行号引用不受这条限制。
