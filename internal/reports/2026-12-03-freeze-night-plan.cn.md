@@ -1,0 +1,66 @@
+# 冻结夜（2026-12-03）执行计划
+
+冻结：12-03 20:00（代码）。论文交稿：12-04 20:00。
+本页是**冻结夜照抄执行的那一份**：两处场地、两条线、每条的来源与判据。
+
+## 一、两处场地，不要混
+
+| 场地 | 能做什么 | 不能做什么 |
+| --- | --- | --- |
+| 工作站（负责人的机器） | **计时**：绑核、进程高优先级、高性能电源、窗口内不跑别的 | 不跑构建机的活 |
+| 构建机 `88zjwei`（Linux） | **判对错与条数**；W6 全量；论文数清单里"在构建机跑"的那些 | **不量时间**；**没有 `pwsh`、没有 `dotnet`** ⇒ 8 条 `pwsh -File …` 的命令在这里不能跑 |
+
+⇒ 之前的"W6 全量 + W1-3 重测同一个窗口"只能按**同一夜、两台机器**理解。
+W6 在构建机、W1-3 在工作站，可并行，不互相污染。
+
+## 二、工作站计时窗口（约 45 min 排程，实际约 30 min）
+
+设置（每项都要进读数）：核 **2**（掩码 `0x4`，与 12-01 那一行同一颗）、`PriorityClass=High`、
+`powercfg /getactivescheme` 先记 GUID → `/setactive 8c5e7fda-…` → 跑完**按 GUID 还原**、
+前后各记一次负载（`unit=busy*logical(1.5s)`）。
+
+| 序 | 段 | 命令 | 时长 | 产物 |
+| --- | --- | --- | --- | --- |
+| 1 | W1-3 重测 | `run_cell.ps1 -Id <12> -Backend fvm/jit/cpp -Size bench -Reps 3 -Opt 0 -Cores 2` | 排 25 min（旧表合计 ≈17 min） | `cells-{fvm,jit,cpp}-reps3.csv`（**新目录，先备份旧 CSV**） |
+| 1b | W1 `-Opt 1` 另跑 | 同上换 `-Opt 1` | 与 1 同量级 | `cells-*-opt1.csv`（**与 1 永不合并成一张表**） |
+| 2 | H2 行 ×3 遍 | `node scripts/test.js test\plans\perf\rq2_c1.plan.toml --tier slow --jobs 1` + `python benchmarks\rq2\c1_jit_invoke.py --camel … --out … --rounds 4` | ≈2.5 min（一遍 47 s） | 三份 `h2_row.csv`（C2/C3 每遍各一次 ⇒ 中位要三遍） |
+| 3 | H2 剖面 13 条 | `pwsh -NoProfile -File internal\tools\rq2-h2-parts.ps1 -Commands -Logs <行>\logs` 逐条跑，再 `-Table -RunnerCsv @(三份 csv) -Profiles <dir>` | ≈30 s | §6.4 五段柱（缺剖面写 `not_measured`、exit 2，绝不写 0） |
+| 4 | 收尾 | 还原电源、再记负载、写 `window-<stamp>.json` | — | — |
+
+**为什么 H2 跑三遍**：C2/C3 每遍各只量一次，§6.4 每根柱按段取中位 ⇒ 三遍才够。
+**§6.4 要的是按段的时间堆叠**（不是每段的字节/指令数）；**C0–C3 是配置不是核数**。
+
+H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1。
+缺的是**分段**四处：交接开销 4 配置全空、C3 只有 eval 一个总数（247.473 ms）、
+张量算子混在 train 段里、C2 只 1 次无中位。窗口内就是为了补这四处。
+
+## 三、构建机线（判对错与条数，不读时间）
+
+1. **W6 全量**：驱动先合进尖（`lane/paper-numbers-scripts-b1-tool`）；**先 20 个程序自测**，
+   自测通过才全量（4603 程序；估计 40–90 min，**估计不是读数**）。
+2. **论文数清单**：`internal/reports/2026-12-01-paper-numbers-copyable.cn.md` 里标"在构建机跑"的命令，
+   逐条跑，记 **命令原文 | 树 sha | 退出码 | 条数**；Windows/工作站侧的 5 条不在这里跑。
+3. **整层读数**：`-Plan test/plans -Tier all -Backends all`（发布格式），与
+   `internal/reports/red-baseline.tsv`（43 行，每行有 owner）逐名比；**新增的才是新红**。
+
+## 四、冻结夜必须成立的四条
+
+1. **每个数都带树**：论文写"截至冻结树 `<sha>`，语料 N 个程序"；任何读数没有 `build-info.json`
+   同日期的树，判为无效重取（`D-1201-065` ⑤）。
+2. **"不做"的一律不出数字**：清单里判为"不做"的条目，论文里不出现任何数。
+3. **两条红如实写**（`internal/work/misc/history.md` 2026-12-01 那条）：
+   `grad_captured_var_written.macro.opt` 的 SIGABRT（闭包捕获句柄生命期未被计划表达，已定位未修）、
+   以及 `trans.*` 两条慢层红。
+4. **闸门在冻结提交上重跑**：`reports-index --check`、`check-doc-links --citations`、
+   `diagnostics-catalog --verify-doc`、`--verify-ops`；`docsgen/` 的绿有保质期，落地前那一刻重算。
+
+## 五、谁在哪一格
+
+| 活 | 人 |
+| --- | --- |
+| 计时窗口（W1-3 / H2 / 剖面） | `lane-backend-speed`（脚本必须在冻结提交里） |
+| 构建机 W6 全量 | `cap-probe`（先自测 20 个程序） |
+| 论文数清单逐条 | `cap-probe`（读数带命令原文与树） |
+| 整层读数与红表比 | `seat-merge-1` |
+| 冻结点、合并、推 integration | `seat-merge-2` |
+| 论文数与页面 | 协调者 |

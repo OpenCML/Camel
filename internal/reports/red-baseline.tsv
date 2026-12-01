@@ -46,3 +46,4 @@ docs.headers/docs.headers.canonical	slow	coordinator	the docs gates
 transforms/transpose_loop_escape.two_values_of_two_kinds.nvm	fast	coordinator	the fast-layer baseline red; in the 105/106 tables
 feat.tools.exit_reporting/runner.exit_reporting_names_the_signal	slow	lane-oper-shape-guard	the tool chain
 feat.tools.layer_accounting/runner.tier_declared_against_started	slow	lane-oper-shape-guard	the tool chain
+# 2026-12-01 08:4x 作废三行（在 09678ed8e8 上已绿，冻结夜重跑后重出）：docs.headers/docs.headers.canonical（a5916897de）、gate.plan_inventory/gate.plan_inventory（4b57aee19b + 060a048efa）、gate.case_ledger/gate.case_ledger（1bc59927bf）。仍红：docs.links/docs.snippets_compile（顶层 var 的文档过期，真缺陷）、gate.conformance/gate.conformance_matrix（cases.json 停在 11-15 的入口值约定，闸门整列失明）。

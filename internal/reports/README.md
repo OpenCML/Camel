@@ -5,12 +5,15 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：449 页（`<日期>-<主题>.cn.md`）
+## 索引：452 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-03 | [`2026-12-03-freeze-night-plan.cn`](2026-12-03-freeze-night-plan.cn.md) — 冻结夜（2026-12-03）执行计划 |
+| 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
+| 2026-12-01 | [`2026-12-01-daily-all-126f9065f2.cn`](2026-12-01-daily-all-126f9065f2.cn.md) — 全层读数（12-01，尖 `126f9065f2`） |
 | 2026-12-01 | [`2026-12-01-doc-links-code-boundaries.cn`](2026-12-01-doc-links-code-boundaries.cn.md) — 文档链接检查的代码边界：25 个探针，逐类给"现在会不会误判"和一行判定命令 |
 | 2026-12-01 | [`2026-12-01-editview-undeclared-signature-hole.cn`](2026-12-01-editview-undeclared-signature-hole.cn.md) — `edit` 块的声明不是函数类型时：提交照常发生，块的值读出来是外来内存的一串整数 |
 | 2026-12-01 | [`2026-12-01-h2-row-reading.cn`](2026-12-01-h2-row-reading.cn.md) — RQ2 的 H2 行：四段墙与 `#jit` 的第一次调用（20261201 窗口） |
