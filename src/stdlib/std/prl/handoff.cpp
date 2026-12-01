@@ -228,7 +228,9 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
     const int inFlight = forksInFlight_.fetch_add(1, std::memory_order_relaxed) + 1;
     if (inFlight > static_cast<int>(workers) - 1) {
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
-        forkCounters_.busy.fetch_add(1, std::memory_order_relaxed);
+        if (forkCountsAsked_.load(std::memory_order_relaxed)) [[unlikely]] {
+            forkCounters_.busy.fetch_add(1, std::memory_order_relaxed);
+        }
         return nullptr;
     }
     // Only near the top of the split: a fork costs a task and a region, so it is taken while the
@@ -292,7 +294,9 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         handle->group = tHostedCallGroup;
         handles_.push_back(handle);
     }
-    forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
+    if (forkCountsAsked_.load(std::memory_order_relaxed)) [[unlikely]] {
+        forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
+    }
     // One task is on the pool from here on, and it touches this handle: the handle outlives the run
     // until that task has returned (see the destructor).
     tasksPending_.fetch_add(1, std::memory_order_relaxed);
@@ -486,6 +490,14 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
 }
 
 void TaskflowBytecodeHandoff::noteForkCall(const FastVmForkCall &call) noexcept {
+    // Nothing is counted unless the run asked for the line that prints these numbers: this is the
+    // first thing every call an interpreter makes reaches, and one cache line written by every
+    // worker is what makes those calls wait on each other. std::prl -t 8, a loop with one call a
+    // round: the interval came out 2.2x the single-threaded one with the additions in place, and
+    // below the single-threaded one once they are taken only when asked.
+    if (!forkCountsAsked_.load(std::memory_order_relaxed)) [[likely]] {
+        return;
+    }
     forkCounters_.calls.fetch_add(1, std::memory_order_relaxed);
     if (!call.costIsUnbounded) {
         return;
@@ -783,6 +795,10 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
 
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
     handoff->setForkWorkers(executor_.num_workers());
+    // The fork counts are a reading of the run: the pass parameters that print them (`diag`,
+    // `stats` and `gc_stats`, the last one through the hand-off's own block) ask for them, and a
+    // run that asks for none of them does not pay for the additions (see noteForkCall).
+    handoff->setForkCountsAsked(options_.diag || options_.stats || options_.gcStats > 0);
     // A call the interpreter hands on runs as one task of this pool: that is the thread that is not
     // the caller, and it is all the handoff needs from the scheduler.
     handoff->setForkSubmit(

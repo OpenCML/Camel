@@ -142,8 +142,17 @@ class TaskflowBytecodeHandoff {
         forkSubmit_ = std::move(submit);
     }
     ForkStats forkStats() const;
-    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp).
+    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp). It only
+    /// counts when the run asked for the line that prints the counts (std::prl diag=true or
+    /// stats=true): the additions are on the path of every call an interpreter makes, and a line
+    /// every worker of a run writes is what makes those calls wait on each other (see
+    /// noteForkCall).
     void noteForkCall(const FastVmForkCall &call) noexcept;
+    /// Whether this run wants the fork counts. Set once, before the run, from the pass parameters
+    /// that print them; the counters answer a reading and never decide anything.
+    void setForkCountsAsked(bool asked) noexcept {
+        forkCountsAsked_.store(asked, std::memory_order_relaxed);
+    }
     /// Takes a call for another thread, or answers nullptr when the caller runs it.
     void *takeCallForFork(const FastVmForkCall &call) noexcept;
     /// Waits for a taken call and gives back its value (hostedCallForkJoin). A call the pool has
@@ -218,8 +227,11 @@ class TaskflowBytecodeHandoff {
     FastVMHostImage image_;
     std::mutex interpretersMutex_;
     std::vector<std::unique_ptr<Interpreter>> interpreters_;
+    // Whether a run asked for the fork counts (setForkCountsAsked): while it is false the counters
+    // below are not written at all.
+    std::atomic<bool> forkCountsAsked_{false};
     // What the fork hook answers with, and what it has seen. The counters are on their own line:
-    // they are written at every call the interpreters make.
+    // they are written at every call the interpreters make, when the run asked for them.
     struct alignas(64) ForkCounters {
         std::atomic<uint64_t> calls{0};
         std::atomic<uint64_t> unbounded{0};
