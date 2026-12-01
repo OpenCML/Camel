@@ -522,10 +522,21 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
         // The arguments of main in the order of a direct call: the normal ones, the `with`
         // ones, then what it captures.
         call = std::format("{}(0", parts_.functionNames.at(entry.main));
+        // A call-less entry (`entry.call == kInvalidNodeRef`, a program whose last statement is a
+        // loop) has no call site to read arguments from; the guard keeps that shape from being read
+        // as an ordinary one. The refusal is the caller's: this writer only reads what it is given.
+        if (entry.call == kInvalidNodeRef) {
+            throw Refusal{
+                root,
+                root->outputNodeRef(),
+                "the entry has no call site to read its arguments from",
+                false};
+        }
         const auto withInputs = root->view().inputs(entry.call, PortGroup::Context);
         // A CALL node keeps its callee in `with` 0, so its arguments start after it; a FUNC node
         // names its callee in the node itself and every `with` input is an argument of main.
-        const size_t first = root->node(entry.call)->kind == GCNodeKind::Func ? 0 : 1;
+        const auto *calleeNode = root->node(entry.call);
+        const size_t first = calleeNode != nullptr && calleeNode->kind == GCNodeKind::Func ? 0 : 1;
         for (gc_node_ref_t arg : root->view().inputs(entry.call, PortGroup::Normal)) {
             call += ", " + argumentText(arg);
         }
