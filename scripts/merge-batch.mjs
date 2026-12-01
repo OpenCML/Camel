@@ -414,6 +414,95 @@ function regenerateOnHost(entries, baseSha, tip) {
     }
 }
 
+/** One local entry's own command on the checked-out tree, in the words both passes print. */
+function runLocalEntry(what, one, command) {
+    process.stdout.write(`merge-batch: ${what} ${one.file}: ${command}\n`)
+    const started = Date.now()
+    const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    process.stdout.write(`merge-batch: ${what} ${one.file} took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
+    return done
+}
+
+/**
+ * Check each local entry on the checked-out tree, and regenerate the stale ones: the check first, so a
+ * current file is not rewritten and the usual run pays one check per file; then the entry's own
+ * regenerate, and the check again -- one that still fails stops the tool and names the file. The
+ * batch's generated-file step and the last gate before the push run this same code, so a file is
+ * checked twice only when the tree changed between them, and it is checked in the same words.
+ *
+ * `stopped` says what the run did not do when a check cannot be made to pass.
+ */
+function checkLocalEntries(entries, stopped = 'nothing was read or pushed') {
+    for (const one of entries) {
+        const checked = runLocalEntry('check', one, one.check)
+        if (checked.status === 0) continue
+        process.stdout.write(`merge-batch: ${one.file} is not current (check exit ${checked.status ?? -1}); regenerating it\n`)
+        const regenerated = runLocalEntry('regenerate', one, one.regenerate)
+        if (regenerated.status !== 0) {
+            fail(2, `regenerate of ${one.file} failed (exit ${regenerated.status ?? -1}): ${one.regenerate}\n${tailOf(regenerated)}\n${stopped}`)
+        }
+        const again = runLocalEntry('check', one, one.check)
+        if (again.status !== 0) {
+            fail(2, `check of ${one.file} still fails after regenerating it (exit ${again.status ?? -1}): ${one.check}\n${tailOf(again)}\n${stopped}`)
+        }
+    }
+}
+
+/**
+ * The build and the reading recorded for `from` speak for `to` too when the difference between the
+ * two trees is only generated files a check rewrites: the copy says where it was taken, so the hook
+ * that asks for a record on the pushed commit finds one and the reader can see its origin.
+ */
+function carryRecords(from, to) {
+    if (!from || from === to) return
+    const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
+    for (const kind of ['camel-built', 'camel-read']) {
+        const file = path.join(common, kind, from)
+        if (!fs.existsSync(file)) continue
+        fs.writeFileSync(path.join(common, kind, to), `${fs.readFileSync(file, 'utf8').replace(/\n*$/, '\n')}carried-from=${from}\n`)
+    }
+    const summary = path.join(common, 'camel-read', `${from}.summary.json`)
+    if (fs.existsSync(summary)) fs.copyFileSync(summary, path.join(common, 'camel-read', `${to}.summary.json`))
+}
+
+/**
+ * The last checks before the push, on the tree that is pushed. The generated-file step runs on the
+ * merge tree the batch built; what a lane brought, or an arrival merged on afterwards, can leave a
+ * generated file stale on the tree that goes out, and a stale generated file in a pushed tree is a
+ * red tip for every batch after it -- found there by whoever reads it next, not here. So the local
+ * entries are checked once more on this tree, and a stale one is regenerated in the merge that is
+ * pushed: the tree this function returns is the tree the push sends, byte for byte.
+ *
+ * Returns the new tip, or the old one when every generated file was already current.
+ */
+function gateTreeToPush(tip) {
+    const entries = readGeneratedList(tip).filter((one) => !one.host)
+    if (entries.length === 0) return tip
+    git(['checkout', '--quiet', '--detach', tip])
+    checkLocalEntries(entries, 'nothing was pushed')
+    git(['add', '-A', '--', ...entries.map((one) => one.file)])
+    if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code === 0) {
+        process.stdout.write('merge-batch: the tree that is pushed carries every generated file current\n')
+        return tip
+    }
+    const title = 'the tree the batch pushes is checked and regenerated'
+    const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
+    let result = tip
+    try {
+        fs.writeFileSync(file, `${title}\n\n${entries.map((one) => `- ${one.file}: ${one.check}`).join('\n')}\n`)
+        git(['commit', '--quiet', '-F', file])
+        const side = head()
+        fs.writeFileSync(file, `${title}\n\nLane-Reading: ${title}; each file checked, regenerated when stale, and checked again\n`)
+        const tree = git(['rev-parse', `${side}^{tree}`]).out
+        result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
+    } finally {
+        fs.rmSync(file, { force: true })
+    }
+    git(['checkout', '--quiet', '--detach', result])
+    process.stdout.write(`merge-batch: the tree that is pushed was stale; it is regenerated in ${result.slice(0, 12)}, which is what the push sends\n`)
+    return result
+}
+
 /**
  * The generated-file step: run on the merged tree for every batch, because these files are made from
  * the whole tree and a batch that touched none of them can still make one stale. For each entry the
@@ -437,28 +526,9 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
         return tip
     }
     git(['checkout', '--quiet', '--detach', tip])
-    const run = (what, one, command) => {
-        process.stdout.write(`merge-batch: ${what} ${one.file}: ${command}\n`)
-        const started = Date.now()
-        const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-        process.stdout.write(`merge-batch: ${what} ${one.file} took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
-        return done
-    }
     const local = entries.filter((one) => !one.host)
     const hosted = entries.filter((one) => one.host)
-    for (const one of local) {
-        const checked = run('check', one, one.check)
-        if (checked.status === 0) continue
-        process.stdout.write(`merge-batch: ${one.file} is not current (check exit ${checked.status ?? -1}); regenerating it\n`)
-        const regenerated = run('regenerate', one, one.regenerate)
-        if (regenerated.status !== 0) {
-            fail(2, `regenerate of ${one.file} failed (exit ${regenerated.status ?? -1}): ${one.regenerate}\n${tailOf(regenerated)}\nnothing was read or pushed`)
-        }
-        const again = run('check', one, one.check)
-        if (again.status !== 0) {
-            fail(2, `check of ${one.file} still fails after regenerating it (exit ${again.status ?? -1}): ${one.check}\n${tailOf(again)}\nnothing was read or pushed`)
-        }
-    }
+    checkLocalEntries(local)
     if (hosted.length > 0) regenerateOnHost(hosted, baseSha, tip)
     git(['add', '-A', '--', ...entries.map((one) => one.file)])
     let result = tip
@@ -1264,6 +1334,16 @@ function main() {
         if (same.readText) fs.writeFileSync(path.join(common, 'camel-read', tip), same.readText)
     }
 
+    // The tree that is pushed is the one the last checks run on: the batch's own generated-file step
+    // ran before the reading, and an arrival merged on afterwards is the one place the tree can move
+    // again. A stale generated file here is regenerated in the merge that is pushed, and the build and
+    // the reading taken for the tree before it are carried to that merge.
+    if (merged.length > 0 && !held) {
+        const checked = tip
+        tip = gateTreeToPush(tip)
+        if (tip !== checked) carryRecords(checked, tip)
+    }
+
     let pushed = false
     let pushCode = 0
     // A stacked batch pushes only once the batch under it is on integration: its build and its
@@ -1299,7 +1379,6 @@ function main() {
         // build and the reading recorded for the batch's tip therefore hold for that merge too, and are
         // carried to it, saying where they were taken. An arrival the build reads means the reading is
         // of a tree that is not the one integration would hold, so the batch stops there.
-        const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
         let remerges = 0
         let pushedOnto = ''
         for (;;) {
@@ -1307,6 +1386,25 @@ function main() {
             process.stdout.write(`${run.stdout || ''}${run.stderr || ''}`)
             pushCode = run.status ?? -1
             pushed = pushCode === 0
+            if (pushed) {
+                // The exit code says the branch moved, not that it moved to this commit. The tree that
+                // was checked is the one that must be on integration afterwards: when the branch is
+                // elsewhere, the batch is not on it and this is a moved tip, handled as a refusal.
+                const checked = head()
+                const listed = spawnSync('git', ['-C', seat, 'ls-remote', args.remote, `refs/heads/${args.integration}`], { encoding: 'utf8' })
+                const remoteHead = listed.status === 0 ? ((listed.stdout || '').split(/\s+/)[0] || '') : ''
+                if (remoteHead && remoteHead !== checked) {
+                    const fetched = git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true })
+                    const onTop = fetched.code === 0 && git(['merge-base', '--is-ancestor', checked, 'FETCH_HEAD'], { allowFailure: true }).code === 0
+                    if (onTop) {
+                        process.stdout.write(`merge-batch: ${args.integration} is at ${remoteHead.slice(0, 12)}; the batch's ${checked.slice(0, 12)} is in it\n`)
+                    } else {
+                        process.stdout.write(`merge-batch: the push returned 0 but ${args.integration} is at ${remoteHead.slice(0, 12)}, not the checked ${checked.slice(0, 12)}; treating it as a moved tip\n`)
+                        pushed = false
+                        pushCode = -1
+                    }
+                }
+            }
             if (pushed || remerges >= MAX_REMERGES) break
             if (git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true }).code !== 0) break
             const arrived = git(['rev-parse', 'FETCH_HEAD']).out
@@ -1364,13 +1462,7 @@ function main() {
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} fails a cheap check (${red}); run the batch again from the new tip\n`)
                 break
             }
-            for (const kind of ['camel-built', 'camel-read']) {
-                const from = path.join(common, kind, tip)
-                if (!fs.existsSync(from)) continue
-                fs.writeFileSync(path.join(common, kind, landed), `${fs.readFileSync(from, 'utf8').replace(/\n*$/, '\n')}carried-from=${tip}\n`)
-            }
-            const summaryFrom = path.join(common, 'camel-read', `${tip}.summary.json`)
-            if (fs.existsSync(summaryFrom)) fs.copyFileSync(summaryFrom, path.join(common, 'camel-read', `${landed}.summary.json`))
+            carryRecords(tip, landed)
         }
     }
 
