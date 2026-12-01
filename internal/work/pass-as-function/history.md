@@ -292,3 +292,18 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **③ `PassDeclarationStatesResources`（`0x000223`）—— 改规则，冻结后做。** 决策者判断："**它是实现限制，不是设计**：通用遍调用入口被声明成 `pure`、无资源，于是声明了资源的遍没法当值；按'遍即函数'，当值时值的类型应当带上遍声明的资源。所以改的是**规则**（入口按遍的声明带上 `uses`），不是原则 `:675` 的例子。"
 - ⇒ `module-pass-value` 第 ③ 条**保留**为**冻结后判据**，**不摘**。
 - ⇒ **论文不写"任何遍都能当值"这类全称句**。
+
+## 2026-12-01T19:55:00+08:00 协调者：`census` 那一格**冻结前合入**了，而且是新工具的第一个真用户
+
+**落尖**：`bc8327cf81edf914eb3aff95ff7184ce01c250bc`（`merged 1`：`lane/pass-as-function-census-value e2a4a03b9716`，按 `0088fc3af0` 起；`builds 1` 22.8 s；`reading 13 plan(s), 0 red, 0 new against 2026-12-01-promotion-106-reds.tsv`；批内 `1399 case(s) read, 0 red`）。
+
+**为什么算"冻结后第一辆"提前落地**：它昨天起不来，是因为 `merge-batch` 的宿主生成步写死 `-NoBuild`、又跑在构建之前（`src/stdlib/tiles.cml` + `tiles/src/census.cpp` 比宿主 `out/latest` 新 ⇒ `-NoBuild refused` ⇒ 整批中止）。今天 `scripts/merge-batch.mjs` 改成"**按这批是否改了构建输入**决定带不带 `-NoBuild`"之后，同一辆车走标准批即可：
+```
+merge-batch: regenerate on the host (…); the batch changes 2 path(s) the build reads (src/stdlib/tiles.cml, src/…
+merge-batch: regenerate on the host took 23.5 s (exit 0)
+```
+没有 `-NoBuild`、没有 `with the install this tree was built for`；`camel-built/bc8327cf81…` 与 `camel-read/bc8327cf81….lane` **两个记录都在**。
+
+**这辆车的内容**：`tiles::census` 把程序原样交回（`src/stdlib/tiles/src/census.cpp:91` `return nullptr` → `return program`），使"报告型遍"能当值用；`docs/stdlib-reference.md`、`src/stdlib/tiles.cml`、`test/cases/.../take_tiles_census.cml`（带 `ast_hashes.txt` 行）、两份计划、`ast_hashes.txt` 一并跟。
+
+**判据（决策者 `D-1201-076 ②`）**：`-AsMerge` 对 `020f5a2b5f` ⇒ `total 2060 / pass 1391 / fail 0`、`ast hashes 5036 / 0 stale`、四个静态检查 0；合后在尖上 `13 plan(s) 0 red 0 new`。**论文口径不变**：不能写"任何遍都能当值"（`PassDeclarationStatesResources` 仍是实现限制，规则改动冻结后做）。
