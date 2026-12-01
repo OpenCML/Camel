@@ -6,8 +6,9 @@
 // false).
 //
 // The scale is one place, so the three columns can be read against each other: the same numbers as
-// benchmarks/rq3/capture/mingpt_generate.py#GPT.__init__ (vocab=32, block_size=16, dim=16) and its
-// `generate` call (max_new_tokens=16, temperature=1.0, do_sample=False, top_k=None).
+// benchmarks/rq3/capture/mingpt_generate.py#TinyModel::__init__ (vocab=32, block_size=16, dim=16) and
+// benchmarks/rq3/capture/mingpt_generate.py#generate (max_new_tokens=16, temperature=1.0,
+// do_sample=False, top_k=None) -- the class there is `TinyModel`, not `GPT`.
 //
 // The weights are the sample's deterministic stand-ins, kept integer so the three back ends read the
 // same bits: embed(t, j) = (t * 7 + j * 3) % 11 - 5 and head(v, j) = (v * 5 + j * 2) % 13 - 6. The
