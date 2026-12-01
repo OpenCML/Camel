@@ -95,6 +95,7 @@ enum class SemanticDiag : uint32_t {
     EmptyArrayWithoutType      = 0x0000B2,
     PartialApplicationRefused  = 0x0000B3,
     ComprehensionSourceRefused = 0x0000B4,
+    EachBodyGivesNoValue       = 0x0000B5,
     // Design principles log 2.11: 0xC0 and up.
     LogicalOperandNotBool = 0x0000C0,
     // Modules and namespaces (design principles 10.1, 10.2): 0xD0 and up.

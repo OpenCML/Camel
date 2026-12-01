@@ -3177,9 +3177,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             });
     }
     Type *resultType = bodyPart->exitType();
-    GUARD(
-        resultType != nullptr && resultType->code() != TypeCode::Void,
-        "The body of a list comprehension gives no value for the rounds of an EACH.");
+    if (resultType == nullptr || resultType->code() == TypeCode::Void) {
+        // An `each` is a value built from what its rounds give, so a body that gives none has
+        // nothing to collect. This was an invariant of the builder (`GUARD`), which stopped the
+        // compiler instead of telling the programmer what to write: the report stands where the
+        // body is written, and says that a walk for its effect is a `loop for ... do`, which
+        // builds no value at all.
+        diags_->of(SemanticDiag::EachBodyGivesNoValue).atOrigin(gct->eachBody()->origin()).commit();
+        throw BuildAbortException();
+    }
 
     // A round that writes a resource has no order against its other rounds -- the commit refuses
     // one inside an EACH body or condition whatever the repetition declared (`eachBodyWrite`,

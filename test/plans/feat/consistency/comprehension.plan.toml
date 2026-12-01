@@ -316,6 +316,17 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 expect_output_contains = ["err_each_do_omitted_two.cml:3", "'do'"]
 
 [[tests]]
+name = "each.err_body_gives_no_value"
+desc = "A body that gives no value has nothing for an `each` to collect: it is reported by name where the body stands, and the report says that the walk for its effect is a `loop for ... do`."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_body_gives_no_value.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "'foreach'"]
+
+[[tests]]
 name = "each.a_zero_is_a_value"
 desc = "`find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the round itself -- a condition that did not hold, or a body whose own type is `T?` that answered null -- and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
 kind = "behavior"

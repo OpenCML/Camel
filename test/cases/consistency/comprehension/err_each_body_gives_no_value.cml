@@ -1,0 +1,12 @@
+/**
+ * An `each` is a value built from what its rounds give: a body that only has an effect --
+ * `shout(x)` returns nothing -- has nothing to collect, and that is reported where the body
+ * stands: the walk that keeps the values and builds nothing is a `loop for ... do`.
+ */
+
+func shout(x: int) { }
+
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = each for x in xs do shout(x)
+}
