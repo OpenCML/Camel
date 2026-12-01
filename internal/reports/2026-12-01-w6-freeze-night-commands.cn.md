@@ -30,6 +30,18 @@
 > `/home/zjwei/camel-work/pools-red`）；`<out>` = 那一夜的产物目录（**先 `New-Item -ItemType Directory`**，
 > 本清单不建目录）；`<stamp>` = `yyyyMMdd_HHmm`。
 
+### 0. 读这张表之前（`task-647` 的整份干跑，2026-12-01）
+
+- **cwd 一律 = `<tree>` 根**：下面所有相对路径（`internal/tools/…`、`test\plans\…`、
+  `internal/reports/red-baseline.tsv`）都按树根算，旧版两页都没写这句。
+- **四个闸门必须写 `node scripts/` 前缀**，且 `--verify-ops` 属于 `stdlib-reference.mjs`、**不属于**
+  `diagnostics-catalog.mjs`（挂错工具 = 打 usage + exit 2）。
+- **`-Generate` 重生成页必须先于这些门**，`coverage-table --check` 在重生成之后。
+- **干跑 `w6-freeze-night-dry-run.ps1 -Root <tree>` 查的是 `<tree>/out`**，不是本页的 `<out>`
+  ⇒ 一棵没有本地构建的工作站树会报 `4 missing`，**这不代表清单不能跑**。
+- **`reports-index.mjs --help` 不是预览**：它会执行生成器并写 `internal/reports/README.md`
+  （索引本来就最新时看不出差异，索引旧时会落盘）。`diagnostics-catalog`/`stdlib-reference` 的 `--help` 安全。
+
 ### 第 1 步 W6 驱动离线自检（不起 `camel`）
 
 ```
@@ -114,33 +126,58 @@ pwsh -NoProfile -File internal/tools/w6-bucket-count.ps1 -Remote 88zjwei `
 ### 第 6 步 整层读数（`-Plan test/plans -Tier all -Backends all`，发布格式）
 
 ```
+cd <tree>   # 本清单所有相对路径都相对树根
 pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <tree> `
     -Plan test/plans -Tier all -Backends all -Jobs 8 `
-    -QueueOnTreeLock -FetchFile summary.json -FromThisRun
+    -QueueOnTreeLock -FetchFile summary.json -FromThisRun `
+    | Tee-Object -FilePath <out>\whole-layer-<stamp>.log
 ```
 - **来源**：冻结页 `:43`（`-Plan test/plans -Tier all -Backends all`，发布格式）；可用形状
   `internal/backlog.md:3596`；同一条命令带 `-FetchFile` 的实例 `internal/reports/2026-12-01-daily-all-126f9065f2.cn.md:17`。
 - **机器**：工作站（`camel-remote.ps1` 是 `pwsh`），把树推到构建机再跑。
-- **产物**：`[SUMMARY] total: N, pass: N, fail: N`、`[TREE]`、`[provenance]`、取回的 `summary.json`。
-- **判据**：**`[SUMMARY]` 必须在**（只有 `-Tier all` 没有 `-Plan` 时计划阶段退化成 `:`，只有 build、
-  没有 `[SUMMARY]`、`RUN_EXIT=0`，会被误读成全绿——`internal/backlog.md:3596` 那三个坑）；`fail` 的数
-  与第 7 步的红名清单一起写。
+- **产物**：`[SUMMARY] total: N, pass: N, fail: N`、`[TREE]`、`[provenance]`、取回的 `summary.json`（落
+  **`<tree>/test/results/fetched/<runName>/summary.json`**，`<runName>` 每次现生成 ⇒ 当场用 `ls -t` 找最新那个），
+  以及**上面 `Tee-Object` 落下的整份日志**（第 7 步读的就是它）。
+- **判据**：**`[SUMMARY]` 必须在**。`fail` 的数与第 7 步的红名清单一起写。
+  （旧页写过"只有 `-Tier all` 没有 `-Plan` 时计划阶段退化成 `:`、只剩 build、`RUN_EXIT=0`"——**当尖已改**：
+  `camel-remote.ps1:2518-2521` 在碰宿主之前就 `exit 2` 拒绝，原文「`-Tier` names the layer a plan runs at;
+  with no `-Plan` … there is no plan」。以后再遇到"没有 `[SUMMARY]`"**不能**按这条旧解释归因。）
 
 ### 第 7 步 与红表逐名比：哪些红是新的
 
 **在 pwsh 会话里粘这两行**（不是一条 `pwsh -Command`——那样要套两层引号，抄错一个引号就得到一份空名单）：
 
+**先看这条陷阱（`task-647` 实测，2026-12-01）**：日志里的 `[FAIL]` 打的是**裸条目名**（`run-tests.mjs:5582`），
+而 `red-baseline.tsv` 第一列是 **`<plan id>/<entry>`**（表头 `plan/test`，如 `compile.diag_catalog/catalog.coverage_zero`）。
+**两者不是同一命名空间**，只裁 tsv 键去比 ⇒ 43 条基线红会**全部**被印成"新红"，下面的判据永远不成立。
+条目名又只在**单个计划内**唯一（`run-tests.mjs:2174` 注释），**不能只按裸名比**。
+
+**可靠的做法**：用第 6 步取回的 `summary.json`（它逐条带计划与条目名），按 `<plan>/<entry>` 与 tsv 第一列比：
+
 ```
-$red = @(Get-Content internal/reports/red-baseline.tsv | Where-Object { $_ -notmatch '^#' } |
-    ForEach-Object { ($_ -split "`t")[0] })
-Select-String -Path <run log> -Pattern '^\[FAIL\] (\S+)' |
-    ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $red -notcontains $_ }
+$red  = @{}
+Get-Content internal/reports/red-baseline.tsv | Where-Object { $_ -notmatch '^#' } |
+    ForEach-Object { $red[($_ -split "`t")[0].Trim()] = $true }
+$run  = Get-Content <tree>\test\results\fetched\<runName>\summary.json -Raw | ConvertFrom-Json
+$new  = @()
+foreach ($e in $run.entries) {
+    if ($e.status -ne 'fail') { continue }
+    $key = "$($e.plan)/$($e.name)"          # 字段名以 summary.json 实际为准，先打印一条核对
+    if (-not $red.ContainsKey($key)) { $new += $key }
+}
+$new
 ```
+
+**若 `summary.json` 的字段名与上面不同**（先 `($run.entries[0] | Get-Member)` 看一眼）：退回到日志法——
+把 `[PLAN] <dotted path>:` 行与紧随其后的 `[FAIL]` 行**配对**成 `<plan>/<name>` 再比，
+**配对不上的按"未知"单独列出，不算新红**（宁可多列一行，也不要把基线红印成新红）。
 - **来源**：`internal/reports/red-baseline.tsv:1-4`（表头：一行一红，`plan/test<TAB>tier<TAB>owner<TAB>note`）
   与冻结页 `:43-44`（"与 `red-baseline.tsv`（43 行，每行有 owner）逐名比；**新增的才是新红**"）。
   **页面上没有这条命令，只有那句话**——上面这两行是**本页的建议**（在 pwsh 会话里粘），不是仓库里的脚本；
   表头自己还写着"下一次比较必须用同一个 selection，否则点不出新红"。
 - **机器**：工作站（读日志与 tsv，不启动任何东西）。
+- **这条要读的日志从哪来**：第 6 步命令尾的 `| Tee-Object -FilePath <out>\whole-layer-<stamp>.log`
+  （`task-647` 发现的原缺口：旧版第 7 步读 `<run log>`，而全清单没有任何一条命令产出它）。
 - **产物**：新红的名单（stdout）。
 - **判据**：名单为空，或名单里每个名字都有 owner、有页、在论文写下去之前有人认领。**红表里的红不是新红**。
 
@@ -151,7 +188,7 @@ Select-String -Path <run log> -Pattern '^\[FAIL\] (\S+)' |
 | 条目 | 页上原文 | 我建议的命令 | 为什么对应那句话 |
 |---|---|---|---|
 | 20 个程序自测 | 冻结页 `:39`"先 20 个程序自测，自测通过才全量" | 第 2 步 | 页上只有这句描述，**命令在驱动自己的用法块里**（`w6-bucket-count.ps1:42`：`-Limit 20 -Nodes -CodeLines`），`-Limit` 的参数注释就是"keep the first n programs (a smoke run)"——同一件量具、同一套桶算术 |
-| 红表逐名比 | 冻结页 `:43-44`"与 `red-baseline.tsv` 逐名比；新增的才是新红" | 第 7 步那两行会话片段 | tsv 一行一红（`:1-4` 表头），`[FAIL] <name>` 的 `<name>` 与 tsv 第一列同一命名 |
+| 红表逐名比 | 冻结页 `:43-44`"与 `red-baseline.tsv` 逐名比；新增的才是新红" | 第 7 步那段会话片段（**已修正**：日志打裸名、tsv 是 `<plan>/<entry>`，必须按 `<plan>/<entry>` 比） | tsv 一行一红（`:1-4` 表头）；**旧版这里写的"同一命名"是错的**（`task-647` 实测），照抄会把 43 条基线红全印成新红 |
 | 全量的"40–90 min" | 冻结页 `:40`"估计 40–90 min，**估计不是读数**" | 不抄成命令 | 页自己说了不是读数；本清单不量时间，也不把估计写成判据 |
 
 ---
