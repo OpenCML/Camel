@@ -144,6 +144,10 @@ class TaskflowGcGate {
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
         // recursion that is too deep).
         uint32_t callDepth = 0;
+        // Forked scopes this activation runs below (see forkDepthCeiling). A scope deeper than the
+        // ceiling runs inline on the thread that reached it: a recursion stops splitting where a
+        // task per level would cost more than the level's own work.
+        uint32_t forkLevel = 0;
         // Bounds of this thread's native stack (0: unknown).
         uintptr_t stackLow  = 0;
         uintptr_t stackHigh = 0;
@@ -408,6 +412,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::atomic<bool> failed{false};
         // Calls open on the thread that runs the scope; its tasks continue from there.
         uint32_t parentDepth = 0;
+        // Forked scopes this scope is below, plus its own split: its tasks continue from there.
+        uint32_t parentForkLevel = 0;
         // The fault domain of the thread that runs the scope.
         TaskflowFaultDomain *parentDomain = nullptr;
     };
@@ -563,6 +569,22 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
     // helpers (reported with CAMEL_TF_GC_STATS).
     std::atomic<uint64_t> taskGraphsRun_{0};
+    // How deep a recursion may still split into task graphs: a scope whose activation is below more
+    // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
+    // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode
+    // side -- and set once per run, never from a measured time (design principles 3.6: the
+    // granularity of parallel scheduling is not atomic; a task for every small call costs more
+    // than it saves).
+    uint32_t forkDepthCeiling_ = 0;
+    // Task graphs this run may still start. The ceiling above bounds the shape of one recursion;
+    // this bounds the total, so that no program can turn its work into an unbounded number of tasks
+    // (a scope per level of a recursion is one way, a loop of parallel regions is another). When it
+    // runs out, the scopes it would have split run inline on the thread that reached them. Read
+    // from the shape of the machine like the ceiling above, not from a measurement.
+    std::atomic<uint64_t> taskGraphBudget_{0};
+    // Reserves one task graph of the run's budget; false when it is spent (the scope then runs
+    // inline).
+    bool takeTaskGraphBudget();
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //
