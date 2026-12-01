@@ -665,7 +665,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 63 name(s)
+**`graph`** — import { ... } from graph — 69 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -691,6 +691,11 @@ may_fault: (n: Node) => bool
 may_be_rearranged: (n: Node) => bool
 is_anchor: (n: Node) => bool
 is_written_slot: (n: Node) => bool
+touches_variable: (n: Node) => bool
+ungated: (n: Node) => Node
+reaches: (a: Node, b: Node) => bool
+control_regions: (n: Node) => int[]
+attributes_merge: (a: Node, b: Node) => bool
 is_constant: (n: Node) => bool
 constant_bytes: (n: Node) => int
 bit_pattern: (n: Node) => int?
@@ -721,6 +726,7 @@ relative_cost: (n: Node) => float
 open: (f: F) => Draft<F> when is_function::<F>()
 replace: (old: Node, new: Node) => void
 erase: (n: Node) => void
+merge_attributes: (kept: Node, other: Node) => bool
 eval: (n: Node) => Node?
 order: (before: Node, after: Node) => void
 inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()

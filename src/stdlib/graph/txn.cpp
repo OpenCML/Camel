@@ -28,6 +28,7 @@
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
@@ -329,6 +330,38 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
         draft.nodeOrigin(fromRef));
     camel::passes::generic::replaceNode(transaction, fromRef, toRef);
     return NullSlot;
+}
+
+/// Merges the attributes of two nodes a rewrite is about to make one: `kept` keeps
+/// `attr::merge(attrs(kept), attrs(other))`, the answer says whether the two could become one, and
+/// false leaves `kept` as it was -- an attribute whose key refuses says the nodes must not be
+/// merged. It is the step the C++ cse takes before it replaces a node with an equal one
+/// (`std/cxx/opt/generic/generic.cpp`: the attributes are not part of the key).
+slot_t mergeAttributesKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *kept            = norm.get<Handle *>(0);
+    const auto *other           = norm.get<Handle *>(1);
+    auto [transaction, keptRef] = draftOf(kept, "graph.merge_attributes");
+    if (other->transaction() != kept->transaction() || other->graph() != kept->graph()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.merge_attributes",
+            "the two nodes are not of one draft");
+    }
+    const auto otherRef = other->index();
+    if (!transaction.graph().alive(otherRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.merge_attributes",
+            "the node was removed");
+    }
+    auto &draft = transaction.edit();
+    const auto merged =
+        camel::core::attr::merge(draft.nodeAttrs(keptRef), draft.nodeAttrs(otherRef));
+    if (!merged.has_value()) {
+        return toSlot<Bool>(false);
+    }
+    draft.setNodeAttrs(keptRef, *merged);
+    return toSlot<Bool>(true);
 }
 
 /// Removes a node nothing reads the value of.
@@ -1405,6 +1438,7 @@ const std::vector<TxnOp> &txnOps() {
         {"open", openKernel},
         {"replace", replaceKernel},
         {"erase", eraseKernel},
+        {"merge_attributes", mergeAttributesKernel},
         {"commit", commitKernel},
         {"abort", abortKernel},
         {"eval", evalKernel},

@@ -21,6 +21,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
@@ -1010,39 +1011,256 @@ slot_t isAnchorKernel(ArgsView &, ArgsView &norm, Context &) {
     return toSlot<Bool>(anchor);
 }
 
+/// The written slots of the graph the handle names: `isWrittenInPlace` for every node at once
+/// (`camel/runtime/draft_writes.h#WrittenSlots`), which is the one answer `is_written_slot` and
+/// `touches_variable` both read. A draft is answered fresh -- its places change while it is open,
+/// so there is no version to keep an answer under; a published graph's answer is computed once and
+/// kept while the graph revision is the same.
+std::shared_ptr<const camel::runtime::WrittenSlots>
+writtenSlotsOf(const Handle *handle, const NodeView &node, const char *site) {
+    if (node.isDraft()) {
+        return std::make_shared<const camel::runtime::WrittenSlots>(*node.transaction);
+    }
+    static std::mutex mutex;
+    static std::map<
+        std::pair<const GCGraph *, uint64_t>,
+        std::shared_ptr<const camel::runtime::WrittenSlots>>
+        cache;
+    const GCGraph &graph = graphOf(handle, site);
+    std::lock_guard lock(mutex);
+    const auto key = std::make_pair(&graph, graph.revision());
+    auto found     = cache.find(key);
+    if (found == cache.end()) {
+        if (cache.size() > 64) {
+            cache.clear();
+        }
+        // The copy is opened by a transaction, which is the only owner a draft has; it is never
+        // committed, because the answer is computed from the copy and nothing is handed back.
+        const auto copy = camel::runtime::GraphTransaction::decode(*handle->program(), &graph);
+        found =
+            cache.emplace(key, std::make_shared<const camel::runtime::WrittenSlots>(*copy)).first;
+    }
+    return found->second;
+}
+
 /// Whether the value of the node may be written in place: it is passed to a `var` parameter or
 /// to an operator that changes its operand, directly or through gates. A rewrite must not treat
-/// such a node as one value. The answer for a graph is computed once and kept while the graph
-/// version is the same.
+/// such a node as one value.
 slot_t isWrittenSlotKernel(ArgsView &, ArgsView &norm, Context &) {
-    static std::mutex mutex;
-    static std::
-        map<std::pair<const GCGraph *, uint64_t>, std::shared_ptr<camel::runtime::WrittenSlots>>
-            cache;
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView node = viewOf(handle, "graph.is_written_slot");
-    if (node.isDraft()) {
-        // The draft changes in place, so there is no version to cache an answer under.
-        return toSlot<Bool>(camel::runtime::WrittenSlots(*node.transaction)(node.ref));
+    const auto written  = writtenSlotsOf(handle, node, "graph.is_written_slot");
+    return toSlot<Bool>((*written)(node.isDraft() ? node.ref : handle->index()));
+}
+
+/// Whether reading the node twice may read two values: one of its inputs is a value a write may
+/// land in, or an operation that reads a variable. This is the C++ cse's `readsVariable`, and it is
+/// what makes two textually equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1`
+/// again reads the cell twice, and the second read may answer something else.
+slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle     = norm.get<Handle *>(0);
+    const NodeView node    = viewOf(handle, "graph.touches_variable");
+    const auto written     = writtenSlotsOf(handle, node, "graph.touches_variable");
+    const GCGraph *frozen  = node.isDraft() ? nullptr : &graphOf(handle, "graph.touches_variable");
+    const gc_node_ref_t at = node.isDraft() ? node.ref : handle->index();
+    std::vector<gc_node_ref_t> inputs;
+    const auto take = [&](std::span<const gc_node_ref_t> run) {
+        inputs.insert(inputs.end(), run.begin(), run.end());
+    };
+    if (frozen == nullptr) {
+        take(node.draft().normInputsOf(at));
+        take(node.draft().withInputsOf(at));
+    } else {
+        take(frozen->normInputsOf(at));
+        take(frozen->withInputsOf(at));
     }
-    const GCGraph &graph = graphOf(handle, "graph.is_written_slot");
-    std::shared_ptr<camel::runtime::WrittenSlots> written;
-    {
-        std::lock_guard lock(mutex);
-        const auto key = std::make_pair(&graph, graph.revision());
-        auto found     = cache.find(key);
-        if (found == cache.end()) {
-            if (cache.size() > 64) {
-                cache.clear();
-            }
-            // The copy is opened by a transaction, which is the only owner a draft has; it is never
-            // committed, because the answer is computed from the copy and nothing is handed back.
-            const auto copy = camel::runtime::GraphTransaction::decode(*handle->program(), &graph);
-            found = cache.emplace(key, std::make_shared<camel::runtime::WrittenSlots>(*copy)).first;
+    const auto &table = OperatorTable::instance();
+    for (const gc_node_ref_t in : inputs) {
+        if ((*written)(in)) {
+            return toSlot<Bool>(true);
         }
-        written = found->second;
+        // A read of a cell is an operation that declares an access to a variable (`:var/get`): its
+        // value is what the cell holds when it runs, which a write between two runs changes.
+        camel::core::OperId oper = camel::core::kNoOper;
+        if (frozen == nullptr) {
+            const auto *header = node.draft().header(in);
+            if (header == nullptr || header->kind != GCNodeKind::Oper) {
+                continue;
+            }
+            const auto bytes = node.draft().payloadOf(in);
+            if (bytes.size() < sizeof(GCOperBody)) {
+                continue;
+            }
+            oper = reinterpret_cast<const GCOperBody *>(bytes.data())->oper;
+        } else {
+            if (!frozen->containsNodeRef(in) || frozen->node(in) == nullptr ||
+                frozen->node(in)->kind != GCNodeKind::Oper) {
+                continue;
+            }
+            const auto *body = frozen->nodeBodyAs<GCOperBody>(in);
+            if (body == nullptr) {
+                continue;
+            }
+            oper = body->oper;
+        }
+        if (oper != camel::core::kNoOper &&
+            table.touchesClass(oper, camel::core::sem::ResourceClass::Variable)) {
+            return toSlot<Bool>(true);
+        }
     }
-    return toSlot<Bool>((*written)(handle->index()));
+    return toSlot<Bool>(false);
+}
+
+/// Whether the attributes of two nodes may become one: each attribute's key says whether two nodes
+/// that differ in it may be merged and what the one keeps (`attr::merge`,
+/// camel/core/node_attrs.h), and nullopt means they must not be. A read, so a plan may ask it
+/// before a draft is opened; the merged set is `merge_attributes`'s to write when the sweep
+/// replaces one node with the other.
+slot_t attributesMergeKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *a       = norm.get<Handle *>(0);
+    const auto *b       = norm.get<Handle *>(1);
+    const NodeView from = viewOf(a, "graph.attributes_merge");
+    const NodeView to   = viewOf(b, "graph.attributes_merge");
+    if (from.isDraft() != to.isDraft() || a->graph() != b->graph() ||
+        (from.isDraft() && a->transaction() != b->transaction())) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.attributes_merge",
+            "the two nodes are not in the same graph");
+    }
+    const uint32_t left  = from.isDraft()
+                               ? from.draft().nodeAttrs(from.ref)
+                               : graphOf(a, "graph.attributes_merge").nodeAttrs(a->index());
+    const uint32_t right = to.isDraft()
+                               ? to.draft().nodeAttrs(to.ref)
+                               : graphOf(b, "graph.attributes_merge").nodeAttrs(b->index());
+    return toSlot<Bool>(camel::core::attr::merge(left, right).has_value());
+}
+
+/// The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
+/// changes nothing else (`camel/runtime/draft.h#ungated`, docs/design/effects/edges.cn.md 4.6 and
+/// 5.3), so the value behind a gate is what its first ordinary input carries. A gate is a gate in a
+/// draft and in a published graph alike, so both answer through the same walk.
+slot_t ungatedKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle  = norm.get<Handle *>(0);
+    const NodeView node = viewOf(handle, "graph.ungated");
+    if (node.isDraft()) {
+        return toSlot(nodeHandle(handle, camel::runtime::ungated(node.draft(), node.ref)));
+    }
+    const GCGraph &graph = graphOf(handle, "graph.ungated");
+    gc_node_ref_t ref    = handle->index();
+    while (graph.containsNodeRef(ref)) {
+        const auto *frozen = graph.node(ref);
+        if (frozen == nullptr || frozen->kind != GCNodeKind::Gate) {
+            break;
+        }
+        const auto inputs = graph.normInputsOf(ref);
+        if (inputs.empty() || inputs.front() == ref) {
+            break;
+        }
+        ref = inputs.front();
+    }
+    return toSlot(nodeHandle(handle->program(), handle->graph(), ref));
+}
+
+/// Whether the second node is computed from the first: a path runs from the first to the second
+/// over the edges a value and an order travel (the value edges, and the control and sync edges that
+/// order it). The relation is `passes::generic::reaches`'s; the walk here goes up the inputs of the
+/// second node because that is the cheap side of a graph a sweep asks about while it keeps the
+/// candidate a later node would be merged into -- a sweep keeps the node that was written first, so
+/// the second node is the one whose inputs are near. Both answer one relation.
+slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *a       = norm.get<Handle *>(0);
+    const auto *b       = norm.get<Handle *>(1);
+    const NodeView from = viewOf(a, "graph.reaches");
+    const NodeView to   = viewOf(b, "graph.reaches");
+    if (from.isDraft() != to.isDraft() || a->graph() != b->graph() ||
+        (from.isDraft() && a->transaction() != b->transaction())) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.reaches",
+            "the two nodes are not in the same graph");
+    }
+    const gc_node_ref_t goal = from.isDraft() ? from.ref : a->index();
+    const size_t slots       = from.isDraft()
+                                   ? from.draft().nodeSlotCount()
+                                   : static_cast<size_t>(graphOf(a, "graph.reaches").nodeCount());
+    std::vector<bool> seen(slots, false);
+    std::vector<gc_node_ref_t> work{to.isDraft() ? to.ref : b->index()};
+    while (!work.empty()) {
+        const gc_node_ref_t at = work.back();
+        work.pop_back();
+        if (at == goal) {
+            return toSlot<Bool>(true);
+        }
+        if (at >= seen.size() || seen[at]) {
+            continue;
+        }
+        seen[at] = true;
+        if (from.isDraft()) {
+            const auto &draft = from.draft();
+            for (auto run :
+                 {draft.normInputsOf(at), draft.withInputsOf(at), draft.ctrlInputsOf(at)}) {
+                work.insert(work.end(), run.begin(), run.end());
+            }
+            for (const gc_node_ref_t in : draft.syncInputsOf(at)) {
+                work.push_back(in);
+            }
+        } else {
+            const GCGraph &graph = graphOf(a, "graph.reaches");
+            for (auto run :
+                 {graph.normInputsOf(at), graph.withInputsOf(at), graph.ctrlInputsOf(at)}) {
+                work.insert(work.end(), run.begin(), run.end());
+            }
+            for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(at)) {
+                work.push_back(edge.pred);
+            }
+        }
+    }
+    return toSlot<Bool>(false);
+}
+
+/// The control regions the node lies in, as their ids in ascending order: the arms, loop conditions
+/// and loop bodies around it. Two nodes may only be merged when they lie in exactly the same ones,
+/// so the survivor runs whenever the replaced node would have -- the key the C++ cse compares
+/// (`armRegions`, std/cxx/opt/generic/generic.cpp). An `inline` body, a block and a dead region are
+/// not control regions: they do not decide when the node runs.
+slot_t controlRegionsKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle  = norm.get<Handle *>(0);
+    const NodeView node = viewOf(handle, "graph.control_regions");
+    std::vector<uint32_t> ids;
+    const auto keepKind = [&](camel::runtime::GCRegionKind kind) {
+        return kind == camel::runtime::GCRegionKind::Arm ||
+               kind == camel::runtime::GCRegionKind::LoopCond ||
+               kind == camel::runtime::GCRegionKind::LoopBody;
+    };
+    if (node.isDraft()) {
+        const auto &draft = node.draft();
+        for (uint32_t r = draft.nodeRegion(node.ref); r != 0; r = draft.region(r).parent) {
+            if (keepKind(draft.region(r).kind)) {
+                ids.push_back(r);
+            }
+        }
+    } else {
+        const GCGraph &graph = graphOf(handle, "graph.control_regions");
+        for (uint32_t r = graph.nodeRegion(handle->index()); r != 0;) {
+            const GCRegion *region = graph.region(r);
+            if (region == nullptr) {
+                break;
+            }
+            if (keepKind(region->kind)) {
+                ids.push_back(r);
+            }
+            r = region->parent;
+        }
+    }
+    std::sort(ids.begin(), ids.end());
+    auto *arrayType = ArrayType::create(Type::Int64());
+    Array *array    = Array::create(mm::autoSpace(), arrayType, ids.size());
+    for (size_t i = 0; i < ids.size(); ++i) {
+        array->set<Int64>(i, static_cast<Int64>(ids[i]), arrayType);
+    }
+    return toSlot(array);
 }
 
 slot_t originKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1284,6 +1502,11 @@ const std::vector<ReadOp> &readOps() {
         {"rule_of", ruleOfKernel},
         {"is_anchor", isAnchorKernel},
         {"is_written_slot", isWrittenSlotKernel},
+        {"touches_variable", touchesVariableKernel},
+        {"attributes_merge", attributesMergeKernel},
+        {"ungated", ungatedKernel},
+        {"reaches", reachesKernel},
+        {"control_regions", controlRegionsKernel},
         {"origin", originKernel},
         {"show", showKernel},
         {"region_of", regionOfKernel},

@@ -594,7 +594,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-bf159d7079a235d8 ok src/stdlib/graph.cml
+ccd380b2e7f057ea ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -604,7 +604,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-94cbdc81d8b733c8 ok src/stdlib/opt.cml
+3f6afb9acd9bdb03 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -4371,6 +4371,7 @@ c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 80d47e036d7ea951 ok test/cases/opt/camel_optimize/stages.cml
 6754ed574bcf5d04 ok test/cases/opt/camel_optimize/word.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
+626c544582501447 ok test/cases/opt/camel_passes/cse_exit_node.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
 2072daa683494b5b ok test/cases/opt/camel_passes/dce_subject.cml
 648abe95a983e184 ok test/cases/opt/camel_passes/float_signed_zero.cml

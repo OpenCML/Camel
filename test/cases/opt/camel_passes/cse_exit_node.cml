@@ -1,0 +1,23 @@
+// The value a graph hands out is an anchor: `graph.replace` refuses to put another node in its
+// place, and a round that tried would stop on the refusal instead of merging the rest. This
+// function prints `x + 1` and then hands out `x + 1`, so one graph holds two equal expressions and
+// the second of them is its exit. The sweep must merge the first into the second's value without
+// naming the exit as a node to replace -- it is the node the others may be replaced by, never one
+// that goes away.
+//
+// The first version of the map-keyed sweep built its plan on the published graph's order and
+// applied it to the draft's, so a plan position named another node than the one it was computed
+// from; here it named the anchor, and the pass stopped with "the node anchors its graph". Expected
+// output (one value per line):
+//   2            shown_and_returned(1): the printed value
+//   3            shown_and_returned(2): the printed value
+func shown_and_returned(x: int) sync {
+    println(x + 1)
+    return x + 1
+}
+
+// The results are used, so that every call stays ordered when the calls are inlined.
+func main() sync {
+    let a = shown_and_returned(1)
+    return a + shown_and_returned(2)
+}
