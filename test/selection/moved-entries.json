@@ -1414,6 +1414,13 @@
       "new": "modules.autodiff_library_reverse/autodiff.or_in_stop_condition",
       "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "split": false
+    },
+    {
+      "old": "ssa_lowering.rebinding_loop.still_refused",
+      "new": "ssa_lowering.rebinding_loop.loop_carried_value",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
     }
-  ]
-}
+    ]
+  }
+

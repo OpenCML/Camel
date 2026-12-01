@@ -1141,10 +1141,18 @@ class Builder {
     /// Whether an argument at `index` of `call` stands at a `var` parameter, which writes the
     /// argument back: the callee's function type says, and a callee this scan cannot name is
     /// answered as one that may write (a write-back lost to a value is a wrong program, a cell
-    /// costs one unit).
+    /// costs one unit). `definite` says the answer came from a signature this scan read, which is
+    /// what the new lowering needs to answer the write-back as a value (`varArgumentCellOf`).
     bool argumentMayWriteBack(
         const GCT::Node *call, size_t index,
-        const std::vector<std::unordered_map<std::string, const GCT::Node *>> &scopes);
+        const std::vector<std::unordered_map<std::string, const GCT::Node *>> &scopes,
+        bool *definite = nullptr);
+    /// Whether the callee of `call` reads the parameter at `index` inside a branch's arm: a read
+    /// there is answered by the branch's join, so a write-back the call leaves in a cell has no
+    /// place to be read from there, and such a call is refused instead of carried as a value.
+    /// Answered `true` for every callee this scan cannot read -- a shape it cannot read keeps the
+    /// refusal it had before a write-back was carried as a value at all.
+    bool calleeReadsVarParamInArm(const GCT::Node *call, size_t index);
     /// Whether `name` stands for a value built as SSA: such a name is not a constant the compiler
     /// knows, the same way the cell it stands for was not (what it holds may be another value by
     /// the time an unrolled loop or a static key runs).
@@ -1152,6 +1160,38 @@ class Builder {
     /// `x = e` where `x` is SSA (NodeKind::ASSIGN, form Plain or Rebuilt): the write is the new
     /// value, and nothing is stored. Null when the node is not such a write.
     node_handle_t ssaAssignmentOf(const GCT::node_ptr_t &gct);
+
+    /// A `var` handed to a call at a `var` parameter: a `var` parameter is a value passed in and a
+    /// value passed back (design principles 3.5: `f(x)` with `var y` is `x = f'(x)`, and the
+    /// parameter's final value *is* a return value). So the call is handed a cell made for it,
+    /// holding the name's current value, and the value the callee leaves in that cell is the
+    /// name's next version -- taken by the next read or write of the name
+    /// (`flushVarArgumentWriteBack`). The cell belongs to the call: no read of the name goes
+    /// through it and no later call shares it.
+    struct VarArgumentWriteBack {
+        /// The cell the call was handed for this argument.
+        node_handle_t cell = nullptr;
+        /// The call that writes it. The read that takes the write-back is
+        /// `:var/after(cell, call)`, the same edge a read of a variable after a call through a
+        /// function value takes (`variableAfterCall`), so the call runs before that read.
+        node_handle_t call = nullptr;
+    };
+    std::unordered_map<SsaEnv::decl_key_t, VarArgumentWriteBack> varArgumentWriteBack_;
+    /// The cells `varArgumentCellOf` made, so the call's own checks can tell one from the cell of a
+    /// declaration (`isVarArgumentCell`).
+    std::unordered_set<node_handle_t> varArgumentCells_;
+    /// Whether `node` is the cell a call was handed for one of its `var` arguments.
+    bool isVarArgumentCell(node_handle_t node) const {
+        return node != nullptr && varArgumentCells_.count(node) != 0;
+    }
+    /// The cell this call hands to a `var` parameter in place of the name's value, and the pending
+    /// write-back it stands for.
+    node_handle_t
+    varArgumentCellOf(const SsaEnv::Entry *entry, node_handle_t value, node_handle_t call);
+    /// Takes the write-back a call left in its cell, if the name has one pending: the name is
+    /// rebound to the value the callee left, and this write reaches the arm's record and the loop
+    /// head the way any other write does.
+    node_handle_t flushVarArgumentWriteBack(const std::string &name);
 
     /// A `var` that does not escape becomes SSA: every read takes the value of the write that made
     /// it, and no read node is left reading the cell. A `var` that escapes -- captured by a
