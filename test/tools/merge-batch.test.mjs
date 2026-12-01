@@ -1405,9 +1405,10 @@ const genTwo = generatedScenario('gen-two', (work) => {
     return ['lane/a', 'lane/b'];
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
-check('the file is regenerated once for the batch and its check runs once', genTwo.calls.join(',') === 'write,check', genTwo.calls.join(','));
+check('the file is checked, regenerated once for the batch, and checked again', genTwo.calls.join(',') === 'check,write,check', genTwo.calls.join(','));
 
-// Two listed files that one command writes and checks: the command runs once, not once per file.
+// Two listed files that one command writes and checks: the step walks the entries and runs that check
+// for each of them, and a current file is not rewritten, so the batch pays two checks and no write.
 const genSharedBase = {
     ...generatedBase,
     'generated2.txt': 'second\n',
@@ -1429,7 +1430,7 @@ const genShared = addedScenario(
     genSharedBase,
 );
 const sharedCalls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
-check('files that share one command are regenerated and checked by it once', genShared.status === 0 && sharedCalls.join(',') === 'write,check', `${genShared.out}\n${sharedCalls.join(',')}`);
+check('files that share one command are each checked by it, and neither is rewritten', genShared.status === 0 && sharedCalls.join(',') === 'check,check', `${genShared.out}\n${sharedCalls.join(',')}`);
 const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
 check(
     'the tree holds the regenerated file, with both lanes sources',
@@ -1439,7 +1440,7 @@ check(
 check(
     'the regeneration is one merge commit with a Lane-Reading trailer',
     git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
-        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files regenerated on the merged tree' &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files checked and regenerated on the merged tree' &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() !== '',
     git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
 );
