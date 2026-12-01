@@ -40,10 +40,17 @@ const root = path.resolve(here, '..', '..', '..')
 
 const argv = process.argv.slice(2)
 const binArg = argv.indexOf('--bin')
+const defaultBin = path.join(root, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 const bin =
     binArg >= 0 ?
         path.resolve(argv[binArg + 1]) :
-        (process.env.CAMEL_BIN ?? path.join(root, 'out', 'latest', 'bin', 'camel.real'))
+        (process.env.CAMEL_BIN ?? defaultBin)
+if (!fs.existsSync(bin)) {
+    // Every module would read 0 operators with status "spawn-failed"; that table would look like a
+    // module registry that lost its contents. Refuse instead of writing it.
+    console.error(`no camel binary at ${bin}: pass --bin <camel> or set CAMEL_BIN`)
+    process.exit(2)
+}
 
 // The whole module list is written in one place (CMakeLists.txt, CAMEL_ALL_MODULES) so that a module
 // added there is added here by the same act. `verify` is in that list but has no `.cml`: it is the
@@ -83,7 +90,10 @@ function runTime(module) {
     } catch (error) {
         status = error.status ?? 'spawn-failed'
         out = error.stdout ?? ''
-        stderr = (error.stderr ?? '').split('\n')[0] ?? ''
+        // A run that never started has no stderr; without its code the note would read the same as a
+        // module that ran and listed nothing.
+        const detail = (error.stderr ?? '') || (error.code ? `${error.code} ${String(error.message).split('\n')[0]}` : '')
+        stderr = String(detail).split('\n')[0].replaceAll(',', ';')
     }
     const rows = out.split('\n').filter((line) => line.startsWith('OPERATOR '))
     const ofModule = (name) =>
