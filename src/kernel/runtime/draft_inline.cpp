@@ -1159,8 +1159,46 @@ GCGraph *specializeGraphWithBindings(
             binding.index = *rootIndex;
         }
     }
-    const std::vector<RuntimeSpecializationBindingKey> merged =
+    std::vector<RuntimeSpecializationBindingKey> merged =
         mergeBindingKeys(accumulated, std::move(incoming));
+    // The copy has to state the formals this call still passes, one for one: the call drops an
+    // argument for every formal its own bindings erase, and gets back the callee's ports minus
+    // exactly those. Rebuilding from the root is only the same copy when the entry it is rebuilt
+    // from erases the formals the callee it names does: an entry one erasure short states another
+    // signature than the call was written against, and the call would be handed the copy's next
+    // formals' arguments (a string where the copy's first parameter expects an int, which the
+    // commit reads as a broken graph). Such a call is specialized from the graph it names, as it
+    // was before there was an entry at all.
+    if (onCopy) {
+        const auto callGone = [&bindings](FormalKind kind) {
+            return std::ranges::count_if(bindings, [kind](const DraftFormalBinding &binding) {
+                return binding.bindsValue() && binding.kind == kind;
+            });
+        };
+        const auto keyGone = [&merged](RuntimeSpecializationBindingKind kind) {
+            return std::ranges::count_if(
+                merged,
+                [kind](const RuntimeSpecializationBindingKey &binding) {
+                    return binding.kind == kind && binding.value != NullSlot;
+                });
+        };
+        const bool sameNorm =
+            root->normPorts().size() - keyGone(RuntimeSpecializationBindingKind::Norm) ==
+            baseGraph->normPorts().size() - callGone(FormalKind::Norm);
+        const bool sameWith =
+            root->withPorts().size() - keyGone(RuntimeSpecializationBindingKind::With) ==
+            baseGraph->withPorts().size() - callGone(FormalKind::With);
+        const bool sameClosure = root->closureNodes().size() -
+                                     keyGone(RuntimeSpecializationBindingKind::Closure) -
+                                     keyGone(RuntimeSpecializationBindingKind::Lift) ==
+                                 baseGraph->closureNodes().size() - callGone(FormalKind::Closure);
+        if (!sameNorm || !sameWith || !sameClosure) {
+            root        = baseGraph;
+            accumulated = {};
+            onCopy      = false;
+            merged      = makeRuntimeSpecializationKey(baseGraph, bindings).bindings;
+        }
+    }
     if (onCopy && merged == accumulated) {
         // The call names no formal the copy does not already carry: the copy is that binding set.
         return const_cast<GCGraph *>(baseGraph);
