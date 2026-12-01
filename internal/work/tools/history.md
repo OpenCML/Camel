@@ -665,3 +665,18 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **⑤ `host_tokens` 自检读 `/proc/locks` —— 记已知红，冻结后做。** 决策者："自检不该依赖 `/proc/locks` 在容器里可见，改成读令牌池自己的记账。" ⇒ 冻结前**不修**，作为**已知红**记在冻结页（原因写清：那个跑法下 `/proc/locks` 看不到 flock 持有）。
 
 **⑥ `camel-remote.ps1` 加 `-Build` 直通 —— 批了，现在加（一行）。** 让 runner 的 `--build` 能选到 `out/debug`；`-Build` 为空时行为逐字不变。卡片同 `task-655`。**同一批还确认了 `draft-undo` 那一格可以用"关 python 的 Debug 产物"取读数，口径照标注写。**
+
+## 2026-12-01T13:30:00+08:00 `-Build` 落地（`288b536df0`）；`merge_batch` 自检从 5 红到 3 红，剩 2 条是第三个口径
+
+**`-Build` 直通（决策者 `D-1201-077 ⑥`）已提交**：`internal/tools/camel-remote.ps1`，1 文件 `+16/−5`。形状：`[ValidateSet('release','debug')][string]$Build = ''`；非空时 `$buildArg = " --build '$Build'"` 拼进**两条** runner 命令（`--changed` 那条与 `-Plan` 那条），位置在 `--jobs $CAMEL_JOBS$tierArg$buildArg$listKnownArg`；`$verifyTag` 同步到 `debug`/`latest`（否则 guard 会去验 `out/latest`、放过一个没人验过的 `out/debug`）。**没碰判据、等待、白名单。**
+- 判据①：`-Config Debug -Build debug -Plan <两条计划> -Tier fast` ⇒ `exit 0`、`[INFO] camel executable (debug): …/out/debug/bin/camel`、`summary.json` 里 `build = "debug"`、`tier = "fast"`。
+- 判据②：不带 `-Build` 时与旧脚本输出**逐字相同**（505 行 vs 505 行，16 行不同全是 run id / `HOST_OVERLAP` 区间 / `[PASS] … ms` / 临时脚本名）。
+- 判据③：`-Build release` 与不传等价。
+- 本地门：`camel-remote-args.test.ps1` ⇒ **`55 checks, 0 failed`**。
+- **环境前提（实测）**：宿主上没有 `out/debug` 时，只给 `-Build debug` 会 `exit 2`，提示 `Build it with the shared helper … -Config Debug; the Debug tier never falls back to out/latest` ⇒ 先 `-Config Debug` 建一次。
+
+**`merge_batch` 自检：5 红 → 3 红**（`node --test test/tools/merge-batch.test.mjs`）：
+- `genTwo`：序列改 `check,write,check`、提交主题 `generated files checked and regenerated on the merged tree`、删掉工具里"提交后再 check 一遍"的循环；
+- `genShared`：实测调用序列是 `check,check`（两文件本来新鲜、命令被调两次没有 write），夹具**如实**改成断言 `check,check` 并改掉那句"命令只跑一次"的注释；
+- **剩 2 条 arrival 红是第三个口径**：`pages and their generated table arrive meanwhile` / `a page that arrives meanwhile and fails the link check`，都停在第一推被**真钩子** `scripts/hooks/pre-push:168` 以 `pre-push: an unreadable range is not a clean one.` 拒掉（`the range f098948c53ea..8f2054de`）；工具把它**误读成"集成尖动了"**，去 `re-merging over 1 commit(s)…`，然后 `merge-batch: the batch does not merge onto f098948c53ea ()`（括号空）⇒ `pushed REFUSED (exit 1)`。
+- ⇒ 这属"**工具怎么反应于'推被钩子拒'**"的缺口（误判为尖移动），**归决策者的工具/钩子域**；**不为绿改断言**，另记。
