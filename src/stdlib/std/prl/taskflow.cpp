@@ -2060,12 +2060,62 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         try {
             Frame *child = framePool_.acquire(graph->frameLayout());
             block.frame  = child;
-            // The values the rounds read from outside the repetition: the frame's own, copied
-            // before the block starts. The static area is the graph's and is shared, not copied.
-            const auto *dynamic = child->runtimeDataLayout();
-            for (size_t idx = 1; idx < dynamic->size(); ++idx) {
-                const auto slotIdx = static_cast<camel::runtime::gc_data_idx_t>(idx);
+            // The values the rounds read from outside the repetition: the slots the loop's own
+            // nodes read and that no node of the loop writes in the round, copied before the block
+            // starts. The static area is the graph's and is shared, not copied.
+            //
+            // Not the whole dynamic area: a slot of a node inside the loop has no value when a
+            // block starts -- nothing has run it -- and copying every slot read it as one. A Debug
+            // pool fills a frame with the marker of a slot never written, so that read was the
+            // guarantee's error (`frame.h:154`, "Accessing uninitialized slot"), and a Release
+            // build read whatever the frame held before instead.
+            const size_t loopEnd =
+                std::min<size_t>(static_cast<size_t>(loop.position) + 1, plan.topo.size());
+            const auto loopSlot = [&](size_t i) {
+                const auto *node = requireNode(graph, plan.topo[i]);
+                return static_cast<camel::runtime::gc_data_idx_t>(node->dataIndex);
+            };
+            // What the round writes: the condition's and the body's nodes. The loop node's own
+            // slot is not one of them -- its value is carried in from before the loop.
+            const auto writtenInRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
+                for (size_t i = loop.begin; i < loop.position; ++i) {
+                    if (loopSlot(i) == slotIdx) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            const auto slotCount =
+                static_cast<camel::runtime::gc_data_idx_t>(child->runtimeDataLayout()->size());
+            std::vector<camel::runtime::gc_data_idx_t> carried;
+            const auto carryInput = [&](const gc_node_ref_t inputRef) {
+                const auto slotIdx = dataIndexOf(graph, inputRef);
+                if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx)) {
+                    return;
+                }
+                if (std::find(carried.begin(), carried.end(), slotIdx) != carried.end()) {
+                    return;
+                }
+                carried.push_back(slotIdx);
                 child->set(slotIdx, frame->get<slot_t>(slotIdx));
+            };
+            for (size_t i = loop.begin; i < loopEnd; ++i) {
+                const gc_node_ref_t nodeRef = plan.topo[i];
+                for (const gc_node_ref_t inputRef : graph->normInputsOf(nodeRef)) {
+                    carryInput(inputRef);
+                }
+                for (const gc_node_ref_t inputRef : graph->withInputsOf(nodeRef)) {
+                    carryInput(inputRef);
+                }
+            }
+            // The repetition's own slot: the value it carries across rounds. No node of the loop
+            // reads it as an input -- it is the plan's field (`ExecLoop::stateSlot`), not an edge
+            // of the graph -- so a set of slots gathered from the loop nodes' inputs cannot reach
+            // it, and this copy looks redundant beside them and is not. A block that starts
+            // without it starts with nothing to fill; with this line gone the run does not fail
+            // at the fan-out, it fails later in the rounds, on the value this slot should hold.
+            if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
+                child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
             }
             if (keep) {
                 auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
