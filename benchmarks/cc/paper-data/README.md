@@ -15,14 +15,14 @@ order, taken from the contract's own table. It is data, not a reading.
 |---|---|
 | `columns.json` | the twelve file names and their columns, in order |
 | `paper-data.mjs` | the generator: one subcommand per file, plus `all` |
-| `check-headers.mjs` | the header check: every file's header against `columns.json`, every row against its header, and the meta file's four pieces |
+| `check-headers.mjs` | the header check: every file's header against `columns.json`, every row against its header, the meta file's four pieces, and the implementation behind every pass |
 
 The runtime-cost paragraph of the paper has no mock file — the contract names the file
 `runtime-cost.csv` and no mock defines its header. Its shape is the long table the coordinator chose
 when the contract left no column list: `item,program,backend,metric,value,unit,reps,take,meta`, one
 row per number the paragraph quotes, each row carrying its own provenance in `meta`.
 
-## Two rules that decide every cell
+## Three rules that decide every cell
 
 **It never times anything itself.** A time cell is copied from a reading the program took *inside*
 itself (`time::timed`, `--time-phases`, `std::profile`). A clock started around a child process
@@ -34,6 +34,15 @@ number comes from. Where a column needs such a reading and none exists, the cell
 says which column that is and why. An empty cell is a fact about the reading; a filled-in guess
 would take the place of a reading in the paper. This is why several files here are header-only: they
 are shapes waiting for a reading, and the meta file says so by name.
+
+**It says which set answers each pass.** A time cell printed by "the optimizer" comes from one of two
+programs: the C++ fast path (`std::opt`, `std::cxx::fold`, the schedulers) or the Camel library
+(`opt::fold`, `vmap`, `vjp`). Every meta file therefore carries `implementation`, one entry per pass
+a reading of that file goes through, each sentence naming the set and the file it lives in. A pass
+whose answer this tree does not write down is `null`, with the reason in `implementation_note`
+beside it -- never a guess. `check-headers.mjs` refuses a meta file with no `implementation`, with a
+pass whose sentence is empty, or with a `null` that has no note; it does not check whether a
+sentence is true.
 
 The generator also writes nothing but data: one CSV and one meta file per family. It runs no pass,
 edits no page and draws no conclusion.

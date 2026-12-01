@@ -426,6 +426,88 @@ const GENERATORS = {
   }
 }
 
+// ---------------------------------------------------------------- which set answers a pass
+
+// The contract asks every file to say, per pass, whether the C++ fast path or the Camel library
+// answered the name. A timing of "the optimizer" is two different programs depending on the answer,
+// and a reader who cannot see it cannot tell a change of implementation from a change of speed.
+// Each sentence is read off the tree, and nothing here is a guess: a pass whose answer this tree does
+// not write down stays null with the reason in IMPLEMENTATION_NOTES.
+const IMPLEMENTATION = {
+  // The optimizing pipeline and its C++ stages. std.cml says the optimize-by-default choice resolves
+  // to `std::opt` and that this name runs the C++ pipeline; the Camel stages are the separate module
+  // `opt`, kept beside the C++ ones so the two can be compared
+  // (test/plans/feat/opt/cxx_isolation.plan.toml).
+  'std::opt': 'native, the C++ pipeline: src/stdlib/std.cml says the optimize-by-default choice resolves to this name and that this name runs the C++ pipeline',
+  'std::cxx::fold': 'native: the C++ fold stage, declared under namespace cxx in src/stdlib/std.cml',
+  'std::cxx::cse': 'native: the C++ cse stage, declared under namespace cxx in src/stdlib/std.cml',
+  'std::cxx::dce': 'native: the C++ dce stage, declared under namespace cxx in src/stdlib/std.cml',
+  'std::cxx::inline': 'native: the C++ inline stage, declared under namespace cxx in src/stdlib/std.cml',
+  'std::cxx::algebra': 'native: the C++ algebra stage, declared under namespace cxx in src/stdlib/std.cml',
+  'std::cxx::saturate': 'native: the C++ saturating road, declared under namespace cxx in src/stdlib/std.cml',
+  'opt::fold': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::fold',
+  'opt::cse': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::cse',
+  'opt::dce': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::dce',
+  'opt::inline': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::inline',
+  'opt::algebra': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::algebra',
+  'opt::saturate': 'the Camel library src/stdlib/opt.cml; its native counterpart is std::cxx::saturate',
+  // The transforms: the Camel libraries answer these, and the derivative is assembled out of them.
+  with_grad: 'both sets answer it: the Camel library assembles it as grad keeping the value (src/stdlib/vjp.cml), and the autodiff module also declares it (src/stdlib/autodiff/signatures/autodiff.cml) and answers autodiff::with_grad_aux',
+  vjp: 'the Camel library src/stdlib/vjp.cml, assembled there as transpose(split(jvp(f))) out of the transforms module',
+  vmap: 'the Camel library src/stdlib/array.cml, declared as a macro in src/stdlib/transforms/signatures/transforms.cml',
+  'rewrite<[…]>': 'the Camel library src/stdlib/rewrite.cml: the rewrite operator, whose rule set is the one named in its angle brackets',
+  'jit::compile': 'native: the kernel reads the jit tags itself, and the tag table names jit::compile as the reader',
+  'tiles::compile': 'native: the kernel reads the tiles tags itself, and the tag table names tiles::compile as the reader',
+  'onnx::export': 'the Camel module src/stdlib/onnx.cml (onnx:export_model)',
+  'onnx::model': 'the Camel module src/stdlib/onnx.cml (onnx:model)',
+  // The schedulers: declared in std.cml without a body, so the kernel answers them.
+  'std::nvm': 'native: declared in src/stdlib/std.cml without a body, so the kernel\'s node VM answers it',
+  'std::fvm': 'native: declared in src/stdlib/std.cml without a body, so the kernel\'s bytecode VM answers it',
+  'std::jit': 'native: declared in src/stdlib/std.cml without a body, so the kernel\'s JIT VM answers it',
+  'std::prl': 'native: declared in src/stdlib/std.cml without a body, so the kernel\'s parallel scheduler answers it',
+  'std::cpp': 'native: declared in src/stdlib/std.cml without a body, so the kernel\'s C++ translator and compiler answer it'
+}
+
+// A sentence a row needs beside a value that is true but incomplete: the sets are named and the
+// default is not claimed, because the tree does not state it.
+const IMPLEMENTATION_NOTES = {
+  with_grad: 'which of the two answers a bare with_grad is written down nowhere in this tree; both are named rather than picking one'
+}
+
+// Which passes each file's readings pass through. A file names the ones its own cells depend on, not
+// the whole pipeline: perf-startup reads no optimizer, and local-rewrite reads the optimizer's stages.
+const IMPLEMENTATION_BY_CSV = {
+  'perf-matrix': ['std::nvm', 'std::fvm', 'std::jit', 'std::prl', 'std::cpp', 'std::opt'],
+  'perf-startup': ['std::nvm', 'std::fvm', 'std::jit', 'std::prl', 'std::cpp'],
+  'perf-b1-size': ['std::opt', 'std::nvm', 'std::fvm', 'std::jit', 'std::cpp'],
+  'perf-e-size': ['std::opt', 'std::nvm', 'std::fvm', 'std::jit', 'std::cpp'],
+  'perf-cores': ['std::opt', 'std::prl', 'std::fvm'],
+  'perf-bounds': ['std::opt', 'std::prl'],
+  'local-rewrite': ['std::opt', 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'opt::algebra', 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce', 'std::jit'],
+  'rewrite-eqsat': ['std::cxx::saturate', 'opt::saturate', 'std::opt'],
+  'rewrite-native': ['opt::fold', 'opt::cse', 'opt::dce', 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce'],
+  libraries: ['with_grad', 'vjp', 'vmap', 'onnx::export', 'onnx::model', 'tiles::compile', 'std::cxx::saturate', 'rewrite<[…]>'],
+  'stage-faults-roots': ['std::opt', 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'opt::algebra', 'std::cxx::fold', 'std::prl', 'std::cpp'],
+  'stage-faults-injected': ['std::opt', 'opt::fold', 'opt::cse', 'opt::dce'],
+  'runtime-cost': ['std::opt', 'opt::fold', 'opt::cse', 'with_grad', 'std::cxx::saturate', 'jit::compile']
+}
+
+function implementationOf(name) {
+  const passes = IMPLEMENTATION_BY_CSV[name] ?? []
+  return Object.fromEntries(passes.map((pass) => [pass, IMPLEMENTATION[pass] ?? null]))
+}
+
+function implementationNoteOf(name) {
+  const passes = IMPLEMENTATION_BY_CSV[name] ?? []
+  const unstated = passes.filter((pass) => IMPLEMENTATION[pass] === undefined)
+  const parts = []
+  if (unstated.length > 0) parts.push(`本树查不到：${unstated.join(', ')}`)
+  for (const pass of passes) {
+    if (IMPLEMENTATION_NOTES[pass]) parts.push(`${pass}: ${IMPLEMENTATION_NOTES[pass]}`)
+  }
+  return parts.length > 0 ? parts.join('; ') : null
+}
+
 // ---------------------------------------------------------------- writing
 
 function buildMeta(name, family, produced, options) {
@@ -452,6 +534,10 @@ function buildMeta(name, family, produced, options) {
       window: options.window
     },
     timing: 'program-internal only: every time cell is copied from a reading the program took inside itself; this script starts no clock',
+    // The pass each reading goes through, and which set answers that name, pass by pass: a reading of
+    // "the optimizer" is two different programs depending on the answer.
+    implementation: implementationOf(name),
+    implementation_note: implementationNoteOf(name),
     unreadable: produced.unreadable,
     inputs: produced.inputs.filter(Boolean),
     generated_at: new Date().toISOString()

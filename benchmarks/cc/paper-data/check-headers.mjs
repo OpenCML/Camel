@@ -12,7 +12,8 @@
  * cheap, rather than discovered in the figure.
  *
  * It reads only what a generator wrote: the CSV's header against `columns.json`, every row against
- * that header's width, and the meta file's four pieces. It writes nothing and concludes nothing.
+ * that header's width, the meta file's four pieces the contract asks for, and the fifth: the
+ * implementation behind every pass a reading goes through. It writes nothing and concludes nothing.
  *
  * Where the contract has no mock file to compare against (the mock files live in the archive
  * repository), `columns.json` is the copy of the contract's own column list, and this check compares
@@ -152,11 +153,39 @@ for (const family of families) {
     failures.push(`meta ${family.name}.meta.json: says ${meta.rows} rows, the CSV holds ${rows.length}`)
     continue
   }
+  // The fifth piece: every pass a reading goes through, and which set answers it. Presence and shape
+  // only -- this cannot tell whether a sentence is true, and does not try. A pass with no sentence is
+  // a gap; a pass whose answer this tree does not state is null, and then the reason must be beside it.
+  const implementation = meta.implementation
+  if (!implementation || typeof implementation !== 'object' || Array.isArray(implementation)) {
+    failures.push(`meta ${family.name}.meta.json: no implementation, so no pass says which set answers it`)
+    continue
+  }
+  const passNames = Object.keys(implementation)
+  if (passNames.length === 0) {
+    failures.push(`meta ${family.name}.meta.json: implementation names no pass`)
+    continue
+  }
+  const blank = passNames.filter((pass) => {
+    const value = implementation[pass]
+    return typeof value === 'string' ? value.trim().length === 0 : value !== null
+  })
+  if (blank.length > 0) {
+    failures.push(
+      `meta ${family.name}.meta.json: implementation has no sentence for ${blank.join(', ')} (null with implementation_note is the only way to say "not in this tree")`
+    )
+    continue
+  }
+  const unstated = passNames.filter((pass) => implementation[pass] === null)
+  if (unstated.length > 0 && (typeof meta.implementation_note !== 'string' || meta.implementation_note.trim().length === 0)) {
+    failures.push(`meta ${family.name}.meta.json: implementation leaves ${unstated.join(', ')} null with no implementation_note`)
+    continue
+  }
   checked += 1
   if (!quiet) {
     const filled = rows.reduce((sum, row) => sum + row.filter((value) => value.length > 0).length, 0)
     process.stdout.write(
-      `ok ${family.name} rows=${rows.length} placeholders=${family.placeholders} columns=${header.length} filled_cells=${filled}\n`
+      `ok ${family.name} rows=${rows.length} placeholders=${family.placeholders} columns=${header.length} filled_cells=${filled} implementation=${passNames.length}\n`
     )
   }
 }
