@@ -267,3 +267,12 @@ diff --stat origin/integration...HEAD: 7 files, +171
 - **`feat/runtime` 函数值相关：成立**。`fastvm_invoke.twice` 与 `timed.{fvm,jit,nvm,prl}` 全 PASS，`total: 38, pass: 38, fail: 0`；其中 `ran as written … 3 (nvm)` 是 `lane/backend-copy-record` 已进尖的实证。
 - **第 4 步"已判未达、降为可停格、不追"未被重开：成立**。尖上只有一次有界冲刺 `d8744dd4ea`（02:04）带一笔 `7c720c5c42`（4 文件 +40/−23，`std::profile opstats` 改问声明），而 `history.md` 02:30 那条明写"第 4 步本身仍以 `groupPassWords`（`pass_spec.cpp`）为未达"；`ReferenceCamelPass` / `applyCamelPassLexically` 均 0 命中，散落的旧转接不在，也没有对应 `known_fail`。
 - **附：施加器只剩一份**。`CamelPassApplier`（`camel_pass_applier.cpp:55`，经 `makeCamelPassApplier` 造）是唯一实现；`pass.cpp` 的 `registerCamelPass` 是注册面。
+
+## 2026-12-01 `export-one-road` 整条归档（协调者摘要）
+
+- 按决策者 `D-1201-072 ②`（pass 能翻译的程序不许为了让这条测试变绿而移出覆盖面；只有 pass 确实拒绝的才移出），车道先回退了枝上对 **20 个 `.cml`** 的改写（保留 `PROGRAMS` 26 条、`known_fail` 留着指向 ORT），判据回来是 **`total: 158, pass: 125, fail: 31, known failures: 2`**，`known failure changed its mind` 没有消失。
+- **原因（否决点）**：那 20 个 `.cml` 的改写与同枝里为它们写的约 30 条计划条目、以及 `pass_export.py` 的断言是同一件事；只退文件、条目仍按新形状断言 ⇒ 31 条红。**「只退一半」在物理上不存在。**
+- **A 类证据不成立**：所谓 20 个程序 pass 真拒绝，是枝先把它们改成 `main` 里 `onnx:save` / `:io/println`（副作用进 `main`）之后必然被拒；A 类的定义是 pass 本身翻不了，不是我们把它改成翻不了。表留档，标签改为「在改写之后 pass 拒绝它们」。
+- **真实的两件事（留档）**：① 尖上 `known_fail` 指向的 `ConvTranspose` / `MaxUnpool` 缺核是真实外部限制，标记活着（`[stderr] NOT_IMPLEMENTED : Could not find an implementation for ConvTranspose`）；② 本枝的一条路迁移没有做成，冻结夜不写它的进展。
+- **裁决**：`lane/export-model-one-road @ 14cc423cfd8d` 与 `lane/export-model-one-road-programs-evidence @ e26ddb42d481` 都打存档标签、都不装、枝先不删；重做方向进 backlog（逐程序先用尖的形状实测能否导出，不许先改文件再报结果）。
+- 连带：`lane/export-model-one-road-perf-mark` 撤（存档标签、枝已删）——`PROGRAMS` 不收窄 ⇒ perf 层那个标记永远活着，删它就是假绿。
