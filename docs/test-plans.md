@@ -954,6 +954,13 @@ fast layer's cases, so the rule is:
   with, so the comparison stays inside what ran. An entry without `backends` is not affected, and neither
   is an entry none of whose back ends is listed (a case written for `prl` runs as written); the list
   chooses among copies and does not delete a case. A lane's own run, with no option, is therefore fvm.
+  So `--backends` is a **selector among copies**, not a filter on entries: when the list names none of
+  the back ends an entry declares, every copy is left out and the entry still runs, as written. The run
+  then says so rather than leaving the reader to guess: the summary carries `, ran as written, outside
+  the back ends asked for: N (nvm)` and one `[INFO] <case> ran as written, outside the back ends asked
+  for (nvm)` line per such case. Neither number is `skip` (the case ran) and neither is `back end not
+  selected` (that counts copies the list chose away from); without them a green narrow reading would
+  read as "the back end that was asked for carried this case".
 - A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
   the batch (whether or not the batch changes the build's inputs), on fvm plus each back end whose source
   the batch changes (`node scripts/test.js --changed --list-backends`). The reading record
