@@ -5,7 +5,7 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：5 页
+## 现在在等作者：7 页
 
 | 页 | 问什么 |
 | --- | --- |
@@ -13,7 +13,9 @@
 | [`2026-12-01-how-to-time-a-commit`](2026-12-01-how-to-time-a-commit.cn.md) | 在 Camel 程序里，怎样把一次 `commit` 计时？ |
 | [`2026-12-01-jit-array-ops`](2026-12-01-jit-array-ops.cn.md) | 机器码里的数组操作走运行时调用（JIT 的能力缺口） |
 | [`2026-12-01-moved-entries-fanout`](2026-12-01-moved-entries-fanout.cn.md) | 问题：`moved-entries.json` 表达不了"一个条目长出多个后端臂"，谁改、怎么改 |
+| [`2026-12-01-night-rulings`](2026-12-01-night-rulings.cn.md) | 2026-12-01 夜：五个等裁的口子（决策者离线，我按默认继续） |
 | [`2026-12-01-prl-call-arm-criterion`](2026-12-01-prl-call-arm-criterion.cn.md) | `prl` 的 `call` 档：判据线要不要保留？ |
+| [`2026-12-02-copynodeof-and-cse-order`](2026-12-02-copynodeof-and-cse-order.cn.md) | `copyNodeOf` 按甲删去，和"分支携带收尾"，先做哪个？ |
 
 ## 生成器不会删的行：305 行（页已不在 `questions/` 里）
 
