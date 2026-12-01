@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：475 页（`<日期>-<主题>.cn.md`）
+## 索引：479 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -14,10 +14,14 @@
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
 | 2026-12-02 | [`2026-12-02-fold-draft-visibility-probe.cn`](2026-12-02-fold-draft-visibility-probe.cn.md) — 探针：同一草稿里 `replace` 之后，查询看到的是新值（前提成立） |
+| 2026-12-02 | [`2026-12-02-merge-sort-fanout-reading.cn`](2026-12-02-merge-sort-fanout-reading.cn.md) — ② 运行期读数：开了几个 task graph、handoff 有没有发生、天花板是规则不是缺陷 |
+| 2026-12-02 | [`2026-12-02-merge-sort-layer-comparison.cn`](2026-12-02-merge-sort-layer-comparison.cn.md) — 逐层计时对比（D-1202-009）：每一段自身都更快，但并行因子丢了，净效果是旧用例慢 3.2× |
 | 2026-12-02 | [`2026-12-02-overnight-0000.cn`](2026-12-02-overnight-0000.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃 |
 | 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
 | 2026-12-02 | [`2026-12-02-paper-readings-ledger.cn`](2026-12-02-paper-readings-ledger.cn.md) — 论文可用数台账（冻结前最后一版）：每一句 → 哪一个数 → 哪棵树、哪个二进制、哪个窗 |
+| 2026-12-02 | [`2026-12-02-paper-window-commit-cost.cn`](2026-12-02-paper-window-commit-cost.cn.md) — 窗口读数 · 段 4：`e8-commit-cost` —— 一次小编辑的提交代价（`100..100000`，两 tier，`reps=5`） |
+| 2026-12-02 | [`2026-12-02-paper-window-rewrite-eqsat.cn`](2026-12-02-paper-window-rewrite-eqsat.cn.md) — 窗口读数 · 段 7：`rewrite-eqsat` —— 贪心路 vs 饱和路（`rewrite-timed.cml`，**一个程序、单次**） |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
