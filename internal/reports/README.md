@@ -13,7 +13,7 @@
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
-| 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（占位不是记录） |
+| 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-citable-readings.cn`](2026-12-01-citable-readings.cn.md) — 论文可复现性 · 可引读数清单 |
