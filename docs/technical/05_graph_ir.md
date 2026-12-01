@@ -112,7 +112,7 @@
 
 - **转换（`CAST`）**：不再是节点种类。一次转换是 `:op/cast` 的调用（一个 `OPER` 节点）：建图期由 `Builder::conversionNodeOf` 按源类型与目标类型解析出算子，再用 `addOperNode` 建节点（`compile/src/gir/builder_control.cpp#conversionNodeOf`）。**`Norm` 入边**为待转换值，节点的结果类型是目标类型；通常不自带控制语义，需与上游 `Ctrl` 组合时由调度保证序。
 
-- **拷贝（`COPY`）**：同样不再是节点种类。一次拷贝是 `:op/copy` 的调用，用于需要打破共享、满足值语义或 ABI 要求的场景（如复合类型按副本传递）。入出以 **`Norm`** 为主。建图期不再为**静态区常量的读**造这个调用：常量读就是那条 `DATA`（`dataIndex < 0`），它在原地写判定里算作被共享（`src/stdlib/std/exec/exec_plan.cpp#initialValueMadeHere` 对静态区回答 false），于是要改它的地方只能复制——复制由计划安排，不由前端插入。
+- **拷贝（`COPY`）**：同样不再是节点种类。一次拷贝是 `:op/copy` 的调用，由 `Builder::copyNodeOf` 用 `addOperNode` 建（`compile/src/gir/builder_control.cpp#copyNodeOf`），用于需要打破共享、满足值语义或 ABI 要求的场景（如复合类型按副本传递）。入出以 **`Norm`** 为主。
 
 - **`FILL`**：在运行时**构造复合值**（如 `struct` / `tuple` / `array` 等）的聚合节点；多个 **`Norm` 入边**对应各字段/元素来源，出边为合成后的单一值。
 
@@ -218,7 +218,7 @@
 
 旧的那一层节点子类——`DataNode`、`PortNode`、`FuncNode`、`OperNode`、`BrchNode` / `JoinNode`、`GateNode`、`AccsNode`、`CastNode`——已移除：职责由 `GCNode` 加负载结构承担，建图期则由 `DraftNodeHeader` 加 `DraftGraphBuilder` 的冷数据表承担。`compile/include/camel/compile/gir/nodes.h` 今天只是一个弃用转发头。
 
-`as` 与值装入 `T?`/`T!` 的转换仍由 `Builder::visitCastNode`（`compile/src/gir/builder_expr.cpp#visitCastNode`）处理，但它今天建的是 `:op/cast` 的调用：`Builder::conversionNodeOf` 解析出算子后用 `addOperNode` 建 `OPER` 节点，`Norm` 入边是待转换的值，节点类型是目标类型。`var` 绑定与值语义要求的拷贝同样是 `:op/copy` 的调用，由 `Builder::variableOperator`（`compile/src/gir/builder_variables.cpp#variableOperator`，如 `secondNameOf` 给数组名自有存储的 `:struct/copy_arr`）建；**静态区常量的读**不再由前端复制，那条 `DATA` 在计划里算作被共享（见 §4.3）。
+`as` 与值装入 `T?`/`T!` 的转换仍由 `Builder::visitCastNode`（`compile/src/gir/builder_expr.cpp#visitCastNode`）处理，但它今天建的是 `:op/cast` 的调用：`Builder::conversionNodeOf` 解析出算子后用 `addOperNode` 建 `OPER` 节点，`Norm` 入边是待转换的值，节点类型是目标类型。`var` 绑定与值语义要求的拷贝同样如此，由 `Builder::copyNodeOf` 建 `:op/copy` 的调用（`compile/src/gir/builder_control.cpp#copyNodeOf`）。
 
 同步边（§4.5）不是节点，没有对应的节点子类。
 

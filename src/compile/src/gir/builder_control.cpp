@@ -266,6 +266,59 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     return node;
 }
 
+node_handle_t Builder::copyNodeOf(node_handle_t value, Type *type) {
+    // `copy::<T>(x: T): T` says a copy is a call of the operator rather than a node kind (plan 2.3,
+    // step 1): the type copied is the call's one written type argument and the value is its one
+    // ordinary operand, and nothing else about a copy configures the call, so the resolution needs
+    // nothing beside them. The kind answered two questions of the value -- whether its type is one
+    // the collector traces, and what its static type is -- and the operator answers them from the
+    // same rule (`lib/std/builtin/operators/copy.cpp`), so the call keeps what the kind did.
+    //
+    // The group is the built-in one for the reason conversionNodeOf says: a `var` binding's copy
+    // is the language's call, and a program that binds the name `copy` changes nothing about it.
+    Type *copied = type != nullptr
+                       ? type
+                       : (nodeTypeOf(value) != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr);
+    if (copied != nullptr) {
+        const oper_group_ptr_t group = builtinOperatorGroupNamed("copy");
+        if (group != nullptr) {
+            const std::vector<StaticArg> statics(1);
+            const auto op = group->resolveForCall({copied}, copied, {}, {copied}, statics);
+            if (op.has_value()) {
+                node_handle_t node = currGraph_->addOperNode(*op, 0);
+                stampPermissions(node);
+                linkNodes(LinkType::Norm, value, node);
+                return node;
+            }
+        }
+    }
+    // No declaration answered -- a program that shadows the name `copy`, say -- and the call is
+    // still the copy the language means: the node names the operator by its URI, which no name in
+    // scope can shadow.
+    //
+    // The three failures conversionNodeOf tells apart apply here too. A copy the built-in rule
+    // refuses is not a conversation the language has: `copy::<T>(x: T): T` takes every type, so a
+    // refusal is the rule's own defect and not the program's to write differently -- which is why
+    // this one reports the compiler's state and not `DynamicCastForbidden`.
+    const oper_group_ptr_t group = builtinOperatorGroupNamed("copy");
+    if (group == nullptr) {
+        diags_->of(InternalDiag::UnknownInternalError)
+            .commit(
+                "the built-in operator 'copy' has no group: the prelude's #op declaration of "
+                "':op/copy' did not load");
+        throw BuildAbortException();
+    }
+    if (copied == nullptr) {
+        diags_->of(SemanticDiag::OperatorSignatureUnresolved)
+            .commit(":op/copy", std::string("the type of the value it copies"));
+        throw BuildAbortException();
+    }
+    diags_->of(InternalDiag::UnknownInternalError)
+        .commit(
+            "the built-in operator 'copy' refused '" + copied->toString() +
+            "', which every type is meant to take");
+    throw BuildAbortException();
+}
 
 node_handle_t
 Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
