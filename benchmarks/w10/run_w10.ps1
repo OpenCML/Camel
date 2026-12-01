@@ -42,8 +42,13 @@ if ($schemeAfter -notmatch 'SCHEME_MIN|高性能|High performance') {
 }
 
 function Get-LoadPercent {
-    $cpu = Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average
-    return [math]::Round([double]$cpu.Average, 1)
+    # Windows: deliberately empty. The gauge that used to live here was one
+    # `Get-CimInstance Win32_Processor` per repetition -- the metric that once made a clean window
+    # read 66 % / 94 % by driving WmiPrvSE itself, and 84 spawns of `powershell` slow the sweep by
+    # ~1.2 s per row. The window's load is the caller's gate reading; `load_pct` is left blank and
+    # the page says so, rather than publishing a number taken with an instrument that perturbs what
+    # it measures.
+    return ''
 }
 
 function Get-Statistics([double[]]$values) {
