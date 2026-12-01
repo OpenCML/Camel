@@ -133,6 +133,17 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     const camel::core::OperId oper = norm.oper();
     const std::string uri(camel::core::OperatorTable::instance().uri(oper));
     ASSERT(!uri.empty(), "A pass call names an operator the table knows.");
+    // The bytecode VM named directly by a program that is still running does not return into that
+    // program: the run comes back and the process dies on the instruction after the call (the
+    // defect `fvm_in_program` stands on). Until that is fixed this road is closed by name, before
+    // the engine is entered -- a diagnostic the caller and its test can read beats a dead process,
+    // and `->run` on the same function value is the road that works today (`std::run` hands the
+    // graph to its target itself, and that road returns correctly). The command line is untouched:
+    // it does not come through here.
+    const std::string named = passDisplayName(uri);
+    if (named == "std::fvm" || named == "std::jit") {
+        throw DiagnosticBuilder::of(RuntimeDiag::PassCalledFromInsideItsOwnRun).commit(named);
+    }
     auto *function = camel::core::rtdata::fromSlot<::Function *>(norm.slot(0));
     ASSERT(function != nullptr, "A pass call is given a function value.");
     // The graph the answer keeps: a rewrite keeps the id of the graph it rewrote, and the function

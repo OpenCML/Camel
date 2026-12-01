@@ -318,6 +318,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::PassCalledFromInsideItsOwnRun,
+            {
+                "PassCalledFromInsideItsOwnRun",
+                "Cannot run '{0}' from inside a program: this road does not return into the caller, so the call is refused.",
+                "The bytecode VM is the engine this call names, and a program that calls it on a function value re-enters the engine while its own frame is still live. On this road -- the pass named directly, from inside the running program -- the run does come back, and the process then dies on the instruction after the call instead of the program going on with the answer. That defect is tracked as its own item; until it is fixed this road is closed by name, and the run stops with this diagnostic where the call is written. '->run' on the same function value is the road that works today, and 'std::fvm' from the command line, outside a program, is not affected.",
+            },
+        },
+        {
             RuntimeDiag::PassNotProvidedByModule,
             {
                 "PassNotProvidedByModule",

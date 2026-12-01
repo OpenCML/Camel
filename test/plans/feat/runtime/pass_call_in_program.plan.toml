@@ -27,12 +27,12 @@ args = ["${case}"]
 expect_exit = 1
 [[tests]]
 name = "runtime.pass_call.fvm_in_program"
-desc = "`f->fvm` runs `f`, not the program's entry."
+desc = "`f->fvm` from inside a program is refused by name: the run does not return into the caller, so the call stops with a diagnostic instead of the process dying."
 kind = "behavior"
 case = "../../../cases/runtime/pass_call/fvm_in_program.cml"
 args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["42", "ok"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::PassCalledFromInsideItsOwnRun"]
 
 [[tests]]
 name = "runtime.pass_call.run_after_opt"
