@@ -114,3 +114,180 @@
 - **论文计数读数有底稿**（`internal/reports/cc-paper-counts.cn.md`，未提交）：13 份 CSV 逐列分**计/时/对/缺**四类；构建机树 `f4eb960813` 上数出 `opt.cml 727`/`rules.cml 599`/`rewrite.cml 288`/`vmap 664`/`int8 71`/`jvp 2667`/`transpose 1938`/`transforms.cml 31`（合 6985）、**C++ 侧 `std/cxx/opt` 8996 行**、`graph_space` 6 条用例、`perf-bounds` 的 `bound=1224/2248/4296`（**约定上界不是实测**）；`runtime-cost ③` 三档并入（`versions 910/2992/9737`、`programs 859/2942/9686`、`collections 4/8/12`、`peak_kb 1786/5368/17389`）。**四件"没成数"按性质分开**：`libraries.rules/operators` 是**缺读法**（真实形制：规则是 `Rule` 值、注册是 `OperatorGroup::create` 全树 **153** 次）、`perf-e-size.pytorch` 是**缺配方**（按决策者 §三④ 写 eager 版）、`⑦⑧` 前端占比**按口径不算缺量具**（`std::nop` 墙钟 ÷ 完整运行墙钟）、`stage-faults-*` **是我漏抄**（E9 6 页记录、逐条抄待补）。**计时列一律等窗口**。
 - **窗口与机器口径（一条可能污染整批读数的问题）**：提速车道的 `build-info` 带**构建机**特征（`88zjwei`/`footprint`/`ccache`）⇒ 按铁律 22 **构建机上量的计时一律不可比**。已裁定：**22:05 窗口归有绑核口径的那条线**（绑 `2..9`/High/高性能/`[gate]`+`[reading]` 两行/不静记 `NO CLEAN WINDOW`），**一台机器一个计时跑者**；`prl` 默认与 `prl -t 8` **同一组 8 核（mask 0x3FC）**、两条 `-t 1` 分母**同一单核（mask 0x4）**，两个 mask 分开写；`fx_arm_*`/`monte_carlo_timed`/`mc_pi_timed` **今晚不入树也不跑**（尖上无文件），要全文 + sha256；**23:00 硬收**（`mcpi` 3 min → 144 格 35 min → 最多 40 分钟宽度块，超时截断并写明截到第几格）。
 - **主检出一处被写脏，已复原**：`D:\Projects\Camel`（develop @ `7bf0db084c`）出现 2 处未提交改动（`diagnostics/examples.tsv`、`registry.tsv`，内容正是 `IgnoredSideEffect` 那三处删除）⇒ 是车道在主检出里跑了一次生成/改表；已 `git checkout --` 复原，`status` **0 行**。已要求：车道写文件一律用工作树绝对路径、交回里加一行"主检出未被本事项触碰"。
+## 21:00–21:35 追加（窗口之前的收拢）
+
+**一、今晚已落 10 辆**（合并位原文，`lane/` 未合 **22 → 20**）：`plan-cite-symbol`→`1b5774d857`、`ssa-lowering-hang`→`a2bb4d9d34`、`opt-spec-arg-pairing`→`28ea85edad`、`prl-depth-ceiling`→`dd3bf82051`、`len-map-comment`→`5a054f9e56`、`prl-parallel-default`→`a94b2fa92d`、`ast-parent-fix`→`53c94b0a49`、`misc-slow-plans`→`1ebeb9d5c6`、`cse-float-bits`→`0e4138c112`、`retire-two-effects-diags`→`7216039360`、`prl-slot-init`→`ed047ea4b0`（修槽）+`3ff9fd5017`（符号引用）、`program-retention`→`0d1e90132b58`。**尖 `4b363795dc`**（含协调者 docs-only 合并）。
+**二、闸的读数与开闸史**（合并位本仓原文）：20:52 `count: 22`（尖 `5b951dcfdc`，闸关，据此撤了两条开枝）→ 21:01 闭 `prl-slot-init`、21:09 闭 `program-retention` → 21:15 `count: 20`（**闸开一格**）。口径：`docs/notes6`、`fsh-dev`、`tmp` 不是 `lane/` 前缀、不计入。**那一格给了 `lane/autodiff-return-sink`**（`#6`），此后回到 21、闸再关。
+**三、`#6` 求导返回下沉：方向判死为甲，且**修法被加严****。11 条 apply 全在一张 37 节点 plan、28 节点图对这些盒子**零行** ⇒ 不是"两图各记一次出生"；那张 plan 自己是平的（`slot1 = 1+3`、`slot2 = 1+2`）⇒ 归零**按计划**发生。真病灶：**归零之后那次读是打包进闭包、由被调方执行时的读，任何 plan 都没给它记行**。⇒ 对修法是加严：**入口取 hold + 出口 give-back 缺一还会崩**（只搬行会从"立刻 over-release"变成"更晚的归零"）。**协调者裁定：甲**（归被调方留着，`kept`）——依据是 `exec_plan.h:344-350` **明写** "row doesn't land, value counts as kept"，实测却行落、值归零 ⇒ **实现与明文不一致**（铁律 14 修实现）。乙（接收侧认领）属新增一整类行、冻结前不动。**代价要量化**：另加判据"同函数调 1/10/1000/10000 次的 `live` 盒子数"，线性涨则另立缺陷卡、但不挡落地。
+**四、`#7` fold：判死为 O(N²)**（详见 `cc-eval-readings` 的 history）。`opt::fold` 397 ms → **204.94 s**（规模 ×19.96）；`is_written_slot` 单次 52.6 µs → **1.55 ms**、调用 ×19.97；`mark/map_arr` 占比没升（是容器）；`graph:replace` 只占 2.6%→3.7% ⇒ **旧口径"墙在逐次 replace"作废**。修法＝一轮 fold 内缓存该查询，**排冻结后**。
+**五、两处"前提被驳回"（都不改代码，算完成）**：① `call` 档 host 判定——`one`/`arm` 早已在字节码镜像（`offered=320000 taken=0 inlined=320000`、`calls=17`），问题页那行 diag 在尖上 0 命中；② 0.55× 的真构成＝执行层为"带 1 轮循环的被调图"多付 **2.7×** + **8 线程倒退 2.3–2.6×**（`prl -t 1 / fvm` = 1.05–1.08×，`T_1/T_S ≤ 1.1` 已过）。
+**六、冻结前缺陷第一行（`std::run`/`nvm`/`fvm` 在程序里打死进程）：记未交付**，但**根因已定**——FastVM 的 `apply` **不可重入**（进来就 `precompile` + 清零 `stackDepth_/nestedCalls_`，外层 `main` 帧仍在跑），正确入口 `invoke(...)` **不崩但丢效应** ⇒ 要连效应刷新边界一起动，**冻结后**。枝停 `1bc790cb09`；**不许**移出用例或标 `known_fail`。
+**七、`CAMEL_PROFILE` 那半边：开关能建、证据齐，但整车不落**。`nm` 五根诊断名 Release **0** / profile `noteForkCall` 3；`camel::profile::counters` 0→7；`count/stat` 608→616、`nm` 总行 29,264；构建耗时 Release 301.11 s vs profile 297.15 s（+1.3%）。**33 条"读诊断行"的红在 profile 构建上实测 32 条转绿**，唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm` **两配置同红** ⇒ **红因是构建配置、不是语义**。卡两处等裁：CMake（`-fno-PIE` 去掉、`-O2→-O3`）去留、33 条期望怎么改。
+**八、两条交回判据缺陷（协调者的账）**：**改注释必跑 `check-doc-links --citations`**（今天两次：`e9.plan.toml:1461`、`taskflow.cpp:2070`，第二次落地后才发现，代价是全队每次整次运行 exit 1）；**新增/改动用例必重录 AST 记录行**（今天三次：`len-map-comment`、`cse-float-bits`、`program-retention`）。另立口径：**报"当尖读数"必须并列 `HEAD` 与 `origin/integration` 两个 sha**。
+**九、主检出两次被写脏、都复原**：①`.NET file API + 相对路径`（走进程 CWD、不跟 `Set-Location`）；②同上机制写 `fvm/fastvm.cpp` 的探针。两次都 `checkout --` 复原、`develop @ 7bf0db084c` 未动；两条车道各改做法（只用绝对路径、探针只在车道树、交回前先报主检出 `status`）。
+**十、论文两格**：`libraries.operators` **引 D2（运行期算子表 own 列 = 456）**、不引 `OperatorGroup::create` 的 153（六条理由）；`perf-e-size` **配方缺失**（`size-sweep.ps1` 不存在、清单的 `--model/--sizes` 参数是错的、`mlp/model.cml` 写死 `x[64,784]` 无 `n` 轴）⇒ 不硬造，待决策者定 E 类行是哪个程序。**撤回协调者先前的「C++ 7,520 行 / 11 文件」**（树内复不出）。
+**十一、`SSA` 的期望争议自解**：`ssa-lowering-hang` 落地后 `ssa_lowering` **27/27**、`arm_crossing.ssa` **PASS 29.90 ms**。
+**十二、新 P1 卡**：长表达式栈溢出（变量链 N=700 即崩、字面量链 N≈4585 且边界抖动、`0xC00000FD`、崩在 parse 之后 pass 之前）。
+**待窗口**：`mcpi` → `timed`(24) → `144 格` → `宽度块`(48)，23:00 硬收；结果与 prl 一节的读数在 00:00 版补。
+
+
+## 21:35–22:05 第二批收拢（窗口预检之前）
+
+### 一、`#6` 求导返回下沉：落尖（冻前清单第三行）
+`lane/autodiff-return-sink @ bbab7b62de`（1 文件 `src/stdlib/std/exec/exec_plan.cpp +32/−0`，只动 `passesWhatItReadsOn` 一处判据）→ 合并 **`7b9eca0a16`** → 尖 **`db6b366e65`**（`merged 1 / builds 1（25.2 s） / reading 4 plan(s), 0 red, 0 new / pushed yes`）。判据：`grad_captured_var_written std::opt` rc=0、stdout `1 / 2 / 19.0 / 6.0`；A 的 `pos=20` 两条 `packed=1` 行不再落、两盒终值 **2/1 从不归零**；`box_of_a_round` 仍 rc=134（另一条病因）；`live` 在 N=1/10/1000/10000 恒 1、`released=0`。**如实记账：B 的表也变了**（`pos=6` 两条 give-back 不再落、0/0 → 1/1，B 仍 rc=0）——"行按明文不落"的必然结果，属**行为变化**不是误伤。
+
+### 二、晋级 111：`develop` 跟上
+`develop` `7bf0db084c` → **`db6b366e65`**；判词 **`no new red`**；`[SUMMARY] total 7526 / pass 7499 / fail 1 / skip 23 / known 3`（比 110 多 8 条：四个被接受的改名格在 `nvm,fvm,prl` 下展开、`keep_keeps_every_round` 3 份替代 `filter_keeps_all` 2 份）；`new_reds 0 / vanished_reds 0 / 新跳过 0`；唯一红仍是计时型 `transforms transpose_loop_escape.two_values_of_two_kinds.nvm`（基线那条）。`record/promotion-111-db6b366e65c2` 已上 GitHub，按"records-only merge"落 integration。**读数取自 load 12.87–16.5 的宿主，只作对错判据、不作计时口径。**
+
+### 三、分支闸：20 → 14
+- 存档后删：`prl-each-exec`（427559a13d）、`cc-eval-readings-paper-data`（a7086d51c5）、`cpp-entry-after-opt`（921863aea9）、`misc-cc-v1-probe`（aba9681a01）、`opt-specialize-order-tip`（0d9da24c18）。
+- **只打标签、枝保留**（被别人的工作树检出，按纪律不动别人的树）：`prl-parallel-forkbody-safepoint`（a43f175ed8，被 `Camel-wt/autodiff-else-if-chain` 检出）、`rc10-seed186`（4af6b7195b，被 `Camel-wt/effect-pure` 检出）。
+- 计数口径钉死：`git branch --no-merged origin/integration | Select-String 'lane/'` 的**行数**（含 `+` 前缀行）。**记我一次错**：我先算成"应 18"，把"删一条 + 落一辆"重复扣了两次；合并位与我逐条比对后确认**两边名单完全相同**。
+
+### 四、10 条无人认领旧枝的盘点（只读，12 条全表在车道的交回里）
+`lane/` 18 条中 12 条既无 owner 也无记录。结论五类：**① 内容已在尖、只能删**：`cc-eval-readings-paper-data`（7 文件逐字节同尖，**合回会把 ast 记录退回旧状态**）、`cpp-entry-after-opt`、`misc-cc-v1-probe`；**② 近完成**：`prl-parallel-nested-subflow`（1 文件 12 行，merge `695/693/0`）、`opt-specialize-order-tip`（`3039/746/0`）、`opt-cse-map`（fast `4599/3325/1`，仅基线红）、`boxof-static-hold`（`4236/4233/1`）、`jit-array-inline`（8 文件、无读数）、`builder-call-comment`、`prl-each-defects`、`rq1-startup-definition`；**③ 半成品**：`rc10-seed186`。**12 条最后提交全是 2026-12-01**，没有"搁置很久"的枝——它们是今晚各车道滚出来的，不是陈年债。
+
+### 五、四辆复活车的实际结局（这是今晚最有信息量的一段）
+| 车 | 结果 | 关键读数 |
+|---|---|---|
+| `prl-parallel-nested-subflow` | 等枝面 `-AsMerge` | 基=当尖，`merge-tree` 无冲突，1 类 12 行 |
+| `opt-specialize-order-tip` | **被取代、存档后删** | 车枝全部增量（`noteDerivation`/`derivationNodesOf`/`commitViolation` 的 `derivedFrom`/`derivedNodes` 门）**尖上全有**，`resources.cpp:2845` 同一行文本只多 `walks != nullptr`；**尖上更成熟**（`resources.h:449` `DerivedSource` 惰性逐对查询 vs 车枝整表） |
+| `opt-cse-map` | **不落** | rebase 到尖成 `c547ce0d4f`（3 文件 `+184/−90`），`feat/opt/camel_passes -Tier all` **自带 6 条红**（`cse.after_inline.by_camel/.by_camel_jgir/.reaches_the_shape/.still_runs.fvm`、`cse_written_variable.by_camel/.program_still_runs.fvm`），**原提交 `87c53f65fe` 上一模一样**⇒ 不是 rebase 引起；其中 **`signed_zero 2/2/2` 通过**（float 位模式语义没被吃掉）。卡：`D:\Temp\2026-12-01-card-cse-map-rewrite.cn.md` |
+| `jit-array-inline` | **整绿但扣牌** | 8 文件 `+105/−21`：新 `OpCode::LEN` + 解释器 computed-goto + JIT helper/regalloc；**五条腿（nvm/fvm/jit/prl/prl bytecode=false）输出 26 字节完全相同**；`-AsMerge` `848/549/0`、四后端 `695/693/0/2`、0 新红；**按"执行层改动排冻结后"扣牌**（性能收益是假设、未量） |
+
+### 六、两条判据/方法上的收获（都来自今晚的失败，不来自成功）
+1. **"合并位窄读"不能证明"行为没变"**：`opt-cse-map` 的 6 条红不在 fast 层，合并位读 `4599/3325/1` 时看不到它们，只有 `-Tier all` 才现形 ⇒ **"能合" ≠ "没吃掉别的修复"**；凡删/改既有判据的车，判据必须是**点名用例的行为读数**，不是红表。
+2. **同一改动可能从两条路落地**：`opt-specialize-order-tip` 与当尖"同一行文本、只多一个条件"，rebase 冲突就是这么来的 ⇒ **"冲突"有时是"重复"的信号**，先 `git grep` 当尖有无那几个符号，再决定是合并还是判取代。
+3. **工程事故一次（车道自报）**：PowerShell 字符串拼文件把 `opt.cml` 写成 1 行，随后 `git checkout <枝尖> -- <文件>` 复原并主动报出；记法：拼文件用临时文件 + `git diff --stat` 核行数。
+
+### 七、P1 栈溢出卡：追到底（判词三条）
+① **是深递归用光栈、不是死循环**：8 MB 栈 `var N=600 exit=0 / N=700 exit=139`；**64 MB 栈 `N=700/3000/4000/4500/5000 全 0`、`5600/6400` 才崩**（约 7–8× 同比例）。② **两个形状死在两个不同递归点**：变量链在 `gir::Builder::visitOperand → visit → dispatch → visitLinkNode`（**4 帧/操作数、13.4 KB/操作数**，`bt` 总帧 **2533**、栈顶 `compileForLoad` ⇒ 模块编译期）；字面量链在 `gct::Builder::visitData ↔ visitBinaryExpr`（**2 帧/操作数、1.8 KB/操作数**）⇒ **GCT 阶段**。③ 原卡"阈值差 5×"的真来源是**两死点每操作数栈耗差 7.3×**（13.1 vs 1.8 KB），不是"每层折叠"；旁证 `var N=600 → 2423 行 DOT`、`lit N=4000 → 13 行 DOT`。**冻结后两条独立车道**；**回归用例不能按固定 N**（ASLR 抖动），按栈深度判或用例侧给大栈。
+
+### 八、待窗口
+21:50 刷新到尖 `db6b366e65`（`dirty 0`）、**构建 exit 0（4.8 min）**、二进制 revision 与尖一致（`sha256(16) 6659e4992961752a`）；**22:05 交给 `sweep-clean` 做四条件静窗判定**。判定不成立只落一行 `NO CLEAN WINDOW`。
+
+
+## 22:05–22:25 第三批（窗口在等、车都扣住、清场收尾）
+
+### 一、窗口：两轮不干净，按规矩不硬测
+```
+2026-12-01T22:06:13 attempt 1: cpu avg 13.1% (=3.7 threads/28) max 30.0% builds 8 free 18 GB -> wait
+2026-12-01T22:17:15 attempt 2: cpu avg 12.5% (=3.5 threads/28) max 24.0% builds 5 free 18.7 GB -> wait
+  sleeping until 22:31:00
+```
+⇒ **四条件之一不成立就不测**：今晚的计时读数宁可缺席，不掺不可比的数。若 23:00 前始终不过，四段（`mcpi` / timed 24 格 / 144 格 / 宽度块 48）整体顺延明早，论文只推迟、不改口径。**注意"宿主 load"不是窗口条件**：宿主 15–16 是我让车道取行级 diff 的那轮 plan 读数造成的，窗口判的是负责人机器上的四个条件。
+
+### 二、尖前进了两笔（records-only）
+`integration` `db6b366e65` → **`e1886afacb`**：`Merge record/promotion-111-db6b366e65c2: the whole fast layer's reading of db6b366e65c2`，**只三只 `internal/reports/` 文件**（durations 7527 行 / reds 3 行 / record 488 行），代码与计划零差异。第一次推被 pre-push 拒（"merge(s) without a Lane-Reading trailer"），补 `Lane-Reading: records only` 才过——**这不是格式洁癖，是钩子硬要求**。
+
+### 三、两张牌扣在手上（都整绿，都等一句裁定）
+| 牌 | 枝尖 | 读数 | 扣住理由 |
+|---|---|---|---|
+| `jit-array-inline` | `b25e0fdfa1` | 8 文件 `+105/−21`；**五腿输出 26 字节完全相同**；`848/549/0`、四后端 `695/693/0/2`、0 新红 | **执行层**（新 `OpCode::LEN`）——今晚所有读数取在 `db6b366e65` 那个二进制上 |
+| `prl-parallel-nested-subflow` | `5378bc320ec4` | `taskflow.cpp +12/−1`；`695/693/0`、`[TREE] clean`、`--citations` rc=0；`HEAD^` = `db6b366e65` | **调度语义放宽**（`takeTaskGraphBudget()` 对调用打开的 scope 不再生效，只剩深度天花板）——论文 prl 读数就建立在这套语义上 |
+
+两张都是单笔、可单独回退；决策者说一句就是第 13、14 辆（需一次 record-only 换底 + 一次重读，约 54 s）。
+
+### 四、`opt-cse-map`：自带 6 条红，判不落（卡已写）
+枝停在 `c547ce0d4f`（3 文件 `+184/−90`、ast 按闸门命令只换 1 行）。`feat/opt/camel_passes -Tier all` **6 条红**：`cse_written_variable.by_camel`、`.program_still_runs.fvm`、`cse.after_inline.by_camel`、`.by_camel_jgir`、`.reaches_the_shape`、`.still_runs.fvm`，**在 rebase 前的 `87c53f65fe` 上一模一样** ⇒ 不是 rebase 引起。`signed_zero 2/2/2` 通过（float 位模式语义没被吃掉）；`after_inline`（含 canonical jgir 逐字节对比）与"写在原地的变量"两类说明**键式合并与两两比较不等价**。卡：`D:\Temp\2026-12-01-card-cse-map-rewrite.cn.md`（含 expected 原文、6 条红逐名、接手 6 点）。**`actual` 未取到**——三路全断（`-FetchFile` 的 `fail/<plan>/<test>/` 层名不对、宿主 `.remote-runs` 本地不可达、本地旧二进制装不了新 stdlib），已报决策者作为元层缺口（建议 `-FetchDir` 或"取不到时列目录"）。
+
+### 五、分支清理：已合未删 62 → 36
+`lane/` 下已合进 develop 且不在任何工作树里的 **26 条**用 `git branch -d` 删掉（**0 条被拒、全程 `-d` 无 `-D`**），恢复表 `Camel-wt\_logs\cleanup-merged-lanes-20261201.tsv`（26 行 名字→sha）。剩 36 条 = 工作树检出 26 + doc/record/前缀类 ~7 + 今日 3，**"压到 20 以下"不值得用"删别人工作树的枝"或"删文档枝"去换**。`worktrees: 108` 的清点排冻结后（逐棵核 `status` 0 行 + 无活会话，一次一棵、写清单）。
+
+### 六、主检出快进
+`D:\Projects\Camel` 干净停在 develop、落后 81 笔 ⇒ 只做 `merge --ff-only` 到 `db6b366e65`，`status` 0 行。
+
+### 七、P1 深递归：修法页落地（252 行，`D:\Temp\2026-12-01-fixplan-deep-recursion.cn.md`）
+三条**推翻朴素判词**的结论：
+1. **两处都不是尾递归、不能换 `while`**：GIR 的 `visitLinkNode` 在参数循环中间递归（`builder_call.cpp:522`；该函数 188–3652 共 3,465 行、**20 项活状态** + 3 个成员式 RAII 作用域 `ExpectedValueScope`/`UnusedStatementScope`/`ExtentCallScope` + `pipe_` 的"receiver 只建一次"）；GCT 的 `visitBinaryExpr` **先建父 link（1070）再下行（1071）**、回来回填再走下 rhs（1085）。⇒ 第一刀是**「左脊迭代 + 自底向上回填」+「编译期栈守卫」**，不是通用显式栈。
+2. **第三处必须同时改**：`foldedLiteralValue`（`builder_literals.cpp:222`，递归在 243）**自己沿链递归、不经过 `visit`**，回溯正崩在它里面 ⇒ **只修前两处，阈值上移、崩点下移**。
+3. **只能用栈守卫、不能用一个深度常数**：13.4 KB/操作数（GIR）vs 1.8 KB/操作数（GCT）**差 7 倍**，同一常数在 GCT 合法、在 GIR 崩；风险表还点出 **GCT 父/子建序会改 DOT 与节点编号**（`makeLink(2)` 必须在父）。守卫复用 `nativeStackNearlyExhausted()`/`nativeStackFloor()`/`stackReserve()`（Windows reserve 15/16）。
+用例**写法 A**：`expect_exit="script"` + `verify_script` 断言 `input.signal === null`（不锁 N）；写法 B（用例侧大栈）不推荐——runner 无 per-case 栈字段、Windows 不可移植、且与修法方向相反。
+
+### 八、下一件（冻结后第一批，按序）
+1. `jit-array-inline`（执行层，输出逐字节相同）→ 2. `prl-parallel-nested-subflow`（调度语义，需决策者点头）→ 3. 深递归三处按修法页开工 → 4. `opt-cse-map` 的两类不等价 → 5. `#7` fold O(N²)。**清工作树（108 棵）**排在最后，一次一棵、写清单。
+
+
+## 22:35–23:30 第四批：窗口开了、尖上抓出 10 条新红、撤掉我自己判错的那一辆
+
+### 一、窗口：先修判据，再取数（`ACCEPT` 原文）
+```
+2026-12-01T22:47:15 attempt 1: cpu avg 5.7% (=1.6 threads/28) max 12.0% builds 0 free 18.3 GB -> ACCEPT
+```
+**关键发现：窗口开不了不是机器忙，是判据把我们自己判成了"忙"。** v4 三次 attempt 的 `builds 5/5/8` 里 `clang/clang++/ninja/cmake` **一个都没有**，全是 **`node`**——即我们自己的 agent 宿主（`dsh web`、`dsh-subprocess-local runner.js`）。而验收条件是 `builds -eq 0` ⇒ **会话活着时永远不成立**；第 3 次 attempt 已 `cpu avg 2.1% / max 9.0% / free 19.2 GB`，机器本来是干净的。
+**改动**（只动 `D:\Temp\w1-rq1-v2\sweep-clean.ps1`，仓内工具一行未动）：① `node` 只有命令行带 `test.js|run-tests.mjs|as-merge|scripts/test` 时才算一次测试运行；② `param` 块补上漏掉的 `[string]$Tree`（第 30 行用它，`Test-Path -LiteralPath $null` 在 `Stop` 下抛错，v5 第一次启动当场死）。`v4` 三次 attempt 原文**保留不覆盖**，作为"判据错"的证据。
+
+### 二、窗口读数（工作站、绑核、高性能电源、`sha256(16) 6659e4992961752a`、revision `db6b366e65` `dirty=false`）
+**① `mcpi` 基线**（`mcpi-v5.txt`，`monte_carlo_pi`，两腿各 3 轮）：
+```
+std::nvm 18.157 / 18.166 / 17.968 s  median 18.157 s
+std::prl  4.334 /  4.323 /  4.311 s  median  4.323 s
+[result] speedup 4.20x  (floor 1.5；win32 上 para-speedup.mjs 拒跑，故直接读同一对 span)
+```
+**hits 每条都是 3926996777，两腿一致** ⇒ 并行没改结果。
+
+**② timed 块**（`timed-v5.txt`，2 程序 × 4 腿 × 3 轮，22 秒）：
+```
+monte_carlo_timed  prl -t 8 (0x3FC) / prl -t 1 (0x4) = 0.27x     (≈3.7x)
+mc_pi_timed        prl -t 8 (0x3FC) / prl -t 1 (0x4) = 0.28x     (≈3.6x)
+data line 四条腿完全一致（PASS）
+```
+**纪律**：`prl-default` 两格 `|span−own|` = 5.4% / 9.4% ⇒ 标 **`待查`**、排除在比值外 ⇒ **"`prl-default` vs `prl -t 8`"这对对照今晚不可用**，如实记、不硬凑。
+
+**③ 144 格矩阵**（`matrix-v5.csv`，`cores=2,3 reps=3 backends=fvm,jit,cpp,prl`，`sweep v5 finished at 23:24:02`）：**每后端 36 行 × 4 = 144 行，全部取到**；`cpp` 行 `translate_ms/compile_ms` 齐全，`fvm/jit/prl` 两列为 **`NA`（该列对本后端不适用）**——**不是缺数**。逐格前后 CPU 记在 `matrix-v5-load.txt`（如 `c4/prl before 0 / after 6`）。
+**④ 宽度块：如实"未跑"**——`widths-v5.txt` 原文 `stopped before running a1/prl-default rep 1 (after 0 run(s)) (MaxMinutes 40, Deadline 23:00)`：矩阵把时间用到 23:24，**23:00 硬停已过，块自己拒绝开跑**（不是跑了一半丢掉）。⇒ 宽度块**顺延明早**；今晚四段里拿到**三段**（`mcpi` / timed / 144 格）。
+
+### 三、尖上抓出 10 条真新红（整层 `-Tier all -Backends all`，尖 `e1886afacb`）
+```
+[SUMMARY] total: 16559, pass: 16329, fail: 27, skip: 166, known failures: 37, killed by a signal: 1
+```
+**10 条同一族**（`ref.foreach_gives_back` ×4、`closure_capture_gives_its_box_back` ×4、`ref_handle_capture.runs`、`plan_refs.closure_holder`），失败原文 `the table gives back three references at the operator: PLAN_REF_MARKED main at 5 node 5 gives 2` ⇒ **"还 3 个、只还 2 个"**。
+
+### 四、判错与撤销：`#6`（`autodiff-return-sink`）是我判错的
+**四路证据一致**：① A 侧 `7b9eca0a16^` = `4b363795dc`，那 4 份 slow 计划 **57/57 PASS**；② 二分（第一父链、判据 `ref.foreach_gives_back.fvm`）六步 GREEN、**`7b9eca0a16` RED**、其第一父又 GREEN；③ `show --stat` 只有 `src/stdlib/std/exec/exec_plan.cpp +32`，`passesWhatItReadsOn` 正是"落不落/还算不算还"那处；④ 形状吻合"还 3→2"。
+**我错在哪**：我按 `exec_plan.h:344-350` 的注释（"行不落地、值算 kept"）把它当"修实现偏离、不改语义"，**而它实际改了"还给调用者的引用个数"——那是可观测语义**。我的五条判据（`grad_captured_var_written` rc=0、A 的 `pos=20` 两行不落、`box_of_a_round` rc=134、`feat/modules+opt+mm` 快层、`live` 常量）**没有一条数过"引用给回几个"**。
+**已撤**：`git revert -m 1 7b9eca0a16` → `83146ae49a`，经 `merge-batch` 落地 → **新尖 `ca1cfa8c8a`**，`git diff --stat e1886afacb ca1cfa8c8a` = **1 file / 32 deletions**。撤后验证：那 4 份 slow 计划 **57/57**；整层 fast **7526 / 7499 / 1 / 23 / 3**，**与 promotion-111 逐项相同** ⇒ 没把别的弄红。
+**代价如实记**：`#6` 想修的那件事（`grad_captured_var_written.macro.opt`）**回到未修状态**；正确形状待决策者裁定（设计原则 10.5 的"算 kept" vs 用例契约的"该还"），由 `lane/autodiff-return-sink-narrow` 重做，两条收窄已指名：**不盖 `Call` 分支**、**算子只留"跑完还持有"那类**（用现成 `elementCalls`/`isMarked` 排除 `foreach/map/filter/reduce`）。
+
+### 五、W4 那张表作废：C0–C3 是"报错耗时"（更正已写进 11-30 那份报告）
+原始 csv 逐格核：**C0/C1/C2/C3 全部 `exit=1` + `digest=E3B0C44298FC`（空串，30 轮无一例外）**，err 首行 `Pass <states=64 steps=200> not found` ⇒ **入口参数当裸词传给了 pass**，`wall_ms≈57–61` 是报错退出耗时；**只有 C4 `exit=0`**，而 C4 恰是原表"不过（1.151）"那格 ⇒ **"四个程序都过 1.1"不成立**。根因不是"用了 `--arg`"，而是**驱动压根没写 `--arg`**（`D:\Temp\w4-run.ps1:43` 把 `states=64 steps=200` 直接塞进 pass 位）。修好后五条**全部 `exit=0` 且输出非空**，`C4` digest `93A9B2B38D0F` **与原表逐位相同**。原始数据已进仓 `internal/reports/w4-take-and-run-raw-2026-11-30/`（注明 C0–C3 作废、C4 有效）；重测配方 `D:\Temp\2026-12-02-w4-retest-recipe.cn.md`，**明早净窗只需量时间**。
+
+### 六、工作树清点（冻结后第一天最多安全清 44 棵）
+`worktrees: 108`。A 干净且已合 **44**｜B 干净但枝未合 **24**｜C 脏 **12**｜D 不确定 **28**（gate 现场 17 + 中断操作 6 + 刚写过 3 + 在跑 2）。清单 `D:\Temp\2026-12-01-worktree-inventory.tsv`（109 行×6 列）、计划 `D:\Temp\2026-12-01-worktree-cleanup-plan.cn.md`。**两条口径**：`none-seen` = 我没看到证据 ≠ 没人；`git diff --stat` 为空可能是改动在**暂存区**（`coverage-table` 那 63 行就是别人的未收尾工作，不是垃圾）。
+
+### 七、下一件（按序）
+1. 收窄车 `lane/autodiff-return-sink-narrow`（换底到 `ca1cfa8c8a`）→ 2. 晋级 112（让 `develop` 不再带 `#6`）→ 3. 明早净窗：W4 重测 + 宽度块 → 4. `jit-array-inline` / `prl-parallel-nested-subflow` 两张扣牌等决策者一句 → 5. 清工作树（44 棵，一次一棵）。
+
+
+## 23:30–00:00 第五批：晋级 112 发了、论文的数重数完（有两处要改）
+
+### 一、晋级 112：`develop` 不再带着已被撤销的 `#6`
+```
+[SUMMARY] total: 7526, pass: 7499, fail: 1, skip: 23, known failures: 3
+verdict: no new red   new_reds 0 / vanished_reds 0 / new skips 0（skip 集合 23 条逐名相同）
+develop: db6b366e65c2 → 65497fe26679 (published)
+```
+记录支 `record/promotion-112-65497fe26679 → d971e99f88` 已以 records-only merge 落地，**integration 新尖 `30f09a1c03`**（只进三只 `internal/reports/2026-12-01-promotion-112-*`，+8012 行）。
+**唯一红仍是基线红** `transforms transpose_loop_escape.two_values_of_two_kinds.nvm`（`verify_ms=38, status=fail`）。**晋级发的当时 1m load 13.62 ⇒ 那轮只判对错、不量时间**（工具自己 WARNING 了，照记）。
+
+### 二、论文的数在当尖上重数：**D1b 漂 +1、D2 论文少记 1**
+| 指标 | 论文 | 当尖 | 判词 |
+|---|---|---|---|
+| D1a `#op` 声明 | 162 | **162** | 没漂（27 模块逐个相同） |
+| D1b `export func` 声明 | 333 | **334** | **漂 +1**，唯一差在 `graph`（`+export func bit_pattern(n: Node) => int?`，来自 `d73e885997`） |
+| D2 27 模块运行时算子 | **456** | **457** | **论文少记 1**：tiles 11→12（论文已记）+ **graph 70→71（论文未记）**；仓内 CSV 的 455 是 `61669c5f82`（11-30）那份，构造上不可能含 12-01 的两个 +1 |
+| D3 `OperatorGroup::create` | 不许引 | **153**（23 文件） | 数成立，但是**算子组**不是算子数（一组持一串重载；声明面 162+334、运行时面 457 都与它不同） |
+| 出处 `7b059ae1c0` / `53c94b0a49` | — | **都在** | 今天两次换尖没丢 |
+**D2 的重数命令与读数原文**：
+```
+node benchmarks/cc/perf-w/w9-module-operators.mjs --bin <当尖构建的 camel.exe>
+tip 30f09a1c03 | binary Camel v0.2.50 (Build ead0e3079197_archive/bare_integration_20261128_5615_g30f09a1c03) | sha256(16) 682338bb9ebcae21
+table: 27 module(s) with a declaration file; run-time operators summed: 457
+tiles 行 = tiles 12 (run-time 12 / rows 350 / #op 0 / export func 5)
+逐模块对得上：tiles 11→12、graph 70→71 / rows 408→409、rewrite rows 426→427（run-time 仍 18），其余模块 run-time 一列没动
+```
+**顺带纠一处出处页的解释**：`2026-12-02-paper-number-provenance.cn.md:311` 把 +1 归给"`tiles` 声明面新增算子"——**不成立**（`tiles.cml` 两个尖都是 `export func` 5 / `#op` 0，`b0b1267b9e` 只加了一行 `/// @example` 注释）；+1 来自**运行时表行**（`0088fc3af0` 改 `census.cpp` `+10/−3`），**+1 之外还差的那一个在 `graph`**。
+**要决策者定的一句**：论文写 **456** 是"某个旧尖的数"，**当尖是 457**。我的默认：**改 457 并把尖写进出处**（`30f09a1c03`），因为 `456` 的来源二进制 `3819d4fde9` 已不在当尖上。
+
+### 三、收窄车（`lane/autodiff-return-sink-narrow @ d0514c78c1`）读数
+`exec_plan.cpp +54 / −0`：`-Tier slow -Backends all` **57/57/0**（那 10 条全 PASS）、撤后基上**本来红的 `grad_captured_var_written` 变 rc=0 且六行不变**、`box_of_a_round` 仍 rc=134、快层 4356/1710/0、`-AsMerge` 686/344/0 + `TREE_STATE=clean`、`--citations` rc=0。**在合并队列里等尖稳定后落。**

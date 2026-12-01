@@ -457,3 +457,16 @@ ninja: build stopped: subcommand failed.
 **为什么必须多这一个文件（值得记成规矩）**：AST 记录哈希的是 **`.cml` 文件本体、含注释** ⇒ **改注释必然让该文件的记录行 stale**，`frontend.ast_record_changed` 会红。上一版 `8d68dacd7fa1` 就是这么被**读数**拦下的（`new red parse.frontend frontend.ast_record_changed`、`pushed no (new reds)`）。**正规做法**：`-UpdateAstHashes -AstOnly <case>` 重录，并**还原工具顺带的排序改动**，让记录 diff 保持 1 行。⇒ **"只改注释"的车并不等于"只动一个文件"**；它与"注释车不用重读"是两件事。
 
 **上一版被 pre-push 钩子拒的真因（我的措辞，不是车道）**：新增注释行里写了被回退的提交号与"曾经/原本"这类过程史。钩子**按每笔非合并提交**扫新增行，后来再补一笔删掉那句话**不解决问题**——枝必须从修好的基重建。⇒ 注释里只写**现在的口径**，不写过程。
+
+## 2026-12-01 夜：`promote.mjs` 路径 A 备好但压在闸后；两条"交回判据"缺陷记在协调者账上
+
+**① `promote.mjs` 路径 A（grown case 的登记与还原）——备料到"开枝即落"，未开枝**（闸 22→20 的一格给了 `#6`）。补丁页 `D:\Temp\promote-grown-arms-patch.cn.md`（300 行）、测试 diff `D:\Temp\promote-test-fixture.diff`（63 行），都在仓库外。
+- **设计改过一次**：原先想"三处共用一份夹具"，实测 `promote: 99 checks, 11 failed`、其中 **8 条是既有检查被共享夹具弄红**（每场景读数只是 `BASE_ROWS` 子集）⇒ 改成**给这两条新检查自成一枝的上一轮读数**（夹具仓库里的 `growth-reports` 临时枝、`--tip` 指过去），得 `99 checks, 1 failed`。
+- **红→绿只有一条锚点**：`a case whose entry grew back ends is not absent: done, and the record names the growth` 今天实测 `[done undefined undefined]`（`phase=done` 但没有 `grown_cases`，缺席被 `promote.mjs:1165` 的"离开本层"支吃掉）。
+- **两条反例今天必然绿（结构性绿）**：A 未实现时"什么都不放行"，所以"不许放行"的断言是空转绿 ⇒ **它们是防实现写错的守卫，不是红→绿证据**。
+- **行号**：当尖上**零漂移**，唯一修正 `if (lost.length)` 实为 `1157-1170`（旧页写 1156-1169）。**当尖基线** `node test/tools/promote.test.mjs` ⇒ `96 checks, 0 failed`、390.4 s（≈6.5 min）。**`growth-reports` 由 `2d` 块自己在 `%TEMP%` 夹具仓库里建**，外面不用给；构建机**没有单条目入口**（`-Entry` exit 2，`-Plan` 会跑该计划 48 条慢条目）⇒ 交回口径写"约 6.5 分钟"。`-AsMerge` 0 selected 是**结构性**（这两个文件不在 `test/plan-selection.json` 的任何 `paths` 里），不是红。
+
+**② 判据缺陷（协调者的，不是车道的）——今天各撞三次，写进"动这两类东西的车上必须带"**：
+- **改了注释 ⇒ 必须跑 `node scripts/check-doc-links.mjs --citations`，exit 0 才算交回。** 注释里写行号（`` `frame.h:154` ``、`e9.plan.toml:1461`）会被拒，而它红 ⇒ **任何整次运行 exit 1**（`pass 35/fail 0` 也一样）。今天两次，第二次是**落地之后**才发现，代价是全队每个整次运行 exit 1。
+- **新增或改动用例 ⇒ 必须重录 AST 记录行**（`node scripts/check-ast-hashes.mjs --base <尖> --update`，闸门自己的命令、不手写行），否则 `frontend.ast_record_changed` 判红、`pushed no (new reds)`。今天三次（`len-map-comment`、`cse-float-bits`、`program-retention`）。
+- **另立一条口径**：报"当尖读数"必须把 `HEAD = <sha>` 与 `origin/integration = <sha>` **并列**写出，只写一个不算（车道拿自己旧树的 `exit 0` 冒充当尖读数，今天栽过一次）。

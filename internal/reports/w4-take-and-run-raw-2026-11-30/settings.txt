@@ -1,0 +1,4 @@
+original power plan: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+pinned cores: 0,2,4,6
+priority: High
+gate: per-core load of the pinned cores <= 5% before a round starts
