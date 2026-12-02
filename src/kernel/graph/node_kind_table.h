@@ -2,33 +2,36 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The table of node kinds: what each kind is made of, written once.
+ * The table of node kinds: what each kind is made of, written once, and the reader that hands a
+ * node's inputs out by that declaration.
  *
- * A node's data inputs are stored as two runs of one table, the *normal* run and the *context*
- * (`with`) run (`GCNode::inBegin` .. `withBegin` .. the end of the data inputs). What a position
- * in a run means depends on the kind: the callee of a CALL is the first context input, the
- * selector of a BRCH is the first normal input, the iterable of a LOOP is the first normal input
- * when its form iterates. Every reader used to know these positions for itself.
+ * A node's data inputs are two runs, the *normal* run and the *context* (`with`) run
+ * (`PortGroup::Normal` and `PortGroup::Context` of the view). What a position in a run means
+ * depends on the kind: the callee of a CALL is the first context input, the selector of a BRCH is
+ * the first normal input, the iterable of a LOOP is the first normal input when its form iterates.
+ * Every reader used to know these positions for itself.
  *
  * This table declares them as *port groups*. A kind lists, per run and in order, the groups its
  * inputs fall into: a group has a name, a count (a fixed number, or the rest of the run) and
  * sometimes a condition for being there at all. A reader asks for a group by name and gets the
  * span; it does not count.
  *
+ *     const auto callee = portsOf(view, call, PortGroupId::Callee);   // one input, or none
+ *
+ * The table is stated in the kinds of the view (`NodeKind`), which is the one reading of a graph
+ * that frozen graphs and drafts share; a stored kind that is not a view kind reaches it through
+ * the adapter only.
+ *
  * Two rules keep a group's start a constant offset: inside a run the groups with a fixed count
  * come before the one group that takes "the rest", which is last; and a group that is only there
  * under a condition (the iterable of a loop that does not iterate is absent) is decided from one
  * `PortShape`, so no reader decides it twice. For a kind without conditional groups the start of
  * every group is a compile-time constant (`portRangeOf` is `constexpr`).
- *
- * The declarations here do not change how anything is stored; `camel/runtime/node_ports.h` asks a
- * graph or a draft for a group.
  */
 
 #pragma once
 
-#include "camel/core/loop_kind.h"
-#include "camel/runtime/node_kind.h"
+#include "graph/graph_view.h"
 
 #include <array>
 #include <cstddef>
@@ -36,13 +39,7 @@
 #include <initializer_list>
 #include <span>
 
-namespace camel::runtime {
-
-/// The stored run a group lies in.
-enum class PortRun : uint8_t {
-    Normal,
-    Context,
-};
+namespace camel::graph {
 
 /// The names of port groups. A name is meaningful together with a kind: `Args` of an OPER is the
 /// operands of the operator, of a CALL the arguments of the call.
@@ -53,20 +50,10 @@ enum class PortGroupId : uint8_t {
     ContextArgs,
     /// The function value a CALL calls.
     Callee,
-    /// The constant template a FILL starts from.
-    Template,
-    /// The values a FILL puts into the template.
-    Fills,
-    /// The tuple or struct an ACCS reads a member of.
-    Source,
     /// What a BRCH chooses by: a bool, or the value a `match` is matched against.
     Selector,
     /// The values the cases of a `match` compare with, in the order they are written.
     CaseValues,
-    /// The BRCH a JOIN closes.
-    Branch,
-    /// The values the arms of a branch end with, in arm order.
-    ArmTails,
     /// The collection a For or ForWhile loop walks.
     Iterable,
     /// The first values of a loop's state.
@@ -87,7 +74,7 @@ enum class PortGroupId : uint8_t {
     RegionWrites,
 };
 
-/// The facts of a node the presence of a group depends on. Read once per node, from its payload.
+/// The facts of a node the presence of a group depends on. Read once per node.
 struct PortShape {
     /// The node is a loop whose form walks a collection.
     bool iterable = false;
@@ -111,7 +98,8 @@ inline constexpr uint8_t kPortRest = 0xFF;
 
 struct PortGroupDecl {
     PortGroupId id;
-    PortRun run;
+    /// The run the group lies in: `PortGroup::Normal` or `PortGroup::Context`.
+    PortGroup run;
     /// How many inputs the group has, or `kPortRest`.
     uint8_t count;
     PortPresence presence = PortPresence::Always;
@@ -151,34 +139,26 @@ constexpr bool groupIsThere(const PortGroupDecl &decl, PortShape shape) {
 
 } // namespace detail
 
-/// The declaration of `kind`. A kind with no inputs (DATA, PORT, a removed place) has no groups.
-constexpr NodeKindInfo kindInfo(GCNodeKind kind) {
+/// The declaration of `kind`. A kind with no inputs (DATA, PORT, BIND) has no groups.
+constexpr NodeKindInfo kindInfo(NodeKind kind) {
     using detail::makeInfo;
-    constexpr PortRun N = PortRun::Normal;
-    constexpr PortRun C = PortRun::Context;
+    constexpr PortGroup N = PortGroup::Normal;
+    constexpr PortGroup C = PortGroup::Context;
     switch (kind) {
-    case GCNodeKind::Oper:
-    case GCNodeKind::Func:
+    case NodeKind::Oper:
+    case NodeKind::Func:
         return makeInfo(
             false, {{PortGroupId::Args, N, kPortRest}, {PortGroupId::ContextArgs, C, kPortRest}});
-    case GCNodeKind::Call:
+    case NodeKind::Call:
         return makeInfo(
             false,
             {{PortGroupId::Args, N, kPortRest},
              {PortGroupId::Callee, C, 1},
              {PortGroupId::ContextArgs, C, kPortRest}});
-    case GCNodeKind::Fill:
-        return makeInfo(
-            false, {{PortGroupId::Template, N, 1}, {PortGroupId::Fills, C, kPortRest}});
-    case GCNodeKind::Accs:
-        return makeInfo(false, {{PortGroupId::Source, N, 1}});
-    case GCNodeKind::Brch:
+    case NodeKind::Brch:
         return makeInfo(
             true, {{PortGroupId::Selector, N, 1}, {PortGroupId::CaseValues, C, kPortRest}});
-    case GCNodeKind::Join:
-        return makeInfo(
-            false, {{PortGroupId::Branch, N, 1}, {PortGroupId::ArmTails, C, kPortRest}});
-    case GCNodeKind::Loop:
+    case NodeKind::Loop:
         return makeInfo(
             true,
             {{PortGroupId::Iterable, N, 1, PortPresence::IfIterable},
@@ -186,17 +166,15 @@ constexpr NodeKindInfo kindInfo(GCNodeKind kind) {
              {PortGroupId::BodyResult, C, 1},
              {PortGroupId::CondResult, C, 1, PortPresence::IfCondition},
              {PortGroupId::RoundPort, C, 1}});
-    case GCNodeKind::Each:
+    case NodeKind::Each:
         return makeInfo(
             true, {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}});
-    case GCNodeKind::Gate:
+    case NodeKind::Gate:
         return makeInfo(
             false, {{PortGroupId::Value, N, 1}, {PortGroupId::RegionWrites, N, kPortRest}});
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Bind:
-    case GCNodeKind::Dref:
-    case GCNodeKind::Dead:
+    case NodeKind::Data:
+    case NodeKind::Port:
+    case NodeKind::Bind:
         return makeInfo(false, {});
     }
     return makeInfo(false, {});
@@ -206,20 +184,20 @@ constexpr NodeKindInfo kindInfo(GCNodeKind kind) {
 /// run, and how many it has. `present` is false for a group the kind does not declare or that is
 /// absent under the node's `PortShape`; the count is then 0.
 struct PortRange {
-    PortRun run  = PortRun::Normal;
-    size_t first = 0;
-    size_t count = 0;
-    bool present = false;
+    PortGroup run = PortGroup::Normal;
+    size_t first  = 0;
+    size_t count  = 0;
+    bool present  = false;
 };
 
 /// The range of `group` in a node of `kind` whose two runs hold `normCount` and `withCount`
 /// inputs. The rest group of a run takes what the fixed groups leave.
 constexpr PortRange portRangeOf(
-    GCNodeKind kind, PortGroupId group, size_t normCount, size_t withCount, PortShape shape) {
+    NodeKind kind, PortGroupId group, size_t normCount, size_t withCount, PortShape shape) {
     const NodeKindInfo info = kindInfo(kind);
     PortRange result;
-    for (const PortRun run : {PortRun::Normal, PortRun::Context}) {
-        const size_t runLength = run == PortRun::Normal ? normCount : withCount;
+    for (const PortGroup run : {PortGroup::Normal, PortGroup::Context}) {
+        const size_t runLength = run == PortGroup::Normal ? normCount : withCount;
         size_t fixedTotal      = 0;
         for (const PortGroupDecl &decl : info.declared()) {
             if (decl.run == run && detail::groupIsThere(decl, shape) && decl.count != kPortRest) {
@@ -247,4 +225,33 @@ constexpr PortRange portRangeOf(
     return result;
 }
 
-} // namespace camel::runtime
+/// The group `group` of the two runs `norm` and `with` of a node of `kind`.
+inline std::span<const NodeRef> portsIn(
+    NodeKind kind,
+    PortGroupId group,
+    std::span<const NodeRef> norm,
+    std::span<const NodeRef> with,
+    PortShape shape = {}) {
+    const PortRange range = portRangeOf(kind, group, norm.size(), with.size(), shape);
+    if (!range.present) {
+        return {};
+    }
+    const std::span<const NodeRef> run = range.run == PortGroup::Normal ? norm : with;
+    return run.subspan(range.first, range.count);
+}
+
+/// The group `group` of node `ref` of `view`: a span of the node's stored run, in the run's order;
+/// empty for a node the view does not have, a kind that does not declare the group, or a group
+/// absent under the node's form.
+inline std::span<const NodeRef> portsOf(const GraphView &view, NodeRef ref, PortGroupId group) {
+    if (!view.contains(ref)) {
+        return {};
+    }
+    const NodeKind kind = view.kindOf(ref);
+    const PortShape shape =
+        kind == NodeKind::Loop ? PortShape::ofLoop(view.loopFormOf(ref).kind) : PortShape{};
+    return portsIn(
+        kind, group, view.inputs(ref, PortGroup::Normal), view.inputs(ref, PortGroup::Context), shape);
+}
+
+} // namespace camel::graph
