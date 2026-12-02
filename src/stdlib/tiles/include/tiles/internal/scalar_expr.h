@@ -34,6 +34,8 @@ enum class ScalarOp {
     Exp,
     Log,
     Sqrt,
+    Gelu,
+    GeluGrad,
     Add,
     Subtract,
     Multiply,
@@ -109,5 +111,5 @@ struct ScalarPredicate {
 std::optional<ScalarCompare> tensorComparison(std::string_view opcode);
 // Build the arithmetic body of a lowered elementwise instruction, using symbols a/b.
 ScalarExpr elementwiseExpression(std::string_view op, DType type = DType::F32);
-std::string scalarCudaPreamble();
+std::string scalarCudaPreamble(bool gelu = false);
 } // namespace camel::tiles::kernel

@@ -5,6 +5,7 @@
 
 #include "tiles/internal/scalar_expr.h"
 #include "camel/core/rtdata/half.h"
+#include "src/stdlib/tensor/kernels/vmath.h"
 #include <bit>
 #include <cfenv>
 #include <cmath>
@@ -41,6 +42,7 @@ size_t arity(ScalarOp op) {
     case ScalarOp::Exp:
     case ScalarOp::Log:
     case ScalarOp::Sqrt:
+    case ScalarOp::Gelu:
         return 1;
     case ScalarOp::BitAnd:
     case ScalarOp::BitOr:
@@ -52,6 +54,7 @@ size_t arity(ScalarOp op) {
     case ScalarOp::Divide:
     case ScalarOp::Maximum:
     case ScalarOp::Minimum:
+    case ScalarOp::GeluGrad:
         return 2;
     case ScalarOp::Fma:
         return 3;
@@ -80,6 +83,10 @@ template <class T> T compute(ScalarOp op, const std::vector<T> &x) {
         return std::log(x[0]);
     case ScalarOp::Sqrt:
         return std::sqrt(x[0]);
+    case ScalarOp::Gelu:
+        return tensor::kernels::vmath::gelu(static_cast<float>(x[0]));
+    case ScalarOp::GeluGrad:
+        return tensor::kernels::vmath::geluGrad(static_cast<float>(x[0]), static_cast<float>(x[1]));
     case ScalarOp::Add:
         return x[0] + x[1];
     case ScalarOp::Subtract:
@@ -258,6 +265,8 @@ ScalarExpr ScalarExpr::apply(ScalarOp op, std::vector<ScalarExpr> inputs) {
     // the double rounding the language does not define; a body says so with two casts instead.
     if (narrow(type))
         throw std::invalid_argument("a narrow element is computed in f32, not in its own width");
+    if ((op == ScalarOp::Gelu || op == ScalarOp::GeluGrad) && type != ScalarType::F32)
+        throw std::invalid_argument("GELU scalar arithmetic requires f32 operands");
     const bool integer = type == ScalarType::I32 || type == ScalarType::U32;
     const bool bitwise = op == ScalarOp::BitAnd || op == ScalarOp::BitOr ||
                          op == ScalarOp::BitXor || op == ScalarOp::LogicalShiftRight;
@@ -554,6 +563,10 @@ std::string ScalarExpr::cuda() const {
         return call(prefix + "div_rn");
     case ScalarOp::Sqrt:
         return call(prefix + "sqrt_rn");
+    case ScalarOp::Gelu:
+        return call("tiles_vmath::gelu");
+    case ScalarOp::GeluGrad:
+        return call("tiles_vmath::geluGrad");
     case ScalarOp::Neg:
         return "(-(" + x[0] + "))";
     case ScalarOp::Abs:
@@ -662,6 +675,7 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              {"subtract", ScalarOp::Subtract},
              {"multiply", ScalarOp::Multiply},
              {"divide", ScalarOp::Divide},
+             {"gelu_grad", ScalarOp::GeluGrad},
              {"maximum", ScalarOp::Maximum},
              {"minimum", ScalarOp::Minimum}})
         if (op == name)
@@ -671,6 +685,7 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              {"abs", ScalarOp::Abs},
              {"exp", ScalarOp::Exp},
              {"log", ScalarOp::Log},
+             {"gelu", ScalarOp::Gelu},
              {"sqrt", ScalarOp::Sqrt}})
         if (op == name)
             return ScalarExpr::apply(operation, {a});
@@ -686,8 +701,8 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              ScalarExpr::apply(ScalarOp::Sqrt, {a})});
     throw std::invalid_argument("unknown scalar lowering " + std::string(op));
 }
-std::string scalarCudaPreamble() {
-    return R"CUDA(
+std::string scalarCudaPreamble(bool gelu) {
+    std::string source = R"CUDA(
 __device__ __forceinline__ int tiles_i32(unsigned x) {
     return x <= 0x7fffffffU ? (int)x : -1 - (int)(~x);
 }
@@ -716,5 +731,24 @@ __device__ __forceinline__ double tiles_minimum64(double a, double b) {
     return b < a ? b : a;
 }
 )CUDA";
+    if (gelu) {
+        // NVRTC compiles installed source without access to a source checkout or host headers.
+        // Embed the same arithmetic that Tensor's f32 SIMD loops inline.
+        source += R"CUDA(
+namespace tiles_vmath {
+using int32_t = int;
+using uint32_t = unsigned int;
+__device__ __forceinline__ float floatFromBits(uint32_t bits) { return __uint_as_float(bits); }
+)CUDA"
+#define CAMEL_VMATH_FUNCTION __device__ __forceinline__
+#define CAMEL_VMATH_STRINGIFY(...) #__VA_ARGS__
+#define CAMEL_VMATH_SOURCE(...) CAMEL_VMATH_STRINGIFY(__VA_ARGS__)
+#include "src/stdlib/tensor/kernels/vmath_f32.inl"
+#undef CAMEL_VMATH_SOURCE
+#undef CAMEL_VMATH_STRINGIFY
+#undef CAMEL_VMATH_FUNCTION
+                  "\n} // namespace tiles_vmath\n";
+    }
+    return source;
 }
 } // namespace camel::tiles::kernel

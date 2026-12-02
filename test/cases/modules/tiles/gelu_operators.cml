@@ -1,0 +1,44 @@
+import { grad } from autodiff
+import { from_array, to_array } from bytes
+import { from_bytes, gelu, reshape, shape, sum, to_bytes, transpose, zeros } from tensor
+
+with <x: f32[...]>
+func weighted(dy: f32[...]) => f32 {
+    return sum(gelu(x) * dy)
+}
+
+#gpu
+func activate(x: f32[...], dy: f32[...]) => (f32[...], f32[...]) {
+    return (gelu(x), grad(weighted)<x>(dy))
+}
+
+func show(name: string, value: f32[...]) sync {
+    println(name)
+    println(shape(value))
+    println(to_array(to_bytes(value)))
+}
+
+func main() sync {
+    let x = reshape<[2, 6]>([-8.0, -5.125, -3.5, -2.0, -0.0, 0.0, 0.25, 0.75, 1.0, 2.0, 4.0, 6.0] as f32[])
+    let dy = reshape<[2, 6]>([1.0, -2.0, 0.5, 2.0, -1.0, 1.0, -3.0, 1.5, -0.25, 8.0, 0.125, 0.0] as f32[])
+    let regular = activate(x, dy)
+    show('regular', regular.0)
+    show('regular_gradient', regular.1)
+    let rebinding = activate(transpose(x), transpose(dy))
+    show('transpose', rebinding.0)
+    show('transpose_gradient', rebinding.1)
+    let empty = activate(zeros::<f32>([2, 0]), zeros::<f32>([2, 0]))
+    show('empty', empty.0)
+    show('empty_gradient', empty.1)
+
+    // ±0, the smallest signed subnormals, opposite NaN signs and payloads, and ±Inf.
+    let special = from_bytes::<f32>(from_array([
+        0, 0, 0, 0, 0, 0, 0, 128,
+        1, 0, 0, 0, 1, 0, 0, 128,
+        69, 35, 193, 127, 33, 67, 197, 255,
+        0, 0, 128, 127, 0, 0, 128, 255
+    ]), [8])
+    let unusual = activate(special, reshape<[8]>([1.0, -1.0, 4.0, -4.0, 2.0, 3.0, 1.0, 1.0] as f32[]))
+    show('special', unusual.0)
+    show('special_gradient', unusual.1)
+}

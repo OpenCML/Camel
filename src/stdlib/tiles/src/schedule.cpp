@@ -122,12 +122,12 @@ size_t elements(const Shape &shape) {
 
 namespace {
 bool unary(const std::string &op) {
-    return std::string("|neg|abs|exp|log|sqrt|rsqrt|relu|").find("|" + op + "|") !=
+    return std::string("|neg|abs|exp|log|sqrt|rsqrt|relu|gelu|").find("|" + op + "|") !=
            std::string::npos;
 }
 bool binary(const std::string &op) {
-    return std::string("|add|subtract|multiply|divide|maximum|minimum|").find("|" + op + "|") !=
-           std::string::npos;
+    return std::string("|add|subtract|multiply|divide|maximum|minimum|gelu_grad|")
+               .find("|" + op + "|") != std::string::npos;
 }
 bool indexedScalar(const std::string &op) {
     return unary(op) || binary(op) || op == "reshape" || op == "reindex" || op == "cast_f32" ||
@@ -620,7 +620,9 @@ void validate(const Program &p, InputBindings bindings) {
         }
         if (unary(n.op))
             require(a == n.shape, "unary result shape");
-        if (binary(n.op))
+        if (n.op == "gelu_grad")
+            require(a == n.shape && p.nodes[n.inputs[1]].shape == n.shape, "gelu gradient shape");
+        else if (binary(n.op))
             require(broadcast(a, p.nodes[n.inputs[1]].shape) == n.shape, "binary result shape");
         if (n.op == "reshape")
             require(elements(a) == count, "reshape element count");
@@ -673,7 +675,8 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         // Cheap producer chains can still fuse on either side of this boundary.
         const auto &op = p.nodes[id].op;
         if (orderedAxis(p.nodes[root].op) && elements(p.nodes[root].shape) < 2048 &&
-            (op == "exp" || op == "log" || op == "sqrt" || op == "rsqrt"))
+            (op == "exp" || op == "log" || op == "sqrt" || op == "rsqrt" || op == "gelu" ||
+             op == "gelu_grad"))
             continue;
         if (groupSize[root] == 64)
             continue;

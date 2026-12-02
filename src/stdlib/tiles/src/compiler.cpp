@@ -75,8 +75,10 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
             for (auto name : names)
                 add(std::string("tensor:") + std::string(name), kind, name);
         };
-        tensor(Kind::Unary, {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu"});
-        tensor(Kind::Binary, {"add", "subtract", "multiply", "divide", "maximum", "minimum"});
+        tensor(Kind::Unary, {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu", "gelu"});
+        tensor(
+            Kind::Binary,
+            {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gelu_grad"});
         tensor(Kind::Comparison, {"gt", "strict_eq"});
         tensor(Kind::AxisReduction, {"sum_axis", "mean_axis", "max_axis"});
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
@@ -2087,6 +2089,12 @@ class Compiler {
             n.inputs = {tensorValue(args.at(0))};
         } else if (kind == Kind::Binary || kind == Kind::Matmul) {
             n.inputs = {tensorValue(args.at(0)), tensorValue(args.at(1))};
+            if (n.op == "gelu_grad" && (program.nodes[n.inputs[0]].shape != n.shape ||
+                                        program.nodes[n.inputs[1]].shape != n.shape))
+                throw UnsupportedComputation(
+                    "gelu gradient requires equally shaped f32 tensors",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
             if (kind == Kind::Matmul && (program.nodes[n.inputs[0]].shape.size() < 2 ||
                                          program.nodes[n.inputs[1]].shape.size() < 2))
                 throw UnsupportedComputation(
