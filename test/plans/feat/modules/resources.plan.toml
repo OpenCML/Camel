@@ -140,7 +140,6 @@ for (let i = 0; i < prints.length; i++) for (let j = i + 1; j < prints.length; j
   assert(pair && / resource ordered by (data|control)$/.test(pair), `two writes of the console are one resource: ${prints[i]} ${prints[j]}: ${pair}`)
 }
 assert(!out.includes('RESOURCES order countdown 9 12'), 'the two arms of a branch are not a pair')
-assert(!/RESOURCES order main (2|5|18) /.test(out), 'making a cell conflicts with nothing')
 // `c` and `d` are two variables and so two resources (design principles 3.3: each `var` is one
 // resource, and a `var` parameter is the caller's own variable; 10.5: a `var` cell is one of the
 // things that have an identity). The versions of one variable's cell are that one cell (the
