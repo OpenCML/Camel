@@ -1174,6 +1174,28 @@ $checkers = [ordered]@{
     # and judges nothing, so it runs only when named.
     'ops-table'             = @{ script = 'scripts/check-operator-uses.mjs'; args = @('--dump'); compiler = $true; namedOnly = $true }
     'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
+    # The library's derivative against the engine's, case by case: `scripts/autodiff-parity.mjs` runs
+    # every case that differentiates through `autodiff` twice -- as written, and with those names moved
+    # to the library's `vjp` -- and classifies the pair. Its own summary line is the reading:
+    # `[PARITY] cases=<n> different=<n> different-text=<n> ...`, and `different` is the number of cases
+    # where both sides ran and the numbers disagree by more than 1e-6 relative: a silent wrong answer
+    # on one side. `findings` reduces exactly that number, so the line a lane pastes is the script's
+    # own count and not a second count kept here.
+    #
+    # `reportOnly` today, and by the table's own rule that is honest rather than convenient: the
+    # script exits 0 whatever it finds (it prints a reading, it does not judge one), so an unmarked row
+    # would be a wall whose exit code is always zero -- a green that proves nothing. The criterion this
+    # row is heading for is `different = 0` apart from the differences the script records with their
+    # reason (`KNOWN_DIFFERENCES` at `scripts/autodiff-parity.mjs`); the row becomes that wall by
+    # losing this mark on the decision that the number has come down, not by this row deciding it.
+    #
+    # `compiles = $true`: it starts the tree's binary on every case, several at a time, so it takes the
+    # run's width and is handed `--jobs <jobs>` the same way the compiler entries are. `compiler =
+    # $false` because the script resolves the install itself (`CAMEL_HOME`, else `out/latest`) and has
+    # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
+    # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
+    # the install it read before the first checker for exactly this reason.
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -4428,6 +4450,10 @@ $fetchStage
 if [ -n '$checkList' ]; then
     checkfail=0
     echo '__CAMEL_REMOTE_CHECKS_START__'
+    # What the checkers below read: the tree this run built and patched, and the install a checker that
+    # starts the binary is pointed at. A reading of a checker that names neither can be read against
+    # the wrong tree, and a lane comparing two runs cannot tell whether it compared the same binary.
+    echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
