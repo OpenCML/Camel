@@ -286,6 +286,31 @@ bool carriesObservedRunning(
     }
     const auto &draft  = transaction.graph();
     const auto *header = draft.header(id);
+    if (header != nullptr && header->kind == camel::runtime::GCNodeKind::Brch) {
+        // A branch runs what it reads: its selector and the values its arms hand on. One of them
+        // that may fault or has an effect is a running the branch takes with it when it goes, even
+        // where every arm gives a constant.
+        std::vector<gc_node_ref_t> reach(
+            draft.normInputsOf(id).begin(),
+            draft.normInputsOf(id).end());
+        std::vector<bool> reached(draft.nodeSlotCount(), false);
+        while (!reach.empty() && maxWork > 0) {
+            const gc_node_ref_t n = reach.back();
+            reach.pop_back();
+            if (n >= reached.size() || reached[n] || draft.header(n) == nullptr) {
+                continue;
+            }
+            reached[n] = true;
+            --maxWork;
+            if (isObservedRun(transaction, n)) {
+                return true;
+            }
+            for (auto group : {draft.normInputsOf(n), draft.withInputsOf(n)}) {
+                reach.insert(reach.end(), group.begin(), group.end());
+            }
+        }
+        return false;
+    }
     if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Gate) {
         return false;
     }
