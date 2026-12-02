@@ -84,13 +84,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-const m = /GRAPH_RELEASE alive=(\d) freed=(\d) encoded=(\d+) before=(\d+) after=(\d+)/.exec(out)
+const m = /GRAPH_RELEASE alive=(\d) freed=(\d) told=(\d) encoded=(\d+) before=(\d+) after=(\d+)/.exec(out)
 assert(m !== null, `no report in stdout: ${out}`)
 assert(m[1] === '1', 'the version was freed while the session that made it was open')
 assert(m[2] === '1', 'the version no program bound outlived the pass')
-assert(Number(m[3]) > 300000, `the version was small: ${m[3]} bytes`)
-const grown = Number(m[5]) - Number(m[4])
-assert(grown < Number(m[3]) / 2, `the space grew by ${grown} bytes of the ${m[3]} the version took`)
+assert(m[3] === '1', 'the watch over the freed graphs was not told of the version')
+assert(Number(m[4]) > 300000, `the version was small: ${m[4]} bytes`)
+const grown = Number(m[6]) - Number(m[5])
+assert(grown < Number(m[4]) / 2, `the space grew by ${grown} bytes of the ${m[4]} the version took`)
 }
 """
 timeout_ms = 30000
