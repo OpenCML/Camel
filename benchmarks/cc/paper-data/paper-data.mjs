@@ -239,37 +239,80 @@ const GENERATORS = {
   },
 
   'perf-startup': (options) => {
+    // The table's rows are the matrix's nine columns (D-1202-050): the five Camel back ends
+    // (`nvm`, `fvm`, `jit`, `prl`, `cpp`) are read at both settings; the four reference columns
+    // (`cpython`, `node`, `gxx`, `tensor`) are read once and have no optimizer setting, so their
+    // `ms_opt` is empty -- that is the contract's own shape, not a missing reading.
+    const COLUMNS = ['nvm', 'fvm', 'jit', 'prl', 'cpp', 'cpython', 'node', 'gxx', 'tensor']
+    const WITH_OPT = new Set(['nvm', 'fvm', 'jit', 'prl', 'cpp'])
     const reading = readReading(options.matrixBench)
-    const groups = new Map()
+    const values = new Map()
+    const programs = new Set()
+    const runsPerCell = new Map()
     if (reading) {
       for (const row of reading.rows) {
-        const key = `${cell(reading, row, 'backend')}|${cell(reading, row, 'opt')}`
-        if (!groups.has(key)) groups.set(key, [])
-        groups.get(key).push(cell(reading, row, 'startup_ms'))
+        const column = cell(reading, row, 'backend')
+        if (!COLUMNS.includes(column)) continue
+        // The reading spells the setting `plain`/`opt`; an earlier revision wrote `0`/`1`, and a
+        // reader that accepted only the old spelling emitted two rows per column and no `ms_opt`.
+        const setting = /^(1|opt|true|yes)$/i.test(cell(reading, row, 'opt').trim()) ? 'opt' : 'plain'
+        // `cpp`'s cell is the three segments of one run (D-1202-050): the translation process, the
+        // C++ compiler, and the built program outside its own `main`. The matrix keeps them in three
+        // columns, so the column's number is their sum -- no clock is started here.
+        const parts = column === 'cpp' ? ['startup_ms', 'translate_ms', 'compile_ms'] : ['startup_ms']
+        const numbers = parts.map((name) => Number(cell(reading, row, name)))
+        if (!numbers.every((number) => Number.isFinite(number))) continue
+        const ms = numbers.reduce((sum, number) => sum + number, 0)
+        const key = `${column}|${setting}`
+        if (!values.has(key)) values.set(key, [])
+        values.get(key).push(ms)
+        const program = cell(reading, row, 'program')
+        if (program) programs.add(program)
+        const perProgram = `${program}|${key}`
+        runsPerCell.set(perProgram, (runsPerCell.get(perProgram) || 0) + 1)
       }
     }
-    // The contract's row is `column, ms, ms_opt`: one row per column of table perf-matrix.
-    const rows = []
-    for (const [key, values] of groups) {
-      const [backend, opt] = key.split('|')
-      if (opt === '1') continue
-      const optValues = groups.get(`${backend}|1`) || []
-      rows.push({ column: backend, ms: median(values), ms_opt: median(optValues) })
-    }
+    const reps = runsPerCell.size > 0 ? Math.max(...runsPerCell.values()) : 0
+    const rows = COLUMNS.map((column) => ({
+      column,
+      ms: median(values.get(`${column}|plain`) || []),
+      ms_opt: WITH_OPT.has(column) ? median(values.get(`${column}|opt`) || []) : ''
+    }))
     return {
       rows,
       inputs: [options.matrixBench],
       columnsFrom: {
-        column: 'the matrix back end name',
+        column: 'one of the table\'s nine columns: the five Camel back ends (nvm, fvm, jit, prl, cpp) and the four reference columns (cpython, node, gxx, tensor)',
         // One definition for every row, cpp included (D-1202-008): the matrix column is the whole
         // process wall minus the interval the program spends inside its `main` body -- for the Camel
         // back ends the scheduling stage, for `cpp` the instrumented copy's `CAMEL_MAIN_BODY_NS`
         // (`main-body.mjs`, the same insertion as `cpp-three-part.mjs`). `startup-reading.mjs` reads
         // the same quantity; its rows run the check sizes while these run the bench sizes.
-        ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs (same definition for the cpp row)',
-        ms_opt: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 1, median over the programs (same definition for the cpp row)'
+        ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs; for cpp the three segments of the run (translate_ms + compile_ms + startup_ms), so the row carries the generation and the compiler run',
+        ms_opt: 'the same quantity at opt 1, for the five Camel back ends only; empty for the four reference columns, which have no optimizer setting (D-1202-050)',
+        programs: `${programs.size} matrix program(s): ${[...programs].join(', ')}`,
+        reps: `${reps} repetition(s) per program, column and setting; the row takes the median over every repetition of every program`
       },
-      unreadable: { column: 'which of the contract\'s 17 rows each back end is cannot be read here: the mock file names them' }
+      // A reader of the CSV sees empty cells and no reason, so the reason travels with the file.
+      // The four reference columns are empty in this tree for two different reasons, and each is
+      // written on the row's own name; `ms_opt` has one reason for all four.
+      unreadable: {
+        ...(reading
+          ? {}
+          : {
+              column:
+                'no matrix reading was handed in (--matrix-bench), so no column is named: the reading is the RQ1 matrix driver\'s, one line per repetition'
+            }),
+        ...Object.fromEntries(
+          COLUMNS.filter((column) => !WITH_OPT.has(column) && !values.has(`${column}|plain`)).map((column) => [
+            column,
+            'across-language reference implementations are not timed in this tree (`benchmarks/rq1/crosslang/README.md:97`), so the tree carries no reading for this column'
+          ])
+        ),
+        ...(COLUMNS.filter((column) => !WITH_OPT.has(column)).every((column) => !values.has(`${column}|plain`))
+          ? { ms_opt: 'no optimizer setting for this column: cpython, node, gxx and tensor are read once, not at two settings' }
+          : {})
+      }
     }
   },
 
