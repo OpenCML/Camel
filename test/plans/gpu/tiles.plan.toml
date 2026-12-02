@@ -13,6 +13,16 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "i64_slice_resident_roundtrip"
+kind = "behavior"
+case = "../../cases/modules/tiles/i64_slice_resident.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]\n[11, 9007199254740993, 22, -9007199254740995, 33, -7]"]
+timeout_ms = 60000
+
+[[tests]]
 name = "runtime_scalars"
 kind = "behavior"
 tool = "python"

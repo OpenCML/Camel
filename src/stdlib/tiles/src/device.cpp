@@ -26,6 +26,8 @@ std::optional<DType> deviceScalarDType(const core::type::Type *leaf) {
         return DType::F32;
     case TypeCode::Float64:
         return DType::F64;
+    case TypeCode::Int64:
+        return DType::I64;
     default:
         return std::nullopt;
     }

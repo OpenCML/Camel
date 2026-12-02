@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <initializer_list>
 #include <limits>
@@ -108,12 +109,19 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
 
 namespace {
 thread_local size_t extractions = 0;
+struct IntegerArrayInput {
+    slot_t slot;
+    size_t node = SIZE_MAX;
+};
 struct Value {
     ty::Type *type = nullptr;
     std::optional<ConstArg> constant;
     // Borrowed only during extraction under NoCollectionScope. The core's
     // instantiator consumes the original static value; Program never retains it.
     std::optional<slot_t> staticSlot;
+    // An integer array may supply an attribute or an actual tensor, by use. Its
+    // slot is borrowed under the same scope as staticSlot.
+    std::shared_ptr<IntegerArrayInput> integerArrayInput;
     size_t tensor = SIZE_MAX;
     std::vector<Value> fields;
     // Borrowed function graph and captured values, used only while reading the graph.
@@ -141,6 +149,11 @@ void checkArrayAlias(ty::Type *source, const tensor::TensorFacts &target, const 
             "element type conversion in '" + uri + "' is not supported",
             uri,
             UnsupportedComputation::Reason::Shape);
+}
+
+bool integerListParameter(const tensor::ops::OpDef *definition, size_t index) {
+    return definition && index < definition->params.size() &&
+           definition->params[index].kind == tensor::ops::ParamKind::IntArray;
 }
 
 /// A node attribute Tiles has no fate for is a choice the compiled kernel would not honour:
@@ -286,8 +299,37 @@ class Compiler {
             out.type = target;
             return true;
         }
-        return tensor::isTensorType(target) && out.tensor != SIZE_MAX &&
+        return tensor::isTensorType(target) && (out.tensor != SIZE_MAX || out.integerArrayInput) &&
                target->assignableFrom(out.type);
+    }
+
+    size_t snapshotIntegers(const tensor::Array &array) {
+        Node input{.op = "input", .shape = array.shapeVector(), .dtype = DType::I64};
+        input.integerData.resize(elements(input.shape));
+        if (!input.integerData.empty())
+            std::memcpy(input.integerData.data(), array.rawData(), bytes(input));
+        return append(std::move(input));
+    }
+
+    std::optional<ConstArg> integerList(const Value &value) {
+        if (!value.integerArrayInput)
+            return value.constant;
+        const auto slot   = value.integerArrayInput->slot;
+        const auto *array = td::fromSlot<tensor::Array *>(slot);
+        if (array->rank() != 1)
+            return std::nullopt;
+        return tensor::ops::constArgOf(slot, value.type);
+    }
+
+    std::optional<slot_t>
+    staticArgument(const tensor::ops::OpDef *definition, size_t index, const Value &value) {
+        if (!value.integerArrayInput)
+            return value.staticSlot;
+        if (!integerListParameter(definition, index))
+            return std::nullopt;
+        const auto slot   = value.integerArrayInput->slot;
+        const auto *array = td::fromSlot<tensor::Array *>(slot);
+        return array->rank() == 1 ? std::optional(slot) : std::nullopt;
     }
 
     Value host(slot_t slot, ty::Type *type, bool runtimeInput = false) {
@@ -315,20 +357,20 @@ class Compiler {
             }
             return value;
         }
-        if (asDeviceType(type)) {
+        if (const auto *device = asDeviceType(type)) {
             auto *wrapper = td::fromSlot<td::ForeignResourceObject *>(slot);
             auto resident = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
             Node node{.op = "input", .shape = resident->shape};
             node.dtype      = resident->dtype;
             node.resident   = std::move(resident);
-            // A rank-0 f32 resident value is the f32 scalar of design principles 7.3 — the bytes
-            // the tensor path already carries — so the host type is the scalar one. The flip
-            // line's `tensor::ops::tensorOf` already answers the element type itself for an empty
-            // shape (the rule), and `TensorType` is gone, so this side is taken.
-            ty::Type *exact = node.dtype == DType::F64
-                                  ? ty::Type::Float64()
-                                  : tensor::ops::tensorOf(
-                                        ty::TypeCode::Float32, tensor::knownShape(node.shape));
+            const auto element   = elementTypeOf(node.dtype);
+            const auto *hostType = device->hostType();
+            const auto declared  = tensor::tensorFactsOf(hostType);
+            if (declared.dtype && *declared.dtype != element)
+                throw std::runtime_error("resident input element type changed");
+            ty::Type *exact = tensor::isTensorType(hostType)
+                                  ? tensor::ops::tensorOf(element, tensor::knownShape(node.shape))
+                                  : ty::Type::create(element);
             return {.type = exact, .tensor = append(std::move(node))};
         }
         if (type->code() == ty::TypeCode::Tuple || type->code() == ty::TypeCode::Struct) {
@@ -351,23 +393,25 @@ class Compiler {
             }
             return value;
         }
-        // An integer array a captured value holds is a constant the region reads as one (an
-        // extent list, a loop's iterable) before it is anything else: a tensor is a numeric
-        // array now, so the tensor case below would otherwise take it, and the constant path is
-        // what an array took when a tensor had a type code of its own.
-        if (type->code() == ty::TypeCode::Array) {
-            if (auto array = tensor::ops::constArgOf(slot, type)) {
-                return {.type = type, .constant = std::move(array), .staticSlot = slot};
-            }
-        }
         if (tensor::isTensorType(type)) {
             const auto *t = td::fromSlot<tensor::Array *>(slot);
             const auto dtype = t ? dtypeOfElementType(t->dtype()) : std::nullopt;
+            if (t && t->dtype() == ty::TypeCode::Int32) {
+                auto array = tensor::ops::constArgOf(slot, type);
+                if (array)
+                    return {.type = type, .constant = std::move(array), .staticSlot = slot};
+            }
             if (!dtype)
                 throw UnsupportedComputation(
                     "tiles requires a tensor of an element type the device knows",
                     {},
                     UnsupportedComputation::Reason::Shape);
+            auto *exact = tensor::ops::tensorOf(t->dtype(), tensor::knownShape(t->shapeVector()));
+            if (*dtype == DType::I64)
+                return {
+                    .type = exact,
+                    .integerArrayInput =
+                        std::make_shared<IntegerArrayInput>(IntegerArrayInput{slot})};
             // The host copy holds each element's value, widened exactly: bf16 and f16 widen to f32
             // without losing a bit, which is why a narrow constant can sit beside f32 ones here.
             // The bytes the device reads are `bytes(node)` of `node.dtype`; they are built from
@@ -380,7 +424,6 @@ class Compiler {
                 for (size_t i = 0; i < n; ++i)
                     node.data[i] = static_cast<float>(t->getAsDouble(i));
             }
-            auto *exact = tensor::ops::tensorOf(t->dtype(), tensor::knownShape(node.shape));
             return {.type = exact, .tensor = append(std::move(node))};
         }
         auto constant = tensor::ops::constArgOf(slot, type);
@@ -399,6 +442,17 @@ class Compiler {
             Node node{.op = "input", .shape = {}};
             node.data = {static_cast<float>(std::get<double>(*constant))};
             return {.type = type, .tensor = append(std::move(node))};
+        }
+        if (runtimeInput && type->code() == ty::TypeCode::Int64) {
+            Node node{
+                .op          = "input",
+                .integerData = {std::get<int64_t>(*constant)},
+                .dtype       = DType::I64};
+            return {
+                .type       = type,
+                .constant   = std::move(constant),
+                .staticSlot = slot,
+                .tensor     = append(std::move(node))};
         }
         return {.type = type, .constant = std::move(constant), .staticSlot = slot};
     }
@@ -420,13 +474,24 @@ class Compiler {
             values.size());
         for (size_t i = 0; i < values.size(); ++i)
             array->set<td::Int64>(i, values[i]);
-        return host(td::toSlot<::Array *>(array), ty::ArrayType::create(ty::Type::Int64()));
+        const auto slot = td::toSlot<::Array *>(array);
+        return {
+            .type = tensor::ops::tensorOf(
+                ty::TypeCode::Int64,
+                tensor::knownShape({static_cast<int64_t>(values.size())})),
+            .integerArrayInput = std::make_shared<IntegerArrayInput>(IntegerArrayInput{slot})};
     }
     size_t tensorValue(const Value &v) {
         if (v.tensor != SIZE_MAX) {
             if (program.nodes[v.tensor].dtype == DType::F64)
                 return append(Node{.op = "cast_f32", .shape = {}, .inputs = {v.tensor}});
             return v.tensor;
+        }
+        if (v.integerArrayInput) {
+            auto &input = *v.integerArrayInput;
+            if (input.node == SIZE_MAX)
+                input.node = snapshotIntegers(*td::fromSlot<tensor::Array *>(input.slot));
+            return input.node;
         }
         if (!v.constant)
             throw std::runtime_error("expected a tensor or numeric constant");
@@ -542,11 +607,11 @@ class Compiler {
         if (!domain || !domain->extent || *domain->extent < 0 ||
             body->node(*view.bodyElementParam())->dataType()->code() != ty::TypeCode::Int64)
             throw UnsupportedComputation("tiles loop requires a static int[] domain");
-        const auto iterable = eval(frame, *view.iterable());
-        if (!iterable.constant || !std::holds_alternative<std::vector<int64_t>>(*iterable.constant))
+        auto values = integerList(eval(frame, *view.iterable()));
+        if (!values || !std::holds_alternative<std::vector<int64_t>>(*values))
             throw UnsupportedComputation("tiles loop requires exact static int[] values");
         auto region    = std::make_shared<LoopRegion>();
-        region->domain = std::get<std::vector<int64_t>>(*iterable.constant);
+        region->domain = std::get<std::vector<int64_t>>(std::move(*values));
         if (region->domain.size() != static_cast<size_t>(*domain->extent))
             throw std::runtime_error("core loop domain disagrees with static array");
         Compiler nested(facts, runtimeProgram, context_);
@@ -892,8 +957,9 @@ class Compiler {
         ty::Type *knownResult = nullptr;
         if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
-            if (shape && shape->dtype == ty::TypeCode::Float32 && shape->dims &&
-                std::ranges::all_of(*shape->dims, [](const auto &extent) {
+            if (shape &&
+                (shape->dtype == ty::TypeCode::Float32 || shape->dtype == ty::TypeCode::Int64) &&
+                shape->dims && std::ranges::all_of(*shape->dims, [](const auto &extent) {
                     return extent.has_value();
                 }))
                 knownResult = graph.node(id)->dataType();
@@ -941,11 +1007,13 @@ class Compiler {
 
     std::optional<core::sem::IndexedInstance>
     instance(core::OperId id, const std::vector<Value> &args) {
+        const auto *def = tensor::ops::OpRegistry::instance().find(id);
         std::vector<ty::Type *> types;
         std::vector<ty::StaticArg> statics;
-        for (const auto &arg : args) {
+        for (size_t i = 0; i < args.size(); ++i) {
+            const auto &arg = args[i];
             types.push_back(arg.type);
-            statics.emplace_back(arg.staticSlot);
+            statics.emplace_back(staticArgument(def, i, arg));
         }
         // Use the declaration in the core operator table, including its current
         // law validation, rather than bypassing it through Tensor's private IndexFn.
@@ -1020,14 +1088,18 @@ class Compiler {
         const auto kind   = lowering->kind;
         const auto opcode = lowering->opcode;
         if (kind == Kind::StaticQuery && args.size() == 1) {
-            const auto input = tensorValue(args[0]);
+            const auto facts = tensor::tensorFactsOf(args[0].type);
+            if (!facts.isStaticShape())
+                throw UnsupportedComputation(
+                    "shape query requires statically known extents",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            const auto shape = tensor::extentsOf(*facts.shape);
             // Invocation specialization already knows the concrete tensor domain.
             // Keep shape queries as integer attributes, not device tensor results.
             if (opcode == "shape")
-                return integerArray(program.nodes[input].shape);
-            return {
-                .type     = ty::Type::Int64(),
-                .constant = static_cast<int64_t>(elements(program.nodes[input].shape))};
+                return integerArray(shape);
+            return {.type = ty::Type::Int64(), .constant = static_cast<int64_t>(elements(shape))};
         }
         if (kind == Kind::IntegerToDouble && args.size() == 1) {
             if (args[0].loopElement)
@@ -1145,7 +1217,8 @@ class Compiler {
             ty::Type *inferred = knownResult != nullptr ? knownResult : coreResult(id, args);
             const tensor::TensorFacts result =
                 inferred != nullptr ? tensor::tensorFactsOf(inferred) : tensor::TensorFacts{};
-            if (inferred == nullptr || result.dtype != ty::TypeCode::Float32 ||
+            if (inferred == nullptr ||
+                (result.dtype != ty::TypeCode::Float32 && result.dtype != ty::TypeCode::Int64) ||
                 !result.isStaticShape()) {
                 // A call the core's rule refuses is a defect of the program, and its reason is
                 // what the program must hear; only a call that is right, whose shape this
@@ -1154,11 +1227,14 @@ class Compiler {
                 if (!why.empty())
                     throw UnsupportedComputation(why, uri(), UnsupportedComputation::Reason::Shape);
                 throw UnsupportedComputation(
-                    "operator '" + uri() + "' needs a statically known f32 tensor result",
+                    "operator '" + uri() + "' needs a statically known f32 or i64 tensor result",
                     uri(),
                     UnsupportedComputation::Reason::Shape);
             }
-            Node n{.op = std::string(opcode), .shape = tensor::extentsOf(*result.shape)};
+            Node n{
+                .op    = std::string(opcode),
+                .shape = tensor::extentsOf(*result.shape),
+                .dtype = *dtypeOfElementType(*result.dtype)};
             n.inputs   = {tensorValue(args.at(0))};
             n.indexing = indexed;
             if (!n.indexing)
@@ -1219,12 +1295,12 @@ class Compiler {
         if (kind == Kind::InversePermutation && args.size() == 2) {
             const auto input = tensorValue(args[0]);
             const auto rank  = program.nodes[input].shape.size();
-            if (!args[1].constant ||
-                !std::holds_alternative<std::vector<int64_t>>(*args[1].constant))
+            const auto list  = integerList(args[1]);
+            if (!list || !std::holds_alternative<std::vector<int64_t>>(*list))
                 throw UnsupportedComputation(
                     "permute_inverse requires a static permutation",
                     uri());
-            const auto &permutation = std::get<std::vector<int64_t>>(*args[1].constant);
+            const auto &permutation = std::get<std::vector<int64_t>>(*list);
             if (permutation.size() != rank)
                 throw std::runtime_error("permute_inverse: permutation rank mismatch");
             std::vector<int64_t> inverse(rank, -1);
@@ -1244,9 +1320,13 @@ class Compiler {
         }
         std::vector<ty::Type *> types;
         std::vector<std::optional<ConstArg>> constants;
-        for (const auto &v : args) {
+        for (size_t i = 0; i < args.size(); ++i) {
+            const auto &v = args[i];
             types.push_back(v.type);
-            constants.push_back(v.constant);
+            if (integerListParameter(def, i))
+                constants.push_back(integerList(v));
+            else
+                constants.push_back(v.constant);
         }
         // Static graph types have already run the module's resolver. Read their
         // core shape fact; only invocation specialization needs to infer again.
@@ -1277,8 +1357,12 @@ class Compiler {
         // A position is a tensor of indices, so an i64 result is as statically known as an f32 one.
         // The node carries the element type it was inferred with; nothing is read at f32 width.
         const bool positionalResult = kind == Kind::PositionReduction;
-        if (result.dtype != (positionalResult ? ty::TypeCode::Int64 : ty::TypeCode::Float32) ||
-            !result.isStaticShape())
+        const bool carriesInteger =
+            kind == Kind::View || kind == Kind::Reshape || kind == Kind::AliasConversion;
+        const bool supportedType = result.dtype == ty::TypeCode::Int64
+                                       ? positionalResult || carriesInteger
+                                       : !positionalResult && result.dtype == ty::TypeCode::Float32;
+        if (!supportedType || !result.isStaticShape())
             throw UnsupportedComputation(
                 "operator '" + uri() + "' needs a statically known f32 tensor result",
                 uri(),
@@ -1286,7 +1370,7 @@ class Compiler {
         Node n{
             .op    = std::string(opcode),
             .shape = tensor::extentsOf(*result.shape),
-            .dtype = positionalResult ? DType::I64 : DType::F32};
+            .dtype = *dtypeOfElementType(*result.dtype)};
         if (kind == Kind::SumTo) {
             n.inputs = {tensorValue(args.at(0))};
             if (program.nodes[n.inputs[0]].shape == n.shape)
@@ -1444,9 +1528,10 @@ std::string operatorEligibility(
     try {
         checkAttributeFates(graph, id);
         const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
+        const auto oper        = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+        const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
         if ((lowering->kind == Kind::AliasConversion || lowering->kind == Kind::ArrayConversion) &&
             !inputs.empty()) {
-            const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
             checkArrayAlias(
                 graph.node(inputs.front())->dataType(),
                 output,
@@ -1454,7 +1539,8 @@ std::string operatorEligibility(
         }
         if (!output.isStaticShape())
             return "unresolved_type";
-        for (auto ref : inputs) {
+        for (size_t i = 0; i < inputs.size(); ++i) {
+            const auto ref   = inputs[i];
             const auto *node = graph.node(ref);
             auto *type       = node->dataType();
             const auto input = tensor::tensorFactsOf(type);
@@ -1475,8 +1561,13 @@ std::string operatorEligibility(
             }
             if (!input.isStaticShape())
                 return "unresolved_input_type";
-            if (input.dtype != ty::TypeCode::Float32 && type->code() != ty::TypeCode::Float64)
+            if (input.dtype == ty::TypeCode::Int64 && isTensor) {
+                if (integerListParameter(definition, i))
+                    return "unresolved_index_instance";
+            } else if (
+                input.dtype != ty::TypeCode::Float32 && type->code() != ty::TypeCode::Float64) {
                 return "unresolved_index_instance";
+            }
             args.push_back(compiler.placeholder(type));
         }
         const auto result = compiler.lowerOperator(graph, id, args);
@@ -1546,35 +1637,29 @@ static Program compileInputs(
         auto *signature = function->graph()->funcType();
         for (size_t i = 0; i < signature->normTypesCount(); ++i) {
             auto *type = signature->normTypeAt(i);
-            Node input{.op = "input"};
-            if (type->code() == ty::TypeCode::Float64) {
-                input.dtype = DType::F64;
-            } else {
-                const tensor::TensorFacts facts = tensor::tensorFactsOf(type);
-                if (facts.dtype != ty::TypeCode::Float32 || !facts.isStaticShape())
-                    throw UnsupportedComputation(
-                        "type-only compilation requires static f32 tensor shapes",
-                        {},
-                        UnsupportedComputation::Reason::Shape);
-                input.shape = tensor::extentsOf(*facts.shape);
-            }
-            const auto node = c.append(std::move(input));
-            c.program.parameterInputs.push_back(node);
-            norm.push_back(Value{.type = type, .tensor = node});
+            const auto facts = tensor::tensorFactsOf(type);
+            if (!facts.isStaticShape() ||
+                (facts.dtype != ty::TypeCode::Float32 && facts.dtype != ty::TypeCode::Int64 &&
+                 type->code() != ty::TypeCode::Float64))
+                throw UnsupportedComputation(
+                    "type-only compilation requires static f32 or i64 tensor shapes",
+                    {},
+                    UnsupportedComputation::Reason::Shape);
+            const auto parameter = c.placeholder(type);
+            c.program.parameterInputs.push_back(parameter.tensor);
+            norm.push_back(parameter);
         }
     } else {
-        for (const auto &a : arguments) {
-            auto input = c.host(a.value, a.type, true);
-            if (input.tensor != SIZE_MAX)
-                c.program.parameterInputs.push_back(input.tensor);
-            norm.push_back(std::move(input));
-        }
+        for (const auto &a : arguments)
+            norm.push_back(c.host(a.value, a.type, true));
     }
     auto out = c.call(function->graph(), {}, norm, with);
     c.program.outputs.clear();
     auto collect = [&](auto &&self, const Value &value) -> void {
         if (value.tensor != SIZE_MAX) {
             c.program.outputs.push_back(value.tensor);
+        } else if (value.integerArrayInput) {
+            c.program.outputs.push_back(c.tensorValue(value));
         } else if (value.constant && std::holds_alternative<double>(*value.constant)) {
             c.program.outputs.push_back(c.append(c.constantNode(value)));
         } else if (
@@ -1590,6 +1675,14 @@ static Program compileInputs(
         }
     };
     collect(collect, out);
+    if (!fromTypes) {
+        for (const auto &parameter : norm) {
+            const size_t node =
+                parameter.integerArrayInput ? parameter.integerArrayInput->node : parameter.tensor;
+            if (node != SIZE_MAX)
+                c.program.parameterInputs.push_back(node);
+        }
+    }
     generate(c.program, {}, fromTypes ? InputBindings::Deferred : InputBindings::Required);
     return std::move(c.program);
 }
@@ -1613,13 +1706,15 @@ void bindRegionArguments(
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto &argument = arguments[i];
         const auto value     = bindings.host(argument.value, argument.type, true);
-        if (value.tensor == SIZE_MAX)
+        if (value.tensor == SIZE_MAX && !value.integerArrayInput)
             throw std::runtime_error("compiled region requires tensor or scalar input");
-        auto input   = std::move(bindings.program.nodes.at(value.tensor));
+        const size_t source = value.integerArrayInput ? bindings.tensorValue(value) : value.tensor;
+        auto input          = std::move(bindings.program.nodes.at(source));
         auto &target = program.nodes.at(program.parameterInputs[i]);
         if (input.shape != target.shape || input.dtype != target.dtype)
             throw std::runtime_error("compiled region input shape or dtype changed");
         target.data       = std::move(input.data);
+        target.integerData = std::move(input.integerData);
         target.scalarBits = input.scalarBits;
         target.resident   = std::move(input.resident);
     }

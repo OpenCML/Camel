@@ -54,6 +54,7 @@ std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceVal
 // Own a native host snapshot for portable execution; no moving-heap references.
 std::shared_ptr<DeviceValue>
 retainHostValue(const Shape &shape, DType dtype, std::span<const std::byte> data);
+std::shared_ptr<DeviceValue> retainHostBytes(Shape shape, DType dtype, std::vector<std::byte> data);
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program> program);
 
 class DeviceType final : public core::type::OtherType {
@@ -81,8 +82,7 @@ class DeviceType final : public core::type::OtherType {
 const DeviceType *asDeviceType(const core::type::Type *type);
 // The element type a scalar leaf keeps on the device, or nothing when the device has no value of
 // that type. A scalar leaf takes the element type it is written with (design principles 7.3), so
-// `Device<f32>` holds a 4-byte value with an empty shape and `Device<float>` holds 8 bytes: the
-// two are the same rank-0 value the tensor path already carries, and the places that name one
-// element type alone ask here instead. `tensor::isTensorType` answers for tensor leaves.
+// `Device<f32>` holds a 4-byte value with an empty shape, and `Device<float>` and `Device<int>`
+// each hold 8 bytes. `tensor::isTensorType` answers for tensor leaves.
 std::optional<DType> deviceScalarDType(const core::type::Type *leaf);
 } // namespace camel::tiles

@@ -1,0 +1,32 @@
+import { inspect, upload, download, run_preferred_resident } from tiles
+
+func every_other(x: int[6]) => int[3] {
+    return slice(x, 0, 1, 6, 2) as int[3]
+}
+
+func tail_pair(x: int[3]) => int[2] {
+    return slice(x, 0, 1, 3) as int[2]
+}
+
+#gpu
+func slice_on_card(x: int[6]) => int[3] {
+    return every_other(x)
+}
+
+func main(on_device: bool) sync {
+    let x = [11, 9007199254740993, 22, -9007199254740995, 33, -7] as int[6]
+    if on_device then sync {
+        let input = upload(x)
+        let selected = run_preferred_resident<every_other>(input)
+        let tail = run_preferred_resident<tail_pair>(selected)
+        println(slice_on_card(x))
+        println(download(run_preferred_resident<every_other>(x)))
+        println(download(selected))
+        println(download(tail))
+        println(download(input))
+    } else sync {
+        println(inspect<every_other>(x))
+        println(every_other(x))
+        println(tail_pair(every_other(x)))
+    }
+}

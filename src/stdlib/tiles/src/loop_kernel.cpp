@@ -47,8 +47,10 @@ void validateLoopRegion(const Program &outer, const Node &node) {
         node.inputs.size() == region.stateInputs.size() + region.captureInputs.size(),
         "capture/input arity");
     const auto &body = region.body;
-    for (const auto &value : body.nodes)
+    for (const auto &value : body.nodes) {
         require(!value.loop, "nested device loops are not supported");
+        require(value.dtype != DType::I64, "i64 recurrence values are not supported");
+    }
     if (!region.domain.empty() && elements(node.shape) == 0)
         for (const auto &value : body.nodes)
             require(value.op != "scalar_div", "zero-lane loop would discard a scalar fault");
@@ -67,9 +69,7 @@ void validateLoopRegion(const Program &outer, const Node &node) {
         require(
             inner.op == "input" && inner.shape == source.shape && inner.dtype == source.dtype,
             "body binding shape/type mismatch");
-        require(
-            inner.data.empty() && !inner.scalarBits && !inner.resident,
-            "body port retains an invocation value");
+        require(!hostData(inner) && !inner.resident, "body port retains an invocation value");
     }
     const auto &state = body.nodes[region.stateInputs[0]];
     require(node.shape == state.shape && node.dtype == state.dtype, "state result type");
@@ -87,7 +87,6 @@ void validateLoopRegion(const Program &outer, const Node &node) {
     }
     for (size_t id = 0; id < body.nodes.size(); ++id) {
         const auto &value = body.nodes[id];
-        require(!value.loop, "nested device loops are not supported");
         if (value.op == "input") {
             if (std::find(ports.begin(), ports.end(), id) == ports.end())
                 require(

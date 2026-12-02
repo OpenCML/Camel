@@ -36,11 +36,11 @@
 #include "tiles/internal/tree_transfer.h"
 #include "tiles/program.h"
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -272,28 +272,18 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
     core::mm::NoCollectionScope noCollection;
     size_t leaf = 0, offset = 0;
     auto rebuild = [&](auto &&self, Type *type) -> slot_t {
-        if (const auto scalar = deviceScalarDType(type)) {
-            // A scalar leaf comes back as its element type: 4 bytes for f32, 8 for float.
-            ++leaf;
-            if (*scalar == DType::F32) {
-                float value;
-                std::memcpy(&value, data.data() + offset, sizeof(value));
-                offset += sizeof(value);
-                return td::toSlot(value);
-            }
-            double value;
-            std::memcpy(&value, data.data() + offset, sizeof(value));
-            offset += sizeof(value);
-            return td::toSlot(value);
-        }
-        if (tensor::isTensorType(type)) {
-            const auto &shape  = program->nodes[program->outputs.at(leaf++)].shape;
-            const size_t count = elements(shape);
-            auto *out = tensor::createTensor(TypeCode::Float32, shape, core::mm::autoSpace());
-            if (count)
-                std::memcpy(out->rawData(), data.data() + offset, count * sizeof(float));
-            offset += count * sizeof(float);
-            return td::toSlot(static_cast<td::Object *>(out));
+        if (deviceScalarDType(type) || tensor::isTensorType(type)) {
+            const auto &output = program->nodes.at(program->outputs.at(leaf++));
+            const size_t width = bytes(output);
+            if (width > data.size() - offset)
+                throw std::runtime_error("device result payload is incomplete");
+            const auto value = hostLeafValue(
+                type,
+                output.shape,
+                output.dtype,
+                std::span(data).subspan(offset, width));
+            offset += width;
+            return value;
         }
         if (type->code() == TypeCode::Tuple) {
             auto *types = static_cast<TupleType *>(type);
@@ -308,7 +298,10 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
             object->set(i, self(self, types->typeAt(i)), types);
         return td::toSlot(object);
     };
-    return rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType());
+    const auto result = rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType());
+    if (leaf != program->outputs.size() || offset != data.size())
+        throw std::runtime_error("device result payload disagrees with the result type");
+    return result;
 }
 slot_t runCompiledKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *fn = with.get<::Function *>(0);
@@ -402,50 +395,14 @@ slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
         return td::toSlot(output);
     }
     if (retain) {
-        if (const auto scalar = deviceScalarDType(hostType)) {
-            if (*scalar == DType::F32) {
-                const float value32 = td::fromSlot<float>(value);
-                return wrapDevice(
-                    retainHostValue({}, DType::F32, std::as_bytes(std::span(&value32, 1))));
-            }
-            const double value64 = td::fromSlot<double>(value);
-            return wrapDevice(
-                retainHostValue({}, DType::F64, std::as_bytes(std::span(&value64, 1))));
-        }
-        auto *tensor = td::fromSlot<tensor::Array *>(value);
-        if (tensor->dtype() != TypeCode::Float32)
-            throw std::runtime_error("host resident tensors require f32 elements");
-        const auto shape = tensor->shapeVector();
-        return wrapDevice(retainHostValue(
-            shape,
-            DType::F32,
-            std::as_bytes(std::span(tensor->dataAs<float>(), elements(shape)))));
+        auto host = snapshotHostLeaf(hostType, value);
+        return wrapDevice(
+            retainHostBytes(std::move(host.shape), host.dtype, std::move(host.bytes)));
     }
     auto *wrapper       = td::fromSlot<td::ForeignResourceObject *>(value);
     const auto resident = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
     const auto data     = downloadValue(*resident);
-    if (const auto scalar = deviceScalarDType(hostType)) {
-        if (resident->dtype != *scalar)
-            throw std::runtime_error("resident scalar type mismatch");
-        if (*scalar == DType::F32) {
-            if (data.size() != sizeof(float))
-                throw std::runtime_error("resident scalar type mismatch");
-            float value32;
-            std::memcpy(&value32, data.data(), sizeof(value32));
-            return td::toSlot(value32);
-        }
-        if (data.size() != sizeof(double))
-            throw std::runtime_error("resident scalar type mismatch");
-        double value64;
-        std::memcpy(&value64, data.data(), sizeof(value64));
-        return td::toSlot(value64);
-    }
-    if (resident->dtype != DType::F32)
-        throw std::runtime_error("resident tensor type mismatch");
-    auto *tensor = tensor::createTensor(TypeCode::Float32, resident->shape, core::mm::autoSpace());
-    if (!data.empty())
-        std::memcpy(tensor->rawData(), data.data(), data.size());
-    return td::toSlot(tensor);
+    return hostLeafValue(hostType, resident->shape, resident->dtype, data);
 }
 slot_t retainHostKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] {

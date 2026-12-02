@@ -117,13 +117,15 @@ class Lowerer {
                 auto c = input(1 - side);
                 return bind(body, ScalarExpr::apply(ScalarOp::Fma, {a, b, c}));
             }
-        auto expr = elementwiseExpression(n.op).substitute("a", input(0));
+        const bool narrowResult = narrow(ScalarType(n.dtype));
+        const auto computeType  = narrowResult ? DType::F32 : n.dtype;
+        auto expr = elementwiseExpression(n.op, computeType).substitute("a", input(0));
         if (n.inputs.size() == 2)
             expr = expr.substitute("b", input(1));
         // A narrow node's value is the element the graph holds, not the f32 that computed it:
         // rounding here, where the value is written down, keeps a fused program from carrying
         // precision the graph's own values do not have.
-        if (narrow(ScalarType(n.dtype)))
+        if (narrowResult)
             expr = ScalarExpr::cast(ScalarType::F32, ScalarExpr::cast(ScalarType(n.dtype), expr));
         return bind(body, std::move(expr));
     }

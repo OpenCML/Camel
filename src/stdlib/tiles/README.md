@@ -248,11 +248,11 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
 - `available()` reports whether driver/NVRTC initialization succeeds. A successful
   result does not guarantee a subsequent compilation or memory allocation succeeds.
 - `device()` reports the selected GPU, or raises a diagnostic explaining failure.
-- `upload(tensor)` returns an immutable `Device<f32[..]>` owning f32 GPU
+- `upload(tensor)` returns an immutable `Device<T>` owning f32 or i64 GPU
   storage. Static dtype/shape refinements are retained. `download(deviceValue)`
   returns a host tensor. Both transfers complete before returning; repeated
   downloads preserve the device value. Empty tensors are supported.
-  `upload(float)` and `download(Device<float>)` preserve all f64 bits.
+  Scalar transfers preserve f32, f64 and i64 bits.
   Device storage is owned through Camel's foreign-resource control blocks; that
   ownership ends with finalization or end-of-run cleanup, while the physical
   native block may remain cached in its backend's pool until a trim or the
@@ -272,9 +272,11 @@ the body by executing it and never silently falls back to CPU execution.
 
 ## Supported subset
 
-Contiguous f32 tensor inputs, f32 tensor outputs and i64 position-reduction
-outputs, including nested tuple/struct
-construction and field access; direct nonrecursive function calls;
+Contiguous f32 and i64 tensors, including nested tuple/struct construction and
+field access, and direct nonrecursive function calls. The i64 path preserves
+the exact bits of inputs, views and position-reduction outputs. Shape and
+permutation lists are read as static attributes at those operand positions.
+The f32 computation path accepts
 captured tensors and supported numeric/static attributes; broadcasting arithmetic
 (`+`, `-`, `*`, `/`, minimum, maximum); negation, abs, exp, log, sqrt, rsqrt, relu;
 axis sum/max/mean/argmax/argmin with static attributes; reshape with static shape;

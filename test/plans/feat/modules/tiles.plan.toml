@@ -162,6 +162,15 @@ expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplifi
 timeout_ms = 10000
 
 [[tests]]
+name = "i64_slice_plan_and_values"
+kind = "behavior"
+case = "../../../cases/modules/tiles/i64_slice_resident.cml"
+args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ['"kernels":1', '"logical_bytes":72', '":op/slice_sub@1.1"', "[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]"]
+timeout_ms = 10000
+
+[[tests]]
 name = "argmax_axis_scope_reasons"
 desc = "The census names the argmax recipe once. A static f32 matrix outlines and a static f64 matrix stays on the host, where two neighboring integers above 2^24 remain distinguishable."
 kind = "behavior"

@@ -56,7 +56,7 @@ Program compileTypes(Function *function, rt::fact::FactStore &facts) {
             throw std::runtime_error("compiled scope template retains a resident input");
     for (auto input : program.parameterInputs) {
         const auto &node = program.nodes.at(input);
-        if (!node.data.empty() || node.scalarBits)
+        if (hostData(node))
             throw std::runtime_error("compiled scope template retains invocation data");
     }
     facts.put(

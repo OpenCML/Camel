@@ -64,7 +64,8 @@ slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &
                                             bound.data.data(),
                                             fresh.data.data(),
                                             bound.data.size() * sizeof(float))) ||
-                bound.scalarBits != fresh.scalarBits || bound.resident != fresh.resident)
+                bound.integerData != fresh.integerData || bound.scalarBits != fresh.scalarBits ||
+                bound.resident != fresh.resident)
                 throw std::runtime_error("compiled region retained an earlier invocation input");
         }
         // Per-worker counters make this assertion independent of simultaneous calls.
@@ -156,7 +157,7 @@ void checkBindingKinds(core::context::Context &context) {
     const auto unbound = compileTypes(function, context.facts());
     for (auto inputNode : unbound.parameterInputs) {
         const auto &node = unbound.nodes.at(inputNode);
-        if (!node.data.empty() || node.scalarBits || node.resident)
+        if (hostData(node) || node.resident)
             throw std::runtime_error("compiled template acquired invocation data");
     }
 }

@@ -24,11 +24,23 @@ namespace camel::tiles {
 const void *hostData(const Node &node) {
     if (node.scalarBits)
         return &*node.scalarBits;
+    if (!node.integerData.empty())
+        return node.integerData.data();
     return node.data.empty() ? nullptr : node.data.data();
 }
 std::vector<std::byte> hostStorage(const Node &node) {
     const size_t width = dtypeWidth(node.dtype);
     std::vector<std::byte> storage(bytes(node));
+    if (node.dtype == DType::I64) {
+        if (!node.data.empty() || node.scalarBits ||
+            node.integerData.size() != storage.size() / sizeof(int64_t))
+            throw std::runtime_error("invalid i64 host copy");
+        if (!storage.empty())
+            std::memcpy(storage.data(), node.integerData.data(), storage.size());
+        return storage;
+    }
+    if (!node.integerData.empty())
+        throw std::runtime_error("integer host copy requires i64 storage");
     if (storage.empty())
         return storage;
     // A scalar leaf's value is its own bits, not an f32 array: `hostData` answers the same and the
@@ -225,6 +237,7 @@ void validate(const Program &p, InputBindings bindings) {
             require(!problem, "invalid core index instance: " + problem.value_or(""));
         }
         const size_t count = elements(n.shape);
+        const bool hasHostPayload = hostData(n) != nullptr;
         bytes(n);
         for (auto in : n.inputs)
             require(in < id, "dependency is not topologically earlier");
@@ -238,8 +251,7 @@ void validate(const Program &p, InputBindings bindings) {
             const auto &type = producer.results[size_t(n.attributes[0])];
             require(n.shape == type.shape && n.dtype == type.dtype, "result projection type");
             require(
-                !n.resident && n.data.empty() && !n.scalarBits && !n.indexing && n.offset == 0 &&
-                    n.strides.empty(),
+                !n.resident && !hasHostPayload && !n.indexing && n.offset == 0 && n.strides.empty(),
                 "result projection has payload");
             continue;
         }
@@ -247,17 +259,24 @@ void validate(const Program &p, InputBindings bindings) {
             require(p.nodes[in].results.empty(), "operation producer used as operand value");
         if (n.op == "input") {
             require(
-                n.dtype == DType::F32 || (n.dtype == DType::F64 && n.shape.empty()),
+                n.dtype == DType::F32 || n.dtype == DType::I64 ||
+                    (n.dtype == DType::F64 && n.shape.empty()),
                 "input payload dtype");
             require(n.inputs.empty(), "input has dependencies");
-            if (bindings == InputBindings::Deferred && !n.resident && n.data.empty() &&
-                !n.scalarBits)
+            require(
+                n.dtype == DType::I64 || n.integerData.empty(),
+                "integer input needs i64 dtype");
+            if (bindings == InputBindings::Deferred && !n.resident && !hasHostPayload)
                 continue;
             if (n.resident)
                 require(
-                    n.data.empty() && !n.scalarBits && n.resident->shape == n.shape &&
+                    !hasHostPayload && n.resident->shape == n.shape &&
                         n.resident->dtype == n.dtype && n.resident->owner && n.resident->address,
                     "invalid resident input");
+            else if (n.dtype == DType::I64)
+                require(
+                    !n.scalarBits && n.data.empty() && n.integerData.size() == count,
+                    "invalid i64 input payload");
             else if (n.dtype == DType::F64)
                 require(n.scalarBits.has_value() && n.data.empty(), "invalid scalar input payload");
             else
@@ -265,7 +284,7 @@ void validate(const Program &p, InputBindings bindings) {
             continue;
         }
         require(!n.resident, "computed value borrows input storage");
-        require(n.data.empty() && !n.scalarBits, "computed value has host payload");
+        require(!hasHostPayload, "computed value has host payload");
         if (n.op == "loop") {
             kernel::validateLoopRegion(p, n);
             continue;
@@ -323,15 +342,16 @@ void validate(const Program &p, InputBindings bindings) {
                 "scalar conversion type");
             continue;
         }
-        // An index-carrying reduction answers in i64; every other operation still answers in f32, and
-        // those two are all this back end's plans carry.
+        const bool view     = n.op == "reindex" || n.op == "reshape";
+        const bool position = positional(n.op);
         require(
-            n.dtype == DType::F32 || (n.dtype == DType::I64 && positional(n.op)),
-            "this back end's plans carry f32 tensors and i64 positions");
+            position ? n.dtype == DType::I64
+                     : n.dtype == DType::F32 || (view && n.dtype == DType::I64),
+            "this back end's plans carry f32 tensors and i64 positions or views");
         for (auto in : n.inputs)
-            require(p.nodes[in].dtype == DType::F32, "operand dtype mismatch");
-        const bool reduction = n.op == "sum_axis" || n.op == "max_axis" || n.op == "mean_axis" ||
-                               positional(n.op);
+            require(p.nodes[in].dtype == (view ? n.dtype : DType::F32), "operand dtype mismatch");
+        const bool reduction =
+            n.op == "sum_axis" || n.op == "max_axis" || n.op == "mean_axis" || position;
         require(
             elementwise(n.op) || reduction || n.op == "sum_to" || n.op == "reshape" ||
                 n.op == "matmul" || n.op == "reindex",

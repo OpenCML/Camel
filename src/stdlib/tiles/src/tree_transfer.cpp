@@ -14,7 +14,9 @@
 #include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
+#include "tiles/internal/dtype_map.h"
 #include <cstring>
+#include <utility>
 
 namespace camel::tiles {
 using namespace core::type;
@@ -35,38 +37,64 @@ Type *transferTreeType(Type *type, bool upload) {
         return tensor::isTensorType(leaf) && carried ? DeviceType::get(leaf) : nullptr;
     });
 }
+HostLeafSnapshot snapshotHostLeaf(Type *type, slot_t value) {
+    if (const auto dtype = deviceScalarDType(type)) {
+        HostLeafSnapshot out{.dtype = *dtype};
+        out.bytes.resize(dtypeWidth(*dtype));
+        const auto save = [&](auto scalar) {
+            std::memcpy(out.bytes.data(), &scalar, sizeof(scalar));
+        };
+        if (*dtype == DType::F32)
+            save(td::fromSlot<float>(value));
+        else if (*dtype == DType::F64)
+            save(td::fromSlot<double>(value));
+        else
+            save(td::fromSlot<int64_t>(value));
+        return out;
+    }
+    if (!tensor::isTensorType(type))
+        throw std::runtime_error("upload requires a supported scalar or tensor leaf");
+    const auto *array = td::fromSlot<tensor::Array *>(value);
+    if (!array)
+        throw std::runtime_error("upload requires a tensor value");
+    const auto dtype = dtypeOfElementType(array->dtype());
+    if (dtype != DType::F32 && dtype != DType::I64)
+        throw std::runtime_error("upload currently requires f32 or i64 tensor leaves");
+    HostLeafSnapshot out{.shape = array->shapeVector(), .dtype = *dtype};
+    out.bytes.resize(bytes(Node{.shape = out.shape, .dtype = out.dtype}));
+    if (!out.bytes.empty())
+        std::memcpy(out.bytes.data(), array->rawData(), out.bytes.size());
+    return out;
+}
+
 slot_t hostLeafValue(Type *type, const Shape &shape, DType dtype, std::span<const std::byte> data) {
     // The readback of one leaf: what a download returned becomes the host value of the element type
     // the leaf says it holds. The leaf is read by the dtype it carries, not by the type the caller
     // expected, so the two are compared instead of one being assumed.
     if (const auto scalar = deviceScalarDType(type)) {
-        if (dtype != *scalar)
+        if (dtype != *scalar || !shape.empty() || data.size() != dtypeWidth(dtype))
             throw std::runtime_error("download scalar type mismatch");
-        if (*scalar == DType::F32) {
-            if (data.size() != sizeof(float))
-                throw std::runtime_error("download scalar type mismatch");
-            float value32;
-            std::memcpy(&value32, data.data(), sizeof(value32));
-            return td::toSlot(value32);
-        }
-        if (data.size() != sizeof(double))
-            throw std::runtime_error("download scalar type mismatch");
-        double value64;
-        std::memcpy(&value64, data.data(), sizeof(value64));
-        return td::toSlot(value64);
+        const auto decode = [&](auto value) {
+            std::memcpy(&value, data.data(), sizeof(value));
+            return td::toSlot(value);
+        };
+        if (dtype == DType::F32)
+            return decode(float{});
+        if (dtype == DType::F64)
+            return decode(double{});
+        return decode(int64_t{});
     }
     // A tensor leaf answers in its own element type (design principles 5.1): f32 and, since a
     // position is an index, i64. A wider float leaf is not something this device produces, so it is
     // refused here rather than read at the wrong width.
     if (dtype != DType::F32 && dtype != DType::I64)
         throw std::runtime_error("download tensor type mismatch");
-    const size_t width = dtype == DType::I64 ? sizeof(int64_t) : sizeof(float);
-    if (data.size() != elements(shape) * width)
+    const auto element  = elementTypeOf(dtype);
+    const auto expected = tensor::tensorFactsOf(type);
+    if (!tensor::isTensorType(type) || (expected.dtype && expected.dtype != element) ||
+        data.size() != bytes(Node{.shape = shape, .dtype = dtype}))
         throw std::runtime_error("download tensor type mismatch");
-    auto *out = tensor::createTensor(
-        dtype == DType::I64 ? TypeCode::Int64 : TypeCode::Float32,
-        shape,
-        core::mm::autoSpace());
+    auto *out = tensor::createTensor(element, shape, core::mm::autoSpace());
     if (!data.empty())
         std::memcpy(out->rawData(), data.data(), data.size());
     return td::toSlot(out);
@@ -126,29 +154,11 @@ slot_t transferTree(ArgsView &norm, bool upload) {
                 out.device    = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
                 out.shape     = out.device->shape;
                 out.dtype     = out.device->dtype;
-            } else if (const auto scalar = deviceScalarDType(type)) {
-                // A scalar leaf uploads as the rank-0 value of its element type: 4 bytes for f32,
-                // 8 for float (design principles 7.3, the same value the tensor path carries).
-                out.dtype = *scalar;
-                out.bytes.resize(*scalar == DType::F32 ? sizeof(float) : sizeof(double));
-                if (*scalar == DType::F32) {
-                    const float value32 = td::fromSlot<float>(value);
-                    std::memcpy(out.bytes.data(), &value32, sizeof(value32));
-                } else {
-                    const double value64 = td::fromSlot<double>(value);
-                    std::memcpy(out.bytes.data(), &value64, sizeof(value64));
-                }
             } else {
-                // A tensor leaf uploads as its own element type; a width the device has no dtype
-                // for is refused here rather than carried as the wrong number of bytes.
-                auto *tensor = td::fromSlot<tensor::Array *>(value);
-                if (tensor->dtype() != TypeCode::Float32 && tensor->dtype() != TypeCode::Int64)
-                    throw std::runtime_error("upload currently requires f32 or i64 tensor leaves");
-                out.dtype = tensor->dtype() == TypeCode::Float32 ? DType::F32 : DType::I64;
-                out.shape = tensor->shapeVector();
-                out.bytes.resize(bytes(Node{.shape = out.shape, .dtype = out.dtype}));
-                if (!out.bytes.empty())
-                    std::memcpy(out.bytes.data(), tensor->rawData(), out.bytes.size());
+                auto host = snapshotHostLeaf(type, value);
+                out.dtype = host.dtype;
+                out.shape = std::move(host.shape);
+                out.bytes = std::move(host.bytes);
             }
             leaves.push_back(std::move(out));
         };

@@ -48,6 +48,7 @@ struct Node {
     // Owned host input or scalar constant. Outer runtime values are excluded from source
     // cache keys; embedded loop-body constants contribute their exact bits.
     std::vector<float> data;
+    std::vector<int64_t> integerData;
     std::optional<uint64_t>
         scalarBits; // Owned runtime f64 input, including exact special-value bits.
     // reindex: source linear address = offset + sum(output_coordinate[d] * strides[d]).
@@ -120,13 +121,14 @@ struct LoopRegion {
 size_t elements(const Shape &shape);
 size_t bytes(const Node &node);
 const void *hostData(const Node &node);
-/// The storage bytes of a node's host copy, in the node's element width: an f32 or f64 node
+/// The storage bytes of a node's host copy, in the node's element width: an f32, f64 or i64 node
 /// contributes its bits unchanged, a bf16 or f16 node its elements rounded once into the element
 /// type. `bytes(node)` is the length of what it returns.
 std::vector<std::byte> hostStorage(const Node &node);
 Program compile(
     Function *function, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts);
-// Closure-free regions with static f32 tensor or f64 scalar parameters. No input buffers needed.
+// Closure-free regions with static f32/i64 tensor or f64 scalar parameters. No input buffers
+// needed.
 Program compileTypes(Function *function, runtime::fact::FactStore &facts);
 void generate(
     Program &program, ScheduleOptions options = {},
