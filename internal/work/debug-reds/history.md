@@ -208,3 +208,14 @@ default 8192 KB : var N=600 exit=0 | var N=700 exit=139 | var N=3000 exit=139
 - 口诀：**改 `.cml` 的任何注释/文本 ⇒ 该文件的 AST 行必须重录，且新语法只有宿主构建能录**（本地 `camel-parsecheck` 是 12-01 的构建，会写假 `no`）；`-d` 对**没有 upstream** 的枝拿 HEAD 判，所以"存档 ref 永远先打"。
 - **`debugger.dap_session` 期望按批准改为 `var int = 10`（12-02）**：观测原文 `expected "var int = <not evaluated>" / actual "var int = 10" / 1 of 106 checks failed`；依据 `D-1202-020` ③——**常量在图里是现成的值、不需要求值**，`copyNodeOf` 去掉后名字直接绑在常量上，显示它的值是对的；停点仍在 `:18` 写之前，`table`/`later` 仍未求值。枝 `lane/debugger-const-display @ 299d0992f9`（1 文件 `+8/−5`，基 `914d83b0c2`），plan 14/14 PASS、`-AsMerge 33/33`、`--stat` 1 文件。同族排查：`debugger.plan.toml` 全 14 条只此一条红。
 - 慢层复跑（8 plan、`-Tier all`）里这条曾记"新语义红"，**结账为"已批准、待改期望"**，不是回归。
+
+## 2026-12-02 12:58（协调者，只读判定交回）
+
+- 页：`D:\Temp\task-dd-member\debug-reds-verdict.cn.md`（106 行；只读，未改代码/用例/断言、未建枝）。逐名账目用既有读数 `D:\Temp\task654\{roots.tsv(127 行), roots-report.txt, dbgruns\36 份日志}`（树 `84d6755c0b`、`-Build debug -Tier fast`、`-Jobs 1`）；代码行读自当尖 `ea556793`，**行号已漂移并两处都记**（`pass_call_operator:59→135`、`graph.h:1082→1110`、`type.h:45→38`、`draft_session:1048→1051`、`draft_undo:712→728`）。
+- **7 根判定**：#1 `common/tree.h:66`（54 条，builder 同一节点挂两次）**缺陷该修、已修** `a5a32cb642`；#2 `context/frame.h:597`（14 条，帧没按序释放）**缺陷该修、已修**（`lane/witness-frame-order`，修在调用侧，当尖 `frame.h` 未改）；#3 `utils/type.h:45`（12 条）**缺陷该修**，已修 10（8 条 `a356c4f23e` + 2 条 `2ce0da2785`），残部 `func.cpp:41` 仍无 `code()==Function` 守卫；#5 `draft_undo.cpp:712`（4 条）**缺陷该修**、已随 #3A 结掉（#3 的下游）；#4 `draft_session.cpp:1048`（8 条，缺 `RootScope`）**缺陷该修、未修**；#6 `pass_call_operator.cpp:59`（2 条）**断言该改**；#7 `graph.h:1082`（1 条）**断言该改**（同一条件两份文本打架：计划要的 GUARD 措辞 vs Debug-only 的 "GCGraph node-body lookup…"）。
+- **21 条 `stdlib.fault`**：红因是**安装目录不叫 `out/latest`**（Debug 跑出 `(math)/home/.../out/debug/stdlib/math.cml:506:32: [Error]: clamp needs lo <= hi`），程序诊断完全正确 ⇒ **条目该改**（与 `-Build` 配置无关的写法），不是缺陷。
+- **11 条另 7 种形状**：该修 8（json 深度 2 条 SIGSEGV、autodiff capture 2、rules 静默 SIGSEGV 2、transpose 1 `LAW_APPLIED add_t/:op/add_d`、commit_checks 1）；该改 3（`kernels.fvm`/`kernels_expanded.fvm` golden、`gelu_grad.bits` 哈希 `ce7b689a14c0…`→`7d29df4309e8…`，**前提是指认哪笔改动移动了它，未核**）。
+- **分账（复算过）**：**该改 27** = #6 2 + #7 1 + 21 条条目 + 3 条 golden/哈希（前提未核）；**该修 100** = 7 根 92 + 11 条里的 8，其中**已修 80**、**待修 20**（#3B 残部 4、#4 8、json 2、rules SIGSEGV 2、autodiff 2、transpose 1、commit_checks 1）。27+100=127。
+- **枝归因**：`lane/ast-parent-fix`（`a5a32cb642`）→ #1；`lane/witness-frame-order` → #2；`#3A` 内容 `a356c4f23e` 在当尖。`lane/debug-reds-type-cast`/`lane/debug-reds-fixes`/`lane/jit-len-fix`/`lane/debugger-const-display` **本地与远端都查不到** ⇒ **#3B、#4、#6、#7 没有任何枝动过**。
+- **未核（如实标）**：① #3B 确切剩余条数（未逐名重跑 Debug）；② 3 条 tensor golden 被哪笔移动；③ #6 里 `uri` 为空的确切来路（不影响"断言站不住"）。第 8 个根 `frame.h(154)` 单列、不计入 127。
+- **谁修**（交回原文）：#4 → `modules/rewrite/module.cpp` 补 `RootScope`（消息已给位置与生命周期）；#3B → `func.cpp:41` 补 `code()==Function` 守卫 + 诊断；json 2 → parser；rules SIGSEGV 2 → rules；transpose 1 → transforms；commit_checks 1 → `opt::cse`；**该改 27 条与"该修"分开开票**。
