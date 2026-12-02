@@ -2982,7 +2982,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
 
     // How an argument is passed: as a value. A `var` position of a function is a value that goes in
-    // and comes back with the call's result (var_results.h), and the name -- or the place -- the
+    // and comes back with the call's result (`FunctionType::loweredExitType`), and the name -- or the place -- the
     // argument stands for is bound to what comes back once the call is built.
     struct Passed {
         node_handle_t node;
@@ -3170,7 +3170,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // value is the pack (`FunctionType::loweredExitType`), and the result the position takes is
     // its first part.
     const bool packedCall = targetOperator == nullptr && targetFuncType != nullptr &&
-                            !camel::compile::varParamTypesOf(targetFuncType).empty();
+                            targetFuncType->varParamCount() > 0;
     const bool callReturnsValue = targetFuncType != nullptr && targetFuncType->hasExitType() &&
                                   !isVoidGraphExitType(targetFuncType->exitType());
 

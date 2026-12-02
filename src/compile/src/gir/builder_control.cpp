@@ -4538,7 +4538,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     // A function that declares T? or T! returns its plain value boxed (see adaptExitValue).
     resNode = adaptExitValue(gct, resNode);
     // The function's own exit hands the final value of each `var` parameter back beside its
-    // result (var_results.h). The result is judged against the declared one first, as the pack is
+    // result (`FunctionType::loweredExitType`). The result is judged against the declared one first, as the pack is
     // the signature's and not the program's.
     bool returnChecked = false;
     if (activeStaticBody_ == nullptr && activeRestBody_ == nullptr &&
@@ -5466,9 +5466,9 @@ void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t resu
         return;
     }
     // A function with `var` parameters hands their final values back beside its result
-    // (var_results.h): what it returns is the pack, and the wait of the block's GATE moves onto the
+    // (`FunctionType::loweredExitType`): what it returns is the pack, and the wait of the block's GATE moves onto the
     // GATE that hands the pack on.
-    const bool packs = !camel::compile::varParamTypesOf(graph->funcType()).empty();
+    const bool packs = graph->funcType() != nullptr && graph->funcType()->varParamCount() > 0;
     if (result == nullptr) {
         result = graph->addStaticDataNode(Data::null());
         if (packs) {

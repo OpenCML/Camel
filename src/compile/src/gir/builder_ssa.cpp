@@ -10,7 +10,6 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
-#include "camel/compile/var_results.h"
 #include "camel/core/trace.h"
 #include <format>
 
@@ -333,8 +332,7 @@ node_handle_t Builder::packVarResults(
     if (funcType == nullptr) {
         return value;
     }
-    const std::vector<Type *> varTypes = camel::compile::varParamTypesOf(funcType);
-    if (varTypes.empty()) {
+    if (funcType->varParamCount() == 0) {
         return value;
     }
     // The final value of each `var` parameter, `with` parameters first: the value the name has now.
@@ -353,39 +351,29 @@ node_handle_t Builder::packVarResults(
     };
     collect(graph->view().withPorts(), true);
     collect(graph->view().normPorts(), false);
-    GUARD(finals.size() == varTypes.size(), "Every `var` parameter has a port.");
-    std::vector<Type *> parts;
-    std::vector<node_handle_t> members;
+    GUARD(finals.size() == funcType->varParamCount(), "Every `var` parameter has a port.");
     // Whether the result is part of the pack: the signature says when it states one, and the value
     // does when the function leaves its result type to be inferred.
     const bool hasValue = funcType->hasExitType()
                               ? !isVoidGraphExitType(funcType->exitType()) && value != nullptr
                               : value != nullptr && !isVoidGraphExitType(nodeTypeOf(value));
-    if (hasValue) {
-        parts.push_back(nodeTypeOf(value));
-        members.push_back(value);
-    }
-    for (size_t i = 0; i < finals.size(); ++i) {
-        parts.push_back(varTypes[i]);
-        members.push_back(finals[i]);
-    }
-    if (funcType->hasExitType()) {
-        // The signature states the result: the tuple is built to the type the function type says a
-        // graph of it returns, member by member.
-        const auto *stated = static_cast<const TupleType *>(funcType->loweredExitType());
-        if (stated->size() == members.size()) {
-            parts.clear();
-            for (size_t i = 0; i < members.size(); ++i) {
-                parts.push_back(stated->typeAt(i));
-            }
-        }
-    }
-    Type *packType = TupleType::create(parts);
     if (!funcType->hasExitType()) {
         // The result is inferred from the first value the function returns: it is the declared
         // result, and what the graph returns is derived from it and the `var` parameters.
         graph->setExitType(hasValue ? nodeTypeOf(value) : Type::Void());
+        funcType = graph->funcType();
     }
+    std::vector<node_handle_t> members;
+    if (hasValue) {
+        members.push_back(value);
+    }
+    members.insert(members.end(), finals.begin(), finals.end());
+    // The one definition of what such a graph returns, member by member.
+    Type *packType = funcType->loweredExitType();
+    GUARD(
+        packType->code() == TypeCode::Tuple &&
+            static_cast<TupleType *>(packType)->size() == members.size(),
+        "The pack has a member for the result and for each var parameter.");
     if (const node_handle_t whole = wholeOfParts(packType, members); whole != nullptr) {
         return whole;
     }

@@ -9,7 +9,6 @@
 #pragma once
 
 #include "builder_types.h"
-#include "camel/compile/var_results.h"
 #include "name_layers.h"
 
 #include <string_view>
@@ -2959,7 +2958,7 @@ class Builder {
     void bindVarParameter(node_handle_t port, Type *type);
     /// The value a function with `var` parameters hands back: `value` -- the function's own result,
     /// null for none -- and the final value of each `var` parameter, as one tuple of the pack the
-    /// signature states (var_results.h). `value` itself when the function has no `var` parameter.
+    /// signature states (FunctionType::loweredExitType). `value` itself when the function has no `var` parameter.
     node_handle_t packVarResults(
         const compile_graph_ptr_t &graph, node_handle_t value, const GCT::node_ptr_t &origin);
     /// The node a tuple of `type` made of `members` is: the source itself when the members are the
