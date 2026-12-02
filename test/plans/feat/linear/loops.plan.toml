@@ -678,6 +678,18 @@ expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
+name = "loops.state_nested_in_place"
+desc = "A loop that writes an element of a row of an array state updates the row and the array in place (one copy of the array at entry, one of each row at its first write) and keeps every other holder's value: the array the loop started from, a row bound by name before the write, a closure capture, two slots sharing one row, a three-level array and a row held in a struct field."
+kind = "behavior"
+case = "../../../cases/loops/state_nested_in_place.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[[51, 2], [53, 4]]\n[[1, 2], [3, 4]]\n[[1, 5], [3, 4]]\n[1, 2]\n[[201, 2], [3, 4]]\n4\n[[1, 2], [3, 400]]\n[1, 2]\n[[11, 2], [1, 2]]\n[[[1, 2], [3, 4]], [[5, 6], [7, 8]]]\n[[[1, 2], [5, 4]], [[5, 6], [9, 8]]]\n[[1, 2], [3, 4]]\n[[1, 2], [6, 4]]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
 name = "loops.hof_compact_element_view"
 desc = "A compact tuple array is consumed by map, filter, reduce and foreach without materialising an element: over 10,000 (int, int) elements the only blocks are the map and filter output arrays (one each), and reduce/foreach allocate none (std::mem::blocks() read between the operations)."
 kind = "behavior"

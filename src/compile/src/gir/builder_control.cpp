@@ -5211,6 +5211,9 @@ void Builder::markLoopStateInPlaceOne(
         return Update{node, *uri};
     };
     std::vector<Update> appends;
+    // The updates of the round, with the version each consumes: the chain from each arm's next value
+    // back to the state port.
+    std::vector<std::pair<node_handle_t, node_handle_t>> consumes;
     for (node_handle_t next : nexts) {
         if (next == nullptr) {
             return;
@@ -5230,19 +5233,198 @@ void Builder::markLoopStateInPlaceOne(
             }
             appends.push_back(*update);
             node_handle_t first = nodeDraftOf(at)->ref(normIns.front());
-            if (first != port && normUsersOf(first).size() + withUsersOf(first).size() != 1) {
-                return; // an earlier update of the chain is read by something besides the next one
-            }
+            consumes.emplace_back(at, first);
             at = first;
         }
+    }
+    // What else may read a version an update consumes: a read that cannot keep the array -- an
+    // element read whose result is a scalar, `len`, and a row read whose result is read the same way
+    // or is the row a plain `set_index` changes into a new row that goes back into the same slot
+    // (`a[i][k] = v`). The reads are ordered against the write by the resource the two touch (the
+    // commit check asks for it); any other reader keeps the array.
+    const auto uriOf = [&](node_handle_t node) -> std::string {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return {};
+        }
+        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
+        return op != nullptr ? std::string((*op)->uri()) : std::string();
+    };
+    const auto scalarType = [&](node_handle_t node) {
+        const Type *type = valueTypeOf(nodeTypeOf(node));
+        return type != nullptr && type->code() != TypeCode::Array &&
+               type->code() != TypeCode::Struct && type->code() != TypeCode::Tuple &&
+               type->code() != TypeCode::Function;
+    };
+    const auto usersOfNode = [&](node_handle_t node) {
+        std::vector<node_handle_t> users;
+        for (const auto &ids : {normUsersOf(node), withUsersOf(node)}) {
+            for (runtime::gc_node_ref_t id : ids) {
+                users.push_back(nodeDraftOf(node)->ref(id));
+            }
+        }
+        return users;
+    };
+    // A read of a version is safe beside the update that writes it in place only when the update
+    // cannot run before it. A read that feeds the update (an element read whose value is added to
+    // and stored back) is ordered by the value; any other read of the version, such as the length
+    // of the old state kept for the next round or an element a later statement uses, gets an order
+    // edge to the update, written once the whole classification holds. A read the update itself
+    // feeds cannot be ordered before it, and the state keeps the copying form.
+    node_handle_t orderedBefore = nullptr;
+    std::vector<std::pair<node_handle_t, node_handle_t>> orderEdges;
+    const auto ordered = [&](node_handle_t read) {
+        if (dataPathReaches(read, orderedBefore)) {
+            return true;
+        }
+        if (dataPathReaches(orderedBefore, read) || !nodeTakesAnOrder(read) ||
+            !nodeTakesAnOrder(orderedBefore) || !linkCheek(read, orderedBefore)) {
+            return false;
+        }
+        if (std::ranges::find(orderEdges, std::make_pair(read, orderedBefore)) == orderEdges.end()) {
+            orderEdges.emplace_back(read, orderedBefore);
+        }
+        return true;
+    };
+    // The row an update of the round changes and puts back (`a[i][k] = v`, `a[i][j][k] = v`): the
+    // rows of the copy the loop took over are its own all the way down (the copy is deep), so the
+    // plain `set_index` of each row is written in place as the outer one is. `rowReads` walks the
+    // users of one row `row`, read from its parent at index node `at`: element reads, `len`, a deeper
+    // row, and the update of this row, whose result goes back into the parent's update `consumer` as
+    // its value at the same index.
+    const std::function<bool(node_handle_t, node_handle_t, node_handle_t)> rowReads =
+        [&](node_handle_t row, node_handle_t at, node_handle_t consumer) {
+            for (node_handle_t user : usersOfNode(row)) {
+                const std::string uri = uriOf(user);
+                if (uri == ":struct/len_arr") {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const auto ins = normInputsOf(user);
+                if (uri == ":op/idx_arr") {
+                    if (ins.size() != 2 || nodeDraftOf(user)->ref(ins.front()) != row) {
+                        return false;
+                    }
+                    if (scalarType(user)) {
+                        if (!ordered(user)) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    const Type *deeper = valueTypeOf(nodeTypeOf(user));
+                    if (deeper == nullptr || deeper->code() != TypeCode::Array) {
+                        return false;
+                    }
+                    // A deeper row: its update, when there is one, is the value of this row's update.
+                    node_handle_t deeperConsumer = nullptr;
+                    for (node_handle_t sibling : usersOfNode(row)) {
+                        const auto sins = normInputsOf(sibling);
+                        if (formOf(sibling).has_value() && sins.size() == 3 &&
+                            nodeDraftOf(sibling)->ref(sins.front()) == row &&
+                            nodeDraftOf(sibling)->ref(sins[1]) == nodeDraftOf(user)->ref(ins[1])) {
+                            deeperConsumer = sibling;
+                        }
+                    }
+                    if (!rowReads(user, nodeDraftOf(user)->ref(ins[1]), deeperConsumer)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const auto update = formOf(user);
+                if (update.has_value() && ins.size() == 3 &&
+                    nodeDraftOf(user)->ref(ins.front()) == row && consumer != nullptr &&
+                    normUsersOf(user).size() + withUsersOf(user).size() == 1) {
+                    // `set_index(row, k, v)` whose result goes back into the slot it was read from:
+                    // the consumer takes it as its value, at the same index.
+                    const auto cins = normInputsOf(consumer);
+                    if (cins.size() == 3 && nodeDraftOf(consumer)->ref(cins[2]) == user &&
+                        nodeDraftOf(consumer)->ref(cins[1]) == at) {
+                        appends.push_back(*update);
+                        continue;
+                    }
+                }
+                return false;
+            }
+            return true;
+        };
+    const std::function<bool(node_handle_t, node_handle_t, node_handle_t)> readsOnly =
+        [&](node_handle_t value, node_handle_t consumer, node_handle_t updateAt) {
+            for (node_handle_t user : usersOfNode(value)) {
+                if (user == consumer) {
+                    continue;
+                }
+                if (std::ranges::any_of(consumes, [&](const auto &link) {
+                        return link.first == user && link.second == value;
+                    })) {
+                    continue; // another arm's update of the same version: one holder per arm
+                }
+                const std::string uri = uriOf(user);
+                if (uri == ":struct/len_arr") {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (uri != ":op/idx_arr") {
+                    if (value == port) {
+                        continue; // the holders of the state port are counted against the arms below
+                    }
+                    return false;
+                }
+                const auto ins = normInputsOf(user);
+                if (ins.size() != 2 || nodeDraftOf(user)->ref(ins.front()) != value) {
+                    return false;
+                }
+                if (scalarType(user)) {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const Type *rowType = valueTypeOf(nodeTypeOf(user));
+                if (rowType == nullptr || rowType->code() != TypeCode::Array) {
+                    return false;
+                }
+                // The consumer of this row's update is the update of the version, when the row is the
+                // one it puts back: same index node, the row's update as its value.
+                const auto cins = normInputsOf(updateAt);
+                node_handle_t rowConsumer = nullptr;
+                if (cins.size() == 3 &&
+                    nodeDraftOf(updateAt)->ref(cins[1]) == nodeDraftOf(user)->ref(ins[1]) &&
+                    nodeDraftOf(updateAt)->ref(cins.front()) == value) {
+                    rowConsumer = updateAt;
+                }
+                if (!rowReads(user, nodeDraftOf(user)->ref(ins[1]), rowConsumer)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+    for (const auto &[at, first] : consumes) {
+        orderedBefore = at;
+        if (!readsOnly(first, at, at)) {
+            return;
+        }
+    }
+    if (appends.empty()) {
+        return;
     }
     // The count to compare against is the number of arms, not the number of values `stateValues`
     // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
     // results, so a body that ends in an `if` compares against more values than a use per arm
     // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
-    const size_t armCount = loopArmResultsOf(body->value).size();
-    if (appends.empty() || normUsersOf(port).size() + withUsersOf(port).size() > armCount) {
-        return;
+    {
+        size_t holders = 0;
+        for (node_handle_t user : usersOfNode(port)) {
+            const std::string uri = uriOf(user);
+            if (uri != ":struct/len_arr" && uri != ":op/idx_arr") {
+                ++holders;
+            }
+        }
+        if (holders > loopArmResultsOf(body->value).size()) {
+            return;
+        }
     }
     // Nothing else in the round may hold what the state appends to. The runtime decides the write
     // in place from the block's reference count (`block_->unique() && camelOwned()`), and that
@@ -5333,6 +5515,9 @@ void Builder::markLoopStateInPlaceOne(
     }
     // Each update is retargeted to the form the loop owns its state with; the form asks the array
     // at run time, so an array that cannot be written in place is copied as the plain form would.
+    for (const auto &[read, write] : orderEdges) {
+        linkNodes(LinkType::Order, read, write);
+    }
     for (const Update &update : appends) {
         nodeGraphOf(update.node)->edit().retargetOperNode(nodeIdOf(update.node), update.form);
     }

@@ -3192,6 +3192,7 @@ dc78c07d84d42c98 ok test/cases/loops/onnx_exported.cml
 f16d16972681655e ok test/cases/loops/state_in_place.cml
 f295c0690f1ed535 ok test/cases/loops/state_in_place_block.cml
 25820fda0e5fe986 ok test/cases/loops/state_in_place_multi.cml
+1183e50c466f63f4 ok test/cases/loops/state_nested_in_place.cml
 3249d9f932ff940c ok test/cases/loops/struct_state.cml
 be2d3a6cbe068b2c ok test/cases/loops/tuple_destructure.cml
 06b7deea1c692963 ok test/cases/loops/without_state.cml

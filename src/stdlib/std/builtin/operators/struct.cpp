@@ -878,7 +878,19 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     const Array *arr = norm.get<Array *>(0);
     auto *arrType    = tt::as_ptr<ArrayType>(norm.type(0));
-    return rtdata::toSlot(copyWithRoom(arr, 0, arrType));
+    // The elements that are objects of their own (the rows of an array of arrays) are not counted
+    // by the arrays that hold them, so a shallow copy would hand its rows to the original too, and
+    // a write in place to a row would show in both. The copy a loop takes over is private all the
+    // way down.
+    switch (arrType->elemType()->code()) {
+    case TypeCode::Array:
+    case TypeCode::Struct:
+    case TypeCode::Tuple:
+        return rtdata::toSlot(
+            static_cast<Array *>(arr->clone(mm::autoSpace(), arrType, true)));
+    default:
+        return rtdata::toSlot(copyWithRoom(arr, 0, arrType));
+    }
 }
 
 // `xs->append<v>` on a value the compiler proved no one else can see (the loop-state rewrite,
