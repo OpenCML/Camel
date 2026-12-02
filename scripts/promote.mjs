@@ -1228,8 +1228,8 @@ async function runWorker(flags) {
         // the tip they name and reach `integration` after it, so two promotions of one tip read the
         // same table and took the same number. develop moves only when a promotion publishes, so its
         // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
-        // scripts/lib/promotion-number.mjs weighs that against the record branches the remote already
-        // carries and the reports directory of the measured tip, and the largest wins.
+        // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
+        // tip is the last resort for a checkout that carries no tag.
         const numbering = nextPromotionNumber({
             read: (args) => git(repo, args, { allowFailure: true }) ?? '',
             remote: config.remote,
@@ -1240,8 +1240,7 @@ async function runWorker(flags) {
         appendLog(
             dir,
             `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
-                `record branches of the tip develop is at ${numbering.from.records}, reports of the measured tip ${numbering.from.tables} ` +
-                `(taken from ${numbering.source})`,
+                `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
         )
         updateJob(dir, {
             verdict,

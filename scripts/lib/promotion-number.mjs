@@ -14,16 +14,12 @@
  * the next promotion takes that number plus one. `--merged <remote>/<develop>` is the point of the read:
  * a tag on a commit develop does not carry is not a number develop took.
  *
- * Two more answers are read, and the largest wins, because a number must never be taken twice:
- *
- *   * the `record/promotion-<n>-<tip>` branches the remote carries for the tip develop is at. Those
- *     were written in the same step as their promotion, so they are the numbers published before this
- *     rule existed, and the tag continues that history rather than restarting it;
- *   * the reports directory of the measured tip, which is what a checkout carrying neither of the two
- *     counts from, rather than counting from zero.
+ * The reports directory of the measured tip is read too, and the larger of the two wins, but it is the
+ * last resort: it answers when the checkout carries no tag -- a shallow clone, or a history from before
+ * the tags existed -- and counting from zero there would take a number the first promotion already used.
  *
  * Nothing here decides whether a promotion may publish; it answers one question -- which number -- and
- * says where the answer came from, so the log names the three sources it weighed.
+ * says which reading answered, so the job log names it.
  */
 
 /// `refs/tags/promotion/<n>` -> n; null for any other ref.
@@ -32,22 +28,16 @@ export function tagNumber(ref) {
     return match ? Number(match[1]) : null
 }
 
-/// `refs/remotes/<remote>/record/promotion-<n>-<tip>` -> { n, tip }; null for any other ref.
-export function recordBranchNumber(ref) {
-    const match = /^refs\/remotes\/[^/]+\/record\/promotion-(\d+)-([0-9a-f]{7,40})$/.exec(String(ref).trim())
-    return match ? { n: Number(match[1]), tip: match[2] } : null
-}
-
 function highest(numbers) {
     return numbers.length ? Math.max(...numbers) : 0
 }
 
 /**
- * The number the next promotion takes, and the three readings it was taken from.
+ * The number the next promotion takes, and the two readings it was taken from.
  *
  * `read(args)` returns what one git command printed, or an empty string when it could not answer: an
  * unreadable list is not an empty one, but a promotion that cannot read a tag must still be able to
- * count from the reports directory, and the answer says which sources were empty.
+ * count from the reports directory, and the answer says which reading answered.
  */
 export function nextPromotionNumber({ read, remote, develop, tables = 0 }) {
     const listed = (args) => {
@@ -61,18 +51,8 @@ export function nextPromotionNumber({ read, remote, develop, tables = 0 }) {
         .split('\n')
         .map(tagNumber)
         .filter((one) => one !== null)
-    // The tip develop is at is the last commit a promotion published, and a record branch names the tip
-    // it measured: only the branches naming that tip are the numbers this develop has already taken.
-    // Another tip's record is a number taken elsewhere and is counted by its own tag (or by the reports
-    // directory of that line), not here.
-    const developTip = listed(['rev-parse', '--verify', '--quiet', `${remote}/${develop}^{commit}`]).trim()
-    const recordNumbers = listed(['for-each-ref', '--format=%(refname)', `refs/remotes/${remote}/record/`])
-        .split('\n')
-        .map(recordBranchNumber)
-        .filter((one) => one !== null && developTip !== '' && one.tip === developTip.slice(0, one.tip.length))
-        .map((one) => one.n)
-    const from = { tags: highest(tagNumbers), records: highest(recordNumbers), tables: Number(tables) || 0 }
-    const number = highest([from.tags, from.records, from.tables]) + 1
-    const source = from.tags >= from.records && from.tags >= from.tables ? 'tags' : from.records >= from.tables ? 'records' : 'tables'
+    const from = { tags: highest(tagNumbers), tables: Number(tables) || 0 }
+    const number = highest([from.tags, from.tables]) + 1
+    const source = from.tags >= from.tables ? 'tags' : 'tables'
     return { number, source, from }
 }
