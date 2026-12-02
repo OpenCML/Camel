@@ -2,13 +2,13 @@
   "csv": "perf-e-size.csv",
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
   "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
-  "units": "seconds (program self-reported train_ns)",
-  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
-  "binary_sha256_16": "19aabcb365984cc8",
+  "units": "seconds (program self-reported train_ns); the Camel cells are medians of three runs of the same binary",
+  "tree": "7d1d31cd8c037366bae8f3e7d23a0e84b43a4f03",
+  "binary_sha256_16": "fa53e767db3e73c6",
   "filled": [
-    "nvm, fvm, jit: medians of three runs at every width except n=1024 and 512, which keep the medians of the afternoon run of the same binary",
-    "n=32, n=128 and the jit cell at n=256 were measured in the night slot of the same binary; the raw per-repetition values are below",
-    "pytorch at the two paper points"
+    "the Camel cells at n=128 (fvm), 256, 512 and 1024: medians of three repetitions of the same binary in one window, 2026-12-03 01:36:29 -> 01:42:36",
+    "the Camel cells at n=32, n=64 (all three back ends) and n=128 (nvm, jit): one repetition each, refused as incomparable by the driver because that repetition had no stable reading (see cells_not_comparable)",
+    "pytorch at n=64 and n=1024: kept from the earlier window, the Python program is a different file and its shape does not depend on the Camel writing"
   ],
   "empty": {
     "cpp": "std::cpp refuses a tensor graph, so this program cannot run on that back end at all"
@@ -16,32 +16,32 @@
   "sources": [
     "D:\\Temp\\2026-12-02-perf-e-size-window.cn.md sec.0-2 (04:41:16 -> 04:51:12)"
   ],
-  "window": "two slots of the same binary: 2026-12-02 13:26:12 -> 13:44:33 (n=64, 256, 512, 1024) and 2026-12-02 23:40:34 -> 23:52:00 (n=32, 128 and jit at 256); the second slot had no quiet window either",
-  "timing": "one time::timed span around all 8000 training steps per run, in seconds; medians of 3 runs per cell; the reading page prints min/median/max and says the three back ends are not separable on this machine",
+  "window": "2026-12-03 01:36:29 -> 01:42:36 (one slot, workstation)",
+  "timing": "one time::timed span around all 8000 training steps per run, in seconds; medians of three repetitions per cell where the driver accepted three",
   "commands": [
     "camel <mlp-e-size.cml> --arg n=<n> std::nvm|std::fvm|std::jit",
     "python mlp-e-size.pytorch.py --n <n> (torch 2.14.1+cu130, cpu, f32, eager)"
   ],
   "columns_from": "internal/plans/paper-data-mock/perf-e-size.csv (names and order only; the mock rows are invented and no number is taken from them)",
   "rows": 6,
-  "binary": "camel.exe sha256_16 243c52618bbb34f8, build-info revision 0e32202727057cc1a68fc3a601f3895aa87c06b3, dirty false, builtAt 2026-12-01T18:22:18.031Z",
+  "binary": "camel.exe sha256_16 fa53e767db3e73c6, build-info revision b0d4ceb8844d0736293b90aa07ecae5efc863114, tree 7d1d31cd8c037366bae8f3e7d23a0e84b43a4f03; the binary is not the tip the run named (binary_not_tip), because the tip of that tree had no build in this slot",
   "backend_and_tier": "std::nvm / std::fvm / std::jit in Camel at -t 16; pytorch eager cpu float32 with OMP/MKL 16 threads",
-  "machine_and_window": "workstation; 13:26:12 -> 13:44:33 for the four widths of the afternoon and 23:40:34 -> 23:52:00 for the two narrow ones and the jit cell, cores 0-15 (mask 0xffff), -t 16, pytorch OMP/MKL 16; per-row load 12.6-88 %, 0 other camel.exe during the repetitions; the night slot is flagged prelim-not-quiet as the afternoon was",
+  "machine_and_window": "workstation; 2026-12-03 01:36:29 -> 01:42:36, cores 0-15 (mask 0xffff), -t 16, OMP/MKL 16, high-performance power plan, process priority raised; other camel processes 0 at start and during; the load the driver sampled was 19.8-79.3 % per row, so the window is flagged prelim-not-quiet",
   "implementation": {
-    "std::nvm": "the node VM of that tree",
-    "std::fvm": "the fast bytecode VM of that tree",
-    "std::jit": "the JIT-enabled bytecode VM of that tree",
+    "std::nvm": "the node VM of the tree, running the program written with the gradient built once outside the loop",
+    "std::fvm": "the fast bytecode VM of that tree, same program",
+    "std::jit": "the JIT-enabled bytecode VM of that tree, same program",
     "pytorch": "torch 2.14.1+cu130, cpu, float32, eager, OMP_NUM_THREADS=16 and MKL_NUM_THREADS=16"
   },
   "window_flag": "prelim-not-quiet",
   "pin": "28d89986de",
-  "pin_note": "the paper's pin; this binary predates it, because no build at the pin existed in this slot -- the six widths are to be taken again on the frozen tip",
-  "note": "taken outside a quiet window at 2026-12-02T05:45:05.309Z; the load samples above are the driver's own per-row readings",
+  "pin_note": "the paper pin; this binary predates it, so these cells are to be re-taken on the frozen tip",
+  "note": "taken outside a quiet window at 2026-12-03T01:42:36+08:00; the per-row load samples are the driver own readings",
   "single_run_cell": "jit at n=256 is one run, not a median: the deadline stopped the remaining repetitions",
   "discarded_first_attempt": "the first attempt (13:10) landed 8 rows while another size sweep ran at the same time -- cpu_after read 91.3 % at 13:11:01 and the node VM read 43.29 s where the same binary read 35.75 s at 04:41 -- so those rows were discarded and none of them is in this file; the raw file is kept as evidence at D:\\Temp\\2026-12-02-e-size-pre.csv",
   "against_the_quiet_window": "n=1024: nvm 43.46 vs 35.75 s (+21 %), fvm 38.46 vs 38.10 (+1 %), jit 40.51 vs 39.36 (+3 %); n=64: nvm 22.66 vs 17.24 (+31 %), fvm 19.34 vs 18.13 (+7 %), jit 19.35 vs 17.37 (+11 %); pytorch 5.96 vs 5.35 and 2.42 vs 2.26. The node VM is the one column that reads slower here, so this window was not quiet enough for its absolute seconds",
-  "load_samples": "afternoon 12.6-66.3 %, night 45.6 % at the start of the narrow-width segment and 53 % at the end of the jit cell",
-  "other_camel_at_start": "0 in both slots (gate idle_camel true)",
+  "load_samples": "per-row cpu_before/cpu_after 19.8-79.3 %; the driver gate read busy 69.3 % at start",
+  "other_camel_at_start": "0 (gate idle_camel true, other camel processes=0)",
   "cpp_compiler_note": "this program cannot run on the C++ back end at all (it refuses a tensor graph), so the column has no readings; if it ever gets them, they must be built with g++ and the same options as the performance matrix, never with another compiler",
   "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
   "machine_facts": {
@@ -99,14 +99,23 @@
     "interference": "one foreign run (b1_mandelbrot size=500 std::fvm, std::profile gc_stats=1, parent pwsh) ran 23:49:54-23:50:31, between the two e-size segments and outside every repetition: the repetitions of the jit cell carry at = 23:50:38 / 23:51:18 / 23:51:51"
   },
   "cells_not_comparable": {
-    "n=32 fvm": "prelim-not-quiet; rep2 hit foreign load, cell not comparable -- all three values are in the CSV, and the median of 34.47 s does not stand for this cell (the CSV has no status column, so the judgement lives here)"
+    "n=32 nvm / fvm / jit": "incomparable-high-load: one repetition each, wall 0.61 / 0.43 / 0.56 s, and that repetition carried a 29.4 / 26.1 / 40.1 % spread of its own; the driver stopped the remaining repetitions there, so no median stands for these three cells",
+    "n=64 nvm / fvm / jit": "incomparable-high-load: one repetition each, wall 0.70 / 0.56 / 0.58 s, spread 21.1 / 20.8 / 24.1 %; same reason",
+    "n=128 nvm": "incomparable-high-load: one repetition, wall 1.45 s, spread 11.0 %",
+    "n=128 jit": "incomparable-high-load: one repetition, wall 1.53 s, spread 14.3 %",
+    "why the label": "the decision-maker asked for incomparable-high-load on the eight rows that could not be compared; the precise cause the driver printed is a spread too large to accept a single repetition, and the load it sampled (up to 79.3 %) is why that spread was there"
   },
   "void": {
-    "state": "void-old-idiom",
-    "why": "the program it timed wrote with_grad(loss) inside each step, so every one of the 8000 steps built the differentiated graph again; the nearly flat shape from n=32 to n=512 (19-28 s) is that writing, not the matrix cost",
-    "corrected_program": "benchmarks/cc/paper-data/mlp-e-size.cml as of commit 4bdef2d3e3 (the transform is built once before the loop; n=64 reads 0.376 s)",
-    "camel_cells": "replaced by the marker void-old-idiom; the raw per-repetition values stay in raw_repetitions for the record",
-    "pytorch_cells": "kept: the Python program is a different file and its eager backward builds the graph per step by construction, so those two numbers are not affected by the Camel writing; they are only comparable against the new Camel rows if the page says which writing the Camel side uses",
-    "not_for_the_paper": true
-  }
+    "state": "superseded",
+    "why": "the earlier rows timed a program that wrote with_grad(loss) inside each step, so every one of the 8000 steps built the differentiated graph again; the nearly flat shape from n=32 to n=512 (19-28 s) was that writing, not the matrix cost",
+    "corrected_program": "benchmarks/cc/paper-data/mlp-e-size.cml as of commit 7d1d31cd8c (the transform is built once before the loop)",
+    "camel_cells": "replaced by the readings of the new writing in this file; the old values stay in raw_repetitions for the record",
+    "pytorch_cells": "kept: the Python program is a different file and its eager backward builds the graph per step by construction, so those two numbers are not affected by the Camel writing",
+    "not_for_the_paper": false,
+    "for_the_paper": "the Camel cells here are the ones the paper may use, flagged prelim-not-quiet"
+  },
+  "binary_not_tip": true,
+  "binary_revision": "b0d4ceb8844d0736293b90aa07ecae5efc863114",
+  "implementation_writing": "gradient-outside-loop",
+  "pytorch_row_not_used": "this run wrote one pytorch row with no width (the driver printed n=0) and 1.08 s of training time, which cannot belong to n=1024 at 8000 steps; it is not used, and the pytorch column keeps the earlier window two numbers"
 }

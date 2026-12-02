@@ -759,3 +759,20 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 - 与 `lane/tools-nobuild-state-orphan@68c3695355` 不撞：本枝 4 个 hunk（行 `707/831/2877/5829`），`Cancel` 在其 diff 里 0 次；那枝后落时 rebase 到含本枝的新尖。
 - 队列位置：`h2-no-point-classify` 之后、批 A 之前；读数 base 旧（`59615fce45`），合并位按规则 24 重读。
 
+
+## 2026-12-03: the eight problems behind runner.backend_matrix, sorted
+
+The check is not an out-of-date expected string; \un.mjs\ still matches its own summary line. The eight problems its own \problems\ list prints, sorted by what fixing them needs:
+
+| # | what it says | what fixing it needs |
+|---|---|---|
+| 1 | \sweep source: the copy's red does not name the plan file that wrote the case\ | a contract question: the copied plan prints no \source plan\ line — is the field missing from the plan, or does the tool that writes it no longer print it |
+| 2 | \--changed: benchmarks/train.py selected a plan; perf/GC-stress must be unselectable\ | a selection rule for \enchmarks/**\ that does not land on the perf plan |
+| 3 | \--changed: test/cases/perf/fib_recursive.cml selected a plan\ | the same family: a perf case must not select the perf plan, or the progen fallback must win |
+| 4 | \plan-selection: 894 tracked file(s) match no rule and are not an allowed rule-less class\ | rules, or the classes named as allowed to have none (the list is a register, not a judgement) |
+| 5 | \llowlist entry matches no tracked file (a sample program at the repository root)\ | the entry names a file that is gone |
+| 6 | \llowlist entry matches no tracked file (the Python packaging sources)\ | the same, for the packaging sources |
+| 7 | \plan-selection: 30 plan file(s) no case path selects\ | rules, or those 30 plans belong to the run-everything layer only — the decision-maker's call |
+| 8 | \cuda visibility: the audit examined 46 CUDA-aware Python test(s), not the pinned 38\ | find the eight first, then decide 38 → 46 or narrow the count; changing the pin without that is not a fix |
+
+Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the three reds are \unner.backend_matrix\, \selfchecks.merge_batch\, \selfchecks.host_tokens\.
