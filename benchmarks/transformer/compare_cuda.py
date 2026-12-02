@@ -156,25 +156,88 @@ def records(log, label):
 
 
 def pullback_bodies(log):
-    # The post-compile document contains distinct closure instances with identical names.
     start = re.search(r'(?m)^\{\s*"format":', log)
     graphs = json.JSONDecoder().raw_decode(log[start.start():])[0]['graphs'] if start else []
-    bodies = []
-    for g in graphs:
-        if not g['name'].endswith('.pb'):
-            continue
-        nodes = g['nodes']
-        operators = {n['label'] for n in nodes if n['kind'] == 'OPER'}
-        # Both direct and indirect calls require evidence about the callee body.
-        bodies.append(dict(graph=g['name'], id=g['id'],
-                           exec_blocks=sum(n['label'] == 'tiles:exec_block' for n in nodes),
-                           calls=[n['id'] for n in nodes if n['kind'] in ('FUNC', 'CALL')],
-                           residual=sorted(operators - {'tiles:retain_block', 'tiles:exec_block',
-                                                       'tiles:download_block', ':op/access'})))
-    names = {b['graph'] for b in bodies}
-    verified = ({'attention.pb', 'forward.pb', 'split_heads.pb', 'merge_heads.pb'} <= names
-                and all(b['exec_blocks'] and not b['calls'] and not b['residual'] for b in bodies))
-    return dict(instances=bodies, all_device=verified)
+    by_id = {g['id']: g for g in graphs}
+    reports = records(log, 'TILES_CALL_TARGETS')
+    schema_ok = len(reports) == 1 and reports[0].get('schema') == 1
+    evidence = {}
+    for row in reports[0]['calls'] if schema_ok else []:
+        evidence.setdefault((row['caller'], row['call']), []).append(row)
+
+    # One proof per concrete graph ID. Compiler-created siblings can share a name.
+    verified = {}
+    active = set()
+    structural = {'DATA', 'PORT', 'ACCS', 'FILL', 'GATE', 'OPER', 'FUNC', 'CALL'}
+    allowed = {'tiles:retain_block', 'tiles:exec_block', 'tiles:download_block', ':op/access'}
+    def blocks(g):
+        return sum(n['kind'] == 'OPER' and n['label'] == 'tiles:exec_block' for n in g['nodes'])
+
+    def visit(gid):
+        if gid in verified:
+            return verified[gid]['all_device']
+        active.add(gid)
+        g = by_id[gid]
+        operators = {n['label'] for n in g['nodes'] if n['kind'] == 'OPER'}
+        residual = sorted(operators - allowed)
+        unknown = sorted({n['kind'] for n in g['nodes']} - structural)
+        calls = []
+        for node in g['nodes']:
+            if node['kind'] not in ('FUNC', 'CALL'):
+                continue
+            matches = evidence.get((gid, node['id']), [])
+            row = matches[0] if len(matches) == 1 else {}
+            target = row.get('callee')
+            if len(matches) != 1:
+                reason = 'missing or duplicate call evidence'
+            elif (row.get('kind') != node['kind'] or row.get('status') != 'singleton'
+                  or not isinstance(target, str) or target not in by_id):
+                reason = 'unverified target'
+            elif node['kind'] == 'FUNC' and node.get('callee') != target:
+                reason = 'direct target disagrees with GIR'
+            elif row.get('callee_exec_blocks') != blocks(by_id[target]):
+                reason = 'target block count disagrees with GIR'
+            elif target in active:
+                reason = 'recursive call'
+            elif not visit(target):
+                reason = 'callee body unverified'
+            else:
+                reason = None
+            calls.append(dict(node=node['id'], kind=node['kind'], callee=target, reason=reason))
+        active.remove(gid)
+        direct_blocks = blocks(g)
+        ok = (schema_ok and not residual and not unknown and all(c['reason'] is None for c in calls)
+              and bool(direct_blocks or calls))
+        verified[gid] = dict(graph=g['name'], id=gid, exec_blocks=direct_blocks, calls=calls,
+                             residual=residual, unknown_kinds=unknown, all_device=ok)
+        return ok
+
+    # The timing closure calls the model's unique step declaration. Other benchmark
+    # drivers can instantiate the same pullback without ever calling it in this run.
+    steps = [g['id'] for g in graphs if g['name'] == 'step']
+    if len(steps) == 1:
+        visit(steps[0])
+    reachable = set(verified)
+    # A verified singleton edge can lead to a body with residual host work. It still
+    # establishes reachability. Missing evidence on an edge leaves that set incomplete.
+    complete = len(steps) == 1 and all(
+        not verified[gid]['unknown_kinds'] and all(
+            c['reason'] in (None, 'callee body unverified') for c in verified[gid]['calls'])
+        for gid in reachable)
+    pullbacks = [g for g in graphs if g['name'].endswith('.pb')]
+    for g in pullbacks:
+        visit(g['id'])
+    required = {'attention.pb', 'forward.pb', 'split_heads.pb', 'merge_heads.pb'}
+    ids = {g['id'] for g in pullbacks}
+    active_ids = ids & reachable
+    return dict(instances=[dict(verified[g['id']], reachable_from_step=g['id'] in reachable)
+                           for g in pullbacks],
+                other_callees=[v for k, v in verified.items() if k not in ids],
+                call_report_schema=1 if schema_ok else None,
+                step=steps, step_call_coverage=complete,
+                step_all_device=(len(steps) == 1 and verified[steps[0]]['all_device']),
+                all_device=(complete and required <= {by_id[k]['name'] for k in active_ids}
+                            and all(verified[k]['all_device'] for k in active_ids)))
 
 
 def torch_waits(events):
@@ -242,7 +305,7 @@ def compare(args):
                     local.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG=str(dest / 'vendor.log'))
                 cmd += ['std::macro'] + (['tiles::compile'] if cuda else [])
                 if audit and count == 2:
-                    cmd += ['std::jgir']
+                    cmd += ['report_calls=true', 'std::jgir']
                 cmd += ['std::fvm']
             else:
                 cmd = [sys.executable, __file__, '--worker', '--device', args.device, '--out', str(work),
@@ -282,6 +345,8 @@ def compare(args):
         pullbacks = pullback_bodies(log)
         if not pullbacks['all_device']:
             reasons.append('post-compile pullback retains host or unverified operations or calls')
+        if not pullbacks['step_all_device']:
+            reasons.append('post-compile step retains host or unverified operations or calls')
         fallback = records(log, 'TILES_PLACEMENT_FALLBACK')
         host_edges = [dict(graph=g['graph'], **edge) for g in records(log, 'TILES_RESIDENCY')
                       for edge in g['calls'] if edge['caller'] == 'device' and edge['callee_at'] == 'host']

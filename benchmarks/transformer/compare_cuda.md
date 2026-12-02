@@ -35,8 +35,14 @@ second steps' H2D and D2H bytes are compared separately using process difference
 on Camel and training-only Kineto events on PyTorch. Each step's Camel stream sync
 count is compared with CUDA runtime/driver host waits within the marked PyTorch step.
 This includes waits for scalar reads and the explicit device sync, and excludes
-profiler teardown. The post-compile GIR lists each pullback instance, its remaining
-operators, outlined device blocks and unresolved calls. Unverified pullbacks,
+profiler teardown. The post-compile GIR lists every pullback instance by graph ID.
+For each direct or indirect call the audit follows the compiler's singleton target,
+checks its device block count against the same GIR, and audits the callee in turn.
+The report distinguishes instances reachable from the timed model's `step` entry
+from instances built for other drivers. It checks the rest of that entry's call tree
+separately so a device-backed pullback cannot hide host work elsewhere in the step.
+Recursive or unresolved calls, ambiguous evidence, and residual host computations
+prevent pullback certification. Unverified pullbacks,
 unequal sync counts, a scope fallback, a required
 device-to-host call, missing CUDA evidence, or unequal device traffic write an
 ineligible report and exits before the formal trials. A profiling-enabled Camel
