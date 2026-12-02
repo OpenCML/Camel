@@ -1,0 +1,11 @@
+/** Two reads of the one element of a tuple that holds a reference: each read is a further holder of the box, so the plan takes a hold for each and the box is released once, after the last of them, not at the first. */
+
+import state
+func main() sync {
+    let r = state::ref(5)
+    let p = (r, 2)
+    let a = p.0
+    let b = p.0
+    println(state::get(a))
+    println(state::get(b))
+}
