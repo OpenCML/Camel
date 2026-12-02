@@ -200,7 +200,7 @@ void registerSplitOperatorMetadata() {
     // call of it ahead of time (`foldable` false; operator_table.h). Its `#macro` declaration in
     // stdlib/signatures/transforms.cml writes no `uses` clause, which is the same claim.
     camel::core::OperatorTable::instance().set(
-        "transforms:split", {.pure = true, .readsGraphs = true, .foldable = false});
+        "transforms:split", {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
     // How a call of it is written: `split(f)`, one function and no `with` parameters. A Camel
     // declaration cannot spell the signature -- the result is the function's two halves, a type no
     // signature writes -- so the call shape is recorded here, where the operator is declared,

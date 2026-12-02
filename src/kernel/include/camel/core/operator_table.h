@@ -281,6 +281,17 @@ struct OperatorTraits {
     /// constants is evaluated ahead of time by `std::macro`, and the result is materialised as a
     /// constant. `grad` and `with_grad` declare it; an ordinary operator does not.
     bool macro = false;
+    /// The macro operator expands from the graph of its function operand **as compiled**: a rewrite
+    /// pass holds back everything that would change that graph before the operator is expanded
+    /// (`std::cxx::inline` inlines nothing into the graphs such an operator can reach, and nothing
+    /// anywhere while its operand is not yet a constant). A macro operator that reads the code of
+    /// its operand as it stands leaves this false: its operand may be a value the program computes,
+    /// which only becomes known when the calls that make it are inlined, so holding the rewrites
+    /// back would keep it from ever being expanded (the transforms `jvp`, `split`, `transpose`,
+    /// `vmap`, `first_with_as_param`). It is set on the C++ autodiff engine's operators only,
+    /// because that engine's pullback builder needs the un-inlined operand; it goes when that
+    /// engine stops needing it.
+    bool operandAsCompiled = false;
     /// Its calls may be evaluated ahead of time and their results kept as values (the foldable
     /// fact of the record). False for an operator that must run where the program writes it,
     /// though running it has no effect: a rule's value holds the functions of its sides, and a
@@ -525,6 +536,12 @@ class OperatorTable {
     bool isMacro(OperId id) const {
         const sem::OperatorSemantics *facts = record(id);
         return facts != nullptr && facts->macro;
+    }
+    /// True when the operator is a macro operator that wants its function operand's graph as
+    /// compiled (`OperatorTraits::operandAsCompiled`). Lock-free.
+    bool keepsOperandAsCompiled(OperId id) const {
+        const sem::OperatorSemantics *facts = record(id);
+        return facts != nullptr && facts->macro && facts->operandAsCompiled;
     }
     bool isMacro(std::string_view uri) const {
         const std::optional<OperatorTraits> traits = find(uri);
