@@ -616,7 +616,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         topLevelValues_[bound] = {module_.get(), ident};
         setNodeStaticHold(bound, true);
     }
-    if (recorder_ && !nodeIsKind(bound, runtime::GCNodeKind::Dref)) {
+    if (recorder_ && !isDrefNode(bound)) {
         recordDeclaration(ident, bound, gct);
     }
     LEAVE("NREF");
@@ -1168,7 +1168,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             }
             node = captureInto(currGraph_, node, name);
         }
-        if (recorder_ && !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        if (recorder_ && !isDrefNode(node)) {
             recorder_->valueReferenced(
                 gct->origin(),
                 name,
@@ -1477,7 +1477,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // through a capture port in a function.
             node_handle_t node = exportedValueNode(
                 *static_cast<ExportedValue *>(camel::core::module::detail::EntityAccess::node(e)));
-            if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+            if (isDrefNode(node)) {
                 // A name bound to a set of overloads or to an operator has no value of its own.
                 rejectNameWithoutValue(node, name, gct);
             }
@@ -1700,7 +1700,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         node_handle_t node = valueNodeOf(visit(gct->at(0)));
         if (genericDrefs_.contains(node)) {
             node = genericValueFor(node, wanted, gct->at(0));
-        } else if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        } else if (isDrefNode(node)) {
             node_handle_t chosen{};
             if (boundWithArgs_.contains(node)) {
                 chosen = partialApplicationOf(node, gct->at(0), wanted);

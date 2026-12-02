@@ -873,8 +873,6 @@ class CmlPrinter {
             switch (node->kind) {
             case camel::runtime::GCNodeKind::Bind:
                 fail(ref, "a function bound to its 'with' arguments");
-            case camel::runtime::GCNodeKind::Dref:
-                fail(ref, "a read through a reference");
             default:
                 break;
             }
@@ -3451,8 +3449,6 @@ class CmlPrinter {
             fail(ref, "a comprehension (an iteration space, which has no printed form here yet)");
         case camel::runtime::GCNodeKind::Bind:
             fail(ref, "a function bound to its 'with' arguments");
-        case camel::runtime::GCNodeKind::Dref:
-            fail(ref, "a read through a reference");
         case camel::runtime::GCNodeKind::Dead:
             fail(ref, "a dead node");
         }

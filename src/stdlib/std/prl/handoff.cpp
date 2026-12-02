@@ -325,6 +325,9 @@ void TaskflowBytecodeHandoff::runFork(void *raw) {
 
 void TaskflowBytecodeHandoff::runForkBody(void *raw) {
     auto *handle = static_cast<ForkHandle *>(raw);
+    // This thread's time on the activation, on its own record: the other half of what a thread is
+    // doing, beside the chunks of an element call (`runElements`).
+    const camel::profile::counters::BusyScope busy;
     try {
         // The activation is a piece of leaf work of this thread, as a hosted call is: it runs
         // inside a region, and its own safepoints leave and re-enter that region.

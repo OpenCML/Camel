@@ -204,6 +204,26 @@ export const RULES = [
         },
     },
     {
+        // An item in development that the binding table says nobody holds: the lane was never bound (the
+        // row is missing, stale, or has no item), or it finished without patching the item, and either way
+        // the table reads as work in flight with no hand on it. The item table is the only place this is
+        // visible, so it is said here rather than left to whoever reads the panel.
+        id: 'item-unattended',
+        level: 'wake',
+        hold: 0,
+        cooldown: 120,
+        check: ({ items }) => {
+            if (!readable(items)) return null
+            const loose = items.rows.filter((row) => row.stage === '开发' && Array.isArray(row.hands) && row.hands.length === 0)
+            if (loose.length === 0) return null
+            const ids = loose.map((row) => row.id).sort()
+            return {
+                key: ids.join(','),
+                text: `开发中无人经手 ${loose.length} 件：${ids.join('、')}。绑定表里没有车道认领它们（或那一行已过期）：用 oversight_bind 补上 slot、lane 与 item，或把阶段改到实际的样子；没人做的说一句。`,
+            }
+        },
+    },
+    {
         // A branch named lane/ or dm/ that no item accounts for is work nobody can find from the item
         // table: either its item was never opened, or the name does not start with the item's number.
         id: 'branch-orphan',

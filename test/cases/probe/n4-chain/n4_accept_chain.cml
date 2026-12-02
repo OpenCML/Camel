@@ -1,0 +1,94 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * N4, the acceptance chain: one training program whose graph goes through four libraries in turn,
+ * each step taking the previous step's value.
+ *
+ *   loss                 the program's own function, `y = x @ w`, `loss = mean(y * y)`
+ *   opt::cse             Lang, `opt.cml`        -- the loss with its common subexpressions merged
+ *   with_grad            Lang, `vjp.cml`        -- the gradient of the loss, differentiable weight
+ *   a few SGD steps      Lang                   -- the weight the training ends with
+ *   onnx::model          native export          -- the *trained* forward, weights as initializers
+ *   onnx::run            in program             -- the model run on the same batch
+ *
+ * What the case prints is the comparison the chain exists for: the forward of the trained weight,
+ * computed by the program (the `fvm` leg), against the same forward computed by the exported model
+ * through the ONNX runtime, element by element, and the largest relative error between them.
+ */
+
+import { cse } from opt
+import { grad, with_grad } from vjp
+import { abs, max } from math
+import { mean } from tensor
+import { model, run } from onnx
+
+with <w: f32[3, 2]>
+func loss(x: f32[2, 3]) => float {
+    let y = x @ w
+    return float(mean(y * y))
+}
+
+/// One step of plain SGD, in the language: the loss at the step's start and the weight after it.
+func step(w: f32[3, 2], x: f32[2, 3], rate: float) => (float, f32[3, 2]) {
+    let (v, g) = with_grad(loss)<w>(x)
+    return (v, w - f32(rate) * g)
+}
+
+/// `steps` steps of SGD on the one weight, the loss of the first step and the weight at the end.
+func train(w: f32[3, 2], x: f32[2, 3], i: int, steps: int, rate: float, first: float)
+    => (float, f32[3, 2]) {
+    return if i >= steps then (first, w) else sync {
+        let r = step(w, x, rate)
+        return train(r.1, x, i + 1, steps, rate, if i == 0 then r.0 else first)
+    }
+}
+
+/// The relative error of `a` against the reference `b`, guarded where `b` is zero.
+func relerr(a: f32, b: f32) => float {
+    let d = abs(a - b)
+    return if b == 0.0 then float(d) else float(d / abs(b))
+}
+
+func main() => string! sync {
+    let x = [[1.0, -2.0, 0.5], [0.25, 1.5, -0.75]] as f32[2, 3]
+    let w0 = [[0.5, -0.25], [1.0, 0.75], [-0.5, 0.25]] as f32[3, 2]
+
+    "CHAIN 1 step=opt::cse impl=lang"->println
+    let loss_cse = cse(loss)!
+
+    "CHAIN 2 step=with_grad impl=lang"->println
+    let (v, g) = with_grad(loss_cse)<w0>(x)
+    `CHAIN 2 ok value={:.9f}`->format<v>->println
+
+    "CHAIN 3 step=train(steps=4, sg) impl=lang"->println
+    let (first, trained) = train(w0, x, 0, 4, 0.05, 0.0)
+    `CHAIN 3 ok loss_first={:.9f}`->format<first>->println
+    let _ = g
+
+    let direct = x @ trained
+    "CHAIN 4 step=onnx::model(trained forward) impl=native"->println
+    return match model(func (xx: f32[2, 3]) => f32[2, 2] { xx @ trained }, x) {
+        case error e => {
+            println('CHAIN 4 export REFUSED:', e)
+            e
+        }
+        case m => match x->run<model: m> {
+            case error e => {
+                println('CHAIN 5 run REFUSED:', e)
+                e
+            }
+            case y => {
+                let e00 = relerr(y[0][0], direct[0][0])
+                let e01 = relerr(y[0][1], direct[0][1])
+                let e10 = relerr(y[1][0], direct[1][0])
+                let e11 = relerr(y[1][1], direct[1][1])
+                let worst = max(max(e00, e01), max(e10, e11))
+                `CHAIN 5 direct {}`->format<direct>->println
+                `CHAIN 6 via_onnx {}`->format<y>->println
+                `CHAIN 7 max_rel_err {:.6e}`->format<worst>->println
+                'ok'
+            }
+        }
+    }
+}

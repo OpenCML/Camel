@@ -1489,10 +1489,21 @@ orphan_watch() {
     # lock held and keeps the CPU time it was given, which is why the sweep does not lean on the
     # parent links alone.
     orphan_remember() {
-        local one
+        local one pgid
         for one in $(orphan_descendants "$run" "$me"); do
             case " $seen " in *" $one "*) ;; *) seen="$seen$one ";; esac
         done
+        # The same list on disk, with the group each pid leads. The run's own exit sweeps from this
+        # file: by then a process the run started may have been adopted by init, and the parent links
+        # no longer name it. Rewritten every poll rather than appended to, because it is a reading of
+        # what was alive, and the sweep below is the one place that decides what to do about it.
+        if [ -n "${orphan_seen:-}" ]; then
+            : > "$orphan_seen" 2>/dev/null || return 0
+            for one in $seen; do
+                pgid=$(orphan_pgrp "$one" 2>/dev/null)
+                [ -n "$pgid" ] && echo "$one $pgid" >> "$orphan_seen" 2>/dev/null
+            done
+        fi
     }
     # The same list, ended -- and then the groups it leads. A build runs under `setsid`, so ending
     # its leader leaves the compilers under it running; the group is the only handle on them. This
@@ -1537,6 +1548,9 @@ orphan_begin() {
     # (and for anyone reading the host afterwards): the copy is the only place a `[SUMMARY]` survives
     # the workstation side going away, so the path is said rather than hunted for afterwards.
     orphan_copy="$base.out"
+    # What the watchdog has seen under the run, with the group each pid leads: the reading the run's
+    # own exit sweeps from. Beside the output for the same reason the output is kept.
+    orphan_seen="$base.pids"
     # The script itself, kept beside the output for the same reason and with the same stamp. A run
     # that fails on a line of this script leaves nothing readable behind: the scratch the caller
     # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
@@ -1561,15 +1575,63 @@ orphan_begin() {
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh" "${f%.out}.pids"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
     trap orphan_end EXIT
 }
-# The watchdog ends with the run. A later `trap ... EXIT` replaces this one, so it calls this itself.
+# The command line of $1 as one word, for telling the run's own copies of its streams from the
+# processes it started: `tee` writes those copies, so `tee` is what the sweep below must leave alone.
+orphan_comm() {
+    sed -n '1p' "/proc/$1/comm" 2>/dev/null
+}
+# The watchdog ends with the run, and so does whatever the run still has under it. A case is started
+# as its own process group and a build under `setsid`, so ending the run's own shell leaves them
+# running on a host nobody is watching: that is how four cases of one plan were still alive 21 hours
+# after the run they belonged to had ended. The groups are ended first (the group is the only handle
+# on what a `setsid` build started), then the pids, and the copies of the two streams are skipped:
+# killing a `tee` here would cut the run's own last lines out of the file kept for it. A later
+# `trap ... EXIT` replaces this one, so it calls this itself.
 orphan_end() {
-    [ -n "${orphan_watch_pid:-}" ] && kill "$orphan_watch_pid" 2>/dev/null
+    local grace="${CAMEL_ORPHAN_GRACE_S:-10}" pass one pgid comm my_pg reader_pg found
+    # The watchdog ends the run by `exit`ing, and that runs this too: there `orphan_watch_pid` is not
+    # set (it is assigned after the watchdog is started), and the pass already ended what it found.
+    [ -n "${orphan_watch_pid:-}" ] || return 0
+    kill "$orphan_watch_pid" 2>/dev/null
+    orphan_watch_pid=
+    my_pg=$(orphan_pgrp "$BASHPID" 2>/dev/null)
+    # The group of whatever started this run is not ended: it is the session's, and the sweep is
+    # here to end what the run started, not the run's own caller.
+    reader_pg=$(orphan_pgrp "$(orphan_ppid "$BASHPID" 2>/dev/null)" 2>/dev/null)
+    for pass in TERM KILL; do
+        found=" "
+        if [ -n "${orphan_seen:-}" ] && [ -s "$orphan_seen" ]; then
+            while read -r one pgid; do
+                [ -n "$one" ] || continue
+                case $found in *" $one "*) continue ;; esac
+                kill -0 "$one" 2>/dev/null || continue
+                found="$found$one "
+                [ -n "$pgid" ] && [ "$pgid" != 0 ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                    && kill "-$pass" -- "-$pgid" 2>/dev/null
+                comm=$(orphan_comm "$one")
+                [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+            done < "$orphan_seen"
+        fi
+        for one in $(orphan_descendants "$$" "" 2>/dev/null); do
+            case $found in *" $one "*) continue ;; esac
+            found="$found$one "
+            comm=$(orphan_comm "$one")
+            pgid=$(orphan_pgrp "$one" 2>/dev/null)
+            [ -n "$pgid" ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                && kill "-$pass" -- "-$pgid" 2>/dev/null
+            [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+        done
+        # A run that ends with nothing under it ends as it did before this sweep existed.
+        [ -n "${found// /}" ] || break
+        [ "$pass" = TERM ] && sleep "$grace"
+    done
+    [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
     return 0
 }
 orphan_begin "$PPID"
