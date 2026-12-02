@@ -1,0 +1,27 @@
+// A tuple lifts by component: the batch of `(a, b)` is the pair of the batch of `a` and the batch of
+// `b`, so a construction in the body is the construction of the lifted members, a member read is the
+// read of the lifted tuple, and a callee that answers a pair is batched to a callee that answers the
+// pair of batches.
+import { vmap } from transforms
+
+func pair(x: f32) => (f32, f32) {
+    return (x * 2.0, x + 1.0)
+}
+
+func main() sync {
+    let xs: f32[] = [1.0, 2.0, 3.0]
+    let built = vmap(func (x: f32) {
+        let t = (x * x, x + 10.0)
+        t.0 + t.1
+    })(xs)
+    println(built[0])
+    println(built[1])
+    println(built[2])
+    let called = vmap(func (x: f32) {
+        let p = pair(x)
+        p.0 * p.1
+    })(xs)
+    println(called[0])
+    println(called[1])
+    println(called[2])
+}

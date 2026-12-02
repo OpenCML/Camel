@@ -55,6 +55,14 @@ import { is_float, is_numeric, is_same, RowsOf } from types
 /// @example is_same::<Lift<f32[3]>, f32[?, 3]>()    // true
 export type Lift<T> = RowsOf<T>
 
+/// The type of the rule set this module is: what `reinterp<H>` takes, and the one nominal type its
+/// transform recognises (`src/stdlib/transforms/reinterp_operator.h`).
+export type RuleSet = {}
+
+/// The rule set this module is, as a value: `import { rules as vmap } from rulesets.vmap` and
+/// `reinterp<vmap>(f)`.
+export let rules: RuleSet = {}
+
 /// `x` lifted: a constant or a captured value becomes a batch of one row, which every rule
 /// broadcasts over the batch it meets (the elementwise operators of `tensor` take a value beside an
 /// array as that value at every element).

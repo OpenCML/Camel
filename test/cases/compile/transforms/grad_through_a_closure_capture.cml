@@ -1,0 +1,16 @@
+// A closure the body builds over a value that depends on the differentiated parameter, and calls: the
+// call is a call of the closure's code with the capture as an extra argument (nested-transforms 2.5),
+// so the capture's direction is an input of the call and the cut finds it. `scale` captures `s = p*p`
+// and multiplies its argument by it, so `loss(p) = scale(p) = p*p*p`, whose gradient at 2 is 3p^2 = 12.
+import { grad } from vjp
+
+with <p: float>
+func loss() => float {
+    let s = p * p
+    let scale = func (t: float) { t * s }
+    return scale(p)
+}
+
+func main() sync {
+    println(grad(loss)<2.0>())
+}

@@ -1,0 +1,36 @@
+// A call whose argument is an integer array read from a `with` struct. The lifted callee takes the
+// array's own zero in the tangent slot (`gradientTypeOf` of an integer array is the array), so the
+// call has to fill that slot with the zero of the value's shape, not with `()`: the lifted graph
+// used to break its edge invariants here. The labels' gradient is exactly 0.0 and the weights'
+// gradient is the one-hot rows' sum.
+import { with_grad } from vjp
+import { one_hot, reshape, sum } from tensor
+
+type Model = {
+    weights: f32[...],
+    labels: i64[...]
+}
+
+with <m: Model>
+func label_rows(labels: i64[...]) => float {
+    let oh = one_hot(labels, 3)
+    return float(sum(m.weights * oh))
+}
+
+with <m: Model>
+func one_hot_loss() => float {
+    return label_rows<m>(m.labels)
+}
+
+func main() sync {
+    let model = {
+        weights: reshape<[2, 3]>([1.0, 2.0, 3.0, -4.0, 5.0, -6.0] as f32[]),
+        labels: int([1, 0])
+    }
+    let (v, g) = with_grad(one_hot_loss)<model>()
+    'discrete_array_argument value={:.1f} label_grad={:.1f} weights_grad={:.1f}'->format<
+        v,
+        sum(f32(g.labels)),
+        sum(g.weights)
+    >->println
+}

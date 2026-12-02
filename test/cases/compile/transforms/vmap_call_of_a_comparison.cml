@@ -1,0 +1,20 @@
+/**
+ * A callee is batched like any function, and what has no batching refuses *by name* where it is
+ * written: `f` compares, the family holds no rule for a comparison of a batch, and `vmap(g)` stops
+ * at the `>` in `f` -- not at the call, which is a call of `f` batched.
+ */
+import rulesets.vmap
+import { vmap } from transforms
+
+func f(x: float) => float {
+    return if x > 0.0 then x * 2.0 else x
+}
+
+func g(x: float) => float {
+    return f(x) + 1.0
+}
+
+func main() sync {
+    let xs: float[3] = [1.0, 2.0, 3.0]
+    println(vmap(g)(xs))
+}

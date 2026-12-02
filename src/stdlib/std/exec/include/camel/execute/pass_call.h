@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A pass taken as a value and called: `let p = transforms::reinterp; p(subject)` (design
+ * A pass taken as a value and called: `let p = tensor::fuse; p(subject)` (design
  * principles 9.1 -- a pass is a function transform, so it is a function value).
  *
- * The call's operator is the pass's own URI (`transforms:reinterp`), and the kernel is the one the
+ * The call's operator is the pass's own URI (`tensor:fuse`), and the kernel is the one the
  * module filed for it (`registerModulePass`, kept by the executor layer). What a call needs beyond
  * the kernel is an *operator* in the executor of its protocol: `Executor::find` answers one for
  * every filed kernel (`pass_call_operator`, installed in `executor.cpp`), because the kernel and
@@ -24,7 +24,7 @@
 namespace camel::execute {
 
 /// Applies the pass the call names to the function value it is given: the operator's URI is the
-/// pass (`std:cxx::cse`, `transforms:reinterp`), the ordinary argument is the function, and the
+/// pass (`std:cxx::cse`, `tensor:fuse`), the ordinary argument is the function, and the
 /// answer is a function value of the same type -- `(f: F) => F!`.
 slot_t applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 

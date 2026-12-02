@@ -453,6 +453,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 "handler covers");
         }
 
+        // The rows the plan has at this ACCS position, in the place the node ran
+        // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of what it
+        // read, and the plan holds it here (`takesTheReferenceForItsValue`). The CONSTRUCT
+        // instruction has the same hook below; without it here the hold never ran and the
+        // give-back at the reader released a box a later read still named.
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
+            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
+
         NEXT();
     }
 

@@ -1,0 +1,15 @@
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+// The gradient with respect to the first `with` value, read through the library and through the
+// engine: `loss(x) = w*w + x*w` at `w = 5`, `x = 3` has the derivative `2w + x` = 13 in `w`, and the two
+// readings are the same number.
+with <w: float>
+func loss(x: float) => float {
+    return w * w + x * w
+}
+
+func main() sync {
+    println(grad(loss)<5.0>(3.0))
+    println(engine_grad(loss)<5.0>(3.0))
+}
