@@ -57,6 +57,15 @@
 # refusal is about the target and is printed before anything is pushed; see
 # `camel-remote-targets.ps1`, which also says why it is not a `--changed` refusal).
 #
+# 8 means **the host checkout could not be updated**: the `git fetch` or the forced checkout that
+# brings the host's copy to the commit this run pushes failed there (typically `cannot lock ref` from
+# a renamed lane branch, whose stale `refs/remotes/origin/tmp` file is in the way of `origin/tmp/<leaf>`).
+# Nothing was built and nothing was planned, so this is not a verdict about the lane's change either
+# way; it is a host-checkout problem, it is printed with git's own first line first, and `-Clean` then
+# a re-run is the next step. It had been `exit 2`, the class of "the worktree, the push or the transfer
+# failed", whose summary (`state=read buildJobs=not built planJobs=no plan`) reads like a build that
+# gave no verdict -- the misreading this code exists to end.
+#
 # 7 means **the reading is complete and the exit code was not obtained**, which is neither a pass nor
 # a failure. It is the run that printed every line it had -- [provenance], [SUMMARY], [SPLIT] -- and
 # then did not close: the closing session outlived its own work (`exit` ends the remote shell, not
@@ -3666,9 +3675,30 @@ if [ "`$cur" = '$headSha' ] && [ -z "`$dirty" ] && [ ! -s '$remoteScratch/change
     echo '[camel-remote] checkout already at this commit, clean, with nothing to apply'
 else
     $keptGeneratedStage
-    git fetch -q origin || exit 2
+    # Updating the host checkout is not a measurement, and its failures must not read like one. A
+    # git fetch here writes every branch of the staging bare into refs/remotes/origin/*; when this
+    # checkout still holds refs/remotes/origin/tmp as a file (a lane branch named tmp/... was
+    # renamed after it was fetched) and the bare now has refs/heads/tmp/<leaf>, git refuses with
+    # "cannot lock ref refs/remotes/origin/tmp/<leaf>: refs/remotes/origin/tmp exists" and exits 1.
+    # That used to arrive as a bare "|| exit 2" with git's message buried among the run's lines:
+    # the summary then read state=read buildJobs=not built planJobs=no plan exit 2, which is the
+    # shape of a build that gave no verdict, and readers went looking at the build and at the lane.
+    # It is neither: nothing was built and nothing was planned. Git's own first line goes out first,
+    # then one line saying what failed and that it is the checkout update, then git's rest verbatim;
+    # the exit is 8, its own class (2 stays "the worktree, the push or the transfer failed").
+    if ! fetch_out=`$(git fetch -q origin 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$fetch_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: git fetch failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. A stale refs/remotes/origin entry (a branch renamed from tmp/<leaf> to tmp-<leaf>) is the usual cause: run -Clean and re-run"
+        printf '%s\n' "`$fetch_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     phase_mark fetch
-    git checkout -q -f -B '$branch' 'origin/$branch' || exit 2
+    if ! checkout_out=`$(git checkout -q -f -B '$branch' 'origin/$branch' 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$checkout_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: the forced checkout of '$branch' failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. Run -Clean and re-run"
+        printf '%s\n' "`$checkout_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     git reset -q --hard || true
     phase_mark checkout
     git clean -qfd -e build -e out || true
@@ -5541,7 +5571,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # The third state, stated once and in the place the reader looks for the verdict: the code
         # was not obtained, the readings above are the run's, and this is neither a pass nor a fail.
         # Exit 7 is the code for it -- 0/1 are the two verdicts, 2 is "no reading", 3 file system,
-        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe.
+        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe, 8 a host checkout that could
+        # not be updated.
         Write-Host ("[camel-remote] {0} exit unknown ({1}; total {2} s)" -f `
             $name, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
         $unknownWhy = 'the exit code was not obtained: the run printed its summary and the session did not ' +
@@ -5556,9 +5587,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # 1 needs no tag (its `[SUMMARY]` is the criterion) and 7 says `exit unknown` for itself.
         # The reason goes *inside* the one parenthesis the line already has: it is half of the same
         # verdict, not a second remark -- two brackets in a row read as two statements.
-        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' } else { '' }
+        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' }
+            elseif ($code -eq 8) { 'the host checkout could not be updated; ' }
+            else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
+        # 8 is not a verdict, and the summary above (state=read, buildJobs=not built, planJobs=no plan)
+        # is exactly the shape of one -- a build that gave no conclusion. Say what it is in the place the
+        # reader looks for the verdict, and say that nothing about the lane's change was decided.
+        if ($code -eq 8) {
+            Write-Host '[camel-remote] exit 8: the host checkout could not be updated (see the first line of the failure above, quoted from git). Nothing was built and no plan was run, so this is not a build that gave no verdict and not a red: the lane''s change was never measured. Run internal/tools/camel-remote-cleanup.ps1 -Branch <name> -Apply (or -Clean), then re-run.'
+        }
     }
     # `exit 4` is a message a program reads, not lines a person scrolls back through: the merge seat
     # runs this tool and its exit code is what decides its next step, so the facts a caller needs to
