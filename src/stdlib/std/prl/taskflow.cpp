@@ -1456,6 +1456,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
 
     // Granularity (see graphIsHeavy in the header): which items are worth a task. Arm scopes
     // have larger indices than the scope of their branch, so they are decided first.
+    //
+    // The split budget is the number of divide-and-conquer calls this plan may split off as tasks:
+    // two per worker, the same multiple the hand-off already spends on calls in flight
+    // (handoff.cpp, `call.openCalls > 2 * workers`). It bounds *tasks in flight*, not the depth of
+    // a recursion: the plan is built once per graph, so the count is static and spent in scope
+    // order, and a plan that runs out of it falls back to the judgement that was there before
+    // (kind, selfCallSplit, graphIsHeavy) with nothing added -- a leaf is never split to fill the
+    // budget up.
+    size_t splitBudget = 2 * std::max<size_t>(1, executor_.num_workers());
     std::vector<std::vector<uint8_t>> worthTask(plan.scopes.size());
     std::vector<uint8_t> scopeHasWorthyItem(plan.scopes.size(), 0);
     for (size_t s = plan.scopes.size(); s-- > 0;) {
@@ -1473,6 +1482,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 worth = requireNode(graph, item.node)->kind != GCNodeKind::Func ||
                         selfCallSplit[s][i] != 0 ||
                         graphIsHeavy(programs_.of(graph).calleeOf(*graph, item.node));
+                // A divide-and-conquer recursion is light by construction (graphIsHeavy: "a cycle
+                // of light graphs stays light"), so the judgement above never splits it, and both
+                // halves of every divide run on one thread. A call that received a piece of a
+                // value does divide the work (takesAPiece, above), and spending the budget on the
+                // first of those is what gives the halves of the first few levels to two workers.
+                if (!worth && splitBudget > 0 && takesAPiece(item.node)) {
+                    worth = true;
+                    --splitBudget;
+                }
                 break;
             case ItemKind::Branch:
                 for (int32_t armScope : plan.branches[item.branch].armScopes) {
