@@ -154,6 +154,7 @@ std::string inspect(
 std::vector<std::byte> execute(std::shared_ptr<const Program> program);
 std::string benchmark(std::shared_ptr<const Program> program);
 std::string deviceInfo();
+std::string memoryStats();
 bool available();
 
 } // namespace camel::tiles

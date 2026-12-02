@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -37,6 +38,18 @@
 namespace camel::tiles {
 using namespace cuda_detail;
 namespace {
+std::string tensorDescription(DType dtype, const Shape &shape) {
+    std::ostringstream description;
+    description << dtypeName(dtype) << '[';
+    for (size_t axis = 0; axis < shape.size(); ++axis) {
+        if (axis)
+            description << ',';
+        description << shape[axis];
+    }
+    description << ']';
+    return description.str();
+}
+
 // Loop divisions report through the outer program's fault slot and node identity.
 // Allocation and the host-only shortcut must inspect owned bodies as well.
 bool programMayFault(const Program &program) {
@@ -218,8 +231,9 @@ class DeviceRun {
           resources(submission ? submission->resources() : *ownedResources) {
         const auto &p = program;
         std::vector<CUdeviceptr> allocations;
-        for (auto bytes : p.storage.bytes)
-            allocations.push_back(resources.allocate(bytes));
+        allocations.reserve(p.storage.bytes.size());
+        for (size_t slot = 0; slot < p.storage.bytes.size(); ++slot)
+            allocations.push_back(resources.allocateStorage(p, slot));
         pointers.assign(p.nodes.size(), 0);
         for (size_t id = 0; id < p.nodes.size(); ++id)
             if (p.nodes[id].resident) {
@@ -240,15 +254,15 @@ class DeviceRun {
             } else if (p.storage.slots[id] != SIZE_MAX)
                 pointers[id] = allocations[p.storage.slots[id]];
         if (programMayFault(p)) {
-            fault = resources.allocate(sizeof(*clearFault));
-            clearFault =
-                static_cast<kernel::FaultRecord *>(resources.allocateHost(sizeof(*clearFault)));
+            fault      = resources.allocate(sizeof(*clearFault), "kernel fault record");
+            clearFault = static_cast<kernel::FaultRecord *>(
+                resources.allocateHost(sizeof(*clearFault), "kernel fault upload staging"));
             *clearFault = {};
             pointers.push_back(fault);
         }
-        table                   = resources.allocate(pointers.size() * sizeof(CUdeviceptr));
         const size_t tableBytes = pointers.size() * sizeof(CUdeviceptr);
-        void *hostTable         = resources.allocateHost(tableBytes);
+        table                   = resources.allocate(tableBytes, "kernel argument table");
+        void *hostTable = resources.allocateHost(tableBytes, "kernel argument table staging");
         std::memcpy(hostTable, pointers.data(), tableBytes);
         api.check(
             api.cuMemcpyHtoDAsync(table, hostTable, tableBytes, resources.stream),
@@ -266,7 +280,7 @@ class DeviceRun {
         }
         hostInputs.assign(p.nodes.size(), nullptr);
         if (hostTotal) {
-            void *hostStaging = resources.allocateHost(hostTotal);
+            void *hostStaging = resources.allocateHost(hostTotal, "kernel input staging");
             size_t hostOffset = 0;
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
@@ -389,7 +403,7 @@ class DeviceRun {
         }
         // One pinned region takes every result; the copies are queued before the
         // single synchronisation, so the host waits once for the whole forest.
-        void *pinned  = total ? resources.allocateHost(total) : nullptr;
+        void *pinned  = total ? resources.allocateHost(total, "kernel output staging") : nullptr;
         size_t offset = 0;
         for (auto output : program.outputs) {
             const size_t count = bytes(program.nodes[output]);
@@ -482,7 +496,45 @@ double elapsed(Clock::time_point start) {
 }
 } // namespace
 
+CUdeviceptr cuda_detail::Resources::allocateStorage(const Program &program, size_t slot) {
+    const size_t size = program.storage.bytes[slot];
+    try {
+        return allocate(size);
+    } catch (const PoolOutOfMemory &error) {
+        // Later, smaller tensors can reuse a slot, so name one that required its full size.
+        for (size_t id = 0; id < program.nodes.size(); ++id) {
+            const auto &node = program.nodes[id];
+            if (program.storage.slots[id] == slot && std::max(size_t(1), bytes(node)) == size)
+                error.raiseFor(
+                    "tensor " + tensorDescription(node.dtype, node.shape) + " at node " +
+                    std::to_string(id) + " (" + node.op + ")");
+        }
+        error.raiseFor("storage slot " + std::to_string(slot));
+    }
+}
+CUdeviceptr cuda_detail::Resources::allocateUpload(const HostLeaf &leaf, size_t ordinal) {
+    try {
+        return allocate(leaf.bytes.size());
+    } catch (const PoolOutOfMemory &error) {
+        error.raiseFor(
+            "upload tensor leaf " + std::to_string(ordinal) + " (" +
+            tensorDescription(leaf.dtype, leaf.shape) + ")");
+    }
+}
+
 std::string deviceInfo() { return backend().description; }
+std::string memoryStats() {
+    const PoolStats stats = backend().pool(PoolKind::Device).stats();
+    return nlohmann::json{
+        {"live_bytes", stats.liveBytes},
+        {"idle_bytes", stats.idleBytes},
+        {"reserved_bytes", stats.liveBytes + stats.idleBytes},
+        {"peak_live_bytes", stats.peakLiveBytes},
+        {"peak_idle_bytes", stats.peakIdleBytes},
+        {"peak_reserved_bytes", stats.peakReservedBytes},
+    }
+        .dump();
+}
 std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceValue> value) {
     if (!value)
         throw std::invalid_argument("missing resident value");
@@ -521,8 +573,9 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
     std::vector<CUdeviceptr> pointers;
     result.reserve(values.size());
     pointers.reserve(values.size());
-    for (const auto &leaf : values) {
-        const CUdeviceptr pointer = staging.allocate(leaf.bytes.size());
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto &leaf          = values[i];
+        const CUdeviceptr pointer = staging.allocateUpload(leaf, i);
         auto allocation           = std::make_shared<OwnedAllocation>();
         allocation->lease         = staging.shareDevice(pointer);
         if (!allocation->lease)
@@ -537,7 +590,8 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
         result.push_back(std::move(value));
     }
     if (total) {
-        auto *pinned  = static_cast<std::byte *>(staging.allocateHost(total));
+        auto *pinned =
+            static_cast<std::byte *>(staging.allocateHost(total, "tensor upload staging"));
         size_t offset = 0;
         for (size_t i = 0; i < values.size(); ++i) {
             const auto &leaf = values[i];
@@ -622,7 +676,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
             throw std::overflow_error("device download batch is too large");
         total += copy.bytes;
     }
-    auto *pinned  = static_cast<std::byte *>(staging.allocateHost(total));
+    auto *pinned = static_cast<std::byte *>(staging.allocateHost(total, "tensor download staging"));
     size_t offset = 0;
     for (const auto &copy : copies) {
         b->api.check(
@@ -937,6 +991,7 @@ std::string deviceInfo() {
             : "tiles was built without CUDA Toolkit headers; install CUDA and rebuild");
 }
 bool available() { return false; }
+std::string memoryStats() { return deviceInfo(); }
 std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceValue>) {
     (void)deviceInfo();
     return {};

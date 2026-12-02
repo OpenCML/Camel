@@ -165,8 +165,8 @@ void Submission::finish(CUdeviceptr fault) {
         throw std::logic_error("CUDA submission finish called twice");
     try {
         if (fault) {
-            faultHost_ =
-                static_cast<kernel::FaultRecord *>(resources_->allocateHost(sizeof(*faultHost_)));
+            faultHost_ = static_cast<kernel::FaultRecord *>(
+                resources_->allocateHost(sizeof(*faultHost_), "kernel fault download staging"));
             Current current(backend_->api, backend_->context);
             backend_->api.check(
                 backend_->api

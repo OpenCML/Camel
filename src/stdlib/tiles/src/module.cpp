@@ -598,22 +598,27 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
         std::move(program),
         isQueuedRegion(with.get<::Function *>(0), ctx.facts()));
 }
-slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
+slot_t driverInfo(std::string (*read)(), const char *uri) {
     // The declaration is `() => string!`, so what the call answers is a value of the tagged form:
     // the description goes in the value half of the two-field tuple (docs/technical/
     // 29_nullable_and_fallible_values.md). A bare string slot would answer a value whose first
     // word is read as the tag, which is neither "a value" nor "failed".
     static const TupleType *resultType = TupleType::fallible(Type::String());
     try {
-        return td::makeOk(
-            td::toSlot(::String::from(deviceInfo(), core::mm::autoSpace())), resultType);
+        return td::makeOk(td::toSlot(::String::from(read(), core::mm::autoSpace())), resultType);
     } catch (const BackendUnavailable &e) {
         // This build or this machine having no device is not a broken run: the call answers an
         // error value of kind `DeviceUnavailable` and the caller decides how to report it. An
         // ordinal the run named with `--devices` and that is not there is the other shape of
         // this: it is refused at start-up, before any graph runs, and stays a fault.
-        return td::makeError("DeviceUnavailable", e.what(), "<tiles::device>");
+        return td::makeError("DeviceUnavailable", e.what(), uri);
     }
+}
+slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
+    return driverInfo(deviceInfo, "<tiles::device>");
+}
+slot_t memoryStatsKernel(ArgsView &, ArgsView &, Context &) {
+    return driverInfo(memoryStats, "<tiles::memory_stats>");
 }
 
 bool supportedLeaves(Type *type) {
@@ -871,6 +876,7 @@ class TilesModule final : public BuiltinModule {
                     {"regions", &regionsKernel},
                     {"benchmark", &benchmarkKernel},
                     {"available", &availableKernel},
+                    {"memory_stats", &memoryStatsKernel},
                     {"device", &deviceKernel}});
         });
         core::OperatorTable::instance().set("tiles:retain_host", {.pure = false});
@@ -890,6 +896,7 @@ class TilesModule final : public BuiltinModule {
              {"inspect", false},
              {"benchmark", false},
              {"available", false},
+             {"memory_stats", false},
              {"device", false}});
         // `regions` reads the graph of the function value it is handed and answers the region
         // analysis as a string; its own contract says it neither executes the graph nor
@@ -964,6 +971,7 @@ class TilesModule final : public BuiltinModule {
                     {"source", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"inspect", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"available", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
+                    {"memory_stats", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     {"device", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     // `retain_preferred` keeps a value where the run prefers to compute it: with a
                     // device it uploads (`retainPreferredKernel` falls through to `uploadKernel`,

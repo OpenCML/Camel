@@ -412,6 +412,11 @@ raw handle only, so a pool can never extend its backend's lifetime. A released
 block that exceeds the idle byte budget or slot count is freed immediately; all
 other idle memory is freed only by an explicit trim, by the same-kind trim that an
 out-of-memory retry performs, or when the owning backend is destroyed.
+`memory_stats()` reports the selected device pool's current and peak live, idle,
+and reserved capacity in bytes. Reserved capacity counts live and idle blocks
+held at the same time. If the allocation still runs out of memory after reclaim
+and retry, the diagnostic reports the requested bytes and names the tensor and
+node, upload leaf, or staging allocation that needed them.
 `inspect`'s `allocated_bytes` remains a planning metric for device storage; it
 does not describe cached or otherwise idle native memory. If draining a stream or
 activating the owning context fails during cleanup, both pools permanently

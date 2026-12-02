@@ -7798,6 +7798,20 @@ memory.
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
 
+#### `memory_stats`
+
+```camel
+memory_stats: () => string! uses var driver
+```
+
+The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out capacity,
+`idle_bytes` is capacity cached for reuse, and `reserved_bytes` is their sum. The corresponding
+`peak_live_bytes`, `peak_idle_bytes`, and `peak_reserved_bytes` are high-water marks since
+this pool was created. Capacity is measured after rounding to pool size classes.
+
+- Failure: error value `DeviceUnavailable` when this run has no CUDA device.
+- Example: `memory_stats() !! 'no device'`
+
 #### `compile`
 
 ```camel

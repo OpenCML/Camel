@@ -74,19 +74,27 @@ Resources::~Resources() noexcept {
         api.cuCtxPopCurrent(&popped);
     }
 }
-CUdeviceptr Resources::allocate(size_t size) {
+CUdeviceptr Resources::allocate(size_t size, std::string_view purpose) try {
     auto lease                = AllocationLease::device(backend, size);
     const CUdeviceptr pointer = lease->devicePointer();
     // A throwing push_back destroys the shared lease, which returns the block,
     // so a failed owner-vector growth cannot leak it.
     leases.push_back(std::move(lease));
     return pointer;
+} catch (const PoolOutOfMemory &error) {
+    if (purpose.empty())
+        throw;
+    error.raiseFor(purpose);
 }
-void *Resources::allocateHost(size_t size) {
+void *Resources::allocateHost(size_t size, std::string_view purpose) try {
     auto lease    = AllocationLease::host(backend, size);
     void *pointer = lease->hostPointer();
     leases.push_back(std::move(lease));
     return pointer;
+} catch (const PoolOutOfMemory &error) {
+    if (purpose.empty())
+        throw;
+    error.raiseFor(purpose);
 }
 std::shared_ptr<AllocationLease> Resources::shareDevice(CUdeviceptr handle) {
     for (auto &lease : leases)
