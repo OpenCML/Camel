@@ -356,7 +356,9 @@
           "label": "BRCH",
           "origin": "<ORIGIN>",
           "outputType": "string",
-          "roles": [],
+          "roles": [
+            "branch-contract"
+          ],
           "source": {
             "end": {
               "character": 26,

@@ -10,7 +10,7 @@ digraph GraphIR {
             N02 [label=":op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="14:15-14:16", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32"];
             N03 [label="0.5", type="DATA", origin=<ORIGIN>, span="14:21-14:24", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32"];
             N04 [label=":op/gt_f", type="OPER", origin=<ORIGIN>, span="14:19-14:20", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="bool"];
-            N05 [label="BRCH", type="BRCH", origin=<ORIGIN>, span="14:11-14:59", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[4]"];
+            N05 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="14:11-14:59", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[4]"];
             N06 [label="tensor:relu", type="OPER", origin=<ORIGIN>, span="14:30-14:34", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[4]"];
             N07 [label="1", type="DATA", origin=<ORIGIN>, span="14:50-14:51", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="int"];
             N08 [label=":op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="14:49-14:50", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32"];
@@ -74,6 +74,7 @@ digraph GraphIR {
     subgraph cluster_legend {
         label="roles";
         "legend_scalar-boundary" [label="scalar boundary (tensor <-> host number)", type="LEGEND", role="scalar-boundary"];
+        "legend_branch-contract" [label="branch contract (arms agree on the result type)", type="LEGEND", role="branch-contract"];
         "legend_export-capability" [label="export capability (no ONNX lowering)", type="LEGEND", role="export-capability"];
         "legend_effect" [label="effect (ordered, never folded or removed)", type="LEGEND", role="effect"];
     }
