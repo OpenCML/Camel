@@ -1,0 +1,6 @@
+program,cost_greedy,cost_eqsat,time_greedy,time_eqsat,time_saturation,saturation_s
+spectral_norm,,,,,,
+p1_matmul_chain,,,,,,
+p2_mlp_forward,,,,,,
+p3_elementwise_chain,,,,,,
+svm,,,,,,
