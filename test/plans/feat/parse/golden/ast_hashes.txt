@@ -2058,6 +2058,7 @@ a52972a6e411eca9 ok test/cases/compile/tags/tag_on_unnamed_field.cml
 87017a02d5f4f994 ok test/cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml
 6ae33073bbca1d59 ok test/cases/compile/transforms/abs_gradient_both_legs.cml
 63a42f767061ae51 ok test/cases/compile/transforms/add_gradient_both_legs.cml
+525106506c160212 ok test/cases/compile/transforms/batch_axis_product_gradient.cml
 74a6ead853009c44 ok test/cases/compile/transforms/branch_arms_several_tangents.cml
 3fc12d94ec38dfd4 ok test/cases/compile/transforms/broadcast_add_subtract_gradient.cml
 c6c237a3f8abfc20 ok test/cases/compile/transforms/broadcast_difference_through_vjp.cml

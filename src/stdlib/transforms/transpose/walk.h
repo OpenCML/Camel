@@ -210,6 +210,10 @@ struct WalkContext {
     /// What the walk forwarded for each source node, by the source node's own index; a node the
     /// cotangent path does not carry has no entry. A zero's shape is read from here.
     const std::vector<gc_node_ref_t> *forwardOf = nullptr;
+    /// The value of a source node computed again in the member being built, on demand: the walk's
+    /// own forward, handed to the places that need a shape the table does not hold yet (the zero
+    /// of a member of a call's answer nobody read). Empty until the walk has made it.
+    std::function<gc_node_ref_t(gc_node_ref_t)> forwardValue;
     /// Whether some cotangent in this member could not be summed at all: a space with no addition,
     /// or a member of an aggregate that has one but no way to write it. It is a fact about the
     /// member and not a refusal -- the walk reads it at the end and refuses by name

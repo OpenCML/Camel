@@ -912,9 +912,12 @@ gc_node_ref_t memberJoinOf(
             // The shape of an unread member is the shape of that member of the model's forward
             // value (the same witness a discrete member's zero is made from), not of the model as a
             // whole.
-            const gc_node_ref_t modelValue = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
-                                                 ? (*ctx.forwardOf)[ref]
-                                                 : rt::kInvalidNodeRef;
+            gc_node_ref_t modelValue = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
+                                           ? (*ctx.forwardOf)[ref]
+                                           : rt::kInvalidNodeRef;
+            if (modelValue == rt::kInvalidNodeRef && ctx.forwardValue) {
+                modelValue = ctx.forwardValue(ref);
+            }
             part                           = zeroOfSpaceOf(
                 *ctx.draft,
                 memberSpace.space,
