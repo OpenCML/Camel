@@ -8,14 +8,17 @@
   "filled": [
     "items 1 and 2 at 10^2..10^5 (eight cells, from the quiet window of 06:24)",
     "the program-level commit counts at 10^2..10^6",
-    "item 3 graph_versions_max/final and graph_collections = 44 / 44 / 19 at tree 28d89986de, build host, counters only"
+    "item 3 (version survival): graph_versions_max/final, graph_collections, graph_sweep_ms on tree 28d89986de at the build host",
+    "the non-measurement cells of every row (unit, reps, take): a prescribed repetition count and statistic where the reading waits for the window, and `absent:` plus its reason where no reading exists"
   ],
   "empty": {
-    "items 1/2 at 10^6": "waits for the 17:00 window; the file says so in the cell",
-    "items 3": "graph_versions_max/final/collections filled; graph_versions_live_max is — because the counter is not at the pin (see reading_item3.graph_versions_live_max), not because the row was left alone",
-    "items 4-6": "no reading yet: they are workstation timings (exec:plan, fvm:bytecode, the two stage shares)",
-    "items 7/8": "no reading yet: needs the per-front-end line of std::profile, then a workstation timing",
-    "total share": "needs items 3 to 6 first"
+    "value, row 10 (1/2 commit 10^6 nodes)": "absent: the 10^6 commit cost waits for the 17:20 quiet window; the command is in the row's meta cell (e8-commit-cost.mjs --sizes 1000000 --reps 5)",
+    "value, rows 13-15 (items 4, 5 and 6)": "absent: all three are timing rows; each names its command and program in the meta cell and is re-taken in the 17:20 window",
+    "value, row 16 (items 7/8 front end share)": "absent: the instrument is missing -- std::profile does not print a front-end stage line yet, so the reading cannot be taken in any window",
+    "value, row 17 (total share)": "absent: it is the sum of items 3-6, so it waits for rows 12-15",
+    "reps, row 11": "absent: a count the program prints once is not a statistic, so it has no repetition",
+    "take, row 10 and rows 13-15": "the statistic is prescribed (median of 4 after the warm-up, reps 5) even though the number is absent: the window run repeats it, so the take is known before the reading",
+    "take, rows 16-17": "absent: no reading exists, so no statistic is taken"
   },
   "sources": [
     "internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
@@ -74,5 +77,41 @@
     "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
   },
   "reps": "5 for the commit rows (items 1-2, `reps=5`); 1 run for the counters (item 3, load-insensitive)",
-  "take": "commit rows: median of 4 after the warm-up (the file says so in `take`); item 3: the exit report's spaces line, one run"
+  "take": "commit rows: median of 4 after the warm-up (the file says so in `take`); item 3: the exit report's spaces line, one run",
+  "deferred_cells": [
+    {
+      "cells": "row 10 value",
+      "window": "17:20-18:00",
+      "command": "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 1000000 --reps 5 --camel <bin> --out <csv>, one run per --commit-check tier",
+      "unit": "ns"
+    },
+    {
+      "cells": "row 13 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/probes/v1_version_live.cml std::profile gc_stats=1 (exec:plan and fvm:bytecode lines)",
+      "unit": "ms/version"
+    },
+    {
+      "cells": "row 14 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm (chain_ns / step_ns)",
+      "unit": "ratio"
+    },
+    {
+      "cells": "row 15 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm (chain_ns / the timed main body)",
+      "unit": "ratio"
+    }
+  ],
+  "empty_reasons": {
+    "row 16": "the instrument is missing, not the window: std::profile needs a per-front-end line before this can be read",
+    "row 17": "depends on rows 12-15, so it is filled after them",
+    "absent form": "`absent: <reason>` is written in the cell itself, so a reader of the CSV alone sees why the number is not there"
+  },
+  "cited_readings": [
+    "rows 2-9: internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
+    "row 11: the program's own prints (program-level counts), 2026-12-02",
+    "row 12: benchmarks/cc/probes/v1_version_live.cml at tree 28d89986de on the build host, counters only"
+  ]
 }
