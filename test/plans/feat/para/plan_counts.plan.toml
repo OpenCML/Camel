@@ -16,6 +16,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /COUNTS execPlanOf=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSwitches=(\d+)/)
 assert(line, `no COUNTS line in stderr: ${input.stderr}`)
 const asks = Number(line[1])
@@ -38,6 +45,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /COUNTS execPlanOf=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSwitches=(\d+)/)
 assert(line, `no COUNTS line in stderr: ${input.stderr}`)
 const asks = Number(line[1])

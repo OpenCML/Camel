@@ -39,6 +39,24 @@ from camel_arg import camel_from_argv  # noqa: E402
 # `ARGV` is this process's arguments without the `--camel` pair.
 CAMEL, ARGV = camel_from_argv(REPO_ROOT)
 
+LAST_STDERR = ""
+
+
+def not_recorded(stderr: str) -> str:
+    """The line a build that keeps no counts prints instead of the report, or ''.
+
+    Release and the profile build each give a case one reading, and exactly one: this is the other.
+    The two fragments are quoted from the prints that write it (src/kernel/profile/profile.cpp and the
+    modules' refusal sites), so nothing here restates the sentence in other words.
+    """
+    if "not recorded: " not in stderr or "kept only by a profile build" not in stderr:
+        return ""
+    for line in stderr.splitlines():
+        if "not recorded: " in line:
+            return line.strip()
+    return ""
+
+
 
 def camel_exe() -> str:
     return CAMEL
@@ -54,6 +72,8 @@ def run(program: Path, passes: list[str], report: Path | None = None) -> tuple[i
         args.extend(["std::profile", "report=true", f'json="{report.as_posix()}"', "top=0"])
     args.extend(passes)
     proc = subprocess.run(args, env=env, capture_output=True, text=True, cwd=REPO_ROOT)
+    global LAST_STDERR
+    LAST_STDERR = proc.stderr
     return proc.returncode, proc.stdout
 
 
@@ -61,9 +81,24 @@ def profile_json(program: Path, passes: list[str]) -> tuple[int, str, dict]:
     with tempfile.TemporaryDirectory() as t:
         report = Path(t) / "profile.json"
         code, out = run(program, passes, report)
-        if not report.exists():
-            raise SystemExit(f"std::profile wrote no JSON report:\n{out}")
-        return code, out, json.loads(report.read_text(encoding="utf-8"))
+        said = not_recorded(LAST_STDERR)
+        counted = False
+        if report.exists():
+            doc = json.loads(report.read_text(encoding="utf-8"))
+            counted = bool(doc.get("operator_rows"))
+        # Release and the profile build each give this case one reading, and exactly one: the report's
+        # operator rows, or that line. Both at once, or neither, fails in either build -- the same
+        # "exactly one" the plan entries state, read here because the plan only greps this script's
+        # stdout and the PASS line is this script's to print.
+        if counted == bool(said):
+            raise SystemExit(
+                f"the run gave both readings or neither: refused={bool(said)} counted={counted}: "
+                f"{said or out}"
+            )
+        if not counted:
+            print(f"profile allocations: PASS -- this build keeps no counts, and the run says so: {said}")
+            raise SystemExit(0)
+        return code, out, doc
 
 
 def rows_by_uri(doc: dict) -> dict[str, dict]:
