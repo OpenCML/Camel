@@ -91,9 +91,9 @@ bool supportsRuntimeParameter(core::type::Type *type);
 /// Adam's device ABI carries f32 trainable leaves and supported discrete leaves.
 bool supportsAdamParameter(core::type::Type *type);
 
-/// A solely consumed tensor shape that can specialize a sum_to in the same device region.
+/// A solely consumed tensor shape that can specialize a declared integer-list operand.
 std::optional<runtime::gc_node_ref_t>
-shapeQueryForSumTo(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
+shapeQueryForPlanAttribute(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
 /// A declared shape query or embedded i64 array indexed by a static integer. When requested,
 /// also prove the position is in range before moving the read into a region.

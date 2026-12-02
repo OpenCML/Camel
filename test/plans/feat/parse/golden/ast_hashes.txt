@@ -4357,6 +4357,7 @@ a23d08d4cf0ce829 ok test/cases/modules/tiles/reduction_fusion.cml
 02caca9724dbdad7 ok test/cases/modules/tiles/region_execution.cml
 989c925b5228aa73 ok test/cases/modules/tiles/regions.cml
 e99b533b307d8b5f ok test/cases/modules/tiles/reject_effect.cml
+ab39c1723b33e8e1 ok test/cases/modules/tiles/reshape_shape_metadata.cml
 69bafd162872cd7a ok test/cases/modules/tiles/resident.cml
 756204500177f17e ok test/cases/modules/tiles/resident_compute.cml
 ad0530b5fbde437e ok test/cases/modules/tiles/resident_cpu_block.cml

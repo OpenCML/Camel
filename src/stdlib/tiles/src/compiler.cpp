@@ -2360,7 +2360,7 @@ class Compiler {
 } // namespace
 
 std::optional<rt::gc_node_ref_t>
-shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
+shapeQueryForPlanAttribute(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
     const auto recipe = [&](rt::gc_node_ref_t id) -> const OperatorLowering * {
         const auto *entry = graph.node(id);
         return entry && entry->kind == rt::GCNodeKind::Oper
@@ -2368,10 +2368,12 @@ shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
                    : nullptr;
     };
     const auto *consumer = recipe(node);
-    if (!consumer || consumer->kind != LoweringKind::SumTo)
+    if (!consumer || !consumer->supported())
         return std::nullopt;
     const auto inputs = rt::kernelArgumentsOf(graph, node).norm;
-    if (inputs.size() != 2)
+    const auto oper        = graph.nodeBodyAs<rt::GCOperBody>(node)->oper;
+    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (inputs.size() != 2 || !integerListParameter(definition, 1))
         return std::nullopt;
     const auto query     = inputs[1];
     const auto *producer = recipe(query);
@@ -2445,7 +2447,7 @@ std::optional<size_t> runtimeShapeOperand(const rt::GCGraph &graph, rt::gc_node_
     const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
     for (size_t i = 0; i < inputs.size(); ++i) {
         if (!planAttribute(oper, i) || graph.view().constantOf(inputs[i]) ||
-            shapeQueryForSumTo(graph, id) == inputs[i])
+            shapeQueryForPlanAttribute(graph, id) == inputs[i])
             continue;
         return i;
     }
@@ -2531,7 +2533,8 @@ std::string operatorEligibility(
         if (!output.isStaticShape() &&
             (!invocationShapes || !supportsParameterLeaf(outputType, false)))
             return "unresolved_type";
-        const auto shapeOfInput = invocationShapes ? shapeQueryForSumTo(graph, id) : std::nullopt;
+        const auto shapeOfInput =
+            invocationShapes ? shapeQueryForPlanAttribute(graph, id) : std::nullopt;
         bool deferred = false;
         for (size_t i = 0; i < inputs.size(); ++i) {
             const auto ref   = inputs[i];

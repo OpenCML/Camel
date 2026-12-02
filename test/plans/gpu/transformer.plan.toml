@@ -33,3 +33,24 @@ args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::co
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:11:45"]
+
+[[tests]]
+name = "reshape_shape_metadata"
+desc = "A reshape can specialize from another tensor's extents. A separate reshape whose extents come from an ordinary array argument retains its runtime-data fallback."
+kind = "behavior"
+case = "../../cases/modules/tiles/reshape_shape_metadata.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["matching/tiles.region/", "[[2.0, 3.0], [4.0, 5.0]]"]
+verify_script = """
+({ input, assert }) => {
+    const fallback = input.stdout.split(/\r?\n/)
+        .filter(line => line.startsWith('TILES_PLACEMENT_FALLBACK '))
+        .map(line => JSON.parse(line.slice('TILES_PLACEMENT_FALLBACK '.length)))
+    assert(fallback.some(row => row.graph === 'arbitrary' && row.operator === 'tensor:reshape' &&
+        row.reason === 'runtime_shape_dependency'), JSON.stringify(fallback))
+    assert(!fallback.some(row => row.graph === 'matching'), JSON.stringify(fallback))
+}
+"""

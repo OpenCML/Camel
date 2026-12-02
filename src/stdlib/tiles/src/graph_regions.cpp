@@ -438,7 +438,7 @@ SegmentAnalysis analyzeRegions(
             const auto shapeIndex =
                 index && !graph.view().constantOf(*index) ? index : std::nullopt;
             const auto query = shapeIndex           ? shapeIndex
-                               : nodes[id].eligible ? shapeQueryForSumTo(graph, id)
+                               : nodes[id].eligible ? shapeQueryForPlanAttribute(graph, id)
                                                     : std::nullopt;
             if (!query)
                 continue;
