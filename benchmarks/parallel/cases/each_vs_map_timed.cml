@@ -1,0 +1,159 @@
+// The same work through `each` and through `map`, timed inside the program by one `time::timed` call
+// each (design principles 3.4), so a reading is the repetition and not the process. Every pair runs
+// the same round function over the same values; the only difference is how the repetition is
+// dispatched, so the ratio of the two numbers is what that dispatch costs on one thread.
+//
+// The shapes, because they are not dispatched alike and their ratios are not one number:
+//
+//   call    a round is one function call. `each` over this body is lowered to an ordered loop by the
+//           front end (warning `SemanticDiag::EachFallbackToOrderedLoop`: the resources the body
+//           reaches cannot be named, so no round can be shown to be safe to run before another), so
+//           this pair is "the lowered repetition against the fan-out", not two dispatches of EACH.
+//   inline  a round is a few built-in operators. This body reaches no name, so `each` runs its
+//           rounds in blocks: the two schedulers of the same repetition, and the ratio the EACH
+//           dispatch itself is.
+//   heavy   the `call` shape with eight times the work per round: if the excess of the lowered
+//           repetition is a fixed per-round cost it stays the same in milliseconds, and if it is a
+//           cost of the work it grows with the work.
+//   serial  `reduce` over the same range and the same round function: one thread, one call a round,
+//           no fan-out and no array of results. It is the floor the `call` pair is read against --
+//           `reduce` does not build an array, so it is a lower bound for a serial repetition that
+//           does.
+//
+// Both paths of a pair are warmed once before the readings: the plans, the frames and the executor's
+// own worker are made in a first call, and a reading that pays for them is not a reading of the
+// round. `flip` chooses which path runs first, so a repetition's second reading is not a reading of
+// the second path; two runs with `flip=0` and `flip=1` say whether the order moves the ratio, and the
+// ratio is the median over both. The sums of a pair are printed once, so a leg that dropped rounds
+// cannot pass by being fast.
+//
+// `n` is the round count and `reps` the number of readings of each path. `prl -t 1` is the reading
+// the ratios are for; with more workers the ratio says what the scheduler did with the rounds.
+
+import { timed } from time
+
+// A round's work through a call: a few built-in operators, the size of an element whose work is far
+// smaller than a task (design principles 3.6).
+func round_work(i: int) => int {
+    let a = (i * 2654435761) % 1000003
+    let b = (a * 31 + 1) % 1000003
+    let c = (b * 31 + 2) % 1000003
+    let d = (c * 31 + 3) % 1000003
+    let e = (d * 31 + 4) % 1000003
+    return (e * 31 + 5) % 1000003
+}
+
+// The same call eight times: eight times the work, and the same one call from the repetition.
+func round_work_heavy(i: int) => int {
+    round_work(i) + round_work(i + 1) + round_work(i + 2) + round_work(i + 3) +
+        round_work(i + 4) + round_work(i + 5) + round_work(i + 6) + round_work(i + 7)
+}
+
+func main(n: int, reps: int, flip: int) sync {
+    let map_call = func (u: int) => int[] {
+        (0 .. n)->map<round_work>
+    }
+    let by_each_call = func (u: int) => int[] {
+        each for i in 0 .. n do round_work(i)
+    }
+    let map_inline = func (u: int) => int[] {
+        (0 .. n)->map<func (x: int) => int {
+            (x * 2654435761 + 5) % 1000003
+        }>
+    }
+    let by_each_inline = func (u: int) => int[] {
+        each for i in 0 .. n do (i * 2654435761 + 5) % 1000003
+    }
+    let map_heavy = func (u: int) => int[] {
+        (0 .. n)->map<round_work_heavy>
+    }
+    let by_each_heavy = func (u: int) => int[] {
+        each for i in 0 .. n do round_work_heavy(i)
+    }
+    let serial = func (u: int) => int {
+        (0 .. n)->reduce<func (acc: int, k: int) => int {
+            acc + round_work(k)
+        }, 0>
+    }
+    // A plain `loop for` over the same rounds and the same call: the repetition the front end lowers
+    // an `each` over a call body to, written by hand. A `loop for` answers its own state tuple, not
+    // the summed number, and the number is not the reading here: the milliseconds are. If the loop
+    // were dropped as dead, the reading would be near zero and say so at once.
+    let serial_loop = func (u: int) => int {
+        var acc = 0
+        loop for i in 0 .. n do {
+            acc = acc + round_work(i)
+        }
+        0
+    }
+    let sum = func (a: int[]) => int {
+        a->reduce<func (acc: int, cur: int) => int {
+            acc + cur
+        }, 0>
+    }
+
+    let warm_map_call = map_call(0)
+    let warm_each_call = by_each_call(0)
+    let warm_map_inline = map_inline(0)
+    let warm_each_inline = by_each_inline(0)
+    let warm_map_heavy = map_heavy(0)
+    let warm_each_heavy = by_each_heavy(0)
+    let warm_serial = serial(0)
+    let warm_serial_loop = serial_loop(0)
+    println(format<len(warm_map_call)>('warm_map_call_len={}'))
+    println(format<len(warm_each_call)>('warm_each_call_len={}'))
+    println(format<len(warm_map_inline)>('warm_map_inline_len={}'))
+    println(format<len(warm_each_inline)>('warm_each_inline_len={}'))
+    println(format<len(warm_map_heavy)>('warm_map_heavy_len={}'))
+    println(format<len(warm_each_heavy)>('warm_each_heavy_len={}'))
+    println(format<warm_serial>('warm_serial={}'))
+    println(format<warm_serial_loop>('warm_serial_loop={}'))
+
+    if flip == 0 then {
+        loop for r in 0 .. reps do {
+            let (mc, map_call_ns) = timed(map_call, r)
+            let (ec, each_call_ns) = timed(by_each_call, r)
+            let (mi, map_inline_ns) = timed(map_inline, r)
+            let (ei, each_inline_ns) = timed(by_each_inline, r)
+            let (mh, map_heavy_ns) = timed(map_heavy, r)
+            let (eh, each_heavy_ns) = timed(by_each_heavy, r)
+            let (sv, serial_ns) = timed(serial, r)
+            let (sl, serial_loop_ns) = timed(serial_loop, r)
+            println(format<r>('rep={}'))
+            println(format<map_call_ns>('map_call_ns={}'))
+            println(format<each_call_ns>('each_call_ns={}'))
+            println(format<map_inline_ns>('map_inline_ns={}'))
+            println(format<each_inline_ns>('each_inline_ns={}'))
+            println(format<map_heavy_ns>('map_heavy_ns={}'))
+            println(format<each_heavy_ns>('each_heavy_ns={}'))
+            println(format<serial_ns>('serial_ns={}'))
+            println(format<serial_loop_ns>('serial_loop_ns={}'))
+            if r == 0 then {
+                println(format<sum(mc) + sum(ec) + sum(mi) + sum(ei) + sum(mh) + sum(eh) + sv + sl>('first_sum={}'))
+            }
+        }
+    } else {
+        loop for r in 0 .. reps do {
+            let (sl2, serial_loop_ns2) = timed(serial_loop, r)
+            let (sv2, serial_ns2) = timed(serial, r)
+            let (eh2, each_heavy_ns2) = timed(by_each_heavy, r)
+            let (mh2, map_heavy_ns2) = timed(map_heavy, r)
+            let (ei2, each_inline_ns2) = timed(by_each_inline, r)
+            let (mi2, map_inline_ns2) = timed(map_inline, r)
+            let (ec2, each_call_ns2) = timed(by_each_call, r)
+            let (mc2, map_call_ns2) = timed(map_call, r)
+            println(format<r>('rep={}'))
+            println(format<map_call_ns2>('map_call_ns={}'))
+            println(format<each_call_ns2>('each_call_ns={}'))
+            println(format<map_inline_ns2>('map_inline_ns={}'))
+            println(format<each_inline_ns2>('each_inline_ns={}'))
+            println(format<map_heavy_ns2>('map_heavy_ns={}'))
+            println(format<each_heavy_ns2>('each_heavy_ns={}'))
+            println(format<serial_ns2>('serial_ns={}'))
+            println(format<serial_loop_ns2>('serial_loop_ns={}'))
+            if r == 0 then {
+                println(format<sum(mc2) + sum(ec2) + sum(mi2) + sum(ei2) + sum(mh2) + sum(eh2) + sv2 + sl2>('first_sum={}'))
+            }
+        }
+    }
+}
