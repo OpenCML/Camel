@@ -256,12 +256,12 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             if (at == node) {
                 return true;
             }
-            for (auto part :
-                 {draft_.normInputsOf(at), draft_.withInputsOf(at), draft_.ctrlInputsOf(at)}) {
-                for (gc_node_ref_t input : part) {
-                    if (seen.insert(input).second) {
-                        stack.push_back(input);
-                    }
+            // The four kinds of input, read through the helper above rather than enumerated a
+            // second time: a walk that missed one kind would look right and stay blind to the cycle
+            // that kind closes (`spectral_norm` closes its own with a sync edge and a value edge).
+            for (gc_node_ref_t input : inputsOf(at)) {
+                if (seen.insert(input).second) {
+                    stack.push_back(input);
                 }
             }
         }
@@ -418,17 +418,20 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // (src/stdlib/std/cxx/opt/generic/generic.cpp); a node a chain does not hold is erased
             // as it was.
             const gc_node_ref_t replacement = multi[node] ? chosen[classOf[node]] : node;
-            // One place in the chain belongs to one node. When several writings of one class sit on
-            // that chain, each of them would hand its place to the same replacement and the
-            // replacement would then be followed by all of their successors -- the fork
-            // `checkSyncEdges` reports. Only a replacement outside the chain has a place to receive
-            // one; one already in the chain keeps the place it has, and the place of a writing
-            // folded into it goes with that writing. The skeleton is copied, not re-chosen.
-            const bool replacementHasNoPlace = replacement != kInvalidNodeRef &&
+            // A place in a chain belongs to one node. A replacement that already holds one cannot
+            // receive a second: the statements written after both would follow it, which is the fork
+            // `sync chain forks at node N: statements A, B, C follow it` names. The chain place is
+            // what this step moves besides the value edges, so it is the third edge kind a step adds
+            // at its own node -- and the one that closes the cycle `spectral_norm` ends with, where
+            // the moved place meets the value edge the rewrite wrote (a sync edge and a value edge;
+            // `checkSyncEdges` reads neither as a cycle). Checked before the move: the move is undone
+            // by not making it, and the node is then erased as a node a chain does not hold is.
+            const bool replacementHasNoPlace = replacement != node &&
+                                               replacement != kInvalidNodeRef &&
+                                               draft_.alive(replacement) &&
                                                draft_.syncInputsOf(replacement).empty() &&
                                                draft_.syncUsersOf(replacement).empty();
-            if (replacement != node && replacementHasNoPlace && draft_.alive(replacement) &&
-                !draft_.syncUsersOf(node).empty()) {
+            if (replacementHasNoPlace && !draft_.syncUsersOf(node).empty()) {
                 draft_.handChainPlaceTo(node, replacement);
             }
             draft_.eraseNode(node);
