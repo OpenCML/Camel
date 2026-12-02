@@ -1,7 +1,7 @@
 {
   "csv": "perf-b1-size.csv",
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
-  "producedFor": "internal/reports/cc-prelim (the whole b1 table re-read with the tree driver, so the five cells the mirror could not give are filled from the same reading as the rest)",
+  "producedFor": "internal/reports/cc-prelim (the whole b1 table re-read with the tree driver, so the five cells the mirror could not give are filled from the same reading as the rest); this table is prelim-not-quiet",
   "units": "seconds",
   "tree": "2e9c7ee4f19bf8600491ad91d6d3c6a875fd4e42",
   "binary_sha256_16": "14a100e33f558ce9",
@@ -32,7 +32,7 @@
   },
   "notes": [
     "This table replaces the 05:36 reading, which came from a patched mirror of `size-sweep.mjs` (the tree version later fixed the same defects) and could not give `cpp` or a usable `jit@50`. Here both come from one reading of the tree driver, so nothing is spliced from two CSVs with different column counts.",
-    "The absolute numbers are not comparable with the 05:36 reading: that was a three-repetition reading on the mirror, this is five on the tree, and this window was not quiet. The two differ in both directions -- `nvm` at 50 is 0.292 s here against 0.170 s there (+72 %), `nvm` at 1600 is 65.4 s against 89.5 s (-27 %) -- so neither is a quiet-window number. The shape is what this reading is for; a quiet re-read on the freeze tip is the one the paper should quote.",
+    "The absolute numbers are not comparable with the 05:36 reading: that was a three-repetition reading on the mirror, this is five on the tree, and this window was not quiet. The two differ in both directions -- `nvm` at 50 is 0.292 s here against 0.170 s there (+72 %), `nvm` at 1600 is 65.4 s against 89.5 s (-27 %) -- so neither is a quiet-window number. The shape is usable, the absolute values are not comparable: this table is `prelim-not-quiet`, and the quiet re-read on the freeze tip is the one the paper should quote. The two comparison points are +72 % (nvm, n=50: 0.292 against 0.170 s) and -27 % (nvm, n=1600: 65.4 against 89.5 s) against the 05:36 mirror reading.",
     "`cpp` here is generation + clang++ compile + run, the quantity the mock's cell reads. The compile alone is 1.6-1.9 s at every size, so below size 400 the cell is nearly all compile.",
     "A `perf-e-size` runner from another lane started on this workstation at 13:25:19 (`camel -t 16 mlp-e-size.cml`, deadline 13:44), two seconds after this sweep ended; the sweep did not overlap it, but the machine carried 32-55 % load from other processes while it ran."
   ],  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
