@@ -51,13 +51,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "graph_faces.view_ports"
-desc = "The face's port answer against the graph's own, node by node, on the branch graph: the nodes are enumerated from the graph and not from `view.nodes()`, so the JOIN a branch is closed by is compared too -- a walk over the view's nodes would skip exactly the node whose ports parted, and the reading would be green in the case it exists to catch. `[VP] agree=1` says every node the graph holds answers the same list on both sides, with the two counts printed so a run that compared nothing cannot pass as agreement. Red before the face answered a JOIN's ports: one line per node that differed, naming the group each missing port sits in (`norm#0` is the BRCH a join closes, `with#` are the values its arms hand out)."
+desc = "The face's port answer against the graph's own, node by node, on the branch graph: the nodes are enumerated from the graph and not from `view.nodes()`, so the BRCH, which is the value of its branch, is compared too -- a walk over the view's nodes would skip exactly the node whose ports parted, and the reading would be green in the case it exists to catch. `[VP] agree=1` says every node the graph holds answers the same list on both sides, with the two counts printed so a run that compared nothing cannot pass as agreement. Red before the face answered a JOIN's ports: one line per node that differed, naming the group each missing port sits in (`norm#0` is the BRCH a join closes, `with#` are the values its arms hand out)."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::view_ports", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["join ref=", "[VP] agree=1 graphs=3 nodes=30 ports=32 joins=1 joinports=3", "[VW] agree=1"]
+expect_output_contains = ["join ref=", "[VP] agree=1 graphs=3 nodes=29 ports=31 joins=1 joinports=3", "[VW] agree=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

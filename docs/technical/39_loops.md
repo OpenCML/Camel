@@ -236,7 +236,7 @@ which is correct and only costs. A body whose state comes from a port, or whose 
 something else, keeps the round-by-round tuple: the plan says nothing, and every back end behaves
 as before.
 
-**A loop in an arm of a branch.** The nodes of an arm are one range between its BRCH and its JOIN
+**A loop in an arm of a branch.** The nodes of an arm are one range between the head and the tail of its BRCH
 (`17_graph_rewrite_api_contracts.md`, 4.1), and a loop inside the arm is laid out inside that
 range: its condition, its body and the LOOP node. The arm's entry in the plan is the **first**
 node of the range, not the first node of it that does something: a loop's first position is the

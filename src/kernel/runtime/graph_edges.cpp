@@ -502,7 +502,7 @@ class EdgeChecker {
             }
             if (!canStartSyncEdge(graph_, edge.pred)) {
                 bad(std::format(
-                    "starts at a node that is not a statement, a structural statement's JOIN, or "
+                    "starts at a node that is not a statement, a branch, or "
                     "a chain head (kind {}, data type '{}')",
                     static_cast<int>(pred->kind),
                     pred->dataType() != nullptr ? pred->dataType()->toString() : "-"));

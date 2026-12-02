@@ -3154,11 +3154,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
     if (arms.empty()) {
         return;
     }
-    // The JOIN names the BRCH whose arms are regions of this graph.
-    const gc_node_ref_t brch = draft().view().branchOf(join);
-    if (brch == kInvalidNodeRef) {
-        fail("a branch JOIN has no BRCH");
-    }
+    // The branch node is the value and owns the arms, which are regions of this graph.
+    const gc_node_ref_t brch = join;
     // Each arm is a region of this graph; the values the arms read from outside them are the
     // ports of the pullback the branch returns. An arm's rewrite can introduce new reads (a
     // closure called inside the arm reads what it captured, which the arm did not read before),

@@ -333,8 +333,8 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
     }
     const size_t enumNodes = countNodesTyped(*next, boxed->typeId());
 
-    // The branch: every arm of a JOIN has the type the JOIN has. This is the disagreement the
-    // background names -- two arms and the JOIN built for two types -- and the reason the swap
+    // The branch: the result of every arm has the type the branch has. This is the disagreement
+    // the background names -- two arms and the branch built for two types -- and the reason the swap
     // has to reach every place the type occurs at once.
     size_t joins = 0, armsChecked = 0;
     bool armsAgree    = true;
@@ -346,11 +346,7 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
             }
             ++joins;
             const TypeId joinType = table.canonicalIdOf((*it)->typeId);
-            const auto inputs     = graph->normInputsOf(it.ref());
-            if (inputs.empty()) {
-                continue;
-            }
-            const gc_node_ref_t brch = inputs.front();
+            const gc_node_ref_t brch = it.ref();
             for (gc_cnt_t r = 0; r < graph->regionCount(); ++r) {
                 const camel::runtime::GCRegion *region = graph->region(r);
                 if (region == nullptr || region->kind != GCRegionKind::Arm ||

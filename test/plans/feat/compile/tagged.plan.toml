@@ -976,7 +976,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "graph.null_then"
-desc = "`a ?? b` on the graph: one OPER reading the tag, one BRCH/JOIN pair with two arms (regions of the graph, each feeding the JOIN; an arm that only gives a value computed outside the branch has no node), and the OPER that takes the value out inside an arm. No node kind of its own."
+desc = "`a ?? b` on the graph: one OPER reading the tag, one BRCH with two arms (regions of the graph, each result read by the BRCH; an arm that only gives a value computed outside the branch has no node), and the OPER that takes the value out inside an arm. No node kind of its own."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_null_then.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -993,24 +993,17 @@ const idOf = (text) => {
   return line.trim().split(' ')[0]
 }
 assert(count('type="BRCH"') === 1, 'one BRCH')
-assert(count('type="JOIN"') === 1, 'one JOIN')
+assert(count('type="JOIN"') === 0, 'no JOIN: the branch is one node')
 assert(count('label=":op/tag_is_null"') === 1, 'one tag read')
 assert(count('label=":op/tag_null_value"') === 1, 'one value read')
-const brch = idOf('BRCH'), join = idOf('JOIN'), tag = idOf(':op/tag_is_null')
+const brch = idOf('BRCH'), tag = idOf(':op/tag_is_null')
 assert(out.includes(tag + ' -> ' + brch + ' [label="0|0", type="NORM"]'), 'the tag is the condition')
-const edges = lines.filter((l) => l.includes(' -> ') && /type="(CTRL|NORM)"/.test(l)).map((l) => l.trim().split(' ').filter((_, i) => i == 0 || i == 2))
-const after = (node, seen = new Set()) => {
-  if (seen.has(node)) return false
-  seen.add(node)
-  return edges.some(([from, to]) => to === node && (from === brch || after(from, seen)))
-}
-const arms = lines.filter((l) => l.includes(' -> ' + join + ' ') && l.includes('type="WITH"')).map((l) => l.trim().split(' ')[0])
-assert(arms.length === 2, 'BRCH enters two arms')
-// The arm that takes the value out has code, ordered after the BRCH; the other gives `b`, which
-// is computed outside the branch, and has no node of its own.
-assert(arms.filter((node) => after(node)).length === 1, 'one arm has code, after the BRCH')
-// The value is taken out inside an arm: it runs after the BRCH.
-assert(after(idOf(':op/tag_null_value')), 'the value read is inside an arm')
+// The branch reads the result of each arm after the condition.
+const arms = lines.filter((l) => l.includes(' -> ' + brch + ' ') && /label="0\|[1-9]"/.test(l) && l.includes('type="NORM"')).map((l) => l.trim().split(' ')[0])
+assert(arms.length === 2, 'the BRCH has two arms')
+// The arm that takes the value out has code; the other gives `b`, which is computed outside the
+// branch, and has no node of its own.
+assert(arms.filter((node) => node === idOf(':op/tag_null_value')).length === 1, 'one arm has code: the value read')
 }
 """
 timeout_ms = 8000
@@ -1030,7 +1023,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "graph.throw_and_pass"
-desc = "`return e` in a function declared `T!` is the exit of its graph (OPER, CAST, EXIT, no branch); `x -> f` is one BRCH/JOIN."
+desc = "`return e` in a function declared `T!` is the exit of its graph (OPER, CAST, EXIT, no branch); `x -> f` is one BRCH."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_throw_pass.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1046,7 +1039,7 @@ const idOf = (text) => {
   assert(line, 'a node ' + text)
   return line.trim().split(' ')[0]
 }
-assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 1, 'one branch: the one of ->')
+assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch: the one of ->')
 assert(count('label=":op/tag_throw"') === 1, 'one throw')
 assert(count('label=":op/tag_is_error"') === 1, 'one tag read')
 assert(count('label=":op/tag_error_value"') === 1, 'one value read')
@@ -1066,7 +1059,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "graph.no_cost_without_tagged"
-desc = "A program that uses neither form has no node of them: an `if` compiles to the same BRCH/JOIN and nothing else."
+desc = "A program that uses neither form has no node of them: an `if` compiles to the same BRCH and nothing else."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_plain_if.cml"
 args = ["${case}", "std::rgir", "std::nop"]
@@ -1076,7 +1069,7 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 const count = (text) => out.split(text).length - 1
-assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 1, 'one branch')
+assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch')
 // A conversion is a call of `:op/cast` (plan 2.3, step 1), and the rich dump wraps its label at
   // the slash (`:op/\ncast`), so the word is what is asked for: `type="CAST"` is no longer a
   // spelling any node has, and asking for it here would pass without looking at anything.

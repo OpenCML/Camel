@@ -1,11 +1,11 @@
 // The branch structure of `cases/opt/generic/equal_branch_values.cml`, asserted as a comparison of
-// the branches themselves rather than as counts of BRCH, JOIN and multiply nodes.
+// the branches themselves rather than as counts of BRCH and multiply nodes.
 //
 // The source has three conditional expressions (and the `??` that defaults the environment read, which is left out). Each must still be one branch, recognized by the
 // values its arms join over and by its condition being the runtime `env:get_env` read (a folded
 // condition, a swapped arm, an extra branch and a lost branch all fail), and the two effects of the
-// first branch's arms must still be controlled by that branch. The BRCH and JOIN totals follow from
-// that classification; they are not the assertion.
+// first branch's arms must still be controlled by that branch. The BRCH total follows from
+// that classification; it is not the assertion.
 //
 // What the pipeline does to the first branch's value is the property that separates the entries:
 // `std::cxx::inline` (and `std::cxx::inline std::cxx::cse`) keep the source's arithmetic, so the value the
@@ -91,18 +91,17 @@ const isDefault = (brch) => {
 const branches = main.nodes
     .filter((n) => n.kind === 'BRCH' && !isDefault(n))
     .map((brch) => {
-        const joins = users(brch.id, 'normal').filter((n) => n.kind === 'JOIN')
-        assert(joins.length === 1, `a branch drives ${joins.length} joins, not one`)
-        const join = joins[0]
-        const arms = inputs(join.id, 'context').map(armValue)
+        // The branch is one node: it reads its selector, then the value of each arm, and its value
+        // is the value of the arm taken.
+        const arms = inputs(brch.id, 'normal').slice(1).map(armValue)
         assert(
             arms.length === 2 && arms.every(Boolean),
             `a branch joins ${arms.length} values, not two`,
         )
         return {
             brch,
-            join,
-            // The two arm values in the order the join takes them (`then`, then `else`).
+            join: brch,
+            // The two arm values in the order the branch takes them (`then`, then `else`).
             arms: arms.map((n) => n.label).join('|'),
             read: readOf(brch),
         }
@@ -126,7 +125,20 @@ const zeros = branches.find((branch) => branch.arms === '0.0|-0.0')
 // `if flag then left() else right()` prints in both arms: the branch must still carry both effects,
 // whichever node the arm values ended up on.
 const printText = (print) => (inputs(print.id, 'normal')[0] || {}).label
-const armEffects = users(equal.brch.id, 'control').map(printText).sort()
+const armRegions = (main.regions || []).filter((r) => r.owner === equal.brch.id).map((r) => r.id)
+// A node is in an arm when its region is one of the branch's arms or lies inside one (an inlined
+// call stands in the region of the arm it was written in).
+const regionById = new Map((main.regions || []).map((r) => [r.id, r]))
+const insideAnArm = (id) => {
+    for (let at = regionById.get(id); at; at = regionById.get(at.parent)) {
+        if (armRegions.includes(at.id)) return true
+    }
+    return false
+}
+const armEffects = main.nodes
+    .filter((n) => n.label === ':io/println' && insideAnArm(n.region))
+    .map(printText)
+    .sort()
 assert(
     JSON.stringify(armEffects) === JSON.stringify(['left', 'right']),
     `the equal-armed branch no longer carries both arm effects: ${JSON.stringify(armEffects)}`,

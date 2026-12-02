@@ -6394,7 +6394,7 @@ exit: (d: Graph) => Node
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
-returns a parameter, or the `JOIN` a body's branches end at. It is the one anchor an edit that
+returns a parameter, or the branch node a body's value comes from. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
 build the value that takes its place, and `replace` this node by that value. A graph that hands
 nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a

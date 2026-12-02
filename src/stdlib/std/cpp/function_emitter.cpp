@@ -1514,7 +1514,9 @@ bool FunctionEmitter::lowerBranch(
             const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, brch);
             const gc_node_ref_t entry =
                 g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
-            const auto at             = std::find(brchAt, joinAt, entry);
+            // An arm with no node of its own enters at the merge, which is the branch's own node:
+            // the search starts after the head so that it is not mistaken for the head.
+            const auto at             = std::find(std::next(brchAt), joinAt, entry);
             entries[k] = at == joinAt ? joinPos : static_cast<size_t>(at - order.begin());
         }
         // What lies before the first entry holds no statement (constants, ports, gates): it

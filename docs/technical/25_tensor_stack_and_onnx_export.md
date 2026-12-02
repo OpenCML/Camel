@@ -376,7 +376,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   `math:sqrt`, array indexing, element reads (`t[i]`), and full reductions,
   so conditions and shape arithmetic that depend on the input can be
   exported.
-- `BRCH`/`JOIN` with a constant condition select their arm, using the VMs'
+- `BRCH` with a constant condition select their arm, using the VMs'
   selection rule. An if-then-else on a condition computed from the input
   becomes an ONNX `If`; each arm is emitted into its own subgraph (values first
   computed inside an arm stay in that arm). Matches on input-dependent values

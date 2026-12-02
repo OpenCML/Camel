@@ -42,7 +42,7 @@ const renumber = (text) => {
 const expected = [
   '10',
   '[pick, total, kinds, main, __g_1__, __g_2__, __g_3__, __g_4__]',
-  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch, NodeKind::Join], [NodeKind::Port, NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Oper], [NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper]]',
+  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch], [NodeKind::Port, NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Oper], [NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper]]',
 ].join('\n') + '\n'
 const got = renumber(input.normalized.stdout)
 let at = 0
@@ -1031,7 +1031,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/region_target.cml"
 args = ["${case}", "std::cxx::inline", "regionprobe::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "2\n2\n0\n2\n7\n6\n0\n7\n10\n4\n5\n10\n3\n"
+expect_stdout_exact = "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 timeout_ms = 20000
 
 

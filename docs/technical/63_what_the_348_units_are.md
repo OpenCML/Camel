@@ -6,7 +6,7 @@
 
 口径就是 `scripts/check-capture-census.mjs` 的口径：`test/cases/` 下所有 `.cml`，排序；`files=3853
 listed=3853 counted=2688`，`var_new=348`、`var_new_empty=44`、`cell_typed_nodes=1922`。本页把这 348 个按
-「它为什么存在」拆开，并对每一类回答一句：**建图时直接构造 SSA（名字→当前值映射、赋值改映射、JOIN 与循环头放 φ）
+「它为什么存在」拆开，并对每一类回答一句：**建图时直接构造 SSA（名字→当前值映射、赋值改映射、分支节点与循环头放 φ）
 之后，这个单元还在不在。**
 
 判据全部取自节点与它所在图的形状，不靠文件名：`std::jgir` 的 JSON 里，节点看 `label` / `outputType` /

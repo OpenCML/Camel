@@ -878,11 +878,44 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // An arm is not entered by an edge from its branch: the statements of the arm that is kept
     // first run after what the branch waited for, written here where they become statements of the
     // block.
-    for (gc_node_ref_t root : armRoots) {
+    // The selector is read by the branch, and the arm waited for the branch, so the arm's
+    // statements also come after whatever computed the selector.
+    std::vector<gc_node_ref_t> armEntryPreds(preds.begin(), preds.end());
+    if (const auto selectors = draft.normInputsOf(brch); !selectors.empty()) {
+        const gc_node_ref_t selector = selectors.front();
+        const auto *selectorHeader   = draft.header(selector);
+        if (selectorHeader != nullptr && selectorHeader->kind != GCNodeKind::Data &&
+            selectorHeader->kind != GCNodeKind::Port) {
+            armEntryPreds.push_back(selector);
+        }
+    }
+    // The first statements of the arm: those that carry an order and wait for no other statement
+    // of the arm (a constant the arm holds does not make a statement wait).
+    std::vector<gc_node_ref_t> armEntries;
+    for (gc_node_ref_t n : armNodes) {
+        if (!inArmRegion(n) || !carriesOrdering(draft, n)) {
+            continue;
+        }
+        bool waitsForArm = false;
+        for (auto inputs :
+             {draft.normInputsOf(n),
+              draft.withInputsOf(n),
+              draft.ctrlInputsOf(n),
+              draft.orderInputsOf(n),
+              draft.syncInputsOf(n)}) {
+            for (gc_node_ref_t input : inputs) {
+                waitsForArm = waitsForArm || (inArmRegion(input) && carriesOrdering(draft, input));
+            }
+        }
+        if (!waitsForArm) {
+            armEntries.push_back(n);
+        }
+    }
+    for (gc_node_ref_t root : armEntries) {
         if (!draft.alive(root) || removed(root)) {
             continue;
         }
-        for (gc_node_ref_t pred : preds) {
+        for (gc_node_ref_t pred : armEntryPreds) {
             if (pred == root || !draft.alive(pred) || removed(pred) || pred == brch ||
                 pred == join || inArmRegion(pred) || isComputedAfter(transaction, pred, root)) {
                 continue;
