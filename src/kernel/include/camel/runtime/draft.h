@@ -690,9 +690,6 @@ class GraphDraft : public camel::graph::Graph {
     void relocateStaticValues(const camel::core::rtdata::Object::RefRelocator &relocate);
     const std::vector<GraphId> &dependencies() const { return dependencies_; }
     const std::vector<GraphId> &subGraphs() const { return subGraphs_; }
-    /// Forgets the graphs in `graphs` that no node calls any more (the graphs that held code now
-    /// spliced into this one).
-    void dropUncalledGraphs(std::span<const GraphId> graphs);
     const std::vector<GraphId> &staticGraphRefs() const { return staticGraphRefs_; }
     /// The graphs a declaration tag of the graph's declaration names (a derivative rule): kept
     /// in the reference table so that they are part of the program, and read back by the pass
@@ -863,6 +860,13 @@ class GraphDraft : public camel::graph::Graph {
     /// The graph FUNC node `id` calls: its id (invalid while it names none), and the graph the
     /// program of the draft holds under it (nullptr when none).
     GraphId calleeIdOf(gc_node_ref_t id) const;
+    /// The graph node `id` names, or kInvalidGraphId when its kind names none: the one place that
+    /// says which kinds carry a graph reference. Only a FUNC and a BIND do (the `GCFuncRef` of their
+    /// payload); a loop, an each and a branch are regions of the graph that holds them, and a
+    /// constant that holds a function value is named by its static slot (`liveStaticSlots`). What a
+    /// graph refers to is derived from this and from those slots when it is committed, so a kind
+    /// that comes to name a graph is added here and nowhere else.
+    GraphId namedGraphOf(gc_node_ref_t id) const;
     GCGraph *calleeGraphOf(gc_node_ref_t id) const;
     void setCalleeGraph(gc_node_ref_t id, GraphId callee);
     /// What LOOP node `id` is: its form, its iterable form and its collection count. A loop names

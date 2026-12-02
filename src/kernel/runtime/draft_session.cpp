@@ -342,6 +342,28 @@ void pushUniqueGraph(std::vector<GraphId> &graphs, GraphId graph) {
     }
 }
 
+/// The static slots a live node of the draft stands on: the constants the graph still reads. A rewrite
+/// erases the node that read a constant and leaves the slot behind, and what the graph refers to is
+/// what its live nodes name -- the callee of a call or a bind, and the graphs inside the constants
+/// they read -- never what an erased node once did. Slot 0 is the reserved place and is never read.
+std::vector<bool> liveStaticSlots(const GraphDraft &draft) {
+    std::vector<bool> live(draft.staticSlots().size(), false);
+    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        const DraftNodeHeader *header = draft.header(id);
+        if (header == nullptr || header->dataIndex >= 0) {
+            continue;
+        }
+        const size_t slot = static_cast<size_t>(-static_cast<int64_t>(header->dataIndex));
+        if (slot < live.size()) {
+            live[slot] = true;
+        }
+    }
+    return live;
+}
+
 std::vector<GraphId> collectStaticGraphRefs(
     const camel::core::context::context_ptr_t &context, std::span<const slot_t> staticSlots,
     Type *staticType) {
@@ -370,38 +392,24 @@ void visitDraftGraphs(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
     const GraphVisitor &visitor) {
     const auto &draft = transaction.graph();
-    for (GraphId graph : draft.dependencies()) {
-        visitor(graph, nullptr);
-    }
-    for (GraphId graph : draft.subGraphs()) {
-        visitor(graph, nullptr);
-    }
-    for (GraphId graph : draft.staticGraphRefs()) {
-        visitor(graph, nullptr);
-    }
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         if (!draft.alive(id)) {
             continue;
         }
-        const DraftNodeHeader *header = draft.header(id);
-        if (header && header->kind == GCNodeKind::Loop) {
-            // A loop names no graph: the condition and the body are regions of the graph it is
-            // written in, so it visits nothing (design principles 3.10).
-            continue;
+        const GraphId named = draft.namedGraphOf(id);
+        if (isValid(named)) {
+            visitor(named, nullptr);
         }
-        if (!header || (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
-            continue;
-        }
-        visitor(draft.calleeIdOf(id), nullptr);
     }
 
     const auto staticSlotTypes = draft.staticSlotTypes();
     if (!staticSlotTypes.empty()) {
         ObjectSet visited;
+        const std::vector<bool> live = liveStaticSlots(draft);
         for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
             camel::core::type::Type *slotType =
                 i < staticSlotTypes.size() ? staticSlotTypes[i] : nullptr;
-            if (!shouldTraverseStaticSlotType(slotType)) {
+            if (!live[i] || !shouldTraverseStaticSlotType(slotType)) {
                 continue;
             }
             visitGraphsInStaticSlot(context, draft.staticSlots()[i], slotType, visitor, visited);
@@ -412,23 +420,11 @@ void visitDraftGraphs(
 std::vector<GraphId> collectDraftDependencyGraphs(const GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
     std::vector<GraphId> dependencies;
-    for (GraphId graph : draft.dependencies()) {
-        pushUniqueGraph(dependencies, graph);
-    }
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         if (!draft.alive(id)) {
             continue;
         }
-        const DraftNodeHeader *header = draft.header(id);
-        if (header && header->kind == GCNodeKind::Loop) {
-            // A loop names no graph: its rounds are a region of this graph (design
-            // principles 3.10).
-            continue;
-        }
-        if (!header || (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
-            continue;
-        }
-        pushUniqueGraph(dependencies, draft.calleeIdOf(id));
+        pushUniqueGraph(dependencies, draft.namedGraphOf(id));
     }
     return dependencies;
 }
@@ -460,17 +456,37 @@ std::vector<GraphId> collectDraftStaticGraphRefs(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
     const TupleType *staticDataType) {
     const auto &draft = transaction.graph();
-    std::vector<GraphId> staticGraphRefs;
-    for (GraphId graph : draft.staticGraphRefs()) {
-        pushUniqueGraph(staticGraphRefs, graph);
+    std::vector<slot_t> slots(draft.staticSlots().begin(), draft.staticSlots().end());
+    const std::vector<bool> live = liveStaticSlots(draft);
+    for (size_t i = 1; i < slots.size(); ++i) {
+        if (!live[i]) {
+            slots[i] = NullSlot;
+        }
     }
+    std::vector<GraphId> staticGraphRefs;
     for (GraphId graph : collectStaticGraphRefs(
              context,
-             draft.staticSlots(),
+             slots,
              const_cast<TupleType *>(staticDataType))) {
         pushUniqueGraph(staticGraphRefs, graph);
     }
     return staticGraphRefs;
+}
+
+/// The nested graphs the draft keeps: a nested graph is one the graph still names, by a call or a
+/// bind or by a constant it reads; one nothing names any more is not part of the program.
+std::vector<GraphId> collectDraftSubGraphs(
+    const GraphTransaction &transaction, const std::vector<GraphId> &dependencies,
+    const std::vector<GraphId> &staticGraphRefs) {
+    std::vector<GraphId> subGraphs;
+    for (GraphId graph : transaction.graph().subGraphs()) {
+        if (std::find(dependencies.begin(), dependencies.end(), graph) != dependencies.end() ||
+            std::find(staticGraphRefs.begin(), staticGraphRefs.end(), graph) !=
+                staticGraphRefs.end()) {
+            pushUniqueGraph(subGraphs, graph);
+        }
+    }
+    return subGraphs;
 }
 
 uint64_t draftGraphOrigin(
@@ -554,12 +570,22 @@ GCGraph *encodeDraftGraph(
     }
 
     const std::vector<GraphId> dependencies = collectDraftDependencyGraphs(transaction);
-    const std::vector<GraphId> subGraphs(draft.subGraphs().begin(), draft.subGraphs().end());
     const std::vector<GraphId> staticGraphRefs =
         collectDraftStaticGraphRefs(context, transaction, staticDataType);
+    const std::vector<GraphId> subGraphs =
+        collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
 
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
+    // A constant no live node reads is freed: it would keep alive the graphs it refers to.
+    {
+        const std::vector<bool> live = liveStaticSlots(draft);
+        for (size_t i = 1; i < staticSlots.size(); ++i) {
+            if (!live[i]) {
+                staticSlots[i] = NullSlot;
+            }
+        }
+    }
     if (auto *tupleType = staticDataType) {
         if (staticSlots.size() < tupleType->size()) {
             staticSlots.resize(tupleType->size(), NullSlot);
@@ -643,13 +669,14 @@ size_t draftGraphBytes(
     const GCGraph *fallback) {
     const auto &draft         = transaction.graph();
     TupleType *staticDataType = draftStaticDataType(transaction, fallback);
-    const std::vector<GraphId> dependencyPlaceholders(
-        collectDraftDependencyGraphs(transaction).size(),
+    const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
+    const std::vector<GraphId> staticRefGraphs =
+        collectDraftStaticGraphRefs(context, transaction, staticDataType);
+    const std::vector<GraphId> dependencyPlaceholders(dependencyGraphs.size(), kInvalidGraphId);
+    const std::vector<GraphId> subGraphPlaceholders(
+        collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs).size(),
         kInvalidGraphId);
-    const std::vector<GraphId> subGraphPlaceholders(draft.subGraphs().size(), kInvalidGraphId);
-    const std::vector<GraphId> staticRefPlaceholders(
-        collectDraftStaticGraphRefs(context, transaction, staticDataType).size(),
-        kInvalidGraphId);
+    const std::vector<GraphId> staticRefPlaceholders(staticRefGraphs.size(), kInvalidGraphId);
     const std::vector<GraphId> ruleGraphPlaceholders(draft.ruleGraphs().size(), kInvalidGraphId);
     const std::vector<GraphId> liftedFromPlaceholders(
         draft.liftedFromRefs().size(),

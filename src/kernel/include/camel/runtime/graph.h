@@ -1646,6 +1646,10 @@ class GCGraphManager {
     void noteGrowth();
     void collectIfGrown();
     void noteSwept();
+    /// Profile builds only: who holds the graphs a sweep leaves alive. Counted per root list the
+    /// manager keeps (the current program, the detached, pinned, provisional and run roots) and for
+    /// what no list reaches, which only the heap holds (a function value, a fact).
+    void reportLiveVersionHolders() const;
 };
 
 /// A Program a holder in C++ keeps, and the root that keeping it takes.

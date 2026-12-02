@@ -1,0 +1,24 @@
+// A macro that is a Camel function (the library's with_grad) is expanded where it is called, and the
+// instance of it that was written for that call is no part of the program afterwards: nothing in
+// the graph that held the call names it, so the graphs the program holds do not list it.
+import { with_grad } from vjp
+import { reshape, sum } from tensor
+
+type P = { w: f32[...] }
+
+with <m: P>
+func loss(x: f32[...]) => float {
+    return float(sum(m.w * x))
+}
+
+func step(w: f32[...], x: f32[...]) => (float, f32[...]) {
+    let m = { w: w }
+    let vg = with_grad(loss)<m>(x)
+    return (vg.0, vg.1.w)
+}
+
+func main() sync {
+    let w = reshape<[3]>([0.5, 0.25, -1.0] as f32[])
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    println(step(w, x))
+}

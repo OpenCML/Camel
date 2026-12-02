@@ -964,7 +964,10 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
         if (config.enableInlining) {
             if (closureChanged) {
                 for (auto *runtimeGraph : closure) {
-                    if (!runtimeGraph) {
+                    // A graph this session has a draft of is read through the draft: the closure
+                    // follows the draft's live nodes, and the published graph still holds the calls
+                    // the draft has since erased.
+                    if (!runtimeGraph || session.hasDraft(runtimeGraph)) {
                         continue;
                     }
                     for (auto it = runtimeGraph->nodes().begin(); it != runtimeGraph->nodes().end();
