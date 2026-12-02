@@ -392,6 +392,23 @@ Check 'an unreadable base is not an empty selection: the host refusal stands' (-
 $emptyNothing = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 0 -Text ''
 Check 'a failure that said nothing is not an empty selection' (-not $emptyNothing.Empty) ($emptyNothing.Why)
 
+# --- what the reading left in the checkout -----------------------------------
+# `-AsMerge` merges in the object database and never checks anything out, so a run that comes back with
+# the same HEAD and the same contents left no trace. Each way it could differ is one answer, and a
+# repair is only safe because the tree was refused unless clean before the merge.
+$sameHead = 'a' * 40
+$sameStatus = " M kept.txt"
+$still = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore $sameStatus -StatusAfter $sameStatus
+Check 'a checkout that came back as it went in left no trace' (-not $still.Changed) ($still.Why)
+$moved = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter ('b' * 40) -StatusBefore '' -StatusAfter ''
+Check 'a moved HEAD is a change' ($moved.Changed -and $moved.Why -like 'HEAD moved from aaaaaaaaaaaa to bbbbbbbbbbbb*') ($moved.Why)
+$dirtyAfter = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore '' -StatusAfter " M docs/stdlib-reference.md`n D internal/reports/x.md`n"
+Check 'paths that appeared are a change, and the sentence counts them' ($dirtyAfter.Changed -and $dirtyAfter.Why -like '2 path(s) differ*') ($dirtyAfter.Why)
+$mergeHead = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore '' -StatusAfter '' -MergeHeadLeft $true
+Check 'a MERGE_HEAD left behind is a change on its own' ($mergeHead.Changed -and $mergeHead.Why -eq 'MERGE_HEAD is set') ($mergeHead.Why)
+$both = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter ('b' * 40) -StatusBefore '' -StatusAfter " M a`n" -MergeHeadLeft $true
+Check 'and the three are said together when all three happened' ($both.Why -like '*HEAD moved*' -and $both.Why -like '*1 path(s)*' -and $both.Why -like '*MERGE_HEAD*') ($both.Why)
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

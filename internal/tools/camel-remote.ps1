@@ -831,6 +831,13 @@ if ($AsMerge) {
             exit 2
         }
     }
+    # What the checkout looked like before the reading, so the end of the run can say the reading gave it
+    # back (`Get-CamelCheckoutDrift`). The merge itself lives in the object database and nothing is
+    # checked out, so this is expected to be untouched; it is recorded because the guard has to compare
+    # against something, and because the refusal above is what makes a repair safe: the tree is clean
+    # here, so any path that differs afterwards is the reading's and not the lane's work.
+    $asMergeHeadBefore = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
+    $asMergeStatusBefore = @(git -C $Path status --porcelain -z -uall 2>$null) -join "`n"
     $Changed = $true
     # What the merge selection names, asked here instead of left to the host. A selection that names no
     # plan starts nothing, and a run that starts nothing prints no `[SUMMARY]`: it reads as a build that
@@ -5820,6 +5827,37 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             Write-Host ("[camel-remote] could not leave the held record in the seat: {0}" -f $_)
+        }
+    }
+    # The checkout, back the way it was given. `-AsMerge` merges in the object database and pushes that
+    # commit, so this is a no-op on a correct run; it is checked because the failure it guards against
+    # is silent: a checkout whose index holds one tree and whose files hold another reads as a lane full
+    # of changes nobody made, and the lane that sees that has no way to tell its own work from the
+    # reading's. Checked before the exit code so the reader sees the repair next to the verdict, and
+    # repaired rather than only reported because the tree was refused unless clean before the merge:
+    # every path that differs now came from this run.
+    if ($AsMerge) {
+        $drift = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
+            -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+            -StatusBefore $asMergeStatusBefore `
+            -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+            -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+        if ($drift.Changed) {
+            Write-Host ("[camel-remote] the reading left this checkout changed: {0}. It was clean before the merge, so this is the reading's and is being put back." -f $drift.Why)
+            @(git -C $Path reset --hard $asMergeHeadBefore 2>&1) | Out-Null
+            @(git -C $Path clean -fd 2>&1) | Out-Null
+            $mergeHeadPath = "$(git -C $Path rev-parse --git-path MERGE_HEAD 2>$null)".Trim()
+            if ($mergeHeadPath) { Remove-Item -LiteralPath $mergeHeadPath -Force -ErrorAction SilentlyContinue }
+            $rest = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
+                -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+                -StatusBefore $asMergeStatusBefore `
+                -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+                -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+            if ($rest.Changed) {
+                Write-Host ("[camel-remote] the checkout still is not what it was: {0}. Do not read this tree as your own work -- git reset --hard {1} and git clean -fd put it back." -f $rest.Why, $asMergeHeadBefore)
+            } else {
+                Write-Host ("[camel-remote] checkout restored: HEAD {0}, nothing modified, nothing untracked; the reading left no trace in it." -f $asMergeHeadBefore)
+            }
         }
     }
     exit $code

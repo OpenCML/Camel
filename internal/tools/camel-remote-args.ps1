@@ -347,6 +347,37 @@ function Get-CamelSelectionVerdict {
     return @{ Empty = $false; Why = '' }
 }
 
+# Whether the reading left the checkout changed: `@{ Changed = <bool>; Why = <sentence> }`.
+#
+# `-AsMerge` merges in the object database (`Get-CamelAsMergeBase`) and pushes that commit; nothing is
+# checked out, so the checkout it was given must come back with the same HEAD and the same contents.
+# That is checked rather than assumed, because the failure it guards against is silent and devastating
+# for whoever works in that tree: an index holding one tree and files holding another is `git status`
+# full of changes the lane never made (the shape a mixed reset leaves), and a lane that cannot tell its
+# own work from a reading's has lost the one thing the tool must never cost it. The tree is refused
+# unless clean before the merge, so anything that differs afterwards is the reading's, not the lane's.
+function Get-CamelCheckoutDrift {
+    param(
+        [string]$HeadBefore = '',
+        [string]$HeadAfter = '',
+        [string]$StatusBefore = '',
+        [string]$StatusAfter = '',
+        [bool]$MergeHeadLeft = $false
+    )
+    $short = {
+        param([string]$sha)
+        $text = "$sha".Trim()
+        if ($text.Length -gt 12) { $text.Substring(0, 12) } else { $text }
+    }
+    $moved = @($StatusAfter -split "`n" | Where-Object { $_.Trim() }).Count
+    $why = @(
+        if ("$HeadAfter".Trim() -ne "$HeadBefore".Trim()) { "HEAD moved from $(& $short $HeadBefore) to $(& $short $HeadAfter)" }
+        if ("$StatusAfter".Trim() -ne "$StatusBefore".Trim()) { "$moved path(s) differ from before the reading" }
+        if ($MergeHeadLeft) { 'MERGE_HEAD is set' }
+    ) -join '; '
+    return @{ Changed = [bool]$why; Why = $why }
+}
+
 # The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.
 #
 # `-AsMerge` is the reading a merge of this branch would take: the plans and the back ends the merge
