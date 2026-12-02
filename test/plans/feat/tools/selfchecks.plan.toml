@@ -884,3 +884,16 @@ expect_exit = 0
 expect_stdout_contains = ["backend-differential selection: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_revert"
+tier = "slow"
+desc = "`test/tools/merge-batch-revert.test.mjs`: `scripts/merge-batch.mjs` says when landing a lane would revert a file and does not call that `changes nothing` -- a lane whose version of a page is superseded on the tip (a true merge keeps the tip's whole newer version) prints a `would revert:` line naming the file, is skipped by default with a reason naming the file and `--allow-revert`, and lands only under `--allow-revert`, as a merge commit whose second parent is the lane's while its page keeps the tip's version; a lane whose content the tip already has still reads `changes nothing`. The judgement is the merge result and the file's line counts, never the committer time: the fixture's commits can share a second and the answer must not change. Both lanes change `internal/work/` records only, so the fixture is one bare remote and scratch clones: no build and no plan run, and the stub build it is passed must not be reached."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-revert.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
