@@ -67,5 +67,5 @@ C6. **多卡（G7）**：`#shard` 的放置与数据并行。
 - 外部库（CUDA 驱动、NVRTC、cuBLAS）一律运行时打开，不做编译期链接依赖。
 - 诊断只在 profile 构建、只用 `CAMEL_PROFILE` 一个开关；不新设 `CAMEL_*` 环境变量。
 - 计时只在工作站。初步读数标 `prelim-not-quiet`。
-- 核心层（`src/compile`、`src/kernel`、`src/stdlib/transforms`、`src/stdlib/autodiff`、SSA、节点种类 `BIND`/`BRCH`）有人在别处同时改：tiles 只读它们的结果、不改它们；常合 integration 跟上；某个核心件还没合入时，用今天已有的路径推进 tiles 侧，并在提交说明里写清依赖的是哪件。
+- 核心层（`src/compile`、`src/kernel`、`src/stdlib/transforms`、`src/stdlib/autodiff`、SSA、节点种类 `BIND`/`BRCH`）有人在别处同时改：tiles 只读它们的结果、不改它们；在 develop 上开枝施工，每次 develop 前进（晋级）后合进来跟上；某个核心件还没合入时，用今天已有的路径推进 tiles 侧，并在提交说明里写清依赖的是哪件。
 - 提交说明与代码注释不写任务编号、日期、角色；不强推；每一条做完提交一次，说明里写验收读数。
