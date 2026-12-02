@@ -100,3 +100,13 @@
 ## 4. 记录：一条被否掉的假设（别再走）
 
 第一步 `runEachInline`（跳过 `loopEnd`/`joinEachRound`/槽往返/每轮 safepoint）**实测零收益**（each_inline 14.8–15.8 → 15.4–16.1 ms），已回退。**钱不在“每轮运输”，在“逐节点解释”。**
+
+## 5 范围更正（2026-12-02 17:05，车道查过代码后）
+
+**第 1 片不是"图按段执行 + 三条缝"，而是"把 EACH 每轮的体换成一次 hosted 调用"：一条缝，120–150 行。**
+
+理由：`prl` 走图时，**EACH 的体节点从来不由外层 walker 走**——今天每轮就是 `runNodesInRange(condEnd, position)`（`taskflow.cpp:2325-2660` 的那个轮循环）。所以只需要把**那一处**换成一次 `handoff_->call(roundStartPc, …)`，外层 walker 一行不用改；不需要让"循环之前/之后的段"也进程序（那是另一个工作项）。缝只有**一条**：`LEND` 之后。
+
+更关键：`loopTest`、`loopEnd`（含 `joinEachRound`）、每轮端口绑定、safepoint **本来就在 VM 的 `LTST`/`LEND` 里**（`gotovm.cpp:479-506`）——`prl` 接上之后这些它**全都不用再调**，这正是"只留一条执行路径"。
+
+**分步（每步一个可验中间态）**：① 编译期加缝（`CompileStrategy::schedulerDrivenEach`，只对 `prl` 的镜像打开；`case End:` 在 `LEND` 后 append 一条 `RETN` 并把 `LEND` 的 `fastop[0]` 改指它；**这一步不改执行，输出必须逐位相同**）；② `prl` 接轮体（先只开 `Position`/无 `if`，第一次出斜率表，期望 28 → 8–12 ns/节点）；③ `Keep` 带 `if` 与结果槽读回；④ `first`/`fastest` 早停 + 故障；⑤ 体含 `BRCH` 与区域外出口（做不全当场报，不留退回）；⑥ 删旧路。**第 2 步依赖第 0 片那张表**（`roundStartPc`/`afterLendPc`），所以第 1 片从第 0 片的枝换底。
