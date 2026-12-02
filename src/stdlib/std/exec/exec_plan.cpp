@@ -1180,13 +1180,13 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     // The view folds a JOIN into the kind of the BRCH it merges (`graph_view.h`: one kind for a
     // branch and its merge point) and answers "not a node of this graph" for it, because a
     // merge point takes no place of the numbering's own. So the two are told apart by
-    // `contains`: a BRCH owns the arm regions and does not hand a value on; a JOIN does.
+    // `isBranchValue`: the node that carries the branch's value hands one on.
     const ViewKind kind = graph.kindOf(at);
     if (kind == ViewKind::Gate || kind == ViewKind::Port) {
         return true;
     }
     if (kind == ViewKind::Brch) {
-        return !graph.contains(at);
+        return graph.isBranchValue(at);
     }
     if (kind != ViewKind::Oper) {
         return false;
@@ -1971,7 +1971,11 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // lookup that found one of them would apply a row at the wrong place. Built once with the rows,
     // and only for the positions that have one, so the run pays one array read on the operator's
     // path and an empty table everywhere else.
-    const auto runsItsOwnInstruction = [](GCNodeKind kind) {
+    const auto runsItsOwnInstruction = [&plan](size_t idx, GCNodeKind kind) {
+        // The merge of a branch writes the branch's value; its head writes nothing of the value.
+        if (plan.step[idx] != ExecStep::Node) {
+            return plan.step[idx] == ExecStep::BranchMerge;
+        }
         // The four shaped operators each have an instruction of their own that writes their own
         // slot, so they answer yes by shape (plan 2.3); the kinds below are the rest.
         if (camel::execute::shapeOfKind(kind) != camel::execute::OperShape::None) {
@@ -1981,7 +1985,6 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
         case GCNodeKind::Oper:
         case GCNodeKind::Call:
         case GCNodeKind::Func:
-        case GCNodeKind::Join:
             return true;
         default:
             return false;
@@ -1993,7 +1996,7 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue;
         }
         const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(node->kind) || node->dataIndex <= 0) {
+        if (node == nullptr || !runsItsOwnInstruction(idx, node->kind) || node->dataIndex <= 0) {
             continue;
         }
         widest = std::max(widest, node->dataIndex);
@@ -2006,7 +2009,7 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue;
         }
         const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(node->kind) || node->dataIndex <= 0) {
+        if (node == nullptr || !runsItsOwnInstruction(idx, node->kind) || node->dataIndex <= 0) {
             continue;
         }
         plan.refRowNodeBySlot[static_cast<size_t>(node->dataIndex)] = plan.topo[idx];
@@ -2315,9 +2318,10 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
 
     plan->directCallTargetIds.resize(count, kInvalidGraphId);
     plan->directCallTailEligible.resize(count, 0);
-    plan->directCallFeedsTailJoin.resize(count, 0);
+    plan->directCallFeedsTailBranch.resize(count, 0);
     plan->directCallArgOffsets.resize(count + 1, 0);
-    plan->branchArmEntryOffsets.resize(count + 1, 0);
+    plan->step.assign(count, ExecStep::Node);
+    plan->branchAt.assign(count, ExecPlan::kNoBranch);
     plan->dataIndexByRef.resize(graph.nodeCount(), 0);
     plan->topoIndexByRef.assign(graph.nodeCount(), ExecPlan::kNotInPlan);
     for (size_t idx = 0; idx < count; ++idx) {
@@ -2331,7 +2335,8 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
         plan->tailValueRef = kInvalidNodeRef;
         tailValueNode      = nullptr;
     }
-    plan->tailValueIsJoin    = tailValueNode != nullptr && tailValueNode->kind == GCNodeKind::Join;
+    plan->tailValueIsBranch =
+        tailValueNode != nullptr && graph.view().isBranchValue(plan->tailValueRef);
     plan->tailValueTopoIndex = count;
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan->topo[idx] == plan->tailValueRef) {
@@ -2347,9 +2352,9 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
 
     // A call whose result reaches the tail JOIN only through forwarding GATEs and nested JOINs
     // is still in tail position.
-    const std::vector<gc_node_ref_t> tailJoinArmValues =
-        anchorOk && plan->tailValueIsJoin
-            ? camel::execute::collectRuntimeTailJoinArmValues(mutableGraph, plan->tailValueRef)
+    const std::vector<gc_node_ref_t> tailBranchArmValues =
+        anchorOk && plan->tailValueIsBranch
+            ? camel::execute::collectRuntimeTailBranchArmValues(mutableGraph, plan->tailValueRef)
             : std::vector<gc_node_ref_t>{};
 
     const camel::execute::BranchArmEntries armEntries(graph, plan->topo);
@@ -2360,13 +2365,29 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
             plan->dataIndexByRef[ref] = node->dataIndex;
         }
         plan->directCallArgOffsets[idx]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-        plan->branchArmEntryOffsets[idx] = static_cast<uint32_t>(plan->branchArmEntries.size());
         if (node && node->kind == GCNodeKind::Brch) {
-            const size_t armCount = graph.armCountOf(ref);
-            for (size_t arm = 0; arm < armCount; ++arm) {
+            const camel::graph::NodeRef value = graph.view().branchValueOf(ref);
+            ASSERT(
+                value != camel::graph::kNoNode && plan->topoIndexByRef[value] != ExecPlan::kNotInPlan,
+                "A branch in the execution plan must have its value node in the plan too.");
+            ExecBranch branch;
+            branch.brch       = ref;
+            branch.value      = value;
+            branch.head       = static_cast<uint32_t>(idx);
+            branch.merge      = plan->topoIndexByRef[value];
+            branch.armCount   = graph.armCountOf(ref);
+            branch.armBegin   = static_cast<uint32_t>(plan->branchArmEntries.size());
+            branch.choiceSlot = node->dataIndex;
+            for (size_t arm = 0; arm < branch.armCount; ++arm) {
                 plan->branchArmEntries.push_back(armEntries.entry(ref, arm));
                 plan->branchArmTails.push_back(armEntries.tail(ref, arm));
             }
+            const uint32_t at = static_cast<uint32_t>(plan->branches.size());
+            plan->step[branch.head]  = ExecStep::BranchHead;
+            plan->step[branch.merge] = ExecStep::BranchMerge;
+            plan->branchAt[branch.head]  = at;
+            plan->branchAt[branch.merge] = at;
+            plan->branches.push_back(branch);
         }
         if (!node || node->kind != GCNodeKind::Func) {
             continue;
@@ -2387,29 +2408,28 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
         const bool writesCaptures = node != nullptr && funcWriteMaskOf(graph, ref) != 0;
         plan->directCallTailEligible[idx] =
             anchorOk && (ref == plan->tailValueRef) && !writesCaptures;
-        plan->directCallFeedsTailJoin[idx] =
-            !writesCaptures && std::find(tailJoinArmValues.begin(), tailJoinArmValues.end(), ref) !=
-                                   tailJoinArmValues.end();
+        plan->directCallFeedsTailBranch[idx] =
+            !writesCaptures && std::find(tailBranchArmValues.begin(), tailBranchArmValues.end(), ref) !=
+                                   tailBranchArmValues.end();
     }
     plan->tailAnchorOk = anchorOk;
     if (anchorOk) {
-        if (plan->tailValueIsJoin) {
-            plan->tailJoins.push_back(plan->tailValueRef);
+        if (plan->tailValueIsBranch) {
+            plan->tailBranchValues.push_back(plan->tailValueRef);
         }
-        for (const gc_node_ref_t value : tailJoinArmValues) {
-            if (graph.node(value)->kind == GCNodeKind::Join) {
-                plan->tailJoins.push_back(value);
+        for (const gc_node_ref_t value : tailBranchArmValues) {
+            if (graph.view().isBranchValue(value)) {
+                plan->tailBranchValues.push_back(value);
             }
         }
         for (size_t idx = 0; idx < count; ++idx) {
-            if (plan->directCallTailEligible[idx] || plan->directCallFeedsTailJoin[idx]) {
+            if (plan->directCallTailEligible[idx] || plan->directCallFeedsTailBranch[idx]) {
                 plan->tailCalls.push_back(plan->topo[idx]);
             }
         }
         std::ranges::sort(plan->tailCalls);
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-    plan->branchArmEntryOffsets[count] = static_cast<uint32_t>(plan->branchArmEntries.size());
     buildLoopTables(graph, *plan);
     // The storage plan and the references that come back are one walk
     // (the last use is computed by the storage walk, not written twice), so the second

@@ -226,49 +226,33 @@ static bytecode_vec_t compileRuntimeGraph(
     std::unordered_set<camel::runtime::gc_node_ref_t> topoNodeSet(
         topoSortedIndices.begin(),
         topoSortedIndices.end());
-    // JOINs in tail position, and the calls in tail position (the plan's rule): a call ending an
-    // arm of a tail JOIN is a tail call.
-    const std::unordered_set<camel::runtime::gc_node_ref_t> tailJoins(
-        plan.tailJoins.begin(),
-        plan.tailJoins.end());
+    // The merges of branches in tail position, and the calls in tail position (the plan's rule):
+    // a call ending an arm of a tail branch is a tail call.
+    const std::unordered_set<camel::runtime::gc_node_ref_t> tailBranchValues(
+        plan.tailBranchValues.begin(),
+        plan.tailBranchValues.end());
 
-    unordered_map<camel::runtime::gc_node_ref_t, vector<size_t>> brchTargetMap;
-    unordered_map<camel::runtime::gc_node_ref_t, vector<pair<size_t, size_t>>> joinTargetMap;
+    // By position of the plan: the jumps that land where an arm starts (brchTargetMap) and the
+    // ones that land at a merge (joinTargetMap).
+    unordered_map<size_t, vector<size_t>> brchTargetMap;
+    unordered_map<size_t, vector<pair<size_t, size_t>>> joinTargetMap;
     unordered_map<camel::runtime::gc_node_ref_t, size_t> valueProducerMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
     unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
 
-    // An arm runs from its entry to its tail and then must leave for the JOIN rather than fall
-    // into the next arm: every arm tail laid out between its BRCH and JOIN gets a JUMP to the
-    // JOIN after it (the one before the JOIN itself is folded away by the optimizer). An arm with
-    // nothing to run has the JOIN for its tail.
-    unordered_map<camel::runtime::gc_node_ref_t, vector<camel::runtime::gc_node_ref_t>>
-        armExitJoins;
-    {
-        unordered_map<camel::runtime::gc_node_ref_t, size_t> position;
-        for (size_t i = 0; i < topoSortedIndices.size(); ++i) {
-            position[topoSortedIndices[i]] = i;
-        }
-        for (const auto brch : topoSortedIndices) {
-            const auto *node = graph->node(brch);
-            if (!node || node->kind != camel::runtime::GCNodeKind::Brch) {
+    // An arm runs from its entry to its tail and then must leave for the merge rather than fall
+    // into the next arm: every arm tail laid out between its head and merge gets a JUMP to the
+    // merge after it (the one before the merge itself is folded away by the optimizer). An arm
+    // with nothing to run has the merge for its tail. Keyed by the position of the tail.
+    unordered_map<size_t, vector<size_t>> armExitMerges;
+    for (const camel::runtime::ExecBranch &branch : plan.branches) {
+        for (const size_t tail : plan.armTailsOf(branch)) {
+            if (tail <= branch.head || tail >= branch.merge) {
                 continue;
             }
-            const auto join = graph->nodeBodyAs<camel::runtime::GCBrchBody>(brch)->join;
-            auto joinPos    = position.find(join);
-            if (joinPos == position.end()) {
-                continue;
-            }
-            for (const auto tail : plan.branchArmTailsOfNode(brch)) {
-                auto tailPos = position.find(tail);
-                if (tailPos == position.end() || tailPos->second <= position.at(brch) ||
-                    tailPos->second >= joinPos->second) {
-                    continue;
-                }
-                auto &joins = armExitJoins[tail];
-                if (std::find(joins.begin(), joins.end(), join) == joins.end()) {
-                    joins.push_back(join);
-                }
+            auto &merges = armExitMerges[tail];
+            if (std::find(merges.begin(), merges.end(), branch.merge) == merges.end()) {
+                merges.push_back(branch.merge);
             }
         }
     }
@@ -282,7 +266,7 @@ static bytecode_vec_t compileRuntimeGraph(
         const size_t bytecodeStart = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
 
-        if (auto it = brchTargetMap.find(runtimeNodeIndex); it != brchTargetMap.end()) {
+        if (auto it = brchTargetMap.find(i); it != brchTargetMap.end()) {
             for (size_t jumpIndex : it->second) {
                 auto &header     = bytecodes[jumpIndex];
                 header.fastop[0] = as_index(bytecodes.size());
@@ -463,20 +447,11 @@ static bytecode_vec_t compileRuntimeGraph(
                 camel::execute::shapeOfNode(*graph, runtimeNodeIndex);
             shape != camel::execute::OperShape::None) {
             emitShaped(shape);
-        } else
-        switch (record->kind) {
-        case camel::runtime::GCNodeKind::Brch: {
-            appendBytecode(bytecodes, OpCode::BRCH, record->dataIndex, {}, normOps, withOps);
-            const size_t armCount = graph->view().regionsOwnedBy(runtimeNodeIndex).size();
-            for (size_t armIndex = 0; armIndex < armCount; ++armIndex) {
-                const auto armEntry = plan.branchArmEntriesOf(i)[armIndex];
-                GUARD(
-                    armEntry != camel::runtime::kInvalidNodeRef,
-                    std::format(
-                        "FastVM runtime compile cannot resolve BRCH arm {} entry in graph '{}'.",
-                        armIndex,
-                        graph->name()));
-                brchTargetMap[armEntry].push_back(bytecodes.size());
+        } else if (plan.step[i] == camel::runtime::ExecStep::BranchHead) {
+            const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            appendBytecode(bytecodes, OpCode::BRCH, branch.choiceSlot, {}, normOps, withOps);
+            for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
+                brchTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
             }
             if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
@@ -487,13 +462,12 @@ static bytecode_vec_t compileRuntimeGraph(
             }
 
             continue;
-        }
+        } else if (plan.step[i] == camel::runtime::ExecStep::BranchMerge) {
+            const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            const bool isTail = tailBranchValues.contains(branch.value);
 
-        case camel::runtime::GCNodeKind::Join: {
-            const bool isTail = tailJoins.contains(runtimeNodeIndex);
-
-            if (joinTargetMap.find(runtimeNodeIndex) != joinTargetMap.end()) {
-                for (const auto &[jumpIdx, fromIdx] : joinTargetMap[runtimeNodeIndex]) {
+            if (joinTargetMap.find(i) != joinTargetMap.end()) {
+                for (const auto &[jumpIdx, fromIdx] : joinTargetMap[i]) {
                     auto &jump     = bytecodes[jumpIdx];
                     auto &from     = bytecodes[fromIdx];
                     jump.fastop[0] = as_index(bytecodes.size());
@@ -501,9 +475,15 @@ static bytecode_vec_t compileRuntimeGraph(
                         from.opcode = OpCode::TAIL;
                     }
                 }
-                joinTargetMap.erase(runtimeNodeIndex);
+                joinTargetMap.erase(i);
             }
 
+            // The merge reads the arm taken from the choice slot and copies that arm's value.
+            normOps.assign(1, static_cast<data_idx_t>(branch.choiceSlot));
+            withOps.clear();
+            for (const auto armValue : graph->view().armResultsOf(branch.brch)) {
+                withOps.push_back(runtimeDataIndexOf(graph, armValue));
+            }
             appendBytecode(
                 bytecodes,
                 OpCode::JOIN,
@@ -513,9 +493,8 @@ static bytecode_vec_t compileRuntimeGraph(
                 withOps,
                 true,
                 {.pType = record->dataType()});
-
-            break;
-        }
+        } else
+        switch (record->kind) {
 
         case camel::runtime::GCNodeKind::Call:
             appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
@@ -703,7 +682,7 @@ static bytecode_vec_t compileRuntimeGraph(
             valueProducerMap[runtimeNodeIndex] = currIdx;
         }
 
-        if (auto exits = armExitJoins.find(runtimeNodeIndex); exits != armExitJoins.end()) {
+        if (auto exits = armExitMerges.find(i); exits != armExitMerges.end()) {
             size_t fromIdx = currIdx;
             if (auto it = valueProducerMap.find(runtimeNodeIndex); it != valueProducerMap.end()) {
                 fromIdx = it->second;
@@ -717,8 +696,8 @@ static bytecode_vec_t compileRuntimeGraph(
             const bool armEndsWithValue =
                 armValue != camel::runtime::kInvalidNodeRef &&
                 camel::execute::runtimeArmEndsWithValue(graph, runtimeNodeIndex, armValue);
-            for (const auto joinNode : exits->second) {
-                joinTargetMap[joinNode].push_back({
+            for (const auto mergePosition : exits->second) {
+                joinTargetMap[mergePosition].push_back({
                     bytecodes.size(),
                     armEndsWithValue ? fromIdx : bytecodes.size(),
                 });
