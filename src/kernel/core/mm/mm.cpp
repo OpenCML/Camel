@@ -63,6 +63,14 @@ struct GraphSpaceLedger {
     std::atomic<uint64_t> programsFinal{0};
     std::atomic<uint64_t> versionsMax{0};
     std::atomic<uint64_t> versionsFinal{0};
+    // The live set a graph space holds, counted where a version is bound or freed rather than only
+    // at a collection: a run whose space never collects still has a reading. `versionsMax` stays
+    // the largest set a collection saw (the criterion the plans read); these two are the set as it
+    // stands, and the flag says whether the reading was taken at all -- a zero would claim no
+    // version was ever alive.
+    std::atomic<uint64_t> liveVersionsMax{0};
+    std::atomic<uint64_t> liveVersionsFinal{0};
+    std::atomic<bool> versionsRecorded{false};
 };
 GraphSpaceLedger graphLedger;
 
@@ -425,15 +433,28 @@ void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanosec
     graphLedger.versionsFinal.store(versions, std::memory_order_relaxed);
 }
 
+void noteGraphVersionCount(size_t versions) {
+    raiseTo(graphLedger.liveVersionsMax, versions);
+    graphLedger.liveVersionsFinal.store(versions, std::memory_order_relaxed);
+    graphLedger.versionsRecorded.store(true, std::memory_order_relaxed);
+}
+
 void reportSpaceUsage(std::ostream &os) {
     os << "[camel] spaces:";
     printSpaceUsage(os, "graph", graphSpace().usage());
     os << " graph_collections=" << graphLedger.collections.load()
        << " graph_sweep_ms=" << graphLedger.nanoseconds.load() / 1000000.0
        << " graph_programs_max=" << graphLedger.programsMax.load()
-       << " graph_programs_final=" << graphLedger.programsFinal.load()
-       << " graph_versions_max=" << graphLedger.versionsMax.load()
-       << " graph_versions_final=" << graphLedger.versionsFinal.load();
+       << " graph_programs_final=" << graphLedger.programsFinal.load();
+    // A reading that was never taken says so: printing zero would claim no version was alive.
+    if (graphLedger.versionsRecorded.load(std::memory_order_relaxed)) {
+        os << " graph_versions_max=" << graphLedger.versionsMax.load()
+           << " graph_versions_final=" << graphLedger.versionsFinal.load()
+           << " graph_versions_live_max=" << graphLedger.liveVersionsMax.load()
+           << " graph_versions_live_final=" << graphLedger.liveVersionsFinal.load();
+    } else {
+        os << " graph_versions: not recorded (no counter built)";
+    }
     printSpaceUsage(os, "perm", permSpace().usage());
     printSpaceUsage(os, "meta", metaSpace().usage());
     os << '\n';

@@ -216,7 +216,13 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
 Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
     LocalArena &local = localArena(layout->graph);
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().frameTake;
+    }
     if (local.free.empty()) {
+        if constexpr (camel::profile::kProfile) {
+            ++camel::profile::counters::thread().frameListEmpty;
+        }
         GraphArena &arena = *local.arena;
         std::scoped_lock lock(arena.mutex);
         if (arena.freeFrames.empty())
@@ -248,8 +254,14 @@ void TaskflowFramePool::release(Frame *frame) {
     LocalArena &local = localArena(frame->runtimeGraph());
     setActive(frame, false);
     local.free.push_back(frame);
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().frameGive;
+    }
     if (local.free.size() > kLocalMax) [[unlikely]] {
         // A deep recursion unwinding, or frames released on a thread that did not take them.
+        if constexpr (camel::profile::kProfile) {
+            ++camel::profile::counters::thread().frameListOver;
+        }
         std::scoped_lock lock(local.arena->mutex);
         local.arena->freeFrames.insert(
             local.arena->freeFrames.end(),

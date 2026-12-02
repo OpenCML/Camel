@@ -287,7 +287,9 @@ class DraftGraphBuilder {
     bool hasFuncTarget(runtime::gc_node_ref_t nodeId) const { return hasFuncTarget(ref(nodeId)); }
     /// Whether a node is a placeholder for a name this builder has not settled (addDrefNode).
     bool hasDrefTarget(runtime::DraftNodeRef node) const { return drefTargets_.contains(node.id); }
-    bool hasDrefTarget(runtime::gc_node_ref_t nodeId) const { return drefTargets_.contains(nodeId); }
+    bool hasDrefTarget(runtime::gc_node_ref_t nodeId) const {
+        return drefTargets_.contains(nodeId);
+    }
     const DrefTarget &drefTarget(runtime::DraftNodeRef node) const;
     const DrefTarget &drefTarget(runtime::gc_node_ref_t nodeId) const {
         return drefTarget(ref(nodeId));

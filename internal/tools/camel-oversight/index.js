@@ -550,15 +550,25 @@ export function apply(ctx, rawConfig) {
     // The item table is items.js's (also used by scripts/work.mjs). What it cannot know is who is on an
     // item: that is this plugin's binding table, joined in here -- the coordinator's children by the
     // item they are bound to, and the other side's helpers registered through /oversee/bind.
-    const holdersOf = (lanes) => {
+    // A hand is a binding row, and the item is the row's own or, for a row written before an item was
+    // required, the item the lane's name belongs to: the rows are one table, so an older row cannot make
+    // an item read as nobody's while a lane works it.
+    const holdersOf = (lanes, ids) => {
         const rows = []
-        if (lanes && Array.isArray(lanes.lanes)) for (const member of lanes.lanes) if (member.item) rows.push({ item: member.item, who: member.name || member.id })
-        if (lanes && Array.isArray(lanes.external)) for (const row of lanes.external) if (row.item) rows.push({ item: row.item, who: row.agent })
-        return rows
+        if (lanes && Array.isArray(lanes.lanes)) for (const member of lanes.lanes) rows.push({ item: member.item, lane: member.lane, who: member.name || member.id })
+        if (lanes && Array.isArray(lanes.external)) for (const row of lanes.external) rows.push({ item: row.item, lane: row.lane, who: row.agent })
+        // A row whose child is gone still names who was on the item: the item reads as held by a hand
+        // that has left, not as nobody's, which is what somebody reading the table needs to see.
+        if (lanes && Array.isArray(lanes.stale)) for (const row of lanes.stale) rows.push({ item: row.item, lane: row.lane, who: `${row.agent}（行已过期）` })
+        return hot.items.module.handsFrom(rows, ids || [])
     }
     const itemTableOf = (itemsReading, lanes) => {
         if (!itemsReading || itemsReading.unreadable || itemsReading.unconfigured) return itemsReading || { unconfigured: true }
-        return { ref: itemsReading.ref, orphans: itemsReading.orphans, rows: hot.items.module.attachHands(itemsReading.rows, holdersOf(lanes)) }
+        return {
+            ref: itemsReading.ref,
+            orphans: itemsReading.orphans,
+            rows: hot.items.module.attachHands(itemsReading.rows, holdersOf(lanes, itemsReading.ids)),
+        }
     }
     const itemsState = () => {
         const table = itemTableOf(reading && reading.items, lanesNow)
@@ -581,12 +591,27 @@ export function apply(ctx, rawConfig) {
         }
     }
     // An item number a binding may name: a directory under internal/work on the pushed line.
-    const knownItem = async (item) => {
+    const itemIds = async () => {
         if (!config.repo) return { error: 'no repo in the config, so the item cannot be checked' }
         const ref = await hotRef(config.repo)
         const runner = (args) => gitIn(config.repo, args).then((out) => out.trim())
-        const ids = await hot.items.module.gitSource(runner, ref).ids()
-        return ids.includes(item) ? {} : { error: `no item '${item}' on ${ref} (internal/work/${item}/item.toml)` }
+        return { ref, ids: await hot.items.module.gitSource(runner, ref).ids() }
+    }
+    const knownItem = async (item) => {
+        const known = await itemIds()
+        if (known.error) return known
+        const ids = known.ids
+        return ids.includes(item) ? {} : { error: `no item '${item}' on ${known.ref} (internal/work/${item}/item.toml)` }
+    }
+    // The channel's rule for a dispatch, applied before it is queued: the item it is filed under exists
+    // on the pushed line, and the card's title starts with that item. The rule itself is items.js's, so
+    // what the route refuses and what a test reads are one implementation; the route adds the reading of
+    // the item list and the status (`sayStatus`): 404 the item is not there, 400 the card names none or
+    // another. Nothing reaches a queue before this passes, so no client can go around it.
+    const sayCheck = async (item, text) => {
+        const known = await itemIds()
+        if (known.error) return known.error
+        return hot.items.module.sayProblem({ item, text, ids: known.ids, ref: known.ref })
     }
     // The one way a row enters the table, for the model's tool and the channel's route.
     const bindRow = async ({ agent, slot, lane, worktree, item }) => {
@@ -1053,7 +1078,13 @@ export function apply(ctx, rawConfig) {
         const text = typeof body.text === 'string' ? body.text.trim() : ''
         const mode = body.mode === 'steer' ? 'steer' : 'queue'
         const item = typeof body.item === 'string' && body.item.trim() ? body.item.trim() : null
-        if (!id || !text) return answer(res, 400, { error: 'body must be {"id": "...", "text": "...", "mode"?: "queue"|"steer"}' })
+        if (!id || !text) return answer(res, 400, { error: 'body must be {"item": "...", "id": "...", "text": "...", "mode"?: "queue"|"steer"}' })
+        // The item is part of what a dispatch is, not a decoration on it: a message that names none, or
+        // names one the pushed line does not have, is refused here and never queued, whichever client
+        // sent it. A title that starts with another item's number is refused for the same reason -- the
+        // card and the filing have to name one thing.
+        const problem = await sayCheck(item, text)
+        if (problem) return answer(res, hot.items.module.sayStatus(problem), { error: problem, item })
         if (delivered.has(id)) return answer(res, 200, { id, duplicate: true, deliveredAt: delivered.get(id).at })
         const agent = target(typeof body.session === 'string' ? body.session : '')
         if (!agent) return answer(res, 409, { error: 'no session has claimed the channel (oversight_claim), and the request names none', sessions: sessionsNow() })

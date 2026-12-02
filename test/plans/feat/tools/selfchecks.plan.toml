@@ -858,3 +858,42 @@ expect_exit = 0
 expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_items_enforce"
+tier = "slow"
+desc = "`test/tools/oversight-items-enforce.test.mjs`: a dispatch the channel files must name the item it is for, that item must be on the pushed line, and a title that carries another item's number is refused -- read from the same functions the say route calls, so the status (400, 404, 202) and the line are what a client gets; the hands on an item are the binding log's rows, one row per agent, a row without an item read from its lane name; a dispatch an item's history does not record is named by the command-line reader, and is quiet once recorded; an item in development with no hand fires the watch's own rule; and an item file that does not parse is named while the rest of the table still reads."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-items-enforce.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.backend_differential_selection"
+tier = "slow"
+desc = "`test/tools/backend-differential-selection.test.mjs`: `test/tools/backend-differential.mjs` reads a block's program from `case` or from the first word of `args`, and a block that names neither is left out as one `[EXCLUDED]` line naming the block and what it lacks instead of ending the run in a crash -- `--list` prints both spellings by their repository-relative path without running anything, the real run's report names both, and a `camel` that cannot start is a reading of `no-answer` rather than a crash. The fixture is a stub tree under `test/results/`: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backend-differential-selection.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backend-differential selection: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_revert"
+tier = "slow"
+desc = "`test/tools/merge-batch-revert.test.mjs`: `scripts/merge-batch.mjs` says when landing a lane would revert a file and does not call that `changes nothing` -- a lane whose version of a page is superseded on the tip (a true merge keeps the tip's whole newer version) prints a `would revert:` line naming the file, is skipped by default with a reason naming the file and `--allow-revert`, and lands only under `--allow-revert`, as a merge commit whose second parent is the lane's while its page keeps the tip's version; a lane whose content the tip already has still reads `changes nothing`. The judgement is the merge result and the file's line counts, never the committer time: the fixture's commits can share a second and the answer must not change. Both lanes change `internal/work/` records only, so the fixture is one bare remote and scratch clones: no build and no plan run, and the stub build it is passed must not be reached."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-revert.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000

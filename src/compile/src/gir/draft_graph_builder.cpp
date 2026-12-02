@@ -365,11 +365,12 @@ runtime::DraftNodeRef DraftGraphBuilder::addGateNode(camel::core::type::Type *ty
 runtime::DraftNodeRef DraftGraphBuilder::addDrefNode(DrefTarget target) {
     // The placeholder is a void Data node the builder marks in drefTargets_; it is never part of a
     // frozen graph (isDrefNode, and the check at the freeze).
-    const runtime::gc_node_ref_t id = draft().addNode(runtime::DraftNodeInit{
-        .dataIndex = 0,
-        .dataType  = camel::core::type::Type::Void(),
-        .kind      = runtime::GCNodeKind::Data,
-    });
+    const runtime::gc_node_ref_t id = draft().addNode(
+        runtime::DraftNodeInit{
+            .dataIndex = 0,
+            .dataType  = camel::core::type::Type::Void(),
+            .kind      = runtime::GCNodeKind::Data,
+        });
     const auto node                 = ref(id);
     registerDrefTarget(node, std::move(target));
     return node;

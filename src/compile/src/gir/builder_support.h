@@ -227,8 +227,8 @@ inline bool nodeIsKind(node_handle_t node, runtime::GCNodeKind kind) {
     return node != nullptr && nodeKindOf(node) == kind;
 }
 
-/// Whether a node is a builder placeholder for a name not settled yet. Such a node exists only while
-/// a graph is built; the freeze refuses a live one.
+/// Whether a node is a builder placeholder for a name not settled yet. Such a node exists only
+/// while a graph is built; the freeze refuses a live one.
 inline bool isDrefNode(node_handle_t node) {
     return node != nullptr && nodeGraphOf(node)->hasDrefTarget(node);
 }

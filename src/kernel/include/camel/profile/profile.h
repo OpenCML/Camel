@@ -269,6 +269,15 @@ bool kernelTiming() noexcept;
 void setVariantTrace(bool on);
 bool variantTrace() noexcept;
 
+/// The commit-check counts (`std::profile commit_check_counts=true`): one line per commit with the
+/// `--commit-check` reading in force, the graphs the published and the starting program hold, the
+/// graphs the commit re-encoded, and the entries the check loop walked. A reading of its own; it
+/// starts nothing, and it is set before any pass can execute the program. Only a profile build
+/// carries the code that prints it (`camel/profile/build_mode.h`, `kProfile`); the flag itself is
+/// kept in every build so that the site which prints needs no second question.
+void setCommitCheckCounts(bool on);
+bool commitCheckCounts() noexcept;
+
 /// Writes the text report (what `std::profile` prints) to `os`, and stops recording.
 void reportText(std::ostream &os, const ReportOptions &options);
 /// The same report as one JSON object, without stopping the recording (for tests and tools).

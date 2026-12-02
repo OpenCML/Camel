@@ -925,8 +925,30 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
         return true;
     }
     // Two different fresh allocations, or a fresh one and a received value: different objects.
-    // Two received values may be one (a caller passes one cell twice).
-    return x.kind == ValueOrigin::Kind::Port && y.kind == ValueOrigin::Kind::Port;
+    if (x.kind != ValueOrigin::Kind::Port || y.kind != ValueOrigin::Kind::Port) {
+        return false;
+    }
+    // Two received values may be one: a caller passes one cell twice. Two `var` parameters of this
+    // graph are the case that cannot happen -- a call that gives one name to both is refused as
+    // `VarArgumentSameRoot` (design principles 3.5), so the two cells are
+    // two cells however a caller reaches them. A handle is what that refusal leaves out: two names
+    // of one handle (`var b = a`) are two names and one object, so a `var` parameter of a handle
+    // type keeps the conservative answer.
+    const auto varFormalOf = [&graph](gc_node_ref_t port) -> bool {
+        const auto norm = graph.normPorts();
+        const auto at   = std::find(norm.begin(), norm.end(), port);
+        if (at == norm.end()) {
+            return false;
+        }
+        const size_t index                               = static_cast<size_t>(at - norm.begin());
+        const camel::core::type::FunctionType *signature = graph.funcType();
+        if (signature == nullptr || index >= signature->normTypesCount() ||
+            !signature->normIsVarAt(index)) {
+            return false;
+        }
+        return !sem::isHandleType(signature->normTypeAt(index));
+    };
+    return !(varFormalOf(x.node) && varFormalOf(y.node));
 }
 
 sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) const {

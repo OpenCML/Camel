@@ -463,8 +463,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
         if (step.isIndex) {
             // The index is a value of the program: evaluated once, and named for the set below.
             node_handle_t indexValue = valueOf(visitOperand(step.node->at(2), step.node));
-            if (isDrefNode(indexValue) ||
-                boundWithArgs_.contains(indexValue)) {
+            if (isDrefNode(indexValue) || boundWithArgs_.contains(indexValue)) {
                 rejectNameWithoutValue(indexValue, "the index", step.node->at(2));
             }
             step.selector        = bindTemporary(indexValue);

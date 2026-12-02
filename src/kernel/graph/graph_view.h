@@ -384,14 +384,14 @@ class GraphView {
     ///
     /// This is **not** the question "can this ref be asked about at all", and the difference is
     /// deliberate: a JOIN holds a node record and answers its ports (`inputs`, `users`,
-    /// `predecessors`) while answering false here. A port list is a fact about the graph's edges. A kind is one of the nine,
-    /// and `kindOf` still answers for these places -- with the nearest kind, not with "no kind":
-    /// a JOIN is `Brch` (each adapter's `viewKind` maps it there: one kind for a branch and its
-    /// merge point) and a dead place is `Data`. That answer is not a fact about a node --
-    /// nothing in this face reads it as one -- because there is no tenth kind for a place the
-    /// vocabulary does not carry. A dead place is where the two representations part: a frozen
-    /// graph keeps its record, so its port lists are the graph's (empty once it has none), while a
-    /// draft keeps only the number, so `inputs` answers nothing there.
+    /// `predecessors`) while answering false here. A port list is a fact about the graph's edges. A
+    /// kind is one of the nine, and `kindOf` still answers for these places -- with the nearest
+    /// kind, not with "no kind": a JOIN is `Brch` (each adapter's `viewKind` maps it there: one
+    /// kind for a branch and its merge point) and a dead place is `Data`. That answer is not a fact
+    /// about a node -- nothing in this face reads it as one -- because there is no tenth kind for a
+    /// place the vocabulary does not carry. A dead place is where the two representations part: a
+    /// frozen graph keeps its record, so its port lists are the graph's (empty once it has none),
+    /// while a draft keeps only the number, so `inputs` answers nothing there.
     ///
     /// Do not "fix" that by letting a JOIN into `nodes()`: `nodes()` answers what nodes the graph
     /// has, and whether a JOIN -- the merge point of a branch, not a value the graph computes -- is

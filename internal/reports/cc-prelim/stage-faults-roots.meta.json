@@ -19,5 +19,19 @@
   "rows": 5,
   "implementation": {
     "std::nvm": "the red cells are std::nvm runs of the generated prefixes"
-  }
+  },
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
+  },
+  "reps": "1: grouping of the recorded faults, no repetition applies",
+  "take": "the group count the E9 record gives"
 }

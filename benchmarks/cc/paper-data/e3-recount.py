@@ -1,3 +1,7 @@
+#!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 # Produces the per-stage line counts the paper's E3 table reads, with the same counter the archive's
 # eval script used (a line counts when, after removing comments and string-literal contents, a
 # non-blank character remains), for both the Camel library and the native side at one tip.
@@ -5,7 +9,6 @@
 # Needs: the three source files as arguments (the Camel stage file, the native generic file, the
 # native opt file) and nothing else -- it reads them and prints the table; it never runs the compiler.
 # Usage: python e3-recount.py <cml> <generic.cpp> <opt.cpp>
-#!/usr/bin/env python3
 """E3 per-stage line count at a given tip, by the SAME counter the archive used.
 
 Counter, ranges and stage order are taken from Camel-Archive/CC2027/eval/scripts/e3_loc.py

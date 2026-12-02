@@ -1025,8 +1025,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     chosen =
                         overloadValueFor(node, tt::as_ptr<FunctionType>(expected), inputs[i].expr);
                 }
-                if (chosen == nullptr && !boundWithArgs_.contains(node) &&
-                    isDrefNode(targetNode) &&
+                if (chosen == nullptr && !boundWithArgs_.contains(node) && isDrefNode(targetNode) &&
                     !genericDrefs_.contains(targetNode) &&
                     std::holds_alternative<oper_group_ptr_t>(
                         nodeGraphOf(targetNode)->drefTarget(targetNode))) {
