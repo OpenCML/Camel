@@ -3075,8 +3075,7 @@ slot_t TaskflowExecSchedPass::executeLinearNode(
     // The same rows as the task path's, at the same place: the node, then its position's rows
     // (`executePreparedNode`). The kinds that keep theirs elsewhere are the same.
     const auto *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop ||
-        node->kind == GCNodeKind::Each) {
+    if (camel::runtime::rowsRunAtRegionExit(node->kind)) {
         return executeLinearNodeBody(graph, nodeRef, frame, plan, region);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
@@ -3435,8 +3434,7 @@ slot_t TaskflowExecSchedPass::executePreparedNode(
     // LOOP or EACH node, whose position runs every round and whose rows run at its exit
     // (`loopEnd`).
     const GCNode *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop ||
-        node->kind == GCNodeKind::Each) {
+    if (camel::runtime::rowsRunAtRegionExit(node->kind)) {
         return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {

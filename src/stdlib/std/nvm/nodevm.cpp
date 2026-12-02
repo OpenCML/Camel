@@ -851,8 +851,7 @@ slot_t NodeVMSchedPass::call(
             // with its count where the call ran -- before every reader, because the edge the plan
             // has from the call to each reader is also what runs this node first
             // (camel/execute/operator_call.h, `runNode`).
-            if (n->kind != GCNodeKind::Oper && n->kind != GCNodeKind::Loop &&
-                n->kind != GCNodeKind::Each) {
+            if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
                 (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
                     return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
                 });
