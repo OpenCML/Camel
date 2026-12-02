@@ -115,7 +115,11 @@ for (const ExecLoop &loop : plan.loops) {
 | 症状 | 图里一个节点、运行期每轮一个新 box ⇒ 归还少于产出：`created=4 released=2 live=2`，环后那次 `state::get(last)` 命中 count 已放掉的 box。**四个后端同红**（该 plan 条目自己写着 "nvm/fvm/jit/prl alike"） | `each` 之后那次读 SIGABRT。**只有 prl**；`nvm`/`fvm`/（`-t 1` 的 prl 仍同）实测 PASS/炸见第 1 节 |
 | 缺的那一件东西 | 表示层：**一行能命名"上一轮那个值"**（`exec_plan.cpp:1626-1634` 的话：a per-round version of the value in the representation） | 判据层：**"每轮都跑"不能用线性下标区间判**（`:1635-1649` 的 `[begin, position]` 假设了线性顺序就是运行顺序，而 prl 不保证，`:640-645` 自陈） |
 
-**一句「同一个根 / 不是」：不是同一个根。** 两者共用 `loopRepeatingOver` 这一个函数、站在它的同一个 `if` 的两边（值在环内 ⇒ 留在环内、缺"上一轮的值"；值在环外 ⇒ 抬到环口、依赖"线性即运行顺序"）；`box_of_a_round` 在四个后端同红，是表示层缺口；B7 只在 prl 红，是判据层缺口。**修 `box_of_a_round` 的那件东西（每轮一版的值）修不掉 B7，反之亦然** —— 这一点值得带给决策者：两件必须分开开票，不能当一个缺陷合修。
+## 3.6 结论句（可直接抄进 backlog）
+
+**`box_of_a_round` 与 B7 不是同一个根：两者共用 `loopRepeatingOver` 这一个函数、站在它的同一个 `if` 的两边**（值在环内 ⇒ 归还留在环内、缺"能命名上一轮那个值"的一行；值在环外 ⇒ 归还抬到环口、依赖"线性下标即运行顺序"）；前者是**表示层缺口**（`created=4 released=2 live=2`，`nvm`/`fvm`/`jit`/`prl` 四个后端同红），后者是**判据层缺口**（只有 `std::prl` 红，`-t 1` 同，`nvm`/`fvm` PASS）。
+
+⇒ **修 `box_of_a_round` 的那件东西（每轮一版的值）修不掉 B7，修 B7 的判据也修不掉 `box_of_a_round`。两件必须分开开票、分开验收**：`box_of_a_round` 的验收是 `created=4 released=4 live=0` 且程序打印 `2`；B7 的验收是 `probe-b7/g_one_round_trailing.cml` 在 `std::prl`（含 `-t 1`）下 exit 0 且打印 `1`。
 ## 4. 问题 3：是否只有「降级出来的 LOOP」、是否与 `fallback.reason="writes"` 强相关
 
 - **不是只有降级出来的 LOOP**：`n` 的体只读 `state::get(r)`（不写 ⇒ 按 `builder.h:3604-3611` 的判据不构成 `writes` 冲突，不该降级），它照样 SIGABRT。
@@ -150,6 +154,7 @@ camel probe-b7/v_each_untouched.cml std::prl         # 体不碰 Ref：不炸
 - 新 tip 相对我的树改了 9 个 `src/` 文件，其中 **`src/stdlib/std/prl/taskflow.cpp` 与 `taskflow.h`（`std::prl` 后端本身）**、`src/kernel/core/operator_table.cpp`、`src/kernel/include/camel/core/operator_semantics.h`、`src/stdlib/array.cml`、`src/stdlib/std/builtin/operators/array.cpp`、`src/kernel/core/mm/native_kernel.*`。
 - 我引的四个文件 **`exec_plan.cpp`、`builder_control.cpp`、`state/module.cpp`、`loop_frame.h` 在新 tip 上未被改动**，所以上面第 2、3 节的行号对当尖仍然对得上；但 **`std::prl` 的调度实现变了**，本页所有「炸 / 不炸」是 `d5f7d1788b` 上的读数。
 - 因此：在当尖上说「现在仍炸」之前，要在 `4b0a477c87` 上重跑一次 `probe-b7/g_one_round_trailing.cml std::prl`（我本轮不建、不切、不构建 —— 构建机 13:50 前不归我）。若当尖已修，`taskflow.cpp` 的那两个改动就是候选；若未修，本页的三问与复现例直接可用。
+
 
 
 
