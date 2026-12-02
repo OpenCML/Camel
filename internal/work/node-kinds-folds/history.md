@@ -13,3 +13,14 @@
 判据：这三例回到 node-kinds 之前的结果（autodiff parity 不新增 `different`，库拒绝数不回退），`check_screens` 通过。
 
 `dev-transforms-2` 与 `dev-editblocks` 都撞到 (a)，由这条车道统一修，他们换底即可。
+
+## 2026-12-03: 收口——无缺陷，是分支落后所现
+
+判据三条在当尖（`16f8d4414b`）上全绿：`feat/linear/loops` + `feat/opt/screens`（五后端）`260/260`，`feat/modules/onnx` `124/124`，三例 `loops.discrete_loop_state`、`onnx.export_loop_values`、`onnx.export_train_step_adam_dump` 全 `[PASS]`，`[TREE] clean`。
+
+「改前」的树是 node-kinds 落地笔 `e8458a7ec4`：`total 256, pass 255, fail 1`，唯一红是
+`autodiff: a 'loop' state of type 'int[]' has no gradient channel, but its next value depends on a differentiated parameter…`（`src/stdlib/autodiff/pullback.cpp:2545-2549`）。**不是** split 的那句 `this loop is on the chain the exit reads and neither half has a value for it`，也不是 `std::opt check_screens=true failed with an internal error` —— 后两者在这个窗口里两侧都没出现。
+
+修它的不是一笔：把 `820fcd4667`（"Optimizer: expressions that are about to fold, and the names of member reads, merge first"，`mergeIntoEarlier` 被 fold 与 merge 阶段共用）单独 cherry-pick 到 `e8458a7ec4` 上，那条红**仍在**；再叠 `4505097e6c`（"Close the gaps the flip opened"）时有 6 处冲突、无法单笔移植。
+
+⇒ 结论：**现象只在"node-kinds 落地笔 → 收口"那个窗口里成立，换底到当尖（整段）才消**。`dm/core-editblocks@9281210649` 已经含 `820fcd4667`（`merge-base --is-ancestor` 为真、`mergeIntoEarlier` 命中 3 处），所以在那枝上也复现不出来。车道 `lane/node-kinds-folds` 保持 0 改动，不另立修复。
