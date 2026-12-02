@@ -1,12 +1,11 @@
 /**
- * A fold whose function is not written where the fold is keeps the refusal of an operator with no
- * forward rule, and is not answered with a zero.
+ * A fold whose function is not written where the fold is is refused, and is not answered with a
+ * zero.
  *
- * `reduce` over an array of weights (`:mark/reduce_arr`) takes the function it folds with. When that
- * function is written at the fold, the fold is lifted as the loop it is (`library_reduce_loop.cml`).
- * Here the function arrives as a parameter, so there is no body to lift the rounds from, and the
- * operator is refused by name -- as it was refused before the lift read folds, after the lift had
- * answered it with a gradient of `[0.0, 0.0, 0.0]`, a derivative nobody computed.
+ * `fold` over an array of weights takes the function it folds with. When that function is written
+ * at the fold, the fold is lifted as the loop it is (`library_reduce_loop.cml`). Here the function
+ * arrives as a parameter, so there is no body to lift the rounds from, and the lift refuses -- it
+ * does not answer with a gradient of `[0.0, 0.0, 0.0]`, a derivative nobody computed.
  */
 import { grad } from vjp
 

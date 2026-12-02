@@ -7,6 +7,7 @@
 
 #include "graph/graph_view.h"
 
+#include "fold_loop.h"
 #include "lift.h"
 #include "node_operator.h"
 #include "node_order.h"
@@ -931,6 +932,19 @@ bool liftGraph(
         return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
+    // A call of the library's left fold is lifted as the loop it is (`fold_loop.h`): the loop form
+    // computes the same value, and an array of elements that carry a tangent is what the loop lift
+    // walks. A fold whose function is not written where the fold is keeps the refusal of a call the
+    // lift has no rule for.
+    if (FoldLoop foldForm = foldLoopOf(state.context, state.program, function);
+        foldForm.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " fold=loop\n";
+        const camel::runtime::GCGraph &loop = *foldForm.graph;
+        state.loopForms.push_back(std::move(foldForm.program));
+        return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
+    } else if (!foldForm.why.empty()) {
+        os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
     }
     // A function that calls itself more than once in one call is a tree recursion (design
     // principles, "tree recursion"): its tangent is a tree of the same size as its calls, and a
@@ -4453,7 +4467,7 @@ bool liftGraph(
                 // operator whose effect is not stated, or that calls a function it is handed, and
                 // that takes a value with a direction and answers a value that has a space is
                 // differentiated by its rule or refused by name, and a zero there would be a
-                // derivative nobody computed (`:mark/reduce_arr` answered zeros that way). A print
+                // derivative nobody computed. A print
                 // that hands its argument on stays an effect: it is copied as written.
                 bool readsAMovingValue = false;
                 bool callsAHandedFunction = false;
