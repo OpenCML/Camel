@@ -1,0 +1,17 @@
+import { sum } from tensor
+
+type Worker = () => f32 pure
+
+#gpu
+func factory(taken: bool, x: f32[...], zero: f32) => (f32, Worker) sync {
+    let visible = if taken then sum(x + x) else zero
+    let work = func () => f32 { return sum(x) }
+    return (visible, work)
+}
+
+func main(mode: int) sync {
+    let x = [1.0, 2.0, 3.0, 4.0] as f32[4]
+    let result = factory(mode == 1, x, f32(0))
+    println(result.0)
+    if mode == 2 then sync { println(result.1()) } else sync { }
+}

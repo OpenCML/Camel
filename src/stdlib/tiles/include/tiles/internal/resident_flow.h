@@ -7,6 +7,7 @@
 
 #include "camel/runtime/graph.h"
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace camel::runtime {
@@ -23,9 +24,17 @@ struct BlockObservation {
     runtime::PortRole role;
 };
 
+/// Same-typed replacement operands for a FunctionClosure FILL in the prepared graph.
+struct BlockCaptureInputs {
+    const runtime::GCGraph *graph;
+    runtime::gc_node_ref_t capture;
+    std::vector<runtime::gc_node_ref_t> inputs;
+};
+
 /// Solve placements over ordinary array leaves before inserting host transfers. Failure means
 /// a resident value crossed a boundary without a typed materialization available there.
-std::optional<std::vector<BlockObservation>>
-planBlockObservations(const runtime::Program &program, const runtime::GCGraph &root);
+std::optional<std::vector<BlockObservation>> planBlockObservations(
+    const runtime::Program &program, const runtime::GCGraph &root,
+    std::span<const BlockCaptureInputs> captures = {});
 
 } // namespace camel::tiles

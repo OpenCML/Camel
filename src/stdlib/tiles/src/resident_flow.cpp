@@ -194,8 +194,10 @@ const rt::GCGraph *functionAt(const rt::Program &program, Value value, Path fiel
 
 class Analysis {
   public:
-    explicit Analysis(const rt::Program &program, const rt::GCGraph &root)
-        : program_(program), root_(root) {
+    Analysis(
+        const rt::Program &program, const rt::GCGraph &root,
+        std::span<const BlockCaptureInputs> captures)
+        : program_(program), root_(root), captures_(captures) {
         const auto graphs = rt::collectReachableGraphs(program, program.graph(root.id()));
         for (auto *graph : graphs)
             facts_.emplace(graph, std::vector<Facts>(graph->nodeCount()));
@@ -225,6 +227,7 @@ class Analysis {
 
     const rt::Program &program_;
     const rt::GCGraph &root_;
+    std::span<const BlockCaptureInputs> captures_;
     std::unordered_map<const rt::GCGraph *, std::vector<Facts>> facts_;
     std::vector<Edge> edges_;
     std::vector<BlockObservation> observers_;
@@ -320,7 +323,14 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
             return;
         }
     }
-    if (const auto fill = transforms::fillPayloadOf(graph, id)) {
+    if (auto fill = transforms::fillPayloadOf(graph, id)) {
+        if (fill->fillKind == rt::GCFillKind::FunctionClosure) {
+            const auto replacement = std::ranges::find_if(captures_, [&](const auto &entry) {
+                return entry.graph == &graph && entry.capture == id;
+            });
+            if (replacement != captures_.end())
+                fill->values = replacement->inputs;
+        }
         if ((aggregate(node->dataType()) || fill->fillKind == rt::GCFillKind::FunctionClosure) &&
             fill->slots.size() == fill->values.size() && !norm.empty() &&
             std::ranges::all_of(fill->slots, [](auto slot) { return slot >= 0; })) {
@@ -470,10 +480,11 @@ std::optional<std::vector<BlockObservation>> Analysis::solve() {
 
 } // namespace
 
-std::optional<std::vector<BlockObservation>>
-planBlockObservations(const rt::Program &program, const rt::GCGraph &root) {
+std::optional<std::vector<BlockObservation>> planBlockObservations(
+    const rt::Program &program, const rt::GCGraph &root,
+    std::span<const BlockCaptureInputs> captures) {
     const auto *version = program.graph(root.id());
-    return version ? Analysis(program, *version).solve() : std::nullopt;
+    return version ? Analysis(program, *version, captures).solve() : std::nullopt;
 }
 
 } // namespace camel::tiles

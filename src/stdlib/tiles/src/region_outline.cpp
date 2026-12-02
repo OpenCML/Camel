@@ -28,6 +28,7 @@
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
+#include "tiles/internal/resident_capture.h"
 #include "tiles/internal/resident_flow.h"
 #include "tiles/internal/tree_transfer.h"
 #include <algorithm>
@@ -1133,7 +1134,11 @@ static const runtime::Program *outlineRegionsAttempt(
         firstPreview = session.prepared();
         // The preview holds the rewritten graph table before commit sets its root.
         const auto *entry       = firstPreview->graph(root->id());
-        const auto observations = planBlockObservations(*firstPreview, *entry);
+        const auto observations = reuseResidentCaptures(
+            session,
+            *firstPreview,
+            *entry,
+            core::OperatorTable::instance().intern(device->uploadUri));
         if (!observations) {
             flowRefused = true;
             return program;

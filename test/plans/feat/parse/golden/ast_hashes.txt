@@ -5128,3 +5128,4 @@ bbb284f2d8752216 ok test/tools/selftest/sweep_source/source/boom.cml
 3e6d9cc1d54de8d6 ok test/cases/modules/tiles/softmax_operators.cml
 9bce2ba149600069 ok test/cases/modules/tiles/gelu_operators.cml
 828bd2cbcc3cf91f ok test/cases/modules/tiles/layer_norm_operators.cml
+b246f5a307cf70e9 ok test/cases/modules/tiles/untaken_capture.cml
