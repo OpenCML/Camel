@@ -1,0 +1,73 @@
+import { matmul, sum } from tensor
+import { with_grad } from autodiff
+
+type Worker = (b: f32[...]) => f32[...] pure
+
+#gpu
+with <a: f32[...]>
+func product(b: f32[...]) => f32[...] {
+    return a @ b
+}
+
+#gpu
+with <a: f32[...]>
+func loss(b: f32[...]) => f32 {
+    return sum(product<a>(b))
+}
+
+func shared(a: f32[...]) => (f32[...], Worker) {
+    return (a, func (b: f32[...]) => f32[...] { return a @ b })
+}
+
+#gpu
+func device(a: f32[...], b: f32[...]) => f32[...] {
+    return shared(a).1(b)
+}
+
+func host(a: f32[...], b: f32[...]) => f32[...] {
+    return shared(a).1(b)
+}
+
+#cpu
+func pinned(a: f32[...]) => (f32[...], Worker) {
+    return (a, func (b: f32[...]) => f32[...] { return a @ b })
+}
+
+#gpu
+func override(a: f32[...], b: f32[...]) => f32[...] {
+    return pinned(a).1(b)
+}
+
+func choose(a: f32[...], first: bool) => (f32[...], Worker) {
+    let f = func (b: f32[...]) => f32[...] { return a @ b }
+    let g = func (b: f32[...]) => f32[...] { return (a @ b) * f32(2.0) }
+    return (a, if first then f else g)
+}
+
+#gpu
+func ambiguous(a: f32[...], b: f32[...], first: bool) => f32[...] {
+    return choose(a, first).1(b)
+}
+
+func main(mode: int) sync {
+    let a = [[1.0, 2.0]] as f32[1, 2]
+    let b = [[3.0], [4.0]] as f32[2, 1]
+    let v = [1.0, 2.0] as f32[2]
+    if mode == 0 then sync {
+        println(with_grad(loss)<a>(b))
+        return 0
+    } else if mode == 1 then sync {
+        println(device(a, b))
+        println(host(v, b))
+        return 0
+    } else if mode == 2 then sync {
+        println(override(a, b))
+        println(override(v, b))
+        return 0
+    } else sync {
+        println(ambiguous(a, b, true))
+        println(ambiguous(a, b, false))
+        println(ambiguous(v, b, true))
+        return 0
+    }
+}

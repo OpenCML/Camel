@@ -4339,6 +4339,7 @@ a85010141f0df004 ok test/cases/modules/tiles/placement_hash_cpu.cml
 1dcb128d7bd5ae4d ok test/cases/modules/tiles/placement_hash_gpu.cml
 55602b6fb0793d41 ok test/cases/modules/tiles/placement_query.cml
 edae27f278943f59 ok test/cases/modules/tiles/plan.cml
+a930c9ed21759b45 ok test/cases/modules/tiles/projected_closures.cml
 6a075ded99cb5f4d ok test/cases/modules/tiles/public_pass.cml
 71fa6d3de58d69f3 ok test/cases/modules/tiles/reduction_benchmark.cml
 a23d08d4cf0ce829 ok test/cases/modules/tiles/reduction_fusion.cml

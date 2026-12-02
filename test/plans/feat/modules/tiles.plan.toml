@@ -172,6 +172,16 @@ expect_stdout_contains = ["dynamic GPU shapes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
+name = "projected_closures"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/projected_closures.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["projected closure scopes passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "f32_gemm_dispatch_plans"
 kind = "behavior"
 tool = "python"

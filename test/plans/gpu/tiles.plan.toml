@@ -24,6 +24,17 @@ expect_stdout_contains = ["dynamic GPU shapes passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
+name = "projected_closures"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/projected_closures.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["projected closure scopes passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
 name = "f32_gemm_dispatch"
 kind = "behavior"
 tool = "python"
