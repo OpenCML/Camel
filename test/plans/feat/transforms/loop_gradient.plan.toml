@@ -263,3 +263,27 @@ expect_exit = 0
 expect_output_contains = ["(12.0, 12.0)", "(18.0, 9.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.vector_matrix_product_gradient"
+desc = "A vector times a matrix and a matrix times a vector: the transpose puts the outer product on the matrix side; every number is the dedicated engine's."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vector_matrix_product_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["0.75", "[[0.1, 0.2], [-0.2, -0.4], [0.3, 0.6]]", "[[-0.4, -0.5, 0.6], [0.2, 0.25, -0.3]]", "[1.0, 3.0, 0.5]", "[-0.625, 1.5, -1.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.with_weights_through_calls"
+desc = "A weight passed with `with` through a call is differentiated, not taken as a constant: (x w)^2 gives 36 and 36 at x = 3, w = 2, and 3 / w gives 1.5 and -0.75 at w = 2."
+kind = "behavior"
+case = "../../../cases/compile/transforms/with_weights_through_calls.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["(36.0, 36.0)", "(1.5, -0.75)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
