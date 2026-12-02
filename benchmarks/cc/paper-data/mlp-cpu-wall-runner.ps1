@@ -57,6 +57,10 @@ param(
     [int] $Reps = 3,
     [string] $Backends = 'nvm',
     [double] $LoadLimit = 71.0,
+    # A cell measured while the machine was busy is still a reading when the run only wants a first
+    # number: `prelim` records it and says so in the row, `formal` throws it away and keeps it out of
+    # the medians. Which of the two a run is belongs to the run, not to the load it met.
+    [ValidateSet('formal', 'prelim')][string] $Mode = 'formal',
     [string] $Python = 'G:\DevEnvs\ml-cu130\Scripts\python.exe',
     # The interpreter the PyTorch row is measured in. The venv's Scripts\python.exe is a launcher
     # that starts the real interpreter as a child, so the process this runner times is the launcher
@@ -223,7 +227,10 @@ if ($Run) {
     $dirty = @(& git -C $Tree status --porcelain 2>$null)
     if ($dirty.Count -ne 0) { throw "window: tree is dirty ($($dirty.Count) line(s))" }
     $busy = Get-BusyPercent
-    if ($busy -ge $LoadLimit) { throw "window: busy $busy% is over the limit $LoadLimit%" }
+    if ($busy -ge $LoadLimit) {
+        if ($Mode -ne 'prelim') { throw "window: busy $busy% is over the limit $LoadLimit%" }
+        "window: busy $busy% is over the limit $LoadLimit%, and this run is prelim: the cells are recorded as prelim-not-quiet, not thrown away"
+    }
     $head = (& git -C $Tree rev-parse HEAD).Trim()
     $bin = (Get-FileHash $exe -Algorithm SHA256).Hash.Substring(0,16).ToLower()
     "window: HEAD $head, binary $bin, busy $busy%"
@@ -261,9 +268,9 @@ if ($Run) {
                     status = 'ok'
                 }
                 if ($r.rc -ne 0) { $row.status = "rc=$($r.rc)" } elseif ($null -eq $b) { $row.status = 'no-BENCH' }
-                elseif ($after -ge $LoadLimit) { $row.status = 'busy' }
+                elseif ($after -ge $LoadLimit) { $row.status = $(if ($Mode -eq 'prelim') { 'prelim-not-quiet' } else { 'discarded-not-quiet' }) }
                 Add-Row $row
-                if ($rep -gt 1 -and $row.status -eq 'ok') { $camelSeg += $b.seg_ns; $camelCpu += $r.cpu_ns; $camelWall += $r.wall_ns }
+                if ($rep -gt 1 -and $row.status -in @('ok', 'prelim-not-quiet')) { $camelSeg += $b.seg_ns; $camelCpu += $r.cpu_ns; $camelWall += $r.wall_ns }
                 "  camel n=$n $backend rep=$rep wall=$([math]::Round($r.wall_ns/1e9,3))s cpu=$([math]::Round($r.cpu_ns/1e9,3))s seg=$([math]::Round([double]$row.seg_ns/1e9,3))s [$($row.status)]"
             }
         }
@@ -295,9 +302,9 @@ if ($Run) {
                 status = 'ok'
             }
             if ($r.rc -ne 0) { $row.status = "rc=$($r.rc)" } elseif ($null -eq $b) { $row.status = 'no-BENCH' }
-            elseif ($after -ge $LoadLimit) { $row.status = 'busy' }
+            elseif ($after -ge $LoadLimit) { $row.status = $(if ($Mode -eq 'prelim') { 'prelim-not-quiet' } else { 'discarded-not-quiet' }) }
             Add-Row $row
-            if ($rep -gt 1 -and $row.status -eq 'ok') { $pySeg += $b.seg_ns; $pyCpu += $r.cpu_ns; $pyWall += $r.wall_ns }
+            if ($rep -gt 1 -and $row.status -in @('ok', 'prelim-not-quiet')) { $pySeg += $b.seg_ns; $pyCpu += $r.cpu_ns; $pyWall += $r.wall_ns }
             "  $PeerLabel n=$n rep=$rep wall=$([math]::Round($r.wall_ns/1e9,3))s cpu=$([math]::Round($r.cpu_ns/1e9,3))s seg=$([math]::Round([double]$row.seg_ns/1e9,3))s [$($row.status)]"
             $lines = @(($r.stdout -split "`r?`n") | Where-Object { $_ -match $PeerLine })
             if ($lines.Count) { "    $($lines[0])" }
