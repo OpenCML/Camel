@@ -24,9 +24,21 @@
 # Every element split on commas, trimmed, empties dropped. `$null` and `$empty` both give an empty
 # array, so a caller cannot tell "given nothing" from "given nothing that names anything" -- which is
 # what the caller's own bound-parameter test is for.
+#
+# `pwsh -File script.ps1 -Plan 'a','b'` hands the script one string, quotes included: the shell that
+# would have removed them is not there, so the value arrives as `a','b` and splitting on the comma
+# leaves one quote on each element -- `a'` and `'b`, neither a matched pair. Every element then names
+# nothing, and the run refuses both: a caller who listed two real directories is told both are
+# missing. A path or a glob does not begin or end with a quote, so the quote characters are not part
+# of what an element names and are trimmed from its ends here, which is the last place that still
+# knows these came from one command-line word.
 function Split-CamelArgList {
     param([string[]]$Values = @())
-    @($Values | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $quoteChars = [char[]]@("'", '"')
+    @($Values |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim().Trim($quoteChars).Trim() } |
+        Where-Object { $_ })
 }
 
 # `--only '<glob>'` per element, for `check.py snapshot --update`. The globs are single-quoted because

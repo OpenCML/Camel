@@ -53,6 +53,15 @@ $mixed = Split-CamelArgList -Values @('a', 'b,c')
 Check 'a mixed word and list is three globs' (($mixed -join '|') -eq 'a|b|c') ($mixed -join '|')
 $none = Split-CamelArgList -Values @('', ' ', ',')
 Check 'empty words and bare commas name nothing' ($none.Count -eq 0) ($none -join '|')
+# `pwsh -File script.ps1 -Plan 'a','b'` is one word on the command line, quotes included: the values
+# arrive as `a','b`, and a split on the comma leaves one quote on each element. Both elements then
+# name nothing, and a caller who typed two real targets is told both are missing.
+$fileForm = Split-CamelArgList -Values @("a','b")
+Check 'the quoted form of a list is the same two words' (($fileForm -join '|') -eq 'a|b') ($fileForm -join '|')
+$fileQuoted = Split-CamelArgList -Values @('"a","b"')
+Check 'the same for double quotes' (($fileQuoted -join '|') -eq 'a|b') ($fileQuoted -join '|')
+$fileMixed = Split-CamelArgList -Values @("a','b,c","'d'")
+Check 'the quoted form mixes with the plain forms' (($fileMixed -join '|') -eq 'a|b|c|d') ($fileMixed -join '|')
 
 $onlyArgs = Get-AstOnlyArgs -AstOnly $two
 Check 'each glob becomes its own --only' ($onlyArgs -eq " --only 'a' --only 'b'") $onlyArgs
