@@ -3209,7 +3209,7 @@ bool liftGraph(
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
                            : (tupleFace->kind == rt::GCNodeKind::Func ||
-                                  function.view().isBranchValue(tuple)) &&
+                              function.view().isBranchValue(tuple)) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =

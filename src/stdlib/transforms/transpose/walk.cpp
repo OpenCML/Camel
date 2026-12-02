@@ -37,9 +37,9 @@
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/runtime/draft.h"
-#include "graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cstring>

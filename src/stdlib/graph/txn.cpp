@@ -49,6 +49,7 @@
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"
 #include "graph/draft_view.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
 #include <algorithm>

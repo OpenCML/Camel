@@ -8,8 +8,8 @@
  */
 
 #include "camel/core/operator_table.h"
-#include "graph/graph_view.h"
 #include "camel/core/type/tree.h"
+#include "graph/graph_view.h"
 #include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
@@ -1377,8 +1377,8 @@ SplitGraph cutLoopGraph(
             // yields as the Join itself) is read from the forward half's Join as its first member:
             // the forward Join answers (value, enum).
             const auto roundValueOf = [&](gc_node_ref_t ref, Type *type) -> gc_node_ref_t {
-                if (function->view().isBranchValue(ref) &&
-                    forward.branchEnum.contains(ref) && !forward.branchPairs.contains(ref)) {
+                if (function->view().isBranchValue(ref) && forward.branchEnum.contains(ref) &&
+                    !forward.branchPairs.contains(ref)) {
                     const gc_node_ref_t read = draft.addAccsNode(type, 0);
                     draft.setNormInputs(
                         read,

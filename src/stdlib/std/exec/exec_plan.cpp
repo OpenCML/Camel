@@ -2359,6 +2359,12 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     // and where the arms meet (the merge). The first position of a BRCH is its head, the last its
     // merge.
     {
+        // The slot in which a run keeps the arm each branch took: the plan's, found from the
+        // branches' order in the frame.
+        std::unordered_map<gc_node_ref_t, gc_slot_idx_t> choiceSlots;
+        for (const auto &[brch, slot] : graph.branchChoiceSlots()) {
+            choiceSlots.emplace(brch, slot);
+        }
         std::unordered_map<gc_node_ref_t, uint32_t> branchOfHead;
         for (size_t idx = 0; idx < count; ++idx) {
             const gc_node_ref_t ref = plan->topo[idx];
@@ -2374,7 +2380,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
                 branch.value      = ref;
                 branch.head       = static_cast<uint32_t>(idx);
                 branch.armCount   = graph.armCountOf(ref);
-                branch.choiceSlot = graph.nodeBodyAs<GCBrchBody>(ref)->choiceSlot;
+                branch.choiceSlot = choiceSlots.at(ref);
                 plan->step[idx]   = ExecStep::BranchHead;
                 plan->branchIndexByNode.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
                 plan->branches.push_back(branch);
@@ -2464,8 +2470,9 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
         plan->directCallTailEligible[idx] =
             anchorOk && (ref == plan->tailValueRef) && !writesCaptures;
         plan->directCallFeedsTailBranch[idx] =
-            !writesCaptures && std::find(tailBranchArmValues.begin(), tailBranchArmValues.end(), ref) !=
-                                   tailBranchArmValues.end();
+            !writesCaptures &&
+            std::find(tailBranchArmValues.begin(), tailBranchArmValues.end(), ref) !=
+                tailBranchArmValues.end();
     }
     plan->tailAnchorOk = anchorOk;
     if (anchorOk) {

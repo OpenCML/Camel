@@ -466,7 +466,7 @@ static bytecode_vec_t compileRuntimeGraph(
             continue;
         } else if (plan.step[i] == camel::runtime::ExecStep::BranchMerge) {
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
-            const bool isTail = tailBranchValues.contains(branch.value);
+            const bool isTail                        = tailBranchValues.contains(branch.value);
 
             if (joinTargetMap.find(i) != joinTargetMap.end()) {
                 for (const auto &[jumpIdx, fromIdx] : joinTargetMap[i]) {
@@ -496,182 +496,186 @@ static bytecode_vec_t compileRuntimeGraph(
                 true,
                 {.pType = record->dataType()});
         } else
-        switch (record->kind) {
+            switch (record->kind) {
 
-        case camel::runtime::GCNodeKind::Call:
-            appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
-            break;
+            case camel::runtime::GCNodeKind::Call:
+                appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
+                break;
 
-        case camel::runtime::GCNodeKind::Func: {
-            bool isTail              = plan.directCallTailEligible[i] != 0;
-            auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
-            GUARD(
-                targetRuntimeGraph != nullptr,
-                std::format(
-                    "FastVM runtime compile cannot resolve direct runtime callee for node ref {} "
-                    "in graph '{}'.",
-                    runtimeNodeIndex,
-                    graph->name()));
-            normOps.insert(normOps.end(), withOps.begin(), withOps.end());
-            auto directCall = directCallLayoutOf(targetRuntimeGraph);
-            GUARD(
-                normOps.size() == directCall.slots.size(),
-                std::format(
-                    "FastVM direct-call arity mismatch for node ref {} in graph '{}': "
-                    "callerArgs={}, calleePorts={}.",
-                    runtimeNodeIndex,
-                    graph->name(),
-                    normOps.size(),
-                    directCall.slots.size()));
-            Bytecode *callBc = appendBytecode(
-                bytecodes,
-                (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
-                record->dataIndex,
-                {},
-                normOps,
-                directCall.slots,
-                true,
-                {.runtimeGraph = targetRuntimeGraph},
-                BytecodeHeader::directCallExtraWordCount(),
-                directCall.types);
-            // Which captured variables the callee writes, which is what the call hands on the new
-            // version of beside the return value (GCFuncRef::reserved); 0 when none, and then the
-            // call's value is the result alone.
-            setFuncExtraWriteMask(
-                callBc,
-                camel::runtime::funcWriteMaskOf(*graph, runtimeNodeIndex));
-            break;
-        }
+            case camel::runtime::GCNodeKind::Func: {
+                bool isTail              = plan.directCallTailEligible[i] != 0;
+                auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
+                GUARD(
+                    targetRuntimeGraph != nullptr,
+                    std::format(
+                        "FastVM runtime compile cannot resolve direct runtime callee for node ref "
+                        "{} "
+                        "in graph '{}'.",
+                        runtimeNodeIndex,
+                        graph->name()));
+                normOps.insert(normOps.end(), withOps.begin(), withOps.end());
+                auto directCall = directCallLayoutOf(targetRuntimeGraph);
+                GUARD(
+                    normOps.size() == directCall.slots.size(),
+                    std::format(
+                        "FastVM direct-call arity mismatch for node ref {} in graph '{}': "
+                        "callerArgs={}, calleePorts={}.",
+                        runtimeNodeIndex,
+                        graph->name(),
+                        normOps.size(),
+                        directCall.slots.size()));
+                Bytecode *callBc = appendBytecode(
+                    bytecodes,
+                    (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
+                    record->dataIndex,
+                    {},
+                    normOps,
+                    directCall.slots,
+                    true,
+                    {.runtimeGraph = targetRuntimeGraph},
+                    BytecodeHeader::directCallExtraWordCount(),
+                    directCall.types);
+                // Which captured variables the callee writes, which is what the call hands on the
+                // new version of beside the return value (GCFuncRef::reserved); 0 when none, and
+                // then the call's value is the result alone.
+                setFuncExtraWriteMask(
+                    callBc,
+                    camel::runtime::funcWriteMaskOf(*graph, runtimeNodeIndex));
+                break;
+            }
 
-        case camel::runtime::GCNodeKind::Oper: {
-            // The operator the node names, as the view hands it out: the record's own field.
-            const camel::core::OperId operId = graph->view().operatorOf(runtimeNodeIndex);
-            // The plan names the operator: an update node whose storage must not be reused runs
-            // the plain form of the operator it names, and the copying form of an operator that
-            // has an in-place one runs it where the plan handed over the value it was given
-            // (docs/design/arrays-memory/README.cn.md 4.3.1).
-            const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
+            case camel::runtime::GCNodeKind::Oper: {
+                // The operator the node names, as the view hands it out: the record's own field.
+                const camel::core::OperId operId = graph->view().operatorOf(runtimeNodeIndex);
+                // The plan names the operator: an update node whose storage must not be reused runs
+                // the plain form of the operator it names, and the copying form of an operator that
+                // has an in-place one runs it where the plan handed over the value it was given
+                // (docs/design/arrays-memory/README.cn.md 4.3.1).
+                const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
 
-            if (opt.enableInlineOperators) {
-                const auto &inlineOpMap = getSupportedInlineOperatorsMap();
-                auto it                 = inlineOpMap.find(operId);
-                if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
-                    if (opt.enableInlineArrayOperators) {
-                        requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 1);
-                        appendBytecode(bytecodes, it->second, record->dataIndex, {normOps.front()});
+                if (opt.enableInlineOperators) {
+                    const auto &inlineOpMap = getSupportedInlineOperatorsMap();
+                    auto it                 = inlineOpMap.find(operId);
+                    if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
+                        if (opt.enableInlineArrayOperators) {
+                            requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 1);
+                            appendBytecode(
+                                bytecodes,
+                                it->second,
+                                record->dataIndex,
+                                {normOps.front()});
+                            break;
+                        }
+                    } else if (it != inlineOpMap.end()) {
+                        requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 2);
+                        appendBytecode(
+                            bytecodes,
+                            it->second,
+                            record->dataIndex,
+                            {
+                                normOps.front(),
+                                normOps.back(),
+                            });
                         break;
                     }
-                } else if (it != inlineOpMap.end()) {
-                    requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 2);
+                }
+
+                if (camel::core::OperatorTable::instance().isMarked(operId)) {
+                    const std::optional<MarkOpCode> markOp = markOpCodeOf(operId);
+                    if (!markOp) {
+                        // A marked operator the bytecode set cannot express: a compiler defect.
+                        ctx->rtmDiags()
+                            ->of(RuntimeDiag::PassInternalError)
+                            .commit(
+                                "std::fvm",
+                                "the marked operator '" + uri + "' has no bytecode of its own");
+                        break;
+                    }
+
                     appendBytecode(
                         bytecodes,
-                        it->second,
+                        OpCode::SCHD,
                         record->dataIndex,
+                        {},
+                        normOps,
+                        withOps,
+                        true,
                         {
-                            normOps.front(),
-                            normOps.back(),
+                            .mark = *markOp,
                         });
                     break;
                 }
-            }
 
-            if (camel::core::OperatorTable::instance().isMarked(operId)) {
-                const std::optional<MarkOpCode> markOp = markOpCodeOf(operId);
-                if (!markOp) {
-                    // A marked operator the bytecode set cannot express: a compiler defect.
+                const auto opFunc = ctx->execMgr().find(uri);
+
+                if (!opFunc) {
+                    // The graph names an operator no loaded module implements: a compiler defect,
+                    // and the node can get no bytecode.
                     ctx->rtmDiags()
                         ->of(RuntimeDiag::PassInternalError)
-                        .commit(
-                            "std::fvm",
-                            "the marked operator '" + uri + "' has no bytecode of its own");
+                        .commit("std::fvm", "the operator '" + uri + "' has no implementation");
                     break;
                 }
 
-                appendBytecode(
+                auto *native = appendBytecode(
                     bytecodes,
-                    OpCode::SCHD,
+                    OpCode::OPER,
                     record->dataIndex,
                     {},
                     normOps,
                     withOps,
                     true,
                     {
-                        .mark = *markOp,
-                    });
+                        .func = camel::profile::profiledOperator(uri, *opFunc),
+                    },
+                    3);
+                *native->extra2() = graph->view().operatorOf(runtimeNodeIndex);
+                // What a pass recorded about this node (design principles 9.6); native_call hands
+                // it to the operator through its ArgsView.
+                *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);
                 break;
             }
 
-            const auto opFunc = ctx->execMgr().find(uri);
-
-            if (!opFunc) {
-                // The graph names an operator no loaded module implements: a compiler defect,
-                // and the node can get no bytecode.
-                ctx->rtmDiags()
-                    ->of(RuntimeDiag::PassInternalError)
-                    .commit("std::fvm", "the operator '" + uri + "' has no implementation");
+            case camel::runtime::GCNodeKind::Loop:
+                // The rounds are the instructions of the events of the plan (LBEG, LTST, LEND),
+                // which were emitted before the node; the LOOP node has no instruction of its own.
                 break;
-            }
 
-            auto *native = appendBytecode(
-                bytecodes,
-                OpCode::OPER,
-                record->dataIndex,
-                {},
-                normOps,
-                withOps,
-                true,
-                {
-                    .func = camel::profile::profiledOperator(uri, *opFunc),
-                },
-                3);
-            *native->extra2() =
-                graph->view().operatorOf(runtimeNodeIndex);
-            // What a pass recorded about this node (design principles 9.6); native_call hands it
-            // to the operator through its ArgsView.
-            *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);
-            break;
-        }
+            case camel::runtime::GCNodeKind::Each:
+                // The same shape as Loop: an EACH's rounds are the instructions of its plan's
+                // events, emitted before the node, and the node itself has no instruction. It is
+                // the entry in this switch that says the bytecode generation knows the kind; what a
+                // round does -- where its element comes from, whether a condition skips it -- is
+                // the plan's, not this file's.
+                break;
 
-        case camel::runtime::GCNodeKind::Loop:
-            // The rounds are the instructions of the events of the plan (LBEG, LTST, LEND), which
-            // were emitted before the node; the LOOP node has no instruction of its own.
-            break;
-
-        case camel::runtime::GCNodeKind::Each:
-            // The same shape as Loop: an EACH's rounds are the instructions of its plan's events,
-            // emitted before the node, and the node itself has no instruction. It is the entry in
-            // this switch that says the bytecode generation knows the kind; what a round does --
-            // where its element comes from, whether a condition skips it -- is the plan's, not
-            // this file's.
-            break;
-
-        case camel::runtime::GCNodeKind::Data:
-            [[fallthrough]];
-        case camel::runtime::GCNodeKind::Gate: {
-            const auto normInputs =
-                graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal);
-            if (!normInputs.empty()) {
-                // The value a GATE hands on is its first normal input (design principles 3.1);
-                // the inputs after it are the reads of the region's
-                // writes and are not what it produces.
-                const auto valueInput = normInputs.front();
-                if (auto it = valueProducerMap.find(valueInput); it != valueProducerMap.end()) {
-                    valueProducerMap[runtimeNodeIndex] = it->second;
+            case camel::runtime::GCNodeKind::Data:
+                [[fallthrough]];
+            case camel::runtime::GCNodeKind::Gate: {
+                const auto normInputs =
+                    graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal);
+                if (!normInputs.empty()) {
+                    // The value a GATE hands on is its first normal input (design principles 3.1);
+                    // the inputs after it are the reads of the region's
+                    // writes and are not what it produces.
+                    const auto valueInput = normInputs.front();
+                    if (auto it = valueProducerMap.find(valueInput); it != valueProducerMap.end()) {
+                        valueProducerMap[runtimeNodeIndex] = it->second;
+                    }
                 }
+                break;
             }
-            break;
-        }
 
-        case camel::runtime::GCNodeKind::Port:
-            continue;
+            case camel::runtime::GCNodeKind::Port:
+                continue;
 
-        default:
-            GUARD(
-                false,
-                std::format(
-                    "Unsupported node type encountered in runtime bytecode generation: {}",
-                    static_cast<int>(record->kind)));
-        }
+            default:
+                GUARD(
+                    false,
+                    std::format(
+                        "Unsupported node type encountered in runtime bytecode generation: {}",
+                        static_cast<int>(record->kind)));
+            }
 
         if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
             (*localPcOrigins)[currIdx] = nodeOrigin;

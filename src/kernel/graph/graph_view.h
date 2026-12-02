@@ -515,9 +515,9 @@ class GraphView {
     virtual std::vector<RegionId> regionsOwnedBy(NodeRef ref) const = 0;
 
     // -- a branch and the value it hands on ----------------------------------------------------
-    /// The node that carries the value of the branch `brch`: the node a reader of the branch's value
-    /// reads, and the one that holds its type. `kNoNode` for a ref that is not a BRCH, and for a
-    /// branch that has no value node yet.
+    /// The node that carries the value of the branch `brch`: the node a reader of the branch's
+    /// value reads, and the one that holds its type. `kNoNode` for a ref that is not a BRCH, and
+    /// for a branch that has no value node yet.
     virtual NodeRef branchValueOf(NodeRef brch) const = 0;
     /// The BRCH that `ref` is, or the BRCH whose value `ref` carries; `kNoNode` for any other node.
     virtual NodeRef branchOf(NodeRef ref) const = 0;

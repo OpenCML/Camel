@@ -2684,9 +2684,7 @@ node_handle_t Builder::buildBranch(
     const auto *brchHeader   = nodeHeaderOf(brchNode);
     const auto brchDataIndex = brchHeader->dataIndex != 0 ? brchHeader->dataIndex
                                                           : currGraph_->addRuntimeSlot(joinType);
-    runtime::GCBrchBody brchBody{
-        .armCount   = static_cast<runtime::gc_cnt_t>(armCount),
-        .choiceSlot = currGraph_->addRuntimeSlot(Type::Int64())};
+    runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
         nodeIdOf(brchNode),
         runtime::DraftNodeInit{

@@ -6,6 +6,7 @@
 #include "camel/runtime/control.h"
 #include "graph/graph_view.h"
 #include "camel/runtime/effect_liveness.h"
+#include "graph/graph_view.h"
 #include "rewrite.h"
 
 #include <algorithm>

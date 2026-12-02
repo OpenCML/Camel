@@ -217,12 +217,6 @@ template <class Draft> class BranchHandle {
         init.kind = GCNodeKind::Brch;
         GCBrchBody body;
         body.armCount = static_cast<gc_cnt_t>(armRegions_.size());
-        if (init.payload.size() >= sizeof(GCBrchBody) && snapshotWasBranch_) {
-            body.choiceSlot =
-                reinterpret_cast<const GCBrchBody *>(init.payload.data())->choiceSlot;
-        } else {
-            body.choiceSlot = draft_->allocateRuntimeSlot(camel::core::type::Type::Int64());
-        }
         init.payload = std::span<const std::byte>(
             reinterpret_cast<const std::byte *>(&body),
             sizeof(body));
@@ -294,8 +288,6 @@ template <class Draft> class BranchHandle {
         : draft_(&draft),
           brch_(existing != kInvalidNodeRef ? existing : draft.addBrchNode(nullptr, 0)),
           ordinal_(ordinal), location_(location) {
-        const auto *header = draft.header(brch_);
-        snapshotWasBranch_ = header != nullptr && header->kind == GCNodeKind::Brch;
         // The branch is recorded as begun, so the encoder asks about the branches this primitive
         // made and not about every `Brch` a draft holds: a graph the front end wrote still
         // carries branches of its own, and asking about those here would refuse a graph whose
@@ -333,8 +325,7 @@ template <class Draft> class BranchHandle {
     std::vector<gc_node_ref_t> armResults_;
     uint64_t ordinal_;
     std::source_location location_;
-    BranchState state_       = BranchState::Open;
-    bool snapshotWasBranch_ = false;
+    BranchState state_ = BranchState::Open;
 };
 
 /// Begins a branch: the `Brch` exists (made now, or `existing` when the node has to exist before

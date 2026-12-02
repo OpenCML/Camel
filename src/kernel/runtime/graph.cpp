@@ -500,6 +500,17 @@ struct GraphArenaLayout {
     size_t totalBytes       = 0;
 };
 
+/// The frame of a graph: the slots of its values, then one slot per branch in which a run keeps the
+/// arm the branch took between its head and its merge. Which arm ran is state of a run, not part
+/// of what the program means, so the slots are not named by any node of the graph; they are found
+/// from the branches' order (`GCGraph::branchChoiceSlots`).
+std::vector<camel::core::type::Type *>
+frameWithBranchSlots(std::span<camel::core::type::Type *const> slots, gc_cnt_t branchCount) {
+    std::vector<camel::core::type::Type *> frame(slots.begin(), slots.end());
+    frame.insert(frame.end(), branchCount, camel::core::type::Type::Int64());
+    return frame;
+}
+
 GraphArenaLayout planGraphArenaLayout(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
@@ -552,8 +563,10 @@ GraphArenaLayout planGraphArenaLayout(
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
+        const std::vector<camel::core::type::Type *> frame =
+            frameWithBranchSlots(*frameSlots, payload.branchCount);
         layout.frameLayoutBytes = camel::core::mm::alignUp(beforeFrameLayout, alignof(TupleType)) -
-                                  beforeFrameLayout + TupleType::frameLayoutBytes(*frameSlots);
+                                  beforeFrameLayout + TupleType::frameLayoutBytes(frame);
     }
     layout.totalBytes = beforeFrameLayout + layout.frameLayoutBytes;
     return layout;
@@ -935,15 +948,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                         normInputs.size(),
                         body->armCount));
             }
-            if (body->choiceSlot <= 0 || static_cast<size_t>(body->choiceSlot) >= runtimeSlotCount) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has BRCH node {} whose choice slot {} is outside the "
-                        "frame.",
-                        graph->name(),
-                        ref,
-                        body->choiceSlot));
-            }
         }
     }
 }
@@ -1237,6 +1241,13 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
         .writingCount    = static_cast<gc_cnt_t>(draft.writings().size()),
         .orderEdgeCount  = plan.orderEdgeCount,
         .syncEdgeCount   = plan.syncEdgeCount,
+        .branchCount     = static_cast<gc_cnt_t>(std::count_if(
+            plan.nodes.begin(),
+            plan.nodes.end(),
+            [&](const auto &planned) {
+                const DraftNodeHeader *header = draft.header(planned.draftId);
+                return !planned.dead && header != nullptr && header->kind == GCNodeKind::Brch;
+            })),
         .base            = draft.baseGraph(),
     };
 }
@@ -1598,8 +1609,7 @@ void emitDraftPayload(
         const auto *expected = reinterpret_cast<const GCBrchBody *>(payloadBytes.data());
         const auto *written  = reinterpret_cast<const GCBrchBody *>(
             payload.payload + payload.nodes[planned.ref].payload);
-        if (expected->armCount != written->armCount ||
-            expected->choiceSlot != written->choiceSlot) {
+        if (expected->armCount != written->armCount) {
             throw std::runtime_error(
                 std::format(
                     "BRCH payload corruption after emit: draftId={} runtimeRef={} "
@@ -2791,9 +2801,11 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     // planned for it lets it start aligned wherever the arrays before it ended.
     TupleType *runtimeDataType = nullptr;
     if (frameSlots) {
-        const size_t layoutBytes = TupleType::frameLayoutBytes(*frameSlots);
+        const std::vector<camel::core::type::Type *> frame =
+            frameWithBranchSlots(*frameSlots, payloadShape.branchCount);
+        const size_t layoutBytes = TupleType::frameLayoutBytes(frame);
         void *layoutMem          = arena.alloc(layoutBytes, alignof(TupleType));
-        runtimeDataType          = TupleType::constructFrameLayout(layoutMem, *frameSlots);
+        runtimeDataType          = TupleType::constructFrameLayout(layoutMem, frame);
     }
     CAMEL_LOG_INFO_S(
         "GCGraphBuild",
@@ -3458,6 +3470,27 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
         }
     }
     return {.reason = "not-a-static-reference"};
+}
+
+std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> GCGraph::branchChoiceSlots() const {
+    std::vector<gc_node_ref_t> branches;
+    for (gc_node_ref_t ref = 0; ref < nodeCount(); ++ref) {
+        const GCNode *record = node(ref);
+        if (record != nullptr && record->kind == GCNodeKind::Brch) {
+            branches.push_back(ref);
+        }
+    }
+    const camel::core::type::TupleType *frame = runtimeDataType();
+    std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> slots;
+    if (frame == nullptr) {
+        return slots;
+    }
+    // The branches' slots are the last of the frame, in the order of the branches.
+    const size_t first = frame->size() - branches.size();
+    for (size_t k = 0; k < branches.size(); ++k) {
+        slots.emplace_back(branches[k], static_cast<gc_slot_idx_t>(first + k));
+    }
+    return slots;
 }
 
 GCUseIndex::GCUseIndex(const GCGraph &graph) {

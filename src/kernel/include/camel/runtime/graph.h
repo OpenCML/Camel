@@ -542,13 +542,10 @@ inline std::vector<std::byte> makeFillPayload(GCFillKind kind, std::span<const s
     return bytes;
 }
 
-/// The payload of a BRCH node: how many arms it owns, and the frame slot in which an execution
-/// keeps which arm it took between the choice and the merge. The slot is the branch's own, apart
-/// from the slot of its value, which holds the value of the arm taken and is written once, at the
-/// merge.
+/// The payload of a BRCH node: how many arms it owns. Which arm a run took is state of the run and
+/// is not stored here (`GCGraph::branchChoiceSlots`).
 struct GCBrchBody {
-    gc_cnt_t armCount        = 0;
-    gc_slot_idx_t choiceSlot = 0;
+    gc_cnt_t armCount = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCBrchBody>);
 
@@ -1093,11 +1090,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
             std::is_trivially_copyable_v<Body>,
             "GC node bodies must be trivially copyable.");
         const GCNode *n = node(ref);
-        ASSERT(n != nullptr && n->hasPayload(), "GCGraph node-body lookup of a node without one.");
         // A node without a payload names no body: `payload` is `kNoPayload`, so the offset below
         // would point at the bytes before the payload area and the read would return them as a
-        // body -- a value nobody wrote, in the build that ships, where the assertion above is
-        // nothing.
+        // body -- a value nobody wrote. The guard below is that report in every build, and the
+        // only one: a Debug-only assertion in front of it aborts with a wording of its own and
+        // hides this message, which `test/plans/feat/runtime/invariants.plan.toml` pins word for
+        // word (`node_body_of_a_node_without_one_is_refused`).
         GUARD(
             n != nullptr && n->hasPayload(),
             std::format(
@@ -1255,6 +1253,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const gc_node_ref_t> closureNodes() const;
     /// The number of arms of the BRCH `brchRef` (0 for another node).
     gc_cnt_t armCountOf(gc_node_ref_t brchRef) const;
+    /// The frame slot in which a run keeps the arm each branch took, per branch (by node reference,
+    /// in node order). They are the last slots of the frame, one per branch: the frame is the
+    /// graph's, but which arm ran is state of a run, so no node's payload names its slot.
+    std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> branchChoiceSlots() const;
 
     class NodeIterator {
       public:

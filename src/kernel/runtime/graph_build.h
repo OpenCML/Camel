@@ -70,6 +70,10 @@ struct GCGraphPayloadShape {
     gc_cnt_t orderEdgeCount = 0;
     // The sync edges of the graph (GCGraph::syncPredsOf); 0 when it has none.
     gc_cnt_t syncEdgeCount = 0;
+    // The branches of the graph. A run keeps which arm each took in the frame, so the frame has one
+    // slot per branch after the slots of the values (GCGraph::branchChoiceSlots); the graph's
+    // payload names none of them.
+    gc_cnt_t branchCount = 0;
     // The graph the draft was decoded from: a chunk of the new graph that has all the content of
     // the same chunk of this one is that chunk (GCNodeChunk::shares). nullptr: none.
     const GCGraph *base = nullptr;

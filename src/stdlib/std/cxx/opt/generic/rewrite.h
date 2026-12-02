@@ -11,8 +11,8 @@
 #include "camel/core/mm/root_handle.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <deque>

@@ -79,8 +79,8 @@ struct ExecBranch {
     uint32_t head       = 0;               // the position where the arm is chosen
     uint32_t merge      = 0;               // the position where the arms meet
     uint32_t armCount   = 0;
-    uint32_t armBegin   = 0; // the arms' entries and tails: branchArmEntries[armBegin + arm]
-    gc_data_idx_t choiceSlot = 0; // written by the head with the arm taken, read by the merge
+    uint32_t armBegin   = 0;      // the arms' entries and tails: branchArmEntries[armBegin + arm]
+    gc_data_idx_t choiceSlot = 0; // the run's slot: the head writes the arm taken, the merge reads it
 };
 
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the

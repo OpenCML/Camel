@@ -1,8 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "node_operator.h"
 #include "graph/graph_view.h"
+#include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
@@ -865,7 +865,8 @@ bool planBranch(
                 continue;
             }
             if (tangentSide(ref)) {
-                if (function->view().isBranchValue(ref) && function->nodeRegion(ref) == arm.region) {
+                if (function->view().isBranchValue(ref) &&
+                    function->nodeRegion(ref) == arm.region) {
                     // A branch nested in the arm: its enum is one more field of this arm's variant,
                     // built by the forward half inside the arm and matched by the backward half.
                     BranchPlan inner;
@@ -890,7 +891,8 @@ bool planBranch(
                     }
                     continue;
                 }
-                if (function->view().isBranchValue(ref) && function->nodeRegion(ref) != arm.region) {
+                if (function->view().isBranchValue(ref) &&
+                    function->nodeRegion(ref) != arm.region) {
                     // The tangent of a branch computed before this one (in the region this one
                     // stands in, or one it stands inside): the backward half builds that branch
                     // first and the arm reads its answer, so the branch is an input of this one,

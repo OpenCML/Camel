@@ -553,8 +553,7 @@ slot_t NodeVMSchedPass::call(
             if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(n->kind);
                 shape != camel::execute::OperShape::None) {
                 camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
-            } else
-if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
+            } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
                 const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
                 const size_t jumpIdx =
                     camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
@@ -569,8 +568,7 @@ if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
                 }
                 mergePos = branch.merge;
                 tillPos  = currPlan->armEntriesOf(branch)[jumpIdx];
-                skipPos  = tillPos == mergePos ? kNoPosition
-                                               : currPlan->armTailsOf(branch)[jumpIdx];
+                skipPos = tillPos == mergePos ? kNoPosition : currPlan->armTailsOf(branch)[jumpIdx];
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "NodeVM",
                     "BRCH ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
@@ -582,8 +580,8 @@ if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
                     mergePos));
             } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge) {
                 const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
-                const auto wargs = en.withInputs();
-                int32_t brIndex  = currFrame->get<int32_t>(branch.choiceSlot);
+                const auto wargs                         = en.withInputs();
+                int32_t brIndex = currFrame->get<int32_t>(branch.choiceSlot);
                 GUARD(
                     brIndex >= 0 && static_cast<size_t>(brIndex) < wargs.size(),
                     "JOIN branch index out of range in NodeVM.");

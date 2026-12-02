@@ -38,3 +38,10 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 - **A 落尖**（枝 `lane/prl-each-serial-overhead @ 46eae0c529`，合 `e2f77bdab162`，读数 8 plan、0 red、0 new）：把 `each` 每轮的机械开销降下来，`map_light` `-t 1` each/map = **1.52–1.55×**（145 对 94 ms）。
 - **B1**（枝 `lane/prl-each-serial-overhead-b`，尖 **`7907b02270`**）：每轮机械 **147 → 120 ns（−18%）**、每算子节点 **50 → 31 ns（−38%）**，`map_light -t 1` 降到 **1.21–1.24×**，`-t 8` each 48–51 对 map 62–69 ms（更快、5 次 md5 全同）。**自我更正一条**：`step.hasRows` 原用 `refProducedAt|refTakesAt`，而 `applyRefEntryForNode` 走 `refActionsAt(position)`（计数句柄 retain/give-back）——用错表会在"有行但两张旧表都为 0"处静默跳掉计数调整；已改成 `!plan->shared->refActionsAt(position).empty()`、与早退条件逐字同源。
 - `C-1202-29` 仍是既有缺陷：`k2` poison `-t 8` 20/20 挂、无 poison 5/5 正确；`map_light` **仍未改回 `each`**（要等 ≤1.05× 且 `C-1202-29` 绿）。B2 只做设计 + 一次 ~20 行原型测量。
+
+## 2026-12-02 13:51（协调者，绑车道）
+
+- **经手人：`lane-kinds-oper`**（枝 `lane/prl-each-single-overhead`，5 提交，`4b3cacb1fa` 带边绑定备忘：`fillClosureCallFrame` 复制槽 vs `fillFrameForDirectInvoke` 每轮重读 caller/callee 图记录 ⇒ 每轮调用 161 ns / 每元素 78 ns / 骨架 6 ns）。
+- **次序按 `D-1202-073`**：第 1 件 = `each` 单线程调用体开销 **1.47× → ≤1.05×**（推导式切 EACH 的前提，核心队列第 5 件等它）；**B7 执行侧并发**（判据里 execution-path 那条）排在决策者编译侧第 9 件之后，本事项不提前动。
+- **等什么**：14:30–15:20 工作站窗做 A/B（`1f99ac9f1d` 基 vs 枝 7 轮 + `serial`/手写 `loop for` 三形状），17:20 后做归并 5× 的 `-t 20`/`-t 28` 并排；**读数窗之外不占工作站**（铁律 22）。预计 15:20 前交出 1.47× 那件的 A/B 读数。
+- 已绿的部分（不进判据）：`feat/para`+`smoke` 79/45/0、`feat/linear`+`feat/modules` 2533/1579/0，alias 用例 `a=7 b=0 c=9 len=12000 sum=296094000` 两树两线程数一致。

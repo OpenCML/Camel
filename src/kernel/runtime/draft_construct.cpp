@@ -58,10 +58,9 @@ std::vector<std::byte> bytesForOperPayload(
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount, gc_slot_idx_t choiceSlot) {
+std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount) {
     GCBrchBody body;
-    body.armCount   = armCount;
-    body.choiceSlot = choiceSlot;
+    body.armCount = armCount;
     return bytesForStruct(body);
 }
 
@@ -345,13 +344,11 @@ gc_node_ref_t GraphDraft::addAccsNode(
 gc_node_ref_t
 GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
     ++mutations_;
-    // The value's slot is taken once the type is known (see `ensureValueSlot`); the slot that
-    // keeps the arm taken is an integer, whatever the arms hand on.
+    // The value's slot is taken once the type is known (see `ensureValueSlot`).
     if (type != nullptr) {
         dataIndex = ensureValueSlot(*this, type, dataIndex);
     }
-    const gc_slot_idx_t choiceSlot = allocateRuntimeSlot(camel::core::type::Type::Int64());
-    const auto payload             = bytesForBranchPayload(armCount, choiceSlot);
+    const auto payload = bytesForBranchPayload(armCount);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,

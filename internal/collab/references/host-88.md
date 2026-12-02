@@ -27,6 +27,9 @@ docker
 `LD_LIBRARY_PATH=$C/lib`、`CMAKE_BUILD_PARALLEL_LEVEL`、`CAMEL_HOME=$R/out/latest`、
 `CAMEL_TEST_TMP`。
 
+手跑构建（不经 `camel-remote.ps1`）要自己摆同一套东西，缺了它会以"源码坏了"的样子失败；一页说明与
+一条摆好它的命令见 [host-build.cn.md](host-build.cn.md)（`bash internal/tools/host-build-env.sh --check`）。
+
 ## 目录
 
 ```

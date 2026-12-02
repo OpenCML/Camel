@@ -65,12 +65,9 @@ std::vector<std::byte> clonePayloadBytes(
     ASSERT(sourceNode != nullptr, "Runtime draft clone encountered a null source node.");
 
     if (sourceNode->kind == GCNodeKind::Brch) {
-        // The slot that keeps the arm taken belongs to the graph the copy is made in.
         std::vector<std::byte> bytes(sizeof(GCBrchBody));
-        auto *payload = reinterpret_cast<GCBrchBody *>(bytes.data());
-        payload->armCount   = sourceGraph->nodeBodyAs<GCBrchBody>(sourceRef)->armCount;
-        payload->choiceSlot = transaction.edit().allocateRuntimeSlot(
-            camel::core::type::Type::Int64());
+        auto *payload     = reinterpret_cast<GCBrchBody *>(bytes.data());
+        payload->armCount = sourceGraph->nodeBodyAs<GCBrchBody>(sourceRef)->armCount;
         return bytes;
     }
 
@@ -150,7 +147,6 @@ std::vector<std::byte> clonePayloadBytes(
         auto *payload = reinterpret_cast<GCBrchBody *>(bytes.data());
         payload->armCount =
             reinterpret_cast<const GCBrchBody *>(sourceDraft.payloadOf(sourceRef).data())->armCount;
-        payload->choiceSlot = owner.allocateRuntimeSlot(camel::core::type::Type::Int64());
         return bytes;
     }
 

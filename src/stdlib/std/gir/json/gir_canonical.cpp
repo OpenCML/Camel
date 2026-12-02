@@ -57,9 +57,9 @@
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
-#include "graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <bit>

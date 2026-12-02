@@ -501,7 +501,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         /// the linear way. Filled when the plan is built, read by the linear walk without a lock.
         std::vector<uint8_t> eachInBlocks;
         camel::runtime::gc_node_ref_t lastNode = camel::runtime::kInvalidNodeRef;
-        bool lastNodeIsBranchValue                    = false;
+        bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
         // The FUNC nodes in tail position (sorted): the tail value itself, or a call whose
         // result reaches the tail JOIN only through forwarding GATEs and nested JOINs, with
