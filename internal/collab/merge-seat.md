@@ -346,7 +346,7 @@ pre-push: integration was merged into the seat instead of the lanes into integra
 `node scripts/own-reading.mjs <取回的 summary.json>` 在本机补写），记录里的层是 fast、整份计划（不是 `--changed` 的案例清单；车道交回前跑 `node scripts/test.js --as-merge`，它与合并位共用 `scripts/lib/merge-selection.mjs` 选计划与后端）、
 开跑时检出干净（`dirty=0`）、计划与后端覆盖合并要读的范围，且车道尖有构建记录——这时 `merge-batch` 不构建、不读，红名单照常与最新晋级的红表逐名比，
 汇总写 `reading   the lane's own, on the same tree <树哈希>`，并把构建与读数记录转写到合并提交上。差一条就走原路。
-所以车道交回前换底到尖、在那棵树上读过，合并位就能秒合。
+所以车道交回前换底到尖、在那棵树上读过，合并位就能秒合。`-AsMerge` 不再要求枝已换底到尖（它自己把枝合到开始读那一刻的尖上，见 `internal/collab/rules.md` 第 24 条）；但**免读路仍要枝尖与合出来的树逐字节相同**，所以为这条快路换底到尖仍然值得。
 手工做的合并也一样：推之前要有这条记录，补法是对该尖端跑 `merge-batch`（或同样的计划读数），不要绕。
 下面的手工步骤只在工具跑不了时才用。
 
