@@ -516,12 +516,13 @@ void GraphDraft::appendInput(
         if (already) {
             return;
         }
-        if (kind == DraftEdgeKind::Sync) {
+        if (kind == DraftEdgeKind::Sync && node(userId)->header.kind != GCNodeKind::Gate) {
             const auto present = inputsOf(userId, kind, role);
             if (!present.empty()) {
-                // A sync edge is one link of one chain: a statement is written directly after one
-                // other statement, so a node takes one sync predecessor (setSyncInputs, and the
-                // seal check of docs/design/effects/edges.cn.md 4.6, refuse a second).
+                // A statement of a chain is written directly after one other statement, so it
+                // takes one sync predecessor (setSyncInputs, and the seal check of
+                // docs/design/effects/edges.cn.md 4.6, refuse a second). A GATE is where a block
+                // or a region hands its value on and may wait for several nodes.
                 throw std::logic_error(
                     std::format(
                         "A statement of a sync block already follows node {}, so it cannot follow "
