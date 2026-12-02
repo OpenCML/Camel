@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：498 页（`<日期>-<主题>.cn.md`）
+## 索引：499 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -23,6 +23,7 @@
 | 2026-12-02 | [`2026-12-02-merge-sort-fanout-reading.cn`](2026-12-02-merge-sort-fanout-reading.cn.md) — ② 运行期读数：开了几个 task graph、handoff 有没有发生、天花板是规则不是缺陷 |
 | 2026-12-02 | [`2026-12-02-merge-sort-layer-comparison.cn`](2026-12-02-merge-sort-layer-comparison.cn.md) — 逐层计时对比（D-1202-009）：每一段自身都更快，但并行因子丢了，净效果是旧用例慢 3.2× |
 | 2026-12-02 | [`2026-12-02-merge-sort-threaded-criterion.cn`](2026-12-02-merge-sort-threaded-criterion.cn.md) — 归并排序：判据放宽后，老案例从串行变成 63 个任务图 |
+| 2026-12-02 | [`2026-12-02-mlp-five-segments.cn`](2026-12-02-mlp-five-segments.cn.md) — MLP 五段剖析（第一版）：Camel 与 PyTorch 同题同机 |
 | 2026-12-02 | [`2026-12-02-mlp-thread-window.cn`](2026-12-02-mlp-thread-window.cn.md) — MLP 同工作量核对：两侧各固定 1 线程的定稿窗 |
 | 2026-12-02 | [`2026-12-02-overnight-0000.cn`](2026-12-02-overnight-0000.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃 |
