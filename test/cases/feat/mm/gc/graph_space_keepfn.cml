@@ -1,0 +1,27 @@
+/**
+ * The program test::keepfn edits and runs: a gradient built while the program runs is a Program
+ * and graphs of the graph space, and the pass collects the graph space between its commits. A
+ * few calls are enough for a run to build gradients over the edited program; the case that
+ * counts how many versions the sweeps leave alive is graph_space_grad.cml.
+ * Run: camel graph_space_keepfn.cml test::keepfn std::nvm
+ */
+
+import { grad } from autodiff
+
+func sq(x: float) => float {
+    return x * x
+}
+
+with <x: float>
+func h() => float {
+    return sq(x) + 3.0 * sq(x + 1.0)
+}
+
+func step(acc: float, i: int) => float {
+    return acc + grad(h)<0.5>()
+}
+
+func main() sync {
+    let total = (0 .. 20)->reduce<step, 0.0>
+    println(total)
+}

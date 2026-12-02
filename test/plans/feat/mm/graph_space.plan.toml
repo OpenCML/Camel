@@ -59,7 +59,7 @@ timeout_ms = 30000
 name = "graph_space.function_value_keeps_program"
 desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, a function value of its graph, and the program that replaces it, then collects the graph space between passes; the function value still reads its graph afterwards (a freed Program would be a dangling pointer)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/feat/mm/gc/graph_space_keepfn.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
 
 expect_exit = 0
