@@ -3883,3 +3883,15 @@ expect_exit = 1
 expect_output_contains = ["`reinterp` takes a rule set, the `rules` value a ruleset module exports, and this is a `int`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 15000
+
+[[tests]]
+name = "vmap_over_a_branch"
+desc = "`vmap` over a function that holds a branch is refused by name, and this row is where that boundary is written down. The walk's machinery is there -- `branch_walk.h` makes one region per region of the body and one branch per `Brch` before the walk begins, the arms are written into their own regions and the branch is closed on the value that selects the arm, and a host is asked before the walk stops on a branch (`liftBranch`) and again when the arms have yielded (`closeBranch`) -- but no host answers the batching one: a rule set's walk keeps the default `liftBranch`, which refuses, because a per-element choice of two arms is not a branch the elementwise tier writes and choosing one arm for the whole batch is not the answer either. The day a host answers, this row turns green."
+kind = "negative"
+case = "../../../cases/compile/transforms/vmap_over_a_branch.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 1
+expect_stderr_contains = ["vmap does not batch a branch yet"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

@@ -1,0 +1,23 @@
+/**
+ * `vmap` over a function that holds a branch is refused by name today, and this case is where the
+ * boundary is written down.
+ *
+ * The walk's machinery for a branch is there: `branch_walk.h` makes one region per region of the body
+ * and one branch per `Brch` before the walk begins, the walk writes each arm's nodes into its own
+ * region and closes the branch on the value that selects the arm, and a host is asked twice -- once
+ * before the walk stops on a branch (`liftBranch`) and once when its arms have yielded
+ * (`closeBranch`). What no host answers yet is the batching one: a rule set's walk keeps the default
+ * `liftBranch`, which refuses by name, because a per-element choice of two arms is not a branch this
+ * tier writes and choosing one arm for the whole batch is not the answer either. The day a host
+ * answers, this case turns green -- it names the gap, it does not hide it.
+ */
+import { vmap } from transforms
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let up: bool = true
+    let scaled = vmap(func (x: f32) => f32 {
+        return if up then x * 2.0 else x * 10.0
+    })
+    println(scaled(xs))
+}
