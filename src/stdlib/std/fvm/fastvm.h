@@ -315,7 +315,17 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// reaches itself through direct calls. Asked once per graph and remembered -- the static
     /// floor of the granularity rule (design principles 3.6), not a walk per activation.
     bool costIsUnbounded(camel::runtime::GCGraph *graph);
-    std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
+    /// The graph version an answer was made for: its identity and its revision.
+    struct CostKey {
+        camel::runtime::GraphId id = camel::runtime::kInvalidGraphId;
+        uint64_t revision          = 0;
+        bool operator==(const CostKey &) const = default;
+    };
+    struct CostAnswer {
+        CostKey key;
+        bool unbounded = false;
+    };
+    std::unordered_map<camel::runtime::GCGraph *, CostAnswer> costIsUnbounded_;
     /// The program a hosted image was compiled from: the graph version each id in it is read in.
     const camel::runtime::Program *hostProgram_ = nullptr;
 
