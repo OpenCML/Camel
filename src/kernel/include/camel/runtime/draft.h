@@ -838,18 +838,24 @@ class GraphDraft : public camel::graph::Graph {
     addDataNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex, uint8_t runtimeFlags = 0);
     gc_node_ref_t
     addPortNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex, uint8_t runtimeFlags = 0);
-    gc_node_ref_t
-    addFillNode(camel::core::type::Type *type, const GCFillBody &body, gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t addFillNode(
-        camel::core::type::Type *type, std::span<const std::byte> payload,
-        gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t
-    addAccsNode(camel::core::type::Type *type, uint32_t tupleIndex, gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t addAccsNode(
+    gc_node_ref_t addMemberReadNode(
+        camel::core::type::Type *type, uint32_t tupleIndex, gc_slot_idx_t dataIndex = 0);
+    gc_node_ref_t addMemberReadNode(
         camel::core::type::Type *type, std::string_view structKey, gc_slot_idx_t dataIndex = 0);
-    /// A branch: the node that owns `armCount` arms and whose value is the value of the arm taken.
-    /// `type` is the type of that value (null while the arms are not typed yet). The slot in which
-    /// an execution keeps which arm it took is allocated here, apart from the value's slot.
+    /// A construction: a call of `:op/fill` whose ordinary operands are the template (a constant of
+    /// the target type) and then the values, and whose `with` arguments -- one `int` constant per
+    /// value -- say which component each value fills, left out when the values fill components
+    /// `0 .. n-1` in order. `slots` empty is that order.
+    gc_node_ref_t addConstruction(
+        camel::core::type::Type *type, gc_node_ref_t tmpl, std::span<const gc_node_ref_t> values,
+        std::span<const gc_slot_idx_t> slots = {}, gc_slot_idx_t dataIndex = 0);
+    /// A bind: the function value of `target` closed over `captures` -- the context arguments the
+    /// target's captured ports take, in the order of its closure tuple. The node names the target
+    /// graph in its payload (as a FUNC names its callee) and takes the captures as its context
+    /// inputs.
+    gc_node_ref_t addBindNode(
+        GraphId target, camel::core::type::Type *type, std::span<const gc_node_ref_t> captures,
+        gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addBrchNode(
         camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addCallNode(

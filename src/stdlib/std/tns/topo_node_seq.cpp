@@ -16,7 +16,6 @@
 using namespace std;
 using namespace camel::core::context;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCAccsBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 using camel::runtime::GCNodeKind;
@@ -143,23 +142,11 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Accs: {
-                const auto *body = runtimeGraph->nodeBodyAs<GCAccsBody>(nodeRef);
-                if (body->accsKind == camel::runtime::GCAccsKind::StructKey) {
-                    const std::string_view key = body->key();
-                    return format("ACCS: .{}", std::string(key.data(), key.size()));
-                }
-                return format("ACCS: .{}", body->value);
-            }
-            case GCNodeKind::Fill: {
-                string res            = "FILL:";
-                const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
+            case GCNodeKind::Bind: {
+                string res            = "BIND:";
                 const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
-                if (!normInputs.empty()) {
-                    res += format(" src={}", formatNodeIdent(normInputs.front()));
-                }
                 if (!withInputs.empty()) {
-                    res += format(" with=[{}]", formatInputs(withInputs));
+                    res += format(" captures=[{}]", formatInputs(withInputs));
                 }
                 return res;
             }

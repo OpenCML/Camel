@@ -136,7 +136,7 @@ inline constexpr RegionId kNoRegion = static_cast<RegionId>(-1);
  *
  *   Data, Port                 unchanged: a value, and a port of the graph's own body.
  *   Oper       <- CAST, COPY, FILL, ACCS, OPER
- *   Func, Call, Bind           unchanged (Bind stays reserved: nothing creates one).
+ *   Func, Call, Bind           unchanged.
  *   Brch       <- BRCH
  *   Loop                       unchanged.
  *   Each                       a repetition whose rounds have no order against each other.

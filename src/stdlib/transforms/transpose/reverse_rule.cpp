@@ -106,7 +106,7 @@ bool buildReverseRuleMember(
                 answers.push_back(gradients);
             } else {
                 const gc_node_ref_t part =
-                    draft.addAccsNode(ruleTuple->typeAt(next), static_cast<uint32_t>(next));
+                    draft.addMemberReadNode(ruleTuple->typeAt(next), static_cast<uint32_t>(next));
                 draft.setNormInputs(part, std::span<const gc_node_ref_t>(&gradients, 1));
                 answers.push_back(part);
             }

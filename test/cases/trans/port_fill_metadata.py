@@ -19,8 +19,10 @@ for export in ("rgir", "gir", "argir", "agir"):
     rows = [dict(re.findall(r'(\w+)="([^"]*)"', line)) for line in result.stdout.splitlines()]
     for name, kind, index in (("offset", "with", "0"), ("items", "normal", "0"), ("offset", "capture", "0"), ("count", "capture", "1"), ("pair", "capture", "0"), ("record", "capture", "1")):
         assert any(row.get("param_name") == name and row.get("param_kind") == kind and row.get("param_index") == index for row in rows), (export, name, kind)
-    for value_type in ("int[]", "(int, int)", "{ value: int, size: int }", "() => int[] pure"):
-        assert any(row.get("type") == "FILL" and row.get("value_type") == value_type for row in rows), (export, value_type)
+    # An aggregate is the operator that builds it (`:op/fill`), and a closure is a BIND node.
+    for value_type in ("int[]", "(int, int)", "{ value: int, size: int }"):
+        assert any(row.get("type") == "OPER" and row.get("label", "").replace("\\n", "") == ":op/fill" and row.get("value_type") == value_type for row in rows), (export, value_type)
+    assert any(row.get("type") == "BIND" and row.get("value_type") == "() => int[] pure" for row in rows), (export, "closure")
     for kind, value_type in (("DATA", "int[]"), ("OPER", "bool"), ("CALL", "int[]"), ("FUNC", "int[]"), ("BRCH", "int[]")):
         assert any(row.get("type") == kind and row.get("value_type") == value_type for row in rows), (export, kind, value_type)
     # A member read is the operator that reads the member, and its row carries that operator's URI

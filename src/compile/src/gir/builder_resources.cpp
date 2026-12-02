@@ -829,17 +829,28 @@ bool Builder::reachOfOper(
     draft_node_ref_t id) const {
     const auto &draft      = transaction.graph();
     const oper_idx_ptr_t *op = graph->operTarget(draft.ref(id));
-    // A call a pass wrote by URI alone records no declaration here, so this walk can put no
-    // resource of its own on the body: the answer is "nothing reached through this node", which is
-    // what a node that runs nothing gets.
-    if (op == nullptr) {
-        return false;
-    }
     // An operator's resources are in the operator table, not on its type
     // (runtime/resources.cpp oper reads them the same way): what the table declares, and otherwise
     // the conservative reading of the effect its record states.
     const auto &table = camel::core::OperatorTable::instance();
-    const std::string uri((*op)->uri());
+    // A call written by the operator's identity alone (a construction or a member read the front
+    // end writes without resolving a declaration) records no declaration here, but its payload
+    // names the operator, and the table answers for that operator all the same.
+    std::string uri;
+    if (op != nullptr) {
+        uri = std::string((*op)->uri());
+    } else {
+        const auto payload = draft.payloadOf(id);
+        if (payload.size() < sizeof(runtime::GCOperBody)) {
+            return false;
+        }
+        const camel::core::OperId named =
+            reinterpret_cast<const runtime::GCOperBody *>(payload.data())->oper;
+        if (named == camel::core::kNoOper) {
+            return false;
+        }
+        uri = std::string(table.uri(named));
+    }
     sem::ResourceSpec spec;
     sem::ElementCalls elementCalls;
     bool declared = false;

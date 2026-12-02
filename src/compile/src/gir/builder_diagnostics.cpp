@@ -399,9 +399,8 @@ bool Builder::bodyHoldsNoChainStatement(DraftGraphBuilder *graph) {
             break;
         case runtime::GCNodeKind::Data:
         case runtime::GCNodeKind::Port:
-        case runtime::GCNodeKind::Fill:
-        case runtime::GCNodeKind::Accs:
-            // A constant, a port, a closure value, a field read: computed from what it reads, with
+        case runtime::GCNodeKind::Bind:
+            // A constant, a port, a closure value: computed from what it reads, with
             // nothing to fail and nothing to order.
             break;
         default:
@@ -1565,20 +1564,8 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
             if (type == nullptr || type->code() != TypeCode::Function) {
                 return nullptr;
             }
-            if (nodeIsKind(argument, runtime::GCNodeKind::Fill)) {
-                // A function value whose body captured values: the node fills the captures into
-                // the value it holds, which is its first ordinary input (`gc.fill`).
-                const auto held = normInputsOf(argument);
-                if (held.empty()) {
-                    return nullptr;
-                }
-                argument = nodeDraftOf(argument)->ref(held.front());
-                type     = nodeTypeOf(argument);
-                if (type == nullptr || type->code() != TypeCode::Function) {
-                    return nullptr;
-                }
-            }
-            if (nodeIsKind(argument, runtime::GCNodeKind::Func)) {
+            if (nodeIsKind(argument, runtime::GCNodeKind::Bind) ||
+                nodeIsKind(argument, runtime::GCNodeKind::Func)) {
                 return graph->funcTarget(argument);
             }
             const std::optional<slot_t> value = staticValueOf(argument);

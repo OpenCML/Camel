@@ -18,6 +18,7 @@
 #include "camel/facts/arrangeable.h"
 #include "camel/graph/graph.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/node_operator.h"
 #include "graph/graph_view.h"
 
 #include "../generic/rewrite.h"
@@ -236,13 +237,6 @@ bool bodyNeedsOrder(
         if (!node) {
             continue;
         }
-        // A conversion may fail, so a body that holds one orders itself like a body that holds an
-        // operator that may; the shape says it is a conversion
-        // (`camel/execute/shaped_operators.h`).
-        if (camel::execute::shapeOfKind(node->kind) == camel::execute::OperShape::Conversion &&
-            !camel::facts::nodeIsFreelyArrangeable(*graph, it.ref())) {
-            return true;
-        }
         switch (node->kind) {
         case GCNodeKind::Call:
             return true;
@@ -421,15 +415,14 @@ struct MacroOperandGraphs {
     bool contains(const camel::graph::Graph *graph) const { return all || graphs.contains(graph); }
 };
 
-/// The graph of the function constant `ref` of `graph` (a DATA node, or the closure template a
-/// FILL builds on), or null.
-GCGraph *functionConstantGraph(const GCGraph *graph, gc_node_ref_t ref) {
+/// The graph of the function value `ref` of `graph`: a function constant (a DATA node) or the
+/// graph a BIND names, or null.
+GCGraph *functionConstantGraph(
+    const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t ref) {
     using camel::core::type::TypeCode;
     const auto *node = graph->node(ref);
-    if (camel::execute::shapeOfKind(node->kind) == camel::execute::OperShape::Construction &&
-        !graph->normInputsOf(ref).empty()) {
-        ref  = graph->normInputsOf(ref).front();
-        node = graph->node(ref);
+    if (node->kind == GCNodeKind::Bind) {
+        return program.calleeOf(*graph, ref);
     }
     if (node->kind != GCNodeKind::Data || node->dataIndex >= 0 || !node->dataType() ||
         node->dataType()->code() != TypeCode::Function) {
@@ -465,7 +458,7 @@ MacroOperandGraphs collectMacroOperandGraphs(
                     if (operand->kind == GCNodeKind::Oper && operand->isMacro()) {
                         continue; // the result of another macro operator, handled at that one
                     }
-                    auto *target = functionConstantGraph(graph, input);
+                    auto *target = functionConstantGraph(session.work(), graph, input);
                     if (!target) {
                         result.all = true;
                         return result;
@@ -492,7 +485,8 @@ MacroOperandGraphs collectMacroOperandGraphs(
             const auto &draft = transaction->graph();
             for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
                 const auto *header = draft.header(id);
-                if (!header || header->kind != GCNodeKind::Func) {
+                if (!header ||
+                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
                     continue;
                 }
                 reach(draft.calleeGraphOf(id));
@@ -515,7 +509,7 @@ MacroOperandGraphs collectMacroOperandGraphs(
             }
             auto *target = session.work().calleeOf(*graph, it.ref());
             if (!target) {
-                target = functionConstantGraph(graph, it.ref());
+                target = functionConstantGraph(session.work(), graph, it.ref());
             }
             reach(target);
         }

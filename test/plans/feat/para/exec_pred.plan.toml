@@ -282,7 +282,7 @@ for (let i = 0; i < count; i++) {
 
 [[tests]]
 name = "fault.predecessors"
-desc = "The faulting computation's predecessor set. The call that may fault stays on the chain and its value reaches the next statement through a GATE (`# 15 <- [data:12, control:19]`), and the arm the fault is caught in is a graph of its own, held to its set like the others."
+desc = "The faulting computation's predecessor set. The call that may fault stays on the chain and its value reaches the next statement through a GATE (`# 14 <- [data:11, control:19]`), and the arm the fault is caught in is a graph of its own, held to its set like the others."
 case = "../../../cases/para/exec_pred/fault.cml"
 args = ["${case}", "std::tfdump", "std::nop"]
 verify_script = """({ input, assert }) => {
@@ -304,8 +304,8 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 5 <- []
 # 6 <- [order:1, control:4, data:4, sync:4, data:5]
 # 7 <- []
-# 8 <- []
-# 9 <- [data:7, data:8]
+# 8 <- [data:7]
+# 9 <- []
 # 10 <- []
 # 11 <- []
 # 12 <- [control:6, order:6, sync:6, data:9, data:10, data:11]
@@ -332,8 +332,7 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 0 <- []
 # 1 <- []
 # 2 <- []
-# 3 <- [data:0, data:1, data:2]
-`.trimEnd().split('\n')
+# 3 <- [data:0, data:1, data:2]`.trimEnd().split('\n')
 const count = Math.max(got.length, want.length)
 for (let i = 0; i < count; i++) {
     const g = i < got.length ? got[i] : '(the dump stops here)'

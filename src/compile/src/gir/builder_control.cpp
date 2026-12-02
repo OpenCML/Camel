@@ -22,6 +22,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
@@ -266,9 +267,9 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     return node;
 }
 
-
-node_handle_t
-Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
+node_handle_t Builder::fillNodeOf(
+    node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values,
+    const std::vector<runtime::gc_slot_idx_t> &slots) {
     // `fill::<T, ...F>(template: T, ...fields: ...F): T` says a construction is about the type it
     // makes and the values it is made of: the template comes first as an ordinary operand and the
     // values follow it in the order the target lays its components out, which is the order the call
@@ -277,6 +278,12 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
     // by the call: the type (the result and the first type argument) and the order (the operand
     // order). The values' types are the written `...F`, so the call is resolved with the list it is
     // linked with.
+    // The components the values fill, when they are not `0 .. n-1`: one `int` constant per value,
+    // the call's `with` arguments (`fill::<(int, int)><1, 0>(...)` in the prelude).
+    bool inOrder = true;
+    for (size_t i = 0; i < slots.size(); ++i) {
+        inOrder = inOrder && slots[i] == static_cast<runtime::gc_slot_idx_t>(i);
+    }
     if (type != nullptr) {
         std::vector<Type *> types;
         types.reserve(values.size() + 1);
@@ -291,7 +298,8 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
         const oper_group_ptr_t group = importedOperatorGroupNamed("fill");
         if (group != nullptr && complete) {
             const std::vector<StaticArg> statics(types.size());
-            const auto op = group->resolveForCall(types, type, {}, types, statics);
+            const std::vector<Type *> withTypes(inOrder ? 0 : values.size(), Type::Int64());
+            const auto op = group->resolveForCall(types, type, withTypes, types, statics);
             if (op.has_value()) {
                 node_handle_t node = currGraph_->addOperNode(*op, 0);
                 stampPermissions(node);
@@ -299,23 +307,28 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
                 for (node_handle_t value : values) {
                     linkNodes(LinkType::Norm, value, node);
                 }
+                if (!inOrder) {
+                    for (const runtime::gc_slot_idx_t slot : slots) {
+                        const data_ptr_t place = tt::as_shared<Data>(
+                            std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(slot)));
+                        node_handle_t placeNode = currGraph_->addStaticDataNode(place);
+                        rememberConstant(placeNode, place);
+                        linkNodes(LinkType::With, placeNode, node);
+                    }
+                }
                 registerNodeOrigin(context_, node, nullptr, "gir.fill");
                 return node;
             }
         }
     }
-    // No declaration answered: the FILL node is what the graph gets, and it is the same
-    // construction. Its payload is also where the order is stated, so a construction that fills
-    // components in another order than the target lays them out is one no call of `fill` names,
-    // and it stays a FILL until the operator can say that order.
-    std::vector<size_t> slots(values.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    node_handle_t fillNode =
-        currGraph_->addFillNode(type, runtime::makeFillPayload(fillKindForType(type), slots));
-    linkNodes(LinkType::Norm, tmpl, fillNode);
-    for (node_handle_t value : values) {
-        linkNodes(LinkType::With, value, fillNode);
-    }
+    // No declaration answered: the call is written by the operator alone, and it is the same
+    // construction.
+    node_handle_t fillNode = currGraph_->addConstruction(
+        type,
+        tmpl,
+        values,
+        inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
+    stampPermissions(fillNode);
     registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
     return fillNode;
 }
@@ -364,8 +377,9 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    // No declaration answered: the ACCS node is what the graph gets, and it is the same read.
-    node_handle_t accsNode = currGraph_->addAccsNode(target, at);
+    // No declaration answered: the read is written by the operator alone, and it is the same read.
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, at);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -411,7 +425,8 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    node_handle_t accsNode = currGraph_->addAccsNode(target, key);
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, key);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -528,8 +543,7 @@ void retypeValueNode(DraftGraphBuilder *graph, node_handle_t node, Type *type) {
 /// A state initialised by the empty array literal and nothing else: the only shape whose
 /// element type the loop may still have to learn from the body.
 bool isEmptyArrayLiteral(node_handle_t node) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Fill) &&
-        !nodeIsKind(node, runtime::GCNodeKind::Data)) {
+    if (!isConstruction(node) && !nodeIsKind(node, runtime::GCNodeKind::Data)) {
         return false;
     }
     const Type *type = valueTypeOf(nodeTypeOf(node));
@@ -656,11 +670,8 @@ node_handle_t projectPart(node_handle_t value, const Type *type, size_t step) {
 /// is the operator's compile-time parameter and the call's `with` argument, a constant the builder
 /// wrote there, and the value it reads is the call's one ordinary operand -- the shape the
 /// declaration states (`__access_value__`, `builtin/operators/struct.cpp`: `norm.size() == 1`,
-/// `with.size() == 1`). The node-kind spelling says the same thing from its payload, with the value
-/// as its one ordinary input -- a graph built before the read was an operator still reads that way,
-/// and the two faces read here (the frozen graph and the draft) both carry such graphs. Both
-/// spellings answer the same question, and the value operand is the ordinary one either way, which
-/// is what tells the caller the read is of the value it asked about.
+/// `with.size() == 1`). The value operand is the ordinary one, which is what tells the caller the
+/// read is of the value it asked about.
 std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (type == nullptr || node == nullptr) {
         return std::nullopt;
@@ -670,82 +681,32 @@ std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (!structType && !tupleType) {
         return std::nullopt;
     }
-    size_t index = 0;
-    if (nodeIsKind(node, runtime::GCNodeKind::Accs)) {
-        const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
-        if (payload.size() < sizeof(runtime::GCAccsBody) || normInputsOf(node).size() != 1) {
-            return std::nullopt;
-        }
-        const auto *body  = reinterpret_cast<const runtime::GCAccsBody *>(payload.data());
-        const bool byName = body->accsKind == runtime::GCAccsKind::StructKey;
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const std::string_view key = body->key();
-            const auto field = tt::as_ptr<const StructType>(type)->findField(std::string(key));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            index = body->value;
-            if (static_cast<uint64_t>(index) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-        }
-    } else if (nodeIsKind(node, runtime::GCNodeKind::Oper)) {
-        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-        // A call a pass wrote by URI alone records no declaration; this helper names no access for
-        // it, which is the answer a node of any other kind gets.
-        if (op == nullptr) {
-            return std::nullopt;
-        }
-        // A member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
-        // and which of the two reads it is says itself: the member argument is a string when the
-        // field is named and a number when the place is. `:op/access_key` and `:op/access` differ
-        // in that parameter's type and in nothing a reader would have to ask their URIs about, so
-        // the two things the question needs -- "is this a read", "by name or by place" -- are the
-        // record's answer and the argument's.
-        if (camel::runtime::shapeOfOperator((*op)->oper()) != camel::ops::OperShape::Access) {
-            return std::nullopt;
-        }
-        const auto norm = normInputsOf(node);
-        const auto with = withInputsOf(node);
-        if (norm.size() != 1 || with.size() != 1) {
-            return std::nullopt;
-        }
-        const Type *memberType = nodeTypeOf(nodeDraftOf(node)->ref(with.front()));
-        const bool byName      = memberType != nullptr && memberType->code() == TypeCode::String;
-        // The aggregate and the member argument are two statements of one read: a struct's members
-        // are named, a tuple's are placed. A pair that disagrees is no read this helper can name.
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        const std::optional<slot_t> member = staticValueOf(nodeDraftOf(node)->ref(with.front()));
-        if (!member.has_value()) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const auto *key = camel::core::rtdata::fromSlot<String *>(*member);
-            if (key == nullptr) {
-                return std::nullopt;
-            }
-            const auto field =
-                tt::as_ptr<const StructType>(type)->findField(std::string(key->view()));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            const int64_t at = camel::core::rtdata::fromSlot<int64_t>(*member);
-            if (at < 0 || static_cast<uint64_t>(at) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-            index = static_cast<size_t>(at);
-        }
-    } else {
+    // The member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
+    // and which of the two reads it is says itself: `:op/access_key` names a field and
+    // `:op/access` a place. `memberReadOf` answers it from the node's operands -- the value as the
+    // ordinary operand, the member as the `with` constant -- whether the builder resolved the
+    // declaration for the call or a pass wrote the call by operator alone.
+    const auto member = camel::runtime::memberReadOf(*nodeDraftOf(node), nodeIdOf(node));
+    if (!member.has_value()) {
         return std::nullopt;
+    }
+    // The aggregate and the member are two statements of one read: a struct's members are named, a
+    // tuple's are placed. A pair that disagrees is no read this helper can name.
+    if ((member->kind == runtime::MemberKind::StructKey) != structType) {
+        return std::nullopt;
+    }
+    size_t index = 0;
+    if (structType) {
+        const auto field = tt::as_ptr<const StructType>(type)->findField(member->key);
+        if (!field.has_value()) {
+            return std::nullopt;
+        }
+        index = *field;
+    } else {
+        if (static_cast<uint64_t>(member->place) >= tt::as_ptr<const TupleType>(type)->size()) {
+            return std::nullopt;
+        }
+        index = member->place;
     }
     Type *part = aggregatePartType(type, index);
     Type *read = valueTypeOf(nodeTypeOf(node));
@@ -5305,7 +5266,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     if (stateCount == 1) {
         next[0] = returned;
     } else {
-        if (!nodeIsKind(returned, runtime::GCNodeKind::Fill)) {
+        if (!isConstruction(returned)) {
             return {};
         }
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
@@ -5387,19 +5348,10 @@ std::vector<Type *> Builder::collectLoopAppends(
     // The tuple is a node of the body.
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(body->region);
-    node_handle_t result = currGraph_->addFillNode(
-        resultType,
-        runtime::makeFillPayload(runtime::GCFillKind::Tuple, slots));
     const slot_t empty = camel::core::rtdata::toSlot(
         ::Tuple::create(resultTypes.size(), camel::core::mm::autoSpace()));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
-    const std::array<runtime::gc_node_ref_t, 1> sourceInput{nodeIdOf(source)};
-    draft.setNormInputs(nodeIdOf(result), sourceInput);
-    std::vector<runtime::gc_node_ref_t> componentIds;
-    for (node_handle_t component : components) {
-        componentIds.push_back(nodeIdOf(component));
-    }
-    draft.setWithInputs(nodeIdOf(result), componentIds);
+    node_handle_t result = fillNodeOf(source, resultType, components);
     draft.setInsertRegion(outerRegion);
     body->output = result;
     body->value  = result;
@@ -5496,7 +5448,7 @@ void Builder::markLoopStateInPlaceOne(
     // A component split out of a struct state is such a projection, and it is copied
     // below because the struct it comes from is the program's, not the loop's.
     if (!initialIsPrivate && !nodeIsKind(initial[index], runtime::GCNodeKind::Data) &&
-        !nodeIsKind(initial[index], runtime::GCNodeKind::Fill)) {
+        !isConstruction(initial[index])) {
         return;
     }
     const Type *stateType = valueTypeOf(nodeTypeOf(initial[index]));
@@ -5606,8 +5558,7 @@ void Builder::markLoopStateInPlaceOne(
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
                             nodeIsKind(user, runtime::GCNodeKind::Brch) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Fill) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Accs)) {
+                            isConstruction(user) || isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;
                         }

@@ -135,20 +135,14 @@ std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_
     return view.predecessors(ref, camel::graph::EdgeKind::Data);
 }
 
-/// A FILL node that makes the tuple `type` out of `members`, in order: the static template is the
-/// Norm input (the shape the fill copies) and the values are the context ports. Every writer of a
-/// tuple in a runtime graph uses this shape (modules/transforms/jvp.cpp, `liftedPair`).
+/// A construction that makes the tuple `type` out of `members`, in order: the static template is
+/// the first ordinary operand (the shape the fill copies) and the values follow it. Every writer of
+/// a tuple in a runtime graph uses this shape (modules/transforms/jvp.cpp, `liftedPair`).
 gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_node_ref_t> members) {
     ::Tuple *emptyMembers = ::Tuple::create(members.size(), mm::autoSpace());
     const gc_node_ref_t source =
         draft.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(emptyMembers), type);
-    std::vector<size_t> slots(members.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    const gc_node_ref_t fill =
-        draft.addFillNode(type, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-    draft.setNormInputs(fill, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(fill, members);
-    return fill;
+    return draft.addConstruction(type, source, members);
 }
 
 /// The **lifted signature** a function value stands for, read from its type alone: a value of a
@@ -330,8 +324,7 @@ ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type
         halves.why = "the exit is not a node with a type";
         return halves;
     }
-    const std::span<const gc_node_ref_t> members =
-        graph.view().inputs(exit, camel::graph::PortGroup::Context);
+    const std::vector<gc_node_ref_t> members = constructionValuesOf(graph.view(), exit);
     const LiftedShape shape = liftedShapeOf(const_cast<Type *>(exitType));
     if (shape.pair) {
         if (members.size() != 2) {
@@ -362,8 +355,7 @@ ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type
             halves.forward.push_back(ungated(&graph, member));
             continue;
         }
-        const std::span<const gc_node_ref_t> legs =
-            graph.view().inputs(member, camel::graph::PortGroup::Context);
+        const std::vector<gc_node_ref_t> legs = constructionValuesOf(graph.view(), member);
         if (legs.size() != 2) {
             halves.why = "a value member of the answer is a pair, and its fill does not hold the "
                          "value and its tangent";
@@ -474,57 +466,53 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
 /// has it as the first component of what its own call answered.
 gc_node_ref_t
 pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
-    if (nodeOperatorOf(graph, ref) != NodeOperator::Accs) {
+    if (nodeOperatorOf(graph, ref) != NodeOperator::Access) {
         return rt::kInvalidNodeRef;
     }
     const std::optional<MemberRead> read = memberReadOf(graph, ref);
-    if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place != 1) {
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 1) {
         return rt::kInvalidNodeRef;
     }
-    const std::vector<gc_node_ref_t> reads = dataInputsOf(graph.view(), ref);
-    // The value read is the node's last data port: a read written as a call states the place
-    // first (`access: (Int64, T) => ...`), and a node of the ACCS kind has no other port.
-    if (reads.empty()) {
-        return rt::kInvalidNodeRef;
-    }
+    // The value read is the aggregate the member is read of; the place is the call's `with`
+    // constant and not a value.
+    const gc_node_ref_t value = read->value;
     // A call that writes captured variables answers `(pair, versions...)`: component 1 of the call
     // is the first version and not a tangent, and the tangent is component 1 of the pair, which is
     // component 0 of the call.
-    if (rt::funcWriteMaskOf(graph, reads.back()) != 0) {
+    if (rt::funcWriteMaskOf(graph, value) != 0) {
         return rt::kInvalidNodeRef;
     }
-    if (const gc_node_ref_t call = maskedPairCallOf(graph, program, reads.back());
+    if (const gc_node_ref_t call = maskedPairCallOf(graph, program, value);
         call != rt::kInvalidNodeRef) {
         return call;
     }
-    if (!answersAPairAt(graph, program, reads.back())) {
+    if (!answersAPairAt(graph, program, value)) {
         return rt::kInvalidNodeRef;
     }
-    return reads.back();
+    return value;
 }
 
 gc_node_ref_t
 maskedPairCallOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
-    if (nodeOperatorOf(graph, ref) != NodeOperator::Accs) {
+    if (nodeOperatorOf(graph, ref) != NodeOperator::Access) {
         return rt::kInvalidNodeRef;
     }
     const std::optional<MemberRead> read = memberReadOf(graph, ref);
-    if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place != 0) {
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 0) {
         return rt::kInvalidNodeRef;
     }
-    const std::vector<gc_node_ref_t> reads = dataInputsOf(graph.view(), ref);
-    if (reads.empty() || rt::funcWriteMaskOf(graph, reads.back()) == 0 ||
-        !answersAPairAt(graph, program, reads.back())) {
+    const gc_node_ref_t value = read->value;
+    if (rt::funcWriteMaskOf(graph, value) == 0 || !answersAPairAt(graph, program, value)) {
         return rt::kInvalidNodeRef;
     }
-    return reads.back();
+    return value;
 }
 
 /// `lin`: the backward graph, closed over the residuals the forward half computed.
 ///
-/// A FILL of the `FunctionClosure` kind -- the kind a rule's right side already builds for its
-/// closure (`rule_expand.cpp` reads one back): the static input is a function value naming the
-/// backward graph, whose closure layout is the one this build read from that graph, and the `with`
+/// A BIND of the backward graph over the residuals the forward half computed, the shape a rule's
+/// right side already builds for its closure (`rule_expand.cpp` reads one back): the node names the
+/// backward graph, whose closure layout is the one this build read from that graph, and its
 /// inputs are the residual values in slot order. The kernel builds `lin` once it has
 /// the graph: the values do not exist before the forward half
 /// runs, so `lin` is built where they do, and what it captures is stated by no signature.
@@ -538,15 +526,9 @@ gc_node_ref_t buildLinearClosure(
     rt::GraphDraft &draft, const rt::Program *program, GraphId backwardId,
     const camel::core::type::TupleType *closure, FunctionType *linType,
     std::span<const gc_node_ref_t> residuals) {
-    auto *lin                  = ::Function::create(program, backwardId, closure, mm::autoSpace());
-    const gc_node_ref_t source = draft.materializeStaticValue(toSlot<::Function *>(lin), linType);
-    std::vector<size_t> slots(residuals.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    const gc_node_ref_t value =
-        draft.addFillNode(linType, rt::makeFillPayload(rt::GCFillKind::FunctionClosure, slots));
-    draft.setNormInputs(value, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(value, residuals);
-    return value;
+    (void)program;
+    (void)closure;
+    return draft.addBindNode(backwardId, linType, residuals);
 }
 
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
@@ -675,7 +657,8 @@ bool planBranch(
             why = "an arm has no yield";
             return false;
         }
-        const std::span<const gc_node_ref_t> results = function->withInputsOf(one->result);
+        const std::vector<gc_node_ref_t> results =
+            constructionValuesOf(function->view(), one->result);
         ArmCut arm;
         arm.memberSlot.clear();
         arm.region = region;
@@ -727,15 +710,13 @@ bool planBranch(
                     arm.memberTangent.push_back(rt::kInvalidNodeRef);
                     continue;
                 }
-                const std::span<const gc_node_ref_t> halves = function->withInputsOf(listedAt[j]);
-                if (function->node(listedAt[j]) == nullptr ||
-                    function->node(listedAt[j])->kind != rt::GCNodeKind::Fill ||
-                    halves.size() != 2) {
+                const auto pair = fillPayloadOf(*function, listedAt[j]);
+                if (!pair.has_value() || pair->values.size() != 2) {
                     why = "a member of an arm's yield is not built as the pair (value, tangent)";
                     return false;
                 }
-                arm.memberValue.push_back(halves[0]);
-                arm.memberTangent.push_back(halves[1]);
+                arm.memberValue.push_back(pair->values[0]);
+                arm.memberTangent.push_back(pair->values[1]);
             }
         }
         plan.arms.push_back(arm);
@@ -811,12 +792,12 @@ bool planBranch(
         } else {
             const std::optional<MemberRead> read = memberReadOf(*function, ref);
             const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
-            if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
+            if (read.has_value() && read->kind == rt::MemberKind::TupleIndex && read->place == 1 &&
                 in.size() == 1 && function->view().isBranchValue(in.front())) {
                 side = true;
             }
             // The tangent half of a pair member of a branch's tuple.
-            if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
+            if (read.has_value() && read->kind == rt::MemberKind::TupleIndex && read->place == 1 &&
                 in.size() == 1 && isPairMemberRead(function, in.front())) {
                 side = true;
             }
@@ -1151,7 +1132,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             // A pair member of a branch's tuple is read half by half: the member itself is
             // never carried, the branch it is a member of is.
             if (const std::optional<MemberRead> memberRead = memberReadOf(lifted, ref);
-                memberRead.has_value() && memberRead->kind == rt::GCAccsKind::TupleIndex) {
+                memberRead.has_value() && memberRead->kind == rt::MemberKind::TupleIndex) {
                 const std::span<const gc_node_ref_t> memberIn = lifted.normInputsOf(ref);
                 if (memberIn.size() == 1 && lifted.view().isBranchValue(memberIn.front()) &&
                     lifted.node(memberIn.front())->dataType() != nullptr &&
@@ -2062,7 +2043,7 @@ bool buildForwardBranch(
     if (plan.shape == BranchShape::Pure) {
         return true;
     }
-    enumOut = draft.addAccsNode(
+    enumOut = draft.addMemberReadNode(
         plan.residualType,
         plan.shape == BranchShape::Mixed ? plan.memberTypes.size() : 1);
     draft.setNormInputs(enumOut, std::span<const gc_node_ref_t>(&joinOut, 1));
@@ -2269,7 +2250,7 @@ std::vector<gc_node_ref_t> branchInputsOf(
 bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref) {
     const std::optional<MemberRead> read = memberReadOf(*function, ref);
     const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
-    if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || in.size() != 1) {
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || in.size() != 1) {
         return false;
     }
     const rt::GCNode *join = function->node(in.front());
@@ -2686,7 +2667,7 @@ LoopReach loopBehindExit(const rt::GCGraph *function, gc_node_ref_t root) {
                 input < function->nodeCount() ? function->node(input) : nullptr;
             if (source != nullptr && source->kind == rt::GCNodeKind::Loop) {
                 const std::optional<MemberRead> read = memberReadOf(*function, ref);
-                if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex) {
+                if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
                     return LoopReach{};
                 }
             }
@@ -2718,7 +2699,7 @@ bool classifyLoopReads(
                 continue;
             }
             const std::optional<MemberRead> read = memberReadOf(*function, ref);
-            if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex) {
+            if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
                 return false;
             }
             if (cut.collected > 0) {
@@ -2767,7 +2748,7 @@ bool classifyLoopReads(
                 continue;
             }
             const std::optional<MemberRead> read = memberReadOf(*function, ref);
-            if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place > 1) {
+            if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place > 1) {
                 return false;
             }
             reads.push_back(LoopProjection{ref, member->second, read->place == 1});
@@ -2793,7 +2774,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
             // each half computes after the loop. For example
             // (`vjp_loop.rounds_are_undone_in_reverse`): exit 37 = fill[36, 30, 31], 30 =
             // idx_arr(26, 29), 26 = tuple-index 0 of loop 25.
-            const std::span<const gc_node_ref_t> halves = function->withInputsOf(exit);
+            const std::vector<gc_node_ref_t> halves     = fill->values;
             const LoopReach value                       = loopBehindExit(function, halves[0]);
             const LoopReach tangent                     = loopBehindExit(function, halves[1]);
             if (!value.ok || !tangent.ok || value.loop != tangent.loop) {
@@ -3189,9 +3170,9 @@ SplitGraph buildSplitGraph(
                     }
                     yield = r;
                 }
-                const std::span<const gc_node_ref_t> members =
-                    yield == rt::kInvalidNodeRef ? std::span<const gc_node_ref_t>()
-                                                 : function->withInputsOf(yield);
+                const std::vector<gc_node_ref_t> members =
+                    yield == rt::kInvalidNodeRef ? std::vector<gc_node_ref_t>()
+                                                 : constructionValuesOf(function->view(), yield);
                 const gc_node_ref_t tangent =
                     members.size() == 2 ? members[1] : rt::kInvalidNodeRef;
                 // The values this arm's members read from *outside* it -- the question a cut
@@ -3246,9 +3227,10 @@ SplitGraph buildSplitGraph(
                         one->owner != branch) {
                         continue;
                     }
-                    const std::span<const gc_node_ref_t> results =
-                        one->result < function->nodeCount() ? function->withInputsOf(one->result)
-                                                            : std::span<const gc_node_ref_t>();
+                    const std::vector<gc_node_ref_t> results =
+                        one->result < function->nodeCount()
+                            ? constructionValuesOf(function->view(), one->result)
+                            : std::vector<gc_node_ref_t>();
                     ArmCut arm;
                     arm.region = region;
                     arm.index  = one->index;
@@ -3667,13 +3649,13 @@ SplitGraph buildSplitGraph(
                 gc_node_ref_t pair = call;
                 if (rt::funcWriteMaskOf(*function, residual.node) != 0) {
                     const auto *answered = draft.node(call)->header.dataType;
-                    pair                 = draft.addAccsNode(
+                    pair                 = draft.addMemberReadNode(
                         static_cast<const TupleType *>(answered)->typeAt(0),
                         0,
                         0);
                     draft.setNormInputs(pair, std::span<const gc_node_ref_t>(&call, 1));
                 }
-                const gc_node_ref_t lin = draft.addAccsNode(residual.type, 1, 0);
+                const gc_node_ref_t lin = draft.addMemberReadNode(residual.type, 1, 0);
                 draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&pair, 1));
                 residualMembers.push_back(lin);
                 continue;

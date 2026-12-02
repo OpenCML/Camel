@@ -307,19 +307,19 @@ export func cse::<F>(f: F) => F! when is_function::<F>() {
 
 // ---- dead values ----
 
-// Whether the node computes a value: a constant, an access, a fill, or an operation a pass may
+// Whether the node computes a value: a constant, a closure, or an operation a pass may
 // arrange anywhere (`may_be_rearranged`: pure *and* unable to fault) **and** may compute ahead of
 // time (`may_be_recomputed`). The two are not one question: a call whose result may not be
 // recomputed must run where the program wrote it even when it is pure and cannot fault, and
 // dropping it drops that running -- `may_be_rearranged` answers "elsewhere would do as well", not
 // "it need not run". A conversion and a copy are operations now (`:op/cast`, `:op/copy`), so they
-// answer in the `NodeKind::Oper` arm; an access and a fill have no operator, so they ask only the
+// answer in the `NodeKind::Oper` arm; a closure (`NodeKind::Bind`) has no operator, so it asks only the
 // first. This is `isValueOnly` of the C++, which asks the same two entries. The kinds that compute
 // no value (a port, a call, a loop, a gate) answer no: a port is a frame's edge, not a value
 // written in the graph.
 func value_only(n: Node) => bool {
     let k = kind(n)
-    return (k == NodeKind::Oper && may_be_rearranged(n) && may_be_recomputed(n)) || ((k == NodeKind::Accs || k == NodeKind::Fill) && may_be_rearranged(n)) || (k == NodeKind::Data && is_constant(n))
+    return (k == NodeKind::Oper && may_be_rearranged(n) && may_be_recomputed(n)) || (k == NodeKind::Bind && may_be_rearranged(n)) || (k == NodeKind::Data && is_constant(n))
 }
 
 // Whether the node reads a computation that may fault, and is the only node that reads it. Removing

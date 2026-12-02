@@ -695,15 +695,9 @@ class CmlPrinter {
         const auto with = root->withInputsOf(ref);
         if (!with.empty()) {
             const camel::runtime::GCNode *value = root->node(with.front());
-            if (value != nullptr && (value->kind == camel::runtime::GCNodeKind::Fill ||
+            if (value != nullptr && (value->kind == camel::runtime::GCNodeKind::Bind ||
                                      value->kind == camel::runtime::GCNodeKind::Data)) {
                 entrySkip_.insert(with.front());
-                if (value->kind == camel::runtime::GCNodeKind::Fill) {
-                    const auto inputs = root->normInputsOf(with.front());
-                    if (!inputs.empty()) {
-                        entrySkip_.insert(inputs.front());
-                    }
-                }
             }
         }
     }
@@ -737,20 +731,11 @@ class CmlPrinter {
                         ++lambdaDataCount_[function->graph()];
                         lambdaSite_.try_emplace(function->graph(), it.ref());
                     }
-                } else if (node->kind == camel::runtime::GCNodeKind::Fill) {
-                    const auto *body = graph->nodeBodyAs<camel::runtime::GCFillBody>(it.ref());
-                    if (body->fillKind != camel::runtime::GCFillKind::FunctionClosure) {
-                        continue;
-                    }
-                    const auto inputs = graph->normInputsOf(it.ref());
-                    if (inputs.empty()) {
-                        continue;
-                    }
-                    Function *function = functionConstantOf(graph, inputs.front());
-                    if (function != nullptr && function->graph() != nullptr &&
-                        lambdaGraphs_.contains(function->graph())) {
-                        ++lambdaClosureCount_[function->graph()];
-                        lambdaSite_.try_emplace(function->graph(), it.ref());
+                } else if (node->kind == camel::runtime::GCNodeKind::Bind) {
+                    GCGraph *target = program_.calleeOf(*graph, it.ref());
+                    if (target != nullptr && lambdaGraphs_.contains(target)) {
+                        ++lambdaClosureCount_[target];
+                        lambdaSite_.try_emplace(target, it.ref());
                     }
                 }
             }
@@ -870,12 +855,6 @@ class CmlPrinter {
             const camel::runtime::GCNode *node = *it;
             if (node->kind == camel::runtime::GCNodeKind::Dead) {
                 continue;
-            }
-            switch (node->kind) {
-            case camel::runtime::GCNodeKind::Bind:
-                fail(ref, "a function bound to its 'with' arguments");
-            default:
-                break;
             }
         }
     }
@@ -1602,7 +1581,7 @@ class CmlPrinter {
     bool needsAnnotation(gc_node_ref_t ref) const {
         const camel::runtime::GCNode *node = graph_->node(ref);
         if (node->kind != camel::runtime::GCNodeKind::Data &&
-            node->kind != camel::runtime::GCNodeKind::Fill) {
+            camel::runtime::nodeOperatorOf(*graph_, ref) != camel::runtime::NodeOperator::Fill) {
             return false;
         }
         const Type *type = node->dataType();
@@ -1823,18 +1802,13 @@ class CmlPrinter {
         for (auto *graph : graphs_) {
             for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                 const camel::runtime::GCNode *node = *it;
-                if (node->kind != camel::runtime::GCNodeKind::Fill) {
+                (void)node;
+                const auto body = camel::runtime::fillPayloadOf(*graph, it.ref());
+                if (!body || body->fillKind != camel::runtime::GCFillKind::Array ||
+                    body->tmpl == camel::runtime::kInvalidNodeRef) {
                     continue;
                 }
-                const auto *body = graph->nodeBodyAs<camel::runtime::GCFillBody>(it.ref());
-                if (body == nullptr || body->fillKind != camel::runtime::GCFillKind::Array) {
-                    continue;
-                }
-                const auto inputs = graph->normInputsOf(it.ref());
-                if (inputs.empty()) {
-                    continue;
-                }
-                const gc_node_ref_t templ              = inputs.front();
+                const gc_node_ref_t templ              = body->tmpl;
                 const camel::runtime::GCNode *constant = graph->node(templ);
                 if (constant == nullptr || constant->kind != camel::runtime::GCNodeKind::Data ||
                     constant->dataIndex >= 0 || !sourceNameIt(graph, templ).empty()) {
@@ -1846,8 +1820,7 @@ class CmlPrinter {
                 }
                 const auto *value =
                     fromSlot<Array *>(graph->staticArea()->get<slot_t>(-constant->dataIndex));
-                if (value == nullptr || value->size() == 0 ||
-                    body->slots().size() < value->size()) {
+                if (value == nullptr || value->size() == 0 || body->slots.size() < value->size()) {
                     continue;
                 }
                 bool emptyShape = true;
@@ -1868,7 +1841,8 @@ class CmlPrinter {
                 bool partOfAnotherConstruction = false;
                 for (const gc_node_ref_t user : graph->normOutputsOf(it.ref())) {
                     const camel::runtime::GCNode *userNode = graph->node(user);
-                    if (userNode != nullptr && userNode->kind == camel::runtime::GCNodeKind::Fill) {
+                    if (userNode != nullptr && camel::runtime::nodeOperatorOf(*graph, user) ==
+                                                   camel::runtime::NodeOperator::Fill) {
                         partOfAnotherConstruction = true;
                         break;
                     }
@@ -3432,10 +3406,8 @@ class CmlPrinter {
             // 56).
             return expression(inputs.front());
         }
-        case camel::runtime::GCNodeKind::Accs:
-            return accessExpression(ref);
-        case camel::runtime::GCNodeKind::Fill:
-            return fillExpression(ref);
+        case camel::runtime::GCNodeKind::Bind:
+            return bindExpression(ref);
         case camel::runtime::GCNodeKind::Oper:
             return operatorExpression(ref);
         case camel::runtime::GCNodeKind::Func:
@@ -3453,8 +3425,6 @@ class CmlPrinter {
             // reason is the point -- the region check above passes these regions through, so the
             // refusal has to be this one and not "an unknown region".
             fail(ref, "a comprehension (an iteration space, which has no printed form here yet)");
-        case camel::runtime::GCNodeKind::Bind:
-            fail(ref, "a function bound to its 'with' arguments");
         case camel::runtime::GCNodeKind::Dead:
             fail(ref, "a dead node");
         }
@@ -3859,54 +3829,11 @@ class CmlPrinter {
             80};
     }
 
-    Expr accessExpression(gc_node_ref_t ref) {
-        // A member read's shape is the declared one: one ordinary operand, the value, and the
-        // place or the name as the call's `with` argument (`__access_value__`,
-        // builtin/operators/struct.cpp), while an ACCS node keeps the same two things in its body
-        // and its one ordinary input. So the value is the one ordinary input, and the member is
-        // asked of `memberReadOf`, which answers both spellings -- reading the member from the
-        // ordinary operands read a shape nobody declared, and reading the body alone said "an
-        // access without one value" about a call that has one: a refusal with the wrong reason,
-        // which sends the next reader after the wrong thing.
-        const auto inputs = graph_->normInputsOf(ref);
-        if (inputs.empty()) {
-            fail(ref, "a member read without a value to read from");
-        }
-        const auto read = camel::transforms::memberReadOf(*graph_, ref);
-        if (!read.has_value()) {
-            fail(
-                ref,
-                std::format(
-                    "a member read of a value of type '{}' that states neither a place nor a name",
-                    graph_->node(inputs.back())->dataType() != nullptr
-                        ? graph_->node(inputs.back())->dataType()->toString()
-                        : std::string("unknown")));
-        }
-        Expr base            = expression(inputs.back());
-        std::string baseText = parenthesize(base, 90);
-        // A struct literal starts with `{`: an access on it needs the parentheses the source
-        // wrote (`({ x: 0 }).x`), because the postfix would otherwise bind inside the braces.
-        if (!baseText.empty() && baseText.front() == '{') {
-            baseText = "(" + baseText + ")";
-        }
-        const std::string member = read->kind == camel::runtime::GCAccsKind::StructKey
-                                       ? read->key
-                                       : std::to_string(read->place);
-        if (member.empty()) {
-            fail(
-                ref,
-                "a member read whose field name is empty, which is not a name the source can "
-                "write");
-        }
-        return {std::format("{}.{}", baseText, member), 90};
-    }
-
     /// A member read that arrives as an operator prints the postfix the program wrote.
     ///
-    /// The read is `:op/access_key` or `:op/access` now: the name or the place is the call's
+    /// The read is `:op/access_key` or `:op/access`: the name or the place is the call's
     /// `with` argument and the value is its one ordinary operand (`__access_value__`,
-    /// builtin/operators/struct.cpp), so `accessExpression` above -- which reads the position out
-    /// of an access node's body -- never sees it, and the call printing spells the operator's own
+    /// builtin/operators/struct.cpp); the call printing would spell the operator's own
     /// name: `access_key('x', p)`. A program written that way is one the front end refuses, because
     /// the declaration is generic over the value's type (`<key: string>(x: T) => U`) and a call in
     /// the source cannot supply the instance: recompiling answers `NoMatchingFunction` at the two
@@ -3965,40 +3892,36 @@ class CmlPrinter {
         return {std::format("{}.{}", baseText, member), 90};
     }
 
+    /// A closure: the lambda or function its bind names, with the captured values.
+    Expr bindExpression(gc_node_ref_t ref) {
+        GCGraph *target = program_.calleeOf(*graph_, ref);
+        if (target == nullptr) {
+            fail(ref, "a closure whose function is not a graph of the program");
+        }
+        const auto captures = graph_->withInputsOf(ref);
+        if (lambdaGraphs_.contains(target)) {
+            std::vector<std::string> captureTexts;
+            captureTexts.reserve(captures.size());
+            for (const gc_node_ref_t capture : captures) {
+                captureTexts.push_back(expression(capture).text);
+            }
+            return lambdaExpression(target, captureTexts, indent_);
+        }
+        const std::string name = callNameOf(target);
+        if (name.empty()) {
+            fail(ref, "a closure of an anonymous function (a lambda)");
+        }
+        return {name, 100};
+    }
+
     Expr fillExpression(gc_node_ref_t ref) {
-        const auto *body  = graph_->nodeBodyAs<camel::runtime::GCFillBody>(ref);
-        const auto inputs = graph_->normInputsOf(ref);
-        const auto with   = graph_->withInputsOf(ref);
-        const Type *type  = graph_->node(ref)->dataType();
-        if (inputs.empty() || type == nullptr) {
+        const auto body  = camel::runtime::fillPayloadOf(*graph_, ref);
+        const Type *type = graph_->node(ref)->dataType();
+        if (!body || body->tmpl == camel::runtime::kInvalidNodeRef || type == nullptr) {
             fail(ref, "a construction without a template");
         }
-        if (body->fillKind == camel::runtime::GCFillKind::FunctionClosure) {
-            const camel::runtime::GCNode *templ = graph_->node(inputs.front());
-            if (templ == nullptr || templ->kind != camel::runtime::GCNodeKind::Data ||
-                templ->dataIndex >= 0 || templ->dataType() == nullptr ||
-                templ->dataType()->code() != TypeCode::Function) {
-                fail(ref, "a closure whose function is not a constant");
-            }
-            const auto *function =
-                fromSlot<Function *>(graph_->staticArea()->get<slot_t>(-templ->dataIndex));
-            if (function != nullptr && function->graph() != nullptr &&
-                lambdaGraphs_.contains(function->graph())) {
-                std::vector<std::string> captureTexts;
-                captureTexts.reserve(with.size());
-                for (const gc_node_ref_t capture : with) {
-                    captureTexts.push_back(expression(capture).text);
-                }
-                return lambdaExpression(function->graph(), captureTexts, indent_);
-            }
-            const std::string name =
-                function != nullptr ? callNameOf(function->graph()) : std::string{};
-            if (name.empty()) {
-                fail(ref, "a closure of an anonymous function (a lambda)");
-            }
-            return {name, 100};
-        }
-
+        const std::vector<gc_node_ref_t> inputs{body->tmpl};
+        const std::vector<gc_node_ref_t> &with = body->values;
         std::vector<std::string> items;
         // An array construction whose slots are all constants *written as literals* has no faithful
         // spelling: the front end folds such a literal into a *constant* array (one `DATA`), not
@@ -4047,7 +3970,7 @@ class CmlPrinter {
         // The value each slot holds, so a check on the *value* (a constant with no plain literal
         // spelling) does not have to read the written node again.
         std::vector<slot_t> values(count, 0);
-        const auto slots = body->slots();
+        const auto &slots = body->slots;
         for (size_t i = 0; i < with.size() && i < slots.size(); ++i) {
             const size_t at = static_cast<size_t>(slots[i]);
             if (at >= count) {
@@ -4206,6 +4129,8 @@ class CmlPrinter {
         switch (camel::runtime::shapeOfOperator(oper)) {
         case camel::ops::OperShape::Access:
             return memberReadExpression(ref);
+        case camel::ops::OperShape::Construction:
+            return fillExpression(ref);
         case camel::ops::OperShape::Conversion:
         case camel::ops::OperShape::Entering:
             // Two shapes, one printed form, and two labels rather than a family: `:op/cast` is the

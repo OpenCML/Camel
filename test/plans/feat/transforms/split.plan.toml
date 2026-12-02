@@ -254,7 +254,7 @@ timeout_ms = 20000
 # What a **struct** is to the cut: a struct is a port like any other -- `Tangent<Point>` is the struct
 # of the members' tangents, so the two halves take one `Point` each and the halving of the lifted
 # signature is right -- and a struct field read is a read by **name**, which the two halves carry by
-# name as well (the copy keeps `GCAccsKind::StructKey` and writes `addAccsNode(type, key)`).
+# name as well (the copy keeps `GCAccsKind::StructKey` and writes `addMemberReadNode(type, key)`).
 #
 # That second shape used to be lost rather than carried: the copy of an `Accs` node wrote a
 # `TupleIndex` from the payload's `value` and dropped the key, so at run time a `Struct` was indexed

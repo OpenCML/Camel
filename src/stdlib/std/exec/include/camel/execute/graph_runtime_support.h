@@ -16,13 +16,16 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <mutex>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -245,9 +248,30 @@ size_t selectRuntimeBranchArm(
     camel::core::context::Frame *frame);
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, camel::core::context::Frame *frame);
 
+/// Writes `values` into `target`, the k-th value into the component `slots[k]`.
 void writeRuntimeFillSlots(
     camel::core::rtdata::Object *target, camel::core::type::Type *targetType,
-    const camel::runtime::GCFillBody *fillBody, std::span<const slot_t> values);
+    std::span<const camel::runtime::gc_slot_idx_t> slots, std::span<const slot_t> values);
+
+/// A slot table that lives as long as the process, one per distinct content: the bytecode a
+/// construction compiles to keeps a pointer to it, so it must outlive the graph it was read from.
+const std::vector<camel::runtime::gc_slot_idx_t> *
+internFillSlots(std::span<const camel::runtime::gc_slot_idx_t> slots);
+
+/// What a BIND compiled to bytecode keeps: the function the bound graph is a value of, which
+/// does not change once the program is fixed.
+struct BindTarget {
+    const camel::runtime::Program *program          = nullptr;
+    camel::runtime::GraphId graph                   = camel::runtime::kInvalidGraphId;
+    const camel::core::type::TupleType *closureType = nullptr;
+};
+
+/// A bind target that lives as long as the process, one per distinct content: the bytecode a bind
+/// compiles to keeps a pointer to it.
+const BindTarget *internBindTarget(const BindTarget &target);
+
+/// The function value of `target` with `values` in its closure, value k in closure slot k.
+Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> values);
 
 /// The value a FUNC node hands on: the callee's result alone when the callee writes no captured
 /// variable (`written` is then 0), and otherwise the tuple of it and the new version of each

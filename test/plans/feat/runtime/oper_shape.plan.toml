@@ -25,7 +25,7 @@ args = ["${case}", "test::oper_shape"]
 expect_exit = 0
 # The six forms the case writes, and the line the program prints: the case compiled, so the pass ran
 # and the program ran, and every one of these lines is a reading rather than a refusal.
-expect_stdout_contains = ["[OPER_SHAPE] kind=FILL shape=construction", "[OPER_SHAPE] oper=:op/fill shape=construction", "[OPER_SHAPE] oper=:op/copy shape=clone", "[OPER_SHAPE] oper=:op/access shape=access", "[OPER_SHAPE] oper=:op/access_key shape=access", "[OPER_SHAPE] oper=:op/enter shape=entering", "5 3 5 2 1 7 5"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=:op/fill shape=construction", "[OPER_SHAPE] oper=:op/copy shape=clone", "[OPER_SHAPE] oper=:op/access shape=access", "[OPER_SHAPE] oper=:op/access_key shape=access", "[OPER_SHAPE] oper=:op/enter shape=entering", "5 3 5 2 1 7 5"]
 # A form answerable only as "not one of the four" is the revert this case exists for. With the case
 # compiling, this reads the six forms above: a classifier that answered off the kind alone would
 # print `shape=none` on every `oper=` line and this would be the assertion that says so.
