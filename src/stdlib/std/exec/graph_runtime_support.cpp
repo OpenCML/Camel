@@ -359,6 +359,18 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         return brch;
     };
 
+    // The owner of a region (a BRCH or a LOOP) takes the wait an order edge brings into it, so its
+    // live order predecessors outside the region are laid out before it. One rule for both owners;
+    // `inside` says which nodes are the region's own.
+    const auto liveOrderPredsOutside = [&](gc_node_ref_t owner, const auto &inside) {
+        std::vector<gc_node_ref_t> preds;
+        for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(owner)) {
+            if (edge.pred < live.size() && live[edge.pred] != 0 && !inside(edge.pred)) {
+                preds.push_back(edge.pred);
+            }
+        }
+        return preds;
+    };
     std::function<void(gc_node_ref_t)> visit = [&](gc_node_ref_t index) {
         if (!graph->containsNodeRef(index)) {
             return;
@@ -447,11 +459,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(edge.pred);
                 }
             }
-            for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(index)) {
-                if (edge.pred < live.size() && live[edge.pred] != 0 &&
-                    !regions.inBranch(edge.pred, brch)) {
-                    visit(edge.pred);
-                }
+            for (gc_node_ref_t pred : liveOrderPredsOutside(
+                     index, [&](gc_node_ref_t n) { return regions.inBranch(n, brch); })) {
+                visit(pred);
             }
             // The selector and the values the cases compare with, then a value an arm gives that
             // is computed outside the branch: all of them are computed before the branch starts.
@@ -534,10 +544,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // LOOP: an inlined body that starts with a loop aborted the plan with "The nodes of a
             // loop are not one range in the execution order", and a release build, which compiles
             // that check out, ran the loop table it would have stopped.
-            for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(index)) {
-                if (edge.pred < live.size() && live[edge.pred] != 0 && !inLoop(edge.pred)) {
-                    visit(edge.pred);
-                }
+            for (gc_node_ref_t pred : liveOrderPredsOutside(index, inLoop)) {
+                visit(pred);
             }
             for (gc_node_ref_t input : graph->normInputsOf(index)) {
                 visit(input);

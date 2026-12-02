@@ -516,3 +516,16 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
 - 决策者 `D-1202-276` 裁定：`main` 的返回值就是这个函数的值，不论什么类型都是同一个意思；运行时写出去是驱动程序在边界上接在 `main` 后面的一次输出效应，与有没有写返回类型无关。现在 "只有声明了返回类型才写" 是被取代的旧规则残留。
 - 改一处：`src/kernel/execute/entry_args.cpp`（1 文件 +14/−18，`6bcc59bdb0`），直接取入口图推断出的 `exitType()`，只有 `Void`/空元组不写；其它读 `entryResultDeclared` 的地方未动。
 - 首轮读数：`var_pipelines` 176 → **16** wrong（未达 0）；同 plan slow 层红样是 "`main` 体最后一句的返回值被写出来"（9.8 要的样子）。后续：基线对照分 "多一行" 与 "本来红" 两类、只重录第一类并写明依据。
+
+## 23:35 主检出的 tiles 改动不归我们清
+
+- 主检出 `D:\Projects\Camel` 里的 `src/stdlib/tiles/**`、`test/cases/modules/tiles/**`、`test/plans/**/tiles*.plan.toml` 等改动，是**负责人专派的 tiles AI 在主检出上做**（任务书 `internal/plans/2026-12-02-tiles-ideal-state.cn.md`），**不是未跟踪产物**：不清、不碰、不杀它的进程。
+- 它每隔几十秒起一个 `camel.exe`，会打断工作站读数窗（`perf-cores` 因此三次被闸停、判"不可比"）。处置口径（决策者 `D-1202-308`）：**读数车道开窗前先查有没有外来 `camel.exe`；撞上就停、判不可比、换窗重跑，不杀进程**；窗口冲突由负责人转告那条 AI。
+
+## 00:40 孤儿 run：修法获准落、验证待做（`D-1202-328`）
+
+- 枝 `lane/tools-nobuild-state-orphan@68c3695355`，基 `b0d4ceb884`，一笔、只动 `internal/tools/camel-remote.ps1`（`44+/10−`，语法 0 错）：① `-Cancel` 主机段"锁空闲但记录在"⇒ 清记录并打印是哪一轮留下的；② 记录 pid 已死而锁被占 ⇒ 列 holders、只在 `/proc/<p>/environ` 的 `CAMEL_TEST_RUN_NAME` 与记录一致时才结束（"第一个 fd 持有者"回落删除）；③ 看门狗结束 run 后按记录自身 `pid=` 清空记录；三处 `to end it:` 提示补 `-Path`。
+- 复现（改前，同一棵树）：排队者被拒 `wait 30.5 s` → `exit 4 / build-not-made`（不是被误杀）；陈旧记录 `pid=338688` 已死却清不掉（提示缺 `-Path` 跑不起来；补 `-Path` 返回 0 不清记录）⇒ 当时只有手删锁文件一条路（经批准删过那一个）。
+- 待补读数（落完之后，由验证车道做）：A 被杀 → 记录被清 → B 正常 `build`≠0 并出 `[SUMMARY]`；无 run 时 `-Cancel` 打印 nothing to end 且 exit 0。**验证必须 `taskkill /T /F` 后补 `ssh -O exit 88zjwei`**，或该轮 `-o ControlMaster=no -o ControlPath=none`。
+- 队列位置：批 A 之后单独一车。
+
