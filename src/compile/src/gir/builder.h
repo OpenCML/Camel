@@ -3379,7 +3379,9 @@ class Builder {
         // port itself, or the value the round wrote to it before this read (`x = e` in a loop body,
         // visitLoopNode). A read written before any write takes the value the round started from,
         // which is what the port is.
-        if (!loopStateWrites_.empty()) {
+        // A port the SSA environment carries is not asked: the region's binding of the name is
+        // the value it has now, and an arm gives it back when it ends.
+        if (!loopStateWrites_.empty() && !ssa_.isPort(node)) {
             const auto written = loopStateWrites_.find(node);
             if (written != loopStateWrites_.end()) {
                 return written->second;

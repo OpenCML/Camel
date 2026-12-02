@@ -61,6 +61,7 @@ void SsaEnv::declarePort(
     // body.
     const decl_key_t key               = declare(region, name, nullptr, type);
     regions_[region].entries[key].port = port;
+    ports_.insert(port);
 }
 
 const SsaEnv::Entry *SsaEnv::entryOf(decl_key_t key) const {

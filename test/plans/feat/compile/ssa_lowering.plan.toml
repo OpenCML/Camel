@@ -120,7 +120,7 @@ expect_stdout = "0 1 2\n"
 
 [[tests]]
 name = "ssa_lowering.arm_crossing.legacy"
-desc = "The arm class with one value crossing it: both arms write `a`, and the second arm's write reads `a` first, so what it carries is the node the first arm left and not the value the name entered the branch with. Each arm has a cell of its own on the default lowering, so the program runs and answers `[1]` -- the reading that says a reader can write the shape, which is what makes the refusal below a missing answer rather than a rejected program."
+desc = "Both arms write `a` and each arm's write reads `a` first. Each arm has a cell of its own on the default lowering, so the program runs and answers `[1]`."
 kind = "positive"
 case = "../../../cases/compile/ssa_lowering/arm_crossing.cml"
 args = ["--lowering", "legacy", "${case}", "${backend}"]
@@ -131,16 +131,13 @@ expect_stdout_contains = ["[1]"]
 
 [[tests]]
 name = "ssa_lowering.arm_crossing.ssa"
-desc = "The same program on the SSA lowering, which hands each arm's value to the JOIN's one slot: the second arm reads the node the first arm built, so the graph holds a node that runs only while arm 0 is taken and that arm 1 reads whenever it runs -- the branch-arm invariant of `branch_arms.cpp` (graph rewrite contracts 4.1). The refusal names the class and points at the `if` (line 12, column 5); the graph is not written and no fallback to the cell lowering runs."
-kind = "negative"
+desc = "The same program on the SSA lowering: a binding an arm makes is only that arm's, so the second arm reads the value the branch was entered with and not the node the first arm built, and the join hands on the arm that ran. The answer is the one the default lowering gives. Alike on the three back ends."
 case = "../../../cases/compile/ssa_lowering/arm_crossing.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "arm_crossing.cml"
-expect_diagnostic_line = 12
-expect_diagnostic_column = 5
-expect_output_contains = ["--lowering ssa does not handle a branch arm that reads a value the other arm built yet:"]
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["[1]"]
 
 # ---- the classes the cut has not taken yet: refused by name ----
 #
@@ -243,3 +240,23 @@ const cells = (text.match(/:var\/new/g) || []).length
 assert(cells === 0, 'the SSA lowering built ' + cells + ' cell node(s), expected none')
 }
 """
+
+[[tests]]
+name = "ssa_lowering.arm_loop_dispatch.legacy"
+desc = "A dispatch on a `var` the loop carries: the arms move it on and the nested branch tests it. Each round takes one arm, so the answer is `zero one end end 2`."
+case = "../../../cases/compile/ssa_lowering/arm_loop_dispatch.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "zero\none\nend\nend\n2\n"
+
+[[tests]]
+name = "ssa_lowering.arm_loop_dispatch.ssa"
+desc = "The same program on the SSA lowering: the inner test reads the value the round entered with, because what the first arm bound is only that arm's, and the join hands the next `pc` to the loop head."
+case = "../../../cases/compile/ssa_lowering/arm_loop_dispatch.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "zero\none\nend\nend\n2\n"

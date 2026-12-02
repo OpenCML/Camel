@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "camel/common/scope.h"
@@ -136,6 +137,8 @@ class SsaEnv {
     /// The value a declaration stands for now: the binding of its name in the region that declared
     /// it. One place, and the one every read of the name already takes.
     node_handle_t valueOf(const Entry *entry) const;
+    /// Whether `node` is the port of a loop head that carries a declaration as a value.
+    bool isPort(node_handle_t node) const { return ports_.contains(node); }
     /// The port a loop head carries `name` with, from `region` outwards; null when no head does.
     node_handle_t portOf(const node_scope_ptr_t &from, const std::string &name) const;
     /// The ports of the loop heads around `region`: what a loop written inside another loop's body
@@ -201,6 +204,8 @@ class SsaEnv {
         node_scope_ptr_t scope;
     };
     std::vector<OpenArm> arms_;
+    /// The ports loop heads carry declarations with.
+    std::unordered_set<node_handle_t> ports_;
     decl_key_t nextKey_ = 1;
     std::unordered_map<node_handle_t, camel::source::origin_id_t> writes_;
 };

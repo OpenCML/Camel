@@ -1734,7 +1734,8 @@ node_handle_t Builder::visitConditionBrchNode(const GCT::node_ptr_t &gct) {
         const bool conjunct = std::ranges::find(conjuncts, test.expr) != conjuncts.end();
         const bool follows =
             test.direct && conjunct && (test.nonNullWhenTrue || conjuncts.size() == 1);
-        const bool mutableName = isVariable(*bound);
+        const bool mutableName =
+            isVariable(*bound) || ssa_.find(nodeScope_, test.name) != nullptr;
         // A name a closure captured is not a variable any more once the capture is by value
         // (design principles 3.5, 197): the port is the value the name had where the closure was
         // made, and every write of the name is refused from then on (197, 198), so nothing can
@@ -2429,11 +2430,13 @@ node_handle_t Builder::buildBranch(
                     carry->values[a].end());
                 node_handle_t result = components.front();
                 if (members.size() > 1) {
-                    result             = branchArmTuple(armList[a], carriedType, components, gct);
-                    armList[a]->output = result;
-                    armList[a]->value  = result;
-                    armList[a]->type   = carriedType;
+                    result = branchArmTuple(armList[a], carriedType, components, gct);
                 }
+                // What the arm hands the join is the carried value, whatever its own last
+                // statement was worth.
+                armList[a]->output = result;
+                armList[a]->value  = result;
+                armList[a]->type   = carriedType;
                 carryDraft.setRegionResult(armList[a]->region, nodeIdOf(result));
             }
             joinType        = carriedType;
