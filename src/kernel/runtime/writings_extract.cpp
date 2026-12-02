@@ -341,7 +341,7 @@ bool hasWritings(const Program &program) {
 
 const Program *extractWritings(
     const std::shared_ptr<camel::core::context::Context> &context, const Program *program,
-    const CostModel &model, bool detached, GCGraph *root) {
+    const CostModel &model, GCGraph *root) {
     if (program == nullptr || !hasWritings(*program)) {
         return program;
     }
@@ -367,7 +367,7 @@ const Program *extractWritings(
         DraftWritings writings(draft);
         writings.extract(model, context.get());
     }
-    return session->commit(detached);
+    return session->commit();
 }
 
 gc_node_ref_t DraftWritings::find(gc_node_ref_t node) { return store_.find(contextOf(node), node); }

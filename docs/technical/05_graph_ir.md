@@ -263,7 +263,7 @@
 
 - **打开**：`RuntimeGraphDraftSession(context, program)`，或指定一张 `runtimeRoot`（函数值、导出、梯度这类独立程序）；会话覆盖从根可达的图。
 - **取草稿**：`edit(graph)`（取或建）、`tryDraft(graph)`、`rootDraft()`。
-- **提交**：`commit(detached)` 把会话里的草稿编码成新版本、组装成新 `Program`；`commitChecked()` 在冲突时抛 `GraphCommitConflict`，`conflicts()` 列出提交前被别处改过的图。
+- **提交**：`commit()` 把会话里的草稿编码成新版本、组装成新 `Program` 并返回，不替换任何别处持有的程序。
 - **看见别的图**：`adoptProgram(program)` / `adoptGraph(graph)`；特化用 `findSpecialization` / `rememberSpecialization`。
 - **高层改写操作**（`replaceAllUses`、`eraseNode`、`pruneUnreachable`）不在会话上：今天由各遍在 `GraphDraft` 上自己做，改写态与规则引擎用 `DraftWritings`（`kernel/include/camel/runtime/writings.h#DraftWritings`）。内联仍用 `inlineCallableInDraft` 返回 `DraftInlineResult`（§7.1）。
 

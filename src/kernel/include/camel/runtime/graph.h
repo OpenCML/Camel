@@ -1472,8 +1472,7 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// are freed when nothing reaches them: a graph version when no live Program holds it, a Program
 /// when no root, no function value and no Program that copies it names it.
 ///
-/// What roots a Program: being the installed program of the context, a detached program a back
-/// end is running (trackDetached), a pinned one (an operator definition, a draft group while the
+/// What roots a Program: being the entry program the load made, a pinned one (an operator definition, a draft group while the
 /// group lives), a program the pipeline has made and not yet settled (reserve ... settle), and a
 /// program a running call was entered through (rootForRun). Everything else is reached from
 /// those: a Program traces its graphs, a graph its static values, a function value its Program.
@@ -1497,30 +1496,20 @@ class GCGraphManager {
     /// A new, empty Program of the graph space, owned by the manager and rooted until settle();
     /// the caller binds its graphs (Program::bind) while it builds them.
     Program *reserve();
-    /// Installs `program` as the program of the context, the first one or a replacement; what
-    /// the previous program held and nothing else holds is freed.
-    void adoptRoot(const Program *program);
-    void replaceRoot(const Program *program);
-    /// replaceRoot, but only while `expected` is still the installed program: a commit that
-    /// rewrote a program that is no longer the context's publishes only if nothing overtook it
-    /// (design 4.3.1, which asks for one compare-and-swap instead of a lock). Answers whether it
-    /// replaced it.
-    bool replaceRootIfCurrent(const Program *expected, const Program *program);
-    /// The installed program, nullptr when there is none.
-    const Program *root() const;
+    /// Records `program` as the program the entry module's load made. It is the one program the
+    /// manager names itself and it is only set by the load: nothing replaces it with the result
+    /// of an edit.
+    void adoptEntry(const Program *program);
+    /// The program the load made, nullptr when there is none.
+    const Program *entry() const;
     // The collector reads this stable vector only when collections are allowed.
     // Runtime publishers hold NoCollectionScope while changing it.
     std::vector<camel::core::rtdata::Object *> &gcRoots() { return gcRoots_; }
     const std::vector<camel::core::rtdata::Object *> &gcRoots() const { return gcRoots_; }
 
-    /// Drops the installed program.
+    /// Drops the entry program.
     void clear();
 
-    /// Keeps a program that a rewrite of a detached root produced (a function being exported,
-    /// see RuntimeGraphDraftSession::commit) alive until releaseDetached().
-    void trackDetached(const Program *program);
-    /// Lets go of the tracked detached programs.
-    void releaseDetached();
     /// Ends the rooting of the programs the pipeline made since the last settle: from here they
     /// live as long as something reaches them.
     void settle(const Program *keep = nullptr);
@@ -1621,10 +1610,9 @@ class GCGraphManager {
     /// Graphs a rewrite encoded and did not bind yet (noteUnbound): the sweep leaves them alone
     /// until the pass settles, then they are freed unless a program holds them.
     std::unordered_set<GCGraph *> unbound_;
-    const Program *current_ = nullptr;
+    const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
     camel::facts::Store *factsStore_ = nullptr;
-    std::vector<const Program *> detached_;
     /// One name per live pin (GCGraphManager::pin): a program held by two ProgramHold handles is
     /// named twice, and unpin() drops one name.
     std::vector<const Program *> pinned_;

@@ -45,7 +45,7 @@
 
 `add_constant(t, g, 值)` 创建事务自己产生的值：把值放进图的静态槽并返回持有它的 `Node`（数值、布尔或字符串；字符串复制进 `permSpace`）。草稿的静态槽是裸引用，NodeVM 的安全点可能在 Camel 代码运行时移动对象，所以 `RuntimeGraphDraftSession::traceStaticSlots` 在每个事务被追踪时把草稿静态槽里的指针重定位；字符串还要独立于追踪活下来，因为旧世代的资源包装对象不一定在每个安全点被追踪。常量折叠（`fold_constants::fold`）就是这样把 `a + b` 的结果做成新值再 `replace`。
 
-`commit(d)` 用 `commitChecked()`：校验草稿（`docs/technical/17_graph_rewrite_api_contracts.md` 4.2 的边不变量），编码新快照，它与旧的共享没有改的图；结果是一个**同类型 `F` 的新函数值**：克隆原来的函数值再 `rebind` 到提交出来的快照，运行中的程序和别人手里的原函数都不变（设计原则 9.1）。错误值的 `kind`：`GraphConflict`（事务读过或写过的图，在上下文的程序里已有别的版本）、`GraphInvalid`（编辑破坏了不变量，消息带图、节点与边）、`TxnUsed`（事务已结束）。`abort(t)` 丢弃事务。改写后的函数值在每个后端上都与原函数算同样的结果。
+`commit(d)` 用 `commit()`：校验草稿（`docs/technical/17_graph_rewrite_api_contracts.md` 4.2 的边不变量），编码新快照，它与旧的共享没有改的图；结果是一个**同类型 `F` 的新函数值**：克隆原来的函数值再 `rebind` 到提交出来的快照，运行中的程序和别人手里的原函数都不变（设计原则 9.1）。错误值的 `kind`：`GraphInvalid`（编辑破坏了不变量，消息带图、节点与边）、`TxnUsed`（事务已结束）。`abort(t)` 丢弃事务。改写后的函数值在每个后端上都与原函数算同样的结果。
 
 ## 用 Camel 写遍
 

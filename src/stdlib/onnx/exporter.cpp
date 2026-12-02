@@ -5057,12 +5057,6 @@ void collectProgramNames(
     }
 }
 
-/// Frees the graphs an export produced when it ends, however it ends.
-struct DetachedGraphsGuard {
-    core::context::Context &ctx;
-    ~DetachedGraphsGuard() { ctx.releaseDetachedRuntimeGraphs(); }
-};
-
 /// Applies the `dynamic_axes` parameter to a tensor input's declared shape: an axis is counted
 /// from the end when negative, an axis outside the rank is refused, and every axis that applies is
 /// left without a fixed extent. Both binders call this one definition: the request form reads the
@@ -5572,7 +5566,6 @@ Model exportBound(
             fn->tupleType(),
             "onnx::export_model");
     }
-    DetachedGraphsGuard guard{ctx};
     const auto context = ctx.shared_from_this();
     const camel::runtime::Program *prepared = nullptr;
     {
@@ -5952,7 +5945,6 @@ Model translateEntryGraph(
     for (const auto &argument : execute::boundEntryArguments()) {
         collectNames(argument.value, argument.type, argument.name, names);
     }
-    DetachedGraphsGuard guard{ctx};
     return translatePrepared(
         ctx,
         emitter,

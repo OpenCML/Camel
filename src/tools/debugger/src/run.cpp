@@ -187,7 +187,7 @@ bool compileInto(const std::string &targetFile) {
     } catch (std::exception &e) {
         std::cout << "Error: " << e.what() << std::endl;
     }
-    core.endCompile(ok ? &st.ctx->runtimeProgram()->root()->view() : nullptr);
+    core.endCompile(ok ? &st.ctx->entryProgram()->root()->view() : nullptr);
     st.compiledPending = ok;
     return ok;
 }
@@ -277,7 +277,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         st.ctx->clearProcessExitCode();
 
         requireKnownPasses(passes, st.ctx);
-        const auto *program = st.ctx->runtimeProgram();
+        const auto *program = st.ctx->entryProgram();
         // The values given for the parameters of `main` become constants of the entry graph
         // before the first pass sees it. What `main` returns is written to standard output only
         // when its declaration asks for it (design principles 9.8), the same rule the command

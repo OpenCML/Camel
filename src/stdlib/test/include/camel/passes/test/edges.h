@@ -9,8 +9,7 @@
 inline constexpr const char *kEdgesCycleTestPass         = "test:edges_cycle";
 inline constexpr const char *kEdgesTypeTestPass          = "test:edges_type";
 inline constexpr const char *kEdgesOkTestPass            = "test:edges_ok";
-inline constexpr const char *kCommitConflictTestPass     = "test:commit_conflict";
-inline constexpr const char *kCommitMergeTestPass        = "test:commit_merge";
+inline constexpr const char *kCommitIndependentTestPass   = "test:commit_independent";
 inline constexpr const char *kEdgesOrderOkTestPass       = "test:edges_order_ok";
 inline constexpr const char *kEdgesOrderPureTestPass     = "test:edges_order_pure";
 inline constexpr const char *kEdgesOrderScheduleTestPass = "test:edges_order_schedule";
@@ -46,20 +45,10 @@ class EdgesOkTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-// Three sessions on one program: the first commits (and so replaces the context's program),
-// the second wrote the same graph, the third another one. Prints what conflicts() says of each
-// and what commitChecked() does.
-class CommitConflictTestPass : public RuntimeGraphRewritePass {
-  public:
-    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
-};
-
-// Two sessions on one program, the second started before the first committed and writes a graph
-// the first did not: the second's commit meets no conflict and merges into the program the first
-// published instead of forking (design 4.3.1). Prints what the merged program holds.
-class CommitMergeTestPass : public RuntimeGraphRewritePass {
+// Three sessions on one program, two of them writing the same graph: each commit makes a program
+// of its own and none is refused. A function value's program is its own, and an edit gives a new
+// one; there is no program of the context for the commits to race for. Prints what each holds.
+class CommitIndependentTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const camel::runtime::Program *

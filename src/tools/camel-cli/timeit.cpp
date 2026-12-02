@@ -541,7 +541,7 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                     runtimeDiagnostics);
                 return 1;
             };
-            const camel::runtime::Program *program = invocation->ctx->runtimeProgram();
+            const camel::runtime::Program *program = invocation->ctx->entryProgram();
             try {
                 // The list is run in three parts; all names are checked before the first.
                 requireKnownPasses(Run::resolvedPassList, invocation->ctx);

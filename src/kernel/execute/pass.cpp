@@ -21,6 +21,7 @@
 #include "camel/execute/observer.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/core_facts.h"
+#include "camel/runtime/graph.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/effects.h"
@@ -2431,10 +2432,9 @@ PassRunResult applyRegisteredPass(
         // No pipeline source here (a pass run by name from a tool): the first line is the call.
         throwUnresolvedPass(spec, resolved, 0, ctx);
     }
-    const bool publishes = ctx && ctx->currentRuntimeProgram() == program;
     // The old program's content is read here, before the pass runs (graphRevisionsOf), and so are
     // the graph ids it held (`graphIdsHeld`): the program a pass returns is not read once it has
-    // returned, and the pass may have replaced the context's root with the program it hands back.
+    // returned, and the pass hands back a program of its own.
     const std::unordered_map<uint32_t, uint64_t> beforeRevisions = graphRevisionsOf(program);
     const GraphIdsHeld givenGraphs = program != nullptr ? graphIdsHeld(*program) : GraphIdsHeld{};
     auto pass                                                    = constructPass(ctx, spec);
@@ -2446,6 +2446,13 @@ PassRunResult applyRegisteredPass(
     // effects of the two, and the program a pass returns is not read once it has returned. With no
     // context there is no store to ask and no diagnostic to report a violation with (the check
     // below is skipped in that case), so the effects are not read either.
+    // The program this pass is given stays held while it runs: a pass that runs passes of its own
+    // settles the programs it makes, and settling lets go of every program nothing holds, this one
+    // included.
+    std::optional<camel::runtime::ProgramHold> givenHold;
+    if (ctx != nullptr && program != nullptr) {
+        givenHold.emplace(*ctx, program);
+    }
     const ProgramEffects effectsBefore = program != nullptr && ctx != nullptr
                                              ? collectEffects(ctx->facts(), *program)
                                              : ProgramEffects{};
@@ -2487,10 +2494,9 @@ PassRunResult applyRegisteredPass(
     const bool changed = programContentChanged(program, beforeRevisions, produced);
     if (ctx) {
         deliverPassWarnings(*ctx, spec);
-        // A pass that ran on the installed program publishes a new one; its old program is no
-        // longer needed. A pass over a private program (onnx.export's working copy) does not
-        // install it, and the caller keeps it alive (the commit tracked it as detached).
-        if (publishes && ctx->currentRuntimeProgram() == produced) {
+        // A pass that made a new program hands it on, and the program it was given is no longer
+        // needed here: whoever still holds it (a function value, a ProgramHold) keeps it.
+        if (produced != nullptr && produced != program) {
             ctx->settleRuntimeGraphs(produced);
         }
         if (ctx->rtmDiags()->hasErrors()) {
@@ -2898,6 +2904,9 @@ PassApplyResult applyPassesDetailed(
         if (program == nullptr) {
             return {nullptr, PassApplyStatus::Consumed};
         }
+        // The program the pass is given is the pipeline's value, held here until the pass is done.
+        std::optional<camel::runtime::ProgramHold> programHold;
+        programHold.emplace(*ctx, program);
 
         auto factory = findPassFactory(p, ctx);
         if (factory) {

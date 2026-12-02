@@ -1099,7 +1099,7 @@ Application applyRewrite(
     }
     // A detached commit: the result is a value the caller holds, and the context's program stays
     // as it is (design principles 9.1); the pass driver installs what a pass hands on.
-    return {session.commit(true), total};
+    return {session.commit(), total};
 }
 
 /// `rewrite(p, rules)` and `rewrite(p, rules, strict)`: the program with the rules applied one way,
@@ -1775,7 +1775,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             writings.save();
         }
         // Detached, as `rewrite`: the result is a value, the context's program is left alone.
-        const camel::runtime::Program *committed = session.commit(true);
+        const camel::runtime::Program *committed = session.commit();
         return makeOk(toSlot(functionOver(norm, 0, committed)), resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
         return makeError("RuleInvalid", e.what(), "<rewrite::saturate>");
@@ -1859,7 +1859,6 @@ slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             ctx.shared_from_this(),
             base,
             model,
-            /*detached=*/true,
             subjectOf(norm)->graph());
         return makeOk(toSlot(functionOver(norm, 0, extracted)), resultType);
     } catch (const std::logic_error &e) {
@@ -4285,7 +4284,7 @@ void checkOneRule(
                 continue;
             }
             ++fired;
-            const camel::runtime::Program *rewritten = session.commitChecked();
+            const camel::runtime::Program *rewritten = session.commit();
             const auto fillArgs                      = [&] {
                 args.resize(values.size());
                 for (size_t i = 0; i < values.size(); ++i) {

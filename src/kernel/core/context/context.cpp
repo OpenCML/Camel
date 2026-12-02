@@ -1112,11 +1112,12 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
     return UserDefinedModule::fromFile(moduleName, path, shared_from_this());
 }
 
-const camel::runtime::Program *Context::runtimeProgram() {
-    return currentRuntimeProgram() ? currentRuntimeProgram() : materializeRuntimeProgram();
+const camel::runtime::Program *Context::entryProgram() {
+    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry() : loadEntryProgram();
 }
 
-const camel::runtime::Program *Context::materializeRuntimeProgram() {
+const camel::runtime::Program *Context::loadEntryProgram() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->clear();
     GUARD(mainModule_ != nullptr, "Main module is not set in context.");
@@ -1134,36 +1135,8 @@ const camel::runtime::Program *Context::materializeRuntimeProgram() {
     camel::core::module::SourceModuleLoader *loader = camel::core::module::sourceModuleLoader();
     GUARD(loader != nullptr, "No source module loader is registered to encode the program.");
     loader->encodeProgram(graph, *rootModule, *program, false);
-    runtimeGraphMgr_->adoptRoot(program);
+    runtimeGraphMgr_->adoptEntry(program);
     return program;
-}
-
-const camel::runtime::Program *
-Context::installRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->replaceRoot(program);
-    return program;
-}
-
-const camel::runtime::Program *
-Context::adoptRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->adoptRoot(program);
-    return program;
-}
-
-bool Context::installRuntimeProgramIfCurrent(
-    const camel::runtime::Program *expected, const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    if (!runtimeGraphMgr_->replaceRootIfCurrent(expected, program)) {
-        return false;
-    }
-    return true;
-}
-
-const camel::runtime::Program *Context::currentRuntimeProgram() const {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->root();
 }
 
 void Context::clearRuntimeGraphs() {
@@ -1178,11 +1151,6 @@ camel::runtime::Program *Context::reserveProgram() {
     // through are the context's, and they go out of the world with it.
     program->setContext(handle());
     return program;
-}
-
-void Context::trackDetachedRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->trackDetached(program);
 }
 
 void Context::settleRuntimeGraphs(const camel::runtime::Program *keep) {
@@ -1246,11 +1214,6 @@ void Context::pinRuntimeProgram(const camel::runtime::Program *program) {
 void Context::unpinRuntimeProgram(const camel::runtime::Program *program) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->unpin(program);
-}
-
-void Context::releaseDetachedRuntimeGraphs() {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->releaseDetached();
 }
 
 void Context::registerExecutorFactory(std::string name, executor_factory_t fact) {

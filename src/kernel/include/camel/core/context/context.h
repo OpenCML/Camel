@@ -362,24 +362,16 @@ class Context : public std::enable_shared_from_this<Context> {
         return runtimeErrorReporter_;
     }
     camel::source::source_context_ptr_t sourceContext() const { return sourceContext_; }
-    /// The program of the context (camel/runtime/program.h): the front end encodes the main
-    /// module's graphs into it the first time it is asked for, and each commit of a rewrite
-    /// installs a new one. The pipeline starts from it.
-    const camel::runtime::Program *runtimeProgram();
-    const camel::runtime::Program *materializeRuntimeProgram();
-    const camel::runtime::Program *adoptRuntimeProgram(const camel::runtime::Program *program);
-    const camel::runtime::Program *installRuntimeProgram(const camel::runtime::Program *program);
-    /// installRuntimeProgram, but only while `expected` is still the installed program (see
-    /// GCGraphManager::replaceRootIfCurrent): answers whether it installed it.
-    bool installRuntimeProgramIfCurrent(
-        const camel::runtime::Program *expected, const camel::runtime::Program *program);
-    const camel::runtime::Program *currentRuntimeProgram() const;
+    /// The program the entry module's load made (camel/runtime/program.h): the front end encodes
+    /// the main module's graphs into it the first time it is asked for. It is the starting value
+    /// of a pipeline and is never replaced: a rewrite or a pass that follows returns a program of
+    /// its own and nothing publishes it here.
+    const camel::runtime::Program *entryProgram();
+    /// Encodes the main module's graphs into the program `entryProgram` hands out.
+    const camel::runtime::Program *loadEntryProgram();
     void clearRuntimeGraphs();
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
-    /// See GCGraphManager::trackDetached / releaseDetached.
-    void trackDetachedRuntimeProgram(const camel::runtime::Program *program);
-    void releaseDetachedRuntimeGraphs();
     /// See GCGraphManager::settle / rootForRun / enterRun / release.
     void settleRuntimeGraphs(const camel::runtime::Program *keep = nullptr);
     /// See GCGraphManager::collect.

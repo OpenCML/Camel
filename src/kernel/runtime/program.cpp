@@ -256,76 +256,30 @@ void GCGraphManager::noteGrowth() {
 
 void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedBytes; }
 
-void GCGraphManager::replaceRoot(const Program *program) {
+void GCGraphManager::adoptEntry(const Program *program) {
     {
         mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        current_ = program;
+        entry_ = program;
         rebuildGcRoots();
     }
     collectIfGrown();
 }
 
-bool GCGraphManager::replaceRootIfCurrent(const Program *expected, const Program *program) {
-    bool replaced = false;
-    {
-        mm::NoCollectionScope noCollection;
-        std::lock_guard lock(mutex_);
-        if (current_ == expected) {
-            current_ = program;
-            rebuildGcRoots();
-            replaced = true;
-        }
-    }
-    if (replaced) {
-        collectIfGrown();
-    }
-    return replaced;
-}
-
-void GCGraphManager::adoptRoot(const Program *program) {
-    {
-        mm::NoCollectionScope noCollection;
-        std::lock_guard lock(mutex_);
-        current_ = program;
-        rebuildGcRoots();
-    }
-    collectIfGrown();
-}
-
-const Program *GCGraphManager::root() const {
+const Program *GCGraphManager::entry() const {
     std::lock_guard lock(mutex_);
-    return current_;
+    return entry_;
 }
 
 void GCGraphManager::clear() {
     {
         mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        current_ = nullptr;
+        entry_ = nullptr;
         unbound_.clear();
         rebuildGcRoots();
     }
     collect();
-}
-
-void GCGraphManager::trackDetached(const Program *program) {
-    mm::NoCollectionScope noCollection;
-    std::lock_guard lock(mutex_);
-    if (program && std::find(detached_.begin(), detached_.end(), program) == detached_.end()) {
-        detached_.push_back(program);
-        rebuildGcRoots();
-    }
-}
-
-void GCGraphManager::releaseDetached() {
-    {
-        mm::NoCollectionScope noCollection;
-        std::lock_guard lock(mutex_);
-        detached_.clear();
-        rebuildGcRoots();
-    }
-    collectIfGrown();
 }
 
 void GCGraphManager::pin(const Program *program) {
@@ -388,9 +342,11 @@ void GCGraphManager::settle(const Program *keep) {
         if (provisional_.empty() && keep == nullptr && unbound_.empty()) {
             return;
         }
-        // `keep`, the program the pass handed on, is the one thing that must stay.
+        // `keep`, the program the pass handed on, is the one thing that must stay; any other
+        // program lives only while something reaches it (a function value traces its program, a
+        // session or a driver holds it through ProgramHold).
         provisional_.clear();
-        if (keep != nullptr && keep != current_) {
+        if (keep != nullptr && keep != entry_) {
             provisional_.push_back(keep);
         }
         // The graphs a rewrite encoded and its commit did not bind belong to the pass that made
@@ -424,8 +380,8 @@ void GCGraphManager::rebuildGcRoots() {
             gcRoots_.push_back(const_cast<Program *>(program));
         }
     };
-    add(current_);
-    for (const auto *list : {&detached_, &pinned_, &provisional_, &runRoots_}) {
+    add(entry_);
+    for (const auto *list : {&pinned_, &provisional_, &runRoots_}) {
         for (const Program *program : *list) {
             add(program);
         }

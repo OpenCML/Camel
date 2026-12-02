@@ -147,7 +147,7 @@ std::optional<std::vector<uint64_t>> shapeAfter(
     // Detached, as the rewrite and saturation kernels do it: the result is a value the checks read,
     // and the context's own program is left alone (`apply` hands the caller the program it was
     // given).
-    const Program *next = session.commit(true);
+    const Program *next = session.commit();
     return shapeOfGraph(*next->graph(graph->id()));
 }
 

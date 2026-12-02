@@ -82,20 +82,6 @@ struct RuntimeSpecializationKeyHasher {
     size_t operator()(const RuntimeSpecializationKey &key) const;
 };
 
-/// A commit lost a race: the program the session started from is no longer the program of the
-/// context, and a graph the session read or wrote has another version in the program that is.
-/// The caller may open a new session on the current program and do the work again.
-class GraphCommitConflict : public std::runtime_error {
-  public:
-    GraphCommitConflict(std::vector<GraphId> graphs, const std::string &message)
-        : std::runtime_error(message), graphs_(std::move(graphs)) {}
-    /// The graphs that differ.
-    const std::vector<GraphId> &graphs() const { return graphs_; }
-
-  private:
-    std::vector<GraphId> graphs_;
-};
-
 #ifndef NDEBUG
 /// Debug-only companion of RuntimeGraphDraftSession, read by the safepoint check that enforces
 /// the draft-root invariant (draft_session.cpp): the drafts the session has open, the RootScopes
@@ -254,11 +240,12 @@ class RuntimeGraphDraftSession {
     /// one entry per primitive -- and takes part in no decision: the commit reads the record itself
     /// (EditedRegions, EditTier), never this number.
     size_t recordedEdits() const;
-    /// Encodes the edited closure into a new program and returns it. A session over the
-    /// program's root installs it as the program of the context; with `detached` (a private
-    /// rewrite, such as the working copy of autodiff) the program is left as it is and
-    /// the new program is kept alive as a detached one (Context::trackDetachedRuntimeProgram).
-    const Program *commit(bool detached = false);
+    /// Encodes the edited closure into a new program and returns it. The program is the commit's
+    /// own: nothing replaces a program the context or any other holder has, so a holder of the
+    /// program the session started from is not affected by it. The new program lives as long as something
+    /// reaches it: the session that made it (ProgramHold), a function value over it, or the
+    /// pipeline's own hold until the next settle.
+    const Program *commit();
     /// The program the drafts of this session would publish as they stand, encoded but not judged
     /// and not delivered: the graphs `commit` judges, before any of its checks. A pass whose edit
     /// gives a body an access its type does not name (`tiles`: a device submission writes the
@@ -267,27 +254,9 @@ class RuntimeGraphDraftSession {
     /// the commit that judges it, which is how a pass declares the type its own edit needs. The commit widens nothing itself: a body whose type no
     /// caller declared is refused.
     const Program *prepared();
-    /// The graphs the session read or wrote (decoded or edited) whose version in the context's
-    /// program is not the one it started from; empty while the context's program is still the
-    /// session's. A commit of a stale session with no conflict does not fail: it merges its
-    /// graphs into the context's newest program (design 4.3.1) and replaces it. A commit that
-    /// does conflict makes a program of its own from the one it started from, which is not the
-    /// context's (the callers that run a function value of the old program do this routinely). A
-    /// caller that means to replace the context's program and must not fork asks first
-    /// (optimistic concurrency, design 4.3.1). A session that cannot replace the context's
-    /// program — one opened over a private program (the ONNX export's bound copy, a function
-    /// value's program, a subgraph root) that the context did not install — has no version of
-    /// the context's program to compare: its conflicts are empty.
-    std::vector<GraphId> conflicts() const;
-    /// conflicts() against `current`, which the caller names: the compare-and-swap of a commit
-    /// that lost the race to another one re-checks against the program that is there now.
-    std::vector<GraphId> conflictsWithProgram(const camel::runtime::Program *current) const;
-    /// commit(), but throws GraphCommitConflict when conflicts() is not empty.
-    const Program *commitChecked();
-
     /// The runtime node id every live node of `graph`'s draft takes in the program the commit
     /// makes, indexed by draft node id (kInvalidNodeRef where the rewrite erased the node). Empty
-    /// when the session holds no draft of `graph`. Read it before commitChecked: the commit
+    /// when the session holds no draft of `graph`. Read it before commit: the commit
     /// encodes the drafts as they are now. The encoder drops the dead places and numbers the rest
     /// in order (unless the draft keeps its ids), so this is the only way a step recorded with
     /// draft ids can name a node of the committed program (rewrite design 8.7).
@@ -309,7 +278,7 @@ class RuntimeGraphDraftSession {
     GraphTransaction &ensureDraft(GCGraph *graph);
     /// `commit` and `prepared` are the same run of the encoder, and `staged` is the one thing that
     /// tells them apart: true stops it after the encode, before the checks and the delivery.
-    const Program *runCommit(bool staged, bool detached);
+    const Program *runCommit(bool staged);
     /// Refuses a draft whose operator port names a node the draft does not have: a graph version
     /// cannot be written around a reference to nothing, and the guard that judges a pass's program
     /// promises to refuse exactly this shape. Throws, so the pipeline names the pass that made it.
@@ -327,15 +296,9 @@ class RuntimeGraphDraftSession {
 
     camel::core::context::context_ptr_t context_;
     /// The program the session rewrites, and after a commit the one it produced. Held in C++
-    /// through ProgramHold: a commit's program is a program of the context's until something
-    /// adopts or installs it, and the session is what holds it in the meantime.
+    /// through ProgramHold: a commit's program is held by nobody else until its caller takes it, and
+    /// the session is what holds it in the meantime.
     ProgramHold program_;
-    /// Whether a commit may replace the context's program: true when the session was opened over
-    /// that program (it may have been overtaken since: the commit merges), or when the program it
-    /// works on is the context's now (someone installed it). A session over a function value's
-    /// program (a detached program: the ONNX export, a tile region, a gradient) hands its commit
-    /// back to its owner and never publishes it, whatever the context's program is.
-    bool mayPublish_ = false;
     /// The working copy of the program: the table the drafts are built and read in. A program of
     /// the context's (reserved, so that what it binds is freed like any other graph) and held
     /// through ProgramHold, because a commit encodes into it while the drafts' conditions may run

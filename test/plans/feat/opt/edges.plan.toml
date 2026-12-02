@@ -125,18 +125,11 @@ expect_stdout_contains = ["SYNCFORKGATE tail=", "EDGES accepted"]
 expect_output_not_contains = ["refused"]
 
 [[tests]]
-name = "commit_conflict_is_detected"
-desc = "Three sessions on one program (design 4.3.1): after the first commits, the one that wrote the same graph conflicts and its checked commit is refused; the one that wrote another graph does not conflict."
+name = "two_edits_of_one_graph_are_independent"
+desc = "Three sessions on one program, two of them editing the same graph: each commit returns a program of its own and none is refused, because no program is shared for the commits to race for. The two programs differ from each other and from the one they started from, which still has its graph as it was, and a graph the third session did not edit is the one the others hold."
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "test::commit_conflict"]
-expect_stdout_contains = ["CONFLICTS before=0", "CONFLICTS same_graph=1 other_graph=0", "CHECKED refused: 1 graph(s)"]
-
-[[tests]]
-name = "stale_commit_merges_into_the_newest_snapshot"
-desc = "A session that started from a program another session has replaced, and whose graphs the other one did not touch, commits into that newest program (design 4.3.1: no conflict, one compare-and-swap) instead of forking the history: the change of the first session is kept, the second graph gets its own change, and the program that holds both is the one installed."
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "test::commit_merge"]
-expect_stdout_contains = ["MERGE stale=1", "MERGE installed=1 first_kept=1 second_kept=1 root_edited=1"]
+args = ["${case}", "test::commit_independent"]
+expect_stdout_contains = ["INDEPENDENT distinct=1 one_nodes=1 two_nodes=2 start_untouched=1 third_root_shared=1"]
 
 [[tests]]
 name = "a_sync_cycle_is_refused"

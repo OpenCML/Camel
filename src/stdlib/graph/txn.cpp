@@ -1270,7 +1270,7 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         ASSERT(resultType != nullptr, "commit answers an F!");
         slot_t result;
         try {
-            const Program *committed = state->session.commit(true);
+            const Program *committed = state->session.commit();
             result                   = functionOf(*state, committed, resultType);
         } catch (const mm::MemoryExhausted &) {
             throw;

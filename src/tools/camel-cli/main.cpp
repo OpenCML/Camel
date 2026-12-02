@@ -535,15 +535,15 @@ int runCommand(int argc, char *argv[]) {
             }
             if (Inspect::dumpGIR) {
                 GraphVizDumpPass pass(ctx);
-                (void)pass.apply(ctx->runtimeProgram(), os);
+                (void)pass.apply(ctx->entryProgram(), os);
             }
             if (Inspect::dumpTNS) {
                 TopoNodeSeqDumpPass pass(ctx);
-                (void)pass.apply(ctx->runtimeProgram(), os);
+                (void)pass.apply(ctx->entryProgram(), os);
             }
             if (Inspect::dumpInstances) {
-                if (ctx->runtimeProgram()->root()) {
-                    camel::runtime::dumpOperatorInstances(*ctx->runtimeProgram(), os);
+                if (ctx->entryProgram()->root()) {
+                    camel::runtime::dumpOperatorInstances(*ctx->entryProgram(), os);
                 }
             }
             if (Inspect::dumpTags) {
@@ -590,12 +590,12 @@ int runCommand(int argc, char *argv[]) {
                 }
                 if (allKinds || !wantedOlder.empty()) {
                     camel::runtime::fact::FactStore &olderStore = ctx->facts();
-                    camel::runtime::fact::computeFacts(olderStore, *ctx->runtimeProgram());
+                    camel::runtime::fact::computeFacts(olderStore, *ctx->entryProgram());
                     camel::runtime::fact::dumpFacts(
-                        olderStore, *ctx->runtimeProgram(), os, wantedOlder);
+                        olderStore, *ctx->entryProgram(), os, wantedOlder);
                 }
                 if (allKinds || !wantedFacts.empty()) {
-                    auto *root = ctx->runtimeProgram()->root();
+                    auto *root = ctx->entryProgram()->root();
                     camel::facts::Store *store =
                         root != nullptr ? camel::facts::storeHolding(*root) : nullptr;
                     if (store == nullptr) {
@@ -629,7 +629,7 @@ int runCommand(int argc, char *argv[]) {
                             camel::facts::reorderKind(),
                             camel::facts::permissionsKind()};
                         const std::vector<camel::runtime::GCGraph *> graphs =
-                            camel::runtime::collectReachableGraphs(*ctx->runtimeProgram());
+                            camel::runtime::collectReachableGraphs(*ctx->entryProgram());
                         for (auto *graph : graphs) {
                             if (graph == nullptr) {
                                 continue;
@@ -703,10 +703,10 @@ int runCommand(int argc, char *argv[]) {
                 // leave equal is reported: the numbering has no criterion of the graph left for it,
                 // and it places that part in the order the nodes were created in rather than
                 // passing that order off as a compared minimum.
-                if (ctx->runtimeProgram()->root()) {
+                if (ctx->entryProgram()->root()) {
                     const camel::runtime::CanonicalProgram numbering(
-                        *ctx->runtimeProgram(),
-                        *ctx->runtimeProgram()->root());
+                        *ctx->entryProgram(),
+                        *ctx->entryProgram()->root());
                     os << numbering.tiesText();
                 }
             }
@@ -718,7 +718,7 @@ int runCommand(int argc, char *argv[]) {
                 // `camel/runtime/storage_reuse.h`: the tool reports, it does not make an update
                 // in-place.
                 camel::runtime::dumpStorageReuse(
-                    *ctx->runtimeProgram(),
+                    *ctx->entryProgram(),
                     os,
                     ctx->sourceContext().get());
             }
@@ -729,7 +729,7 @@ int runCommand(int argc, char *argv[]) {
                 // the plan the compile produced; the observed half is the counters, which are the
                 // run's and stay 0 under inspect (nothing executes).
                 camel::runtime::dumpOperatorReuse(
-                    *ctx->runtimeProgram(),
+                    *ctx->entryProgram(),
                     os,
                     ctx->sourceContext().get());
             }
@@ -832,7 +832,7 @@ int runCommand(int argc, char *argv[]) {
         CAMEL_LOG_INFO_S(
             "Main",
             "run | compile | runtime_root={} | user_modules={}",
-            ctx->runtimeProgram()->root() ? ctx->runtimeProgram()->root()->name()
+            ctx->entryProgram()->root() ? ctx->entryProgram()->root()->name()
                                           : std::string{"<none>"},
             ctx->allUserModules().size());
 
@@ -882,7 +882,7 @@ int runCommand(int argc, char *argv[]) {
                         ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
                         return 1;
                     }
-                    const auto *program = ctx->runtimeProgram();
+                    const auto *program = ctx->entryProgram();
                     if (phase::enabled()) {
                         // The size of the program as the passes receive it.
                         const GraphStats stats = collectGraphStats(*program, program->root());

@@ -7048,7 +7048,7 @@ commit: (d: Draft<F>) => F! when is_function::<F>()
 Checks the edits and makes the changed function: the same type as the one that was opened, with
 the values it captured, sharing every graph nothing changed. The draft is over.
 
-- Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already.
+- Failure: error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already.
 - Example: `commit(open(func (x: int) => int { x + 1 }))`
 
 #### `commit_of`

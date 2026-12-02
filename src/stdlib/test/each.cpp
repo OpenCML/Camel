@@ -292,7 +292,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
            << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
 
         try {
-            published = session.commitChecked();
+            published = session.commit();
             os << "EACH_COMMIT accepted\n";
         } catch (const std::exception &error) {
             os << "EACH_COMMIT refused: " << error.what() << "\n";
@@ -412,7 +412,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.appendControlEdge(exit, shown);
         }
         try {
-            const auto committed      = session.commitChecked();
+            const auto committed      = session.commit();
             const GCEachBody readBack = committed->root()->eachBodyOf(each);
             os << "EACH_ROUNDTRIP join=" << static_cast<int>(readBack.join)
                << " unordered=" << static_cast<int>(readBack.unordered)
@@ -446,7 +446,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
 
         const size_t before = context_->rtmDiags()->count();
         try {
-            (void)session.commitChecked();
+            (void)session.commit();
             os << "EACH_ACCEPTED the commit took a graph whose EACH body writes a shared "
                   "resource\n";
             os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
@@ -530,7 +530,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
         os << "EACH_CALLEE call=" << call << " callee=" << callee->name() << "\n";
         try {
-            (void)session.commitChecked();
+            (void)session.commit();
             os << "EACH_CALLEE_ACCEPTED a commit took an EACH whose round calls a function that "
                   "writes a shared resource\n";
         } catch (const std::exception &error) {
