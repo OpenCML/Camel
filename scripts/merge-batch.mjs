@@ -189,14 +189,14 @@ import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, r
 const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel -Build {buildConfig}'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel -Kind merge -Build {buildConfig}'
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
 // which configuration the batch built, and `profile` is the default (see the usage above for why).
 const BUILD_CONFIGS = { profile: 'RelWithDebInfo', release: 'Release' }
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier {tier} -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier {tier} -Jobs 16 -TokenClass funnel -Kind merge -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
 // The layers a merge reads (the same string `scripts/lib/merge-selection.mjs` hands the runner): the
 // fast entries against the promotion's table, the slow entries against the newest all-layer table.

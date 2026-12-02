@@ -380,6 +380,14 @@ param(
     [int]$Jobs = 16,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
+    # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
+    # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
+    # and `lane` otherwise. The monitor judges the test phase of a merge and of a promotion against
+    # different limits, and the token class alone cannot tell them apart (both are `funnel`).
+    [ValidateSet('', 'lane', 'merge', 'promote')][string]$Kind = '',
+    # The dispatch id that carries the owner's approval of a full-tier or stress run
+    # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
+    [string]$ApprovedBy = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
     # over several back ends, only these copies start. Empty is not "every back end": the run reads the
     # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
@@ -758,6 +766,14 @@ if ($CancelCheckout -ne '' -and -not $Cancel) {
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
 # The host text of one checker, and the refusal of a table row that has no command.
 . (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
+# The full tier and the stress plans need the owner's approval; the runner refuses them without one,
+# and this side says so before anything is pushed or built.
+$fullSuite = $Tier -eq 'all' -and -not $Changed -and -not $AsMerge -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
+if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^|[\\/])stress([\\/]|$)' }).Count -gt 0)) {
+    Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner approval; pass -ApprovedBy <dispatch id> (for example D-1202-340)'
+    exit 2
+}
+$readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
 # The class the build stage queues in. A lane's build is what that lane is waiting on, so an ordinary
@@ -2415,6 +2431,14 @@ $run = @{
     jobsRequested   = $Jobs
     buildJobs       = $null
     tier            = $Tier
+    # merge | promote | lane: which reading this is, so the monitor can hold its test phase to the
+    # limit of its kind. `planStartedAt` below is when the test phase began.
+    kind            = $readingKind
+    # The dispatch id that approved a full-tier or stress run, and what the runner said about its cap:
+    # `capped` when the 45-minute test-time cap ended the run, `cappedUnrun` the cases it did not run.
+    approvedBy      = if ($ApprovedBy) { $ApprovedBy } else { $null }
+    capped          = $false
+    cappedUnrun     = 0
     plan            = @($Plan)
     target          = if ($Plan.Count -gt 0) { $Plan[0] } else { '' }
     lastLine        = "[camel-remote] pushing $branch to $sshHost"
@@ -2840,6 +2864,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
         if ($p) { $planArgs += " '$p'" }
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
+    if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
@@ -3319,7 +3344,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # printed in the header, and two different asks in those two places is how a reading starts
         # lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 16)
-        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier all"
+        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
@@ -3330,7 +3355,7 @@ echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
-CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier all' > '$gpuReadingFile' 2>&1
+CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
 if [ "`$gpu_code" -eq 2 ]; then
     # The runner exits 2 when it took no reading: some case got no token within the wait, nothing
@@ -4980,6 +5005,13 @@ exit `$code
                 }
             } else {
                 Update-TestProgress $line
+                # The runner's own words about its cap: the heading carries how many cases it left unrun.
+                if ($cleanLine -match '^\[CAP\] .*: not run \((\d+) case') {
+                    $run.capped = $true
+                    $run.cappedUnrun = [int]$Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
                 if (((Get-Date) - $publishClock.at).TotalSeconds -ge 3) {
                     $run.lastLine = $cleanLine
                     $run.phase = 'plan'
