@@ -3024,6 +3024,10 @@ PassApplyResult applyPassesDetailed(
             const GraphIdsHeld given = graphIdsHeld(*program);
             try {
                 program = pass->apply(program, os);
+                // The program the pass made is the pipeline's value from here: pinned before anything
+                // can collect, since nothing else reaches a program a pass reserved while it ran
+                // and the pass that is done with it has let its own hold go.
+                programHold.emplace(*ctx, program);
             } catch (const DiagnosticsLimitExceededBaseException &) {
                 throw; // diagnostics already recorded; the caller dumps them
             } catch (const camel::core::ProcessExit &exit) {
