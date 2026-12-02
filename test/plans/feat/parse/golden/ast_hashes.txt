@@ -337,10 +337,10 @@ b8cd6a6a0515bd22 ok benchmarks/cc/hot/a1_fib_hotstages.cml
 710ffece62dd1beb ok benchmarks/cc/hot/a1_fib_hotstages_timed.cml
 a25e33a1504d4fa2 ok benchmarks/cc/hot/a1_fib_timed.cml
 595ba0f6163310c4 ok benchmarks/cc/hot/a3_queens_hotstages.cml
-1f2cbc69ba1ac154 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
+87feea9b6d2b1b86 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
 3adba01d5fabbceb ok benchmarks/cc/hot/a3_queens_timed.cml
 c4b9536c08aadcc5 ok benchmarks/cc/hot/a4_permute_hotstages.cml
-df185406ceffdd1d ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
+65d2b842e05599fa ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
 c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 66a979cd24a307b1 ok benchmarks/cc/hot/a5_collatz_hotstages.cml
 78747f1c9d74ff54 ok benchmarks/cc/hot/a5_collatz_hotstages_timed.cml
