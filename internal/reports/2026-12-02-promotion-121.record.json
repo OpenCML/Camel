@@ -1,6 +1,6 @@
 {
   "kind": "promotion",
-  "promotion": 120,
+  "promotion": 121,
   "tip": "ef319f365a2d12a079ae8d836548f1c86a4e3fc9",
   "tier": "fast",
   "reading_source": "layer run",
@@ -467,7 +467,7 @@
     "against": "2026-12-02-promotion-119-reds.tsv",
     "new_reds": 0,
     "vanished_reds": 0,
-    "red_names_file": "internal/reports/2026-12-02-promotion-120-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-02-promotion-121-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -478,10 +478,10 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-02-promotion-120-reds.tsv",
+  "red_table": "internal/reports/2026-12-02-promotion-121-reds.tsv",
   "red_table_rows": 1,
-  "durations_file": "internal/reports/2026-12-02-promotion-120-durations.tsv",
-  "next_promotion_compares_against": "internal/reports/2026-12-02-promotion-120-reds.tsv",
+  "durations_file": "internal/reports/2026-12-02-promotion-121-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-12-02-promotion-121-reds.tsv",
   "pushed_as": "develop",
   "develop_before": "1c2aea5893148ccebaca6afc2d74c9716cd8bf71",
   "pushed_develop_sha": "ef319f365a2d12a079ae8d836548f1c86a4e3fc9"
