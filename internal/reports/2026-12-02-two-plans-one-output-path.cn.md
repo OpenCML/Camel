@@ -38,12 +38,23 @@
 
 ## 五、影响面
 
-同一处根因（一条固定输出路径被两条 plan 写）至少解释两条红：
+同一处根因（一条固定输出路径被两条 plan 写）解释 `load_class.tree` 这条量具红：
 
 | 红 | 载体 | 说明 |
 | --- | --- | --- |
 | `load_class.tree` | `test/plans/feat/tools/load_class.plan.toml`（`check-load-class.mjs`） | 量具量到"固定位置被多重写"，`exit 1` |
-| `backend_differential.tree` | `test/plans/feat/linear/backend_differential.plan.toml` + `test/plans/perf/linear/backend_differential.plan.toml` | 两条同名条目共享 `--report` 基路径，判绿取决于跑序 |
+| ~~`backend_differential.tree`~~ | 见下面的更正 | **不是**本页根因；12-02 复核后撤回 |
+
+**更正（2026-12-02 09:15）**：本页初稿把 `backend_differential.tree` 也记成"两条同名条目共享 `--report` ⇒ 跑序决定绿"。**这个归属是错的**，据此撤回。复核读数：
+`test/tools/backend-differential.mjs` 假定每条 test 都有 `test.case`，而 `test/plans/perf/merge_sort_pure.plan.toml`
+（11-28 起就在尖上）的两条把程序写在 `args[0]`、**没有 `case`** ⇒ 工具在 `path.resolve(dir, undefined)` 抛
+`TypeError [ERR_INVALID_ARG_TYPE]: The "paths[1]" argument must be of type string`，`[report]` 永远写不出来。
+证据：**不跑任何 build** 的 `node test/tools/backend-differential.mjs --list` 在 `origin/integration` 尖
+（`c086f55dbb`、`0f80fdc1ba` 两处）与那条枝上**同样崩**；两条计划各单跑都是 0.7–0.9 s 内 FAIL
+（与 `internal/collab/references/baseline-reds.md:105-109` 记的"0.7–0.9 s 两次"一致）⇒ 它是**确定性崩溃**，
+不是跑序。**§三 关于"跑序决定通过"的推理仍然成立**，但适用的对象是 `load_class.tree` 那条量具红，不是这条。
+本页 §六 的修法方向（给 `perf` 计划自己的 `--report` 路径）仍然要做——它消掉的是 `load_class.tree`；
+`backend_differential.tree` 的修法属于元层工具缺陷，另记。
 
 （`var_pipelines` 那条红是另一处问题，不在本页范围。）
 
