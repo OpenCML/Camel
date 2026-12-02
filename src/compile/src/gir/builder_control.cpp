@@ -3681,7 +3681,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     std::vector<SplitPart *> splitComponents;
     bool splitApplied    = false;
     Type *splitValueType = nullptr;
-    std::vector<bool> privateInitial;
 
     // A part access (`s.x`, `t.0`) of the value a node holds; added to the insert region.
     const auto addPartAccess = [&](Type *type, node_handle_t value, size_t step) -> node_handle_t {
@@ -3940,11 +3939,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             stateNames.push_back(component->name);
         }
         initial = std::move(projections);
-        privateInitial.assign(splitComponents.size(), false);
-        for (size_t i = 0; i < splitComponents.size(); ++i) {
-            privateInitial[i] = splitComponents[i]->type != nullptr &&
-                                splitComponents[i]->type->code() == TypeCode::Array;
-        }
         stateType      = valueType;
         splitValueType = valueType;
         splitApplied   = true;
@@ -3961,7 +3955,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         emptyInitial.assign(stateTypes.size(), false);
     }
 
-    markLoopStateInPlace(bodyPart, gct, initial, privateInitial);
+    markLoopStateInPlace(bodyPart, gct, initial);
     // An empty-array state whose only use is `append` also becomes a collection slot: the loop
     // then hands out the appended values as one array, built by the driver in one pass, beside
     // the state the program sees (design principles 3.10; the tape autodiff and the exporter
@@ -4447,7 +4441,6 @@ node_handle_t Builder::buildStreamLoop(
                 initialForRewrite,
                 j,
                 nexts,
-                false,
                 stateValues,
                 2);
             if (initialForRewrite[j] != wasInitial) {
@@ -5026,8 +5019,7 @@ std::vector<Type *> Builder::collectLoopAppends(
 }
 
 void Builder::markLoopStateInPlace(
-    const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-    const std::vector<bool> &privateInitial) {
+    const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial) {
     // The decision is per state, and only a state of these four properties is rewritten: the
     // state is an array, its first value is a literal (a Data or FILL node), its next value is
     // `state->append<v>`, and the body uses that state's port nowhere else. Anything else -- a
@@ -5062,7 +5054,6 @@ void Builder::markLoopStateInPlace(
             initial,
             0,
             arms,
-            !privateInitial.empty() && privateInitial[0],
             stateValues,
             camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
         return;
@@ -5095,7 +5086,6 @@ void Builder::markLoopStateInPlace(
             initial,
             j,
             nexts[j],
-            !privateInitial.empty() && j < privateInitial.size() && privateInitial[j],
             stateValues,
             camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
     }
@@ -5103,14 +5093,11 @@ void Builder::markLoopStateInPlace(
 
 void Builder::markLoopStateInPlaceOne(
     const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-    size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
+    size_t index, const std::vector<node_handle_t> &nexts,
     const std::vector<node_handle_t> &stateValues, size_t portBase) {
     if (nexts.empty()) {
         return;
     }
-    // Whether the first value was split out of a struct state the loop owns is not asked: the loop
-    // copies any first value it cannot prove private.
-    static_cast<void>(initialIsPrivate);
     // The loop starts from a private array: the result of an earlier update in this graph that
     // nothing else reads or holds a name of is already the loop's own, and every other first value
     // (a literal, a name, a call, a projection of a struct) is copied once, below, because it may be

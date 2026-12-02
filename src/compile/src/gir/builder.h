@@ -3301,22 +3301,20 @@ class Builder {
     /// state the body hands the append call back directly, with several it returns a tuple whose
     /// j-th component is state j's next value.
     void markLoopStateInPlace(
-        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-        const std::vector<bool> &privateInitial = {});
+        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial);
     /// The per-state half of markLoopStateInPlace: rewrites state `index` when each of its next
     /// values (`nexts`: one for a body that gives the state directly, one per arm for a body that
     /// ends in an `if` or `match`) is `state->append<v>` or the state itself, the body uses that
     /// state's parameter nowhere else, and nothing outside the round's state keeps the value an
     /// append hands back (`stateValues`: the values the round hands on as the next state; a reader
     /// that is not one of them, or that assembles one out of the value, is a second holder the
-    /// runtime's reference count cannot see). `initialIsPrivate`: the first value is a projection
-    /// of a value the loop does not own (a part of a struct state); it is copied once before the
-    /// loop either way. `portBase`: where state `index`'s port sits in the body's ports -- 1 for a
+    /// runtime's reference count cannot see). The first value is copied once before the loop
+    /// unless it is the single-holder result of an earlier update. `portBase`: where state `index`'s port sits in the body's ports -- 1 for a
     /// `while` head that has an iterable, and 2 for the stream machine, whose ports are the
     /// sequence and the flag that says it is over in front of the states.
     void markLoopStateInPlaceOne(
         const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-        size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
+        size_t index, const std::vector<node_handle_t> &nexts,
         const std::vector<node_handle_t> &stateValues, size_t portBase);
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
