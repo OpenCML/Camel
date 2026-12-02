@@ -19,6 +19,8 @@
 
 #include "camel/profile/build_mode.h"
 
+#include <chrono>
+
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -45,6 +47,22 @@ struct ThreadCounts {
     std::uint64_t forkBusy = 0;
     /// Task graphs a scheduler scope started (`std::prl`, taskflow.cpp).
     std::uint64_t taskGraphs = 0;
+    /// Nanoseconds this thread spent running work, counted where the work runs: a chunk of an
+    /// element call, or a hosted call taken for a fork. What is left of a thread's life is not
+    /// visible here: the worker's own wait for its next task is inside the executor this tree does
+    /// not own, so a reader sees busy time per thread and derives the rest.
+    std::uint64_t busyNs = 0;
+    /// Frames this thread took from, and gave back to, a frame pool (`std::prl`).
+    std::uint64_t frameTake = 0;
+    std::uint64_t frameGive = 0;
+    /// Takes that found this thread's list of a graph's frames empty (a refill from the graph's
+    /// list, under the graph's mutex), and gives that found the list full (a push back, under the
+    /// same mutex): the only two points of this pool that can block.
+    std::uint64_t frameListEmpty = 0;
+    std::uint64_t frameListOver  = 0;
+    /// Times this thread waited for the collector to release the world (`std::prl`): the gate's one
+    /// blocking point.
+    std::uint64_t gcGateWaits = 0;
 };
 
 namespace detail {
@@ -87,8 +105,26 @@ inline ThreadCounts totals() {
         sum.forkTaken += counts->forkTaken;
         sum.forkBusy += counts->forkBusy;
         sum.taskGraphs += counts->taskGraphs;
+        sum.busyNs += counts->busyNs;
+        sum.frameTake += counts->frameTake;
+        sum.frameGive += counts->frameGive;
+        sum.frameListEmpty += counts->frameListEmpty;
+        sum.frameListOver += counts->frameListOver;
+        sum.gcGateWaits += counts->gcGateWaits;
     }
     return sum;
+}
+
+/// Every thread's own record, copied in registration order: a reading that wants one row per thread
+/// rather than the sum, so that a run can show which threads worked and which waited.
+inline std::vector<ThreadCounts> rows() {
+    std::lock_guard lock(detail::registry().mutex);
+    std::vector<ThreadCounts> out;
+    out.reserve(detail::registry().threads.size());
+    for (const ThreadCounts *counts : detail::registry().threads) {
+        out.push_back(*counts);
+    }
+    return out;
 }
 
 /// The difference between two totals, for a run that wants only what it did itself: a process that
@@ -105,7 +141,50 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.forkTaken         = now.forkTaken - before.forkTaken;
     delta.forkBusy          = now.forkBusy - before.forkBusy;
     delta.taskGraphs        = now.taskGraphs - before.taskGraphs;
+    delta.busyNs            = now.busyNs - before.busyNs;
+    delta.frameTake         = now.frameTake - before.frameTake;
+    delta.frameGive         = now.frameGive - before.frameGive;
+    delta.frameListEmpty    = now.frameListEmpty - before.frameListEmpty;
+    delta.frameListOver     = now.frameListOver - before.frameListOver;
+    delta.gcGateWaits       = now.gcGateWaits - before.gcGateWaits;
     return delta;
 }
+
+/// Times one stretch of a thread's work into its record: the write is one `uint64_t` on the
+/// thread's own record. A Release build's `if constexpr` leaves no clock read and no write, and the
+/// object an introduction still makes is the empty one the optimizer drops.
+///
+/// A scope inside another scope counts nothing of its own: the outermost one is the stretch, and
+/// the work a nested call does is already inside it. Without that, a task that claims the very call
+/// it waits for (`runForkBody` from the join) would be counted twice.
+class BusyScope {
+  public:
+    BusyScope() {
+        if constexpr (kProfile) {
+            if (level()++ == 0) {
+                start_ = std::chrono::steady_clock::now();
+            }
+        }
+    }
+    ~BusyScope() {
+        if constexpr (kProfile) {
+            if (--level() == 0) {
+                thread().busyNs +=
+                    static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                   std::chrono::steady_clock::now() - start_)
+                                                   .count());
+            }
+        }
+    }
+    BusyScope(const BusyScope &)            = delete;
+    BusyScope &operator=(const BusyScope &) = delete;
+
+  private:
+    static int &level() {
+        static thread_local int nesting = 0;
+        return nesting;
+    }
+    std::chrono::steady_clock::time_point start_{};
+};
 
 } // namespace camel::profile::counters

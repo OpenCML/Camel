@@ -165,28 +165,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 cpu_budget_ms = 3000
 timeout_ms = 60000
 
-# The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): `now()` is read before the map that
-# samples and after the reduce that sums it, so the reading is the sampling and not the process; the
-# print stays outside that interval. Its first line is the case's own data line, so a leg that samples
-# wrongly cannot pass by printing a plausible duration; only the last two lines differ between legs.
+# The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the reduce that
+# sums it are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
+# reading is the sampling and not the process; the print stays outside it. Its first line is the
+# case's own data line, so a leg that samples wrongly cannot pass by printing a plausible duration;
+# only the last line differs between legs. `repeat` is the unit count: sixteen here, the size the
+# window readings used first, and the program also runs at four units for each of twenty-eight
+# threads without changing what one unit does.
 [[tests]]
 name = "mc_pi_timed.fvm_timeit"
-desc = "The Monte Carlo PI estimator with the sampling timed in the program: `now()` around the map and reduce."
+desc = "The Monte Carlo PI estimator with the sampling timed in the program: one `time::timed` call around the units and the reduce."
 kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/mc_pi_timed.cml"
-args = ["--timeit", "std::fvm/1", "--diag-format", "json", "${case}", "${run_fvm}"]
+args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "repeat=16", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 cpu_budget_ms = 3000
 timeout_ms = 60000
 
 # The simulation-timed Monte Carlo estimator (`monte_carlo_timed.cml`), at the size the window readings
-# call its real one (`seeds=16 m=200000`): `now()` is read before the comprehension that runs the
-# streams and after it, so the reading is the simulation; the sum over the per-stream hits and the print
-# stay outside that interval. Its first line is the case's own data line.
+# call its real one (`seeds=16 m=200000`): one `time::timed` call around the streams, answered in whole
+# nanoseconds, so the reading is the simulation; the sum over the per-stream hits and the print stay
+# outside it. Its first line is the case's own data line. `seeds` is the unit count and `m` the work
+# of one stream, so a sweep moves the first and not the second.
 [[tests]]
 name = "monte_carlo_timed.fvm_timeit"
-desc = "The Monte Carlo estimator with the simulation timed in the program: `now()` around the streams."
+desc = "The Monte Carlo estimator with the simulation timed in the program: one `time::timed` call around the streams."
 kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/monte_carlo_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "seeds=16", "--arg", "m=200000", "${case}", "${run_fvm}"]

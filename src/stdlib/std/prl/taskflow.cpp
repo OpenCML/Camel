@@ -408,6 +408,9 @@ TaskflowGcGate::ThreadState &TaskflowGcGate::self() {
 
 void TaskflowGcGate::waitForCollector() {
     // The collector holds this mutex for as long as it keeps the world stopped.
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().gcGateWaits;
+    }
     std::lock_guard lock(collectorMutex_);
 }
 
@@ -1593,6 +1596,8 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     TaskflowGcGate::instance().setCollectionsPaced(!options_.gcStress);
     if constexpr (camel::profile::kProfile) {
         taskGraphBaseline_ = camel::profile::counters::totals();
+        threadBaseline_      = camel::profile::counters::rows();
+        threadReportStartNs_ = steadyNowNs();
     }
     {
         std::lock_guard lock(heavyMutex_);
@@ -1652,7 +1657,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         slot_t result = NullSlot;
         {
             // The entry graph is called like any other graph: a program with nothing to
-            // parallelise runs as bytecode from here.
+            // parallelise runs as bytecode from here. The calling thread's own work on the entry
+            // graph is one stretch of busy time, as a task's is (`evalGraphTF`).
+            const camel::profile::counters::BusyScope busy;
             TaskflowGcRegion region;
             result = callGraph(graph, nullptr, region, [](Frame *) {});
         }
@@ -1720,6 +1727,10 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
                 forkDepthCeiling_,
                 taskGraphBudget_.load(std::memory_order_relaxed));
+            // What each thread did with its time and where it could have waited. Busy is what the
+            // work itself recorded (element chunks and hosted calls); what is left of the run is
+            // time in the executor's own queue, which this tree does not own and cannot count.
+            reportThreads();
         } else {
             // A Release build has the numbers nowhere: saying which diagnosis is missing is what
             // keeps the line from reading as "the run started no task graphs".
@@ -1727,13 +1738,59 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 << "[taskflow] counts not recorded: task_graphs, fork_ceiling and the fork counts "
                    "are kept only by a profile build (`npm run profile`), and this build is not "
                    "one; `gc_stats` printed the allocator's statistics above and nothing else.\n";
+            std::cerr << "[taskflow] counts not recorded: the per-thread busy time, the frame "
+                         "pool's takes and gives and the GC gate's wait count are kept only by a "
+                         "profile build (`npm run profile`), and this build is not one.\n";
         }
     }
     return nullptr;
 }
 
+void TaskflowExecSchedPass::reportThreads() {
+    if constexpr (!camel::profile::kProfile) {
+        return;
+    }
+    const std::vector<camel::profile::counters::ThreadCounts> now =
+        camel::profile::counters::rows();
+    // The run's own clock, from the moment its records were taken: what a thread did not spend
+    // working is the rest of it. That rest is mostly the executor's queue, which this tree does not
+    // own -- the reading says how much of the wall was not the work, not what it was.
+    const double wallMs = static_cast<double>(steadyNowNs() - threadReportStartNs_) / 1e6;
+    const auto total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
+    std::string busy;
+    std::string idle;
+    for (size_t i = 0; i < now.size(); ++i) {
+        const uint64_t before = i < threadBaseline_.size() ? threadBaseline_[i].busyNs : 0;
+        const double busyMs   = static_cast<double>(now[i].busyNs - before) / 1e6;
+        if (i != 0) {
+            busy += ',';
+            idle += ',';
+        }
+        busy += std::format("{:.1f}", busyMs);
+        idle += std::format("{:.1f}", std::max(0.0, wallMs - busyMs));
+    }
+    std::cerr << std::format(
+        "[taskflow] threads: count={} wall_ms={:.1f} busy_ms=[{}] idle_ms=[{}]\n",
+        now.size(),
+        wallMs,
+        busy,
+        idle);
+    std::cerr << std::format(
+        "[taskflow] pool: take={} give={} empty={} over={}\n",
+        total.frameTake,
+        total.frameGive,
+        total.frameListEmpty,
+        total.frameListOver);
+    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+}
+
 slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {
     GUARD(graph != nullptr, "Taskflow evaluation requires a runtime graph.");
+    // This task's time on the thread's record: the whole of what the thread does for the task is
+    // below, nested calls included, so one scope here counts the work once and nothing below needs
+    // its own (a scope per call would count the same work again at every level).
+    const camel::profile::counters::BusyScope busy;
     TaskflowGcRegion region;
     return evalGraph(graph, frame, region);
 }
@@ -1952,6 +2009,10 @@ void TaskflowExecSchedPass::runScope(
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
     TaskflowGcRegion &region) {
+    // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
+    // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
+    // here.
+    const camel::profile::counters::BusyScope busy;
     auto *graph = plan.graph;
     for (const PlanItem &item : items) {
         switch (item.kind) {
@@ -3846,6 +3907,10 @@ void TaskflowExecSchedPass::runElements(
     // Claims and runs chunks on the calling thread until none is left. With `probing`,
     // returns false as soon as the rest is worth helpers.
     const auto drain = [&](bool probing) {
+        // The elements this thread runs are its own stretch of work; the helpers below run one
+        // `drain` per task, so each of them counts the chunks it took. On the thread that started
+        // the operator this scope is inside the run's own, and counts nothing there.
+        const camel::profile::counters::BusyScope busy;
         TaskflowGcRegion region;
         InheritedDepth inherited(region.thread(), site.depth, site.domain);
         for (;;) {

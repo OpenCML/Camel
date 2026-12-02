@@ -628,6 +628,15 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
     // counter here at all, and the run's line says so instead of printing a zero.
     camel::profile::counters::ThreadCounts taskGraphBaseline_;
+    // The same records one per thread, and the run's own clock: what `reportThreads` needs to print
+    // each thread's busy time for this run and what is left of the run's wall after it.
+    std::vector<camel::profile::counters::ThreadCounts> threadBaseline_;
+    int64_t threadReportStartNs_ = 0;
+    // What each thread did with its time and where a run can wait: one line per reading group the
+    // profile build keeps (per-thread busy time against the run's wall, the frame pool's traffic,
+    // the GC gate's waits). A Release build prints the line that says these are not recorded
+    // instead of a zero.
+    void reportThreads();
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode
