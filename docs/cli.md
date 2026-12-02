@@ -219,7 +219,9 @@ The declarations are read when the pipeline is resolved, from the module search 
 module's `.cml` file cannot be found or does not declare the pass, the pass is refused rather
 than run on defaults the declaration never gave it: the message names the module and the file the
 pipeline read (or the paths it looked at), so an install without its standard library says so
-instead of reporting the pass as unknown.
+instead of reporting the pass as unknown. A pass the entry program declares is one of these, with
+its declaration read from the entry program's own file: a parameter the command line leaves out
+takes the default written there, exactly as a library pass's does.
 
 The declaration is the function's own `with` list, so it has a function's rules (design
 principles 4.4): a name, `:`, a type, and a default written `= value`:

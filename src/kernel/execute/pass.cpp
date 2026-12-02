@@ -1031,6 +1031,29 @@ std::string providedPassesText(const std::vector<std::string> &passes) {
         setPipelineStage("");
         throw diag;
     }
+    // A bare word is the core's (`std`), so a pass a program declares is written with the module
+    // that declares it. When the name is one the entry program declares, the list of passes would
+    // not tell the reader what to write and the name is not wrong -- the spelling is -- so the
+    // report is the one sentence that names the module.
+    if (resolved.missingPass == std::nullopt) {
+        const std::string word = ::specName(spec);
+        if (word.find("::") == std::string::npos && !word.empty()) {
+            const std::string entry = camel::execute::detail::entryModuleNameOf(ctx);
+            if (!entry.empty()) {
+                const camel::execute::detail::PassDeclaration *declaration =
+                    camel::execute::detail::findPassDeclaration(entry, word, ctx);
+                std::string why;
+                if (declaration != nullptr && passDeclarationApplies(*declaration, why)) {
+                    setPipelineStage("pass:" + word);
+                    auto diag = DiagnosticBuilder::of(RuntimeDiag::PassNameNeedsItsModule)
+                                    .commit(word, entry);
+                    diag.stage = "pass:" + word;
+                    setPipelineStage("");
+                    throw diag;
+                }
+            }
+        }
+    }
     listAvailablePasses(spec, ctx);
     setPipelineStage("pass:" + specName(spec));
     auto unknown  = DiagnosticBuilder::of(RuntimeDiag::UnrecognizedGraphPass).commit(spec);
