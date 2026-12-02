@@ -56,8 +56,8 @@
     "graph_versions_live_max": {
       "value": null,
       "reason": "the pin's spaces line has no such counter: it prints graph_versions_max and graph_versions_final (the versions marked alive, i.e. reachable, which is the bounded quantity) but not the count of versions still held in the graph space with garbage not yet collected",
-      "where_it_exists": "the unmerged branch lane/misc-loop-program-versions @ 7bc91b9cab (its commit message: mm: count the versions a graph space holds where they are bound and freed)",
-      "when_it_is_read": "after that branch merges; the reading's `tree` becomes the branch tree then, and its pin stays the pin",
+      "where_it_exists": "the integration tip since 5709bcf07648 (\"mm: count the versions a graph space holds where they are bound and freed\", followed by dc5dfc68cfb1): src/kernel/core/mm/mm.cpp:453-454 prints graph_versions_live_max and graph_versions_live_final in the spaces line, so both live counts are on the tip and no longer on an unmerged branch. The binary this batch's item-3 reading used predates them.",
+      "when_it_is_read": "after 16:40, when a binary that carries the counter is available (or at 15:20 if a 28d89986de build appears); the tree of that read is recorded then and the pin stays the pin. The 13:10 workstation window runs 2e9c7ee4f1, which has no such counter, so it cannot fill them.",
       "not_written_as_a_guess": "the growth the decision note describes (one version per round, 1.89 KB per round, against a 64 MB threshold, so about 3.4e4 at the threshold) is arithmetic on that note, not a reading, so it stays out of the CSV"
     },
     "note": "max 44 and final 44: the versions do not fall back after the run; the counters alone say how many stay live, not who pins them"

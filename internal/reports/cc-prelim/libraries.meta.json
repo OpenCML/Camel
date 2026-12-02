@@ -21,7 +21,8 @@
       "lines_sum": "src/stdlib/rulesets/jvp.cml 917 + src/stdlib/rulesets/transpose.cml 592",
       "rules": 203,
       "rules_sum": "jvp 126 + transpose 77",
-      "operators": ["reinterp", "split", "transpose"],
+      "operators": ["split", "transpose"],
+      "operators_basis": "the two transforms the rulesets are written against. `reinterp` is NOT listed: today `jvp` is an operator of its own with its own C++ walk (src/stdlib/transforms/jvp.cpp, registered through src/stdlib/transforms/jvp_operator.cpp) and does not go through `reinterp`; the `reinterp` in src/stdlib/transforms.cml is the module's pass and the demonstration of it, not the derivative's route. The comment at transforms.cml:12 already writes the target spelling `reinterp<jvp>`, and `dm/core-transforms` is turning the transform into `reinterp<jvp>` -- so this cell is re-read at the freeze tip, not now.",
       "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in jvp.cml or transpose.cml",
       "physical_wc_l": 4605
     },
@@ -29,7 +30,8 @@
       "lines": 247,
       "lines_sum": "src/stdlib/rulesets/vmap.cml",
       "rules": 27,
-      "operators": ["reinterp"],
+      "operators": [],
+      "operators_basis": "left empty for the same reason as differentiation: today `vmap` is an operator of its own with its own C++ walk (src/stdlib/transforms/vmap.cpp, registered through src/stdlib/transforms/vmap_operator.cpp) and does not go through `reinterp`. `dm/core-transforms` is making it `reinterp<vmap>`, so this cell is re-read at the freeze tip.",
       "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in vmap.cml",
       "physical_wc_l": 664
     },
@@ -79,7 +81,8 @@
     "The five rows replace the seven A-libraries rows the 11-28 batch filled (autodiff_cpp, autodiff_rulesets_cml, quant_ruleset_cml, onnx_export, rules_rewrite, cxx_opt_lang, opt_cml). Those counts were taken at 353d36e3d1 and are superseded; do not mix them with these.",
     "The earlier `5269 lines / 230 rules` total is the three autodiff rulesets under `wc -l` (2667 + 1938 + 664) and their `export rule` count (126 + 77 + 27). Under the e3 counter the same two rows are 1509 + 247 = 1756 lines with the same 230 rules; the paper's column is the e3 one, so 5269 does not appear in the table.",
     "`lines` for the Lang rows is counted on the .cml files listed; for the ONNX row it is every .cpp/.h under src/stdlib/onnx. Both use the same counter, so the two are comparable.",
-    "`—` in a cell means unobtainable with a reason in meta, never 0 and never an empty string (D-1202-058)."
+    "`—` in a cell means unobtainable with a reason in meta, never 0 and never an empty string (D-1202-058).",
+    "Two operator cells are read from today's route, not from the paper's target: `jvp` and `vmap` are operators of their own today, so `reinterp` is not listed for either. `dm/core-transforms` is making both `reinterp<jvp>` / `reinterp<vmap>`; when it lands, both cells are re-read at the freeze tip. Until then the CSV records the tree as it is."
   ],
   "rows": 5,
   "implementation": {

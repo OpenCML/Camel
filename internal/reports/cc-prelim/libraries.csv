@@ -1,6 +1,6 @@
 library,lines,rules,operators,contract,metric,value,metric2,value2
-differentiation,1509,203,"reinterp, split, transpose",—,—,—,—,—
-batching,247,27,reinterp,—,—,—,—,—
+differentiation,1509,203,"split, transpose",—,—,—,—,—
+batching,247,27,,—,—,—,—,—
 quantization,7,1,rewrite,—,—,—,—,—
 optimizer,583,37,"edit, rewrite, saturate",—,—,—,—,—
 ONNX export,10607,154,—,—,—,—,—,—
