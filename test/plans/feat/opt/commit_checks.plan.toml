@@ -32,12 +32,12 @@ expect_output_contains = ["Pass 'test::fold_function_type' returned a program wh
 
 [[tests]]
 name = "commit_checks.nothing_to_fold"
-desc = "A program whose only function is called and does not print has no second function of its shape to fold: the pass writes nothing, and the commit check has nothing to refuse."
+desc = "A program whose only function is called and does not print has no second function of its shape to fold: the pass writes nothing, the commit check has nothing to refuse, and the pass says so rather than returning in silence."
 kind = "behavior"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::fold_function_type", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["fold_function_type: no two functions of one shape to fold", "3"]
+expect_stdout_contains = ["fold_function_type: no injection point: no two functions of one shape to fold", "3"]
 
 # The exemption every pass written in Camel carries, read as the rule has it: the
 # check is a theorem for such a pass, so a shipped build (`NDEBUG`) does not ask it -- and a build

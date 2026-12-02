@@ -2458,7 +2458,7 @@ $run = @{
     kind            = $readingKind
     # The dispatch id that approved a full-tier or stress run, and what the runner said about its cap:
     # `capped` when the 45-minute test-time cap ended the run, `cappedUnrun` the cases it did not run.
-    approvedBy      = if ($ApprovedBy) { $ApprovedBy } else { $null }
+    approvedBy      = $null
     capped          = $false
     cappedUnrun     = 0
     plan            = @($Plan)
@@ -5031,6 +5031,12 @@ exit `$code
                 }
             } else {
                 Update-TestProgress $line
+                # The runner's own words about an approval it used: only a run that needed one says so.
+                if ($cleanLine -match '^\[APPROVED\] approved: (\S+)') {
+                    $run.approvedBy = $Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
                 # The runner's own words about its cap: the heading carries how many cases it left unrun.
                 if ($cleanLine -match '^\[CAP\] .*: not run \((\d+) case') {
                     $run.capped = $true

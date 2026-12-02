@@ -7,8 +7,11 @@
 //   T1        the whole work (`fib(30)`), as one `time::timed` span, run with `std::prl -t 1`.
 //   T_serial  this program's serial segments, summed. It has one, and it is the whole work: two
 //             recursive calls with no path between them are still one scalar call chain -- the
-//             program has no parallel part at all, so its bound is 1 by construction. The second
-//             span below is the same call again.
+//             program has no parallel part at all, so its bound is 1 by construction.
+//
+// The serial span is taken **inside** the total span, over the same call: this program has one
+// region and both spans cover it. Two separate calls would put the two numbers in two runs, and
+// then the serial one can come out larger than the total it is supposed to be a part of.
 //
 // The point of this case is the bound, not a ratio: it is in the five so that the table shows a
 // program where the upper bound is 1 and says why.
@@ -20,11 +23,14 @@ func fib(n: int) => int {
 }
 
 func main() sync {
-    let (check, total_ns) = timed(func (u: int) => int { fib(30) }, 0)
-    // the serial segment: the whole recursion, again -- see the head comment
-    let (check2, serial_ns) = timed(func (u: int) => int { fib(30) }, 0)
+    // (the whole recursion, timed from inside the span that times the whole work)
+    let (inner, total_ns) = timed(func (u: int) => (int, int) {
+        return timed(func (v: int) => int { fib(30) }, 0)
+    }, 0)
+    let check = inner.0
+    let serial_ns = inner.1
     println(check)
     'BOUNDS program=fib total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, serial_ns, check + check2>
+        ->format<total_ns, serial_ns, check>
         ->println
 }

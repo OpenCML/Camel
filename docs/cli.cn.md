@@ -122,7 +122,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 - `--color <auto|always|never>`：`text` 与 `short` 中的颜色（默认 `auto`：只在输出流是终端时启用，设置了 `NO_COLOR` 时一律不启用）。
 - `--max-errors <n>`：编译器放弃之前报告的编译错误数（默认 20；0：不限）。到达上限时，`text` 格式的总数行写明这一点：`camel: 2 errors; stopped at the limit of 2 errors (--max-errors <n> raises it, 0 removes it)`。一次运行会报告它找到的每一个相互独立的错误；由已报告的错误引出的错误不再报告（见 [technical/30_diagnostics_reporting.md](technical/30_diagnostics_reporting.md)）。运行期故障总是在第一个故障处结束运行。
 - `-N`, `--max-warning <n>`：显示的警告数（默认 1000）；其余只计数，数目在最后打印（`camel: 1 more warning(s) not shown (--max-warning 0)`）。
-- 警告的名字与 [diagnostics.md](diagnostics.md) 中一致，但不带类型前缀；大小写、`-` 和 `_` 都不影响（`ignored-side-effect` 就是 `IgnoredSideEffect`）。不是警告的名字会被拒绝：stderr 上是 `Error: -Wno-bogus: no warning is named 'bogus'. The warnings are: ...`，后面列出全部警告名，退出码为 1，程序不编译。
+- 警告的名字与 [diagnostics.md](diagnostics.md) 中一致，但不带类型前缀；大小写、`-` 和 `_` 都不影响（`unused-assigned-value` 就是 `UnusedAssignedValue`）。不是警告的名字会被拒绝：stderr 上是 `Error: -Wno-bogus: no warning is named 'bogus'. The warnings are: ...`，后面列出全部警告名，退出码为 1，程序不编译。
   - `-Wno-<name>`：不报告警告 `<name>`。
   - `-Wnone`：不报告任何警告。
   - `-Werror`：把每个警告都按错误报告（程序不运行，退出码为 1）。`text` 格式下这样的错误带一行 `note: this warning is reported as an error because of -Werror`。
@@ -273,13 +273,12 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 | 名字 | 代码 | 位置 | 含义 |
 |---|---|---|---|
-| `SemanticDiag::IgnoredSideEffect` | `0x03100002` | 调用或分支 | 它写的是一个**被捕获**的变量，而且不在同步块里：没有东西让它为了自己而运行，所以只有之后有人读这个变量时它才运行。`var` 实参不按这一条报告：它是传进来、再传回去的值，写就在调用处完成（设计原则 3.1、3.5） |
 | `SemanticDiag::UnusedAssignedValue` | `0x031001C3` | 赋值 | 一次赋值存进变量的值没有人读。赋值不是效应，所以它丢下的是一个值，按「结果没人用」那一类报告。删掉这条写，或者在它之后读这个变量 |
 | `RuntimeDiag::PassesNeverRun` | `0x0410000F` | 没有源码位置（属于命令行的问题） | 有遍写在消耗图的遍之后；它们不会运行。与程序的警告一起打印（JSON 模式下是 stderr 数组的最后一个元素） |
 | `RuntimeDiag::ConstantExpressionFaults` | `0x04100015` | 表达式 | `std::cxx::fold`（也包括 `std::opt` 内部的）遇到一个操作数全是常量而求值会出故障的表达式（`1 / 0`）。它不被折叠：有没有这个遍，程序的行为相同；运行到达该表达式时，故障连同位置一起报告。在这个遍运行之后打印到 stderr，每个表达式一次，在下一个遍之前 |
 
 
-- **编译没有错误的程序** 把它的警告打印到 **stderr**，只打印一次，在编译之后、第一个遍运行之前，使用默认日志级别即可（不需要 `-v`）。默认的 `text` 格式下，警告的写法与错误相同，以 `warning[SemanticDiag::IgnoredSideEffect]: ...` 开头，带源码行和 `help:`；`short` 格式下每个警告一行：`(module)file:line:col: [Warn]: text suggestion (name=SemanticDiag::IgnoredSideEffect, code=0x03100002)`（没有源码位置的警告写作 `():?:?: [Warn]: ...`）。使用 `--output-format json` 时，stderr 上是一个 JSON 数组，其中的对象与下文的错误数组相同（`"severity":"Warn"`）。没有警告时什么都不写（没有空数组）。
+- **编译没有错误的程序** 把它的警告打印到 **stderr**，只打印一次，在编译之后、第一个遍运行之前，使用默认日志级别即可（不需要 `-v`）。默认的 `text` 格式下，警告的写法与错误相同，以 `warning[SemanticDiag::UnusedAssignedValue]: ...` 开头，带源码行和 `help:`；`short` 格式下每个警告一行：`(module)file:line:col: [Warn]: text suggestion (name=SemanticDiag::UnusedAssignedValue, code=0x031001C3)`（没有源码位置的警告写作 `():?:?: [Warn]: ...`）。使用 `--output-format json` 时，stderr 上是一个 JSON 数组，其中的对象与下文的错误数组相同（`"severity":"Warn"`）。没有警告时什么都不写（没有空数组）。
 - **两种模式下 stdout 都与没有警告时相同**：程序的输出，以及只在有错误时才出现的诊断数组。解析 stdout 的工具不受影响。
 - **有错误的模块** 把它的警告与错误一起显示在 stdout 上，警告在前（JSON 模式下在同一个数组里）；它们不在 stderr 上重复。
 - `camel check` 以同样的方式打印它们。`--timeit`、`camel inspect`、`camel-cpp` 和调试器不打印警告。

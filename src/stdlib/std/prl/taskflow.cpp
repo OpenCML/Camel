@@ -2236,9 +2236,16 @@ void TaskflowExecSchedPass::runLinearBody(
                 *frame,
                 resumedLoop,
                 camel::execute::loopRoundSafepoint([&] {
-                    region.leave();
-                    region.poll("taskflow loop round");
-                    region.enter();
+                    // The region is left only when a collector wants the regions empty: leaving and
+                    // entering it are sequentially consistent stores, and a round that pays for
+                    // them pays for them on every round of a repetition. The poll below finds
+                    // nothing to do when nobody is waiting, so the guard moves no wait -- it is the
+                    // same one the call and branch safepoints keep (`TaskflowGcRegion::safepoint`).
+                    if (region.collectorWanted()) [[unlikely]] {
+                        region.leave();
+                        region.poll("taskflow loop round");
+                        region.enter();
+                    }
                 }));
             if (resume != camel::execute::kNoLoopJump) {
                 i = resume - 1;
@@ -2536,9 +2543,13 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                         *child,
                         loop,
                         camel::execute::loopRoundSafepoint([&] {
-                            taskRegion.leave();
-                            taskRegion.poll("taskflow each round");
-                            taskRegion.enter();
+                            // Left only when a collector wants the regions empty, as every other
+                            // safepoint does: `TaskflowGcRegion::safepoint` keeps the same guard.
+                            if (taskRegion.collectorWanted()) [[unlikely]] {
+                                taskRegion.leave();
+                                taskRegion.poll("taskflow each round");
+                                taskRegion.enter();
+                            }
                         }));
                 }
                 if (!more) {
