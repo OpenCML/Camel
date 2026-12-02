@@ -298,6 +298,5 @@ if (enforce && findings.length > 0) {
         `${NAME}: a file outside the semantic layer enumerates a kind of edge: the vocabulary of ` +
             'the graph belongs to the layer that declares it (the target architecture, section 7)',
     )
-    process.exit(1)
+    process.exitCode = 1
 }
-process.exit(0)
