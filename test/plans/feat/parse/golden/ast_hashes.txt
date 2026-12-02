@@ -4365,6 +4365,7 @@ db4e55f179657ad2 ok test/cases/modules/tiles/scalar_identity.cml
 20304d70c217e490 ok test/cases/modules/tiles/scalar_zero_positive.cml
 0b51365dede7eadd ok test/cases/modules/tiles/scope_calls_once.cml
 5e7a9524fea7ebe1 ok test/cases/modules/tiles/scope_calls_twice.cml
+f3490803014c3792 ok test/cases/modules/tiles/sgd_tree.cml
 d7866311d3cdf2a0 ok test/cases/modules/tiles/slice_bounds.cml
 2ceccb7bf55dc23f ok test/cases/modules/tiles/softmax.cml
 af330cf952c07787 ok test/cases/modules/tiles/source.cml

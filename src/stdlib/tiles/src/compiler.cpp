@@ -4,6 +4,7 @@
 // Translate the supported pure tensor subgraphs without running user operators on the host.
 
 #include "camel/core/context/context.h"
+#include "camel/core/derivative.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
@@ -82,6 +83,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
+        add("nn:sgd", Kind::Sgd);
         tensor(Kind::StaticQuery, {"shape", "numel"});
         add("tensor:cast_like", Kind::CastLike, "cast_like");
         add("tensor:matmul", Kind::Matmul, "matmul");
@@ -164,6 +166,16 @@ bool supportsStaticParameter(ty::Type *type) { return supportsParameter(type, tr
 bool supportsRuntimeParameter(ty::Type *type) { return supportsParameter(type, false); }
 
 namespace {
+bool supportsSgdTree(ty::Type *type) {
+    return supportsRuntimeParameter(type) && !ty::tree::firstRejectedLeaf(type, [](ty::Type *leaf) {
+               return core::machineryTangentTypeOf(leaf) == nullptr ||
+                      deviceScalarDType(leaf) == DType::F32 ||
+                      deviceScalarDType(leaf) == DType::F64 ||
+                      (deviceArrayType(leaf) &&
+                       tensor::tensorFactsOf(leaf).dtype == ty::TypeCode::Float32);
+           });
+}
+
 thread_local size_t extractions = 0;
 struct IntegerArrayInput {
     slot_t slot;
@@ -1083,7 +1095,10 @@ class Compiler {
         const auto semantic   = contract(oper);
         auto indexed          = graphInstance(graph, id, args);
         ty::Type *knownResult = nullptr;
-        if (sameOperandTypes(graph, id, args)) {
+        const auto *recipe    = operatorLowering(oper);
+        if (recipe && recipe->kind == LoweringKind::Sgd) {
+            knownResult = graph.node(id)->dataType();
+        } else if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
             if (shape &&
                 (shape->dtype == ty::TypeCode::Float32 || shape->dtype == ty::TypeCode::Int64) &&
@@ -1212,6 +1227,84 @@ class Compiler {
         }
     }
 
+    /// Use declared tensor operators and their index instances for composed recipes.
+    Value composeTensorOperator(const char *uri, std::vector<Value> args) {
+        const auto op       = core::OperatorTable::instance().intern(uri);
+        const auto first    = program.nodes.size();
+        const auto indexed  = instance(op, args);
+        auto value          = operation(op, args, indexed);
+        const auto semantic = contract(op);
+        for (size_t i = first; i < program.nodes.size(); ++i)
+            if (program.nodes[i].semantic == SIZE_MAX)
+                program.nodes[i].semantic = semantic;
+        if (value.tensor != SIZE_MAX && value.tensor >= first &&
+            !program.nodes[value.tensor].indexing)
+            program.nodes[value.tensor].indexing = indexed;
+        return value;
+    }
+
+    struct SgdRates {
+        const Value &given;
+        std::optional<Value> tensor, scalar;
+    };
+
+    const Value &sgdRate(SgdRates &rates, DType width) {
+        if (deviceScalarDType(rates.given.type) == width)
+            return rates.given;
+        const bool narrow = width == DType::F32;
+        auto &converted   = narrow ? rates.tensor : rates.scalar;
+        if (!converted)
+            converted = composeTensorOperator(narrow ? ":op/dtof" : ":op/ftod", {rates.given});
+        return *converted;
+    }
+
+    Value sgdTree(ty::Type *type, const Value &params, const Value &grads, SgdRates &rates) {
+        if (ty::tree::isInternal(type)) {
+            Value updated{.type = type};
+            const size_t count = *ty::tree::arity(type);
+            updated.fields.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                const auto tangent = core::gradientElementIndex(type, i);
+                const auto &param  = params.fields.at(i);
+                if (tangent) {
+                    updated.fields.push_back(sgdTree(
+                        ty::tree::childType(type, i),
+                        param,
+                        grads.fields.at(*tangent),
+                        rates));
+                } else {
+                    updated.fields.push_back(param);
+                }
+            }
+            return updated;
+        }
+        if (deviceArrayType(type)) {
+            const auto p = tensorValue(params);
+            const auto g = tensorValue(grads);
+            if (program.nodes[p].shape != program.nodes[g].shape)
+                throw UnsupportedComputation(
+                    "sgd: gradient shape differs from its parameter",
+                    "nn:sgd",
+                    UnsupportedComputation::Reason::Shape);
+        }
+        if (core::machineryTangentTypeOf(type) == nullptr)
+            return params;
+        if (deviceArrayType(type)) {
+            // The tensor leaf rounds the rate to f32 before either operation.
+            const auto delta =
+                composeTensorOperator("tensor:multiply", {sgdRate(rates, DType::F32), grads});
+            return composeTensorOperator("tensor:subtract", {params, delta});
+        }
+        // The scalar leaf uses double for both operations and rounds once to the declared type.
+        const bool narrow  = type->code() == ty::TypeCode::Float32;
+        const auto primal  = narrow ? composeTensorOperator(":op/ftod", {params}) : params;
+        const auto tangent = narrow ? composeTensorOperator(":op/ftod", {grads}) : grads;
+        const auto delta =
+            composeTensorOperator(":op/mul_d", {sgdRate(rates, DType::F64), tangent});
+        auto updated = composeTensorOperator(":op/sub_d", {primal, delta});
+        return narrow ? composeTensorOperator(":op/dtof", {updated}) : updated;
+    }
+
     Value operation(
         core::OperId id, const std::vector<Value> &args,
         const std::optional<core::sem::IndexedInstance> &indexed, ty::Type *knownResult = nullptr) {
@@ -1224,6 +1317,22 @@ class Compiler {
                 uri());
         const auto kind   = lowering->kind;
         const auto opcode = lowering->opcode;
+        if (kind == Kind::Sgd) {
+            if (args.size() != 3 || !supportsSgdTree(knownResult))
+                throw UnsupportedComputation(
+                    "sgd requires device parameters with f32 tensors or f32/f64 scalar trainable "
+                    "leaves",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            const auto width = deviceScalarDType(args[2].type);
+            if (width != DType::F64 && width != DType::F32)
+                throw UnsupportedComputation(
+                    "sgd requires a floating-point learning rate",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            SgdRates rates{args[2]};
+            return sgdTree(knownResult, args[0], args[1], rates);
+        }
         if (kind == Kind::ScalarIdentity) {
             if (args.size() != 1 || deviceScalarDType(args[0].type) != lowering->scalarWidth)
                 throw UnsupportedComputation(
@@ -1663,21 +1772,6 @@ class Compiler {
                     "tiles matmul gradient requires rank >= 2",
                     uri(),
                     UnsupportedComputation::Reason::Shape);
-            // Compose existing tensor primitives, retaining their core instances
-            // and contracts rather than inventing a separate batched index law.
-            auto apply = [&](const char *uri, std::vector<Value> values) {
-                const auto op       = core::OperatorTable::instance().intern(uri);
-                const auto first    = program.nodes.size();
-                const auto indexed  = instance(op, values);
-                auto value          = operation(op, values, indexed);
-                const auto semantic = contract(op);
-                for (size_t i = first; i < program.nodes.size(); ++i)
-                    if (program.nodes[i].semantic == SIZE_MAX)
-                        program.nodes[i].semantic = semantic;
-                if (value.tensor >= first && !program.nodes[value.tensor].indexing)
-                    program.nodes[value.tensor].indexing = indexed;
-                return value;
-            };
             const bool left = n.op == "matmul_grad_lhs";
             Value lhs = args[1], rhs = args[2], dy = args[0];
             if (!left && b.size() == 2) {
@@ -1686,18 +1780,19 @@ class Compiler {
                 // Per-batch GEMMs followed by sum_to would round differently.
                 const auto rows =
                     static_cast<int64_t>(elements(a) / std::max<int64_t>(a.back(), 1));
-                lhs = apply("tensor:reshape", {lhs, integerArray({rows, a.back()})});
-                dy  = apply("tensor:reshape", {dy, integerArray({rows, b.back()})});
+                lhs =
+                    composeTensorOperator("tensor:reshape", {lhs, integerArray({rows, a.back()})});
+                dy = composeTensorOperator("tensor:reshape", {dy, integerArray({rows, b.back()})});
             }
-            auto transposed = apply("tensor:transpose", {left ? rhs : lhs});
-            auto product    = apply(
+            auto transposed = composeTensorOperator("tensor:transpose", {left ? rhs : lhs});
+            auto product    = composeTensorOperator(
                 "tensor:matmul",
                 left ? std::vector<Value>{dy, transposed} : std::vector<Value>{transposed, dy});
             // `sum_to` takes the target extents, not the operand they belong to, and
             // the tiles compiler already holds those extents: the shape of the operand the fused
             // product is the cotangent of. Writing them as the list keeps the reduction a
             // leading-axis one and reads no value for its shape.
-            return apply("tensor:sum_to", {product, integerArray(left ? a : b)});
+            return composeTensorOperator("tensor:sum_to", {product, integerArray(left ? a : b)});
         }
         if (kind == Kind::Unary) {
             n.inputs = {tensorValue(args.at(0))};
@@ -1758,6 +1853,27 @@ std::string operatorEligibility(
     try {
         checkAttributeFates(graph, id);
         const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
+        if (lowering->kind == Kind::Sgd) {
+            if (inputs.size() != 3 || !supportsSgdTree(outputType))
+                return "unsupported_index_contract";
+            auto *params         = graph.node(inputs[0])->dataType();
+            auto *grads          = graph.node(inputs[1])->dataType();
+            auto *rate           = graph.node(inputs[2])->dataType();
+            const auto rateDType = deviceScalarDType(rate);
+            if (!supportsRuntimeParameter(params) || !supportsRuntimeParameter(grads) ||
+                (rateDType != DType::F32 && rateDType != DType::F64))
+                return "unsupported_index_contract";
+            if (!supportsStaticParameter(params) || !supportsStaticParameter(grads))
+                return invocationShapes ? std::string{} : "unresolved_type";
+            for (auto *type : {params, grads, rate})
+                args.push_back(compiler.parameterPlaceholder(type));
+            const auto result = compiler.lowerOperator(graph, id, args);
+            forEachValueLeaf(result, [&](const Value &leaf) {
+                compiler.program.outputs.push_back(leaf.tensor);
+            });
+            validate(compiler.program, InputBindings::Deferred);
+            return {};
+        }
         const auto oper        = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
         const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
         if ((lowering->kind == Kind::CastLike || lowering->kind == Kind::ArrayConversion) &&

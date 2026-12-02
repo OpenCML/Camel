@@ -46,6 +46,7 @@ enum class LoweringKind {
     CrossEntropyLabels,
     Fill,
     MatmulGradient,
+    Sgd,
     Unary,
     Binary,
     Comparison,
