@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/node_operator.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
@@ -76,10 +77,10 @@ IntervalBound boundOf(const GCGraph &graph, gc_node_ref_t ref) {
     return IntervalBound{.slot = dataIndexOf(graph, ref), .value = 0, .isConstant = false};
 }
 
-/// The two bounds of the interval, in order: the pair is a value, so the FILL the front end builds
-/// for `for i in a..b` and the constant holding the same two integers (a pass may fold the pair)
-/// are read alike (GCGraph::intervalBoundsOf, intervalPairValuesOf). Nothing when `ref` is not
-/// such a pair.
+/// The two bounds of the interval, in order: the pair is a value, so the construction the front end
+/// builds for `for i in a..b` and the constant holding the same two integers (a pass may fold the
+/// pair) are read alike (GCGraph::intervalBoundsOf, intervalPairValuesOf). Nothing when `ref` is
+/// not such a pair.
 std::optional<std::pair<IntervalBound, IntervalBound>>
 intervalBoundsOf(const GCGraph &graph, gc_node_ref_t ref) {
     if (const auto pair = graph.intervalBoundsOf(ref)) {
@@ -116,6 +117,7 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         if (en.node->kind == GCNodeKind::Brch) {
             en.armCount = graph->armCountOf(ref);
         }
+        en.shape = camel::runtime::inlineShapeOf(*graph, ref);
     }
     return nodes;
 }
@@ -156,10 +158,10 @@ bool readOnlyBy(
 }
 
 /// Plans a loop of several values of state as its k components (ExecLoop::stateComponents): the
-/// body ends in a tuple FILL whose only reader is the LOOP node, and every component is a value a
-/// node of the body writes. Then the FILL is not run (plan.elidedAt, whose index `elidedTopo`
-/// is) and the state lives in the body's own slots: the tuple that is the loop's value was made
-/// once, when the loop started.
+/// body ends in a tuple construction whose only reader is the LOOP node, and every component is a
+/// value a node of the body writes. Then the construction is not run (plan.elidedAt, whose index
+/// `elidedTopo` is) and the state lives in the body's own slots: the tuple that is the loop's value
+/// was made once, when the loop started.
 ///
 /// The question this asks is about the *body*: is the tuple it returns an artefact of the state
 /// being several values (design principles 3.10) or a value in its own right? Only when nothing
@@ -175,8 +177,8 @@ bool planStateComponents(
     ASSERT(!results.empty(), "A LOOP node has the result of its body region.");
     const gc_node_ref_t bodyValue = valueBehindGates(graph, results.front());
     const GCNode *fill            = graph.node(bodyValue);
-    if (fill == nullptr ||
-        camel::execute::shapeOfKind(fill->kind) != camel::execute::OperShape::Construction) {
+    if (fill == nullptr || camel::execute::shapeOfOperation(graph, bodyValue) !=
+                               camel::execute::OperShape::Construction) {
         return false;
     }
     const camel::core::type::Type *fillType = fill->dataType();
@@ -193,15 +195,17 @@ bool planStateComponents(
             return false;
         }
     }
-    // The template of the FILL is a constant: the tuple is made from it, so it holds no value of
-    // the body's.
-    const auto norm      = graph.view().inputs(bodyValue, camel::graph::PortGroup::Normal);
-    const GCNode *source = norm.empty() ? nullptr : graph.node(norm.front());
+    // The template of the construction is a constant: the tuple is made from it, so it holds no
+    // value of the body's.
+    const auto made = camel::runtime::fillPayloadOf(graph, bodyValue);
+    if (!made.has_value()) {
+        return false;
+    }
+    const GCNode *source = graph.node(made->tmpl);
     if (source == nullptr || source->kind != GCNodeKind::Data) {
         return false;
     }
-    const auto *fillBody = graph.nodeBodyAs<camel::runtime::GCFillBody>(bodyValue);
-    if (fillBody == nullptr || fillBody->slots().size() != loop.stateCount) {
+    if (made->slots.size() != loop.stateCount) {
         return false;
     }
     if (!readOnlyBy(graph.view(), plan.topo, bodyValue, loopRef)) {
@@ -211,13 +215,13 @@ bool planStateComponents(
     // written into the ports every round) and not a constant of the static area.
     std::vector<gc_data_idx_t> stateSlots(loop.stateCount, 0);
     size_t seen = 0;
-    for (gc_node_ref_t input : graph.view().inputs(bodyValue, camel::graph::PortGroup::Context)) {
+    for (gc_node_ref_t input : made->values) {
         const GCNode *node = graph.node(input);
-        if (node == nullptr || node->kind == GCNodeKind::Port || node->dataIndex == 0 ||
-            !regions.within(regions.controlOf(input), bodyRegion)) {
+        if (seen >= made->slots.size() || node == nullptr || node->kind == GCNodeKind::Port ||
+            node->dataIndex == 0 || !regions.within(regions.controlOf(input), bodyRegion)) {
             return false;
         }
-        const size_t component = fillBody->slots()[seen];
+        const size_t component = static_cast<size_t>(made->slots[seen]);
         if (component >= loop.stateCount || stateSlots[component] != 0) {
             return false;
         }
@@ -232,7 +236,7 @@ bool planStateComponents(
             return false;
         }
     }
-    // Where the FILL is in the plan, so that a back end that walks the plan skips it.
+    // Where the construction is in the plan, so that a back end that walks the plan skips it.
     elidedTopo = plan.topo.size();
     for (size_t i = 0; i < plan.topo.size(); ++i) {
         if (plan.topo[i] == bodyValue) {
@@ -374,7 +378,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                         std::format(
                             "Runtime graph '{}' iterates an interval with no pair of bounds behind "
                             "node {} ({}): the two bounds of `for i in a..b` are the pair the loop "
-                            "node reads first -- a FILL or the constant holding the same two "
+                            "node reads first -- a construction or the constant holding the same "
+                            "two "
                             "integers -- and a pass removed it. This is a defect of the compiler, "
                             "not an error of the program.",
                             view.name(),
@@ -754,9 +759,9 @@ bool cellValueMayBeKept(
         if (graph.kindOf(user) != ViewKind::Oper) {
             return true;
         }
-        // A node the view folds into `Oper` and that names no record is a CAST, a COPY, a FILL or
-        // an ACCS (`isOperRecord`): not an operator of the graph's, so what it keeps is not this
-        // proof's to see -- the same answer the missing payload gave.
+        // A node the view folds into `Oper` and that names no record is a CAST, a COPY, a
+        // construction or an ACCS (`isOperRecord`): not an operator of the graph's, so what it
+        // keeps is not this proof's to see -- the same answer the missing payload gave.
         if (!graph.isOperRecord(user)) {
             return true;
         }
@@ -1191,8 +1196,8 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     if (kind != ViewKind::Oper) {
         return false;
     }
-    // `isOperRecord` is "an OPER node whose payload names one": a CAST, a COPY, a FILL and an ACCS
-    // carry the kind and name none, which is what "no body" said before this read moved.
+    // `isOperRecord` is "an OPER node whose payload names one": a CAST, a COPY, a construction and
+    // an ACCS carry the kind and name none, which is what "no body" said before this read moved.
     if (!graph.isOperRecord(at)) {
         return false;
     }
@@ -1212,29 +1217,30 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
 }
 
-/// A node that packs the values it is given into the value it makes: a FILL builds a closure tuple
-/// (GCFillKind::FunctionClosure) or an aggregate (Tuple, Array, Struct) out of its inputs, and
+/// A node that packs the values it is given into the value it makes: a BIND builds a closure and a
+/// construction an aggregate (Tuple, Array, Struct) out of its inputs, and
 /// `:enum/make` builds the variant it is given the tag and the fields of. The values they are given
 /// do not stop being held when the node has run -- the value it made holds them -- so their
 /// reference comes back where that value dies, not here.
 ///
-/// `:enum/make` belongs on this list for the same reason a FILL does, and it was left off it: the
-/// operator stores the fields it is given in the variant (`__enum_make__`,
+/// `:enum/make` belongs on this list for the same reason a construction does, and it was left off
+/// it: the operator stores the fields it is given in the variant (`__enum_make__`,
 /// src/builtin/operators/enum.cpp), so a counted handle among them is held by the enum. Read as an
 /// ordinary use, its reference came back at the node that made the enum, and a handle no other node
 /// read was released while the enum still held it -- the next operator to reach it through the
 /// variant read "the value is not a reference" (a `Ref` captured by a function the defunctionalizer
 /// lowered, read after the closure was made).
 ///
-/// A call that answers a stream or a closure belongs here for the reason the FILL does: the callee
-/// has not finished with the values it was handed. A generator's body runs on the pull, and the
-/// stream the call answered is the closure over the state the body writes, so the `box` a generator
-/// was given outlives the call that gave it -- `reading(box: state::Ref<int>)` answers `int..`, and
-/// the second pull's `state::set` on it read "the value is not a reference" while the first pull
-/// had worked. Read as an ordinary use, the one use of `state::ref(0)` in `main` was that call, so
-/// the box's only reference came back at it (`stream.generator`: `std::nvm`, `std::fvm` and
-/// `std::prl` failed; `std::jit` applied no row at that position and left the box alive, which is
-/// why the four disagreed). A `Func` node is a direct call and its value is the callee's return
+/// A call that answers a stream or a closure belongs here for the reason the construction does: the
+/// callee has not finished with the values it was handed. A generator's body runs on the pull, and
+/// the stream the call answered is the closure over the state the body writes, so the `box` a
+/// generator was given outlives the call that gave it -- `reading(box: state::Ref<int>)` answers
+/// `int..`, and the second pull's `state::set` on it read "the value is not a reference" while the
+/// first pull had worked. Read as an ordinary use, the one use of `state::ref(0)` in `main` was
+/// that call, so the box's only reference came back at it (`stream.generator`: `std::nvm`,
+/// `std::fvm` and `std::prl` failed; `std::jit` applied no row at that position and left the box
+/// alive, which is why the four disagreed). A `Func` node is a direct call and its value is the
+/// callee's return
 /// (`GCFuncBody`), which is what the test asks.
 ///
 /// A call that answers an ordinary value does not belong here: the callee has finished, so what it
@@ -1246,7 +1252,8 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
     if (node == nullptr) {
         return false;
     }
-    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction) {
+    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction ||
+        node->kind == GCNodeKind::Bind) {
         return true;
     }
     if (node->kind == GCNodeKind::Func) {
@@ -1613,12 +1620,11 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
 /// whose round runs the use and does not make the value, because that is the last round the value
 /// must live through -- and `nullopt` when the use is not inside such a loop.
 ///
-/// A value a CALL or a FILL makes, whose hold has to be taken inside a loop's round, has a position
-/// before the loop that writes a row of it: the position is the loop's own (the paragraph above),
-/// so the shape is closed:
-/// `test/probe/refleak/call_box_loop_outer.cml` makes a box by a call *before* a loop, reads it on
-/// every round and by nothing after, and reads `created=1 released=1 live=0` on nvm, fvm, jit and
-/// prl (`call_box.cml` covers the call *inside* a round,
+/// A value a CALL or a construction makes, whose hold has to be taken inside a loop's round, has a
+/// position before the loop that writes a row of it: the position is the loop's own (the paragraph
+/// above), so the shape is closed: `test/probe/refleak/call_box_loop_outer.cml` makes a box by a
+/// call *before* a loop, reads it on every round and by nothing after, and reads `created=1
+/// released=1 live=0` on nvm, fvm, jit and prl (`call_box.cml` covers the call *inside* a round,
 /// `released=10 live=0`).
 ///
 /// What this function cannot answer, and what it leaves to the representation: a value a *round*
@@ -1965,26 +1971,22 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // The slot-to-node half of the same table, for the back ends that run bytecode: an instruction
     // has a destination slot where the node form has the node. The entry is the node whose rows run
     // where the instruction that writes `slot` runs, so it is filled for the kinds that have an
-    // instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    // COPY, an ACCS and a JOIN -- and not for a port or a GATE: both only carry another node's slot
-    // (the bytecode compile gives a GATE its producer's pc and compiles a PORT into nothing), so a
-    // lookup that found one of them would apply a row at the wrong place. Built once with the rows,
-    // and only for the positions that have one, so the run pays one array read on the operator's
-    // path and an empty table everywhere else.
+    // instruction of their own writing their own slot -- the operator, the two calls, a
+    // construction, a COPY, an ACCS and a JOIN -- and not for a port or a GATE: both only carry
+    // another node's slot (the bytecode compile gives a GATE its producer's pc and compiles a PORT
+    // into nothing), so a lookup that found one of them would apply a row at the wrong place. Built
+    // once with the rows, and only for the positions that have one, so the run pays one array read
+    // on the operator's path and an empty table everywhere else.
     const auto runsItsOwnInstruction = [&plan](size_t idx, GCNodeKind kind) {
         // The merge of a branch writes the branch's value; its head writes nothing of the value.
         if (plan.step[idx] != ExecStep::Node) {
             return plan.step[idx] == ExecStep::BranchMerge;
         }
-        // The four shaped operators each have an instruction of their own that writes their own
-        // slot, so they answer yes by shape (plan 2.3); the kinds below are the rest.
-        if (camel::execute::shapeOfKind(kind) != camel::execute::OperShape::None) {
-            return true;
-        }
         switch (kind) {
         case GCNodeKind::Oper:
         case GCNodeKind::Call:
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
             return true;
         default:
             return false;
@@ -2086,11 +2088,11 @@ bool isCountedHandle(camel::core::type::TypeCode code) noexcept {
 }
 
 /// Whether the plan says a back end runs the rows of `value`: the value is one the plan counts, so
-/// it has rows to run. The kind of node that makes it is not part of the answer: a CALL and a FILL
-/// make a value as an operator does, and every back end runs their position's rows where it runs
-/// the node (camel/execute/operator_call.h, `runNode`; exec_plan.cpp, `planRefRows`). The question
-/// this must *not* ask is the producing node's kind -- that was a leak: the rows of
-/// a box a call made were in the table, the balance read them, `found` counted the box, and no back
+/// it has rows to run. The kind of node that makes it is not part of the answer: a CALL and a
+/// construction make a value as an operator does, and every back end runs their position's rows
+/// where it runs the node (camel/execute/operator_call.h, `runNode`; exec_plan.cpp, `planRefRows`).
+/// The question this must *not* ask is the producing node's kind -- that was a leak: the rows of a
+/// box a call made were in the table, the balance read them, `found` counted the box, and no back
 /// end ever applied them.
 ///
 /// Two columns answer it and they are the two ways a value comes into this table: `refProducedAt`,

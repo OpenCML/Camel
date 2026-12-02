@@ -28,7 +28,6 @@
 namespace camel::passes::cpp {
 
 using camel::core::type::TypeCode;
-using camel::runtime::GCFillBody;
 using camel::runtime::GCFillKind;
 using camel::runtime::GCNodeKind;
 using camel::runtime::kInvalidNodeRef;
@@ -235,10 +234,8 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
     }
     const gc_node_ref_t callee = root->view().inputs(call, PortGroup::Context).front();
     const auto *calleeNode     = root->node(callee);
-    if (camel::execute::shapeOfKind(calleeNode->kind) == camel::execute::OperShape::Construction &&
-        root->nodeBodyAs<GCFillBody>(callee)->fillKind == GCFillKind::FunctionClosure &&
-        !root->view().inputs(callee, PortGroup::Normal).empty()) {
-        entry.main = functionConstant(root, root->view().inputs(callee, PortGroup::Normal).front());
+    if (calleeNode->kind == GCNodeKind::Bind) {
+        entry.main = parts_.program->calleeOf(*root, callee);
         for (gc_node_ref_t arg : root->view().inputs(callee, PortGroup::Context)) {
             entry.args.push_back(arg);
         }
@@ -275,7 +272,7 @@ std::vector<GCGraph *> ProgramEmitter::collectFunctions(const std::vector<GCGrap
                 }
                 continue;
             }
-            if (node->kind != GCNodeKind::Func) {
+            if (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Bind) {
                 continue;
             }
             auto *callee = parts_.program->calleeOf(*graph, ref);

@@ -225,10 +225,7 @@ std::string dumpJsonRuntimeGraph(
     const auto captureSlots = [&](GCGraph *g, gc_node_ref_t ref) {
         std::unordered_map<gc_node_ref_t, size_t> slot;
         const GCNode *node = g->node(ref);
-        if (node == nullptr || node->kind != GCNodeKind::Fill)
-            return slot;
-        const auto *body = g->nodeBodyAs<GCFillBody>(ref);
-        if (body == nullptr || body->fillKind != GCFillKind::FunctionClosure)
+        if (node == nullptr || node->kind != GCNodeKind::Bind)
             return slot;
         const auto &place = numbers.at(g);
         std::vector<gc_node_ref_t> withs(g->withInputsOf(ref).begin(), g->withInputsOf(ref).end());
