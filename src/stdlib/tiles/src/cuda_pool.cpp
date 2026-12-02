@@ -20,7 +20,12 @@ namespace {
 // One size class for both kinds. It also keeps every driver request at least one
 // byte, including a zero-byte logical value.
 constexpr size_t kCapacityGranularity = 256;
+std::atomic<PressureReclaimer> pressureReclaimer{nullptr};
 } // namespace
+
+PressureReclaimer exchangePressureReclaimer(PressureReclaimer reclaim) noexcept {
+    return pressureReclaimer.exchange(reclaim, std::memory_order_acq_rel);
+}
 
 MemoryPolicy MemoryPolicy::uncached() {
     MemoryPolicy policy;
@@ -96,6 +101,14 @@ MemoryPool::Block MemoryPool::allocate(size_t wanted, size_t requested) {
         // Reclaim this kind's idle blocks outside the bookkeeping lock. The
         // retry is exactly one attempt; any other driver error is final.
         ++oomRetries_;
+        if (const auto reclaim = pressureReclaimer.load(std::memory_order_acquire)) {
+            reclaim();
+            // Discovering a failed stream during reclamation can disable this pool.
+            // No further allocations may be served in that case.
+            std::lock_guard lock(mutex_);
+            if (disabled_)
+                throw std::runtime_error("CUDA memory reuse is disabled after a drain failure");
+        }
         drainIdle();
         result = allocateRaw(&handle, wanted);
         if (result == CUDA_ERROR_OUT_OF_MEMORY)

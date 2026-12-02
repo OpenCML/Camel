@@ -464,6 +464,14 @@ read.
   version, NVRTC version and visible device count as JSON. It opens no CUDA
   context. The build stamp's `gpu` field records this query on the build host.
 
+Compiled regions carry ordinary tensor arrays backed by device blocks. The
+array's type, shape and view offset remain host metadata. A following Tiles
+region borrows the block's bounded native byte range and producer completion.
+A host consumer needs the download edge inserted by the pass. An unplanned
+CPU element read raises `HostArrayAccess`. The explicit public `upload` and
+`download` functions still accept the existing `Device<T>` interface. Region
+scalar leaves also continue to use that interface.
+
 ## Verification
 
 Capture performance records with

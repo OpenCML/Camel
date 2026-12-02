@@ -78,7 +78,10 @@ def train(exe, env, data, name, device, safe, folder):
     assert 'TILES_CENSUS_DECOMPOSED nn:adam_state\n' in result, name
     for scope in SCOPES:
         assert f'Function(graph={scope}/tiles.region/' in result, (name, scope)
-    assert 'tiles:run_preferred_resident' in result, name
+    assert 'tiles:exec_block' in result, name
+    downloads = [line for line in result.splitlines() if 'label="tiles:download_block"' in line]
+    assert sum('value_type="Mlp"' in line for line in downloads) == 1, (name, downloads)
+    assert not any('value_type="(Mlp, Mlp)"' in line for line in downloads), (name, downloads)
     assert 'no device for a #gpu scope' not in result, name
     if profile.exists():
         device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']

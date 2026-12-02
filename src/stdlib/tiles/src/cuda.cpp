@@ -166,15 +166,21 @@ struct OwnedAllocation final : DeviceStorage {
     std::shared_ptr<AllocationLease> lease;
     size_t logicalBytes = 0;
     CUdeviceptr pointer() const { return lease ? lease->devicePointer() : 0; }
+    bool contains(uint64_t address, size_t bytes) const {
+        if (!lease || !lease->valid() || address < pointer())
+            return false;
+        const auto offset = address - pointer();
+        return offset <= logicalBytes && bytes <= logicalBytes - offset;
+    }
     std::vector<std::byte> read(uint64_t address, size_t bytes) const override {
-        if (!lease || !lease->valid() || pointer() != address || bytes > logicalBytes)
+        if (!contains(address, bytes))
             throw std::runtime_error("resident CUDA storage metadata mismatch");
         const auto &owner = lease->backend();
         Current current(owner->api, owner->context);
         std::vector<std::byte> result(bytes);
         if (!result.empty()) {
             owner->api.check(
-                owner->api.cuMemcpyDtoH(result.data(), pointer(), result.size()),
+                owner->api.cuMemcpyDtoH(result.data(), address, result.size()),
                 "download resident tensor");
             if (profile_hooks::toHost) {
                 profile_hooks::toHost(result.size());
@@ -239,10 +245,9 @@ class DeviceRun {
             if (p.nodes[id].resident) {
                 auto allocation =
                     std::dynamic_pointer_cast<OwnedAllocation>(p.nodes[id].resident->owner);
-                if (!allocation || !allocation->lease || !allocation->lease->valid() ||
-                    &allocation->lease->backend()->api != &a ||
-                    allocation->pointer() != p.nodes[id].resident->address ||
-                    bytes(p.nodes[id]) > allocation->logicalBytes)
+                if (!allocation ||
+                    !allocation->contains(p.nodes[id].resident->address, bytes(p.nodes[id])) ||
+                    &allocation->lease->backend()->api != &a)
                     throw std::runtime_error("resident input belongs to another CUDA backend");
                 if (p.nodes[id].resident->completion) {
                     if (submission)
@@ -250,7 +255,7 @@ class DeviceRun {
                     else
                         p.nodes[id].resident->completion->wait();
                 }
-                pointers[id] = allocation->pointer();
+                pointers[id] = p.nodes[id].resident->address;
             } else if (p.storage.slots[id] != SIZE_MAX)
                 pointers[id] = allocations[p.storage.slots[id]];
         if (programMayFault(p)) {
@@ -464,6 +469,7 @@ class DeviceRun {
             value->dtype   = node.dtype;
             value->address = pointers[id];
             value->owner   = owner;
+            value->placement = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
             // The submission must retain the exported owner before anything can
             // throw; Resources keeps its own share for the whole drain, so a
             // pending DMA can never see this block reused underneath it.
@@ -541,12 +547,15 @@ std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceVal
     const auto allocation = std::dynamic_pointer_cast<OwnedAllocation>(value->owner);
     const auto target     = sharedBackend();
     if (allocation && allocation->lease && allocation->lease->backend() == target) {
-        if (!allocation->lease->valid() || allocation->pointer() != value->address ||
-            bytes(Node{.shape = value->shape, .dtype = value->dtype}) > allocation->logicalBytes)
+        if (!allocation->contains(
+                value->address,
+                bytes(Node{.shape = value->shape, .dtype = value->dtype})))
             throw std::runtime_error("resident CUDA storage metadata mismatch");
         // Consumers borrow this lease and join its completion on their own stream.
         return value;
     }
+    if (value->block)
+        throw std::runtime_error("ordinary device array belongs to another CUDA backend");
     return uploadValue(value->shape, value->dtype, downloadValue(*value));
 }
 std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf> values) {
@@ -586,6 +595,7 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
         value->dtype             = leaf.dtype;
         value->address           = pointer;
         value->owner             = std::move(allocation);
+        value->placement         = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
         pointers.push_back(pointer);
         result.push_back(std::move(value));
     }
@@ -641,12 +651,13 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
             value.completion->wait();
             waited.push_back(value.completion.get());
         }
-        if (!value.owner || !value.address)
-            throw std::runtime_error("invalid resident tensor");
         const size_t count    = bytes(Node{.shape = value.shape, .dtype = value.dtype});
+        if (!value.owner || (count && !value.address))
+            throw std::runtime_error("invalid resident tensor");
+        if (!count)
+            continue;
         const auto allocation = std::dynamic_pointer_cast<OwnedAllocation>(value.owner);
-        if (!allocation || !allocation->lease || !allocation->lease->valid() ||
-            allocation->pointer() != value.address || count > allocation->logicalBytes ||
+        if (!allocation || !allocation->contains(value.address, count) ||
             (batchBackend && allocation->lease->backend() != batchBackend)) {
             // Host storage and any foreign or inconsistent CUDA storage keep their
             // own checked read; they cannot share this backend's stream. A foreign
@@ -662,8 +673,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
         }
         if (!batchBackend)
             batchBackend = allocation->lease->backend();
-        if (count)
-            copies.push_back({i, allocation->pointer(), count});
+        copies.push_back({i, value.address, count});
     }
     if (copies.empty())
         return result;
@@ -766,8 +776,14 @@ SubmittedProgram cuda_detail::submitWithGemmFactory(
     run.upload(false);
     run.launch();
     SubmittedProgram submitted{run.retainOutputs(false), completion};
-    for (const auto &output : submitted.outputs)
+    for (const auto &output : submitted.outputs) {
+        // A submitted region can join several producers, even when it only
+        // uploads or forwards inputs. Publish this submission on its outputs
+        // without changing the token of an existing alias.
+        output->block.reset();
+        output->offset     = 0;
         output->completion = completion;
+    }
     completion->finish(run.faultSlot());
     return submitted;
 }
@@ -786,6 +802,15 @@ std::vector<std::shared_ptr<DeviceValue>>
 executeRegionResident(std::shared_ptr<const Program> snapshot) {
     if (!snapshot)
         throw std::invalid_argument("missing Tiles program snapshot");
+    if (!snapshot->outputs.empty() && snapshot->launches.empty() && snapshot->nodes.size() == 1 &&
+        snapshot->nodes.front().op == "input" && snapshot->nodes.front().resident &&
+        snapshot->nodes.front().resident->block) {
+        // Returning existing arrays requires no stream or event. Submitting
+        // an empty job here would synchronise when its last completion drops.
+        validatePlan(*snapshot);
+        auto value = placeOnDevice(snapshot->nodes.front().resident);
+        return {snapshot->outputs.size(), std::make_shared<DeviceValue>(*value)};
+    }
     // A checked fault must reach the scheduler at the operator even if the
     // caller drops its value. Other regions can hand ownership to consumers.
     const bool observe = snapshot->outputs.empty() || programMayFault(*snapshot);

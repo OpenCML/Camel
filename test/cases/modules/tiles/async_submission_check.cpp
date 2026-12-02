@@ -10,12 +10,19 @@
 
 // Execute real asynchronous native chains without publishing pending Camel values.
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm.h"
+#include "camel/core/mm/block.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/type/composite/array.h"
 #include "tiles/device.h"
+#include "tiles/internal/capability.h"
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_submission.h"
 #include "tiles/internal/mixed_gemm.h"
 #include "tiles/internal/profile_hooks.h"
+#include "tiles/internal/resident_block.h"
 #include "tiles/internal/submission.h"
 #include "tiles/program.h"
 #include <algorithm>
@@ -25,7 +32,9 @@
 #include <climits>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 
 using namespace camel::tiles;
@@ -314,24 +323,30 @@ struct RegionWaitProbe {
     Api &api;
     decltype(Api::cuEventSynchronize) synchronizeEvent;
     decltype(Api::cuStreamSynchronize) synchronizeStream;
+    decltype(Api::cuMemcpyDtoHAsync) readAsync;
     decltype(profile_hooks::toDevice) upload;
     decltype(profile_hooks::toHost) download;
     size_t eventWaits = 0, streamWaits = 0, uploaded = 0, downloaded = 0;
+    size_t reads = 0, readBytes = 0;
+    CUdeviceptr readAddress = 0;
     inline static thread_local RegionWaitProbe *active = nullptr;
 
     explicit RegionWaitProbe(Api &api)
         : api(api), synchronizeEvent(api.cuEventSynchronize),
-          synchronizeStream(api.cuStreamSynchronize), upload(profile_hooks::toDevice),
+          synchronizeStream(api.cuStreamSynchronize), readAsync(api.cuMemcpyDtoHAsync),
+          upload(profile_hooks::toDevice),
           download(profile_hooks::toHost) {
         active = this;
         api.cuEventSynchronize = waitEvent;
         api.cuStreamSynchronize = waitStream;
+        api.cuMemcpyDtoHAsync = copyToHost;
         profile_hooks::toDevice = [](uint64_t size) { active->uploaded += size; };
         profile_hooks::toHost = [](uint64_t size) { active->downloaded += size; };
     }
     ~RegionWaitProbe() {
         api.cuEventSynchronize = synchronizeEvent;
         api.cuStreamSynchronize = synchronizeStream;
+        api.cuMemcpyDtoHAsync = readAsync;
         profile_hooks::toDevice = upload;
         profile_hooks::toHost = download;
         active = nullptr;
@@ -344,7 +359,83 @@ struct RegionWaitProbe {
         ++active->streamWaits;
         return active->synchronizeStream(stream);
     }
+    static CUresult CUDAAPI copyToHost(
+        void *destination, CUdeviceptr source, size_t size, CUstream stream) {
+        ++active->reads;
+        active->readAddress = source;
+        active->readBytes += size;
+        return active->readAsync(destination, source, size, stream);
+    }
 };
+
+void testResidentView() {
+    namespace core = camel::core;
+    const std::array payload{9.0f, 8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f};
+    const auto uploaded = uploadValue({8}, DType::F32, std::as_bytes(std::span(payload)));
+    const auto backend = sharedBackend();
+    RegionWaitProbe probe(backend->api);
+    auto &pool = backend->pool(PoolKind::Device);
+    const auto allocations = pool.stats().checkouts;
+    auto *arrayType = core::type::ArrayType::create(core::type::Type::Float32());
+    core::mm::RootHandle original(core::mm::autoSpace(), "tiles test original");
+    core::mm::RootHandle middle(core::mm::autoSpace(), "tiles test middle view");
+    core::mm::RootHandle empty(core::mm::autoSpace(), "tiles test empty view");
+    std::shared_ptr<DeviceValue> view, zero;
+    {
+        core::mm::NoCollectionScope noCollection;
+        auto *array = core::rtdata::fromSlot<Array *>(residentArrayValue(arrayType, uploaded));
+        original.reset(array, arrayType);
+        auto *slice = Array::view(array, Shape{2}, 3);
+        auto *tail = Array::view(array, Shape{0}, 8);
+        middle.reset(slice, arrayType);
+        empty.reset(tail, arrayType);
+        auto *block = array->block();
+        require(block && slice->block() == block && tail->block() == block,
+                "ordinary Array views did not share the native Block identity");
+        const auto device = block->device();
+        require(device.device_type == core::array::kDLCUDA &&
+                    device.device_id == configuredCudaOrdinal().value_or(0) &&
+                    reinterpret_cast<uintptr_t>(block->data()) == uploaded->address,
+                "ordinary Array block did not retain its CUDA device, ordinal, and native address");
+        view = borrowResidentBlock(*slice);
+        zero = borrowResidentBlock(*tail);
+        require(view && zero && view->block.get() == block && zero->block.get() == block &&
+                    view->owner == uploaded->owner && zero->owner == uploaded->owner &&
+                    view->shape == Shape{2} && zero->shape == Shape{0} &&
+                    view->offset == 3 * sizeof(float) && zero->offset == sizeof(payload) &&
+                    view->address == uploaded->address + view->offset &&
+                    zero->address == uploaded->address + zero->offset &&
+                    view->placement.device_type == device.device_type &&
+                    view->placement.device_id == device.device_id &&
+                    zero->placement.device_type == device.device_type &&
+                    zero->placement.device_id == device.device_id,
+                "the borrowed resident values lost their native owner or view byte range");
+        bool hostFault = false;
+        std::ostringstream output;
+        try {
+            slice->print(output, arrayType);
+        } catch (const core::error::RuntimeFault &fault) {
+            hostFault = fault.diag() == core::error::RuntimeDiag::HostArrayAccess;
+        }
+        require(hostFault && output.str().empty(), "printing a device view did not reject host access");
+    }
+    require(pool.stats().checkouts == allocations && probe.uploaded == 0 && probe.downloaded == 0 &&
+                probe.reads == 0 && probe.streamWaits == 0 && probe.eventWaits == 0,
+            "wrapping, viewing, or rejecting host reads of CUDA storage copied or synchronized it");
+
+    const DeviceValue *inputs[]{view.get(), zero.get()};
+    const auto downloaded = downloadValues(inputs);
+    const auto expected = std::as_bytes(std::span(payload).subspan(3, 2));
+    require(downloaded.size() == 2 && downloaded[0].size() == expected.size() &&
+                std::equal(downloaded[0].begin(), downloaded[0].end(), expected.begin()) &&
+                downloaded[1].empty(),
+            "downloading the views did not return the sliced and empty native payloads");
+    require(probe.reads == 1 && probe.readAddress == view->address &&
+                probe.readBytes == expected.size() && probe.downloaded == expected.size() &&
+                pool.stats().checkouts == allocations,
+            "explicit readback did not copy exactly the nonempty view range");
+    std::cout << "tiles resident view: native block identity, bounded readback and host fault passed\n";
+}
 
 void testRegionHandoff() {
     RegionWaitProbe probe(sharedBackend()->api);
@@ -650,13 +741,20 @@ void testOwnershipAndFaultWithoutOutputs() {
 }
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--resident-view") {
+            testResidentView();
+            return 0;
+        }
+        if (argc != 1)
+            throw std::invalid_argument("usage: tiles-async-check [--resident-view]");
         runMemoryPoolChecks();
         testNativeGemm();
         testMissingGemmLibrary();
         testNativeChain();
         testRegionHandoff();
+        testResidentView();
         testFaultChain();
         testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();

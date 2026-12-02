@@ -28,8 +28,11 @@
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
+#include "tiles/internal/resident_flow.h"
+#include "tiles/internal/tree_transfer.h"
 #include <algorithm>
 #include <format>
+#include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -68,8 +71,8 @@ std::string sourceLocationOf(core::context::Context &context, camel::source::ori
         span->startOffset - lineStart + 1);
 }
 
-// Transfers are leaf operations. Preserve the source aggregate's structure in
-// graph values instead of inventing a Device<tuple> or flattening field order.
+// Legacy Device transfers are leaf operations. Block transfers recurse over the
+// ordinary aggregate and preserve its declaration and field order.
 //
 // What this pass writes into a block is an effect: a transfer reads and writes the ambient
 // `tiles:driver`, and so does the exec call that stands for a segment (`module.cpp`,
@@ -227,16 +230,25 @@ class EffectOrder {
     std::vector<std::pair<runtime::gc_node_ref_t, runtime::gc_node_ref_t>> reads_;
 };
 
+core::type::Type *segmentResidentType(core::type::Type *host, bool blocks) {
+    return blocks ? blockResidentType(host) : residentType(host);
+}
+
+enum class TransferMode { Legacy, Blocks, RestoreScalars };
+
 runtime::gc_node_ref_t transferAggregate(
     runtime::GraphDraft &draft, runtime::gc_node_ref_t input, core::type::Type *host, bool upload,
-    operator_t operation, const std::string &uri, EffectOrder &effects, uint32_t region) {
+    operator_t operation, const std::string &uri, EffectOrder &effects, uint32_t region,
+    TransferMode mode) {
     namespace rt   = runtime;
     namespace ty   = core::type;
-    auto *resident = residentType(host);
+    auto *resident = segmentResidentType(host, mode != TransferMode::Legacy);
     if (!resident)
         throw std::runtime_error("Tiles region transfer has an unsupported aggregate leaf");
+    if (mode == TransferMode::RestoreScalars && resident->equals(host))
+        return input;
     const bool tuple = host->code() == ty::TypeCode::Tuple;
-    if (tuple || host->code() == ty::TypeCode::Struct) {
+    if (mode != TransferMode::Blocks && (tuple || host->code() == ty::TypeCode::Struct)) {
         auto *source       = upload ? host : resident;
         const size_t count = tuple ? static_cast<ty::TupleType *>(host)->size()
                                    : static_cast<ty::StructType *>(host)->size();
@@ -263,7 +275,8 @@ runtime::gc_node_ref_t transferAggregate(
                 operation,
                 uri,
                 effects,
-                region));
+                region,
+                mode));
         }
         return packGraphAggregate(draft, upload ? resident : host, fields);
     }
@@ -272,6 +285,95 @@ runtime::gc_node_ref_t transferAggregate(
     draft.setNormInputs(result, std::span(&input, 1));
     effects.wrote(region, input, result);
     return result;
+}
+
+using GraphEffects = std::unordered_map<runtime::GCGraph *, EffectOrder>;
+
+void writeBlockObservations(
+    runtime::RuntimeGraphDraftSession &session, const runtime::Program &staged,
+    const SegmentDeviceOps &device, std::span<const BlockObservation> observations,
+    GraphEffects &orders) {
+    namespace rt = runtime;
+    std::unordered_map<const rt::GCGraph *, std::vector<const BlockObservation *>> byGraph;
+    for (const auto &observation : observations)
+        byGraph[observation.graph].push_back(&observation);
+
+    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+        const auto *frozen = staged.graph(graph->id());
+        const auto items   = byGraph.find(frozen);
+        if (items == byGraph.end())
+            continue;
+
+        // Encoding can compact node IDs. Read the same mapping the commit
+        // uses, before allocating any observation nodes in the draft.
+        std::vector<rt::gc_node_ref_t> toDraft;
+        if (frozen != graph) {
+            const auto toFrozen = session.committedNodeRefs(graph);
+            toDraft.resize(frozen->nodeCount(), rt::kInvalidNodeRef);
+            for (rt::gc_node_ref_t ref = 0; ref < toFrozen.size(); ++ref)
+                if (toFrozen[ref] != rt::kInvalidNodeRef)
+                    toDraft.at(toFrozen[ref]) = ref;
+        }
+        const auto draftRef = [&](rt::gc_node_ref_t ref) {
+            if (toDraft.empty() || ref == rt::kInvalidNodeRef)
+                return ref;
+            return toDraft.at(ref);
+        };
+        const rt::ControlRegions control(*frozen);
+        auto &draft   = session.edit(graph).edit();
+        auto &effects = orders[graph];
+        rt::GraphDraft::NamedEdit edit(draft, rt::EditKind::Outline);
+        std::map<std::pair<uint32_t, rt::gc_node_ref_t>, rt::gc_node_ref_t> downloads;
+        for (const auto *observation : items->second) {
+            const auto value  = draftRef(observation->value);
+            const auto reader = draftRef(observation->reader);
+            if (!draft.alive(value) ||
+                (observation->reader != rt::kInvalidNodeRef && !draft.alive(reader)))
+                throw std::logic_error("Tiles residency observation did not map to its draft");
+            uint32_t where = 0;
+            if (reader != rt::kInvalidNodeRef) {
+                where                = control.controlOf(observation->reader);
+                const auto available = control.controlOf(observation->value);
+                // A control owner can read what its nested region yields.
+                // Its download has to run in that region as well.
+                if (!control.within(where, available))
+                    where = available;
+            }
+            auto [found, inserted] = downloads.try_emplace({where, value}, rt::kInvalidNodeRef);
+            if (inserted) {
+                auto *type = draft.header(value)->dataType;
+                draft.setInsertRegion(where);
+                found->second = draft.addOperNode(
+                    type,
+                    device.download,
+                    device.downloadUri,
+                    draft.allocateRuntimeSlot(type));
+                draft.setNormInputs(found->second, std::span(&value, 1));
+                draft.setNodeOrigin(found->second, draft.nodeOrigin(value));
+                effects.wrote(where, value, found->second);
+            }
+            const auto downloaded = found->second;
+            if (reader != rt::kInvalidNodeRef) {
+                draft.replaceInput(
+                    rt::DraftEdgeKind::Data,
+                    reader,
+                    value,
+                    downloaded,
+                    observation->role);
+            } else {
+                if (draft.outputNode() == value)
+                    draft.setOutputNode(downloaded);
+                if (draft.exitNode() == value)
+                    draft.setExitNode(downloaded);
+                if (draft.returnNode() == value)
+                    draft.setReturnNode(downloaded, draft.returnKind());
+            }
+        }
+        draft.setInsertRegion(0);
+        byGraph.erase(items);
+    }
+    if (!byGraph.empty())
+        throw std::logic_error("Tiles residency found an observation outside the rewrite closure");
 }
 
 /// The node a block holds for a read of a value that happens under it: the reader itself when it is
@@ -317,10 +419,11 @@ namespace {
 /// graph is given the new type too, because a call site declares the type of the value it calls and
 /// not the type of the graph behind it. Rounds, because widening a callee widens what its callers
 /// have to declare.
-void declareBodiesOverDrafts(runtime::RuntimeGraphDraftSession &session) {
+void declareBodiesOverDrafts(
+    runtime::RuntimeGraphDraftSession &session, const runtime::Program *firstPreview = nullptr) {
     namespace rt = runtime;
     for (int round = 0; round < 4; ++round) {
-        const rt::Program *staged = session.prepared();
+        const rt::Program *staged = round == 0 && firstPreview ? firstPreview : session.prepared();
         if (staged == nullptr) {
             return;
         }
@@ -371,6 +474,10 @@ void declareBodiesOverDrafts(runtime::RuntimeGraphDraftSession &session) {
             wider.emplace_back(graph, draft.funcType());
         }
         if (wider.empty()) {
+            // Observation downloads were added after the first preview. Read
+            // them before deciding that the caller declarations are settled.
+            if (round == 0 && firstPreview)
+                continue;
             return;
         }
         // A value that names a graph whose clause grew carries the clause it names.
@@ -457,23 +564,12 @@ void declareBodiesOverDrafts(runtime::RuntimeGraphDraftSession &session) {
 }
 } // namespace
 
-const runtime::Program *outlineRegions(
+static const runtime::Program *outlineRegionsAttempt(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
     bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp,
-    std::ostream *placement) {
+    std::ostream *placement, bool tryBlockFlow, bool &flowRefused) {
     namespace rt = runtime;
-    if (device &&
-        (!device->upload || !device->execute || !device->download || run != device->execute))
-        throw std::invalid_argument(
-            "resident region rewriting requires matching transfer and execution operators");
-    // Decorators can run on different Taskflow workers. A rewrite publishes detached
-    // graphs into Context's graph registry, whose vectors are not concurrently mutable.
-    // Serialize Tiles rewrites (not kernel execution) until that registry supports
-    // concurrent publication. Acquire before suppressing collection for extraction.
-    static std::mutex rewriteMutex;
-    std::lock_guard rewriteLock(rewriteMutex);
-    core::mm::NoCollectionScope noCollection;
     rt::RuntimeGraphDraftSession session(context.shared_from_this(), program, root);
     count             = 0;
     // Every graph this pass names by a function constant, with the graph that holds the constant.
@@ -731,7 +827,7 @@ const runtime::Program *outlineRegions(
     // What each rewritten graph's effects are, kept until the rewrite of every graph is over: the
     // order is written once, and after the declarations stop growing (see the end of this
     // function).
-    std::vector<std::pair<rt::GCGraph *, EffectOrder>> orders;
+    GraphEffects orders;
     orders.reserve(graphs.size());
     for (auto *graph : graphs) {
         const auto &analysis = analyses.at(graph);
@@ -747,7 +843,7 @@ const runtime::Program *outlineRegions(
         // The effects this rewrite writes, by the control region they were written in. The record
         // outlives this graph's rewrite: the edges are written once every graph is rewritten and
         // the declarations over those bodies have stopped growing.
-        EffectOrder &effects = orders.emplace_back(graph, EffectOrder{}).second;
+        EffectOrder &effects = orders[graph];
         const rt::ControlRegions control(*graph);
         // Where a segment runs: the control region of its members (docs/design/gpu/plan.cn.md 2.5).
         // An operator written in an arm runs only when that arm is taken, so its call, its uploads
@@ -795,7 +891,8 @@ const runtime::Program *outlineRegions(
                     device->upload,
                     device->uploadUri,
                     effects,
-                    where);
+                    where,
+                    device->blocks ? TransferMode::Blocks : TransferMode::Legacy);
                 draft.setNodeOrigin(upload, graph->nodeOrigin(input));
                 // The value is read where this upload is written, or under it: the upload has to
                 // run before what reads it, so the reader -- or the branch or loop that owns the
@@ -897,12 +994,13 @@ const runtime::Program *outlineRegions(
                         arg = found->second;
                 }
                 if (region.outputs.size() == 1)
-                    type = residentType(type);
+                    type = segmentResidentType(type, device->blocks);
                 else {
                     std::vector<core::type::Type *> fields;
                     for (auto value : region.outputs)
-                        fields.push_back(residentType(
-                            graph->node(static_cast<rt::gc_node_ref_t>(value))->dataType()));
+                        fields.push_back(segmentResidentType(
+                            graph->node(static_cast<rt::gc_node_ref_t>(value))->dataType(),
+                            device->blocks));
                     type = core::type::TupleType::create(fields);
                 }
             }
@@ -957,7 +1055,7 @@ const runtime::Program *outlineRegions(
                 if (region.outputs.size() > 1) {
                     auto *fieldType = draft.header(old)->dataType;
                     if (device)
-                        fieldType = residentType(fieldType);
+                        fieldType = segmentResidentType(fieldType, device->blocks);
                     replacement = draft.addAccsNode(
                         fieldType,
                         static_cast<uint32_t>(i),
@@ -967,11 +1065,17 @@ const runtime::Program *outlineRegions(
                 draft.setNodeOrigin(replacement, graph->nodeOrigin(old));
                 if (device) {
                     resident.emplace(old, replacement);
+                    auto *hostType = graph->node(old)->dataType();
                     if (std::find(
                             analysis.residency.downloads.begin(),
                             analysis.residency.downloads.end(),
                             old) != analysis.residency.downloads.end()) {
-                        auto *hostType      = graph->node(old)->dataType();
+                        // The proof can keep ordinary array blocks behind the
+                        // existing type. Scalar wrappers still cross a download
+                        // before they rejoin the surrounding graph.
+                        const auto mode     = tryBlockFlow     ? TransferMode::RestoreScalars
+                                              : device->blocks ? TransferMode::Blocks
+                                                               : TransferMode::Legacy;
                         const auto download = transferAggregate(
                             draft,
                             replacement,
@@ -980,7 +1084,8 @@ const runtime::Program *outlineRegions(
                             device->download,
                             device->downloadUri,
                             effects,
-                            whereOf(region));
+                            whereOf(region),
+                            mode);
                         draft.setNodeOrigin(download, graph->nodeOrigin(old));
                         replacement = download;
                     }
@@ -1020,10 +1125,25 @@ const runtime::Program *outlineRegions(
     if (count == 0) {
         return program;
     }
+    const rt::Program *firstPreview = nullptr;
+    if (tryBlockFlow) {
+        // The proof must see the actual outlined graph, including host fallback
+        // and mixed-result projections. The encoded draft is private until
+        // its host observations have been restored and the commit checks it.
+        firstPreview = session.prepared();
+        // The preview holds the rewritten graph table before commit sets its root.
+        const auto *entry       = firstPreview->graph(root->id());
+        const auto observations = planBlockObservations(*firstPreview, *entry);
+        if (!observations) {
+            flowRefused = true;
+            return program;
+        }
+        writeBlockObservations(session, *firstPreview, *device, *observations, orders);
+    }
     // The type over each body this pass rewrote, declared by this pass and not by the commit: the
     // bodies it made hold a device submission, which reaches the ambient `tiles:driver`, and the
     // clause they inherited speaks of the host body they replaced.
-    declareBodiesOverDrafts(session);
+    declareBodiesOverDrafts(session, firstPreview);
     // The order of the effects this rewrite wrote, written once and after the declarations have
     // stopped growing: widen the whole program's declarations to a
     // fixpoint first, then order the effects, once. A graph's clause can still
@@ -1044,6 +1164,55 @@ const runtime::Program *outlineRegions(
         session.edit(graph).edit().addStaticGraphRef(callee);
     }
     return session.commit();
+}
+
+const runtime::Program *outlineRegions(
+    core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
+    operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
+    bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp,
+    std::ostream *placement) {
+    if (device &&
+        (!device->upload || !device->execute || !device->download || run != device->execute))
+        throw std::invalid_argument(
+            "resident region rewriting requires matching transfer and execution operators");
+    // Decorators may run on separate Taskflow workers. The context's graph
+    // registry needs serialized writes, including the private draft encoding.
+    static std::mutex rewriteMutex;
+    std::lock_guard rewriteLock(rewriteMutex);
+    core::mm::NoCollectionScope noCollection;
+    bool flowRefused     = false;
+    const auto *outlined = outlineRegionsAttempt(
+        context,
+        program,
+        root,
+        run,
+        uri,
+        count,
+        device,
+        refuseGpuScopes,
+        error,
+        outlinesForDevice,
+        safeFp,
+        placement,
+        device && device->blocks,
+        flowRefused);
+    if (!flowRefused)
+        return outlined;
+    return outlineRegionsAttempt(
+        context,
+        program,
+        root,
+        run,
+        uri,
+        count,
+        device,
+        refuseGpuScopes,
+        error,
+        outlinesForDevice,
+        safeFp,
+        nullptr,
+        false,
+        flowRefused);
 }
 
 const runtime::Program *

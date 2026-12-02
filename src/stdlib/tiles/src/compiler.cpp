@@ -40,6 +40,7 @@
 #include "tiles/internal/dtype_map.h"
 #include "tiles/internal/kernel_ir.h"
 #include "tiles/internal/lowering.h"
+#include "tiles/internal/resident_block.h"
 #include "tiles/program.h"
 #include <algorithm>
 #include <array>
@@ -566,6 +567,20 @@ class Compiler {
         if (deviceArrayType(type)) {
             const auto *t = td::fromSlot<tensor::Array *>(slot);
             const auto dtype = t ? dtypeOfElementType(t->dtype()) : std::nullopt;
+            if (t) {
+                if (auto resident = borrowResidentBlock(*t)) {
+                    auto *exact =
+                        tensor::ops::tensorOf(t->dtype(), tensor::knownShape(resident->shape));
+                    return {
+                        .type   = exact,
+                        .tensor = append(
+                            Node{
+                                .op       = "input",
+                                .shape    = resident->shape,
+                                .dtype    = resident->dtype,
+                                .resident = std::move(resident)})};
+                }
+            }
             if (t && t->dtype() == ty::TypeCode::Int32) {
                 auto array = tensor::ops::constArgOf(slot, type);
                 if (array)
@@ -597,8 +612,12 @@ class Compiler {
             }
             if (n) {
                 node.data.resize(n);
-                for (size_t i = 0; i < n; ++i)
-                    node.data[i] = static_cast<float>(t->getAsDouble(i));
+                if (*dtype == DType::F32) {
+                    std::memcpy(node.data.data(), t->dataAs<float>(), bytes(node));
+                } else {
+                    for (size_t i = 0; i < n; ++i)
+                        node.data[i] = static_cast<float>(t->getAsDouble(i));
+                }
             }
             return {.type = exact, .tensor = append(std::move(node))};
         }

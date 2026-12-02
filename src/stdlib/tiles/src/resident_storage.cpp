@@ -47,10 +47,9 @@ retainHostBytes(Shape shape, DType dtype, std::vector<std::byte> data) {
 std::vector<std::byte> downloadValue(const DeviceValue &value) {
     if (value.completion)
         value.completion->wait();
-    if (!value.owner || !value.address)
+    const size_t count = bytes(Node{.shape = value.shape, .dtype = value.dtype});
+    if (!value.owner || (count && !value.address))
         throw std::runtime_error("invalid resident tensor");
-    return value.owner->read(
-        value.address,
-        bytes(Node{.shape = value.shape, .dtype = value.dtype}));
+    return count ? value.owner->read(value.address, count) : std::vector<std::byte>{};
 }
 } // namespace camel::tiles

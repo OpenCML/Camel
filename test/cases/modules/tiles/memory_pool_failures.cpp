@@ -21,6 +21,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 using namespace camel::tiles::cuda_detail;
 
@@ -44,6 +45,7 @@ struct AllocProbe {
     decltype(Api::cuMemHostAlloc) allocHost;
     int failDevice = 0, failHost = 0;
     int attemptsDevice = 0, attemptsHost = 0;
+    const std::shared_ptr<AllocationLease> *mustRetire = nullptr;
     CUresult failure = CUDA_ERROR_OUT_OF_MEMORY;
     inline static thread_local AllocProbe *active = nullptr;
     explicit AllocProbe(Api &a) : api(a), allocDevice(a.cuMemAlloc), allocHost(a.cuMemHostAlloc) {
@@ -63,6 +65,8 @@ struct AllocProbe {
             --probe.failDevice;
             return probe.failure;
         }
+        if (probe.mustRetire && *probe.mustRetire)
+            return CUDA_ERROR_OUT_OF_MEMORY;
         return probe.allocDevice(pointer, bytes);
     }
     static CUresult CUDAAPI host(void **pointer, size_t bytes, unsigned flags) {
@@ -73,6 +77,30 @@ struct AllocProbe {
             return probe.failure;
         }
         return probe.allocHost(pointer, bytes, flags);
+    }
+};
+
+// Model a retired owner becoming ready just after the last ordinary poll. Returning
+// its lease takes the pool mutex, so the reclaimer must run outside that mutex.
+struct ReadyRetirement {
+    std::shared_ptr<AllocationLease> lease;
+    int polls = 0;
+    PressureReclaimer previous;
+    inline static thread_local ReadyRetirement *active = nullptr;
+
+    explicit ReadyRetirement(std::shared_ptr<AllocationLease> value)
+        : lease(std::move(value)), previous(exchangePressureReclaimer(&poll)) {
+        active = this;
+    }
+    ~ReadyRetirement() {
+        exchangePressureReclaimer(previous);
+        active = nullptr;
+    }
+    static void poll() noexcept {
+        if (active) {
+            ++active->polls;
+            active->lease.reset();
+        }
     }
 };
 
@@ -88,15 +116,20 @@ void testAllocationFailureRecovery() {
     {
         auto fixture = AllocationLease::device(backend, 256);
     }
-    const auto deviceArmed = device.stats();
-    require(deviceArmed.idleEntries == 1, "the device OOM fixture did not cache a block");
     {
+        ReadyRetirement retirement(AllocationLease::device(backend, 1024));
+        const auto deviceArmed = device.stats();
+        require(deviceArmed.idleEntries == 1, "the device OOM fixture did not cache a block");
         AllocProbe probe(api);
+        probe.mustRetire  = &retirement.lease;
         probe.failDevice  = 1;
         auto lease        = AllocationLease::device(backend, 4096);
         const auto during = device.stats();
         require(lease && lease->capacity() == 4096, "the device OOM retry produced no block");
         require(probe.attemptsDevice == 2, "the device OOM path did not attempt exactly one retry");
+        require(
+            retirement.polls == 1 && !retirement.lease,
+            "the OOM path did not poll the retired owner exactly once");
         require(
             during.oomRetries == deviceArmed.oomRetries + 1,
             "the device OOM retry count is wrong");
@@ -104,8 +137,8 @@ void testAllocationFailureRecovery() {
             during.trims == deviceArmed.trims + 1,
             "the device OOM path did not trim the same-kind idle list");
         require(
-            during.freed == deviceArmed.freed + 1,
-            "the device OOM reclaim did not free the same-kind idle block");
+            during.freed == deviceArmed.freed + 2,
+            "the device OOM retry did not free both the idle block and the retired lease");
         require(
             during.idleEntries == 0 && during.idleBytes == 0,
             "the device OOM path left reusable blocks behind");

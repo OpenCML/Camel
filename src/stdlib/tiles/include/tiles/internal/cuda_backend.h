@@ -161,6 +161,12 @@ struct PoolStats {
     bool disabled        = false;
 };
 
+// Optional owner of allocations that can become idle between checkouts. The callback
+// polls already-finished work and may return leases to either pool. It must not wait
+// for work or allocate from a CUDA pool.
+using PressureReclaimer = void (*)() noexcept;
+PressureReclaimer exchangePressureReclaimer(PressureReclaimer reclaim) noexcept;
+
 // A ready-only free list of raw blocks of one kind. An idle entry holds only a
 // raw handle and its capacity, never a Backend reference: a backend's own pool
 // must not keep that backend alive (Backend -> pool -> lease -> Backend).

@@ -523,7 +523,8 @@ void validate(const Program &p, InputBindings bindings) {
             if (n.resident)
                 require(
                     !hasHostPayload && n.resident->shape == n.shape &&
-                        n.resident->dtype == n.dtype && n.resident->owner && n.resident->address,
+                        n.resident->dtype == n.dtype && n.resident->owner &&
+                        (n.resident->address || count == 0),
                     "invalid resident input");
             else if (n.dtype == DType::I64)
                 require(

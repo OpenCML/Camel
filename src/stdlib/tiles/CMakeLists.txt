@@ -1,7 +1,7 @@
 include(${PROJECT_SOURCE_DIR}/cmake/camel_module.cmake)
 add_camel_module(
   NAME tiles
-  SOURCES src/tree_transfer.cpp src/resident_storage.cpp src/module.cpp src/graph_values.cpp src/graph_regions.cpp src/placement.cpp src/residency.cpp src/region_extract.cpp src/region_outline.cpp src/region_test_pass.cpp src/region_pass.cpp src/adam_decomposition.cpp src/compiler.cpp src/compiled_scope.cpp src/row_kernel.cpp src/row_body.cpp src/codegen.cpp src/codegen_cache.cpp src/scalar_expr.cpp src/index_expr.cpp src/access.cpp src/kernel_ir.cpp src/serial_execute.cpp src/matmul_kernel.cpp src/serial_kernel.cpp src/pointwise_kernel.cpp src/reduction_kernel.cpp src/regions.cpp src/scalar_kernel.cpp src/loop_kernel.cpp src/parallel_kernel.cpp src/cuda.cpp src/mixed_gemm.cpp src/cuda_backend.cpp src/cuda_pool.cpp src/capability.cpp src/cuda_resources.cpp src/cuda_submission.cpp src/schedule.cpp src/device.cpp src/census.cpp
+  SOURCES src/tree_transfer.cpp src/resident_block.cpp src/resident_flow.cpp src/resident_storage.cpp src/module.cpp src/graph_values.cpp src/graph_regions.cpp src/placement.cpp src/residency.cpp src/region_extract.cpp src/region_outline.cpp src/region_test_pass.cpp src/region_pass.cpp src/adam_decomposition.cpp src/compiler.cpp src/compiled_scope.cpp src/row_kernel.cpp src/row_body.cpp src/codegen.cpp src/codegen_cache.cpp src/scalar_expr.cpp src/index_expr.cpp src/access.cpp src/kernel_ir.cpp src/serial_execute.cpp src/matmul_kernel.cpp src/serial_kernel.cpp src/pointwise_kernel.cpp src/reduction_kernel.cpp src/regions.cpp src/scalar_kernel.cpp src/loop_kernel.cpp src/parallel_kernel.cpp src/cuda.cpp src/mixed_gemm.cpp src/cuda_backend.cpp src/cuda_pool.cpp src/capability.cpp src/cuda_resources.cpp src/cuda_submission.cpp src/schedule.cpp src/device.cpp src/census.cpp
   EXTRA_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include
   LINK_MODULES tensor
   EXTRA_LIBS nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS}
@@ -43,6 +43,9 @@ file(GENERATE
 set(_camel_cuda_test_executables "")
 if(CAMEL_TILES_CUDA)
   add_library(tiles-async-check_objects OBJECT ../../../test/cases/modules/tiles/async_submission_check.cpp ../../../test/cases/modules/tiles/async_submission_lifetime.cpp ../../../test/cases/modules/tiles/memory_pool_check.cpp ../../../test/cases/modules/tiles/memory_pool_failures.cpp src/resident_storage.cpp src/cuda.cpp src/mixed_gemm.cpp src/cuda_backend.cpp src/cuda_pool.cpp src/cuda_resources.cpp src/cuda_submission.cpp src/capability.cpp src/row_kernel.cpp src/row_body.cpp src/codegen.cpp src/codegen_cache.cpp src/schedule.cpp src/scalar_expr.cpp src/index_expr.cpp src/access.cpp src/kernel_ir.cpp src/matmul_kernel.cpp src/serial_kernel.cpp src/pointwise_kernel.cpp src/reduction_kernel.cpp src/regions.cpp src/scalar_kernel.cpp src/loop_kernel.cpp src/parallel_kernel.cpp)
+  # Exercise the actual ordinary Array bridge without loading a language module.
+  target_sources(tiles-async-check_objects PRIVATE
+    src/resident_block.cpp src/device.cpp ../tensor/type.cpp ../tensor/dtype.cpp)
   add_executable(tiles-async-check $<TARGET_OBJECTS:tiles-async-check_objects>)
   camel_register_export_scan_target(tiles-async-check_objects)
   target_compile_features(tiles-async-check_objects PRIVATE cxx_std_23)

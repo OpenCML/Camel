@@ -117,6 +117,7 @@ const char *gpuRefusal(
 struct SegmentDeviceOps {
     operator_t upload, execute, download;
     std::string uploadUri = "tiles:upload", executeUri, downloadUri = "tiles:download";
+    bool blocks = false;
 };
 void registerRegionPass(SegmentDeviceOps preferred);
 // The pass that reads a program's operator surface and prints it grouped by whether a `#gpu`
