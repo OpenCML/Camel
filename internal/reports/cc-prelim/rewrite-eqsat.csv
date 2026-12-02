@@ -1,6 +1,6 @@
 program,cost_greedy,cost_eqsat,time_greedy,time_eqsat,time_saturation,saturation_s
-spectral_norm,,,,,,
-p1_matmul_chain,,,,,,
-p2_mlp_forward,,,,,,
-p3_elementwise_chain,,,,,,
-svm,,,,,,
+spectral_norm,2.085,2.085,absent: 待静窗,absent: 待静窗,absent: 待静窗,absent: 待静窗
+p1_matmul_chain,0.978,0.978,absent: 待静窗,absent: 待静窗,absent: 待静窗,absent: 待静窗
+p2_mlp_forward,1.100,1.100,absent: 待静窗,absent: 待静窗,absent: 待静窗,absent: 待静窗
+p3_elementwise_chain,0.947,0.947,absent: 待静窗,absent: 待静窗,absent: 待静窗,absent: 待静窗
+svm,0.975,0.975,absent: 待静窗,absent: 待静窗,absent: 待静窗,absent: 待静窗
