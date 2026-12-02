@@ -21,6 +21,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/core_values.h"
 #include "camel/runtime/core_facts.h"
+#include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
@@ -83,12 +84,15 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:take", Kind::Take, "take");
         add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows");
         add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
+        add("tensor:softmax", Kind::Softmax);
+        add("tensor:softmax_grad", Kind::SoftmaxGradient, "softmax_grad");
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         add("nn:sgd", Kind::Sgd);
         add("nn:adam_zero_trees", Kind::AdamZeroTrees);
         add("nn:adam_update_trees", Kind::AdamUpdateTrees);
         tensor(Kind::StaticQuery, {"shape", "numel"});
+        add(":op/eq_l", Kind::StaticIntegerEquality);
         add("tensor:cast_like", Kind::CastLike, "cast_like");
         add("tensor:matmul", Kind::Matmul, "matmul");
         add("tensor:sum_to", Kind::SumTo, "sum_to");
@@ -1161,7 +1165,9 @@ class Compiler {
             core::sem::NumericPolicy::explicitOnly());
         for (size_t i = first; i < program.nodes.size(); ++i) {
             auto &node       = program.nodes[i];
-            node.permissions = permissions;
+            node.permissions = recipe && recipe->kind == LoweringKind::Softmax
+                                   ? core::sem::PermissionMask(node.permissions | permissions)
+                                   : permissions;
             node.origin      = graph.nodeOrigin(id);
             if (node.semantic == SIZE_MAX)
                 node.semantic = semantic;
@@ -1285,6 +1291,29 @@ class Compiler {
             !program.nodes[value.tensor].indexing)
             program.nodes[value.tensor].indexing = indexed;
         return value;
+    }
+
+    std::vector<Value>
+    bindSoftmaxDefinition(const rt::DefinitionGraph &definition, const std::vector<Value> &args) {
+        std::vector<Value> bound;
+        for (const auto &param : definition.definition.params) {
+            // With operands are joined into the ordinary operand list by kernelArgumentsOf.
+            if (param.kind != core::sem::DefinitionParam::Kind::Norm)
+                throw UnsupportedComputation("unexpected softmax definition parameter");
+            if (param.operand < args.size()) {
+                bound.push_back(args[param.operand]);
+                continue;
+            }
+            const auto *value = param.fallback ? std::get_if<int64_t>(&*param.fallback) : nullptr;
+            if (!value)
+                throw UnsupportedComputation("missing integer default in the softmax definition");
+            bound.push_back(
+                Value{
+                    .type       = ty::Type::Int64(),
+                    .constant   = *value,
+                    .staticSlot = td::toSlot(*value)});
+        }
+        return bound;
     }
 
     struct SgdRates {
@@ -1533,6 +1562,17 @@ class Compiler {
                     "scalar identity requires its declared operand type",
                     uri());
             return args[0];
+        }
+        if (kind == Kind::StaticIntegerEquality && args.size() == 2) {
+            if (std::ranges::any_of(args, [](const Value &value) {
+                    return value.invocationValue || value.type != ty::Type::Int64() ||
+                           !value.constant || !std::holds_alternative<int64_t>(*value.constant);
+                }))
+                throw UnsupportedComputation(
+                    "integer equality requires two static operands",
+                    uri());
+            const bool equal = integer(args[0]) == integer(args[1]);
+            return {.type = ty::Type::Bool(), .constant = equal, .staticSlot = td::toSlot(equal)};
         }
         if (kind == Kind::StaticQuery && args.size() == 1) {
             const auto facts = tensor::tensorFactsOf(args[0].type);
@@ -1826,6 +1866,65 @@ class Compiler {
         }
         const tensor::TensorFacts result =
             inferred ? tensor::tensorFactsOf(*inferred) : tensor::TensorFacts{};
+        if (kind == Kind::Softmax || kind == Kind::SoftmaxGradient) {
+            const bool gradient = kind == Kind::SoftmaxGradient;
+            const size_t arity  = gradient ? 2 : 1;
+            const auto input    = tensor::tensorFactsOf(args.at(0).type);
+            if (!inferred || args.size() < arity || args.size() > arity + 1 ||
+                input.dtype != ty::TypeCode::Float32 || !input.isStaticShape() ||
+                result.dtype != input.dtype || result.shape != input.shape)
+                throw UnsupportedComputation(
+                    "device softmax requires a shaped f32 tensor",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            const auto shape                      = tensor::extentsOf(*input.shape);
+            const auto rank                       = static_cast<int64_t>(shape.size());
+            const rt::DefinitionGraph *definition = nullptr;
+            std::vector<Value> bound;
+            int64_t axis = -1;
+            if (gradient) {
+                if (args.size() > arity)
+                    axis = integer(args.back());
+            } else {
+                std::string problem;
+                definition =
+                    context_ ? context_->definitions().definitionOf(id, &problem) : nullptr;
+                if (!definition)
+                    throw UnsupportedComputation(
+                        "could not specialize the tensor softmax definition" +
+                            (problem.empty() ? std::string{} : ": " + problem),
+                        uri());
+                bound = bindSoftmaxDefinition(*definition, args);
+                if (bound.size() != 2)
+                    throw UnsupportedComputation("unexpected softmax definition signature", uri());
+                axis = integer(bound[1]);
+            }
+            if (axis < -rank || axis >= rank)
+                throw UnsupportedComputation(
+                    "softmax axis is out of bounds",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            if (gradient) {
+                const auto dy = tensor::tensorFactsOf(args[1].type);
+                if (dy.shape != input.shape || dy.dtype != input.dtype)
+                    throw UnsupportedComputation(
+                        "softmax gradient requires equally shaped f32 operands",
+                        uri(),
+                        UnsupportedComputation::Reason::Shape);
+                return {
+                    .type   = *inferred,
+                    .tensor = append(
+                        Node{
+                            .op         = std::string(opcode),
+                            .shape      = shape,
+                            .inputs     = {tensorValue(args[0]), tensorValue(args[1])},
+                            .attributes = {axis < 0 ? axis + rank : axis}})};
+            }
+
+            // Specialize the canonical Tensor definition for this invocation. Its empty-input
+            // arm is an alias; the other arm uses the declared max, exp, sum and divide laws.
+            return call(definition->graph, {}, bound, {}, definition->program);
+        }
         if (kind == Kind::CrossEntropyLabels) {
             const bool grad   = opcode == "ce_labels_grad";
             const auto logits = tensor::tensorFactsOf(args.at(0).type);

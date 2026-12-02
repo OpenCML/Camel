@@ -30,6 +30,7 @@ class FactStore;
 namespace camel::tiles {
 enum class LoweringKind {
     StaticQuery,
+    StaticIntegerEquality,
     ScalarIdentity,
     IntegerToDouble,
     FloatToDouble,
@@ -47,6 +48,8 @@ enum class LoweringKind {
     View,
     Take,
     CrossEntropyLabels,
+    Softmax,
+    SoftmaxGradient,
     Fill,
     MatmulGradient,
     Sgd,

@@ -324,6 +324,8 @@ size_t launchWorkItems(const Program &p, const Launch &launch) {
         const auto [rows, classes, labels] = crossEntropyLabelsGeometry(p, root);
         return labels == rows ? std::max<size_t>(rows, 1) : 1;
     }
+    if (root.op == "softmax_grad")
+        return launch.elements ? launch.elements / root.shape.at(root.attributes.at(0)) : 0;
     return launch.elements;
 }
 
@@ -502,6 +504,50 @@ KernelBody crossEntropyLabelsBody(const Program &p, Launch &launch) {
                  static_cast<int64_t>(classes),
                  std::move(inBounds),
                  std::move(otherwise)}}});
+    validateBody(kernel);
+    return kernel;
+}
+
+KernelBody softmaxGradientBody(const Program &p, const Launch &launch) {
+    const auto &root                   = p.nodes.at(launch.node);
+    const auto [lanes, extent, stride] = softmaxGradientGeometry(p, root);
+    auto kernel                        = kernelBuffers(p, launch.outputs);
+    if (!lanes) {
+        validateBody(kernel);
+        return kernel;
+    }
+
+    Lowerer lower(p, launch);
+    const auto lane  = IndexExpr::variable("k_lane");
+    const auto axis  = IndexExpr::variable("k_axis");
+    const auto inner = IndexExpr(stride);
+    const auto at    = ((lane / inner) * IndexExpr(extent) + axis) * inner + lane % inner;
+    const auto dot   = ScalarExpr::symbol("k_dot", DType::F64);
+    const auto wide  = [&](Block &block, size_t input) {
+        return ScalarExpr::cast(DType::F64, lower.load(block, root.inputs[input], at));
+    };
+    Block accumulate;
+    const auto y = wide(accumulate, 0), dy = wide(accumulate, 1);
+    const auto product = ScalarExpr::apply(ScalarOp::Multiply, {y, dy});
+    // The host dot visits the axis in ascending order with a separate multiply and add.
+    accumulate.push_back(Assignment{"k_dot", ScalarExpr::apply(ScalarOp::Add, {dot, product})});
+
+    Block write;
+    const auto output = wide(write, 0), upstream = wide(write, 1);
+    const auto centered = ScalarExpr::apply(ScalarOp::Subtract, {upstream, dot});
+    const auto result   = ScalarExpr::apply(ScalarOp::Multiply, {output, centered});
+    write.push_back(
+        Store{{launch.node, at, Predicate(true)}, ScalarExpr::cast(DType::F32, result)});
+
+    kernel.statements.push_back(
+        Loop{
+            "k_lane",
+            firstLaneItem(launch),
+            IndexExpr(lanes),
+            size_t(launch.blockX) * launch.gridX,
+            {ScalarBinding{"k_dot", ScalarExpr::literal(ScalarValue::f64(0))},
+             Loop{"k_axis", IndexExpr(0), IndexExpr(extent), 1, std::move(accumulate)},
+             Loop{"k_axis", IndexExpr(0), IndexExpr(extent), 1, std::move(write)}}});
     validateBody(kernel);
     return kernel;
 }

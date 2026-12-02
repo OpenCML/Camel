@@ -267,6 +267,29 @@ kernel::TakeGeometry kernel::takeGeometry(const Program &p, const Node &n) {
         .rowWidth  = elements(Shape(output.begin() + 1, output.end()))};
 }
 
+kernel::SoftmaxGradientGeometry kernel::softmaxGradientGeometry(const Program &p, const Node &n) {
+    require(
+        n.op == "softmax_grad" && n.semantic < p.contracts.size() &&
+            p.contracts[n.semantic].uri == "tensor:softmax_grad" && !n.indexing &&
+            n.dtype == DType::F32 && n.inputs.size() == 2 && n.attributes.size() == 1 &&
+            n.offset == 0 && n.strides.empty(),
+        "softmax gradient requires its f32 operator contract");
+    const auto axis = n.attributes.front();
+    require(axis >= 0 && static_cast<size_t>(axis) < n.shape.size(), "softmax gradient axis");
+    for (const auto input : n.inputs)
+        require(
+            p.nodes[input].dtype == n.dtype && p.nodes[input].shape == n.shape,
+            "softmax gradient operand shape or type");
+    const auto count = elements(n.shape);
+    if (!count)
+        return {};
+    const size_t extent = n.shape[axis];
+    size_t stride       = 1;
+    for (size_t dim = static_cast<size_t>(axis) + 1; dim < n.shape.size(); ++dim)
+        stride *= n.shape[dim];
+    return {count / extent, extent, stride};
+}
+
 kernel::CrossEntropyLabelsGeometry
 kernel::crossEntropyLabelsGeometry(const Program &p, const Node &n) {
     namespace sem = core::sem;
@@ -552,6 +575,10 @@ void validate(const Program &p, InputBindings bindings) {
             (void)kernel::crossEntropyLabelsGeometry(p, n);
             continue;
         }
+        if (n.op == "softmax_grad") {
+            (void)kernel::softmaxGradientGeometry(p, n);
+            continue;
+        }
         const bool view     = n.op == "reindex" || n.op == "reshape";
         const bool position = positional(n.op);
         require(
@@ -716,6 +743,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
             launch.blockX         = n.op == "ce_labels_mean" ? 1 : 256;
             launch.gridX          = gridStrideBlocks(p, launch);
         }
+        if (n.op == "softmax_grad") {
+            launch.implementation = "softmax_grad";
+            launch.gridX          = gridStrideBlocks(p, launch);
+        }
         constexpr auto mixed =
             core::sem::kReassociate | core::sem::kChangePrecision | core::sem::kFiniteMath;
         if (options.libraryMatmul && n.op == "matmul" && launch.elements) {
@@ -833,7 +864,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
                 launch.implementation == "cublas_f32" || launch.implementation == "take" ||
                 launch.implementation == "cross_entropy_labels" ||
-                launch.implementation == "adam_leaf",
+                launch.implementation == "adam_leaf" || launch.implementation == "softmax_grad",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -857,6 +888,14 @@ void validatePlan(const Program &p, InputBindings bindings) {
         require(
             (producer.op == "adam_leaf") == (launch.implementation == "adam_leaf"),
             "Adam leaf requires its own stage");
+        require(
+            (producer.op == "softmax_grad") == (launch.implementation == "softmax_grad"),
+            "softmax gradient requires its own stage");
+        if (producer.op == "softmax_grad")
+            require(
+                launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
+                    launch.gridY == 1 && launch.gridX == gridStrideBlocks(p, launch),
+                "invalid softmax gradient launch geometry");
         if (producer.op == "adam_leaf")
             require(
                 launch.blockX == 256 && launch.blockY == 1 && launch.gridY == 1 &&

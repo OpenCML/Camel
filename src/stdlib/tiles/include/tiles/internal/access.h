@@ -50,6 +50,13 @@ inline bool isCrossEntropyLabelsStage(std::string_view op) {
 }
 CrossEntropyLabelsGeometry crossEntropyLabelsGeometry(const Program &program, const Node &node);
 
+struct SoftmaxGradientGeometry {
+    size_t lanes;
+    size_t extent;
+    size_t stride;
+};
+SoftmaxGradientGeometry softmaxGradientGeometry(const Program &program, const Node &node);
+
 class Predicate {
     struct Node;
     std::shared_ptr<const Node> node;
