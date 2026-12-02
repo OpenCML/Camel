@@ -75,6 +75,7 @@ Not in this reference: the profiler (`perf`).
 | [graph](#graph) | `import { ... } from graph` | C++ |
 | [rewrite](#rewrite) | `import { ... } from rewrite` | C++ |
 | [tiles](#tiles) | `import { ... } from tiles` | C++ |
+| [jit](#jit) | `import { ... } from jit` | C++ |
 | [pyplot](#pyplot) | `import { ... } from pyplot` | C++ |
 | [python](#python) | `import { ... } from python` | C++ |
 | [nn](#nn) | `import { ... } from nn` | C++ |
@@ -116,6 +117,7 @@ Not in this reference: the profiler (`perf`).
 | [graph](#graph) | `import { ... } from graph` |  |
 | [rewrite](#rewrite) | `import { ... } from rewrite` |  |
 | [tiles](#tiles) | `import { ... } from tiles` |  |
+| [jit](#jit) | `import { ... } from jit` |  |
 | [pyplot](#pyplot) | `import { ... } from pyplot` |  |
 | [python](#python) | `import { ... } from python` |  |
 | [nn](#nn) | `import { ... } from nn` |  |
@@ -7848,6 +7850,67 @@ through `TILES_DECLARATIONS_6`). Both default to false: a pipeline that does not
 
 - Failure: error value `GpuScopeUnsupported` when the outlined region holds an operator the device cannot run.
 - Example: `test_outline_compiled(func (x: int) => int { x + 1 })` gives `the test, as a function a pipeline can name`
+
+<a id="jit"></a>
+
+## `jit`: functions that run as machine code
+
+Functions that run as machine code, and the pass that makes them.
+
+The tag `#jit` is written on a function. The pass `jit::compile` reads it: every call of a
+function whose graph carries the tag is replaced with `jit:exec` on that function's value, and
+the rewritten graph is handed back -- a rewrite pass, it runs nothing, and the scheduling pass
+written after it runs the program. The operator `jit:exec` is what that call became: it runs the
+machine code the JIT entry of the function emits, with the call's arguments, and hands on what
+the function gives.
+
+The tag promises two things and the build has to keep both. A function a `#jit` call names is
+never replayed on the interpreter: when the code generator for an operator is not in the build,
+`jit:exec` refuses with an error value that says so, rather than computing the same result slowly
+behind the tag. And the rewrite keeps the graph's meaning: the call's arguments are the
+operator's ordinary ones, the function value is its `with` 0, the values the call bound to the
+callee's `with` parameters follow the function on that list (a `with` parameter is how a function
+is given its weights, so a tagged function that takes one is compiled like one that does not), and
+the node written in the call's place keeps the call's place in the ordering
+(docs/design/effects/edges.cn.md 4), so what runs
+before and after the call still does.
+
+The surface is declared, not exported by the module's C++: the kernel, the executor and the
+purity live in `src/stdlib/jit/`, and the declaration is the one source of the signature
+(design principles 6.4).
+
+#### `exec`
+
+```camel
+exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+```
+
+Runs the machine code of the function value it is given, on the arguments the call was written
+with. `F` is the function's type and `A` stands for its argument list: a declaration cannot
+write a rest parameter with a type, so the declaration names one parameter and the kernel reads
+the arguments as the function's parameter list (the rule `onnx::run` follows).
+
+The result type is the function's own (`ResultOf<F>!`). What the call reads and writes is what
+the function reads and writes: the effect is the callee's, not this operator's.
+
+- With effects: the effect of the function it is given.
+- Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
+- Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
+
+#### `compile`
+
+```camel
+compile: (f: F) => F! when is_function::<F>()
+```
+
+Replaces every call of a function whose graph carries `#jit` with `jit:exec` on that function's
+value, and hands the rewritten graph back: a rewrite pass, it does not execute the program (the
+scheduling pass written after it does). The write is `camel/runtime/graph_edit.h`'s
+`moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
+an outlined region, so the edges of a replacement have one implementation.
+
+- Failure: error value `JitExecHasNoKernel` when the program the pass hands back is run by a build whose `jit:exec` has no kernel.
+- Example: `(func (x: int) => int { x * x })->compile` gives `the pass, as a function a pipeline can name`
 
 <a id="pyplot"></a>
 
