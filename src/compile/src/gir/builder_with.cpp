@@ -130,6 +130,14 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     vector<Argument> inputs;
     FunctionType *argumentSignature     = signatureForArgumentContext(targetNode, gct->size() - 1);
     const bool parameterTypesFollowCall = inCall && argumentSignature != nullptr;
+    // A callee that is several generic functions of one name has no one signature to take a
+    // lambda's types from; the entry the ordinary arguments select does, and the call reads it
+    // (`withParameterOfSelectedEntry`), so a lambda that leaves a parameter type unwritten waits
+    // for the call there too.
+    const bool overloadedGenericCallee =
+        inCall && argumentSignature == nullptr && genericDrefs_.contains(targetNode) &&
+        genericDrefs_.at(targetNode).group() != nullptr &&
+        genericDrefs_.at(targetNode).group()->size() > 1;
     // A call of a rest function is expanded at the call (inlineRestCall), so a with-argument
     // that names a generic function or a set of overloads stays a compile-time callable: every
     // call of it in the body picks the instance for that call's arguments (`tree_map<twice>`,
@@ -244,6 +252,10 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
                 const auto &lambda    = gct->at(i);
                 const auto *unwritten = GCT::Tree::of(lambda)->unwrittenParamsOf(lambda);
                 deferred              = unwritten == nullptr || !unwritten->empty();
+            }
+            if (overloadedGenericCallee && deferred && kind == GCT::NodeKind::FUNC) {
+                inputs.push_back({nullptr, gct->at(i), name});
+                continue;
             }
             if (parameterTypesFollowCall && deferred && wanted != nullptr &&
                 containsTypeVar(wanted)) {

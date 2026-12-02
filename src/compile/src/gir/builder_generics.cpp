@@ -1243,7 +1243,7 @@ std::string Builder::describeGenericCandidate(const generic_template_ptr_t &tmpl
 bool Builder::genericCandidateBinds(
     const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
-    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions) {
+    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions, type_bindings_t *bound) {
     FunctionType *signature = tmpl->funcType;
     if (signature->hasRest() || withTypes.size() > signature->withTypesCount()) {
         return false;
@@ -1274,6 +1274,12 @@ bool Builder::genericCandidateBinds(
     // and `reduce::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
     for (size_t i = 0; i < signature->withTypesCount() && i < withTypes.size(); ++i) {
+        // A generic function written as the argument has no function type yet: the instance made
+        // for the parameter it is passed to gives it one (`waiting` in the instantiation), so it
+        // binds nothing here and is not held to the parameter either.
+        if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
+            continue;
+        }
         if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
             return false;
         }
@@ -1334,6 +1340,9 @@ bool Builder::genericCandidateBinds(
             // defaulted one in the middle (`x->gg<2, scale: 5>` beside `keepdims = false`).
             continue;
         }
+        if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
+            continue;
+        }
         Type *actual = valueTypeOf(withTypes[i]);
         Type *wanted = substituteTypeVars(signature->withTypeAt(i), bindings);
         // A parameter or an argument that still names a type variable says nothing here: what is
@@ -1381,6 +1390,9 @@ bool Builder::genericCandidateBinds(
         if (!verdict.holds()) {
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
+    }
+    if (bound != nullptr) {
+        *bound = bindings;
     }
     return true;
 }
@@ -1463,10 +1475,51 @@ generic_template_ptr_t Builder::chooseGenericOverload(
                 strutil::join(unmetConditions, "; ", [](const std::string &s) { return s; }));
         throw BuildAbortException();
     }
+    // A function with a `var` parameter given where a candidate calls its function argument with
+    // values: the reason the arguments fit no candidate is that one argument, and the report is made
+    // at it, as it is for an operator that calls a function argument (`foreach<bump>`).
+    for (size_t i = 0; i < withInputs.size() && i < withTypes.size(); ++i) {
+        Type *type = valueTypeOf(withTypes[i]);
+        if (type == nullptr || type->code() != TypeCode::Function || withInputs[i].expr == nullptr) {
+            continue;
+        }
+        const auto *func   = tt::as_ptr<FunctionType>(type);
+        bool takesVariable = false;
+        for (size_t p = 0; p < func->normTypesCount(); ++p) {
+            takesVariable = takesVariable || func->normIsVarAt(p);
+        }
+        const bool called = std::ranges::any_of(candidates, [&](const generic_template_ptr_t &c) {
+            return i < c->funcType->withTypesCount() &&
+                   c->funcType->withTypeAt(i)->code() == TypeCode::Function;
+        });
+        if (takesVariable && called) {
+            diags_->of(SemanticDiag::ArgumentsRejected)
+                .atOrigin(withInputs[i].expr->origin())
+                .commit(
+                    candidates.front()->name,
+                    type->toString(),
+                    "a generic function calls a function argument with values, and a function "
+                    "with a var parameter must be given a variable");
+            throw BuildAbortException();
+        }
+    }
+    // The `with` arguments are part of what the call wrote, as they are in the report of an operator
+    // (`<with types> (argument types)`): a callback that is not the function type a parameter takes
+    // is the reason no candidate fits.
+    std::string written = argTypes;
+    if (!withTypes.empty()) {
+        written = std::format(
+            "<{}> ({})",
+            strutil::join(
+                withTypes,
+                ", ",
+                [](Type *t) { return t != nullptr ? t->toString() : std::string("?"); }),
+            argTypes);
+    }
     yieldToPipe(call);
     diags_->of(SemanticDiag::NoMatchingFunction)
         .atOrigin(call->origin())
-        .commit(argTypes, strutil::join(listed, "; ", [](const std::string &s) { return s; }));
+        .commit(written, strutil::join(listed, "; ", [](const std::string &s) { return s; }));
     throw BuildAbortException();
 }
 

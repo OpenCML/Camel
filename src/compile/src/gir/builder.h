@@ -594,6 +594,10 @@ class Builder {
     // body declared `: void` follows (design principles 11.3). The set is emptied when a module's
     // body begins, for the reason `droppedBodies_` is.
     std::unordered_set<const GCT::Node *> droppedByPosition_;
+    /// The declaration facts of the named function whose body is being built, or `kNoAttrs`: a
+    /// lambda written in the body of a `#macro` function is part of that function and is evaluated
+    /// with it (`std::macro`), so it takes the `macro` fact of the declaration it is written in.
+    camel::core::attr::AttrSetId enclosingDeclaration_ = camel::core::attr::kNoAttrs;
     /// Their graphs, by `GraphId`: a graph is dropped after it is built and its address is reused,
     /// its id is not (camel/runtime/graph_id.h).
     std::unordered_set<uint32_t> droppedGraphs_;
@@ -4181,7 +4185,8 @@ class Builder {
     bool genericCandidateBinds(
         const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions);
+        const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
+        camel::core::type::type_bindings_t *bound = nullptr);
     /// A candidate as a report names it: its name, its type, and the condition it wrote.
     std::string describeGenericCandidate(const generic_template_ptr_t &tmpl);
     /// OperatorOverloadConflict when the overload `funcType` of the operator `group` takes

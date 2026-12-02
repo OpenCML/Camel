@@ -1283,7 +1283,17 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             reportWhenProblem(early, name, when->condition);
         }
     }
-    buildFuncBody(gct, graph, funcType, name, tags, written);
+    {
+        struct DeclarationScope {
+            camel::core::attr::AttrSetId &slot;
+            camel::core::attr::AttrSetId outer;
+            ~DeclarationScope() { slot = outer; }
+        } declarationScope{enclosingDeclaration_, enclosingDeclaration_};
+        if (!name.empty()) {
+            enclosingDeclaration_ = tags.declaration;
+        }
+        buildFuncBody(gct, graph, funcType, name, tags, written);
+    }
     // A declaration tag whose argument names a function (`#vjp(cube_rule)`) keeps that graph
     // in the reference table of the function's graph: the fact is a graph reference, and the
     // reader finds it in the frozen graph (the frozen graph's `ruleGraphs`).
@@ -1297,6 +1307,9 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         camel::core::tag::markIndependentElements(graph->edit(), tags.declaration);
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
+    }
+    if (name.empty()) {
+        camel::core::tag::markMacro(graph->edit(), enclosingDeclaration_);
     }
     // The declaration's facts go with the graph (design principles 6.2, 10.1): a pass reads what
     // a declaration writes through the function it was given — `#jvp(rule)` names a rule graph,
