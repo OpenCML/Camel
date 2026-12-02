@@ -354,9 +354,14 @@ const MODULES = [
         // 6.4): the kernels, the executor and the pass live in src/stdlib/jit/, and the module keeps
         // no signature file of its own -- a declaration cannot write a rest parameter with a type,
         // so `exec` names one parameter and the kernel reads the arguments as the function's list.
+        // The C++ side registers the pass and no operator, and this entry is why it is not an
+        // operator module; `passes_only` holds it to the two things such a module must have (a
+        // `registerModulePass` under its own directory and a declaration of it in `jit.cml`).
         source: 'jit.cml',
         declaration: true,
-    },    {
+        passes_only: true,
+    },
+    {
         name: 'pyplot',
         title: '`pyplot`: draw an array',
         kind: 'cpp',
