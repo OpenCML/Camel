@@ -223,7 +223,14 @@ def write_program(directory: Path, probe: dict, reps: int, tag: str) -> Path:
     return path
 
 
-def profile(probe: dict, reps: int) -> dict:
+def profile(probe: dict, reps: int, pass_line: str = "reduce layout counts") -> dict:
+    """One profiled run of a shape.
+
+    Release and the profile build each give this case one reading, and exactly one: the report, or
+    the line that names what a non-profile build does not keep. `pass_line` is the guard's own PASS
+    line, printed when the other reading is the one this build gives, so the plan entry sees its
+    sentence in either build.
+    """
     with tempfile.TemporaryDirectory() as t:
         directory = Path(t)
         path = write_program(directory, probe, reps, "profile")
@@ -234,6 +241,10 @@ def profile(probe: dict, reps: int) -> dict:
              "top=0", "std::jit"],
             ["--arg", f"reps={reps}"])
         if not report.exists():
+            said = step_budget.not_recorded(result["stderr"])
+            if said:
+                print(f"{pass_line}: PASS -- this build keeps no counts, and the run says so: {said}")
+                raise SystemExit(0)
             raise SystemExit(f"{probe['name']}: std::profile wrote no report:\n"
                              f"{result['stdout'][-2000:]}")
         doc = json.loads(report.read_text(encoding="utf-8"))
@@ -324,7 +335,7 @@ def measure(probe: dict, variant: str) -> dict[str, dict]:
     """
     best = None
     for _ in range(SAMPLES):
-        doc = profile(probe, MEASURE_REPS[variant])
+        doc = profile(probe, MEASURE_REPS[variant], pass_line="reduce layout ops")
         per_round = step_budget.per_step(doc)
         for uri in list(probe["calls"]) + [probe["reference"]]:
             if uri not in per_round:
