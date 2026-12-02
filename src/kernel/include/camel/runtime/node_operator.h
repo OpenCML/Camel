@@ -356,6 +356,31 @@ inline runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) n
 
 } // namespace payload_detail
 
+/// The component the k-th value of the construction `ref` fills: the `with` constant the call states
+/// for it, or k when the call states none (the values fill components 0 .. n-1). The one place that
+/// knows how a construction encodes its slots; nothing allocates. nullopt when the call states a
+/// slot list that is not one constant per value.
+template <typename Graph>
+inline std::optional<runtime::gc_slot_idx_t>
+constructionSlotAt(const Graph &graph, runtime::gc_node_ref_t ref, size_t k) {
+    const auto with = graph.withInputsOf(ref);
+    if (with.empty()) {
+        return static_cast<runtime::gc_slot_idx_t>(k);
+    }
+    if (k >= with.size()) {
+        return std::nullopt;
+    }
+    const ::slot_t *constant = payload_detail::constantOf(graph, with[k]);
+    if (constant == nullptr) {
+        return std::nullopt;
+    }
+    const int64_t at = camel::core::rtdata::fromSlot<int64_t>(*constant);
+    if (at < 0) {
+        return std::nullopt;
+    }
+    return static_cast<runtime::gc_slot_idx_t>(at);
+}
+
 /// The construction `ref` is, or nullopt when it is not one. Answers a FILL node and a `:op/fill`
 /// call alike: the kind from the body, or from the type the call's value has.
 template <typename Graph>
@@ -379,24 +404,17 @@ std::optional<FillPayload> fillPayloadOf(const Graph &graph, runtime::gc_node_re
     for (size_t i = 0; i < payload.slots.size(); ++i) {
         payload.slots[i] = static_cast<runtime::gc_slot_idx_t>(i);
     }
-    // The components the values fill, when the call states them: one `int` constant per value, in
-    // the order the values are given (`lib/std/prelude.cml`, `fill`).
-    const auto with = graph.withInputsOf(ref);
-    if (!with.empty()) {
-        if (with.size() != payload.values.size()) {
+    // The components the values fill: one `int` constant per value when the call states them.
+    if (const auto with = graph.withInputsOf(ref);
+        !with.empty() && with.size() != payload.values.size()) {
+        return std::nullopt;
+    }
+    for (size_t i = 0; i < payload.slots.size(); ++i) {
+        const auto slot = constructionSlotAt(graph, ref, i);
+        if (!slot.has_value()) {
             return std::nullopt;
         }
-        for (size_t i = 0; i < with.size(); ++i) {
-            const ::slot_t *constant = payload_detail::constantOf(graph, with[i]);
-            if (constant == nullptr) {
-                return std::nullopt;
-            }
-            const int64_t at = camel::core::rtdata::fromSlot<int64_t>(*constant);
-            if (at < 0) {
-                return std::nullopt;
-            }
-            payload.slots[i] = static_cast<runtime::gc_slot_idx_t>(at);
-        }
+        payload.slots[i] = *slot;
     }
     return payload;
 }

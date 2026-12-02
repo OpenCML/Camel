@@ -108,8 +108,7 @@ slot_t runConstruction(
     for (size_t i = 1; i < inputs.size(); ++i) {
         values.push_back(frame.get<slot_t>(slotOf(graph, inputs[i])));
     }
-    const auto components = node.withInputs();
-    if (components.empty()) {
+    if (node.withInputs().empty()) {
         // The values fill components 0 .. n-1: a prefix of the identity table, so the common
         // construction allocates nothing for its slot list.
         static const std::array<gc_slot_idx_t, 256> identity = [] {
@@ -125,11 +124,14 @@ slot_t runConstruction(
             slots = placed;
         }
     } else {
-        GUARD(components.size() == values.size(), "a construction names a slot per value.");
+        GUARD(
+            node.withInputs().size() == values.size(),
+            "a construction names a slot per value.");
         placed.resize(values.size());
-        for (size_t i = 0; i < components.size(); ++i) {
-            placed[i] = static_cast<gc_slot_idx_t>(camel::core::rtdata::fromSlot<int64_t>(
-                frame.get<slot_t>(slotOf(graph, components[i]))));
+        for (size_t i = 0; i < values.size(); ++i) {
+            const auto slot = camel::runtime::constructionSlotAt(graph, node.ref, i);
+            GUARD(slot.has_value(), "a construction's slot is not a constant.");
+            placed[i] = *slot;
         }
         slots = placed;
     }
