@@ -299,3 +299,15 @@ expect_exit = 0
 expect_output_contains = ["(16.0, 32.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.loop_array_append_gradient"
+desc = "A loop that appends one value per round to an array state, read at one place after the loop: the read of a place of a construction takes only the member it names, so the forward half never reads the tangent beside the value; the gradient of w * w at 2 is 4."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_array_append_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["(4.0, 4.0)", "(1.0, 0.0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

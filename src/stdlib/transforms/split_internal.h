@@ -459,7 +459,34 @@ struct Half {
     /// types); on the backward half, the read of such a call's tangent component takes the call's
     /// tangent arguments, because the value it stands for is `lin_g` applied to them. Every other
     /// node takes all of them, in order.
+    /// The member a read of a tuple construction names: the read **is** that member, so a half that
+    /// takes the read takes the member and leaves the rest of the construction -- which may hold what
+    /// the other half owns, the tangent beside the value -- where it is. Invalid for a read of
+    /// anything else, and for a place the construction leaves to its template.
+    gc_node_ref_t constructionMemberOf(gc_node_ref_t ref) const {
+        if (nodeOperatorOf(*source, ref) != NodeOperator::Access) {
+            return rt::kInvalidNodeRef;
+        }
+        const std::optional<MemberRead> read = memberReadOf(*source, ref);
+        if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
+            return rt::kInvalidNodeRef;
+        }
+        const auto fill = fillPayloadOf(*source, read->value);
+        if (!fill || fill->fillKind != rt::GCFillKind::Tuple) {
+            return rt::kInvalidNodeRef;
+        }
+        for (size_t i = 0; i < fill->values.size(); ++i) {
+            if (static_cast<size_t>(fill->slotOf(i)) == read->place) {
+                return fill->values[i];
+            }
+        }
+        return rt::kInvalidNodeRef;
+    }
+
     std::vector<gc_node_ref_t> halfInputsOf(gc_node_ref_t ref) const {
+        if (const gc_node_ref_t member = constructionMemberOf(ref); member != rt::kInvalidNodeRef) {
+            return {member};
+        }
         const std::vector<gc_node_ref_t> all = dataInputsOf(source->view(), ref);
         if (tangent) {
             const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
@@ -1210,6 +1237,14 @@ struct Half {
             return true;
         }
         case NodeCase::Access: {
+            if (const gc_node_ref_t member = constructionMemberOf(ref);
+                member != rt::kInvalidNodeRef && member < copyOf.size()) {
+                if (copyOf[member] == rt::kInvalidNodeRef && !copyHalf(member, refusal)) {
+                    return false;
+                }
+                copyOf[ref] = copyOf[member];
+                return true;
+            }
             // A component of the pair a call answers. On the value half the call in hand answers
             // `(result, lin)`, so component 0 is the value the source's call computed and component
             // 1 is the linear half -- a function value, not the source's tangent. On the backward

@@ -2158,6 +2158,7 @@ fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 9540ce09fb5434f6 ok test/cases/compile/transforms/log_softmax_axis_jvp.cml
 b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
+7ea7b98b06f06940 ok test/cases/compile/transforms/loop_array_append_gradient.cml
 1723378b5e4b68dc ok test/cases/compile/transforms/loop_for_while_gradient.cml
 dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
