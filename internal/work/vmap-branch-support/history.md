@@ -77,3 +77,11 @@
 - 2026-12-03 06:50（协调者） **能力笔落枝（`62c80864c1`，第三笔）**：`vmap.cpp` +187/−0（`VmapHost::liftBranch` 返回 true；`closeBranch` 在 `chosen.valid() && !chosen.constant` 时按名字+元数问 `select_choice/3`、把"条件 + 各臂 lift 值"当实参走 `batchChoiceRule`——与 `batchThroughRule` 同一条 `ruleIdOf → genericRuleInstance → genericRuleEntry → calleeGraphOf → Function::create → staticValue → draft.call` 路径，只是实参是给的；条件非批则回落 `WalkHost::closeBranch`，老路一字未改；臂实参回 `walk.source()` 找 `kind == Arm && owner == ref` 的源区、按 `forceGCRegion::index` 排序取 `walk.lifted(arm->result).chain`）。另加 `liftPrimitive` 里"臂区内遇非纯算子按名拒绝"（`a branch whose arm has an effect`）——逐元素选择会让两臂都在整批上跑，未选中的行也会跑效应，这条语义洞不能留。
   **依赖链（必须按序）**：`select_choice/3`、`vmap_rule_select`、prelude 的 `select` 都**不在当尖**，而在孤儿栈的 `12a5ed7e33`（prelude `+9/−0`）与 `e82a917c06`（规则集）里 ⇒ **clean 车必须先落尖**，否则 `branch-arms` 单独就是红的（`the rule set holds no rule for 'select_choice' with three arguments`）。
   **用例形状（一处纠错）**：witness 早先"`if k > 0.0` 先拒在 `:op/gt_f`"是因为**在还没进尖的树上跑的**——规则侧静态可证是全的（`types.cml:352/359/327`：`is_numeric = is_real || is_complex`、`is_real = is_integer || is_float`、`is_float` 覆盖 `f32`；`ruleKeyOf(":op/gt_f") → operationOf("gt_f") = "gt"` 命中 `{gt,>,2}`）。**但捕获标量作条件进不了 `select`**（常量 ⇒ `chosen.constant` ⇒ 老路；且无广播，`zip` 报 `sequences 1 and 3 have 2 and 1 elements`）⇒ **条件必须由行算出、两臂都依赖行**。分工：**float 归 `vmap_over_a_branch`（witness）**、**int 归 `8f6cf55a7b`（stdlib-reds）**；"捕获标量条件"记 `C-1202-86` 冻结后做。
+
+- 2026-12-03 06:38（协调者） **插件点名四条"比 integration 多 8 笔以上"的枝，逐条判**（铁律 31 是"交回前整理"，不是"现在删"）：
+  - `lane/core-transforms-vmap-batch`（59 笔）：**不整理、不交回**——它是孤儿栈，只有四笔要过河（`12a5ed7e33` prelude `select` → `aa732e07a9` → `e82a917c06` → `04a23837b0`），已在 `lane/vmap-rules-only` 上重建成干净车；其余笔（含 `df4e7c44cc`/`4560891561` 不搬）留在孤儿栈，**落尖确认后存档删**。
+  - `lane/vmap-branch-support-walk`（49 笔）、`lane/vmap-branch-support-arms`（43 笔）：**不整理**——吸收对照已做完（52 同 / 27 异 / 1 只在旧枝 / 3 用例两边都删 / 2 份 baseline 不带），`branch-arms` 车（四笔）已从当尖重起；旧枝等 `branch-arms` 落尖后**存档标签 + 删**（`C-1202-74`）。
+  - `lane/core-jit-classb-rebase`（9 笔）：**退回负责方整理**——已问 `lane-parked-rebase`：是"同一件事的中间态"（压成一两笔）还是"栈"（逐件拆车）；若是停在原地的旧栈，记"存档/弃"。
+  **判据**：插件这条是提醒、不挡新车道；四条都在"已定处置"里，唯一要动作的是最后一条。
+
+  口径更正（06:48，`lane-witness`）：插件报的"49 笔 / 43 笔"是**相对 integration** 的数；按 merge-base `78874dce011acf05b29b8ae65ebb889df16b5f5f` 数是 **56 笔 / 49 笔**（`git rev-list --count 78874dce01..<枝>`）。两个数都对、只是基不同，处置结论不变（不整理、落尖后存档删）。
