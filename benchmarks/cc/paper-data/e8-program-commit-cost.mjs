@@ -22,6 +22,11 @@
 // `nodes` (their nodes together), `functions` and `calls` the program was written from, and `edits`
 // (the graphs one commit edited). Those are the numbers that say the object was the program.
 //
+// The CSV keeps the readings a median was taken from beside it, so the median can be checked by hand:
+// `costs_ns` is one `A_i - B_i` per repetition after the warm-up, and `a_raw` / `b_raw` are the two
+// spans those came from. `cost_ns` stays `median(A) - median(B)` -- it is not the mean of `costs_ns`,
+// and a reader who wants a per-pair median takes it from `costs_ns`.
+//
 //   node benchmarks/cc/paper-data/e8-program-commit-cost.mjs --camel <camel.exe> --sizes 100,1000
 //   node benchmarks/cc/paper-data/e8-program-commit-cost.mjs --smoke          # one size, two repetitions
 //
@@ -167,6 +172,12 @@ for (const size of args.sizeList) {
             cost_ns: a.length && b.length ? Math.round(median(a) - median(b)) : '',
             wall_s: (run.wallMs / 1000).toFixed(2),
             load_pct: Number.isFinite(run.load) ? run.load.toFixed(1) : '',
+            // The readings the medians were taken from, so the median can be checked by hand: one
+            // `A_i - B_i` per repetition after the warm-up, and the two spans they came from. The
+            // `cost_ns` column above stays `median(A) - median(B)`; it is not the mean of these.
+            costs_ns: (a.length === b.length ? a.map((value, i) => value - b[i]) : []).join('|'),
+            a_raw: a.join('|'),
+            b_raw: b.join('|'),
         }
         rows.push(row)
         const cells = [
@@ -191,11 +202,29 @@ for (const size of args.sizeList) {
 }
 
 const header =
-    'size,tier,status,reps,graphs,nodes,functions,calls,edits,a_median_ns,b_median_ns,cost_ns,wall_s,load_pct'
+    'size,tier,status,reps,graphs,nodes,functions,calls,edits,a_median_ns,b_median_ns,cost_ns,wall_s,load_pct,costs_ns,a_raw,b_raw'
 const csv = [
     header,
     ...rows.map((r) =>
-        [r.size, r.tier, r.status, r.reps, r.graphs, r.nodes, r.functions, r.calls, r.edits, r.a_ns, r.b_ns, r.cost_ns, r.wall_s, r.load_pct].join(','),
+        [
+            r.size,
+            r.tier,
+            r.status,
+            r.reps,
+            r.graphs,
+            r.nodes,
+            r.functions,
+            r.calls,
+            r.edits,
+            r.a_ns,
+            r.b_ns,
+            r.cost_ns,
+            r.wall_s,
+            r.load_pct,
+            r.costs_ns,
+            r.a_raw,
+            r.b_raw,
+        ].join(','),
     ),
 ].join('\n')
 if (args.out) {
