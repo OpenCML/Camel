@@ -24,10 +24,26 @@
  * updated deliberately, by `--update-baseline` (it writes the current counts, lower or higher, and
  * the diff of the file is the record of the decision).
  *
- *   node scripts/guards.mjs                    run all, report
+ * Two modes, because the wall has two parties to judge:
+ *
+ *   `--mode baseline` (the default) judges the tree against the baseline: the baselines name what the
+ *   tree is expected to hold, and `--enforce` makes a count above one fail. This is the mode the gate
+ *   ends in, once the debt the baselines are above has been repaid.
+ *
+ *   `--mode batch --before <file|json>` judges **growth against another tree's counts** -- the tip a
+ *   merge batch merged onto -- and ignores the baseline: `NEW FINDING: N above the tip it merged onto`.
+ *   The debt a tip already carries is not a batch's finding, and a batch that refused on it would
+ *   refuse every batch until somebody else repaid it. `--before` takes a file (written by `--json`) or
+ *   the counts themselves as JSON. A count that rose, a guard that cannot be read, and a guard the tip
+ *   had no count for are red; a count held or lowered is not.
+ *
+ *   node scripts/guards.mjs                    run all, report against the baseline
  *   node scripts/guards.mjs --enforce          exit 1 on a count above its baseline
  *   node scripts/guards.mjs --update-baseline  write the current counts as the baseline
  *   node scripts/guards.mjs --baseline <file>  another baseline file (a sample)
+ *   node scripts/guards.mjs --json             the counts on one line, for a caller to compare with
+ *   node scripts/guards.mjs --mode batch --before <file|json>
+ *                                              exit 1 only on growth over the counts given
  */
 
 import { spawnSync } from 'node:child_process'
@@ -59,6 +75,13 @@ export function compare(count, baseline) {
     return count < baseline ? 'better' : 'same'
 }
 
+/** How `count` stands against the same guard's count on the tree it is compared with. */
+export function compareToTip(count, before) {
+    if (before === undefined) return 'not-at-the-tip'
+    if (count > before) return 'rose'
+    return count < before ? 'fell' : 'same'
+}
+
 function runGuard(name) {
     const run = spawnSync(process.execPath, [path.join(HERE, `${name}.mjs`)], {
         encoding: 'utf8',
@@ -71,14 +94,39 @@ function runGuard(name) {
 function main(argv) {
     let enforce = false
     let update = false
+    let json = false
+    let mode = 'baseline'
+    let beforeArg = ''
     let baselineFile = path.join(HERE, 'guards-baseline.json')
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index]
         if (arg === '--enforce') enforce = true
         else if (arg === '--update-baseline') update = true
+        else if (arg === '--json') json = true
+        else if (arg === '--mode' && argv[index + 1]) mode = argv[++index]
+        else if (arg === '--before' && argv[index + 1]) beforeArg = argv[++index]
         else if (arg === '--baseline' && argv[index + 1]) baselineFile = path.resolve(argv[++index])
         else {
             console.error(`${NAME}: unknown argument '${arg}'`)
+            return 2
+        }
+    }
+    if (mode !== 'baseline' && mode !== 'batch') {
+        console.error(`${NAME}: --mode takes 'baseline' or 'batch', not '${mode}'`)
+        return 2
+    }
+    let tip = null
+    if (mode === 'batch') {
+        if (!beforeArg) {
+            console.error(`${NAME}: --mode batch needs --before <file|json>, the counts of the tree it is compared with`)
+            return 2
+        }
+        try {
+            tip = beforeArg.trim().startsWith('{')
+                ? JSON.parse(beforeArg)
+                : JSON.parse(fs.readFileSync(path.resolve(beforeArg), 'utf8'))
+        } catch (error) {
+            console.error(`${NAME}: cannot read the counts to compare with (${error.message})`)
             return 2
         }
     }
@@ -86,6 +134,7 @@ function main(argv) {
     const counts = {}
     const unreadable = []
     const rows = []
+    let rose = []
     for (const [name, measures] of GUARDS) {
         const { status, output } = runGuard(name)
         const count = parseCount(name, output)
@@ -95,7 +144,22 @@ function main(argv) {
             continue
         }
         counts[name] = count
+        if (mode === 'batch') {
+            const standing = compareToTip(count, tip[name])
+            if (standing === 'rose') rose.push(name)
+            const note =
+                standing === 'rose'
+                    ? `NEW FINDING: ${count - tip[name]} above the tip it merged onto (${tip[name]})`
+                    : standing === 'fell'
+                      ? `below ${tip[name]}, the count of the tip it merged onto`
+                      : standing === 'same'
+                        ? `at ${tip[name]}, where the tip it merged onto was`
+                        : 'the tip it merged onto has no count for it: it cannot be compared, so it is a finding'
+            rows.push(`  ${name}: ${count} ${measures} -- ${note}`)
+            continue
+        }
         const standing = compare(count, baseline[name])
+        if (standing === 'new') rose.push(name)
         const note =
             standing === 'new'
                 ? `NEW FINDING: ${count - baseline[name]} above the baseline ${baseline[name]}`
@@ -106,20 +170,28 @@ function main(argv) {
                     : 'not in the baseline: add it with --update-baseline'
         rows.push(`  ${name}: ${count} ${measures} -- ${note}`)
     }
-    console.log(`${NAME}: the section-7 guards, report-only unless --enforce`)
+    const banner = mode === 'batch' ? `${NAME}: the section-7 guards, mode batch (growth over the tip it merged onto)` : `${NAME}: the section-7 guards, report-only unless --enforce`
+    console.log(banner)
     for (const row of rows) console.log(row)
     if (update) {
         const next = { ...baseline, ...counts }
         fs.writeFileSync(baselineFile, `${JSON.stringify(next, null, 4)}\n`)
         console.log(`${NAME}: wrote ${path.relative(process.cwd(), baselineFile) || baselineFile}`)
     }
-    const rose = Object.keys(counts).filter((name) => compare(counts[name], baseline[name]) === 'new')
-    const unbaselined = Object.keys(counts).filter((name) => baseline[name] === undefined && !update)
-    console.log(
-        `${NAME}: ${rose.length} guard(s) above the baseline, ${unreadable.length} unreadable, ` +
-            `${unbaselined.length} without a baseline`,
-    )
+    const unbaselined = mode === 'baseline' ? Object.keys(counts).filter((name) => baseline[name] === undefined && !update) : []
+    if (mode === 'batch') {
+        console.log(`${NAME}: ${rose.length} guard(s) above the tip it merged onto, ${unreadable.length} unreadable`)
+    } else {
+        console.log(
+            `${NAME}: ${rose.length} guard(s) above the baseline, ${unreadable.length} unreadable, ` +
+                `${unbaselined.length} without a baseline`,
+        )
+    }
+    if (json) {
+        console.log(JSON.stringify({ mode, counts, unreadable, baseline, tip: tip ?? {}, rose }))
+    }
     if (unreadable.length > 0 || unbaselined.length > 0) return 1
+    if (mode === 'batch') return rose.length > 0 ? 1 : 0
     if (enforce && rose.length > 0) return 1
     return 0
 }

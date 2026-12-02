@@ -523,7 +523,12 @@ class EdgeChecker {
                     controlBlockOf(edge.user)));
                 continue;
             }
-            if (graph_.syncPredsOf(edge.user).size() > 1) {
+            // A GATE that ends its chain is where a block or a region hands its value on, and it
+            // waits for as many nodes as the block or region owes; every other node of the chain
+            // follows one statement.
+            const bool endsChain =
+                user->kind == GCNodeKind::Gate && graph_.syncUsersOf(edge.user).empty();
+            if (!endsChain && graph_.syncPredsOf(edge.user).size() > 1) {
                 bad("is the second predecessor of one statement");
             }
         }

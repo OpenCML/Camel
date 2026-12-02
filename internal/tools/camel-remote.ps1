@@ -434,12 +434,15 @@ param(
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
     # names, at the layer `merge-selection.mjs` names for a merge (the tier below is that layer's, not
-    # the fast one), against the integration tip the branch was rebased on (-ChangedBase, default the
-    # upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
-    # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
-    # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
-    # one way to name a run, so it excludes -Plan and -Changed, and every other parameter that cannot
-    # change what the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
+    # the fast one), against the integration tip this run starts on (-ChangedBase, default the
+    # upstream's `integration`). The tree the reading is taken on is that tip when it is already under
+    # the branch, and otherwise a merge of the branch onto it, made here for the run (`reading tree =
+    # merge of <branch> onto <tip>`); the run is refused only for a conflict or a branch left more than
+    # a day behind. The summary is fetched back as with `-FetchFile summary.json -FromThisRun`, and the
+    # record of the tree it read is written beside this checkout's git directory
+    # (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is one way to
+    # name a run, so it excludes -Plan and -Changed, and every other parameter that cannot change what
+    # the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
     # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
@@ -813,8 +816,26 @@ if ($AsMerge) {
         exit 2
     }
     $asMergeBase = $asMergeResult.Base
+    $asMergeTree = $asMergeResult.Merge
+    $asMergeReading = $asMergeResult.Reading
+    if ($asMergeTree) {
+        # The reading is taken on a merge made for it, and the working-tree patch a run carries is a diff
+        # against HEAD: on a dirty tree that patch would land on the merged tree in an order nobody chose.
+        $dirty = @(git -C $Path status --porcelain -u normal 2>$null | Where-Object { "$_".Trim() -ne '' })
+        if ($dirty.Count -gt 0) {
+            Write-Host "[camel-remote] ERROR -AsMerge reads a merge of the branch onto the tip, and this checkout has $($dirty.Count) uncommitted path(s). Commit them, or read the branch as it stands."
+            exit 2
+        }
+    }
     $Changed = $true
 }
+# Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
+# tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
+if ($AsMerge -and $asMergeReading) {
+    $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
+    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha"
+}
+
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
     hostLibStdCxxDir = $LibStdCxxDir
@@ -1462,7 +1483,7 @@ $branch = (git -C $Path rev-parse --abbrev-ref HEAD).Trim()
 # two checkouts of different commits unable to collide under one ref name. `$commit` travels in the
 # run record for the same reason -- a registry that says only the worktree leaf name cannot tell two
 # runs on the same path apart.
-$commit = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
+$commit = if ($asMergeTree) { $asMergeTree } else { "$(git -C $Path rev-parse HEAD 2>$null)".Trim() }
 $detached = $false
 if ($branch -eq 'HEAD') {
     if ($commit -notmatch '^[0-9a-f]{40}$') {
@@ -2444,7 +2465,9 @@ try {
     # A detached HEAD has no local branch to push, so the refspec names the commit and the ref it
     # becomes on the far side in one word: `HEAD:refs/heads/<the name derived from the commit>`. The
     # rest of the run -- the host checkout, the marker -- then reads that one name.
-    $pushSource = if ($detached) { "HEAD:refs/heads/$branch" } else { $branch }
+    # An `-AsMerge` run reads a merge made for it, and that commit is what the host must check out: the
+# branch's own tip is not the tree being read.
+$pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" } else { $branch }
     # -TracePhases asks git for its own pack statistics ("Writing objects: ... 1.20 MiB"), which is
     # the only place the size of what this push sent is written down. `--progress` forces those lines
     # without a terminal and `--quiet` still keeps everything else off, so the push itself is the
@@ -2494,7 +2517,7 @@ try {
         # it: the forced push above is what removed this cause. The block below now reports a push
         # that fails for some other reason.
         $remoteRef = @(git -C $Path ls-remote "$sshHost`:$bare" "refs/heads/$branch" 2>$null)
-        $localSha = if ($detached) { $commit } else { (git -C $Path rev-parse $branch).Trim() }
+        $localSha = if ($detached -or $asMergeTree) { $commit } else { (git -C $Path rev-parse $branch).Trim() }
         if ($remoteRef.Count -gt 0 -and $remoteRef[0]) {
             $remoteSha = ($remoteRef[0] -split '\s+')[0]
             git -C $Path cat-file -e "$remoteSha^{commit}" 2>$null
@@ -4967,6 +4990,18 @@ exit `$code
     if ($null -eq $run.loadAtStart -and $null -ne $loadStart) {
         $run.loadAtStart = "$([math]::Round($loadStart[0], 2))"
     }
+    # `read` is the state of a run that got its readings. A run that ends with nothing built got none:
+    # the plan never started, and `state=read buildJobs=not built planJobs=no plan` said "read" about a
+    # run that read nothing -- two lanes took that for a reading in one night. So the state names which
+    # way nothing was built (see `Get-CamelNotBuiltState`), and the sentence below the summary says it in
+    # words.
+    $notBuilt = $null
+    if ($null -eq $run.buildJobs -and $code -ne 0) {
+        $notBuilt = Get-CamelNotBuiltState -BuildFailed:($null -ne $buildExit -and $buildExit -ne 0) `
+            -BuildExit $(if ($null -ne $buildExit) { [int]$buildExit } else { -1 }) `
+            -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit)
+        $run.state = $notBuilt.State
+    }
     if ($null -eq $run.state) { $run.state = 'read' }
     $run.finishedAt = $finishedAt.ToString('o')
     $run.exit = $code
@@ -5564,6 +5599,9 @@ if ($FromThisRun -and $FetchFile -ne '') {
         $run.runId, $run.state, $buildJobsText, $jobsText,
         $(if ($run.loadAtStart) { $run.loadAtStart } else { 'unknown' }),
         $(if ($run.loadAtEnd) { $run.loadAtEnd } else { 'unknown' }), $overlapText)
+    if ($notBuilt) {
+        Write-Host "[camel-remote] $($notBuilt.Sentence) (exit $code)"
+    }
     if ($run.state -eq 'noslot') {
         if ($run.noslotWaitedFor -eq 'checkout' -and -not $QueueOnTreeLock) {
             Write-Host ("[camel-remote] state=noslot: this checkout is held by another run, so this run did not start -- nothing above is a reading. It stopped at once instead of waiting; pass -QueueOnTreeLock to wait for the checkout instead. Held by: {0}" -f `
@@ -5677,9 +5715,10 @@ if ($FromThisRun -and $FetchFile -ne '') {
             else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
-        # 8 is not a verdict, and the summary above (state=read, buildJobs=not built, planJobs=no plan)
-        # is exactly the shape of one -- a build that gave no conclusion. Say what it is in the place the
-        # reader looks for the verdict, and say that nothing about the lane's change was decided.
+        # 8 is not a verdict, and a summary that names no reading (a state of `build-…` rather than
+        # `read`, `buildJobs=not built`) is exactly the shape of one -- a build that gave no conclusion.
+        # Say what it is in the place the reader looks for the verdict, and say that nothing about the
+        # lane's change was decided.
         if ($code -eq 8) {
             Write-Host '[camel-remote] exit 8: the host checkout could not be updated (see the first line of the failure above, quoted from git). Nothing was built and no plan was run, so this is not a build that gave no verdict and not a red: the lane''s change was never measured. Run internal/tools/camel-remote-cleanup.ps1 -Branch <name> -Apply (or -Clean), then re-run.'
         }
