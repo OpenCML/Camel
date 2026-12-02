@@ -150,13 +150,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 cpu_budget_ms = 3000
 timeout_ms = 120000
 
-# The same shape with the sorting timed inside the program (`merge_sort_blocks_timed.cml`): `now()` is
-# read before the first sort call and after the last, so the reading is the sorting, and the shuffle
-# that makes the input stays outside that interval. Its third line is the interval; the first two are
-# the data, so a leg that sorts wrongly cannot pass by printing a plausible duration.
+# The same shape with the sorting timed inside the program (`merge_sort_blocks_timed.cml`): one
+# `time::timed` call frames the sort, so the reading is the sorting, and the shuffle that makes the
+# input stays outside that call. Its third line is the span; the first two are the data, so a leg that
+# sorts wrongly cannot pass by printing a plausible duration.
 [[tests]]
 name = "merge_sort_blocks_timed.fvm_timeit"
-desc = "The owner's shape with the sorting timed in the program: `now()` around the sort, the shuffle outside."
+desc = "The owner's shape with the sorting timed in the program: one `time::timed` call around the sort, the shuffle outside."
 kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
