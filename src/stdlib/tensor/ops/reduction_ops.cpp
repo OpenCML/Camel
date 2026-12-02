@@ -653,7 +653,7 @@ void extremumAllVjp(VjpBuilder &b, const VjpCall &call) {
         const vjp_node_t spread = addTensorOperFor(b, x, "tensor:broadcast_like", {*dy, x});
         const vjp_node_t extreme =
             addTensorOperFor(b, x, "tensor:broadcast_like", {call.output, x});
-        const vjp_node_t selected = addTensorOper(b, "tensor:strict_eq", {x, extreme});
+        const vjp_node_t selected = addTensorComparison(b, "tensor:strict_eq", x, extreme);
         const vjp_node_t share    = addTensorOperFor(b, x, "tensor:cast_like", {selected, spread});
         b.accumulateGradient(x, addTensorOper(b, "tensor:multiply", {share, spread}));
     }
@@ -750,10 +750,11 @@ void extremumAxisVjp(VjpBuilder &b, const VjpCall &call) {
     requireVjpInputs(call, 2, 3);
     if (auto dy = b.gradientOf(call.output)) {
         const vjp_node_t expanded = expandReduced(b, call, *dy);
-        const vjp_node_t selected = addTensorOper(
+        const vjp_node_t selected = addTensorComparison(
             b,
             "tensor:strict_eq",
-            {call.inputs[0], expandReduced(b, call, call.output)});
+            call.inputs[0],
+            expandReduced(b, call, call.output));
         const vjp_node_t share =
             addTensorOperFor(b, expanded, "tensor:cast_like", {selected, expanded});
         b.accumulateGradient(
