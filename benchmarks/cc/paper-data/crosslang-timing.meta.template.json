@@ -23,6 +23,35 @@
     "mounted": "<does --refs point at the pinned collection checkout>",
     "path": "<the checkout: AWFY and CLBG at the revisions manifest.toml names>"
   },
+  "cxx": {
+    "command": "<--cxx: the C++ compiler the gxx column is measured with, default g++>",
+    "flags": "<--cxx-flags: default `-O2 -std=c++17`; a compiler that spells them differently is named with its own>"
+  },
+  "toolchains": {
+    "unread": "asked of the programs when the window runs, not in a dry run",
+    "cpython": {
+      "version": "<python --version, first line>",
+      "path": "<sys.executable>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "node": {
+      "version": "<process.version>",
+      "path": "<process.execPath>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "gxx": {
+      "version": "<the C++ compiler's --version, first line>",
+      "path": "<where/which of that command>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "numpy": {
+      "version": "<python -c 'import numpy; print(numpy.__version__)'>",
+      "unread": null
+    }
+  },
   "framing": "the timed interval is the algorithm body the entry expression names, measured inside the process by the language's own monotonic clock; import, argument parsing and printing are outside it",
   "clocks": {
     "cpython": "time.perf_counter_ns()",

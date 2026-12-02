@@ -248,6 +248,50 @@ function sha256Of(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
+// The toolchains a cross-language reading was taken with, asked of the programs themselves rather than
+// assumed from the platform: a version string, the executable that answered, and that executable's
+// sha256. A piece that cannot be read is `null` with the reason beside it, never a guess.
+function ask(command, args) {
+  const run = spawnSync(command, args, { encoding: 'utf8', timeout: 20000 })
+  if (run.error) return { ok: false, why: run.error.message }
+  if (run.status !== 0) return { ok: false, why: `exit ${run.status}` }
+  return { ok: true, out: (run.stdout || '').trim() }
+}
+
+function toolchainEntry(version, exePath) {
+  if (!version) return { version: null, path: exePath, sha256: null, unread: 'the version could not be read' }
+  if (!exePath) return { version, path: null, sha256: null, unread: 'the executable path could not be read' }
+  const sha = fs.existsSync(exePath) ? sha256Of(exePath) : null
+  return { version, path: exePath, sha256: sha, unread: sha ? null : 'the executable named is not a readable file' }
+}
+
+function readToolchains(python, cxx) {
+  const cpython = (() => {
+    const version = ask(python, ['--version'])
+    const pathAnswer = ask(python, ['-c', 'import sys; print(sys.executable)'])
+    const exe = pathAnswer.ok ? pathAnswer.out.split('\n').pop().trim() : null
+    const entry = toolchainEntry(version.ok ? version.out.split('\n')[0] : null, exe)
+    if (!version.ok && !entry.unread) entry.unread = `python could not be asked for its version: ${version.why}`
+    return entry
+  })()
+  const nodeToolchain = toolchainEntry(process.version, process.execPath)
+  const gxx = (() => {
+    const version = ask(cxx, ['--version'])
+    const found = ask(process.platform === 'win32' ? 'where' : 'which', [cxx])
+    const exe = found.ok ? found.out.split('\n')[0].trim() : null
+    const entry = toolchainEntry(version.ok ? version.out.split('\n')[0] : null, exe)
+    if (!version.ok) entry.unread = `${cxx} could not be asked for its version: ${version.why}`
+    return entry
+  })()
+  const numpy = (() => {
+    const version = ask(python, ['-c', 'import numpy; print(numpy.__version__)'])
+    return version.ok
+      ? { version: version.out.split('\n').pop().trim() }
+      : { version: null, unread: 'numpy is not importable by this interpreter' }
+  })()
+  return { cpython, node: nodeToolchain, gxx, numpy }
+}
+
 function main() {
   const argv = process.argv.slice(2)
   const wanted = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'all'
@@ -264,6 +308,10 @@ function main() {
   // The driver is a script, not a program: a script path handed to spawn is EFTYPE on Windows, so
   // the interpreter is named here and the plan prints it.
   const python = argValue(argv, '--python', 'python')
+  // The C++ column is named by the caller: the machine that runs the window may have no g++, and a
+  // compiler it does have (clang++, cl) is stated here with its own flags rather than guessed at.
+  const cxx = argValue(argv, '--cxx', 'g++')
+  const cxxFlags = argValue(argv, '--cxx-flags', '-O2 -std=c++17').split(/\s+/).filter(Boolean)
   const node = process.execPath
   const metaFile = argValue(argv, '--write-meta')
   const pin = argValue(argv, '--pin', '')
@@ -379,7 +427,7 @@ function main() {
         fs.writeFileSync(source, cppDriver(program), 'utf8')
         return {
           program: program.id,
-          argv: ['g++', '-O2', '-std=c++17', '-I', path.dirname(path.join(refs, program.cpp)), source, '-o', path.join(scratch, program.id)],
+          argv: [cxx, ...cxxFlags, '-I', path.dirname(path.join(refs, program.cpp)), source, '-o', path.join(scratch, program.id)],
           needs: program.cpp,
           binary: path.join(scratch, program.id)
         }
@@ -400,6 +448,12 @@ function main() {
       ? { path: camel, sha256: sha256Of(camel) }
       : { read: false, why: 'no --camel was named: these readings are the reference programs\' own and claim no Camel build' },
     refs: refsNote,
+    // The toolchains belong to this reading and are not the Camel binary: a cross-language column is
+    // taken with its interpreters, and `perf-startup`'s `binary.sha256` stays that reading's own.
+    cxx: { command: cxx, flags: cxxFlags },
+    toolchains: dryRun
+      ? { unread: 'not read in a dry run: the toolchains are asked of the programs when the window runs' }
+      : readToolchains(python, cxx),
     framing:
       'the timed interval is the algorithm body the entry expression names, measured inside the process by the language\'s own monotonic clock; import, argument parsing and printing are outside it',
     clocks: { cpython: 'time.perf_counter_ns()', node: 'process.hrtime.bigint()', gxx: 'std::chrono::steady_clock, read around the benchmark object\'s body' },
