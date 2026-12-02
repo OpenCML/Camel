@@ -3360,13 +3360,12 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     }
     const Value xs          = eval(act, norm.front());
     const TensorFacts array = factsOf(xs);
-    if (!array.dtype || !array.shape || array.shape->empty() || !(*array.shape)[0]) {
+    if (!array.dtype) {
         unsupported(
             act,
-            "the length of the array a comprehension walks is not known when the model is "
-            "written: the export states the rounds of a comprehension from that length");
+            "the array a comprehension walks has no element type, and a round's value is stated "
+            "by it");
     }
-    const int64_t rounds = *(*array.shape)[0];
     // One port per component of the element: the round's element is what the body reads by those
     // ports (`builder_control.cpp` declares them from the element's type).
     const auto ports = g->regionPorts(bodyRegion);
@@ -3383,55 +3382,128 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     if (elementType == nullptr) {
         unsupported(act, "the element a comprehension walks has no type");
     }
-    // What one round gives, stated by the array it comes from: the element's shape is the array's
-    // with the iterated axis dropped, which the array's own facts state.
-    std::vector<Value> results;
-    results.reserve(static_cast<size_t>(rounds));
-    for (int64_t round = 0; round < rounds; ++round) {
-        // The round is a region of this graph, so its activation is this one with a memo layer of
-        // its own: what a round computes lives in the subgraph that round is emitted in.
-        Activation one;
-        one.graph = g;
-        one.ports = act.ports;
-        one.memo  = act.memo;
-        one.memo.emplace_back();
-        const std::string gathered = emitter_.node(
+    const camel::runtime::GCRegion *eachBody = g->region(bodyRegion);
+    if (eachBody == nullptr || eachBody->result == camel::runtime::kInvalidNodeRef) {
+        unsupported(act, "the body of a comprehension gives no value");
+    }
+    // What one round gives: the array's element type, and the element's shape, which the array
+    // states by dropping the iterated axis (`f32[4]` says a round gives one f32; an open rank
+    // leaves the shape to the element's own type).
+    const auto roundFacts = [&]() -> TensorFacts {
+        switch (elementType->code()) {
+        case TypeCode::Bool:
+        case TypeCode::Int32:
+        case TypeCode::Int64:
+        case TypeCode::Float32:
+        case TypeCode::Float64:
+            return TensorFacts{array.dtype, tensor::StaticShape{}};
+        default:
+            break;
+        }
+        TensorFacts facts = tensor::tensorFactsOf(elementType);
+        if (!facts.shape && array.shape && array.shape->size() > 1) {
+            facts.shape = tensor::StaticShape(array.shape->begin() + 1, array.shape->end());
+        }
+        return facts;
+    };
+    const TensorFacts perRound = roundFacts();
+    if (!perRound.dtype) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {}, which the model cannot state: the array it "
+                "is collected into is one tensor of one dtype",
+                elementType->toString()));
+    }
+    // The element of a round is `Gather(xs, round)` -- the element the interpreter takes -- and the
+    // round it is counted in is the node's last `with` input (`builder_control.cpp`: the body's
+    // result, then the condition's, then the slot the rounds are counted in).
+    const auto roundOf = [&](const std::string &index) {
+        const std::string name = emitter_.node(
             "Gather",
-            {emitter_.operand(xs, array.dtype), int64ScalarOperand(emitter_, round)},
+            {emitter_.operand(xs, array.dtype), index},
             {Attribute::makeInt("axis", 0)},
             "each_element");
-        one.ports.insert_or_assign(ports.front(), elementValueOf(gathered, elementType, array));
-        // The round is counted in the node's last `with` input (`builder_control.cpp`: the body's
-        // result, then the condition's, then the slot the rounds are counted in).
-        one.ports.insert_or_assign(
-            with.back(),
-            Value::symbolicScalar(int64ScalarOperand(emitter_, round), type::Type::Int64()));
-        const camel::runtime::GCRegion *region = g->region(bodyRegion);
-        if (region == nullptr || region->result == camel::runtime::kInvalidNodeRef) {
-            unsupported(act, "the body of a comprehension gives no value");
+        return elementValueOf(name, elementType, array);
+    };
+    const auto roundActivation = [&]() {
+        // The round is a region of this graph, so its activation is this one with a memo layer of
+        // its own: what a round computes lives in the subgraph that round is emitted in.
+        Activation round;
+        round.graph = g;
+        round.ports = act.ports;
+        round.memo  = act.memo;
+        round.memo.emplace_back();
+        return round;
+    };
+    if (array.shape && !array.shape->empty() && (*array.shape)[0].has_value()) {
+        // The length is known when the model is written, so the rounds are too: each is emitted
+        // once, on its own element, and the array is the rounds' values in round order (a rank-0
+        // element is unsqueezed to the length-1 row `Concat` joins). No Loop is needed.
+        const int64_t rounds = *(*array.shape)[0];
+        std::vector<Value> results;
+        results.reserve(static_cast<size_t>(rounds));
+        for (int64_t round = 0; round < rounds; ++round) {
+            Activation each = roundActivation();
+            each.ports.insert_or_assign(
+                ports.front(),
+                roundOf(int64ScalarOperand(emitter_, round)));
+            each.ports.insert_or_assign(
+                with.back(),
+                Value::symbolicScalar(int64ScalarOperand(emitter_, round), type::Type::Int64()));
+            results.push_back(eval(each, eachBody->result));
         }
-        results.push_back(eval(one, region->result));
+        std::vector<std::string> rows;
+        rows.reserve(results.size());
+        for (const Value &result : results) {
+            rows.push_back(emitter_.node(
+                "Unsqueeze",
+                {emitter_.operand(result, array.dtype), emitter_.int64s(std::vector<int64_t>{0})},
+                {},
+                "each_round"));
+        }
+        const std::string collected =
+            emitter_.node("Concat", rows, {Attribute::makeInt("axis", 0)}, "each_collect");
+        tensor::StaticShape shape{rounds};
+        if (perRound.shape) {
+            shape.insert(shape.end(), perRound.shape->begin(), perRound.shape->end());
+        }
+        return Value::symbolic(collected, array.dtype, shape);
     }
-    // The rounds' values are the array's elements, in round order: an ONNX array is one axis, and
-    // every element takes one position on it (a rank-0 element is unsqueezed to the length-1 row
-    // `Concat` joins).
-    std::vector<std::string> rows;
-    rows.reserve(results.size());
-    for (const Value &result : results) {
-        rows.push_back(emitter_.node(
-            "Unsqueeze",
-            {emitter_.operand(result, array.dtype), emitter_.int64s(std::vector<int64_t>{0})},
-            {},
-            "each_round"));
-    }
-    const std::string collected =
-        emitter_.node("Concat", rows, {Attribute::makeInt("axis", 0)}, "each_collect");
-    tensor::StaticShape shape{rounds};
-    const TensorFacts element = tensor::tensorFactsOf(elementType);
-    if (element.shape) {
-        shape.insert(shape.end(), element.shape->begin(), element.shape->end());
-    }
-    return Value::symbolic(collected, array.dtype, shape);
+    // The length is not known when the model is written: the rounds are an ONNX Loop whose trip
+    // count is read from the array's shape at run time (`Shape` + `Gather`), the mechanism the
+    // source's own loops are emitted through (evalLoopNode), so there is one loop lowering and not
+    // a second. One scan output per tensor of a round's value; the rounds' values stacked along the
+    // new first axis are the array the node's value is, and their number is the dimension the model
+    // does not state.
+    const std::string shapeName = emitter_.node("Shape", {emitter_.operand(xs)}, {}, "each_shape");
+    const std::string trip      = emitter_.node(
+        "Gather",
+        {shapeName, int64ScalarOperand(emitter_, 0)},
+        {Attribute::makeInt("axis", 0)},
+        "each_trip");
+    std::vector<ScanColumn> columns(1);
+    columns.front().facts       = perRound;
+    columns.front().slot        = 0;
+    columns.front().ordinal     = 0;
+    const LoopEmission emission = emitLoopScanning(
+        act,
+        trip,
+        {},
+        [&](const Value &round, const std::vector<Value> &) {
+            Activation one = roundActivation();
+            one.ports.insert_or_assign(
+                ports.front(),
+                roundOf(emitter_.operand(round, TypeCode::Int64)));
+            one.ports.insert_or_assign(with.back(), round);
+            return std::pair<std::optional<std::string>, std::vector<Value>>{
+                std::nullopt,
+                {eval(one, eachBody->result)}};
+        },
+        columns,
+        std::nullopt,
+        std::nullopt);
+    return emission.scans.front();
 }
 
 namespace {

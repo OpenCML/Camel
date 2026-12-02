@@ -148,6 +148,47 @@ assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left,
 timeout_ms = 10000
 
 [[tests]]
+name = "export_each_map_dynamic"
+desc = "A comprehension whose array states no length exports as an ONNX Loop. `f32[]` is a dimension the model does not state, so the rounds are not known when the model is written and cannot be emitted one by one: the EACH node becomes one `Loop` whose trip count is `Shape(xs)` gathered at 0 -- read when the model runs -- and whose scan output, the rounds' values stacked along the new first axis, is the array the node's value is. The body gathers the round's element and multiplies it, so the loop carries nothing between rounds."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_each_map_dynamic.cml"
+args = ["--comprehension", "each", "${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_each_map_dynamic.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map_dynamic.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `one loop for the rounds, got ${model.ops}`)
+assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is read from the array's shape, got ${model.ops}`)
+assert(count('Mul') === 0, `the round's multiply is inside the loop body, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "ort_each_map_dynamic"
+tier = "slow"
+desc = "The Loop the dynamic-length comprehension is exported as, run on ONNX Runtime at two lengths with the same model file: the model of export_each_map_dynamic.cml doubles an array whose length the model was never told, so running it on four elements and on seven says the round count is read at run time. Each result is compared with the analytic `2 * x` within 1e-6, not through Camel's own run of the comprehension."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_each_map_dynamic.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort each map dynamic: 0 failing", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
 name = "ort_each_map"
 tier = "slow"
 desc = "The rounds the EACH node is exported as, run on ONNX Runtime: the model of export_each_map.cml doubles an array of four elements and the result is compared with the analytic `2 * x` within 1e-6, for the program's own array, one with negative elements and one with fractions. The comparison does not go through Camel's own run of the comprehension."
