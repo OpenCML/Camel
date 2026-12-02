@@ -30,3 +30,11 @@ The logical input payload is `batch × (features × 4 + 8)` bytes per completed 
 With `--profile-camel PATH`, the driver also reruns both legs outside the timing samples. The Camel profiling executable supplies full-process kernel, transfer, byte and synchronization counters. PyTorch Kineto supplies individual GPU copy sizes by direction during training only. The report records the scopes separately and explicitly flags when Kineto saw no H2D events. These counters do not enter the timing ratios.
 
 For `--phase step`, the profiler runs one additional Camel process with the same data and one fewer update. The `camel_last_step` field reports the difference in whole-process counters alongside the shorter run's counts. Both runs observe the loss and four updated parameter leaves at every step. The difference includes those observations and any extra compilation or synchronization. Individual transfers have no tensor names in these counters.
+
+To measure the original showcase's transfer behavior, run the small residency probe with a profiling build. It uses the showcase's own loop and observations, runs one update and then two in separate processes, and checks that their loss prefix matches. Input files are copied into separate scratch directories so the trainer can save and reload each checkpoint independently.
+
+```powershell
+python benchmarks/e16gpu/c2_residency.py --camel out/latest/bin/camel.exe --data tmp/test/c2-smoke --batch 4 --out tmp/test/c2-residency.json
+```
+
+`extra_step_delta` gives the change in transfer count, bytes in each direction, kernel submissions, synchronizations and compilations. Compare the uploaded bytes with `logical_batch_bytes`. The counters cover each whole process, including setup and final evaluation. Identifying an individual parameter transfer requires a transfer trace.
