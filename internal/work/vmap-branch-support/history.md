@@ -47,3 +47,20 @@
 **两条钉值用例暂不进车**：共享走查器只有 `vmap` 一个客户，`VmapHost::liftBranch` 是兄弟车道 `lane-stdlib-reds` 那一半（`select` 通路），`jvp` 不走共享走查器所以测不到这笔。用例文本（`.cml` 与 plan 条目）已转给该车道，并进它那一车；落地后由 `lane-witness` **终判**"钉的是这一笔、不是 `select`"。
 
 **兄弟车道的两个卡点与结论**：① `select` 的"按类型拿函数实例"没有公开口（库函数在 C++ 侧是"按程序 + 入口图"调用的，`camel_pass_applier.cpp` 注释写死了这条），已要求限时查 `instantiateGenericAs` / `genericRuleInstance` 同族 / `StaticProgramFunction`，找不到就报候选签名、由决策者定要不要给走查器加一个 `callNamed` 口；② "臂里有副作用"的具名拒绝预扫不到节点——正解是**别预扫**：臂在源图里是一个 call 节点（`GCRegion::callSite` 注释："Arm: the call of the graph that is the arm, until it is inlined"），且 `nodeRegion(at) == 臂区域号` 是**相等**判据而臂里的块带 tags 时会再开一个 `Block` 注释区域（必漏），应在 lift 那一刻用 `isAncestorOf(armRegion, nodeRegion(ref))` 判断。
+## 2026-12-03 04:30–04:50 带批条件选两臂：从"造库函数调用"改判为"规则集里的规则"（A2 → A3）
+
+**决策者裁 A2**（`D-1202-386`）：带批条件选两臂写成 **vmap 规则集里的一条规则**，规则体里普通地调 `select`——程序变换本来就是"三个图算子之上的库、规则集用 Camel 写"这个形状，不需要变换在运行期把库函数实例降进程序。四条要求：一条泛型规则覆盖所有元素类型；走查器遇带批条件**只问规则集**；规则集没接住时 `closeBranch` 默认**仍具名拒绝**；`A1`（变换在运行期把库函数实例降进程序）记冻结后的设计卡。
+
+**A1 为什么不成**（车道查清的地形，留着给设计卡）：实体查找 `Builder::preludeEntity`、模板列表 `genericTemplatesOfEntity` / `detail::EntityAccess::genericTemplates`、实例化 `instantiateGenericAs(tmpl, expected, tmpl->func, why)` 都有口；但实例化给的是**编译期** `DraftGraphBuilder`，走查器手里只有**运行期** `GraphDraftGroup`（`reserve`/`transaction`/`encode`/`program()`）⇒ "编译期实例图 → 运行期 `GraphId`"这条降图通道不存在，那是 `graph_encode.cpp` 在编译流程里整批做的事。**A2′（按名造 call）也不成**：只是把同一堵墙挪到"造 call 节点"。
+
+**A3 落地形态（机制已端到端证实）**：规则集按 **head + 元数**归档，`lookupRule`/`vmapRuleByHead` 这条键**不依赖节点**，所以分支处可以直接查规则：
+- `vmap.cml` 先声明 `export func select_choice::<T>(c: bool[], a: T[], b: T[]) => T[] { select(c, a, b) }`，再写 `export rule vmap_rule_select::<T>(…) { select_choice(c, a, b) => func (bc, ba, bb) { select(bc, ba, bb) } }`——规则左式会**绑定**这个名字，右式再写 `select` 会报 `'select' is a name its left side binds`，所以那行 `func` 声明是必需的；
+- `closeBranch` 带批条件 ⇒ `vmapRuleByHead("select_choice", 3)`，取源图 `Arm` 区（按 `index` 排序）各臂 `lifted(arm->result).chain` 作实参，走 `batchThroughRule` 那条既有 `genericRuleInstance` + `calleeGraphOf` + `::Function::create` 路径，只把"从端口取实参"换成"给实参"。
+
+**证据**：规则被查到、`select` 真被调到；基线那句 `vmap does not batch a branch yet …` **整段消失**。
+
+**又露两处缺口（新判据）**：
+1. `reinterp_walk.cpp:525-527` 参数批化时**丢了常量标记**（对照 `:570-571` 常量那条有 `constant = true`）⇒ `scaled(x, true)` 的一行掩码被当成批送进 `select`，`zip` 报 "1 vs 3"。walker 的缺陷，改法只准"从实参 lift 拷 `constant`"、单列一笔（与栈车同文件，walk 车先落、这笔随后）。
+2. `rulesets/vmap.cml` **没有任何比较规则**（`gt/lt/ge/le/eq` 全无），`vmap` 又只收一元函数 ⇒ "条件是一批"今天**写不出来**（`if x > 0.0` 报 `vmap has no rule for ':op/gt_d'`）。按既有元素级形状补 `gt/lt/ge/le/eq`；右式 `bx > by` 必须真解析到既有算子，解析不到就报缺、不许在规则里自己 `zip` 一份。
+
+**验收（两条并存）**：体内比较条件走规则（float `x > 0.0` 钉 `[2.0, 4.0, 6.0]`、int `x < 8` 钉 `[7, 0]`）+ 体内常量条件/常量实参走老路；外加负例"规则集没有 `select_choice` 时具名拒绝"。
