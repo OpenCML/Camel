@@ -118,6 +118,42 @@ camel::core::type::TupleType *pairTypeOf(camel::core::type::Type *type) {
     return camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{type, type});
 }
 
+/// How the lift carries a value of `type` through a body, asked of a type and of nothing else.
+///   * `Pair`: the value has a tangent space of its own (`pairTypeOf`), or it is an aggregate whose
+///     members all have one -- the lift is the pair `(value, tangent)` of the whole (`liftedShapeOf`).
+///   * `Members`: an aggregate of which some members have a tangent space and some have none (a
+///     counter beside a sum, an integer array beside a weight). It has no tangent as a whole and a
+///     tangent all the same (`hasPartialTangent`): the lift is the tuple of its members' lifts, a
+///     pair for each member that has one and the value itself for the others, and the answer of a
+///     function is the pair of the whole again, written from the members at the exit.
+///   * `Plain`: no member has a tangent space; the value is carried as it is.
+/// Every place that writes or reads a lifted aggregate asks this one function.
+enum class Carriage { Plain, Pair, Members };
+
+Carriage carriageOf(camel::core::type::Type *type) {
+    using camel::core::type::TypeCode;
+    if (type == nullptr) {
+        return Carriage::Plain;
+    }
+    if (pairTypeOf(type) != nullptr) {
+        return Carriage::Pair;
+    }
+    if (type->code() != TypeCode::Tuple && type->code() != TypeCode::Struct) {
+        return Carriage::Plain;
+    }
+    const size_t count = camel::core::aggregateSize(type);
+    size_t paired      = 0;
+    for (size_t j = 0; j < count; ++j) {
+        if (pairTypeOf(camel::core::aggregateElement(type, j)) != nullptr) {
+            ++paired;
+        }
+    }
+    if (paired == 0) {
+        return Carriage::Plain;
+    }
+    return paired == count ? Carriage::Pair : Carriage::Members;
+}
+
 /// `Lift<T>` -- declared in `lift.h` with its three cases, defined below the signature law it
 /// answers with (`liftSignature`), because a function's lift *is* its lifted signature and the two
 /// must not be able to disagree.
@@ -1079,23 +1115,20 @@ struct JvpLift {
             code != camel::core::type::TypeCode::Struct) {
             return nullptr;
         }
+        // Only an aggregate carried member by member has a lifted type of its own: a pair is the
+        // pair of the whole (`liftedShapeOf`) and a plain value is the value it is, and answering
+        // a tuple of pairs for either would be a second, disagreeing reading of a type the law
+        // already answers.
+        if (carriageOf(valueType) != Carriage::Members) {
+            return nullptr;
+        }
         const size_t count = camel::core::aggregateSize(valueType);
         std::vector<Type *> lifted;
         lifted.reserve(count);
-        size_t paired = 0;
         for (size_t j = 0; j < count; ++j) {
             Type *memberType      = camel::core::aggregateElement(valueType, j);
             TupleType *memberPair = pairOf(memberType);
-            paired                = paired + (memberPair != nullptr ? 1 : 0);
             lifted.push_back(memberPair != nullptr ? static_cast<Type *>(memberPair) : memberType);
-        }
-        // "Not all alike" is the whole of the rule: an aggregate whose members all have a pair is
-        // the pair of the aggregate (`liftedShapeOf`), and one whose members have none is the value
-        // it is. Answering a lifted type here for either of those would be a second, disagreeing
-        // reading of a type the law already answers -- a struct of floats would come out as a tuple
-        // of pairs, which is the same type written the other way round and not the same value.
-        if (paired == 0 || paired == count) {
-            return nullptr;
         }
         return TupleType::create(std::move(lifted));
     }
@@ -1291,6 +1324,20 @@ struct JvpLift {
         const std::array<gc_node_ref_t, 2> halves{half, halfTangent};
         return fillTupleOf(pairType, halves);
     }
+    /// The tangent of a value whose type has no tangent space: the zero of its own type -- a constant
+    /// for a number, the space's `zeros_like` over the value for an array.
+    gc_node_ref_t discreteZeroOf(Type *type, gc_node_ref_t value) {
+        if (const std::optional<slot_t> zero = camel::core::discreteZeroSlot(type)) {
+            return draft.materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
+        }
+        if (const std::string zeroUri = camel::core::discreteZeroOperatorOf(type);
+            !zeroUri.empty() && value != rt::kInvalidNodeRef) {
+            const gc_node_ref_t zero = draft.addOperNode(type, nullptr, zeroUri);
+            draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&value, 1));
+            return zero;
+        }
+        return rt::kInvalidNodeRef;
+    }
     /// The value and the tangent of a loop's value read member by member, for a loop whose value
     /// mixes states with a tangent space and states without one: the lift carries it as the tuple of
     /// its members' lifts, and the function that answers it answers the pair of the whole.
@@ -1303,6 +1350,9 @@ struct JvpLift {
             return std::nullopt;
         }
         Type *const valueType = const_cast<Type *>(loopFace->dataType());
+        if (carriageOf(valueType) != Carriage::Members) {
+            return std::nullopt;
+        }
         // A construction of such a tuple recorded the value and the tangent of each member it lists.
         if (const auto fields = fieldsOfStructFill.find(copyOf[loopRef]);
             fields != fieldsOfStructFill.end()) {
@@ -1328,12 +1378,11 @@ struct JvpLift {
                     tangents.push_back(fields->second[j].second);
                     continue;
                 }
-                const std::optional<slot_t> zero = camel::core::discreteZeroSlot(memberType);
-                if (!zero.has_value()) {
+                const gc_node_ref_t zero = discreteZeroOf(memberType, values.back());
+                if (zero == rt::kInvalidNodeRef) {
                     return std::nullopt;
                 }
-                tangents.push_back(
-                    draft.materializeStaticValue(*zero, memberType, rt::kGCNodeFlagConstant));
+                tangents.push_back(zero);
             }
             return std::make_pair(
                 fillTupleOf(valueType, values),
@@ -1378,13 +1427,12 @@ struct JvpLift {
                 tangents.push_back(halfTangent);
                 continue;
             }
-            const std::optional<slot_t> zero = camel::core::discreteZeroSlot(memberType);
-            if (!zero.has_value()) {
+            values.push_back(member);
+            const gc_node_ref_t zero = discreteZeroOf(memberType, member);
+            if (zero == rt::kInvalidNodeRef) {
                 return std::nullopt;
             }
-            values.push_back(member);
-            tangents.push_back(
-                draft.materializeStaticValue(*zero, memberType, rt::kGCNodeFlagConstant));
+            tangents.push_back(zero);
         }
         return std::make_pair(
             fillTupleOf(valueType, values),
