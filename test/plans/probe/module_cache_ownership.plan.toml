@@ -8,8 +8,9 @@ tags = ["probe", "module-cache", "ownership"]
 # account for every root subgraph (F1: none is unowned, F5: the counts add up), and an instance of a
 # generic function is owned by the unit that asked for it while its body stays the template's.
 #
-# The cross-segment callee reference count is a reading, not an invariant: it says whether a segment
-# can carry only its own graphs or must carry the references that leave it.
+# The payload graph reference count is the reading, not an invariant: it says whether a segment can
+# carry only its own graphs or must carry the references that leave it -- and on these programs it is
+# empty, which the assertions say out loud.
 
 [[tests]]
 name = "two_units.ownership"
@@ -26,7 +27,7 @@ const line = input.normalized.stderr.split('\n').find((text) => text.includes('U
 if (!line) {
     fail('the build printed no unit ownership line')
 }
-const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); cross-segment callee refs (\d+);/.exec(line)
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); payload graph refs (\d+) \(cross-segment (\d+)\); call sites (\d+);/.exec(line)
 if (!found) {
     fail('the unit ownership line does not have the shape this test reads: ' + line)
 }
@@ -43,7 +44,9 @@ const counts = {
     segments: Number(found[10]),
     segmentNames: found[11],
     segmentGraphs: Number(found[12]),
-    crossRefs: Number(found[13])
+    payloadRefs: Number(found[13]),
+    crossRefs: Number(found[14]),
+    callSites: Number(found[15])
 }
 assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
 assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
@@ -54,6 +57,14 @@ assert(counts.instanceGraphs === 0 || counts.instanceOwners !== 'none', counts.i
 assert(counts.segments >= 1, 'the program was cut into no segment at all')
 assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
 assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
+// The two numbers below are the reading this plan exists for, and both are zero on this program.
+// A zero that came from an empty instrument would read as an answer, so the second assertion says
+// so out loud: the draft holds no payload graph reference at all, so crossRefs is zero because
+// there is nothing to count and not because the segments happen not to reach each other. When the
+// intermediate representation starts carrying those references, this fails and the reading is taken
+// again -- which is the point of keeping the empty reading as an assertion.
+assert(counts.crossRefs === 0, counts.crossRefs + ' payload graph reference(s) name a graph another segment owns')
+assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' payload graph reference(s): the reading is no longer empty, so the zero above has to be read again')
 '''
 
 [[tests]]
@@ -71,7 +82,7 @@ const line = input.normalized.stderr.split('\n').find((text) => text.includes('U
 if (!line) {
     fail('the build printed no unit ownership line')
 }
-const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); cross-segment callee refs (\d+);/.exec(line)
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); payload graph refs (\d+) \(cross-segment (\d+)\); call sites (\d+);/.exec(line)
 if (!found) {
     fail('the unit ownership line does not have the shape this test reads: ' + line)
 }
@@ -88,7 +99,9 @@ const counts = {
     segments: Number(found[10]),
     segmentNames: found[11],
     segmentGraphs: Number(found[12]),
-    crossRefs: Number(found[13])
+    payloadRefs: Number(found[13]),
+    crossRefs: Number(found[14]),
+    callSites: Number(found[15])
 }
 assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
 assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
@@ -100,4 +113,12 @@ assert(counts.instanceOwners !== 'none', 'the instance graphs have no owning uni
 assert(counts.segments >= 1, 'the program was cut into no segment at all')
 assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
 assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
+// The two numbers below are the reading this plan exists for, and both are zero on this program.
+// A zero that came from an empty instrument would read as an answer, so the second assertion says
+// so out loud: the draft holds no payload graph reference at all, so crossRefs is zero because
+// there is nothing to count and not because the segments happen not to reach each other. When the
+// intermediate representation starts carrying those references, this fails and the reading is taken
+// again -- which is the point of keeping the empty reading as an assertion.
+assert(counts.crossRefs === 0, counts.crossRefs + ' payload graph reference(s) name a graph another segment owns')
+assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' payload graph reference(s): the reading is no longer empty, so the zero above has to be read again')
 '''
