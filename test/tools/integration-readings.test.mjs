@@ -14,8 +14,11 @@
  * that both carry the trailer (allowed, one of them `docs-only`), the same two with the trailer
  * missing from the second (refused, naming that merge and not the first), and a single-parent
  * commit on top (refused by the shape rule). The trailer is read from the commit's own message,
- * so a sentence that merely mentions a reading does not count. Then the build rule: a merge that adds
- * a file under `src/` is refused while nothing records a build, allowed once its commit is recorded,
+ * so a sentence that merely mentions a reading does not count. A `Lane-Reading:` that is in the
+ * message but folded onto a second line is refused with the sentence that names that shape -- the
+ * line is there, the trailer parser does not read it -- and not with the "without a trailer" one.
+ * Then the build rule: a merge that adds a file under `src/` is refused while nothing records a
+ * build, allowed once its commit is recorded,
  * and still allowed with a documentation merge on top of it that was not built itself. The reading
  * rule is the same walk: refused with a build record and no reading, refused with a reading that
  * has new reds, allowed with `new=0`, and a documentation-only range is allowed with neither.
@@ -127,6 +130,24 @@ check(
     refused.out,
 );
 
+// The reading present as a line but folded onto a second one: `Lane-Reading:` is in the message, and
+// the trailer parser does not read it. The refusal says which of the two shapes it is, because the
+// author of this one has the line already and would look for a missing one.
+const folded = build('Merge lane/two\n\n- lane two\n\nLane-Reading: plan x green and\nfurther notes here');
+const foldedOut = pushIntegration(folded.dir, shell, folded.second, folded.tip);
+check(
+    'a folded Lane-Reading line is refused and named as present but not a trailer',
+    foldedOut.status === 1 &&
+        foldedOut.out.includes(folded.second) &&
+        foldedOut.out.includes('the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer'),
+    foldedOut.out,
+);
+check(
+    'a folded Lane-Reading line is not reported as a missing one',
+    foldedOut.status === 1 && !/does not say/.test(foldedOut.out) && foldedOut.out.includes('without a Lane-Reading trailer'),
+    foldedOut.out,
+);
+
 // The shape rule is still in force beside the trailer: a lane commit that is not a merge is refused
 // as a lane commit, and the trailer check does not have to say anything about it.
 fs.writeFileSync(path.join(allPresent.dir, 'page.md'), 'a page\n');
@@ -211,7 +232,7 @@ const docs = build('Merge lane/two\n\n- lane two\n\nLane-Reading: docs-only');
 const docsOnly = pushIntegration(docs.dir, shell, docs.second, docs.tip);
 check('a range that changes no build input is allowed with no record of either kind', docsOnly.status === 0, docsOnly.out);
 
-for (const one of [allPresent, missing, code, bare, docs]) fs.rmSync(one.dir, { recursive: true, force: true });
+for (const one of [allPresent, missing, folded, code, bare, docs]) fs.rmSync(one.dir, { recursive: true, force: true });
 
 const failed = checks.filter((one) => !one.holds);
 for (const one of failed) {
