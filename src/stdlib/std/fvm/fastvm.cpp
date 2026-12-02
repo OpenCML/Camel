@@ -1327,6 +1327,8 @@ void FastVMSchedPass::evalMarkedOperator_isolate(
     requireNestedCallRoom(&currFrame);
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
+    // The frames of the call are the ones a fault inside it unwinds; the caller's are not.
+    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
     Frame *frame                   = framePool_.acquire(site.runtimeGraph->frameLayout());
     populateMarkedCallFrame(frame, func, std::span<const slot_t>(args, argCount));
 
