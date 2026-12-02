@@ -29,6 +29,11 @@ class FunctionCallScope {
     FunctionInvoker invoker_;
     FunctionCallScope *previous_;
 };
+/// Whether this thread is inside a call scope at all. An operator without `callsGraphs` installs an
+/// empty scope to mask the one around it, and a caller that can see there is no scope around it can
+/// leave the install out: with none, `invokeFunction` refuses with the same fault the empty scope
+/// makes it refuse with (function_call.cpp).
+bool hasCallScope();
 // Inputs must remain rooted until binding. Store/root the result before a safepoint.
 // Only legal inside the current thread's declared callsGraphs native operator.
 slot_t invokeFunction(

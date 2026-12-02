@@ -790,12 +790,38 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         oper.prepared = true;
     }
 
-    // What the walk does at each node of the linear order: its kind and, for an operator, how its
-    // function is called. Both are facts of this graph version, so they are read once here -- an
-    // `each` round used to look them up again in every round (see runNodesInRange).
-    plan->linearActions.resize(plan->topo.size());
+    // What the walk does at each node of the linear order, and -- for an operator whose function is
+    // a plain pointer -- everything its call needs. Both are facts of this graph version, so they
+    // are read once here: an `each` round used to look them up again in every round (see
+    // runNodesInRange). The `opers` table above is filled by this loop, so the steps that copy
+    // from it come after it.
+    plan->linearSteps.resize(plan->topo.size());
     for (size_t i = 0; i < plan->topo.size(); ++i) {
-        plan->linearActions[i] = static_cast<uint8_t>(linearActionOf(graph, plan->topo[i]));
+        const gc_node_ref_t ref   = plan->topo[i];
+        LinearStep &step          = plan->linearSteps[i];
+        const LinearAction action = linearActionOf(graph, ref);
+        step.action               = static_cast<uint8_t>(action);
+        if (action != LinearAction::LinearOper && action != LinearAction::CallsGraphsOper &&
+            action != LinearAction::MarkedOper) {
+            continue;
+        }
+        const size_t position = ref < plan->shared->topoIndexByRef.size()
+                                    ? plan->shared->topoIndexByRef[ref]
+                                    : camel::runtime::ExecPlan::kNotInPlan;
+        step.resultSlot       = static_cast<uint32_t>(dataIndexOf(graph, ref));
+        step.resultType       = graph->node(ref)->dataType();
+        step.attrs            = graph->nodeAttrs(ref);
+        step.oper             = graph->nodeBodyAs<GCOperBody>(ref)->oper;
+        // A row at this position is a counted handle's hold or give-back (exec_plan.cpp,
+        // applyRefEntriesAtPosition). Most positions have none, and a call with none is not one:
+        // the table is the one `applyRefEntriesForNode` would walk, so skipping the call when it is
+        // empty skips nothing that would have run.
+        step.hasRows = !plan->shared->refActionsAt(position).empty();
+        if (ref < plan->opers.size() && plan->opers[ref].prepared) {
+            step.withBegin = plan->opers[ref].withBegin;
+            step.normBegin = plan->opers[ref].normBegin;
+            step.end       = plan->opers[ref].end;
+        }
     }
 
     if (!forceLinear_) {
@@ -2456,16 +2482,78 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     return true;
 }
 
+slot_t TaskflowExecSchedPass::runLinearOperator(
+    const GraphPlan &plan, const LinearStep &step, gc_node_ref_t nodeRef, Frame *frame) {
+    auto *graph = plan.graph;
+    // The function this node ran as before. Null the first time: then the operator is looked up
+    // by its URI and recorded (executePreparedOperator), which is the same call this makes once
+    // the pointer is there.
+    const operator_t function = plan.resolvedOpers[nodeRef].load(std::memory_order_acquire);
+    if (function == nullptr) [[unlikely]] {
+        return executePreparedOperator(graph, nodeRef, frame, &plan);
+    }
+    const data_arr_t wargs{plan.operArgs.data() + step.withBegin, step.normBegin - step.withBegin};
+    const data_arr_t nargs{plan.operArgs.data() + step.normBegin, step.end - step.normBegin};
+    FrameArgsView withView(*frame, wargs);
+    FrameArgsView normView(*frame, nargs);
+    withView.setResultType(step.resultType);
+    normView.setResultType(step.resultType);
+    withView.setAttrs(step.attrs);
+    normView.setAttrs(step.attrs);
+    setCallOperator(withView, normView, step.oper);
+    if (camel::core::effect_trace::enabled()) [[unlikely]] {
+        camel::core::effect_trace::setSite(graph->nodeOrigin(nodeRef));
+    }
+    // The call, and the rows the plan has at its position. The scope is the one a caller that
+    // runs element calls installs: an operator without callsGraphs masks it with an empty one so
+    // a function invocation cannot reach it -- and with no scope around this thread at all there
+    // is nothing to mask (`invokeFunction` refuses either way: function_call.cpp).
+    const auto call = [&]() -> slot_t {
+        const bool anchorWanted = camel::core::mm::allocatorChecks().printForeignResources;
+        camel::runtime::CountedBoxesBracket boxes;
+        if (anchorWanted) {
+            boxes.begin();
+        }
+        const slot_t result = function(withView, normView, *context_);
+        if (anchorWanted) {
+            camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
+        }
+        return result;
+    };
+    slot_t result = NullSlot;
+    if (camel::execute::hasCallScope()) {
+        camel::execute::FunctionCallScope invocation(*context_, camel::execute::FunctionInvoker{});
+        result = call();
+    } else {
+        result = call();
+    }
+    // The rows run after the call and before the value is published, in this position's order --
+    // the order `callOperator` gave them when every backend ran them itself.
+    if (step.hasRows) {
+        camel::runtime::applyRefEntriesForNode(
+            plan.shared != nullptr ? *plan.shared : graph->execPlan(),
+            frame,
+            nodeRef,
+            result);
+    }
+    frame->set(step.resultSlot, result);
+    return result;
+}
+
 void TaskflowExecSchedPass::runNodesInRange(
     GraphPlan &plan, Frame *frame, TaskflowGcRegion &region, size_t from, size_t to) {
     auto *graph = plan.graph;
     const std::span<const gc_node_ref_t> nodes(plan.topo);
+    const std::span<const LinearStep> steps(plan.linearSteps);
     gc_node_ref_t tillNode = kInvalidNodeRef;
     gc_node_ref_t skipNode = kInvalidNodeRef;
     gc_node_ref_t joinNode = kInvalidNodeRef;
     // Same as the whole walk: the (tail, join) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> enclosingArms;
 
+    // The region is entered and left around each node's work, as it always was: when a node may be
+    // collected is part of the scheduler's contract with the collector, not something a hoist
+    // changes. What the plan saves here is the looking up, not the entering.
     for (size_t i = from; i < to; ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
         if (tillNode != kInvalidNodeRef) {
@@ -2485,9 +2573,11 @@ void TaskflowExecSchedPass::runNodesInRange(
             tillNode = joinNode;
         }
         // What to do at this node was decided when the plan was built: the same nodes are met in
-        // every round of an `each`, and looking the kind and the operator's two declarations up
-        // again in every round is what a repetition of tiny rounds paid a node for.
-        switch (static_cast<LinearAction>(plan.linearActions[i])) {
+        // every round of an `each`, and looking the kind, the operator's declarations and the
+        // places of its arguments up again in every round is what a repetition of tiny rounds
+        // paid a node for.
+        const LinearStep &step = steps[i];
+        switch (static_cast<LinearAction>(step.action)) {
         case LinearAction::Skip:
             // A data node's value is in its slot already; a repetition inside this one is refused
             // when the plan is built, so the only LOOP node met here is this one's own.
@@ -2504,10 +2594,10 @@ void TaskflowExecSchedPass::runNodesInRange(
             (void)executePreparedOperator(graph, nodeRef, frame, &plan);
             break;
         case LinearAction::LinearOper:
-            // Neither marked nor graph-calling: the prepared operator is the whole of the work,
-            // and going through executeLinearNode for it only re-derived that in the round.
+            // Neither marked nor graph-calling: the prepared call is the whole of the work, done
+            // with what the plan already knows (runLinearOperator).
             region.enter();
-            (void)executePreparedOperator(graph, nodeRef, frame, &plan);
+            (void)runLinearOperator(plan, step, nodeRef, frame);
             region.leave();
             break;
         case LinearAction::LinearNode:
