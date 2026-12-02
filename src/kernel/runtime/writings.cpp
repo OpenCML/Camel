@@ -67,31 +67,6 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
         return "%" + std::to_string(id);
     }
     std::string text = "%" + std::to_string(id) + " ";
-    // The four operators the front end still builds as nodes of their own are named here by their
-    // shape, not by their kind (`camel/runtime/oper_shape.h`): that is
-    // the question this text asks, and it answers the same word either way.
-    switch (camel::runtime::shapeOfKind(header->kind)) {
-    case camel::ops::OperShape::Conversion:
-        text += "cast";
-        break;
-    case camel::ops::OperShape::Clone:
-        text += "copy";
-        break;
-    case camel::ops::OperShape::Construction:
-        text += "fill";
-        break;
-    case camel::ops::OperShape::Access:
-        text += "access";
-        break;
-    case camel::ops::OperShape::Entering:
-        text += "enter";
-        break;
-    case camel::ops::OperShape::Refining:
-        text += "refine";
-        break;
-    case camel::ops::OperShape::None:
-        break;
-    }
     switch (header->kind) {
     case GCNodeKind::Data:
         text += "data";
@@ -315,12 +290,6 @@ bool shapeTakesPart(
     const GraphTransaction &transaction, GCNodeKind kind, gc_slot_idx_t dataIndex, const Type *type,
     std::span<const std::byte> payload) {
     const auto &draft = transaction.graph();
-    // A conversion and an access compute their value from what they read and change nothing (the
-    // same question asked of them by their shape, not their kind).
-    const camel::ops::OperShape oper = camel::runtime::shapeOfKind(kind);
-    if (oper == camel::ops::OperShape::Conversion || oper == camel::ops::OperShape::Access) {
-        return true;
-    }
     switch (kind) {
     case GCNodeKind::Data: {
         if (dataIndex >= 0) {

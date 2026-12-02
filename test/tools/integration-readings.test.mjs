@@ -105,6 +105,14 @@ function build(secondMessage) {
     for (const [key, value] of [['user.name', 'readings test'], ['user.email', 'readings@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) {
         git(dir, ['config', key, value]);
     }
+    // The hook also asks the tree doing the push that its item files read --
+    // `node <toplevel>/scripts/work.mjs --check --no-fetch` -- and this fixture has no `internal/work/`
+    // panel to read. That rule belongs to `test/tools/work-check.test.mjs`, which runs the real tool; here
+    // the stub is that tool's answer for a tree with nothing in flight, so these checks stay about the
+    // readings rules. Without it the hook refuses every push with "internal/work does not read" and all
+    // twenty-two checks fail together, which says nothing about the readings.
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'scripts', 'work.mjs'), 'process.exit(0);\n');
     fs.writeFileSync(path.join(dir, 'base.txt'), 'base\n');
     const tip = commit(dir, 'the tip');
     for (const lane of ['one', 'two']) {

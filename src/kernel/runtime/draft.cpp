@@ -2302,10 +2302,10 @@ void GraphDraft::setSyncInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> 
             throw std::logic_error("A sync edge cannot chain a node to itself.");
         }
     }
-    // The chain is a chain: one statement is written directly before another, so a node has one
-    // sync predecessor at most (the tail of the chain reaching the block's value is the one edge
-    // that leaves it, and it is the same shape seen from the other end).
-    if (inputs.size() > 1) {
+    // The chain is a chain: one statement is written directly before another, so a statement has
+    // one sync predecessor at most. A GATE is where a block or a region hands its value on, and it
+    // may wait for several nodes.
+    if (inputs.size() > 1 && draftNode->header.kind != GCNodeKind::Gate) {
         throw std::logic_error("A sync edge joins one statement to the next one.");
     }
     if (!edgesUnchanged(DraftNodeView::syncInputs(draftNode), inputs)) {
@@ -2514,7 +2514,7 @@ void GraphDraft::dropUncalledGraphs(std::span<const GraphId> graphs) {
     std::vector<GraphId> called;
     for (gc_node_ref_t id = 0; id < nodesById_.size(); ++id) {
         const DraftNodeHeader *h = header(id);
-        if (h && h->kind == GCNodeKind::Func) {
+        if (h && (h->kind == GCNodeKind::Func || h->kind == GCNodeKind::Bind)) {
             called.push_back(calleeIdOf(id));
         }
     }
@@ -2945,11 +2945,12 @@ GraphId GraphDraft::payloadGraphAt(uint32_t index) const {
 GraphId GraphDraft::calleeIdOf(gc_node_ref_t id) const {
     const DraftNode *draftNode = node(id);
     GUARD(
-        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Func,
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Func ||
+                                 draftNode->header.kind == GCNodeKind::Bind),
         std::format(
             "reading the callee of node {}, whose kind is {}: a callee is a GCFuncRef payload, "
-            "which "
-            "only a FUNC node (kind 10) carries, so what this node holds is not a graph index",
+            "which only a FUNC node (kind 10) or a BIND node (kind 9) carries, so what this node "
+            "holds is not a graph index",
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     return payloadGraphAt(DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref);
@@ -2965,11 +2966,11 @@ void GraphDraft::setCalleeGraph(gc_node_ref_t id, GraphId callee) {
     ++mutations_;
     DraftNode *draftNode = node(id);
     GUARD(
-        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Func,
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Func ||
+                                 draftNode->header.kind == GCNodeKind::Bind),
         std::format(
             "pointing node {}, whose kind is {}, at a callee: the payload slot holds a GCFuncRef "
-            "only "
-            "when the node is a FUNC node (kind 10)",
+            "only when the node is a FUNC node (kind 10) or a BIND node (kind 9)",
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     touchRefs();

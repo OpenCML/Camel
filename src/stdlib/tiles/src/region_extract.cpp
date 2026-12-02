@@ -5,12 +5,13 @@
 
 #include "camel/core/mm/gen.h"
 #include "camel/core/operator_semantics.h"
-#include "camel/core/tags.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/loop.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/regions.h"
@@ -74,8 +75,7 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
     for (auto ref : nodes) {
         const auto *node = source.node(ref);
         require(
-            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Accs ||
-                node->kind == rt::GCNodeKind::Fill || node->kind == rt::GCNodeKind::Port ||
+            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Port ||
                 node->kind == rt::GCNodeKind::Gate,
             "unsupported node in a loop");
         auto *type = typeOf(source, ref);
@@ -193,15 +193,17 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
         const auto ref   = static_cast<rt::gc_node_ref_t>(id);
         const auto *node = source.node(ref);
         require(
-            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop ||
-                node->kind == rt::GCNodeKind::Accs,
+            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop,
             "unsupported region member");
         // A member may be a statement of its block (an operator written in an arm, or a loop
         // written in the body). Its control edges order it and carry no value, so the extracted
         // graph does not copy them: a region holds the code, not the place in a chain, and the
-        // call node the pass writes where the member was takes that place (docs/design/gpu/plan.cn.md 2.5).
+        // call node the pass writes where the member was takes that place
+        // (docs/design/gpu/plan.cn.md 2.5). A member read's one `with` argument is the member, a
+        // constant the region takes as an input.
         require(
-            node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty(),
+            node->kind == rt::GCNodeKind::Loop || rt::memberReadOf(source, ref).has_value() ||
+                rt::kernelArgumentsOf(source, ref).with.empty(),
             "context arguments in region");
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))

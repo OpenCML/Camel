@@ -97,8 +97,6 @@ NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Data;
     case GCNodeKind::Port:
         return NodeKind::Port;
-    case GCNodeKind::Fill:
-    case GCNodeKind::Accs:
     case GCNodeKind::Oper:
         return NodeKind::Oper;
     case GCNodeKind::Func:

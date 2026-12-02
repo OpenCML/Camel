@@ -22,10 +22,9 @@
  *   GCNodeKind::Brch                         NodeKind::Brch      (its JOIN is not a node here)
  *   GCNodeKind::Loop                         NodeKind::Loop
  *   GCNodeKind::Func / Call / Gate           NodeKind::Func / Call / Gate
- *   GCNodeKind::Bind                         NodeKind::Bind      (reserved: nothing makes one)
- *   GCNodeKind::Oper                         NodeKind::Oper
- *   GCNodeKind::Fill / Accs                  NodeKind::Oper      -- see the two kinds below
- *   GCNodeKind::Join / Dead           no node: `contains` is false, and the NodeRef is a gap
+ *   GCNodeKind::Bind                         NodeKind::Bind      (a closure: its context inputs are
+ * the captures) GCNodeKind::Oper                         NodeKind::Oper GCNodeKind::Join / Dead no
+ * node: `contains` is false, and the NodeRef is a gap
  *
  *   GCNode::kind                             kindOf
  *   GCNode::dataType                         typeOf

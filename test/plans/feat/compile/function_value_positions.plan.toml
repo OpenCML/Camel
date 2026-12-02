@@ -103,7 +103,7 @@ const lines = input.normalized.stdout.split('\n')
 const func = lines.find((l) => l.includes('label="inc", type="FUNC"'))
 assert(func !== undefined, `no FUNC node for inc: ${input.normalized.stdout}`)
 assert(func.includes('span="9:12-9:18"'), `the function value made by inc<1> covers inc<1>: ${func}`)
-const fill = lines.find((l) => l.includes('type="FILL"') && l.includes('span="9:12-9:18"'))
+const fill = lines.find((l) => l.includes('type="BIND"') && l.includes('span="9:12-9:18"'))
 assert(fill !== undefined, `the partial application value covers inc<1>: ${input.normalized.stdout}`)
 }
 """

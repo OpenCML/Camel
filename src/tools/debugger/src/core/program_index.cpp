@@ -29,7 +29,6 @@ const char *kindName(GCNodeKind kind) {
     // three reserved kinds are this index's own answer, "NODE": never part of a frozen graph
     // (see GCNodeKind), so the shared table's names for them are not printed here.
     switch (kind) {
-    case GCNodeKind::Bind:
     case GCNodeKind::Dead:
         return "NODE";
     default:
@@ -923,12 +922,6 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
                         ++i;
                     }
                 }
-            } break;
-            case GCNodeKind::Accs: {
-                const auto *body = gImpl->nodeBodyAs<GCAccsBody>(node.ref);
-                node.label       = body->accsKind == GCAccsKind::TupleIndex
-                                       ? "." + std::to_string(body->value)
-                                       : "." + std::string(body->key());
             } break;
             case GCNodeKind::Port: {
                 auto name  = portNames.find(node.ref);
