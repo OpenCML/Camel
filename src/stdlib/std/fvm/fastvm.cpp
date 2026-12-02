@@ -982,6 +982,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     } else if (jitConfig_.policy == JitPolicy::OnDemand) {
         CAMEL_LOG_INFO_S("JIT", "JIT OnDemand: start with interpreter, compile on hot threshold");
     }
+    if (jitBackend_) {
+        compileTaggedGraphs();
+    }
     JitEntryFn entryJitFn = jitFnOf(runtimeRoot);
     if (jitBackend_ && entryJitFn) {
         CAMEL_LOG_INFO_S("JIT", "Executing entry graph '{}' via JIT", runtimeRoot->name());
@@ -1840,6 +1843,58 @@ bool FastVMSchedPass::ensureJitCodeFor(
         }
     }
     return hasJitCodeFor(graph);
+}
+
+void FastVMSchedPass::compileTaggedGraphs() {
+    // The graphs `jit:exec` names, in the order the program's graphs were linked, each once. The
+    // function value of the call is the operator's `with` 0, a constant of the graph that holds it
+    // (compile_pass.cpp writes it so).
+    std::vector<camel::runtime::GCGraph *> tagged;
+    std::unordered_set<camel::runtime::GCGraph *> seen;
+    for (const auto &[holder, entryPc] : offsetMap_) {
+        (void)entryPc;
+        if (holder == nullptr || !holder->hasNodePayload()) {
+            continue;
+        }
+        for (auto it = holder->nodes().begin(); it != holder->nodes().end(); ++it) {
+            const camel::runtime::GCNode *node = *it;
+            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+                continue;
+            }
+            const auto *body = holder->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
+            if (body == nullptr || body->uri() != "jit:exec") {
+                continue;
+            }
+            const auto with = holder->withInputsOf(it.ref());
+            if (with.empty()) {
+                continue;
+            }
+            const camel::runtime::GCNode *value = holder->node(with.front());
+            if (value == nullptr || value->kind != camel::runtime::GCNodeKind::Data ||
+                value->dataIndex >= 0 || holder->staticArea() == nullptr) {
+                continue;
+            }
+            auto *function = camel::core::rtdata::fromSlot<::Function *>(
+                holder->staticArea()->get<slot_t>(static_cast<size_t>(-value->dataIndex)));
+            if (function != nullptr && function->graph() != nullptr &&
+                seen.insert(function->graph()).second) {
+                tagged.push_back(function->graph());
+            }
+        }
+    }
+    for (camel::runtime::GCGraph *graph : tagged) {
+        JitRefusal why;
+        if (ensureJitCodeFor(graph, &why)) {
+            continue;
+        }
+        const std::string function =
+            !why.function.empty() ? why.function : std::string(graph->name());
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::JitExecHasNoKernel,
+            function,
+            why.rejectedOperator.empty() ? std::string("(the back end named no operator)")
+                                         : why.rejectedOperator);
+    }
 }
 
 std::optional<FastVMSchedPass::JitRefusal>

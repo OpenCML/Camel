@@ -160,3 +160,14 @@ args = ["${case}", "jit::compile", "std::fvm"]
 expect_exit = 1
 expect_stdout_not_contains = ["21", "35"]
 expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'scale'"]
+
+[[tests]]
+name = "run.compiles.before.main"
+desc = "The machine code of a `#jit` function exists before `main` runs, with no call to make it: `square` is called in a branch that is not taken, and `hot_threshold=1000` would leave it to the interpreter anyway, yet the code generator's dump of `square` is in the log. The tag is the programmer's explicit choice, so the pass that starts the run compiles the function then and not at its first call."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/eager_before_main.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=1000"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+expect_output_contains = ["JIT executed code for graph 'square'"]
+timeout_ms = 60000

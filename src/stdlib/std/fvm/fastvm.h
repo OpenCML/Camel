@@ -617,6 +617,14 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// answer is false and `why`, if given, is the refusal the back end recorded (function,
     /// operator, reason, pc), the same one `jitRefusalOf` reads.
     bool ensureJitCodeFor(camel::runtime::GCGraph *graph, JitRefusal *why = nullptr);
+
+    /// Compiles, before the program runs, every graph a `jit:exec` operator of the program names:
+    /// the functions the programmer tagged `#jit`. The tag is an explicit choice, so there is no
+    /// call count to wait for, and the machine code is made when the pass starts the run, not at
+    /// the first call -- the compile time is part of start-up and not of the timed execution. A
+    /// graph the back end refuses is reported here, by name, as the kernel of `jit:exec` reports it
+    /// at a call; the program does not begin.
+    void compileTaggedGraphs();
 #else
     /// A build without the JIT compiles no version, so no version has machine code.
     constexpr bool hasJitCodeFor(const camel::runtime::GCGraph *) const { return false; }
