@@ -106,6 +106,14 @@ Domain domain(const Program &p, const Node &n) {
                 law.finalize == sem::LawFinalize::None &&
                 law.kind == (n.op == "argmax_axis" ? sem::LawKind::ArgMax : sem::LawKind::ArgMin),
             "unsupported numerical law");
+    else if (n.op == "sum_bool_all")
+        require(
+            law.kind == sem::LawKind::Add && law.input == core::type::TypeCode::Bool &&
+                law.accumulator == core::type::TypeCode::Int64 &&
+                law.result == core::type::TypeCode::Int64 && law.init == sem::LawInit::Constant &&
+                law.initBits == 0 && law.empty == sem::LawEmpty::Initial &&
+                law.order == sem::LawOrder::Ascending && law.finalize == sem::LawFinalize::None,
+            "unsupported bool count law");
     else
         require(
             law.input == f32 && law.result == (all ? wholeResult : f32) &&

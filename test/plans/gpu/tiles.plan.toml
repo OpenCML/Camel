@@ -13,6 +13,70 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "mask_count_resident"
+kind = "behavior"
+case = "../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0\n[false, true, true, false]\n2\n[false, true, true, false]"]
+timeout_ms = 60000
+
+[[tests]]
+name = "mask_count_benchmark"
+kind = "behavior"
+case = "../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const report = JSON.parse(input.stdout.trim().split('\n').at(-1))
+    assert(JSON.stringify(report.output_dtypes) === '["bool","i64"]', 'unexpected output types')
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 5 && check.relaxed_elements === 0 && check.mismatches === 0,
+               'every mask element and the i64 count must compare exactly')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "matmul_relu_gradient"
+kind = "behavior"
+case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
+args = ["--devices", "0", "--arg", "measure=false", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
+timeout_ms = 60000
+
+[[tests]]
+name = "matmul_relu_gradient_benchmark"
+kind = "behavior"
+case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
+args = ["--devices", "0", "--arg", "measure=true", "${case}", "std::macro", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [host, device, planText, reportText] = input.stdout.trim().split('\n')
+    const expected = '{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }'
+    assert(host === expected && device === expected, 'gradient differs from the hand-computed result')
+    const plan = JSON.parse(planText)
+    const identities = plan.operator_contracts.map(c => c.identity.split('@')[0])
+    for (const name of ['gt', 'cast_like', 'matmul_grad_lhs', 'matmul_grad_rhs'])
+        assert(identities.includes('tensor:' + name), 'whole pullback plan is missing ' + name)
+    const report = JSON.parse(reportText)
+    assert(report.optimized.plan.kernels > 0 && report.optimized.device_ms.length > 0,
+           'no timed device kernels')
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 12 && check.relaxed_elements === 0 && check.mismatches === 0,
+               'both matrix gradients must compare exactly')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "take_rows"
 kind = "behavior"
 tool = "python"

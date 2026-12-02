@@ -84,7 +84,7 @@ class Lowerer {
                (decl->numeric.sensitiveTo & core::sem::kContract);
     }
     IndexExpr operand(const Node &n, size_t side, const IndexExpr &at) {
-        if (elementwise(n.op) && n.indexing)
+        if (n.indexing && (elementwise(n.op) || tensorComparison(n.op)))
             return pointwiseAddress(p, n, side, at);
         if (n.op == "reindex" && n.indexing)
             return coreViewAddress(p, n, at);
@@ -104,6 +104,16 @@ class Lowerer {
         auto input   = [&](size_t side) {
             return value(body, n.inputs.at(side), operand(n, side, q));
         };
+        if (const auto comparison = tensorComparison(n.op)) {
+            const auto lhs = input(0), rhs = input(1);
+            const auto mask = name();
+            body.push_back(ScalarBinding{mask, ScalarExpr::literal(ScalarValue::boolean(false))});
+            body.push_back(
+                Conditional{
+                    ScalarPredicate{*comparison, lhs, rhs},
+                    {Assignment{mask, ScalarExpr::literal(ScalarValue::boolean(true))}}});
+            return ScalarExpr::symbol(mask, DType::Bool);
+        }
         // Keep lexical permission checks on both nodes of a contracted multiply/add.
         if (n.op == "add" && contract(n))
             for (size_t side = 0; side < 2; ++side) {
@@ -186,6 +196,14 @@ KernelBody serialBody(const Program &p, Launch &launch) {
             {}});
         body.push_back(Loop{"k_r", IndexExpr(0), IndexExpr(width), 1, std::move(terms)});
         result = ScalarExpr::symbol("k_pos", ScalarType::I64);
+    } else if (op == "sum_bool_all") {
+        const auto access = reductionAccess(p, root, row, r);
+        body.push_back(ScalarBinding{"k_count", ScalarExpr::literal(ScalarValue::i64(0))});
+        result = ScalarExpr::symbol("k_count", DType::I64);
+        Block terms;
+        const auto selected = lower.load(terms, root.inputs.front(), access.address);
+        terms.push_back(Assignment{"k_count", ScalarExpr::countTrue(result, selected)});
+        body.push_back(Loop{"k_r", IndexExpr(0), IndexExpr(access.count), 1, std::move(terms)});
     } else if (
         op == "sum_axis" || op == "mean_axis" || op == "max_axis" || op == "sum_all" ||
         op == "mean_all" || op == "sum_to") {
@@ -225,10 +243,11 @@ KernelBody serialBody(const Program &p, Launch &launch) {
     if (narrow(ScalarType(root.dtype)) && result.type() != ScalarType(root.dtype))
         result = ScalarExpr::cast(ScalarType(root.dtype), result);
     body.push_back(Store{{launch.node, row, Predicate(true)}, result});
-    launch.blockX = launch.implementation == "ordered_reduce"             ? 32
+    launch.blockX = launch.implementation == "ordered_reduce" ? 32
                     : (root.dtype == DType::F64 || root.op == "cast_f32" || root.op == "cast_f64" ||
-                       root.op == "sum_all" || root.op == "mean_all") ? 1
-                                                                     : 256;
+                       root.op == "sum_all" || root.op == "mean_all" || root.op == "sum_bool_all")
+                        ? 1
+                        : 256;
     launch.gridX  = static_cast<unsigned>(
         std::clamp<size_t>((count + launch.blockX - 1) / launch.blockX, 1, 65535));
     const auto begin =

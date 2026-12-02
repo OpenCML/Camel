@@ -712,7 +712,7 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         {"driver_version", b.api.driverVersion()},
         {"nvrtc_version", b.api.compilerVersion()},
         {"target", b.architecture},
-        {"dtype", "f32"},
+        {"dtype", dtypeName(program.nodes.front().dtype)},
         {"fmad", false},
         {"compile_options", b.compileOptions()},
         {"initialization_host_ms", initializationMs},
@@ -726,8 +726,8 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
     report["output_dtypes"] = json::array();
     for (auto output : program.outputs)
         report["output_dtypes"].push_back(dtypeName(program.nodes[output].dtype));
-    if (std::any_of(program.nodes.begin(), program.nodes.end(), [](const auto &n) {
-            return n.dtype == DType::F64;
+    if (std::any_of(program.nodes.begin(), program.nodes.end(), [&](const auto &n) {
+            return n.dtype != program.nodes.front().dtype;
         }))
         report["dtype"] = "mixed";
     for (auto output : program.outputs)
@@ -767,70 +767,50 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         report[names[i]]["first_upload_execute_download_host_ms"] = elapsed(start);
     }
     auto compare = [&] {
-        auto decode = [&](const std::vector<std::byte> &raw) {
-            std::vector<double> values;
-            size_t offset = 0;
-            for (auto output : program.outputs) {
-                const auto &node = program.nodes[output];
-                for (size_t i = 0; i < elements(node.shape); ++i) {
-                    if (node.dtype == DType::F64) {
-                        double value;
-                        std::memcpy(&value, raw.data() + offset, sizeof(value));
-                        values.push_back(value);
-                        offset += sizeof(value);
-                    } else {
-                        float value;
-                        std::memcpy(&value, raw.data() + offset, sizeof(value));
-                        values.push_back(value);
-                        offset += sizeof(value);
-                    }
-                }
-            }
-            return values;
-        };
-        const auto actual = decode(results[0]), expected = decode(results[1]);
-        std::vector<bool> exact;
-        std::vector<size_t> offsets, widths;
-        size_t offset = 0;
-        for (auto output : program.outputs) {
-            // Permission is local to each operation. Only dependencies of this
-            // output can justify a relaxed optimized/unfused comparison.
-            const bool bitwise = !outputHasRelaxedDependency(program, output);
-            const auto &node   = program.nodes[output];
-            const size_t width = dtypeWidth(node.dtype);
-            for (size_t i = 0; i < elements(node.shape); ++i) {
-                exact.push_back(bitwise);
-                offsets.push_back(offset);
-                widths.push_back(width);
-                offset += width;
-            }
-        }
+        size_t bitwiseElements = 0, relaxedElements = 0, mismatches = 0, offset = 0;
         double maxAbs = 0, maxRel = 0;
-        size_t mismatches = 0;
-        for (size_t i = 0; i < actual.size(); ++i) {
-            double a = actual[i], r = expected[i];
-            const bool equalBits = std::memcmp(
-                                       results[0].data() + offsets[i],
-                                       results[1].data() + offsets[i],
-                                       widths[i]) == 0;
-            if (exact[i] && !equalBits)
-                ++mismatches;
-            if (!std::isfinite(a) || !std::isfinite(r)) {
-                if (!exact[i] && !(a == r || (std::isnan(a) && std::isnan(r))))
-                    ++mismatches;
+        for (auto output : program.outputs) {
+            const auto &node   = program.nodes[output];
+            const size_t count = elements(node.shape), length = bytes(node);
+            if (length > results[0].size() - offset || length > results[1].size() - offset)
+                throw std::runtime_error("incomplete benchmark output");
+            if (!isFloating(node.dtype) || !outputHasRelaxedDependency(program, output)) {
+                bitwiseElements += count;
+                if (length &&
+                    std::memcmp(results[0].data() + offset, results[1].data() + offset, length))
+                    throw std::runtime_error(
+                        "benchmark correctness gate failed against unfused execution");
+                offset += length;
                 continue;
             }
-            double diff = std::abs(a - r);
-            maxAbs      = std::max(maxAbs, diff);
-            maxRel      = std::max(maxRel, diff / std::max(1e-30, std::abs(r)));
-            if (!exact[i] && diff > 1e-6 + 1e-5 * std::abs(r))
-                ++mismatches;
+            relaxedElements += count;
+            const size_t width = dtypeWidth(node.dtype);
+            const auto read    = [&](const std::vector<std::byte> &raw) {
+                kernel::ScalarValue value{node.dtype, 0};
+                std::memcpy(&value.bits, raw.data() + offset, width);
+                return value.asWideF64();
+            };
+            for (size_t i = 0; i < count; ++i, offset += width) {
+                const double a = read(results[0]), r = read(results[1]);
+                if (!std::isfinite(a) || !std::isfinite(r)) {
+                    if (!(a == r || (std::isnan(a) && std::isnan(r))))
+                        ++mismatches;
+                    continue;
+                }
+                const double diff = std::abs(a - r);
+                maxAbs            = std::max(maxAbs, diff);
+                maxRel            = std::max(maxRel, diff / std::max(1e-30, std::abs(r)));
+                if (diff > 1e-6 + 1e-5 * std::abs(r))
+                    ++mismatches;
+            }
         }
+        if (offset != results[0].size() || offset != results[1].size())
+            throw std::runtime_error("unexpected benchmark output size");
         if (mismatches)
             throw std::runtime_error("benchmark correctness gate failed against unfused execution");
         return json{
-            {"bitwise_elements", std::count(exact.begin(), exact.end(), true)},
-            {"relaxed_elements", std::count(exact.begin(), exact.end(), false)},
+            {"bitwise_elements", bitwiseElements},
+            {"relaxed_elements", relaxedElements},
             {"reference", "same-device unfused execution"},
             {"max_abs_error", maxAbs},
             {"max_rel_error", maxRel},

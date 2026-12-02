@@ -50,6 +50,7 @@ struct Node {
     // cache keys; embedded loop-body constants contribute their exact bits.
     std::vector<float> data;
     std::vector<int64_t> integerData;
+    std::vector<uint8_t> boolData;
     std::optional<uint64_t>
         scalarBits; // Owned runtime f64 input, including exact special-value bits.
     // reindex: source linear address = offset + sum(output_coordinate[d] * strides[d]).

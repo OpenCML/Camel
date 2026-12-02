@@ -4316,10 +4316,11 @@ be0523e233ab5562 ok test/cases/modules/tiles/i64_slice_resident.cml
 9ad5981535f704e6 ok test/cases/modules/tiles/loop_multi_device.cml
 9f6801f91a9b7f10 ok test/cases/modules/tiles/loop_source.cml
 efe5cecff91a7210 ok test/cases/modules/tiles/mapped_fusion.cml
+0989ef058fb1537e ok test/cases/modules/tiles/mask_count.cml
 a534d6a320733f49 ok test/cases/modules/tiles/math_ulp.cml
 1731faaddb04555f ok test/cases/modules/tiles/matmul.cml
 5509feac476ac012 ok test/cases/modules/tiles/matmul_edges.cml
-0b9d28bfb98cadde ok test/cases/modules/tiles/matmul_relu_gradient.cml
+5ec4b44706332242 ok test/cases/modules/tiles/matmul_relu_gradient.cml
 9e0ae917a530dced ok test/cases/modules/tiles/matmul_rounding.cml
 d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
 63e6ef090e7d286c ok test/cases/modules/tiles/max_special.cml

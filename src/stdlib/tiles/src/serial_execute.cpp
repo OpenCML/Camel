@@ -34,6 +34,8 @@ bool known(ScalarType type) {
 
 size_t width(ScalarType type) {
     switch (type.kind) {
+    case ScalarType::Bool:
+        return 1;
     case ScalarType::F16:
     case ScalarType::BF16:
         return 2;
@@ -180,6 +182,8 @@ class Thread {
         require(at + size <= buffer.bytes.size(), "read outside the buffer");
         const auto *from = buffer.bytes.data() + at;
         switch (size) {
+        case 1:
+            return {buffer.type, std::to_integer<uint8_t>(*from)};
         case 2: {
             uint16_t bits = 0;
             std::memcpy(&bits, from, 2);
@@ -206,6 +210,9 @@ class Thread {
         require(at + size <= buffer.bytes.size(), "write outside the buffer");
         auto *to = buffer.bytes.data() + at;
         switch (size) {
+        case 1:
+            *to = static_cast<std::byte>(value.asBool());
+            break;
         case 2:
             std::memcpy(to, &value.bits, 2);
             break;
@@ -230,8 +237,14 @@ const std::vector<ScalarType> &serialElementTypes() {
     // than executed at a neighbour's width, so adding one to the type layer without adding it here
     // is a refusal a check can count instead of a wrong number nobody notices.
     static const std::vector<ScalarType> types = {
-        ScalarType::F32, ScalarType::F64, ScalarType::F16, ScalarType::BF16,
-        ScalarType::I32, ScalarType::U32, ScalarType::I64};
+        ScalarType::F32,
+        ScalarType::F64,
+        ScalarType::F16,
+        ScalarType::BF16,
+        ScalarType::I32,
+        ScalarType::U32,
+        ScalarType::I64,
+        ScalarType::Bool};
     return types;
 }
 

@@ -64,8 +64,8 @@ slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &
                                             bound.data.data(),
                                             fresh.data.data(),
                                             bound.data.size() * sizeof(float))) ||
-                bound.integerData != fresh.integerData || bound.scalarBits != fresh.scalarBits ||
-                bound.resident != fresh.resident)
+                bound.integerData != fresh.integerData || bound.boolData != fresh.boolData ||
+                bound.scalarBits != fresh.scalarBits || bound.resident != fresh.resident)
                 throw std::runtime_error("compiled region retained an earlier invocation input");
         }
         // Per-worker counters make this assertion independent of simultaneous calls.

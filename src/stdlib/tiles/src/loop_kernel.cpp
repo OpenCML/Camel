@@ -50,6 +50,7 @@ void validateLoopRegion(const Program &outer, const Node &node) {
     for (const auto &value : body.nodes) {
         require(!value.loop, "nested device loops are not supported");
         require(value.dtype != DType::I64, "i64 recurrence values are not supported");
+        require(value.dtype != DType::Bool, "bool recurrence values are not supported");
     }
     if (!region.domain.empty() && elements(node.shape) == 0)
         for (const auto &value : body.nodes)

@@ -27,11 +27,23 @@ const void *hostData(const Node &node) {
         return &*node.scalarBits;
     if (!node.integerData.empty())
         return node.integerData.data();
+    if (!node.boolData.empty())
+        return node.boolData.data();
     return node.data.empty() ? nullptr : node.data.data();
 }
 std::vector<std::byte> hostStorage(const Node &node) {
     const size_t width = dtypeWidth(node.dtype);
     std::vector<std::byte> storage(bytes(node));
+    if (node.dtype == DType::Bool) {
+        if (!node.data.empty() || node.scalarBits || !node.integerData.empty() ||
+            node.boolData.size() != storage.size())
+            throw std::runtime_error("invalid bool host copy");
+        if (!storage.empty())
+            std::memcpy(storage.data(), node.boolData.data(), storage.size());
+        return storage;
+    }
+    if (!node.boolData.empty())
+        throw std::runtime_error("bool host copy requires bool storage");
     if (node.dtype == DType::I64) {
         if (!node.data.empty() || node.scalarBits ||
             node.integerData.size() != storage.size() / sizeof(int64_t))
@@ -330,13 +342,14 @@ void validate(const Program &p, InputBindings bindings) {
             require(p.nodes[in].results.empty(), "operation producer used as operand value");
         if (n.op == "input") {
             require(
-                n.dtype == DType::F32 || n.dtype == DType::I64 ||
+                n.dtype == DType::F32 || n.dtype == DType::I64 || n.dtype == DType::Bool ||
                     (n.dtype == DType::F64 && n.shape.empty()),
                 "input payload dtype");
             require(n.inputs.empty(), "input has dependencies");
             require(
                 n.dtype == DType::I64 || n.integerData.empty(),
                 "integer input needs i64 dtype");
+            require(n.dtype == DType::Bool || n.boolData.empty(), "bool input needs bool dtype");
             if (bindings == InputBindings::Deferred && !n.resident && !hasHostPayload)
                 continue;
             if (n.resident)
@@ -348,6 +361,11 @@ void validate(const Program &p, InputBindings bindings) {
                 require(
                     !n.scalarBits && n.data.empty() && n.integerData.size() == count,
                     "invalid i64 input payload");
+            else if (n.dtype == DType::Bool)
+                require(
+                    !n.scalarBits && n.data.empty() && n.boolData.size() == count &&
+                        std::ranges::all_of(n.boolData, [](uint8_t value) { return value <= 1; }),
+                    "invalid bool input payload");
             else if (n.dtype == DType::F64)
                 require(n.scalarBits.has_value() && n.data.empty(), "invalid scalar input payload");
             else
@@ -392,6 +410,14 @@ void validate(const Program &p, InputBindings bindings) {
             (void)kernel::reductionAccess(p, n, kernel::IndexExpr(0), kernel::IndexExpr(0));
             continue;
         }
+        if (n.op == "sum_bool_all") {
+            require(
+                n.dtype == DType::I64 && n.shape.empty() && n.inputs.size() == 1 &&
+                    p.nodes[n.inputs.front()].dtype == DType::Bool && n.attributes.empty(),
+                "bool count type");
+            (void)kernel::reductionAccess(p, n, kernel::IndexExpr(0), kernel::IndexExpr(0));
+            continue;
+        }
         if (n.op == "constant64") {
             require(
                 n.dtype == DType::F64 && n.shape.empty() && n.inputs.empty() &&
@@ -406,11 +432,36 @@ void validate(const Program &p, InputBindings bindings) {
                 "scalar conversion type");
             continue;
         }
-        if (n.op == "cast_f64") {
+        if (n.op == "cast_f64" || n.op == "cast_i64_f64") {
+            const auto inputType = n.op == "cast_f64" ? DType::F32 : DType::I64;
             require(
                 n.dtype == DType::F64 && n.shape.empty() && n.inputs.size() == 1 &&
-                    p.nodes[n.inputs[0]].dtype == DType::F32,
+                    p.nodes[n.inputs.front()].dtype == inputType &&
+                    p.nodes[n.inputs.front()].shape.empty(),
                 "scalar conversion type");
+            continue;
+        }
+        if (n.op == "cast_bool_f32") {
+            require(
+                n.dtype == DType::F32 && n.inputs.size() == 1 && n.attributes.empty() &&
+                    p.nodes[n.inputs.front()].dtype == DType::Bool &&
+                    p.nodes[n.inputs.front()].shape == n.shape,
+                "mask conversion type or shape");
+            continue;
+        }
+        if (const auto compare = kernel::tensorComparison(n.op)) {
+            require(
+                n.dtype == DType::Bool && n.inputs.size() == 2 && n.attributes.empty(),
+                "comparison result type or arity");
+            const auto &lhs = p.nodes[n.inputs[0]], &rhs = p.nodes[n.inputs[1]];
+            require(
+                lhs.dtype == rhs.dtype &&
+                    (lhs.dtype == DType::F32 ||
+                     (*compare == kernel::ScalarCompare::Equal && lhs.dtype == DType::I64)),
+                "comparison operand type");
+            require(n.shape == broadcast(lhs.shape, rhs.shape), "comparison result shape");
+            for (size_t side = 0; side < n.inputs.size(); ++side)
+                (void)kernel::pointwiseAddress(p, n, side, kernel::IndexExpr(0));
             continue;
         }
         if (n.op == "take") {

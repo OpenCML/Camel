@@ -5,10 +5,11 @@
 
 #include "tiles/device.h"
 #include "camel/core/mm.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/core/type/tree.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/tree.h"
 #include "src/stdlib/tensor/type.h"
 #include <span>
 
@@ -32,11 +33,14 @@ std::optional<DType> deviceScalarDType(const core::type::Type *leaf) {
         return std::nullopt;
     }
 }
+bool deviceArrayType(const core::type::Type *type) {
+    const auto *array = asArrayType(type);
+    return array && (array->elemTypeCode() == TypeCode::Bool || tensor::isTensorType(type));
+}
 DeviceType::DeviceType(Type *host)
     : OtherType(typeCode(), 1, copyParams(std::span<Type *const>(&host, 1))) {}
 DeviceType *DeviceType::get(Type *host) {
-    if (!tensor::isTensorType(host) && !deviceScalarDType(host) &&
-        host->code() != TypeCode::TypeVar)
+    if (!deviceArrayType(host) && !deviceScalarDType(host) && host->code() != TypeCode::TypeVar)
         throw std::runtime_error("Device requires a tensor or a scalar type");
     // One object per host type, from the type table (see intern.h): `equals` compares the host
     // types, so the host enters by canonical id and `Device<f32[3]>` is one type wherever it is
@@ -84,7 +88,7 @@ Type *distributeDevice(Type *host, const std::string &path, std::string &error) 
     return core::type::tree::mapLeaves(
         host,
         [&](const std::string &leafPath, Type *leaf) -> Type * {
-            if (tensor::isTensorType(leaf) || deviceScalarDType(leaf) ||
+            if (deviceArrayType(leaf) || deviceScalarDType(leaf) ||
                 leaf->code() == TypeCode::TypeVar)
                 return DeviceType::get(leaf);
             error = "Device leaf '" + core::type::tree::displayPath(leafPath) +

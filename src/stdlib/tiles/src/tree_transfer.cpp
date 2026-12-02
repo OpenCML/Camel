@@ -30,11 +30,9 @@ Type *transferTreeType(Type *type, bool upload) {
         if (deviceScalarDType(leaf))
             return DeviceType::get(leaf);
         const tensor::TensorFacts facts = tensor::tensorFactsOf(leaf);
-        // A tensor leaf a device can hold is one whose elements it has a width for: f32 and, since
-        // a position is an index, i64.
-        const bool carried =
-            !facts.dtype || *facts.dtype == TypeCode::Float32 || *facts.dtype == TypeCode::Int64;
-        return tensor::isTensorType(leaf) && carried ? DeviceType::get(leaf) : nullptr;
+        const bool carried = !facts.dtype || *facts.dtype == TypeCode::Float32 ||
+                             *facts.dtype == TypeCode::Int64 || *facts.dtype == TypeCode::Bool;
+        return deviceArrayType(leaf) && carried ? DeviceType::get(leaf) : nullptr;
     });
 }
 HostLeafSnapshot snapshotHostLeaf(Type *type, slot_t value) {
@@ -52,14 +50,14 @@ HostLeafSnapshot snapshotHostLeaf(Type *type, slot_t value) {
             save(td::fromSlot<int64_t>(value));
         return out;
     }
-    if (!tensor::isTensorType(type))
+    if (!deviceArrayType(type))
         throw std::runtime_error("upload requires a supported scalar or tensor leaf");
     const auto *array = td::fromSlot<tensor::Array *>(value);
     if (!array)
         throw std::runtime_error("upload requires a tensor value");
     const auto dtype = dtypeOfElementType(array->dtype());
-    if (dtype != DType::F32 && dtype != DType::I64)
-        throw std::runtime_error("upload currently requires f32 or i64 tensor leaves");
+    if (dtype != DType::F32 && dtype != DType::I64 && dtype != DType::Bool)
+        throw std::runtime_error("upload currently requires f32, i64 or bool tensor leaves");
     HostLeafSnapshot out{.shape = array->shapeVector(), .dtype = *dtype};
     out.bytes.resize(bytes(Node{.shape = out.shape, .dtype = out.dtype}));
     if (!out.bytes.empty())
@@ -84,14 +82,11 @@ slot_t hostLeafValue(Type *type, const Shape &shape, DType dtype, std::span<cons
             return decode(double{});
         return decode(int64_t{});
     }
-    // A tensor leaf answers in its own element type (design principles 5.1): f32 and, since a
-    // position is an index, i64. A wider float leaf is not something this device produces, so it is
-    // refused here rather than read at the wrong width.
-    if (dtype != DType::F32 && dtype != DType::I64)
+    if (dtype != DType::F32 && dtype != DType::I64 && dtype != DType::Bool)
         throw std::runtime_error("download tensor type mismatch");
     const auto element  = elementTypeOf(dtype);
     const auto expected = tensor::tensorFactsOf(type);
-    if (!tensor::isTensorType(type) || (expected.dtype && expected.dtype != element) ||
+    if (!deviceArrayType(type) || (expected.dtype && expected.dtype != element) ||
         data.size() != bytes(Node{.shape = shape, .dtype = dtype}))
         throw std::runtime_error("download tensor type mismatch");
     auto *out = tensor::createTensor(element, shape, core::mm::autoSpace());

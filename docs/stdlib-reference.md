@@ -7696,8 +7696,8 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
 ```
 
-Uploads every leaf of the value -- an array, or a scalar of the element type it is written
-with, alone or inside a tuple or a struct -- and gives the same tree with each leaf wrapped in
+Uploads f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
+struct, and gives the same tree with each leaf wrapped in
 `Device<...>`. A leaf of any other type is refused when the call is compiled.
 
 - Example (a fragment, not compiled): `host->upload` gives `a Device<f32[...]>`

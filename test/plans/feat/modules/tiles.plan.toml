@@ -191,13 +191,22 @@ expect_stdout_contains = ["TILES_CENSUS_DEVICE tensor:argmax_axis", "TILES_OUTLI
 timeout_ms = 10000
 
 [[tests]]
+name = "mask_count"
+kind = "behavior"
+case = "../../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0"]
+timeout_ms = 10000
+
+[[tests]]
 name = "matmul_relu_gradient_lowering"
-desc = "Both f32 matrix pullbacks outline. ReLU's pullback converts a bool mask to f32 on the host even though the census names the cast_like alias recipe."
+desc = "ReLU's pullback computes a bool mask, converts it to f32, and passes its gradient to both matrix operands."
 kind = "behavior"
 case = "../../../cases/modules/tiles/matmul_relu_gradient.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::census", "tiles::test_outline_compiled", "reasons=true", "std::nvm"]
+args = ["--devices", "cpu", "--arg", "measure=false", "${case}", "std::macro", "tiles::census", "tiles::test_outline_compiled", "reasons=true", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["TILES_CENSUS_DEVICE tensor:cast_like", "TILES_CENSUS_DEVICE tensor:matmul_grad_lhs", "TILES_CENSUS_DEVICE tensor:matmul_grad_rhs", "TILES_CENSUS_GAP tensor:gt", "TILES_REGION_REASON tensor:cast_like unsupported_index_contract", "TILES_REGION_REASON tensor:matmul_grad_lhs eligible", "TILES_REGION_REASON tensor:matmul_grad_rhs eligible", "{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
+expect_stdout_contains = ["TILES_CENSUS ops=9 device=9 gap=0", "TILES_CENSUS_DEVICE tensor:cast_like", "TILES_CENSUS_DEVICE tensor:matmul_grad_lhs", "TILES_CENSUS_DEVICE tensor:matmul_grad_rhs", "TILES_CENSUS_DEVICE tensor:gt", "TILES_REGION_REASON tensor:gt eligible", "TILES_REGION_REASON tensor:cast_like eligible", "TILES_REGION_REASON tensor:matmul_grad_lhs eligible", "TILES_REGION_REASON tensor:matmul_grad_rhs eligible", "{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
 timeout_ms = 10000
 
 [[tests]]

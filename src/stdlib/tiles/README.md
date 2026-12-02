@@ -248,7 +248,7 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
 - `available()` reports whether driver/NVRTC initialization succeeds. A successful
   result does not guarantee a subsequent compilation or memory allocation succeeds.
 - `device()` reports the selected GPU, or raises a diagnostic explaining failure.
-- `upload(tensor)` returns an immutable `Device<T>` owning f32 or i64 GPU
+- `upload(tensor)` returns an immutable `Device<T>` owning f32, i64 or bool GPU
   storage. Static dtype/shape refinements are retained. `download(deviceValue)`
   returns a host tensor. Both transfers complete before returning; repeated
   downloads preserve the device value. Empty tensors are supported.
@@ -284,6 +284,9 @@ f32 matrix multiplication over compatible batch axes.
 For f32 and i64 data, `take` gathers first-axis rows using a rank-one i64
 index array. It preserves index order and repeated rows. The first invalid
 index faults even when the rows have no elements.
+The device can compare f32 operands with broadcasting and test i64 equality
+exactly. A comparison yields a bool array. `cast_like` can convert a bool mask
+to f32 zeros and ones. `sum` of a bool array counts true values in i64.
 Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.

@@ -10,7 +10,6 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
-#include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
 #include <mutex>
 #include <numeric>
@@ -23,7 +22,7 @@ namespace {
 Type *buildResidentType(Type *type) {
     // A scalar leaf rises with the element type it was written with (design principles 7.3), so
     // both of the device's element types are resident, not only the f64 one.
-    if (tensor::isTensorType(type) || deviceScalarDType(type))
+    if (deviceArrayType(type) || deviceScalarDType(type))
         return DeviceType::get(type);
     if (type->code() == TypeCode::Tuple) {
         auto *tuple = static_cast<TupleType *>(type);

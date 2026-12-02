@@ -35,13 +35,14 @@ enum class LoweringKind {
     AxisReduction,
     PositionReduction,
     SumTo,
-    AliasConversion,
+    CastLike,
     View,
     Take,
     Fill,
     MatmulGradient,
     Unary,
     Binary,
+    Comparison,
     Matmul,
     Reshape
 };

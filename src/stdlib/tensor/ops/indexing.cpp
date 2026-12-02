@@ -992,7 +992,8 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         std::unordered_map<std::string_view, Indexing> t;
         const TypeCode f32 = TypeCode::Float32, f64 = TypeCode::Float64, i64 = TypeCode::Int64,
                        boolean = TypeCode::Bool;
-        for (std::string_view name : {"add", "subtract", "multiply", "divide", "maximum", "minimum"}) {
+        for (std::string_view name :
+             {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gt", "strict_eq"}) {
             t.emplace(name, Indexing{elementwise(2), {}});
         }
         for (std::string_view name : {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu"}) {

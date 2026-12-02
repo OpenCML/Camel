@@ -160,6 +160,8 @@ std::string typeName(ScalarType type) {
         return "unsigned";
     case ScalarType::I64:
         return "long long";
+    case ScalarType::Bool:
+        return "unsigned char";
     case ScalarType::F16:
     case ScalarType::BF16:
         // A narrow element is a physical type the body holds two bytes of. What it has no spelling
@@ -180,6 +182,7 @@ bool physical(ScalarType type) {
     case ScalarType::I32:
     case ScalarType::U32:
     case ScalarType::I64:
+    case ScalarType::Bool:
         return true;
     }
     return false;

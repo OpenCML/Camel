@@ -119,6 +119,16 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             exactFloat(
                 "IEEE 754-2019 minimum per element: NaN on either side gives the canonical quiet "
                 "NaN, -0 < +0"));
+        t.emplace(
+            "gt",
+            exactFloat(
+                "broadcast operands and compare a > b at their common element type; unordered "
+                "values compare false"));
+        t.emplace(
+            "strict_eq",
+            exactFloat(
+                "broadcast operands and compare a == b at their common element type; unordered "
+                "values compare false and signed zeros compare equal"));
 
         // ---- Unary maps ----
         t.emplace("neg", exactFloat("-x per element: the sign flipped"));

@@ -151,9 +151,40 @@ void checkI64PositionRead() {
                  "a plain symbol of the same name still refuses, and i64 arithmetic stays refused\n";
 }
 
+void checkMaskScalars() {
+    const auto at = IndexExpr::variable("k_at");
+    const auto mask = ScalarExpr::symbol("k_mask", DType::Bool);
+    const auto count = ScalarExpr::symbol("k_count", DType::I64);
+    const auto valid = Predicate(true);
+    const KernelBody body{
+        {{MemorySpace::Global, DType::Bool, 0, 2, false},
+         {MemorySpace::Global, DType::F32, 1, 2, true},
+         {MemorySpace::Global, DType::I64, 2, 1, true}},
+        {ScalarBinding{"k_count", ScalarExpr::literal(ScalarValue::i64(0))},
+         Loop{"k_at", IndexExpr(0), IndexExpr(2), 1,
+              {Load{"k_mask", {0, at, valid}, ScalarValue::boolean(false)},
+               Store{{1, at, valid}, ScalarExpr::cast(DType::F32, mask)},
+               Assignment{"k_count", ScalarExpr::countTrue(count, mask)}}},
+         Store{{2, IndexExpr(0), valid}, count}}};
+    validateBody(body);
+    const auto run = serialExecute(
+        body, {},
+        {{DType::Bool, {std::byte{0}, std::byte{1}}},
+         {DType::F32, std::vector<std::byte>(8)},
+         {DType::I64, std::vector<std::byte>(8)}});
+    if (run.writes.size() != 3 || run.writes[0].value.bits != 0 ||
+        run.writes[1].value.bits != ScalarValue::f32(1.0f).bits ||
+        run.writes[2].value.asI64() != 1)
+        throw std::runtime_error("mask conversion or counting changed a one-byte bool");
+    if (emitBody(body).find("reinterpret_cast<unsigned char*>") == std::string::npos)
+        throw std::runtime_error("CUDA mask buffer is not one byte per element");
+    std::cout << "tiles bool masks: one-byte loads, exact f32 conversion and i64 counting passed\n";
+}
+
 void checkKernelIR() {
     checkScalarI64();
     checkI64PositionRead();
+    checkMaskScalars();
     checkPointwiseContracts();
     checkReductionContracts();
     checkGeneralReductions();

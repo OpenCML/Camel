@@ -274,7 +274,7 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
     core::mm::NoCollectionScope noCollection;
     size_t leaf = 0, offset = 0;
     auto rebuild = [&](auto &&self, Type *type) -> slot_t {
-        if (deviceScalarDType(type) || tensor::isTensorType(type)) {
+        if (deviceScalarDType(type) || deviceArrayType(type)) {
             const auto &output = program->nodes.at(program->outputs.at(leaf++));
             const size_t width = bytes(output);
             if (width > data.size() - offset)
@@ -603,7 +603,7 @@ slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
 
 bool supportedLeaves(Type *type) {
     return !core::type::tree::firstRejectedLeaf(type, [](Type *leaf) {
-        return deviceScalarDType(leaf) || tensor::isTensorType(leaf);
+        return deviceScalarDType(leaf) || deviceArrayType(leaf);
     });
 }
 // Placement changes storage, not the computation function's tensor signature.
@@ -669,9 +669,8 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             {{"tiles:upload",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(T: Tensor, float, struct or tuple) => Device<T>",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => Device<T>",
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], true);
@@ -683,8 +682,7 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
                   "(Device<T>) => T",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], false);
@@ -696,8 +694,7 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => DeviceAggregate",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       auto result = resolve(with, norm, false);
                       if (!result)
                           return result;
@@ -710,32 +707,34 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "inspect",
             {{"tiles:inspect",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "benchmark",
             {{"tiles:benchmark",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "regions",
             {{"tiles:regions",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {0, {}}},
                   "<fn: Function>() => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (with.size() != 1 || !norm.empty() ||
                           with[0]->code() != TypeCode::Function)
                           return std::nullopt;

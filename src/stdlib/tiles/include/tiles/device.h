@@ -80,9 +80,10 @@ class DeviceType final : public core::type::OtherType {
     explicit DeviceType(core::type::Type *host);
 };
 const DeviceType *asDeviceType(const core::type::Type *type);
+bool deviceArrayType(const core::type::Type *type);
 // The element type a scalar leaf keeps on the device, or nothing when the device has no value of
 // that type. A scalar leaf takes the element type it is written with (design principles 7.3), so
 // `Device<f32>` holds a 4-byte value with an empty shape, and `Device<float>` and `Device<int>`
-// each hold 8 bytes. `tensor::isTensorType` answers for tensor leaves.
+// each hold 8 bytes. `deviceArrayType` answers for tensor leaves.
 std::optional<DType> deviceScalarDType(const core::type::Type *leaf);
 } // namespace camel::tiles
