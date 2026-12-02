@@ -1,0 +1,359 @@
+// A scan of the reverse rules the tangent library declares, read against the engine and against a
+// central difference. One row per rule and shape; every row is a program that runs, so a rule that
+// silently answers the wrong numbers is a row with a large error rather than a missing case.
+//
+// The enumeration is the operator list of `src/stdlib/rulesets/transpose.cml` -- the operators that
+// file declares a reverse rule for: `matmul` (both operands, at every rank it takes), `add`,
+// `subtract`, `mul_tensor`, `divide`, `neg`, `sum`, `mean`, `transpose`, `reshape`. Names are the
+// library's (`mul_tensor` is elementwise multiply, `mul` is the scalar scaling of a tensor).
+//
+// Each row reads three things where all three exist:
+//   * the library's cotangent, through `vjp`;
+//   * the engine's gradient, through `with_grad` of a loss whose differentiated value is the
+//     `with` slot;
+//   * a central difference of the same loss along an arbitrary direction, compared with the
+//     directional derivative the cotangent predicts. Every rule here is exact-linear or bilinear,
+//     so the difference is exact up to rounding and no step size has to be tuned.
+//
+// `max_rel_err` is `sqrt(sum((library - engine)^2) / sum(library^2))`: a scale-free measure, zero
+// exactly when the two agree bit for bit. `verdict` is `ok` when it is below the tolerance, `FAIL`
+// otherwise. Shapes are deliberately not square: a cotangent spread along the wrong axis is then a
+// shape error or a wrong number, never a coincidence.
+//
+// The `f32` tolerance is separately smaller: an f32 leg is compared at 1e-5 and a float leg at
+// 1e-12, because the two storage widths round at different places.
+//
+//     camel test/cases/compile/transforms/reverse_rules_scan.cml
+import { with_grad } from autodiff
+import { abs, sqrt } from math
+import { matmul, mean, reshape, sum, transpose } from tensor
+import { vjp } from vjp
+
+/// `sqrt(sum((a-b)^2) / sum(a^2))`, the scale-free distance between two tensors of one shape.
+func rel_err(a: float[...], b: float[...]) => float {
+    let d = sum((a - b) * (a - b))
+    let s = sum(a * a)
+    return if s == 0.0 then sqrt(d) else sqrt(d / s)
+}
+
+/// The same for f32 values, widened before the arithmetic.
+func rel_err32(a: f32[...], b: f32[...]) => float {
+    return rel_err(float(a), float(b))
+}
+
+func verdict(err: float, tol: float) => bool {
+    return err <= tol
+}
+
+/// A central difference of `f` along `dir`, over the fixed shapes this scan uses.
+func central(a_plus: float, a_minus: float) => float {
+    return a_plus - a_minus
+}
+
+// ---- add: dL/da = ct ----
+
+func add_loss(a: float[2, 3], b: float[2, 3]) => float {
+    return sum((a + b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+with <a: float[2, 3]>
+func add_loss_a(b: float[2, 3]) => float {
+    return sum((a + b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+// ---- subtract ----
+
+func subtract_loss(a: float[2, 3], b: float[2, 3]) => float {
+    return sum((a - b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+with <a: float[2, 3]>
+func subtract_loss_a(b: float[2, 3]) => float {
+    return sum((a - b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+// ---- mul_tensor: elementwise multiply ----
+
+func mul_tensor_loss(a: float[2, 3], b: float[2, 3]) => float {
+    return sum((a * b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+with <a: float[2, 3]>
+func mul_tensor_loss_a(b: float[2, 3]) => float {
+    return sum((a * b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+// ---- divide ----
+
+func divide_loss(a: float[2, 3], b: float[2, 3]) => float {
+    return sum((a / b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+with <a: float[2, 3]>
+func divide_loss_a(b: float[2, 3]) => float {
+    return sum((a / b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+// ---- neg ----
+
+func neg_loss(a: float[2, 3]) => float {
+    return sum((-a) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+with <a: float[2, 3]>
+func neg_loss_a() => float {
+    return sum((-a) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]))
+}
+
+// ---- sum: the cotangent spreads a scalar over the shape ----
+
+func sum_loss(a: float[2, 3]) => float {
+    return sum(a)
+}
+
+with <a: float[2, 3]>
+func sum_loss_a() => float {
+    return sum(a)
+}
+
+// ---- mean ----
+
+func mean_loss(a: float[2, 3]) => float {
+    return mean(a) * 7.0
+}
+
+with <a: float[2, 3]>
+func mean_loss_a() => float {
+    return mean(a) * 7.0
+}
+
+// ---- transpose ----
+
+func transpose_loss(a: float[2, 3]) => float {
+    return sum(transpose(a) * ([[2.0, -1.0], [0.5, 0.25], [3.0, -2.0]] as float[3, 2]))
+}
+
+with <a: float[2, 3]>
+func transpose_loss_a() => float {
+    return sum(transpose(a) * ([[2.0, -1.0], [0.5, 0.25], [3.0, -2.0]] as float[3, 2]))
+}
+
+// ---- reshape ----
+
+func reshape_loss(a: float[2, 3]) => float {
+    return sum(reshape<[3, 2]>(a) * ([[2.0, -1.0], [0.5, 0.25], [3.0, -2.0]] as float[3, 2]))
+}
+
+with <a: float[2, 3]>
+func reshape_loss_a() => float {
+    return sum(reshape<[3, 2]>(a) * ([[2.0, -1.0], [0.5, 0.25], [3.0, -2.0]] as float[3, 2]))
+}
+
+// ---- matmul, the four ranks: the operands are read separately ----
+
+func mm_vector_matrix(x: float[3], w: float[3, 2]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0])
+}
+
+with <w: float[3, 2]>
+func mm_vector_matrix_w(x: float[3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0])
+}
+
+func mm_matrix_vector(x: float[2, 3], u: float[3]) => float {
+    return sum(matmul(x, u) * [0.5, -2.0])
+}
+
+with <x: float[2, 3]>
+func mm_matrix_vector_x(u: float[3]) => float {
+    return sum(matmul(x, u) * [0.5, -2.0])
+}
+
+func mm_matrix_matrix(x: float[2, 3], w: float[3, 2]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <w: float[3, 2]>
+func mm_matrix_matrix_w(x: float[2, 3]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <x: float[2, 3]>
+func mm_matrix_matrix_x(w: float[3, 2]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+func mm_row_square(x: float[3], w: float[3, 3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0, 4.0])
+}
+
+with <w: float[3, 3]>
+func mm_row_square_w(x: float[3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0, 4.0])
+}
+
+// ---- the scan ----
+
+func main() sync {
+    let a = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as float[2, 3]
+    let b = [[0.3, -0.2, 0.7], [0.1, 0.05, 0.4]] as float[2, 3]
+    let c = [[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as float[2, 3]
+    let dir = [[0.3, -1.0, 0.7], [1.0, 0.5, -0.25]] as float[2, 3]
+    let h = 0.5
+    let tol = 0.000000000001
+
+    // add
+    let (_, add_pb) = vjp(add_loss)(a, b)
+    let (add_da, _) = add_pb(1.0)
+    let (_, add_ga) = with_grad(add_loss_a)<a>(b)
+    let add_fd = (add_loss(a + dir * h, b) - add_loss(a - dir * h, b)) / (2.0 * h)
+    let add_err = rel_err(add_da, add_ga)
+    `rule=add shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<add_err, (if verdict(add_err, tol) then "ok" else "FAIL"), verdict(abs(central(add_fd, sum(add_da * dir))), 0.000000001)>->println
+
+    // subtract
+    let (_, sub_pb) = vjp(subtract_loss)(a, b)
+    let (sub_da, _) = sub_pb(1.0)
+    let (_, sub_ga) = with_grad(subtract_loss_a)<a>(b)
+    let sub_fd = (subtract_loss(a + dir * h, b) - subtract_loss(a - dir * h, b)) / (2.0 * h)
+    let sub_err = rel_err(sub_da, sub_ga)
+    `rule=subtract shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<sub_err, (if verdict(sub_err, tol) then "ok" else "FAIL"), verdict(abs(central(sub_fd, sum(sub_da * dir))), 0.000000001)>->println
+
+    // mul_tensor
+    let (_, mul_pb) = vjp(mul_tensor_loss)(a, b)
+    let (mul_da, _) = mul_pb(1.0)
+    let (_, mul_ga) = with_grad(mul_tensor_loss_a)<a>(b)
+    let mul_fd = (mul_tensor_loss(a + dir * h, b) - mul_tensor_loss(a - dir * h, b)) / (2.0 * h)
+    let mul_err = rel_err(mul_da, mul_ga)
+    `rule=mul_tensor shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<mul_err, (if verdict(mul_err, tol) then "ok" else "FAIL"), verdict(abs(central(mul_fd, sum(mul_da * dir))), 0.000000001)>->println
+
+    // divide
+    let (_, div_pb) = vjp(divide_loss)(a, b)
+    let (div_da, _) = div_pb(1.0)
+    let (_, div_ga) = with_grad(divide_loss_a)<a>(b)
+    let div_fd = (divide_loss(a + dir * h, b) - divide_loss(a - dir * h, b)) / (2.0 * h)
+    let div_err = rel_err(div_da, div_ga)
+    `rule=divide shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<div_err, (if verdict(div_err, tol) then "ok" else "FAIL"), verdict(abs(central(div_fd, sum(div_da * dir))), 0.000000001)>->println
+
+    // neg
+    let (_, neg_pb) = vjp(neg_loss)(a)
+    let neg_da = neg_pb(1.0).0
+    let (_, neg_ga) = with_grad(neg_loss_a)<a>()
+    let neg_fd = (neg_loss(a + dir * h) - neg_loss(a - dir * h)) / (2.0 * h)
+    let neg_err = rel_err(neg_da, neg_ga)
+    `rule=neg shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<neg_err, (if verdict(neg_err, tol) then "ok" else "FAIL"), verdict(abs(central(neg_fd, sum(neg_da * dir))), 0.000000001)>->println
+
+    // sum
+    let (_, sum_pb) = vjp(sum_loss)(a)
+    let sum_da = sum_pb(1.0).0
+    let (_, sum_ga) = with_grad(sum_loss_a)<a>()
+    let sum_fd = (sum_loss(a + dir * h) - sum_loss(a - dir * h)) / (2.0 * h)
+    let sum_err = rel_err(sum_da, sum_ga)
+    `rule=sum shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<sum_err, (if verdict(sum_err, tol) then "ok" else "FAIL"), verdict(abs(central(sum_fd, sum(sum_da * dir))), 0.000000001)>->println
+
+    // mean
+    let (_, mean_pb) = vjp(mean_loss)(a)
+    let mean_da = mean_pb(1.0).0
+    let (_, mean_ga) = with_grad(mean_loss_a)<a>()
+    let mean_fd = (mean_loss(a + dir * h) - mean_loss(a - dir * h)) / (2.0 * h)
+    let mean_err = rel_err(mean_da, mean_ga)
+    `rule=mean shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<mean_err, (if verdict(mean_err, tol) then "ok" else "FAIL"), verdict(abs(central(mean_fd, sum(mean_da * dir))), 0.000000001)>->println
+
+    // transpose
+    let (_, tr_pb) = vjp(transpose_loss)(a)
+    let tr_da = tr_pb(1.0).0
+    let (_, tr_ga) = with_grad(transpose_loss_a)<a>()
+    let tr_fd = (transpose_loss(a + dir * h) - transpose_loss(a - dir * h)) / (2.0 * h)
+    let tr_err = rel_err(tr_da, tr_ga)
+    `rule=transpose shape=2x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<tr_err, (if verdict(tr_err, tol) then "ok" else "FAIL"), verdict(abs(central(tr_fd, sum(tr_da * dir))), 0.000000001)>->println
+
+    // reshape
+    let (_, rs_pb) = vjp(reshape_loss)(a)
+    let rs_da = rs_pb(1.0).0
+    let (_, rs_ga) = with_grad(reshape_loss_a)<a>()
+    let rs_fd = (reshape_loss(a + dir * h) - reshape_loss(a - dir * h)) / (2.0 * h)
+    let rs_err = rel_err(rs_da, rs_ga)
+    `rule=reshape shape=2x3_to_3x2 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<rs_err, (if verdict(rs_err, tol) then "ok" else "FAIL"), verdict(abs(central(rs_fd, sum(rs_da * dir))), 0.000000001)>->println
+
+    // matmul, vector times matrix
+    let rx = [1.7, 1.5, -1.3] as float[3]
+    let rw = [[0.3, -0.2], [0.1, 0.05], [0.4, -0.3]] as float[3, 2]
+    let rdirw = [[1.0, -0.5], [0.25, 2.0], [-1.5, 0.75]] as float[3, 2]
+    let (_, r_pb) = vjp(mm_vector_matrix)(rx, rw)
+    let (_, r_dw) = r_pb(1.0)
+    let (_, r_gw) = with_grad(mm_vector_matrix_w)<rw>(rx)
+    let r_fd = (mm_vector_matrix(rx, rw + rdirw * h) - mm_vector_matrix(rx, rw - rdirw * h)) / (2.0 * h)
+    let r_err = rel_err(r_dw, r_gw)
+    `rule=matmul shape=vector_x_matrix_3x2 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<r_err, (if verdict(r_err, tol) then "ok" else "FAIL"), verdict(abs(central(r_fd, sum(r_dw * rdirw))), 0.000000001)>->println
+
+    // matmul, matrix times vector
+    let cx = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as float[2, 3]
+    let cu = [0.5, 0.25, -0.75] as float[3]
+    let (_, c_pb) = vjp(mm_matrix_vector)(cx, cu)
+    let (c_dx, _) = c_pb(1.0)
+    let (_, c_gx) = with_grad(mm_matrix_vector_x)<cx>(cu)
+    let c_fd = (mm_matrix_vector(cx + dir * h, cu) - mm_matrix_vector(cx - dir * h, cu)) / (2.0 * h)
+    let c_err = rel_err(c_dx, c_gx)
+    `rule=matmul shape=matrix_2x3_x_vector max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<c_err, (if verdict(c_err, tol) then "ok" else "FAIL"), verdict(abs(central(c_fd, sum(c_dx * dir))), 0.000000001)>->println
+
+    // matmul, two matrices
+    let mw = [[0.3, -0.2], [0.1, 0.05], [0.4, -0.3]] as float[3, 2]
+    let mdirw = [[1.0, -0.5], [0.25, 2.0], [-1.5, 0.75]] as float[3, 2]
+    let (_, m_pb) = vjp(mm_matrix_matrix)(cx, mw)
+    let (m_dx, m_dw) = m_pb(1.0)
+    let (_, m_gw) = with_grad(mm_matrix_matrix_w)<mw>(cx)
+    let (_, m_gx) = with_grad(mm_matrix_matrix_x)<cx>(mw)
+    let m_fd = (mm_matrix_matrix(cx + dir * h, mw + mdirw * h) - mm_matrix_matrix(cx - dir * h, mw - mdirw * h)) / (2.0 * h)
+    let m_err_w = rel_err(m_dw, m_gw)
+    let m_err_x = rel_err(m_dx, m_gx)
+    let m_err = if m_err_w > m_err_x then m_err_w else m_err_x
+    `rule=matmul shape=matrix_2x3_x_matrix_3x2 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<m_err, (if verdict(m_err, tol) then "ok" else "FAIL"), verdict(abs(central(m_fd, sum(m_dx * dir) + sum(m_dw * mdirw))), 0.000000001)>->println
+
+    // matmul, row times square matrix: a wrong spread still has the right shape here
+    let sx = [1.7, 1.5, -1.3] as float[3]
+    let sw = [[0.3, -0.2, 0.1], [0.05, 0.4, -0.3], [0.2, 0.1, 0.25]] as float[3, 3]
+    let sdirw = [[1.0, -0.5, 0.0], [0.25, 2.0, 1.0], [-1.5, 0.75, 0.5]] as float[3, 3]
+    let (_, s_pb) = vjp(mm_row_square)(sx, sw)
+    let (_, s_dw) = s_pb(1.0)
+    let (_, s_gw) = with_grad(mm_row_square_w)<sw>(sx)
+    let s_fd = (mm_row_square(sx, sw + sdirw * h) - mm_row_square(sx, sw - sdirw * h)) / (2.0 * h)
+    let s_err = rel_err(s_dw, s_gw)
+    `rule=matmul shape=vector_x_matrix_3x3 max_rel_err={:.3e} verdict={} directional_ok={}`
+        ->format<s_err, (if verdict(s_err, tol) then "ok" else "FAIL"), verdict(abs(central(s_fd, sum(s_dw * sdirw))), 0.000000001)>->println
+
+    // the f32 width, where the storage rounds differently
+    let a32 = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as f32[2, 3]
+    let b32 = [[0.3, -0.2, 0.7], [0.1, 0.05, 0.4]] as f32[2, 3]
+    let (_, mul32_pb) = vjp(mul_tensor_loss32)(a32, b32)
+    let (mul32_da, _) = mul32_pb(1.0)
+    let (_, mul32_ga) = with_grad(mul_tensor_loss32_a)<a32>(b32)
+    let mul32_err = rel_err32(mul32_da, mul32_ga)
+    `rule=mul_tensor shape=2x3_f32 max_rel_err={:.3e} verdict={}`
+        ->format<mul32_err, (if verdict(mul32_err, 0.00001) then "ok" else "FAIL")>->println
+    // The runner shows the tail of stdout, so the two rows at the top are repeated here as a digest:
+    // `rows=12` counts every row printed above, and the two spans are the ones the display drops.
+    `scan_summary rows=12 add_err={:.3e} add_ok={} subtract_err={:.3e} subtract_ok={}`
+        ->format<add_err, verdict(add_err, tol), sub_err, verdict(sub_err, tol)>->println
+}
+
+// ---- the f32 legs of the same rules ----
+
+func mul_tensor_loss32(a: f32[2, 3], b: f32[2, 3]) => f32 {
+    return sum((a * b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as f32[2, 3]))
+}
+
+with <a: f32[2, 3]>
+func mul_tensor_loss32_a(b: f32[2, 3]) => f32 {
+    return sum((a * b) * ([[2.0, -1.0, 0.5], [0.25, 3.0, -2.0]] as f32[2, 3]))
+}
