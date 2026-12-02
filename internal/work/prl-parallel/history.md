@@ -591,3 +591,14 @@ db7d934528   10-21   0.666         66.6
 - 两对独立：`blocking_leaves=false` 只清等待对（A2 1e8 `-t 16`：`bl=true` 2.92 s / `wait_ms` 429 / `max_wait` 20 对 `bl=false` 2.75 s / 400 / 15；若两对共用会拖回 400 ms 级等待，实测 B+false ≈ 3640 ms）；`process_state.stw_sleep_leaves_its_region` 2.54 s、`stw_give_up_escalates` 3.41 s 在本树 PASS。
 - 阈值：`kOutsideRegionMinElements = 4096`（曲线 `-t 1` 3 次中位：n=32 1.696/1.730、256 0.5250/0.5378、1024 0.5728/0.6152、4096 0.7047/0.7373、16384 0.7488/0.7934；`-t 8` n≤20000 两构建 `wait_ms=0.0`）。
 - **5× 判定仍未做**：旧 base 同窗为 2.6–2.8×（A2 `-t 16` 2.74 s / `-t 28` 2.87 s vs `fvm -t 1` 7.58 s），D 树为 4.4–6×；按 `D-1202-055` ①（reps≥5、同窗分母、中位+分布）等静窗，判时须写清树、二进制与窗口。
+
+## 2026-12-02 18:45（协调者）归并 5× 定底与算子名清理
+
+- **归并到底值多少（工作站静窗 17:54:30–17:58:05，`lane/prl-cases-to-each`）**：`std::fvm -t 1` 中位 12,826 ms（min 12,369）、`std::prl -t 20`（掩码 0xFFF5555）中位 10,624 ms（min 10,328）⇒ **加速比 1.20×（min 基准）/1.21×（median 基准）**；`-t 28` 为 1.20×/1.23×，**与 20 线程无差别**；`same_output=True` 六轮；身份 head `2076690ea3`、bin `FE524EEC3ECC2457`。**GC 补采（gc_stats 实际在 stderr）**：每次 44–50 次收集、`took_ms` 0.05–0.18 ms、`collect_ms` 合计 4.0/4.5 ms（10.6 s 的 0.04%）⇒ **GC 不是这条负载的瓶颈**，1.2× 不是被收集拖出来的。脚本缺陷 `ws_prl_speedup.ps1:74`（只扫 stdout）已修并复跑验证（`-t 20` 10,598/10,688 ms 与窗口一致）。
+- **算子名清理（`lane/prl-uri-ids @ 26531f120f`，两笔）**：① `fvm/compile.cpp` 的 40 行 `{URI, OpCode}` 指令表整张搬进新文件 `fvm/inline_operators_registry.{h,cpp}`（文件名带 registry ⇒ 按守卫规则 4 计入 home，**未改守卫、未改基线**），`compile.cpp` 只剩薄壳；② `prl/taskflow.cpp:1310` 的 `":op/slice_sub"` 改问属性——`OperatorTable::subscriptFormOf(oper) == SubscriptForm::Slice`（属性由 `builtin.cpp:863-865` 的 `declareSubscriptForm` 声明，读取 lock-free；**不新增字段、不碰 `operatorTraitBits`**，避免 hash 与 AST 金标跨车道变动）。语义依据：`takesAPiece` 判据要的是"call 拿到的是值的一块"，`Slice` 正是那一块。读数：`check-operator-uri-literals` **440 → 401 → 400**；`feat/para -Tier all` 6 计划 `total 135 / pass 101 / fail 0`；构建退出码 0。差的最后一步是换底到当尖后的 `-AsMerge` 枝面读数。
+
+## 2026-12-02 19:45（协调者）口径更正：上一节的 1.20× 是墙钟，不作判据
+
+- **上面 18:45 那条"归并 1.20×/1.21×"按口径撤回为附注**：那是**进程墙钟**比（`wall` 含 `shuffle` 与建数组约 6.0–6.5 s），而并行判据一律是**程序内 `time::now()` 框被测部分**——负责人 12-01 已定（`D-1201-099` 原话："打乱值当然不能测进去……用 camel 自己测量自己的部分性能吧，全程序墙钟……不作判据"），决策者 12-02 复述（`D-1202-210`）。**含 shuffle 的墙钟比有算术上限**：(6.1+6.7)/(6.1+2.2)=**1.54×** ⇒ 在墙钟上 5× 数学上不可能达到，1.20× 不是回退。
+- **判据改挂**：`benchmarks/parallel/cases/merge_sort_blocks_timed.cml --arg n=100000000 --arg leaf=1000000` 的 **`sort_seconds`**（新夹具）/ 老案例 `test/cases/para/core/merge_sort.cml` 的 **`own`**，对同窗同引擎串行。**≥3.04× ⇒ 没退、继续往 5× 修（GC 闸门 a/b）；<3.04× ⇒ 二分 `1ebb..234d46463a`**。墙钟比与 `shuffle` 占比照记 meta 作附注。
+- 三步证据：①上午 6.69/2.20 是 `own`（报告 §3 原文"`own` = 程序自己 `now()` 包住 `mergesort(arr)` 那一次调用"），同三轮 `wall` 8.72/8.24/8.37；②`6.69 + 6.1 ≈ 12.8` 正好等于 17:54 的 `fvm` wall；③夹具头注释原文"**the shuffle is 70% of this shape's serial run**, and a wall clock that includes it cannot say what the scheduler did with the part it can actually split"。

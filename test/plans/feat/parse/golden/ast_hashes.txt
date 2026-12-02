@@ -4894,6 +4894,7 @@ c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 49858989770fa285 ok test/cases/trans/cpp/abs_smallest_int.cml
 822833dee3105bdc ok test/cases/trans/cpp/arg_axis_rank.cml
 a359d888499691ed ok test/cases/trans/cpp/array_compare.cml
+8aa33c2f68ac3385 ok test/cases/trans/cpp/bit_ops.cml
 f3647b133820b56e ok test/cases/trans/cpp/cast_shape_fault.cml
 4e53bee456806d2b ok test/cases/trans/cpp/cast_shape_holds.cml
 03369d7b02750c47 ok test/cases/trans/cpp/complex_scalar.cml
@@ -4923,6 +4924,7 @@ c116db4becea79be ok test/cases/trans/cpp/literal_open_shape.cml
 6a77fe145c5ea457 ok test/cases/trans/cpp/loop_state_in_place.cml
 fa174138967123a3 ok test/cases/trans/cpp/loop_state_in_place_multi.cml
 f1971537853d0055 ok test/cases/trans/cpp/main_io.cml
+142c9727d1e9f185 ok test/cases/trans/cpp/math_logarithms.cml
 422cca13b60751f6 ok test/cases/trans/cpp/math_min_max_int.cml
 e41f96c68ea4e5ce ok test/cases/trans/cpp/math_sqrt_domain.cml
 7ebe01218e5b2b8b ok test/cases/trans/cpp/mean_axis_elements.cml
@@ -4939,10 +4941,11 @@ b3794e0f1184df1e ok test/cases/trans/cpp/print_shape.cml
 256ed6427d5f9e76 ok test/cases/trans/cpp/recursive_struct_shapes.cml
 4f1a08bf9859d38a ok test/cases/trans/cpp/refuse_iterate_open.cml
 e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
-c329a424b3514927 ok test/cases/trans/cpp/runtime_bridge.cml
+491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
 ee58f934efc4e85e ok test/cases/trans/cpp/shuffle_reads_back.cml
 ddb21bd0006442b8 ok test/cases/trans/cpp/slice_rank.cml
+7d2c2f1e4532985e ok test/cases/trans/cpp/str_case.cml
 a50dc1d88ee4644b ok test/cases/trans/cpp/sum_axis_rank.cml
 5750566c16a651cb ok test/cases/trans/cpp/sum_rank.cml
 d1227addfa6e6b83 ok test/cases/trans/cpp/take_positions.cml
@@ -4950,6 +4953,7 @@ e07e72af2c493e9a ok test/cases/trans/cpp/tensor_ones.cml
 a9590066e08a1459 ok test/cases/trans/cpp/tensor_ones_element.cml
 4338a127807e7ac0 ok test/cases/trans/cpp/tensor_ones_half.cml
 e2c8156c0f2bd3e5 ok test/cases/trans/cpp/tensor_zeros.cml
+414dbcbb390391de ok test/cases/trans/cpp/time_format.cml
 71d0b16a6a384f78 ok test/cases/trans/cpp/var_argument_cell.cml
 9d306358f84b4028 ok test/cases/trans/cpp/exec/array_conversion.cml
 b0fe86217891085f ok test/cases/trans/cpp/exec/branches.cml
