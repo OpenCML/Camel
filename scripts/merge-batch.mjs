@@ -165,6 +165,7 @@ import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './li
 import { runLimitedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
+import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
@@ -563,6 +564,13 @@ const tailOf = (done) => `${done.stdout || ''}${done.stderr || ''}`.trim().split
  * this tree. A batch that changes a build input has no such install -- the merge builds only when it
  * is not read on its own tree -- so the generate command carries the build itself; that is the build
  * the reading would otherwise start, not one more, and it leaves the `camel-built` record behind.
+ *
+ * "Nothing the batch reads changed" is not the same as "the install is this tree's build": an install
+ * another tree's run collected, or one replaced under this one, is not, and the guard inside
+ * `camel-remote.ps1` says so (`lib/host-generate.mjs` has the reason the guard is asked rather than a
+ * recorded sha compared). A refused `-NoBuild` is answered by asking once more with the build, which
+ * is what a pure `benchmarks/` batch used to fail on: its run left `exit 4, nothing was pushed` before
+ * it had read anything.
  */
 const BUILD_INPUTS = ['src', 'stdlib', 'third_party', 'cmake', 'CMakeLists.txt', 'conanfile.txt']
 
@@ -575,19 +583,20 @@ function regenerateOnHost(entries, baseSha, tip) {
     const tool = path.join(seat, 'internal', 'tools', 'camel-remote.ps1')
     const files = entries.map((one) => one.file).join(', ')
     const inputs = changedBuildInputs(baseSha, tip)
-    const build = inputs.length === 0 ? ' -NoBuild' : ''
-    const command = `pwsh -NoProfile -File "${tool}" -Path "${seat}"${build} -Generate -Jobs 4 -TokenClass funnel`
+    const noBuild = inputs.length === 0
     process.stdout.write(
-        inputs.length === 0
+        noBuild
             ? `merge-batch: regenerate on the host (${files}), with the install this tree was built for (-NoBuild)\n`
             : `merge-batch: regenerate on the host (${files}); the batch changes ${inputs.length} path(s) the build reads (${inputs.slice(0, 3).join(', ')}), so this run builds the install it generates with\n`,
     )
     const started = Date.now()
-    const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: buildTimeout * 1000 })
-    process.stdout.write(`merge-batch: regenerate on the host took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
+    const run = (command) =>
+        spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: buildTimeout * 1000 })
+    const { done, built } = hostGenerateWithFallback({ noBuild, tool, seat, run, say: (line) => process.stdout.write(`merge-batch: ${line}\n`) })
+    process.stdout.write(`merge-batch: regenerate on the host took ${secondsSince(started)} s (exit ${done.status ?? -1}${built ? ', after one build' : ''})\n`)
     if (done.status !== 0) {
         const why = done.signal ? `, ended by ${done.signal}` : ''
-        fail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${command}\n${tailOf(done)}\nnothing was read or pushed`)
+        fail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${hostGenerateCommand({ tool, seat, noBuild: noBuild && !built })}\n${tailOf(done)}\nnothing was read or pushed`)
     }
 }
 
