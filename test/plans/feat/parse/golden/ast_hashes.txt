@@ -604,7 +604,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-133a40ec49d70fe0 ok src/stdlib/graph.cml
+6b37390991c6eaba ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -2923,6 +2923,7 @@ ae6d8767a3dc9bad ok test/cases/feat/mm/gc/gc_soak.cml
 0055289239b2b054 ok test/cases/feat/mm/gc/gc_training_peak.cml
 b9e3756da0d23eb0 ok test/cases/feat/mm/gc/gc_view_frame_store.cml
 d010bc0c22e82a22 ok test/cases/feat/mm/gc/graph_space_grad.cml
+5aaecad1cec0e665 ok test/cases/feat/mm/gc/graph_space_keepfn.cml
 7c2b4d398af97d55 ok test/cases/feat/mm/gc/versions_do_not_pile_up.cml
 c230428a8d8fbaed ok test/cases/feat/mm/retype/retype_enum_pair.cml
 411a49cd4115f241 ok test/cases/feat/mm/retype/retype_trivial.cml
