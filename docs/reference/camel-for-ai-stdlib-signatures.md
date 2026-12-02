@@ -779,6 +779,13 @@ census: (f: F) => F! when is_function::<F>()
 test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
 ```
 
+**`jit`** — import { ... } from jit — 2 name(s)
+
+```text
+exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+compile: (f: F) => F! when is_function::<F>()
+```
+
 **`pyplot`** — import { ... } from pyplot — 1 name(s)
 
 ```text
