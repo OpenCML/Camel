@@ -121,8 +121,8 @@ void printRuleUris(
                 }
                 return shape;
             };
-            // The value the right side ends in: a closure, when it ends in a Fill of the
-            // FunctionClosure kind. Its signature says what the replacement still has to supply.
+            // The value the right side ends in: a closure, when it ends in a BIND. Its signature
+            // says what the replacement still has to supply.
             std::string closure;
             {
                 const auto *graph                    = instance.rhs;
@@ -131,14 +131,11 @@ void printRuleUris(
                     if (node == nullptr) {
                         continue;
                     }
-                    // The construction this graph builds, read as the operator it is
-                    // (`node_operator.h`): `fillPayloadOf` answers the payload of a construction
-                    // and nullopt for any other node, so the kind is not asked here.
-                    const auto body = camel::transforms::fillPayloadOf(*graph, ref);
-                    if (!body || body->fillKind != camel::runtime::GCFillKind::FunctionClosure) {
+                    const auto body = camel::runtime::bindOf(*graph, ref);
+                    if (!body) {
                         continue;
                     }
-                    closure = "fill=FunctionClosure slots=" + std::to_string(body->slots.size());
+                    closure = "bind captures=" + std::to_string(body->captures.size());
                     if (auto *fnType =
                             dynamic_cast<camel::core::type::FunctionType *>(node->dataType())) {
                         closure += " type=" + fnType->toString();

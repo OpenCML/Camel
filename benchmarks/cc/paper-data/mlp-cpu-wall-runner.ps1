@@ -25,9 +25,22 @@
   With `-Reps` it runs each side that many times; the rows are per run, and the summary prints the
   median of the repetitions after the first (the first is a warm-up).
 
+  The same runner reads the image pipeline row (`image-pipeline.cml` and
+  `image-pipeline.numpy.py` beside these files). Its segment is `pipeline_ns=`, its peer is NumPy
+  and prints a `NUMPY ...` line, and both sides print a `checksum sha256=` line, which lands in
+  the `checksum` column -- the two sides are comparable bit for bit rather than to a tolerance.
+  The row's own words are parameters, so nothing about it is written into this file:
+
+    -Program      benchmarks/cc/paper-data/image-pipeline.cml
+    -PytorchScript benchmarks/cc/paper-data/image-pipeline.numpy.py
+    -CamelSizeWord 'steps={n}'   -PeerArgs '--steps {n}'
+    -PeerLabel numpy             -PeerLine '^NUMPY '
+    -Bench 'BENCH batch=(?<n>\d+) steps=(?<steps>\d+) pipeline_ns=(?<ns>\d+)'
+
 .EXAMPLE
   pwsh -File 2026-12-02-mlp-cpu-wall-runner.ps1 -DryRun
   pwsh -File 2026-12-02-mlp-cpu-wall-runner.ps1 -Run -N 1024 -Reps 3
+  pwsh -File 2026-12-02-mlp-cpu-wall-runner.ps1 -Run -N 64 -Reps 3 -Program <image-pipeline.cml> -PytorchScript <image-pipeline.numpy.py> -CamelSizeWord 'steps={n}' -PeerArgs '--steps {n}' -PeerLabel numpy -PeerLine '^NUMPY ' -Bench 'BENCH batch=(?<n>\d+) steps=(?<steps>\d+) pipeline_ns=(?<ns>\d+)'
 #>
 #Requires -Version 7.0
 [CmdletBinding(DefaultParameterSetName = 'DryRun')]
@@ -44,6 +57,10 @@ param(
     [int] $Reps = 3,
     [string] $Backends = 'nvm',
     [double] $LoadLimit = 71.0,
+    # A cell measured while the machine was busy is still a reading when the run only wants a first
+    # number: `prelim` records it and says so in the row, `formal` throws it away and keeps it out of
+    # the medians. Which of the two a run is belongs to the run, not to the load it met.
+    [ValidateSet('formal', 'prelim')][string] $Mode = 'formal',
     [string] $Python = 'G:\DevEnvs\ml-cu130\Scripts\python.exe',
     # The interpreter the PyTorch row is measured in. The venv's Scripts\python.exe is a launcher
     # that starts the real interpreter as a child, so the process this runner times is the launcher
@@ -55,15 +72,23 @@ param(
     [string] $Program = '',
     [string] $PytorchScript = '',
     [string] $CamelArgs = '',
-    [string] $Sides = 'both'
+    [string] $Sides = 'both',
+    # The row this runner reads. The defaults are the MLP row; the image pipeline row beside it
+    # (`image-pipeline.cml` / `image-pipeline.numpy.py`) passes its own BENCH line, its own size
+    # word on each side, and the line its peer prints its own version on.
+    [string] $Bench = 'BENCH n=(?<n>\d+) steps=(?<steps>\d+) loss_first=(?<first>\S+) loss_last=(?<last>\S+) train_ns=(?<ns>\d+)',
+    [string] $Checksum = 'checksum sha256=(?<sum>[0-9a-f]+)',
+    [string] $CamelSizeWord = 'n={n}',
+    [string] $PeerArgs = '--n {n}',
+    [string] $PeerLabel = 'pytorch',
+    [string] $PeerLine = '^PYTORCH '
 )
 
 $ErrorActionPreference = 'Stop'
 if ($Program -eq '') { $Program = Join-Path $Tree 'benchmarks/cc/paper-data/mlp-e-size.cml' }
 if ($PytorchScript -eq '') { $PytorchScript = Join-Path $Tree 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py' }
 $CsvColumns = @('side', 'config', 'n', 'backend', 'rep', 'wall_ns', 'cpu_ns', 'seg_ns', 'loss_last',
-    'load_before_pct', 'load_after_pct', 'at', 'rc', 'pinned', 'status')
-$Bench = 'BENCH n=(?<n>\d+) steps=(?<steps>\d+) loss_first=(?<first>\S+) loss_last=(?<last>\S+) train_ns=(?<ns>\d+)'
+    'checksum', 'load_before_pct', 'load_after_pct', 'at', 'rc', 'pinned', 'status')
 
 function Get-CoreMask {
     param([string] $CoreList)
@@ -118,10 +143,20 @@ function Invoke-Timed {
 }
 
 function Read-Bench {
-    param([string] $Text)
+    param([string] $Text, [string] $Pattern = $Bench)
+    # The checksum the peer and Camel print on their own line, when the row prints one.
+    $sum = ''
+    $checksum = [regex]::Match($Text, $Checksum)
+    if ($checksum.Success) { $sum = $checksum.Groups['sum'].Value }
     foreach ($line in ($Text -split "`r?`n")) {
-        if ($line -match $Bench) {
-            return @{ n = $matches['n']; seg_ns = [long]$matches['ns']; last = $matches['last'] }
+        if ($line -match $Pattern) {
+            $found = $matches
+            return @{
+                n = $found['n']
+                seg_ns = [long]$found['ns']
+                last = $(if ($found.ContainsKey('last')) { $found['last'] } else { '' })
+                sum = $sum
+            }
         }
     }
     return $null
@@ -155,8 +190,11 @@ if ($DryRun) {
     "camel       : $(if (Test-Path $exe) { (Get-FileHash $exe -Algorithm SHA256).Hash.Substring(0,16).ToLower() } else { '(missing)' })"
     "python      : $(if ($PythonExe -ne '') { $PythonExe } else { $Python })"
 "python path : $(if ($PyPath -ne '') { $PyPath } else { '(not set)' })"
-    "threads     : $Threads (OMP/MKL set to it; the python side prints torch.get_num_threads())"
-    "runs        : $((@($N -split ',').Count) * (@($Backends -split ',').Count) * $Reps) camel + $((@($N -split ',').Count) * $Reps) pytorch"
+    "threads     : $Threads (OMP/MKL set to it; the python side prints its own thread count)"
+    $sizes = @($N -split ',').Count
+    $camelRuns = $(if ($Sides -in @('both', 'camel')) { $sizes * (@($Backends -split ',').Count) * $Reps } else { 0 })
+    $peerRuns = $(if ($Sides -in @('both', 'pytorch', 'peer', $PeerLabel)) { $sizes * $Reps } else { 0 })
+    "runs        : $camelRuns camel + $peerRuns $PeerLabel"
     "busy now    : $(Get-BusyPercent)% (limit $LoadLimit%)"
     "foreign     : $(@(Get-Process camel -ErrorAction SilentlyContinue).Count) camel process(es)"
     return
@@ -165,8 +203,17 @@ if ($DryRun) {
 if ($SelfTest) {
     $t = "BENCH n=1024 steps=8000 loss_first=1.0 loss_last=4.6e-18 train_ns=35700000000`nPYTORCH version=2 threads=16"
     $b = Read-Bench $t
-    "selftest: n=$($b.n) seg_ns=$($b.seg_ns) last=$($b.last)"
+    "selftest: n=$($b.n) seg_ns=$($b.seg_ns) last=$($b.last) checksum='$($b.sum)'"
     if ($b.seg_ns -ne 35700000000) { throw 'selftest: the BENCH line is not read' }
+    # The image pipeline row: the segment is `pipeline_ns`, and the checksum is on its own line.
+    $pipeline = 'BENCH batch=(?<n>\d+) steps=(?<steps>\d+) pipeline_ns=(?<ns>\d+)'
+    $t2 = "BENCH batch=8 steps=64 pipeline_ns=113313000`nchecksum sha256=7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61`nNUMPY version=2.4.3 dtype=float32 threads=1"
+    $b2 = Read-Bench $t2 -Pattern $pipeline
+    "selftest: pipeline batch=$($b2.n) seg_ns=$($b2.seg_ns) last='$($b2.last)' checksum=$($b2.sum)"
+    if ($b2.seg_ns -ne 113313000) { throw 'selftest: the pipeline BENCH line is not read' }
+    if ($b2.sum -ne '7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61') {
+        throw 'selftest: the checksum line is not read'
+    }
     "selftest: median(5,1,9)=$(Get-Median @(5,1,9)) (expect 5)"
     "selftest: ok"
     return
@@ -180,11 +227,20 @@ if ($Run) {
     $dirty = @(& git -C $Tree status --porcelain 2>$null)
     if ($dirty.Count -ne 0) { throw "window: tree is dirty ($($dirty.Count) line(s))" }
     $busy = Get-BusyPercent
-    if ($busy -ge $LoadLimit) { throw "window: busy $busy% is over the limit $LoadLimit%" }
+    if ($busy -ge $LoadLimit) {
+        if ($Mode -ne 'prelim') { throw "window: busy $busy% is over the limit $LoadLimit%" }
+        "window: busy $busy% is over the limit $LoadLimit%, and this run is prelim: the cells are recorded as prelim-not-quiet, not thrown away"
+    }
     $head = (& git -C $Tree rev-parse HEAD).Trim()
     $bin = (Get-FileHash $exe -Algorithm SHA256).Hash.Substring(0,16).ToLower()
     "window: HEAD $head, binary $bin, busy $busy%"
     if (-not (Test-Path $Csv)) { ($CsvColumns -join ',') | Set-Content -LiteralPath $Csv -Encoding utf8 }
+    else {
+        # Rows recorded before the checksum column existed cannot take one: the header is the shape
+        # of the file, and appending a wider row under an older header would misread both.
+        $header = (Get-Content -LiteralPath $Csv -TotalCount 1)
+        if ($header -ne ($CsvColumns -join ',')) { throw "csv: $Csv has an older header; point -Csv at a new file" }
+    }
     $mask = Get-CoreMask $Cores
     $camelSeg = @(); $camelCpu = @(); $camelWall = @()
     $pySeg = @(); $pyCpu = @(); $pyWall = @()
@@ -197,7 +253,7 @@ if ($Run) {
                 $before = Get-BusyPercent
                 $camelArgList = @()
                 if ($CamelArgs -ne '') { $camelArgList += @($CamelArgs -split ' ' | Where-Object { $_ -ne '' }) }
-                $camelArgList += @($Program, "std::$backend", '--arg', "n=$n")
+                $camelArgList += @($Program, "std::$backend", '--arg', ($CamelSizeWord -replace '\{n\}', $n))
                 $r = Invoke-Timed -Exe $exe -ArgList $camelArgList -WorkingDirectory $Tree -Mask $mask -ExtraEnv @{ CAMEL_HOME = (Join-Path $Tree 'out/latest') }
                 $after = Get-BusyPercent
                 $b = Read-Bench $r.stdout
@@ -206,49 +262,59 @@ if ($Run) {
                     wall_ns = $r.wall_ns; cpu_ns = $r.cpu_ns
                     seg_ns = $(if ($b) { $b.seg_ns } else { '' })
                     loss_last = $(if ($b) { $b.last } else { '' })
+                    checksum = $(if ($b) { $b.sum } else { '' })
                     load_before_pct = $before; load_after_pct = $after
                     at = (Get-Date).ToString('HH:mm:ss'); rc = $r.rc; pinned = $r.pinned
                     status = 'ok'
                 }
                 if ($r.rc -ne 0) { $row.status = "rc=$($r.rc)" } elseif ($null -eq $b) { $row.status = 'no-BENCH' }
-                elseif ($after -ge $LoadLimit) { $row.status = 'busy' }
+                elseif ($after -ge $LoadLimit) { $row.status = $(if ($Mode -eq 'prelim') { 'prelim-not-quiet' } else { 'discarded-not-quiet' }) }
                 Add-Row $row
-                if ($rep -gt 1 -and $row.status -eq 'ok') { $camelSeg += $b.seg_ns; $camelCpu += $r.cpu_ns; $camelWall += $r.wall_ns }
+                if ($rep -gt 1 -and $row.status -in @('ok', 'prelim-not-quiet')) { $camelSeg += $b.seg_ns; $camelCpu += $r.cpu_ns; $camelWall += $r.wall_ns }
                 "  camel n=$n $backend rep=$rep wall=$([math]::Round($r.wall_ns/1e9,3))s cpu=$([math]::Round($r.cpu_ns/1e9,3))s seg=$([math]::Round([double]$row.seg_ns/1e9,3))s [$($row.status)]"
             }
         }
-        $pyReps = $(if ($Sides -in @('both', 'pytorch')) { $Reps } else { 0 })
+        $pyReps = $(if ($Sides -in @('both', 'pytorch', 'peer', $PeerLabel)) { $Reps } else { 0 })
         for ($rep = 1; $rep -le $pyReps; $rep++) {
             $before = Get-BusyPercent
             $pyExe = $(if ($PythonExe -ne '') { $PythonExe } else { $Python })
             $pyEnv = @{}
             if ($PyPath -ne '') { $pyEnv['PYTHONPATH'] = $PyPath }
-            $r = Invoke-Timed -Exe $pyExe -ArgList @($PytorchScript, '--n', $n) -WorkingDirectory $Tree -Mask $mask -ExtraEnv $pyEnv
+            # Built one word at a time: a word that carries spaces is one argument, and the size is
+            # substituted rather than concatenated onto its neighbour.
+            $peerArgList = @($PytorchScript)
+            if ($PeerArgs -ne '') {
+                foreach ($piece in ($PeerArgs -split ' ')) {
+                    if ($piece -ne '') { $peerArgList += ($piece -replace '\{n\}', $n) }
+                }
+            }
+            $r = Invoke-Timed -Exe $pyExe -ArgList $peerArgList -WorkingDirectory $Tree -Mask $mask -ExtraEnv $pyEnv
             $after = Get-BusyPercent
             $b = Read-Bench $r.stdout
             $row = @{
-                side = 'pytorch'; config = "OMP=MKL=$Threads"; n = $n; backend = 'cpu'; rep = $rep
+                side = $PeerLabel; config = "OMP=MKL=$Threads"; n = $n; backend = 'cpu'; rep = $rep
                 wall_ns = $r.wall_ns; cpu_ns = $r.cpu_ns
                 seg_ns = $(if ($b) { $b.seg_ns } else { '' })
                 loss_last = $(if ($b) { $b.last } else { '' })
+                checksum = $(if ($b) { $b.sum } else { '' })
                 load_before_pct = $before; load_after_pct = $after
                 at = (Get-Date).ToString('HH:mm:ss'); rc = $r.rc; pinned = $r.pinned
                 status = 'ok'
             }
             if ($r.rc -ne 0) { $row.status = "rc=$($r.rc)" } elseif ($null -eq $b) { $row.status = 'no-BENCH' }
-            elseif ($after -ge $LoadLimit) { $row.status = 'busy' }
+            elseif ($after -ge $LoadLimit) { $row.status = $(if ($Mode -eq 'prelim') { 'prelim-not-quiet' } else { 'discarded-not-quiet' }) }
             Add-Row $row
-            if ($rep -gt 1 -and $row.status -eq 'ok') { $pySeg += $b.seg_ns; $pyCpu += $r.cpu_ns; $pyWall += $r.wall_ns }
-            "  pytorch n=$n rep=$rep wall=$([math]::Round($r.wall_ns/1e9,3))s cpu=$([math]::Round($r.cpu_ns/1e9,3))s seg=$([math]::Round([double]$row.seg_ns/1e9,3))s [$($row.status)]"
-            $lines = ($r.stdout -split "`r?`n") | Where-Object { $_ -match '^PYTORCH ' }
-            if ($lines) { "    $($lines[0])" }
+            if ($rep -gt 1 -and $row.status -in @('ok', 'prelim-not-quiet')) { $pySeg += $b.seg_ns; $pyCpu += $r.cpu_ns; $pyWall += $r.wall_ns }
+            "  $PeerLabel n=$n rep=$rep wall=$([math]::Round($r.wall_ns/1e9,3))s cpu=$([math]::Round($r.cpu_ns/1e9,3))s seg=$([math]::Round([double]$row.seg_ns/1e9,3))s [$($row.status)]"
+            $lines = @(($r.stdout -split "`r?`n") | Where-Object { $_ -match $PeerLine })
+            if ($lines.Count) { "    $($lines[0])" }
         }
     }
 
     "summary (median of the repetitions after the first):"
     if ($camelSeg.Count) { "  camel   seg=$([math]::Round((Get-Median $camelSeg)/1e9,3))s cpu=$([math]::Round((Get-Median $camelCpu)/1e9,3))s wall=$([math]::Round((Get-Median $camelWall)/1e9,3))s cpu/seg=$([math]::Round((Get-Median $camelCpu)/(Get-Median $camelSeg),2))" }
-    if ($pySeg.Count) { "  pytorch seg=$([math]::Round((Get-Median $pySeg)/1e9,3))s cpu=$([math]::Round((Get-Median $pyCpu)/1e9,3))s wall=$([math]::Round((Get-Median $pyWall)/1e9,3))s cpu/seg=$([math]::Round((Get-Median $pyCpu)/(Get-Median $pySeg),2))" }
-    if ($camelSeg.Count -and $pySeg.Count) { "  seg ratio camel/pytorch = $([math]::Round((Get-Median $camelSeg)/(Get-Median $pySeg),2))x; cpu ratio = $([math]::Round((Get-Median $camelCpu)/(Get-Median $pyCpu),2))x" }
+    if ($pySeg.Count) { "  $PeerLabel seg=$([math]::Round((Get-Median $pySeg)/1e9,3))s cpu=$([math]::Round((Get-Median $pyCpu)/1e9,3))s wall=$([math]::Round((Get-Median $pyWall)/1e9,3))s cpu/seg=$([math]::Round((Get-Median $pyCpu)/(Get-Median $pySeg),2))" }
+    if ($camelSeg.Count -and $pySeg.Count) { "  seg ratio camel/$PeerLabel = $([math]::Round((Get-Median $camelSeg)/(Get-Median $pySeg),2))x; cpu ratio = $([math]::Round((Get-Median $camelCpu)/(Get-Median $pyCpu),2))x" }
     "rows -> $Csv"
     return
 }

@@ -23,6 +23,7 @@
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "graph/graph_view.h"
@@ -59,7 +60,6 @@ using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
 using camel::execute::ExecutionPredecessor;
 using camel::execute::RuntimeBranchArmRegion;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCAccsBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 using camel::runtime::GCNodeKind;
@@ -1306,8 +1306,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 continue;
             }
             const camel::core::OperId oper = graph->view().operatorOf(piece);
-            if (OperatorTable::instance().isBuiltin(oper) &&
-                OperatorTable::instance().uri(oper) == ":op/slice_sub") {
+            // The core's slice node, asked as the fact it is: a call that receives a slice of a
+            // value receives a piece of it, and the piece is what makes a divide worth two tasks
+            // (see above). Which form the operator is, is stated where it is registered.
+            if (OperatorTable::instance().subscriptFormOf(oper) ==
+                camel::ops::SubscriptForm::Slice) {
                 return true;
             }
         }
@@ -3052,9 +3055,13 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     TaskflowGcRegion *region) {
     const auto *node = requireNode(graph, nodeRef);
 
-    // The four shaped operators run through their own fast path, and this scheduler reads no node
-    // kind for them (camel/execute/shaped_operators.h, plan 2.3).
-    if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(node->kind);
+    if (node->kind == GCNodeKind::Bind) {
+        return camel::execute::runBind(programs_.of(graph), *graph, nodeRef, *frame);
+    }
+
+    // The shaped operators run through their own fast path, and this scheduler reads no node
+    // kind for them (camel/execute/shaped_operators.h).
+    if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
         shape != camel::execute::OperShape::None) {
         if (shape == camel::execute::OperShape::Conversion) {
             // A checked conversion (`x as T` into a module type) that fails is an error of the
@@ -3406,10 +3413,14 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     const RuntimeBuildInfo *buildInfo) {
     const GCNode *node = requireNode(graph, nodeRef);
 
-    // The four shaped operators run through their own fast path; this scheduler reads no node kind
-    // for them (camel/execute/shaped_operators.h, plan 2.3). The failure model of a conversion
+    if (node->kind == GCNodeKind::Bind) {
+        return camel::execute::runBind(programs_.of(graph), *graph, nodeRef, *frame);
+    }
+
+    // The shaped operators run through their own fast path; this scheduler reads no node kind
+    // for them (camel/execute/shaped_operators.h). The failure model of a conversion
     // stays here, as it does on the linear path.
-    if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(node->kind);
+    if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
         shape != camel::execute::OperShape::None) {
         if (shape == camel::execute::OperShape::Conversion) {
             try {
@@ -3527,9 +3538,12 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
         }
 
         tf::Task task;
-        // The four shaped operators are one task each, named by the operator they run; this
-        // builder reads no node kind for them (plan 2.3).
-        if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(node->kind);
+        // The shaped operators are one task each, named by the operator they run; this
+        // builder reads no node kind for them. A bind is one task as well.
+        if (node->kind == GCNodeKind::Bind) {
+            task = buildShapedTask(flowLike, graph, nodeRef, frame, "BIND");
+        } else if (
+            const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
             shape != camel::execute::OperShape::None) {
             task =
                 buildShapedTask(flowLike, graph, nodeRef, frame, camel::execute::shapeName(shape));

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <deque>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -306,6 +307,12 @@ uint64_t graphContentHash(const camel::runtime::GCGraph &graph);
  * might. Opening a draft of a graph costs more than looking at it, and most graphs have nothing
  * for a given pass.
  */
+/// What makes two constants of a value type with no identity one value: the text of a string, the
+/// elements of an array of scalars. A program cannot tell two such objects apart, so the merge of
+/// two nodes that hold them is the merge of two integers; any other GC-traced value is an object
+/// whose identity may matter, and has no key. The key is empty for a value that has none.
+std::optional<std::string> immutableConstantKey(const camel::core::type::Type *type, slot_t value);
+
 bool mayFold(const camel::runtime::GCGraph &graph);
 bool mayMerge(const camel::runtime::GCGraph &graph);
 bool mayAlgebra(const camel::runtime::GCGraph &graph);

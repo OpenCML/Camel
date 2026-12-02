@@ -1704,8 +1704,8 @@ bool liftGraph(
         // the node being copied are what make the copy the same node.
         const auto fillWithPayload = [&draft](
                                          Type *type,
-                                         std::span<const std::byte>
-                                             payload,
+                                         std::span<const size_t>
+                                             slots,
                                          std::span<const gc_node_ref_t>
                                              members) -> gc_node_ref_t {
             // The template is the shape the fill reads the slots it does not list from: a tuple of
@@ -1728,10 +1728,8 @@ bool liftGraph(
                     : camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                           ::Tuple::create(members.size(), mm::autoSpace()));
             const gc_node_ref_t source = draft.materializeStaticValue(templateSlot, type);
-            const gc_node_ref_t fill   = draft.addFillNode(type, payload);
-            draft.setNormInputs(fill, std::span<const gc_node_ref_t>(&source, 1));
-            draft.setWithInputs(fill, members);
-            return fill;
+            std::vector<rt::gc_slot_idx_t> slotList(slots.begin(), slots.end());
+            return draft.addConstruction(type, source, members, slotList);
         };
         /// The same FILL for a tuple whose payload this lift writes itself: the slots are 0 .. n-1.
         const auto fillTupleOf =
@@ -1741,9 +1739,7 @@ bool liftGraph(
             for (size_t i = 0; i < slots.size(); ++i) {
                 slots[i] = i;
             }
-            const std::vector<std::byte> payload =
-                rt::makeFillPayload(rt::GCFillKind::Tuple, slots);
-            return fillWithPayload(tupleType, payload, members);
+            return fillWithPayload(tupleType, slots, members);
         };
         // The lifted pair: a value and its tangent, in the one shape the lifted types are written
         // in
@@ -1916,7 +1912,7 @@ bool liftGraph(
                 }
                 if (pairOf(tuple->typeAt(j)) == nullptr) {
                     const gc_node_ref_t half =
-                        draft.addAccsNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+                        draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
                     members.push_back(half);
                     continue;
@@ -1924,13 +1920,13 @@ bool liftGraph(
                 if (copyHasPairs) {
                     TupleType *pairType = pairOf(tuple->typeAt(j));
                     const gc_node_ref_t held =
-                        draft.addAccsNode(pairType, static_cast<uint32_t>(j));
+                        draft.addMemberReadNode(pairType, static_cast<uint32_t>(j));
                     draft.setNormInputs(held, std::span<const gc_node_ref_t>(&exitCopy, 1));
                     const gc_node_ref_t half =
-                        draft.addAccsNode(pairType->typeAt(0), static_cast<uint32_t>(0));
+                        draft.addMemberReadNode(pairType->typeAt(0), static_cast<uint32_t>(0));
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&held, 1));
                     const gc_node_ref_t halfTangent =
-                        draft.addAccsNode(pairType->typeAt(1), static_cast<uint32_t>(1));
+                        draft.addMemberReadNode(pairType->typeAt(1), static_cast<uint32_t>(1));
                     draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&held, 1));
                     members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
                     continue;
@@ -1939,10 +1935,10 @@ bool liftGraph(
                     return rt::kInvalidNodeRef;
                 }
                 const gc_node_ref_t half =
-                    draft.addAccsNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+                    draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
                 draft.setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
                 const gc_node_ref_t halfTangent =
-                    draft.addAccsNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+                    draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
                 draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
                 members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
             }
@@ -1969,20 +1965,22 @@ bool liftGraph(
                          memberPair->equals(
                              const_cast<Type *>(draft.header(filled->second[index])->dataType)));
                     if (filledPair) {
-                        value = draft.addAccsNode(memberPair->typeAt(0), 0);
+                        value = draft.addMemberReadNode(memberPair->typeAt(0), 0);
                         draft.setNormInputs(
                             value,
                             std::span<const gc_node_ref_t>(&filled->second[index], 1));
-                        tangent = draft.addAccsNode(memberPair->typeAt(1), 1);
+                        tangent = draft.addMemberReadNode(memberPair->typeAt(1), 1);
                         draft.setNormInputs(
                             tangent,
                             std::span<const gc_node_ref_t>(&filled->second[index], 1));
                     } else if (memberPair != nullptr && exitTangent != rt::kInvalidNodeRef) {
-                        value =
-                            draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+                        value = draft.addMemberReadNode(
+                            tuple->typeAt(index),
+                            static_cast<uint32_t>(index));
                         draft.setNormInputs(value, std::span<const gc_node_ref_t>(&exitCopy, 1));
-                        tangent =
-                            draft.addAccsNode(memberPair->typeAt(1), static_cast<uint32_t>(index));
+                        tangent = draft.addMemberReadNode(
+                            memberPair->typeAt(1),
+                            static_cast<uint32_t>(index));
                         draft.setNormInputs(
                             tangent,
                             std::span<const gc_node_ref_t>(&exitTangent, 1));
@@ -1995,7 +1993,7 @@ bool liftGraph(
                     continue;
                 }
                 const gc_node_ref_t kept =
-                    draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+                    draft.addMemberReadNode(tuple->typeAt(index), static_cast<uint32_t>(index));
                 draft.setNormInputs(kept, std::span<const gc_node_ref_t>(&exitCopy, 1));
                 members.push_back(kept);
             }
@@ -2530,9 +2528,9 @@ bool liftGraph(
                     copyOf[port] =
                         draft.addPortNode(elementPair, draft.allocateRuntimeSlot(elementPair));
                     const gc_node_ref_t pairOfElement = copyOf[port];
-                    const gc_node_ref_t half          = draft.addAccsNode(portType, 0);
+                    const gc_node_ref_t half          = draft.addMemberReadNode(portType, 0);
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfElement, 1));
-                    const gc_node_ref_t halfTangent = draft.addAccsNode(portType, 1);
+                    const gc_node_ref_t halfTangent = draft.addMemberReadNode(portType, 1);
                     draft.setNormInputs(
                         halfTangent,
                         std::span<const gc_node_ref_t>(&pairOfElement, 1));
@@ -2552,9 +2550,9 @@ bool liftGraph(
                     copyOf[port] = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
                     if (statePair != nullptr) {
                         const gc_node_ref_t pairOfState = copyOf[port];
-                        const gc_node_ref_t half        = draft.addAccsNode(portType, 0);
+                        const gc_node_ref_t half        = draft.addMemberReadNode(portType, 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
-                        const gc_node_ref_t halfTangent = draft.addAccsNode(portType, 1);
+                        const gc_node_ref_t halfTangent = draft.addMemberReadNode(portType, 1);
                         draft.setNormInputs(
                             halfTangent,
                             std::span<const gc_node_ref_t>(&pairOfState, 1));
@@ -2781,9 +2779,10 @@ bool liftGraph(
                     copyOf[ref] = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
                     if (carried) {
                         const gc_node_ref_t pairOfState = copyOf[ref];
-                        const gc_node_ref_t half        = draft.addAccsNode(node->dataType(), 0);
+                        const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
-                        const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                        const gc_node_ref_t halfTangent =
+                            draft.addMemberReadNode(node->dataType(), 1);
                         draft.setNormInputs(
                             halfTangent,
                             std::span<const gc_node_ref_t>(&pairOfState, 1));
@@ -2830,6 +2829,34 @@ bool liftGraph(
                     copied[ref] = true;
                     ++copiedKinds;
                 }
+                break;
+            }
+            case NodeCase::Bind: {
+                // A closure made in this body: copied as the closure it is, over the copies of what
+                // it captured, and a function value's lift is written where the value is read
+                // (`liftedValueOf`). A closure has no tangent of its own.
+                const auto bound = bindOf(function, ref);
+                if (!bound) {
+                    break;
+                }
+                std::vector<gc_node_ref_t> captures;
+                captures.reserve(bound->captures.size());
+                bool allCopied = true;
+                for (const gc_node_ref_t member : bound->captures) {
+                    if (member >= function.nodeCount() || !copied[member]) {
+                        allCopied = false;
+                        break;
+                    }
+                    captures.push_back(
+                        valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member]);
+                }
+                if (!allCopied) {
+                    break;
+                }
+                copyOf[ref] = draft.addBindNode(bound->target, node->dataType(), captures);
+                draft.addDependency(bound->target);
+                copied[ref] = true;
+                ++copiedKinds;
                 break;
             }
             case NodeCase::Fill: {
@@ -3028,9 +3055,6 @@ bool liftGraph(
                         break;
                     }
                 }
-                const std::vector<std::byte> payload = rt::makeFillPayload(
-                    structToTuple ? rt::GCFillKind::Tuple : fill->fillKind,
-                    fillSlots);
                 const bool typeIsTuple =
                     node->dataType() != nullptr &&
                     node->dataType()->code() == camel::core::type::TypeCode::Tuple;
@@ -3043,7 +3067,6 @@ bool liftGraph(
                                                            copied[norm.front()]
                                                        ? copyOf[norm.front()]
                                                        : rt::kInvalidNodeRef;
-                const gc_node_ref_t made = draft.addFillNode(const_cast<Type *>(fillType), payload);
                 const gc_node_ref_t fillTemplate =
                     templateCopy != rt::kInvalidNodeRef
                         ? templateCopy
@@ -3051,10 +3074,12 @@ bool liftGraph(
                               camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                                   ::Tuple::create(arity, mm::autoSpace())),
                               const_cast<Type *>(fillType));
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(&fillTemplate, 1));
-                if (!values.empty()) {
-                    draft.setWithInputs(made, values);
-                }
+                const std::vector<rt::gc_slot_idx_t> madeSlots(fillSlots.begin(), fillSlots.end());
+                const gc_node_ref_t made = draft.addConstruction(
+                    const_cast<Type *>(fillType),
+                    fillTemplate,
+                    values,
+                    madeSlots);
                 copyOf[ref] = made;
                 copied[ref] = true;
                 ++copiedKinds;
@@ -3139,13 +3164,7 @@ bool liftGraph(
                         for (size_t s = 0; s < arity; ++s) {
                             slots[s] = s;
                         }
-                        const std::vector<std::byte> tangentPayload = rt::makeFillPayload(
-                            isStruct           ? rt::GCFillKind::Struct
-                            : tuple != nullptr ? rt::GCFillKind::Tuple
-                                               : rt::GCFillKind::Array,
-                            slots);
-                        tangentOf[ref] =
-                            fillWithPayload(node->dataType(), tangentPayload, components);
+                        tangentOf[ref] = fillWithPayload(node->dataType(), slots, components);
                         if (tuple != nullptr) {
                             membersOfFill[tangentOf[ref]] = components;
                         }
@@ -3153,7 +3172,7 @@ bool liftGraph(
                 }
                 break;
             }
-            case NodeCase::Accs: {
+            case NodeCase::Access: {
                 // A projection out of an aggregate: `.0` of a tuple state, `.a` of a struct state.
                 // Its value is the projection of the aggregate's value and its tangent is the
                 // projection of the aggregate's tangent, at the same member -- the tangent of an
@@ -3161,8 +3180,9 @@ bool liftGraph(
                 // the j-th member's tangent is the j-th tangent. A tuple names its member by number
                 // and a struct by key, and both are written as they are read: the draft has both
                 // forms
-                // (`addAccsNode(type, tupleIndex)` and `addAccsNode(type, structKey)`), and reading
-                // a keyed access by the number the payload carries would project another member.
+                // (`addMemberReadNode(type, tupleIndex)` and `addMemberReadNode(type, structKey)`),
+                // and reading a keyed access by the number the payload carries would project
+                // another member.
                 const std::optional<MemberRead> read = memberReadOf(function, ref);
                 const auto inputs                    = function.normInputsOf(ref);
                 // The projection's aggregate is its first normal input. A `Accs` node has exactly
@@ -3173,12 +3193,12 @@ bool liftGraph(
                     !copied[inputs.front()]) {
                     break;
                 }
-                const bool tupleIndexed = read->kind == rt::GCAccsKind::TupleIndex;
-                const bool keyed        = read->kind == rt::GCAccsKind::StructKey;
+                const bool tupleIndexed = read->kind == rt::MemberKind::TupleIndex;
+                const bool keyed        = read->kind == rt::MemberKind::StructKey;
                 const auto project      = [&](gc_node_ref_t from) {
                     const gc_node_ref_t projection =
-                        keyed ? draft.addAccsNode(node->dataType(), read->key)
-                              : draft.addAccsNode(node->dataType(), read->place);
+                        keyed ? draft.addMemberReadNode(node->dataType(), read->key)
+                              : draft.addMemberReadNode(node->dataType(), read->place);
                     draft.setNormInputs(projection, std::span<const gc_node_ref_t>(&from, 1));
                     return projection;
                 };
@@ -3233,9 +3253,9 @@ bool liftGraph(
                 // The member read the walk writes, at the type it is given: by index into the
                 // lifted tuple, or by the key / place the original wrote.
                 const auto addMemberRead = [&](Type *type) {
-                    return liftedField.has_value() ? draft.addAccsNode(type, *liftedField)
-                           : keyed                 ? draft.addAccsNode(type, read->key)
-                                                   : draft.addAccsNode(type, read->place);
+                    return liftedField.has_value() ? draft.addMemberReadNode(type, *liftedField)
+                           : keyed                 ? draft.addMemberReadNode(type, read->key)
+                                                   : draft.addMemberReadNode(type, read->place);
                 };
                 // The value of a loop with several states (or with collection slots) is a tuple
                 // with one lifted member per state -- a pair for a state that has a tangent space,
@@ -3255,17 +3275,18 @@ bool liftGraph(
                         TupleType *memberPair = pairOf(node->dataType());
                         Type *memberType = memberPair != nullptr ? static_cast<Type *>(memberPair)
                                                                  : node->dataType();
-                        const gc_node_ref_t member = draft.addAccsNode(memberType, read->place);
+                        const gc_node_ref_t member =
+                            draft.addMemberReadNode(memberType, read->place);
                         draft.setNormInputs(member, std::span<const gc_node_ref_t>(&source, 1));
                         copied[ref] = true;
                         ++copiedKinds;
                         if (memberPair != nullptr) {
                             // A node's copy is its value, and its tangent is a node of its own:
                             // the pair is only where the two halves are read from.
-                            const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                            const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                             draft.setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
                             const gc_node_ref_t halfTangent =
-                                draft.addAccsNode(node->dataType(), 1);
+                                draft.addMemberReadNode(node->dataType(), 1);
                             draft.setNormInputs(
                                 halfTangent,
                                 std::span<const gc_node_ref_t>(&member, 1));
@@ -3323,12 +3344,12 @@ bool liftGraph(
                         copied[ref] = true;
                         ++copiedKinds;
                         if (memberShape.pair) {
-                            const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                            const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                             draft.setNormInputs(
                                 half,
                                 std::span<const gc_node_ref_t>(&copyOf[ref], 1));
                             const gc_node_ref_t halfTangent =
-                                draft.addAccsNode(node->dataType(), 1);
+                                draft.addMemberReadNode(node->dataType(), 1);
                             draft.setNormInputs(
                                 halfTangent,
                                 std::span<const gc_node_ref_t>(&copyOf[ref], 1));
@@ -3370,8 +3391,9 @@ bool liftGraph(
                         // for it and the branch above it answered "no arms".
                         if (node->dataType() != nullptr &&
                             !camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
-                            copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
-                                                : draft.addAccsNode(node->dataType(), read->place);
+                            copyOf[ref] =
+                                keyed ? draft.addMemberReadNode(node->dataType(), read->key)
+                                      : draft.addMemberReadNode(node->dataType(), read->place);
                             draft.setNormInputs(
                                 copyOf[ref],
                                 std::span<const gc_node_ref_t>(&source, 1));
@@ -3394,8 +3416,9 @@ bool liftGraph(
                         copyOf[tuple] != rt::kInvalidNodeRef &&
                         draft.node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
                         node->dataType() != nullptr) {
-                        copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
-                                            : draft.addAccsNode(node->dataType(), read->place);
+                        copyOf[ref] = keyed
+                                          ? draft.addMemberReadNode(node->dataType(), read->key)
+                                          : draft.addMemberReadNode(node->dataType(), read->place);
                         draft.setNormInputs(
                             copyOf[ref],
                             std::span<const gc_node_ref_t>(&source, 1));
@@ -3408,8 +3431,9 @@ bool liftGraph(
                         copyOf[ref] = valueMember;
                     } else {
                         const gc_node_ref_t liftedAggregate = copyOf[tuple];
-                        copyOf[ref] = keyed ? draft.addAccsNode(memberShape.type, read->key)
-                                            : draft.addAccsNode(memberShape.type, read->place);
+                        copyOf[ref] = keyed
+                                          ? draft.addMemberReadNode(memberShape.type, read->key)
+                                          : draft.addMemberReadNode(memberShape.type, read->place);
                         draft.setNormInputs(
                             copyOf[ref],
                             std::span<const gc_node_ref_t>(&liftedAggregate, 1));
@@ -3420,9 +3444,10 @@ bool liftGraph(
                         // The member lifts to its own pair, so a reader of the member's value (or
                         // of its tangent) reads the pair's halves -- the same two projections every
                         // pair-shaped value is read through.
-                        const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                        const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
-                        const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                        const gc_node_ref_t halfTangent =
+                            draft.addMemberReadNode(node->dataType(), 1);
                         draft.setNormInputs(
                             halfTangent,
                             std::span<const gc_node_ref_t>(&copyOf[ref], 1));
@@ -3476,9 +3501,9 @@ bool liftGraph(
                     // pair, the same reading a loop-carried state port gets. Without them a value
                     // chosen by a branch and then used by an operator had no tangent to hand it.
                     const gc_node_ref_t joined = at->second;
-                    const gc_node_ref_t half   = draft.addAccsNode(node->dataType(), 0);
+                    const gc_node_ref_t half   = draft.addMemberReadNode(node->dataType(), 0);
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
-                    const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                    const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
                     draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&joined, 1));
                     valueOf[ref]   = half;
                     tangentOf[ref] = halfTangent;
@@ -3907,14 +3932,16 @@ bool liftGraph(
                     // written before it is carried by the call that waits for it, or it is dropped
                     // at run time with nobody reading it.
                     std::vector<gc_node_ref_t> order, sync;
-                    for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
-                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                            order.push_back(copyOf[edge.pred]);
+                    for (const camel::graph::NodeRef pred :
+                         function.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
+                        if (pred < function.nodeCount() && copied[pred]) {
+                            order.push_back(copyOf[pred]);
                         }
                     }
-                    for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
-                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                            sync.push_back(copyOf[edge.pred]);
+                    for (const camel::graph::NodeRef pred :
+                         function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                        if (pred < function.nodeCount() && copied[pred]) {
+                            sync.push_back(copyOf[pred]);
                         }
                     }
                     if (!order.empty()) {
@@ -3927,9 +3954,10 @@ bool liftGraph(
                 copyOf[ref] = made;
                 if (!isValue) {
                     if (answer.pair) {
-                        const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                        const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
-                        const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                        const gc_node_ref_t halfTangent =
+                            draft.addMemberReadNode(node->dataType(), 1);
                         draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
                         valueOf[ref]   = half;
                         tangentOf[ref] = halfTangent;
@@ -3993,7 +4021,7 @@ bool liftGraph(
                 // made it.
                 if (mayMove[calleeValue] &&
                     (nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Func ||
-                     nodeOperatorOf(function, calleeValue) == NodeOperator::Fill)) {
+                     nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Bind)) {
                     refusal.refusedOrigin =
                         static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
                     refusal.refusedConstruct =
@@ -4187,9 +4215,9 @@ bool liftGraph(
                 draft.setWithInputs(made, callWith);
                 copyOf[ref] = made;
                 if (answer.pair) {
-                    const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                    const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
-                    const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                    const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
                     draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
                     valueOf[ref]   = half;
                     tangentOf[ref] = halfTangent;
@@ -4260,9 +4288,10 @@ bool liftGraph(
                     pairOf(node->dataType()) != nullptr) {
                     if (stateCount == 1 && body.collectionCount == 0) {
                         const gc_node_ref_t loopPair = copyOf[ref];
-                        const gc_node_ref_t half     = draft.addAccsNode(node->dataType(), 0);
+                        const gc_node_ref_t half     = draft.addMemberReadNode(node->dataType(), 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&loopPair, 1));
-                        const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                        const gc_node_ref_t halfTangent =
+                            draft.addMemberReadNode(node->dataType(), 1);
                         draft.setNormInputs(
                             halfTangent,
                             std::span<const gc_node_ref_t>(&loopPair, 1));
@@ -4282,15 +4311,16 @@ bool liftGraph(
                         for (size_t j = 0; j < count; ++j) {
                             slots[j]                      = j;
                             const gc_node_ref_t loopValue = copyOf[ref];
-                            const gc_node_ref_t component =
-                                draft.addAccsNode(valueTuple->typeAt(j), static_cast<uint32_t>(j));
+                            const gc_node_ref_t component = draft.addMemberReadNode(
+                                valueTuple->typeAt(j),
+                                static_cast<uint32_t>(j));
                             draft.setNormInputs(
                                 component,
                                 std::span<const gc_node_ref_t>(&loopValue, 1));
                             if (j >= stateCount) {
                                 // A collected array and the array of its tangents.
                                 const size_t at                      = count + (j - stateCount);
-                                const gc_node_ref_t collectedTangent = draft.addAccsNode(
+                                const gc_node_ref_t collectedTangent = draft.addMemberReadNode(
                                     valueTuple->typeAt(at),
                                     static_cast<uint32_t>(at));
                                 draft.setNormInputs(
@@ -4302,22 +4332,21 @@ bool liftGraph(
                             }
                             const auto *pairType =
                                 static_cast<const TupleType *>(valueTuple->typeAt(j));
-                            const gc_node_ref_t half = draft.addAccsNode(pairType->typeAt(0), 0);
+                            const gc_node_ref_t half =
+                                draft.addMemberReadNode(pairType->typeAt(0), 0);
                             draft.setNormInputs(
                                 half,
                                 std::span<const gc_node_ref_t>(&component, 1));
                             const gc_node_ref_t halfTangent =
-                                draft.addAccsNode(pairType->typeAt(1), 1);
+                                draft.addMemberReadNode(pairType->typeAt(1), 1);
                             draft.setNormInputs(
                                 halfTangent,
                                 std::span<const gc_node_ref_t>(&component, 1));
                             values.push_back(half);
                             tangents.push_back(halfTangent);
                         }
-                        const std::vector<std::byte> payload =
-                            rt::makeFillPayload(rt::GCFillKind::Tuple, slots);
-                        valueOf[ref]   = fillWithPayload(node->dataType(), payload, values);
-                        tangentOf[ref] = fillWithPayload(node->dataType(), payload, tangents);
+                        valueOf[ref]   = fillWithPayload(node->dataType(), slots, values);
+                        tangentOf[ref] = fillWithPayload(node->dataType(), slots, tangents);
                         // A reader of one member answers that member's half; see `membersOfFill`.
                         membersOfFill[valueOf[ref]]   = values;
                         membersOfFill[tangentOf[ref]] = tangents;
@@ -4879,14 +4908,16 @@ bool liftGraph(
             // its place on the chain.
             {
                 std::vector<gc_node_ref_t> order, sync;
-                for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
-                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                        order.push_back(copyOf[edge.pred]);
+                for (const camel::graph::NodeRef pred :
+                     function.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
+                    if (pred < function.nodeCount() && copied[pred]) {
+                        order.push_back(copyOf[pred]);
                     }
                 }
-                for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
-                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                        sync.push_back(copyOf[edge.pred]);
+                for (const camel::graph::NodeRef pred :
+                     function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                    if (pred < function.nodeCount() && copied[pred]) {
+                        sync.push_back(copyOf[pred]);
                     }
                 }
                 if (!order.empty()) {

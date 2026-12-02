@@ -11,6 +11,7 @@
 #include "rewrite.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/string.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace camel::passes::generic {
@@ -85,6 +87,22 @@ bool isPureOperNode(const GCGraph &graph, gc_node_ref_t ref) {
            OperatorTable::instance().mayBeRecomputed(graph.nodeBodyAs<GCOperBody>(ref)->oper);
 }
 
+/// The shape a node is asked by: for a call, the construction or member read its operator states.
+camel::execute::OperShape shapeAsked(const GCGraph &graph, gc_node_ref_t ref) {
+    const GCNode *node = graph.node(ref);
+    if (node == nullptr) {
+        return camel::execute::OperShape::None;
+    }
+    if (node->kind == GCNodeKind::Oper) {
+        const auto byOperator = camel::execute::shapeOfOperation(graph, ref);
+        if (byOperator == camel::execute::OperShape::Construction ||
+            byOperator == camel::execute::OperShape::Access) {
+            return byOperator;
+        }
+    }
+    return camel::execute::OperShape::None;
+}
+
 } // namespace
 
 bool mayFold(const GCGraph &graph) {
@@ -99,19 +117,21 @@ bool mayFold(const GCGraph &graph) {
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
         // answers, and asking it here is what lets the four kinds go.
-        const camel::execute::OperShape shape = camel::execute::shapeOfKind((*it)->kind);
+        const camel::execute::OperShape shape = shapeAsked(graph, ref);
         if (shape != camel::execute::OperShape::None) {
             switch (shape) {
             case camel::execute::OperShape::Access:
                 if (norm.size() == 1 &&
-                    (camel::execute::shapeOfKind(graph.node(norm[0])->kind) ==
-                         camel::execute::OperShape::Construction ||
+                    (shapeAsked(graph, norm[0]) == camel::execute::OperShape::Construction ||
                      isConstantLike(graph, norm[0]))) {
                     return true; // a projection of a tuple built here, or of a constant
                 }
                 break;
             case camel::execute::OperShape::Construction:
-                if (norm.size() == 1 && isConstantLike(graph, norm[0]) &&
+                if (!norm.empty() &&
+                    std::ranges::all_of(
+                        norm,
+                        [&](gc_node_ref_t in) { return isConstantLike(graph, in); }) &&
                     std::ranges::all_of(with, [&](gc_node_ref_t in) {
                         return isConstantLike(graph, in);
                     })) {
@@ -171,6 +191,7 @@ bool mayMerge(const GCGraph &graph) {
     // expressions over separately written literals identical.
     constexpr uint64_t kClass = uint64_t{1} << 40;
     std::map<std::pair<type::TypeId, slot_t>, uint64_t> classes;
+    std::set<std::pair<type::TypeId, std::string>> texts;
     std::vector<uint64_t> classOf(graph.nodeCount(), 0);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
@@ -180,6 +201,17 @@ bool mayMerge(const GCGraph &graph) {
         const ConstantValue value = constantValue(graph, ref);
         if (value.maybe) {
             return true;
+        }
+        // Two strings, or two arrays of scalars, with the same content are one value too (the
+        // CSE merges them): the name a member read carries is one.
+        if (value.known && value.type) {
+            if (const auto key = immutableConstantKey(value.type, value.slot)) {
+                if (!texts.insert({type::TypeTable::instance().canonicalId(value.type), *key})
+                         .second) {
+                    return true; // two nodes with the same string or array of scalars
+                }
+                continue;
+            }
         }
         if (!value.known || !value.type || type::isGCTraced(value.type->code())) {
             continue;
@@ -260,7 +292,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         }
         // A value nothing reads is what the sweep may take when it is a gate or one of the four
         // operators, and the four are asked by their shape.
-        if (camel::execute::shapeOfKind(node->kind) != camel::execute::OperShape::None) {
+        if (shapeAsked(graph, ref) != camel::execute::OperShape::None) {
             return true;
         }
         switch (node->kind) {
@@ -277,6 +309,7 @@ bool mayRemoveDead(const GCGraph &graph) {
             }
             break;
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
             // A closure definition nothing can call: the sweep takes it too, so a graph whose only
             // dead thing is one must not be screened out (a screen says "there is something here").
             if (camel::runtime::isUnreadClosure(graph, ref)) {
