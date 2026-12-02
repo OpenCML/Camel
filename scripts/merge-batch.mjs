@@ -161,7 +161,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fetchedSince } from './lib/fetched.mjs'
-import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
+import { arrivalClass, docsOnly, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
@@ -179,6 +179,12 @@ const DEFAULT_READ =
 
 // The tier the promotion's red table is measured on; the reading compares only that tier's cases.
 const BASELINE_TIER = 'fast'
+
+// Why the `host` entries of the generated-file step are not run for a batch of pages and records: they
+// are generated from declarations, the parser and the diagnostic registry, none of which such a batch
+// touches, and running them would need the install this batch does not build.
+const PAGES_ONLY_HOST_SKIP =
+    'a batch of pages and internal records changes none of the sources these entries are generated from, so they are left to the next merge that builds'
 
 function fail(code, why) {
     process.stderr.write(`merge-batch: ${why}\n`)
@@ -477,7 +483,7 @@ function laneOnlyAdds(onto, laneSha, file) {
     return deleted === '0' && added !== '0' && added !== '-'
 }
 
-function mergeOne(lane, laneSha, intoName, allowRevert) {
+function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
     // lines stay in the result, because the human who passed it should still see what it costs).
     const risks = revertRisks('HEAD', laneSha)
@@ -513,12 +519,18 @@ function mergeOne(lane, laneSha, intoName, allowRevert) {
     }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
+    // A lane that changes only pages and internal records is landed as a documentation merge, the
+    // trailer the push hook documents for it. Its own reading line describes a read that this merge
+    // does not make (there is no plan to read), so the merge says what it is instead.
+    const laneBase = git(['merge-base', baseSha, laneSha], { allowFailure: true })
+    const laneFiles = laneBase.code === 0 && laneBase.out ? git(['diff', '--name-only', laneBase.out, laneSha]).out.split('\n').filter(Boolean) : []
+    const reading = laneFiles.length > 0 && docsOnly(laneFiles) ? 'docs-only' : lane.reading
     const message = [
         `Merge ${lane.branch} into ${intoName}`,
         '',
         ...lines,
         '',
-        `Lane-Reading: ${lane.reading}`,
+        `Lane-Reading: ${reading}`,
         '',
     ].join('\n')
     const merged = git(['merge', '--no-ff', '--no-commit', laneSha], { allowFailure: true })
@@ -701,9 +713,11 @@ function gateTreeToPush(tip) {
  * on: no file is checked a second time for having been checked once.
  *
  * `alsoChanged` names files whose conflict this batch settled by taking the integration side; they
- * are checked here like every other file. Returns the new tip, or the old one when nothing changed.
+ * are checked here like every other file. `skipHost` is the reason the `host` entries are not run on
+ * this batch's tree (a batch of pages and internal records changes none of the sources those entries
+ * are generated from); empty means they run. Returns the new tip, or the old one when nothing changed.
  */
-function regenerateGenerated(baseSha, tip, alsoChanged = []) {
+function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '') {
     // The list the step runs is the one the merged tree carries: a batch can bring a change to this
     // file (a generator moving to the host, say), and the step must act on the tree it is acting on.
     const entries = readGeneratedList(tip)
@@ -715,7 +729,11 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
     const local = entries.filter((one) => !one.host)
     const hosted = entries.filter((one) => one.host)
     checkLocalEntries(local)
-    if (hosted.length > 0) regenerateOnHost(hosted, baseSha, tip)
+    if (hosted.length > 0 && skipHost) {
+        process.stdout.write(`merge-batch: not running the host half of the generated-file step (${hosted.map((one) => one.file).join(', ')}): ${skipHost}\n`)
+    } else if (hosted.length > 0) {
+        regenerateOnHost(hosted, baseSha, tip)
+    }
     git(['add', '-A', '--', ...entries.map((one) => one.file)])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
@@ -1418,7 +1436,7 @@ function main() {
                 skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
             }
-            const result = mergeOne(lane, sha, args.integration, args.allowRevert)
+            const result = mergeOne(lane, sha, args.integration, baseSha, args.allowRevert)
             if (result.ok) merged.push({ lane, sha: result.sha })
             else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict, revert: result.revert })
         }
@@ -1426,12 +1444,23 @@ function main() {
     mergeAll(resolved, '')
     if (merged.length > 0) checkAddedFilesPresent(baseSha, merged, new Map(resolved.map((one) => [one.lane, one.sha])))
 
+    // A batch that changes only pages and internal records lands as a documentation merge: no plan
+    // can read it (the selector names plans of another layer, whose fast run starts nothing) and it
+    // changes nothing the build reads. It is measured before anything is built, so the whole path is
+    // skipped rather than entered and found empty -- the shape that used to end such a batch at
+    // `plan run exit 2` with nothing pushed.
+    const batchFiles = merged.length > 0 ? git(['diff', '--name-only', baseSha, merged[merged.length - 1].sha]).out.split('\n').filter(Boolean) : []
+    const pagesOnly = docsOnly(batchFiles)
+    if (pagesOnly) {
+        process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
+    }
+
     let buildSeconds = 0
     let builds = 0
     let baseBuilds = false // the integration tip is known to build once this is true
     // One lane whose merge has its own tip's tree, read on that tree: nothing to build or read again.
     const same = merged.length === 1 ? sameTreeReading(args, baseSha, merged[0].sha, resolved.find((one) => one.lane === merged[0].lane).sha) : null
-    if (merged.length > 0 && !same) {
+    if (merged.length > 0 && !same && !pagesOnly) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
             const full = runBuild(args.build, `${merged.length} merge(s)`)
@@ -1489,7 +1518,7 @@ function main() {
         // The host half of this step decides for itself whether to build, and it decides on
         // `git diff --name-only <base> <tip> -- <BUILD_INPUTS>`: the batch's own change, not the
         // build this line already ran, because a merge read on its own tree is not built at all.
-        tip = regenerateGenerated(baseSha, tip)
+        tip = regenerateGenerated(baseSha, tip, [], pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
         if (tip !== built) {
             // The commit changes only generated files, which the build does not read, so the record
             // of the build of `built` speaks for it.
@@ -1508,7 +1537,7 @@ function main() {
             }
         }
     }
-    const reading = same ? same.reading : merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
+    const reading = merged.length === 0 ? { skipped: true, newReds: [] } : pagesOnly ? { skipped: true, newReds: [], pagesOnly: true } : same ? same.reading : readTip(args, baseSha, tip)
     const held = reading.newReds.length > 0
     if (same && !held) {
         // The hook asks for a build and a reading on the pushed commit's first-parent line; the lane's,
@@ -1632,7 +1661,7 @@ function main() {
             // given the landing tree as both ends of its diff, so it stays on `-NoBuild`: an arrival
             // changes no path the build reads, and the install under the seat is this commit's. The
             // local checks are the ones the cheap checks re-run below, on the committed tree.
-            landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)))
+                    landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)), pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
             const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...readGeneratedList(landed)
@@ -1662,7 +1691,7 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write(
-        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
+        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? (reading.pagesOnly ? 'not needed (pages and internal records only; the merge carries Lane-Reading: docs-only)' : 'not needed (no path the build reads)') : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
@@ -1693,3 +1722,7 @@ function main() {
 }
 
 main()
+
+
+
+
