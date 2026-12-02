@@ -479,6 +479,14 @@ class Builder {
     // That count is the reading a compile per unit starts from, and it is zero or the split is not
     // sound.
     void reportUnitOwnership() const;
+    // Reads the program the build froze (`freezeProgram`) as the segments a compile per unit would
+    // cut it on, and logs what the segments are made of and which of their graph references leave
+    // them. A graph names another graph one way only -- an entry of its reference table, by
+    // `GraphId` -- so a reference that lands in another segment is the one a segment cannot carry
+    // alone: it would have to name a graph the loaded program numbers. A reference to a graph the
+    // frozen program does not hold is counted apart, because pruning can take a graph a body still
+    // names. Called after the freeze, where the program is the graphs it linked.
+    void reportProgramReferences() const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the

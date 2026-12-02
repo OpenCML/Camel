@@ -504,6 +504,110 @@ void Builder::reportUnitOwnership() const {
         firstCrossRef.empty() ? firstCrossGraph : firstCrossRef);
 }
 
+void Builder::reportProgramReferences() const {
+    if (!programFrozen_ || programGraphs_.empty()) {
+        return;
+    }
+    if (!::Logger::ShouldEmit(::LogLevel::Info, "ProgramReferences")) {
+        return;
+    }
+    // The program is the graphs the freeze recorded, and its segments are the units those graphs
+    // belong to. A graph's owner is the unit whose build made it (`rootSubGraphOwners_`); a graph
+    // the table does not name belongs to the entry unit, because that is the unit the program is
+    // built from.
+    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
+    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
+    for (const compile_graph_ptr_t &graph : programGraphs_) {
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+        ownerOfGraphId[graph->graphId()] = owner;
+        if (owner != nullptr) {
+            ++segmentGraphs[owner];
+        }
+    }
+    std::size_t segmentTotal = 0;
+    std::string segmentNames;
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = segmentGraphs.find(unit);
+        if (found == segmentGraphs.end()) {
+            continue;
+        }
+        segmentTotal += found->second;
+        if (!segmentNames.empty()) {
+            segmentNames += ",";
+        }
+        segmentNames += unit->module->name();
+    }
+    // One reference per entry of a graph's reference table. What it means for the cache: the same
+    // segment, another segment (the reference the segment cannot carry alone), or a graph the
+    // frozen program does not hold (pruning took it, and the body still names it).
+    std::size_t sameSegment   = 0;
+    std::size_t crossSegment  = 0;
+    std::size_t notInProgram  = 0;
+    std::size_t namelessFuncs = 0;
+    std::string firstCross;
+    std::string firstNotInProgram;
+    for (const compile_graph_ptr_t &graph : programGraphs_) {
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+        const camel::graph::DraftGraphAdapter view(graph->view());
+        for (const camel::graph::NodeRef ref : view.nodes()) {
+            if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                continue;
+            }
+            if (camel::runtime::isValid(graph->view().calleeIdOf(ref))) {
+                continue;
+            }
+            // A FUNC node that names no callee yet. It calls nothing the graph stores: whatever it
+            // becomes is decided when the function value is built, so it is not a reference of the
+            // graph and is counted here so that an empty reference count is read as what it is.
+            ++namelessFuncs;
+        }
+        for (const camel::runtime::GraphId referenced : graph->view().payloadGraphs()) {
+            const auto target = ownerOfGraphId.find(referenced);
+            if (target == ownerOfGraphId.end()) {
+                ++notInProgram;
+                if (firstNotInProgram.empty()) {
+                    firstNotInProgram = std::format(
+                        "graph {} ({}) names graph {} (no graph of the frozen program)",
+                        camel::runtime::toText(graph->graphId()),
+                        owner != nullptr ? owner->module->name() : std::string("?"),
+                        camel::runtime::toText(referenced));
+                }
+                continue;
+            }
+            if (target->second == owner) {
+                ++sameSegment;
+                continue;
+            }
+            ++crossSegment;
+            if (firstCross.empty()) {
+                firstCross = std::format(
+                    "graph {} ({}) names graph {} ({}) in its reference table",
+                    camel::runtime::toText(graph->graphId()),
+                    owner != nullptr ? owner->module->name() : std::string("?"),
+                    camel::runtime::toText(referenced),
+                    target->second != nullptr ? target->second->module->name() : std::string("?"));
+            }
+        }
+    }
+    CAMEL_LOG_INFO_S(
+        "ProgramReferences",
+        "program graphs {}; segments {} ({}); graph references {} (same segment {}, cross-segment "
+        "{}, not in program {}); funcs naming no callee {}; first cross-segment: {}; first not in "
+        "program: {}",
+        programGraphs_.size(),
+        segmentGraphs.size(),
+        segmentNames.empty() ? std::string("none") : segmentNames,
+        sameSegment + crossSegment + notInProgram,
+        sameSegment,
+        crossSegment,
+        notInProgram,
+        namelessFuncs,
+        firstCross.empty() ? std::string("none") : firstCross,
+        firstNotInProgram.empty() ? std::string("none") : firstNotInProgram);
+}
+
 // ---- Step one: declare ----
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
@@ -1493,6 +1597,10 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     // (a definition library, an imported module a program built), and nothing freezes here.
     if (callEntry) {
         freezeProgram();
+        // What the program is, read where it is one: after the freeze the graphs are the ones the
+        // build linked, so a reference that leaves a segment is a reference the loaded program has
+        // to resolve rather than one the build made on the way.
+        reportProgramReferences();
     }
 
     if (ok) {

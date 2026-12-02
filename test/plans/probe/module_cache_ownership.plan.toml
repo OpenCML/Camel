@@ -48,6 +48,35 @@ const counts = {
     crossRefs: Number(found[14]),
     callSites: Number(found[15])
 }
+const programLine = input.normalized.stderr.split('\n').find((text) => text.includes('ProgramReferences'))
+if (!programLine) {
+    fail('the build printed no program reference line')
+}
+const programFields = /program graphs (\d+); segments (\d+) \(([^)]*)\); graph references (\d+) \(same segment (\d+), cross-segment (\d+), not in program (\d+)\); funcs naming no callee (\d+);/.exec(programLine)
+if (!programFields) {
+    fail('the program reference line does not have the shape this test reads: ' + programLine)
+}
+const programCounts = {
+    graphs: Number(programFields[1]),
+    segments: Number(programFields[2]),
+    segmentNames: programFields[3],
+    refs: Number(programFields[4]),
+    sameSegment: Number(programFields[5]),
+    crossSegment: Number(programFields[6]),
+    notInProgram: Number(programFields[7]),
+    namelessFuncs: Number(programFields[8])
+}
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs === programCounts.sameSegment + programCounts.crossSegment + programCounts.notInProgram, 'the three classes of a graph reference do not add up to the references counted')
+// The frozen program holds one graph on these cases: the entry unit's own. The imported units'
+// graphs are pruned before the freeze (they are the caller's, not the program's), so a zero here
+// counts the reference table of a program that has one segment. The second assertion is what makes
+// that zero readable: a FUNC node that names no callee is what a call is in this representation --
+// the callee is a runtime function value, not an entry of the reference table -- so the emptiness has
+// a witness. If both counts ever go empty together, the instrument is not seeing the program and the
+// reading must be taken again rather than believed.
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs > 0 || programCounts.namelessFuncs > 0, 'the program names no graph and has no FUNC node naming no callee either: both counts are empty, so the zero above means nothing')
 assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
 assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
 assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
@@ -103,6 +132,35 @@ const counts = {
     crossRefs: Number(found[14]),
     callSites: Number(found[15])
 }
+const programLine = input.normalized.stderr.split('\n').find((text) => text.includes('ProgramReferences'))
+if (!programLine) {
+    fail('the build printed no program reference line')
+}
+const programFields = /program graphs (\d+); segments (\d+) \(([^)]*)\); graph references (\d+) \(same segment (\d+), cross-segment (\d+), not in program (\d+)\); funcs naming no callee (\d+);/.exec(programLine)
+if (!programFields) {
+    fail('the program reference line does not have the shape this test reads: ' + programLine)
+}
+const programCounts = {
+    graphs: Number(programFields[1]),
+    segments: Number(programFields[2]),
+    segmentNames: programFields[3],
+    refs: Number(programFields[4]),
+    sameSegment: Number(programFields[5]),
+    crossSegment: Number(programFields[6]),
+    notInProgram: Number(programFields[7]),
+    namelessFuncs: Number(programFields[8])
+}
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs === programCounts.sameSegment + programCounts.crossSegment + programCounts.notInProgram, 'the three classes of a graph reference do not add up to the references counted')
+// The frozen program holds one graph on these cases: the entry unit's own. The imported units'
+// graphs are pruned before the freeze (they are the caller's, not the program's), so a zero here
+// counts the reference table of a program that has one segment. The second assertion is what makes
+// that zero readable: a FUNC node that names no callee is what a call is in this representation --
+// the callee is a runtime function value, not an entry of the reference table -- so the emptiness has
+// a witness. If both counts ever go empty together, the instrument is not seeing the program and the
+// reading must be taken again rather than believed.
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs > 0 || programCounts.namelessFuncs > 0, 'the program names no graph and has no FUNC node naming no callee either: both counts are empty, so the zero above means nothing')
 assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
 assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
 assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
