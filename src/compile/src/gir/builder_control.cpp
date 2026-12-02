@@ -2660,7 +2660,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // value when the node runs. No array of the range is built, and the step is the range's own.
     const bool runtimeRange =
         intervalSpace && nameCount == 1 && rangeCountGraph_ != nullptr && rangeNthGraph_ != nullptr &&
-        !intervalLiteralNodes_.contains({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(valueOf(spaceNode)))}) &&
+        !intervalLiteralNodes_.contains({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))}) &&
         !intervalLiteralNodes_.contains({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(sequence))});
     node_handle_t rangeValue = nullptr;
     if (runtimeRange) {

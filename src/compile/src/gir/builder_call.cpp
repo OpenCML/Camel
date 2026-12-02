@@ -750,7 +750,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                  (std::holds_alternative<graph_vec_ptr_t>(nodeGraphOf(built)->drefTarget(built)) &&
                   asCompileGraphVec(nodeGraphOf(built)->drefTarget(built))->size() != 1) ||
                  std::holds_alternative<oper_group_ptr_t>(nodeGraphOf(built)->drefTarget(built)));
-            if (built != nullptr && !waiting) {
+            // A literal takes the type of the position it stands in before it gives the variables its
+            // own (design principles 5.1): it is bound below, after the position.
+            const bool literal = withInputs[at].expr != nullptr &&
+                                 literalValueOfExpr(withInputs[at].expr).has_value();
+            if (built != nullptr && !waiting && !literal) {
                 builtWith[at] = valueTypeOf(nodeTypeOf(built));
             }
         }
@@ -768,6 +772,24 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (!genericCandidateBinds(
                     tmpl, withInputs, normInputs, builtWith, normInputTypes, &unmet, &entryBindings)) {
                 continue;
+            }
+            // What the call's position says about the result comes next, and then the literals.
+            if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
+                signature->hasExitType() && containsTypeVar(signature->exitType())) {
+                unifyTypeVars(
+                    signature->exitType(),
+                    determinedByPosition(expectedResult),
+                    entryBindings);
+            }
+            for (size_t at = 0; at < withInputs.size() && at < signature->withTypesCount(); ++at) {
+                if (withInputs[at].node != nullptr && builtWith[at] == nullptr &&
+                    withInputs[at].expr != nullptr &&
+                    literalValueOfExpr(withInputs[at].expr).has_value()) {
+                    unifyTypeVars(
+                        signature->withTypeAt(at),
+                        valueTypeOf(nodeTypeOf(withInputs[at].node)),
+                        entryBindings);
+                }
             }
             Type *candidate = substituteTypeVars(signature->withTypeAt(index), entryBindings);
             if (!usableExpected(candidate)) {
