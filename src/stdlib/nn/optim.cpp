@@ -294,7 +294,23 @@ LeafUpdate adamLeaf(const AdamConfig &c) {
         .correct2 = 1.0 - std::pow(c.beta2, static_cast<double>(c.step)),
     };
     return [rates](Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
-        if (!isTensorLeaf(type)) {
+        const bool tensor = isTensorLeaf(type);
+        const Array *p    = tensor ? leafTensor(in[0]) : nullptr;
+        const Array *g    = tensor ? leafTensor(in[1]) : nullptr;
+        const Array *m    = tensor ? leafTensor(in[2]) : nullptr;
+        const Array *v    = tensor ? leafTensor(in[3]) : nullptr;
+        if (tensor) {
+            requireSameShape(p, g, "adam");
+            requireSameShape(p, m, "adam");
+            requireSameShape(p, v, "adam");
+        }
+        if (camel::core::machineryTangentTypeOf(type) == nullptr) {
+            out[0] = in[0];
+            out[1] = in[2];
+            out[2] = in[3];
+            return;
+        }
+        if (!tensor) {
             double np, nm, nv;
             k::adaptiveUpdateOne(
                 rates,
@@ -310,13 +326,6 @@ LeafUpdate adamLeaf(const AdamConfig &c) {
             out[2] = floatSlot(type, nv);
             return;
         }
-        const Array *p = leafTensor(in[0]);
-        const Array *g = leafTensor(in[1]);
-        const Array *m = leafTensor(in[2]);
-        const Array *v = leafTensor(in[3]);
-        requireSameShape(p, g, "adam");
-        requireSameShape(p, m, "adam");
-        requireSameShape(p, v, "adam");
         Array *np = newLike(p), *nm = newLike(p), *nv = newLike(p);
         // One pass over whole tensors, in double per element, split by the tensor module's grain
         // policy; the values are bit for bit those of the element-by-element loop it replaces. The
@@ -365,7 +374,8 @@ void zerosLeaf(Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
     // so an f64 leaf's moments are f64 and a step of it stays f64 (an f32 moment would move the
     // parameter, which is what the guard test/cases/modules/optim/native_dtype_exact.cml pins), and
     // a leaf whose type states no element type gets the moments its value asks for.
-    const TypeCode dtype = leafElementType(p);
+    const TypeCode dtype =
+        camel::core::machineryTangentTypeOf(type) == nullptr ? p->dtype() : leafElementType(p);
     for (size_t t = 1; t <= 2; ++t) {
         out[t] = toSlot<Array *>(createTensor(dtype, p->shapeSpan(), mm::autoSpace(), true));
     }

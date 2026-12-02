@@ -1593,3 +1593,17 @@ args = ["--devices", "cpu", "${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "{ weights: [1.0, 2.0], version: -9223372036854775808, stamps: [17, -9007199254740993] }\n{ weights: [1.125, 1.75], version: -9223372036854775808, stamps: [17, -9007199254740993] }\n"
 timeout_ms = 10000
+
+[[tests]]
+name = "adam_preserves_discrete_fields"
+desc = "Adam preserves discrete scalars and arrays over multiple steps and permits reuse of its initial state."
+kind = "behavior"
+case = "../../../cases/modules/nn/adam_discrete.cml"
+args = ["--devices", "cpu", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = """
+{ weight: 1.0, version: -9223372036854775808, stamps: [17, -9007199254740993] }
+{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }
+{ weight: 1.25, version: -9223372036854775808, stamps: [17, -9007199254740993] }
+{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }
+"""

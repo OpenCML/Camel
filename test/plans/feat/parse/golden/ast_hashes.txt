@@ -3552,6 +3552,7 @@ c14a1f79d17ee6f4 ok test/cases/modules/module_resolution/only_cml_and_cmo/md_and
 c14a1f79d17ee6f4 ok test/cases/modules/module_resolution/only_cml_and_cmo/py_beside_cml/thing.cml
 452c78303f34f5bb ok test/cases/modules/module_resolution/only_cml_and_cmo/py_only/main.cml
 1e4710603f3d2558 ok test/cases/modules/module_resolution/only_cml_and_cmo/txt_only/main.cml
+8717d61e278de8e8 ok test/cases/modules/nn/adam_discrete.cml
 0cbf1647892530ee ok test/cases/modules/nn/adam_update_bits.cml
 093370c2f59628d6 ok test/cases/modules/nn/autoencoder.cml
 8d50e62a027f7cb3 ok test/cases/modules/nn/autograd_linear_demo.cml
