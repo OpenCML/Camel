@@ -584,7 +584,7 @@ gc_node_ref_t emitCallThroughValue(
         const Variant &variant                = family.variants.front();
         const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
         if (place == kInvalidNodeRef) {
-            const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0, 0);
+            const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0);
             draft.setNormInputs(call, norm);
             draft.setWithInputs(call, withArguments);
             return call;
@@ -621,7 +621,7 @@ gc_node_ref_t emitCallThroughValue(
         const uint32_t armRegion = branch.addArm(region);
         draft.setInsertRegion(armRegion);
         const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
-        const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0, 0);
+        const gc_node_ref_t call              = draft.addFuncNode(variant.graph, resultType, 0, 0);
         draft.setNormInputs(call, norm);
         draft.setWithInputs(call, withArguments);
         branch.setArmResult(armRegion, call);
