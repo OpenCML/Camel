@@ -692,3 +692,13 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - **`cpu/wall` 8.6–9.7 对 21:16 的 12.6–13.0**：可能是竞争、也可能是尖上 prl 宽度变窄，**今晚只记疑似**，不下结论。
 - **正式读数只在负责人主动要时做**（`D-1202-271`）：静窗复量不排、明早照样只出 prelim、补空格、备脚本。
 - 一条会误伤计时资格的坑：本机常驻 `camel-ls.exe --stdio`（编辑器语言服务器，`D:\Projects\OpenCML-Ext\.local\camel\runtime\bin`，11-23 起），**用 `Get-Process -Name 'camel*'` 会把它数成"别人在跑 camel"**；只数 `camel.exe`。
+
+## 01:40 20 核轴五档 COMPLETE（prelim，525 次运行）
+
+- 树 `b0d4ceb884`（比当尖少两笔纯文档提交），二进制 `sha256_16 FA53E767DB3E73C6`，掩码 `0xFFFF5555`（8P+12E），`High`、高性能，`marker=prelim-not-quiet`。
+- c0-A（恢复为 prelim）`860.56 -> 87.44 -> 85.47 ms`；c0-B `878.40 -> 94.31 ms`（9.31x）；c1 `852.73 -> 87.97`（9.69x）；c2 `872.45 -> 82.21`（10.61x）；c3 `842.51 -> 81.58`（10.33x）；c4 `836.51 -> 90.28`（9.27x），每档 `end_q_med=0`。
+- 跨档中位（每 `-t` 取五档中位的中位）：`t1 852.73ms`、`t2 441.83(1.93x)`、`t4 224.44(3.80x)`、`t8 134.04(6.36x)`、`t12 126.34(6.75x)`、`t16 97.44(8.75x)`、`t20 87.97(9.69x)`、`t24 76.07(11.21x，超订)`；效率 `t20 48.5%`、`t24 46.7%`、`t10` 前 72%+；曲线 21 行在 `mc-cores20b-curve.txt`。
+- 外来进程按 `D-1202-334` 全部保留：`external_c2_cuda`（外会话 `c2_cuda.py`）与 `internal_overlap`（我方四格 `wt-timed`）在 `.log` 的 `[foreign] … detail=` 里分开写，`max foreign_camel` 只数前者。
+- 损耗：c0-A 的 CSV 被 c0-B 同名覆盖（脚本固定文件名），c0-A 只留三个关键数；明早 07:00 用新加的 `-Tag r2` 补跑 c0 全曲线、不覆盖旧文件。
+- 交付物在 `D:\Temp\ab-window\out\`（`mc-cores20b-c0..c4.csv/.log`、`mc-cores20b-curve.txt`、`mc-cores20b-meta.txt`）。
+

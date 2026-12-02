@@ -23,3 +23,4 @@
 - 阶段改"随 core-transforms"；`dm/core-split-arms` **不送测**，`core-transforms` 落地后删该枝。
 - 插件不再报"无人经手"；后续所有关于分臂的读数与判词都记在 `core-transforms` 事项里。
 
+（阶段写成 `搁置`，因为阶段只能取 讨论/设计/开发/合并/验收/完成/搁置/作废 之一；语义仍是"随 core-transforms"，见上一条。）
