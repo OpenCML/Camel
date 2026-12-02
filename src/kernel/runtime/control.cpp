@@ -110,6 +110,14 @@ bool appendControlDependency(
     // one needs no control input at all, and nothing here appends one for its sake. The owner of these
     // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
     const auto *source = draft.header(predecessor);
+    // Nothing runs a port: a value that is a region's port is there before any node of the region
+    // reads it, so waiting for one orders nothing (`reduceControlDependencies` drops such edges for
+    // the same reason). The edge is not written either, because the node that waits may stand in
+    // another region than the one whose port it would name -- a gate bypassed inside a repetition's
+    // body hands its wait to its readers, and one of them can be outside the body.
+    if (h && source && source->kind == GCNodeKind::Port && h->kind != GCNodeKind::Gate) {
+        return false;
+    }
     if (h && source && h->kind != GCNodeKind::Loop && h->kind != GCNodeKind::Func &&
         h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
         (h->kind != GCNodeKind::Gate || !existing.empty() || !draft.syncInputsOf(user).empty())) {
