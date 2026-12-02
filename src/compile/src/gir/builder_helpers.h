@@ -1090,7 +1090,7 @@ inline camel::source::SemanticBundle makeGirSemanticBundle(
 
 inline void registerGraphOrigin(
     const context_ptr_t &context, const compile_graph_ptr_t &graph, const GCT::node_ptr_t &gct,
-    const std::string &label                             = "gir.graph",
+    std::uint32_t unitIndex, const std::string &label = "gir.graph",
     std::vector<camel::source::SemanticPart> extraParts  = {},
     std::vector<camel::source::origin_id_t> mergedInputs = {}, bool synthetic = false,
     const std::string &syntheticReason   = "",
@@ -1111,16 +1111,27 @@ inline void registerGraphOrigin(
         primarySpan);
     if (origin != camel::source::kInvalidOriginId) {
         sourceContext->debugMap().registerGraphOrigin(graph->graphId(), origin);
-        sourceContext->registerGirGraphSemantic(
-            graph->graphId(),
-            makeGirSemanticBundle(
-                origin,
-                context,
-                gct,
-                std::move(extraParts),
-                std::move(mergedInputs),
-                synthetic,
-                syntheticReason));
+        // Also under the name a compile per unit can use: the unit's index and the graph's id
+        // in that unit. Both tables are filled until the loader republishes one from the other.
+        sourceContext->debugMap().registerUnitGraphOrigin(
+            unitIndex,
+            static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
+            origin);
+        auto bundle = makeGirSemanticBundle(
+            origin,
+            context,
+            gct,
+            std::move(extraParts),
+            std::move(mergedInputs),
+            synthetic,
+            syntheticReason);
+        // The same bundle under the unit's name, beside the program-id one, until the loader
+        // republishes: see registerUnitGraphOrigin above for the same two-table step.
+        sourceContext->registerUnitGirGraphSemantic(
+            unitIndex,
+            static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
+            bundle);
+        sourceContext->registerGirGraphSemantic(graph->graphId(), std::move(bundle));
     }
 }
 
@@ -1182,7 +1193,8 @@ inline void registerCallExpressionOrigin(
 
 inline void bindGraphScopedFuncNodeDebug(
     const camel::source::source_context_ptr_t &sourceContext,
-    camel::source::origin_id_t graphOrigin, const compile_graph_ptr_t &graph, node_handle_t node) {
+    camel::source::origin_id_t graphOrigin, std::uint32_t unitIndex,
+    const compile_graph_ptr_t &graph, node_handle_t node) {
     camel::source::SourceContext *sc = sourceContext.get();
     if (!sc || graphOrigin == camel::source::kInvalidOriginId || node == nullptr) {
         return;
@@ -1190,7 +1202,15 @@ inline void bindGraphScopedFuncNodeDebug(
     if (nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)) == 0) {
         nodeDraftOf(node)->setNodeOrigin(nodeIdOf(node), graphOrigin);
     }
-    if (const auto *graphSemantic = sc->girGraphSemantic(graph->graphId())) {
+    const auto local = static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+    const auto *graphSemantic = sc->unitGirGraphSemantic(unitIndex, local);
+    if (graphSemantic == nullptr) {
+        // No bundle under the unit's name (a graph built outside the walk): ask the program-id
+        // table, which every registration also fills until the loader republishes one from the
+        // other.
+        graphSemantic = sc->girGraphSemantic(graph->graphId());
+    }
+    if (graphSemantic != nullptr) {
         sc->bindGirNodeDraftDebug(draftDebugKey(node), graphOrigin, *graphSemantic);
     } else {
         camel::source::SemanticBundle bundle;

@@ -2074,7 +2074,7 @@ node_handle_t Builder::buildBranch(
 
     // Makes `arm` the next arm of the branch.
     const auto addArm = [&](const arm_ptr_t &arm) {
-        const BodyKey key{true, arm->bodyId};
+        const BodyKey key{true, nullptr, arm->bodyId};
         if (dropsArmValues) {
             // The arm of an `if` without `else` gives a value nothing takes.
             rejectDiscardedValue(key);
@@ -4514,8 +4514,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     // first, as the pack is the signature's and not the program's.
     bool returnChecked = false;
     if (activeStaticBody_ == nullptr && activeRestBody_ == nullptr && activeArm() == nullptr &&
-        currentBlock_ == functionBody_ &&
-        !droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
+        currentBlock_ == functionBody_ && !droppedGraphs_.contains(unitGraphKeyOf(currGraph_))) {
         checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
         returnChecked = true;
         resNode       = packVarResults(currGraph_, resNode, gct);
@@ -4594,7 +4593,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         if (!returnChecked) {
             checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
         }
-        if (!droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
+        if (!droppedGraphs_.contains(unitGraphKeyOf(currGraph_))) {
             setGraphReturnFromResult(
                 currGraph_,
                 nodeIdOf(outputAnchor),

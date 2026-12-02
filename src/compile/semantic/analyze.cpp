@@ -77,6 +77,9 @@ struct RawFact {
     bool flag         = false;
     std::string name;
     camel::runtime::GraphId graph = camel::runtime::kInvalidGraphId;
+    /// The unit whose graph this is: a compile per unit names each unit's graphs from its own
+    /// counter.
+    std::uint32_t unit = 0;
     std::string uri;
     std::vector<std::string> list;
     std::vector<camel::runtime::GraphId> graphs;
@@ -160,13 +163,14 @@ class Recorder : public camel::compile::SemanticRecorder {
     }
     void functionBuilt(
         origin_id_t func, const std::string &name, camel::runtime::GraphId graph,
-        FunctionType *type) override {
+        std::uint32_t unitIndex, FunctionType *type) override {
         facts.push_back(
             {.kind  = RawFact::Kind::FunctionBuilt,
              .at    = func,
              .type  = type,
              .name  = name,
-             .graph = graph});
+             .graph = graph,
+             .unit  = unitIndex});
     }
 };
 

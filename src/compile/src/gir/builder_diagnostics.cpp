@@ -987,7 +987,7 @@ void Builder::reportResourceViolation(
     // builder from the chain of another would copy state that is not meant to be copied.
     DiagnosticBuilder builder = diags_->of(SemanticDiag::UsesPromiseViolated);
     if (const auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-        const auto origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+        const auto origin = graphOriginOf(graph);
         if (origin != camel::source::kInvalidOriginId) {
             builder.atOrigin(origin);
         }
@@ -1027,7 +1027,7 @@ void Builder::reportSpellingNotDeclared(const compile_graph_ptr_t &graph) {
     DiagnosticBuilder builder = diags_->of(SemanticDiag::SpellingNotDeclared);
     const auto sourceContext  = context_ ? context_->sourceContext() : nullptr;
     if (sourceContext != nullptr) {
-        const auto origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+        const auto origin = graphOriginOf(graph);
         if (origin != camel::source::kInvalidOriginId) {
             builder.atOrigin(origin);
         }
@@ -1064,9 +1064,8 @@ void Builder::reportResourceConflict(
     DiagnosticBuilder builder = diags_->of(SemanticDiag::ResourceInferenceConflict);
     const auto sourceContext  = context_ ? context_->sourceContext() : nullptr;
     const auto originOf       = [&](DraftGraphBuilder *graph) {
-        return sourceContext != nullptr && graph != nullptr
-                   ? sourceContext->debugMap().graphOrigin(graph->graphId())
-                   : camel::source::kInvalidOriginId;
+        return sourceContext != nullptr && graph != nullptr ? graphOriginOf(graph)
+                                                            : camel::source::kInvalidOriginId;
     };
     const auto origin = originOf(anchor);
     if (origin != camel::source::kInvalidOriginId) {
@@ -1293,7 +1292,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         }
         camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (origin == camel::source::kInvalidOriginId && sourceContext) {
-            origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+            origin = graphOriginOf(graph);
         }
         diags_->of(SemanticDiag::UnusedAssignedValue).atOrigin(origin).commit();
     }
@@ -1346,7 +1345,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         }
         camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (origin == camel::source::kInvalidOriginId && sourceContext) {
-            origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+            origin = graphOriginOf(graph);
         }
         diags_->of(SemanticDiag::FailNotExecuted)
             .atOrigin(origin)
@@ -1419,7 +1418,7 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         // position is the one an editor jumps to from the effect.
         camel::source::origin_id_t where = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (where == camel::source::kInvalidOriginId && sourceContext) {
-            where = sourceContext->debugMap().graphOrigin(graph->graphId());
+            where = graphOriginOf(graph);
         }
         if (generic) {
             const auto arguments = draft.normInputsOf(id);
@@ -1680,7 +1679,7 @@ void Builder::reportEffectfulConditions() {
             }
             camel::source::origin_id_t origin = nodeDraftOf(effect)->nodeOrigin(nodeIdOf(effect));
             if (origin == camel::source::kInvalidOriginId && sourceContext) {
-                origin = sourceContext->debugMap().graphOrigin(inside->graphId());
+                origin = graphOriginOf(inside);
             }
             report(
                 describeEffect(inside, effect, inside != conditionGraph),
@@ -1714,7 +1713,7 @@ void Builder::reportEffectInRuleInstance(
     auto sourceContext                = context_ ? context_->sourceContext() : nullptr;
     camel::source::origin_id_t origin = nodeDraftOf(effect)->nodeOrigin(nodeIdOf(effect));
     if (origin == camel::source::kInvalidOriginId && sourceContext) {
-        origin = sourceContext->debugMap().graphOrigin(inside->graphId());
+        origin = graphOriginOf(inside);
     }
     templateConditionsReported_.insert(entry.when.get());
     camel::core::error::Diagnostics *sink = userSink();
@@ -1770,7 +1769,7 @@ void Builder::reportUnusedFallibleValues() {
         [&](const compile_graph_ptr_t &graph, node_handle_t node, Type *type, const char *remark) {
             camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
             if (origin == camel::source::kInvalidOriginId && sourceContext) {
-                origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+                origin = graphOriginOf(graph);
             }
             diags_->of(SemanticDiag::UnusedFallibleValue)
                 .atOrigin(origin)
@@ -1799,8 +1798,7 @@ void Builder::reportUnusedFallibleValues() {
     if (context_ && module_ && context_->mainModule() == module_) {
         if (auto mains = graphsAt("main");
             mains.has_value() && !mains.value()->empty() &&
-            inferredExitGraphs_.contains(
-                camel::runtime::toValue(mains.value()->front()->graphId()))) {
+            inferredExitGraphs_.contains(unitGraphKeyOf(mains.value()->front()))) {
             undeclaredMain = mains.value()->front().get();
         }
     }
@@ -1950,15 +1948,25 @@ void Builder::rejectDiscardedValue(BodyKey body) {
     }
 }
 
-Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) {
-    return graph != nullptr ? BodyKey{false, camel::runtime::toValue(graph->graphId())} : BodyKey{};
+Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) const {
+    if (graph == nullptr) {
+        return BodyKey{};
+    }
+    // The unit is part of the body's name for the reason `UnitGraphKey` is: a compile per unit
+    // names each unit's graphs from that unit's own counter, so a body's id alone does not say
+    // whose it is.
+    const auto owner = rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    return BodyKey{
+        false,
+        owner != rootSubGraphOwners_.end() ? owner->second : unit_,
+        camel::runtime::toValue(graph->graphId())};
 }
 
 Builder::BodyKey Builder::currentBodyKey() const {
     // The arm that is being built is the body; a body of no arm is the graph of the function it
     // is written in.
     const ArmBuild *arm = activeArm();
-    return arm != nullptr ? BodyKey{true, arm->bodyId} : bodyKeyOf(currGraph_.get());
+    return arm != nullptr ? BodyKey{true, nullptr, arm->bodyId} : bodyKeyOf(currGraph_.get());
 }
 
 void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t node) {
@@ -2690,7 +2698,7 @@ void Builder::checkDeclaredReturn(
     if (origin != 0) {
         diag.atOrigin(origin);
     } else if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-        diag.atOrigin(sourceContext->debugMap().graphOrigin(graph->graphId()));
+        diag.atOrigin(graphOriginOf(graph));
     }
     if (convertible) {
         const std::string text = sourceTextOf(value);

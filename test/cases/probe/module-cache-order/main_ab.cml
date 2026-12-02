@@ -1,0 +1,7 @@
+// The same two units, built a first then b.
+import { a_value } from order_a
+import { b_value } from order_b
+
+func main() {
+    println(a_value() + b_value())
+}
