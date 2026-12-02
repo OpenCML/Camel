@@ -96,6 +96,9 @@ extern "C" slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc);
 // Scalar operators whose whole work is one machine operation on one operand: the helper reads the
 // operand from the frame, writes the result there and returns it, with no operator call and nothing
 // that can fault, allocate or poll. `ltod` widens an int to a float; `sqrt_d` is the square root.
+// The call of a FUNC whose callee has frameless machine code, made without leaving the code: 1 when
+// the call was made and its result is in the frame, 0 when the driver has to make it.
+extern "C" slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc);
 // CAST, COPY, ACCS, CONSTRUCT, and a JOIN of more than two arms: runs the bytecode on the frame.

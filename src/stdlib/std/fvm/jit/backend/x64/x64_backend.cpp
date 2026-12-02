@@ -822,6 +822,23 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const std::optional<camel::core::OperId> setIndexId = operatorTable.lookup(":op/set_index");
     const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(":op/ltod");
     const std::optional<camel::core::OperId> sqrtId       = operatorTable.lookup("math:sqrt_d");
+    const uint64_t helperDirectCall = reinterpret_cast<uint64_t>(&jitHelperDirectCall);
+    // Whether every argument of the call is a scalar: no object travels into a frame the collector
+    // does not see.
+    const auto *runtimeLayout = unit.runtimeGraph->runtimeDataType();
+    auto callArgumentsAreScalar = [&](const Bytecode &call) {
+        for (const data_idx_t source : call.directCallSrcArgs()) {
+            const camel::core::type::TypeCode code =
+                source > 0 ? runtimeLayout->codeAt(static_cast<size_t>(source))
+                           : (staticLayout != nullptr &&
+                                      static_cast<size_t>(-source) < staticLayout->size()
+                                  ? staticLayout->codeAt(static_cast<size_t>(-source))
+                                  : camel::core::type::TypeCode::Void);
+            if (camel::core::type::isGCTraced(code))
+                return false;
+        }
+        return true;
+    };
     const uint64_t helperIntToFloat = reinterpret_cast<uint64_t>(&jitHelperIntToFloat);
     const uint64_t helperSqrt       = reinterpret_cast<uint64_t>(&jitHelperSqrt);
     const uint64_t helperBytecode  = reinterpret_cast<uint64_t>(&jitHelperBytecode);
@@ -894,6 +911,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         case OpCode::RETN:
         case OpCode::TAIL:
+            blockStarts.insert(next);
+            break;
+        case OpCode::FUNC:
+            // Framed code may make the call on the spot and jump over the exit to the driver.
             blockStarts.insert(next);
             break;
         default:
@@ -1506,7 +1527,19 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 // Framed code does not call: its driver makes the call (of this graph or of
                 // another, compiled or not) the way the interpreter does, on a pool frame and
                 // counted on the interpreter's stack, and continues the code behind this
-                // bytecode with the result stored.
+                // bytecode with the result stored. One call is made on the spot: a call of
+                // another graph whose arguments are all scalars is handed to the helper that
+                // runs the callee's frameless code directly, when the callee has some; the
+                // helper answers whether it made the call, and the exit below is for the rest.
+                if (getFuncExtraRuntimeGraph(&bc) != unit.runtimeGraph &&
+                    callArgumentsAreScalar(bc)) {
+                    build.emitCallHelper(static_cast<uint32_t>(pc), helperDirectCall);
+                    x64::VRegId vMade = nextVReg++;
+                    build.emitVMovFromRax(vMade);
+                    build.emitVTest(vMade);
+                    build.emitJneRel32(static_cast<uint32_t>(pc + bc.opsize));
+                    slotCache.clear();
+                }
                 build.emitExitToDriver(static_cast<uint32_t>(pc), x64::JitExitKind::Call);
                 slotCache.clear();
                 break;

@@ -1852,6 +1852,43 @@ bool FastVMSchedPass::ensureJitCodeFor(
     return hasJitCodeFor(graph);
 }
 
+bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *jitCtx) {
+    // The entry and the shape of the code, from the call's own bytecode, as the driver reads them.
+    auto *fn = reinterpret_cast<JitEntryFn>(getFuncExtraFn(&bc));
+    if (fn == nullptr || getFuncExtraFramed(&bc) || *bc.directCallExtraWriteMask() != 0) {
+        return false;
+    }
+    camel::runtime::GCGraph *target = getFuncExtraRuntimeGraph(&bc);
+    if (target == nullptr || !target->hasFrameLayout()) {
+        return false;
+    }
+    constexpr size_t kMaxSlots = 64;
+    const size_t slotCount     = target->runtimeDataType()->size();
+    if (slotCount > kMaxSlots) {
+        return false;
+    }
+    const data_arr_t sources = bc.directCallSrcArgs();
+    const data_arr_t targets = bc.directCallDstSlots();
+    if (sources.size() != targets.size()) {
+        return false;
+    }
+    slot_t block[kMaxSlots];
+    block[0] = NullSlot; // the frame pointer slot: frameless code never reads it
+    for (size_t i = 0; i < sources.size(); ++i) {
+        block[targets[i]] = frame->get<slot_t>(sources[i]);
+    }
+    auto *jc          = static_cast<JitContext *>(jitCtx);
+    const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
+    jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
+    jc->stackLimit    = camel::execute::nativeStackFloor();
+    // No safepoint may be reached until the compiled code returns (see mm::detail).
+    camel::core::mm::detail::nativeCodeDepth.fetch_add(1, std::memory_order_relaxed);
+    const slot_t result = fn(block, jitCtx);
+    camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
+    frame->set(bc.result, result);
+    return true;
+}
+
 void FastVMSchedPass::compileTaggedGraphs() {
     // The graphs `jit:exec` names, in the order the program's graphs were linked, each once. The
     // function value of the call is the operator's `with` 0, a constant of the graph that holds it

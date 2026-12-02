@@ -31,3 +31,25 @@ backends = ["jit"]
 args = ["--gc-check", "poison", "${case}", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
+
+[[tests]]
+name = "jit_direct_call.values"
+desc = "A loop in a graph that runs as framed code calls a small graph with frameless machine code (`weight`, scalars only): the call is made on the spot, with no exit to the driver, and the answers are the interpreter's on the three back ends."
+case = "../../../cases/runtime/jit_direct_call.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["${case}", "--arg", "stop=100", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "8.686634545858748\n4\n"
+
+[[tests]]
+name = "jit_direct_call.fault"
+desc = "A fault inside the callee of a direct call -- the division by zero of `quotient` at the loop round where `stop - i` is 0 -- is reported at the division, as the interpreters report it: the same diagnostic and the same position on the three back ends."
+kind = "negative"
+case = "../../../cases/runtime/jit_direct_call.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--diag-format", "short", "${case}", "--arg", "stop=3", "${backend}"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_stdout_contains = ["8.686634545858748"]
+expect_output_contains = ["RuntimeDiag::DivisionByZero", "jit_direct_call.cml:13:14"]

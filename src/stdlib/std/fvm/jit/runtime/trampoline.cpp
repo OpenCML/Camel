@@ -743,6 +743,13 @@ slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
     return jitHelperOper(slots, ctx, pc);
 }
 
+slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
+    auto *jc     = static_cast<JitContext *>(ctx);
+    Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+    Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+    return jc->vm->tryDirectFramelessCall(bc, frame, ctx) ? slot_t{1} : slot_t{0};
+}
+
 slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc) {
     const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -980,6 +987,7 @@ slot_t finishDirectJitCall(slot_t, slot_t *, void *) { return {}; }
 slot_t jitHelperOper(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexRead(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexWrite(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperDirectCall(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIntToFloat(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperSqrt(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }

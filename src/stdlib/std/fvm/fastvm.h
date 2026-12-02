@@ -625,6 +625,15 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// graph the back end refuses is reported here, by name, as the kernel of `jit:exec` reports it
     /// at a call; the program does not begin.
     void compileTaggedGraphs();
+
+    /// The call of a FUNC bytecode of framed code whose callee has frameless machine code, made on
+    /// the spot: the callee's frame is a block on the machine stack, the arguments are copied to its
+    /// parameter slots and the callee's entry runs, with no exit to the driver and no pool frame.
+    /// True when the call was made and its result stored in `frame`; false when it is not one this
+    /// can make (no machine code yet, framed code, a frame too large for the stack block, a write
+    /// to captured variables), and then nothing was done and the driver makes the call. A fault the
+    /// callee records is the caller's to leave through, as for any helper.
+    bool tryDirectFramelessCall(Bytecode &bc, ctx::Frame *frame, void *jitCtx);
 #else
     /// A build without the JIT compiles no version, so no version has machine code.
     constexpr bool hasJitCodeFor(const camel::runtime::GCGraph *) const { return false; }
