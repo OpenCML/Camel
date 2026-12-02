@@ -1,0 +1,25 @@
+{
+  "csv": "local-rewrite.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
+  "units": "per the mock header; the layout is the RQ2 ablation (10 rows x 8 configs)",
+  "filled": [],
+  "empty": {
+    "all": "the readings taken so far are the W4 C0-C3 end-to-end 12 cells, and that reading page says in so many words: do not put those 12 cells into local-rewrite.csv unless the flow side confirms the two tables are the same. The RQ2 ablation itself (benchmarks/rq2/ablation.py + rq2-h2-parts.ps1) has no reading in this tree yet"
+  },
+  "sources": [
+    "D:\\Temp\\2026-12-02-paper-window-local-rewrite.cn.md sec.2 boundary (the W4 12 cells, explicitly not this table)"
+  ],
+  "next": "needs the RQ2 ablation measured, or a ruling that the W4 12 cells are this table",
+  "columns_from": "internal/plans/paper-data-mock/local-rewrite.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 16,
+  "tree": "",
+  "binary": "",
+  "backend_and_tier": "not filled yet: no reading for this table",
+  "machine_and_window": "not measured yet",
+  "timing": "the layout is the RQ2 ablation table (10 rows x 8 configs), not the W4 end-to-end table",
+  "implementation": {
+    "rq2 ablation": null
+  },
+  "implementation_note": "the RQ2 ablation harness has no reading in this tree at the commit of this file, so no sentence can say which set answered it; tree and binary are empty for the same reason"
+}
