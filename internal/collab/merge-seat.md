@@ -43,6 +43,14 @@ node scripts/merge-batch.mjs --seat <座位工作树> --lanes <lanes.json> --pus
 `Lane-Reading: docs-only`），推送钩子逐笔查这一行。不带 `--push` 时停在编译之后，只打印汇总：合了哪些、
 跳过哪些和原因、编译几次几秒、总共几秒。
 
+推之前还有一道**守卫棘轮**（`scripts/lib/guards-ratchet.mjs`）：在要推的那棵树上跑 `node scripts/guards.mjs`，与
+**本批开跑时尖上的数**比（`D-1202-240`）：哪条守卫**比尖上多了**、哪条**读不出来**，这一批就红（退出码 2，一个都不推），
+并报出守卫名、多几、以及是哪条车道带上来的，句子写 `NEW FINDING: N above the tip it merged onto`——**判的是这一批的增量，
+不是尖自己的旧债**。尖上本来就高于基线的数不算这一批的账：那笔债由造成它的车道还（`D-1202-197`/`200`），
+`node scripts/guards.mjs --enforce` 在债没还清前**故意是红的**，债还清后它才成为判据。
+整批把某条守卫的数**降下来**时，同一批把基线改低（只降不升），用一笔带 `Lane-Reading` 的合并提交带上，且要求
+`--enforce` 对推出去的那棵树退出 0。**基线只能由批往下降；往上升要单独立项、写理由、决策者批** —— 看到红就回去改车道，别改基线。
+
 推送钩子还查一件事：推上 integration 的这一段里，凡是改了构建要读的路径（`scripts/common.js` 的 `BUILD_INFO_ROOTS`），
 从尖端顺第一父往回走，在碰到这样一笔之前必须先碰到一笔"构建过"的提交。`camel-remote.ps1` 在干净的树上把某个提交编过时，
 在公共 git 目录下记 `camel-built/<sha>`；`merge-batch` 的那次编译就会留下这条记录。所以手工做的合并或撤回，
