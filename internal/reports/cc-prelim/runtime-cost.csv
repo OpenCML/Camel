@@ -1,0 +1,17 @@
+item,program,backend,metric,value,unit,reps,take,meta
+1 selective-commit 10^2 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302150,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+2 all-check commit 10^2 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),298950,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+1 selective-commit 10^3 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),313000,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+2 all-check commit 10^3 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),304350,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+1 selective-commit 10^4 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),304800,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+2 all-check commit 10^4 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302650,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+1 selective-commit 10^5 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),311050,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+2 all-check commit 10^5 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302600,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
+1/2 commit 10^6 nodes,e8-commit,std::nvm,commit cost,,ns,5,,not measured: waits for the 17:00 window; the counts at 10^6 are in the program-level row below
+program-level commit counts,e8-program-commit,std::nvm,"graphs / nodes / graphs one commit edits, 10^2 to 10^6",2/3/21/201/2001 ; 203/2005/20041/200401/2004001 ; same as graphs,count,,the program prints these before its spans,counts only; the program-level timing waits for the 17:00 window
+3 version survival cap,opt::cse + with_grad x 10^4,std::profile,"graph_versions_max, graph_versions_final, collections",,count,,,not measured in this batch (build-host counter)
+4 first run of a new version,same program as 3,std::profile,exec:plan and fvm:bytecode per new version,,ms/version,,,not measured in this batch
+5 stage share of one training step,training program,std::fvm,"timed(loss, opt::cse, with_grad) / timed(one step)",,ratio,,,not measured in this batch
+6 stage share of one whole run,training program,std::fvm,stage time / timed(main body),,ratio,,,not measured in this batch
+7/8 front end share of a whole run,all RQ1 programs,std::profile,"front end time / wall clock, min and max",,ratio,,,not measured in this batch; needs a per-front-end line in std::profile
+total share (answer sentence),training program,std::fvm,"commit + exec:plan + fvm:bytecode + stage, all over the main body",,ratio,,,needs items 3 to 6 first
