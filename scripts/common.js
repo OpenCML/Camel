@@ -152,6 +152,47 @@ export function conanInstall(buildTypes = conanBuildTypes()) {
     }
 }
 
+/**
+ * `conan install` 写进 `build/` 的产出，一项一项列出来：toolchain、每个依赖的 CMakeDeps 入口文件，
+ * 以及入口文件 `include()` 的 target 文件。
+ *
+ * 名字是 conan 2.33.0 在这棵树上**实际写出来的**（`build/` 里抄的，不是照包名猜的，见
+ * internal/collab/references/host-build.cn.md）：`fmt` / `httplib` / `nlohmann_json` / `pybind11`
+ * 是小写开头加 `-config.cmake`，而 `GTest` 与 `Taskflow` 保留大写、写成 `GTestConfig.cmake` /
+ * `TaskflowConfig.cmake`，`GTest` 还另有一份模块模式的 `FindGTest.cmake`。
+ *
+ * 它的唯一用途是决定"要不要重跑 `conan install`"。conan 若改了命名，代价是每次构建多跑一遍
+ * install（命中本地缓存，秒级），不是构建出错；判据宁可严一点。
+ */
+const CONAN_OUTPUTS = [
+    'conan_toolchain.cmake',
+    'fmt-config.cmake',
+    'fmtTargets.cmake',
+    'httplib-config.cmake',
+    'httplibTargets.cmake',
+    'GTestConfig.cmake',
+    'GTestTargets.cmake',
+    'FindGTest.cmake',
+    'nlohmann_json-config.cmake',
+    'nlohmann_jsonTargets.cmake',
+    'TaskflowConfig.cmake',
+    'TaskflowTargets.cmake',
+    'pybind11-config.cmake',
+    'pybind11Targets.cmake'
+]
+
+/**
+ * 缺失的 `conan install` 产出（空数组 = 齐全）。
+ *
+ * 这里替换过一条旧判据：`build/conan_toolchain.cmake` 存在就跳过 `conan install`。那条判据在
+ * `build/` 只丢了一个依赖的 `*-config.cmake` 时说"齐全"，于是 configure 停在 `find_package()`
+ * 上，而且**不会自愈**——删掉整个 `build/` 才能重来。
+ */
+export function conanOutputsMissing() {
+    const buildDir = path.join(BASEDIR, 'build')
+    return CONAN_OUTPUTS.filter((name) => !fs.existsSync(path.join(buildDir, name)))
+}
+
 export function removeDir(dir) {
     if (fs.existsSync(dir)) {
         fs.rmSync(dir, { recursive: true, force: true })
@@ -450,9 +491,13 @@ export function runCmakeBuild(config, cmakeOptionFlags) {
         process.exit(1)
     }
     const buildDir = path.join(BASEDIR, 'build')
-    const conanToolchain = path.join(buildDir, 'conan_toolchain.cmake')
-    if (!fs.existsSync(conanToolchain)) {
-        logStep('build/ or conan_toolchain.cmake missing, running conan install...')
+    // 判据是"`conan install` 的产出齐全"，不是"toolchain 在"。只丢一份依赖的 `*-config.cmake` 时
+    // 后者说齐全，configure 却停在 `find_package()`，而且永远不会自己回来。
+    const missingConanOutputs = conanOutputsMissing()
+    if (missingConanOutputs.length > 0) {
+        logStep(
+            `build/ is missing ${missingConanOutputs.join(', ')} of the ${CONAN_OUTPUTS.length} files conan install writes, running conan install...`
+        )
         conanInstall()
     }
     process.chdir(buildDir)
