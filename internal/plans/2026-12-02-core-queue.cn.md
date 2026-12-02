@@ -1,0 +1,26 @@
+# 核心层按设计施工：在做的与排队的（12-02）
+
+负责人："必须按设计完整实现"。依据是设计审计（`internal/reports/2026-12-02-design-audit.cn.md`）。核心层由决策者的开发子代理做（同时至多 5 个），推 `dm/core-*` 枝，协调者在构建机上测、查根因。冻结北京 12-04 12:00，不为赶工牺牲质量。
+
+## 在做
+
+| 事项 | 枝 | 内容 |
+|---|---|---|
+| core-ssa | `dm/core-ssa` | SSA 成为唯一降级；臂内绑定、`var` 形参写回、捕获按值、确定赋值、分支元组；删 Legacy、`--lowering`、cell、`copyNodeOf` |
+| core-node-kinds | `dm/core-node-kinds` | `DREF` 移出图（已推）→ `ACCS`、`FILL` 并入 `OPER` → `BIND` |
+| core-brch-regions | `dm/core-brch-regions` | 统一的分支读接口 → 执行计划的分支事件 → 存储翻转、删 `JOIN` |
+| core-edges | `dm/core-edges` | 种类表与端口组 → 同步边多前驱 → 控制边并入同步边 → 删旁数组 |
+| core-transforms | `dm/core-transforms` | `reinterp` 成为通用算子；`jvp`、`vmap` 是它的一行库写法；删 C++ 求导引擎（用例迁移与对拍由协调者做） |
+
+## 排队（谁先空出来接下一件，按序）
+
+1. **静态求值在执行器上跑图**（CC 03-design:10）。今天类型函数与 `when` 在语法树上的独立求值器（`builder_when.cpp:203`）里算，建图期另有一份求值器（`literal.cpp`）。按设计：先建图，在参考执行器上按调用图强连通分量自底向上求值；两份求值器删掉。
+2. **图的释放只有一条路**（`capacity.fold_clone_limit` 退出时 SIGSEGV）：逐图回收与 `GCGraphManager` 整块回收都经同一个释放函数，由它调 `facts::forgetGraph`。
+3. **编辑只有 `view`/`edit` 块一种写法**（CC 04-implementation:33、fig-cse-full；ECOOP rewriting.tex:35-39）：`open`/`commit`/`graph_of` 旧接口删除，`opt.cml` 与用例迁到块；句柄不得离开块，由类型检查报错（`outline` 不再交回草稿句柄）。
+4. **`std::opt` 默认走 Lang 的 `opt::optimize`**（CC 05-libraries §5.1）：按优化器设计 §6、§7 的三条（同一张图、闸门全绿、编译时间同一量级）验收后切默认；C++ 遍留作对照。排在第 3 件之后（`opt.cml` 先迁到块）。
+5. **推导式只降成 `EACH`**：先由协调者把 `each` 单线程开销压到与 `map` 持平（`prl-each` 事项），再切默认、删 `--comprehension` 与 `filter`+`map` 那条降级。
+6. **规则语言补齐**（ECOOP rewriting.tex:67-76）：多根、区域、访问锚点、调用模式。
+7. **没有单独的程序层**（核心抽象 §2）：函数值 = 图 + 捕获 + 环境表，`Program`、`GraphId` 退出核心。graph-model 与 graph-store 两份设计在这一点上的冲突，以核心抽象 §2（负责人 11-22 定）为准，graph-store 订正。
+8. **派生信息移出图**（核心抽象 §1）：写掩码、切向位置、提升来历、门消解标志改由事实层推出。
+
+不属于核心层、交协调者的：`prl` 只留一条执行路径（排在 5× 判定之后）；`each` 带效应时"不定先后"的声明不起作用（审计 B7，牵涉 `prl` 验收）。
