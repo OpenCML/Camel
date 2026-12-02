@@ -702,3 +702,11 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - 损耗：c0-A 的 CSV 被 c0-B 同名覆盖（脚本固定文件名），c0-A 只留三个关键数；明早 07:00 用新加的 `-Tag r2` 补跑 c0 全曲线、不覆盖旧文件。
 - 交付物在 `D:\Temp\ab-window\out\`（`mc-cores20b-c0..c4.csv/.log`、`mc-cores20b-curve.txt`、`mc-cores20b-meta.txt`）。
 
+
+## 2026-12-03 06:1x（协调者）`cc-eval-stage-faults` 判完：只有仪器进车，读数页留本地
+
+原枝五笔（`4e1f8331de`，落后 535）。逐笔 `--stat` 判性质：**四笔是读数页**（只改 `internal/reports/cc-prelim/` 的 `perf-bounds*`、`stage-faults-injected*` 的 csv/meta——数字、窗口、说明文字），**不进车**；只有 `7df2275510` 含**仪器修正**：`benchmarks/cc/paper-data/bounds.mjs` 加"`T_serial > T1` 就拒该行"与 `containment` 元数据、五个 `bounds/*-timed.cml` 把 serial span 挪进**同一次运行**的总跨度（此前 T1 与 T_serial 来自两次调用，才出现 bound<1 那种算术而非读数）、`bounds.md` 记一句包含关系。
+
+取出成新枝 **`lane/cc-eval-stage-faults-instrument @ 7e33059522f2`**（基 = 当尖 `7227bdf41cb4`），两笔：仪器 7 文件 **+88/−62**；AST 记录 **5 行**（`-UpdateAstHashes -AstOnly` 只重记五个 bounds 路径，其余 1100+ 行未动）。读数：第一次只落仪器笔时三红（`frontend.ast_record_changed`/`ast_record`/`ast_snapshot`，因五个 `.cml` 改了而合法），补 5 行后 `reading tree = the branch tip 7e33059522f2 (it already contains 7227bdf41cb4)`、`total 135 / pass 113 / fail 0 (known 0, new 0)` / skip 22、`[TREE] clean`、`check-doc-links`/`gpu-plans`/`cc-faults` 全 exit 0。**红→绿是合法的**（先红在记录、补记录后归零），不是把红藏起来。
+
+**读数页的复现入口**：`benchmarks/cc/paper-data/bounds.mjs`——它写 `perf-bounds.csv`/`perf-bounds-spans.csv` 与 meta，别人要复现这些数直接跑它，不靠读数页。三份未提交的本地读数存 `D:\Temp\cc-faults-local\`。原枝已打 `archive/cc-eval-stage-faults-4e1f8331de9f` 后删除；事项 `branches` 里把旧名换成新枝名。
