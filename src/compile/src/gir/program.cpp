@@ -37,6 +37,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "graph/draft_view.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
@@ -243,6 +244,99 @@ void Builder::claimRootNodes(size_t firstNode) {
             rootNodeOwners_[id] = unit_;
         }
     }
+}
+
+void Builder::reportUnitOwnership() const {
+    // Nothing is walked when the line would not be written: this is a reading, not a build step.
+    if (!::Logger::ShouldEmit(::LogLevel::Info, "UnitOwnership")) {
+        return;
+    }
+    const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
+    if (sourceContext == nullptr || rootGraph_ == nullptr) {
+        return;
+    }
+    // The file an origin is written in: a node's owner is the module that file belongs to, and the
+    // two are one reading only when they name the same path.
+    const auto fileOf = [sourceContext](camel::source::origin_id_t origin) -> std::string {
+        return origin == camel::source::kInvalidOriginId ? std::string{}
+                                                         : sourceContext->pathForOrigin(origin);
+    };
+    size_t nodeCount       = 0;
+    size_t unownedNodes    = 0;
+    size_t sourcelessNodes = 0;
+    size_t crossNodes      = 0;
+    std::string firstCrossNode;
+    // The root read through the face both representations share, so the answers are the graph's
+    // own.
+    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    for (const camel::graph::NodeRef ref : view.nodes()) {
+        ++nodeCount;
+        const ModuleUnit *owner = ref < rootNodeOwners_.size() ? rootNodeOwners_[ref] : nullptr;
+        if (owner == nullptr) {
+            ++unownedNodes;
+            continue;
+        }
+        const std::string file =
+            fileOf(static_cast<camel::source::origin_id_t>(view.originOf(ref)));
+        if (file.empty()) {
+            // A node the build made itself (a port, a constant folded out of one) has no file to be
+            // attributed to; it belongs to the unit whose build made it.
+            ++sourcelessNodes;
+            continue;
+        }
+        if (file == owner->module->path()) {
+            continue;
+        }
+        ++crossNodes;
+        if (firstCrossNode.empty()) {
+            firstCrossNode = std::format(
+                "node {} owned by {} but written in {}",
+                ref,
+                owner->module->name(),
+                file);
+        }
+    }
+    size_t graphCount    = 0;
+    size_t unownedGraphs = 0;
+    size_t crossGraphs   = 0;
+    std::string firstCrossGraph;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        ++graphCount;
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : nullptr;
+        if (owner == nullptr) {
+            ++unownedGraphs;
+            continue;
+        }
+        const std::string file = fileOf(
+            static_cast<camel::source::origin_id_t>(
+                sourceContext->debugMap().graphOrigin(graph->graphId())));
+        if (file.empty() || file == owner->module->path()) {
+            continue;
+        }
+        ++crossGraphs;
+        if (firstCrossGraph.empty()) {
+            firstCrossGraph = std::format(
+                "graph {} owned by {} but written in {}",
+                camel::runtime::toText(graph->graphId()),
+                owner->module->name(),
+                file);
+        }
+    }
+    CAMEL_LOG_INFO_S(
+        "UnitOwnership",
+        "root nodes {} (unowned {}, no file {}, cross-unit {}); root subgraphs {} (unowned {}, "
+        "cross-unit {}); first cross-unit: {}{}{}",
+        nodeCount,
+        unownedNodes,
+        sourcelessNodes,
+        crossNodes,
+        graphCount,
+        unownedGraphs,
+        crossGraphs,
+        firstCrossNode.empty() ? std::string("none") : firstCrossNode,
+        firstCrossGraph.empty() ? "" : "; ",
+        firstCrossGraph);
 }
 
 // ---- Step one: declare ----
@@ -1133,6 +1227,10 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             ok = false;
         }
         claimRootNodes(firstNode);
+        // The tables are complete here and this is the last moment the whole program is in them:
+        // the prunings below drop the graphs the program does not run and the imported module's
+        // own.
+        reportUnitOwnership();
     }
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and

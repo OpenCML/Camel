@@ -1,0 +1,41 @@
+id = "probe.module_cache_ownership"
+order = 993
+tier = "fast"
+tags = ["probe", "module-cache", "ownership"]
+
+[[tests]]
+name = "two_units.ownership"
+desc = "the graph builder attributes every root node and root subgraph to the unit whose file it is written in"
+kind = "behavior"
+case = "../../cases/probe/module-cache/main.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitOwnership"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
+if (!line) {
+    fail('the build printed no unit ownership line')
+}
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+)\)/.exec(line)
+if (!found) {
+    fail('the unit ownership line does not have the shape this test reads: ' + line)
+}
+const counts = {
+    nodes: Number(found[1]),
+    unownedNodes: Number(found[2]),
+    sourcelessNodes: Number(found[3]),
+    crossNodes: Number(found[4]),
+    graphs: Number(found[5]),
+    unownedGraphs: Number(found[6]),
+    crossGraphs: Number(found[7])
+}
+console.log('UnitOwnership counts ' + JSON.stringify(counts))
+assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zero below would be empty')
+assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zero below would be empty')
+assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
+assert(counts.unownedGraphs === 0, counts.unownedGraphs + ' root subgraph(s) have no owning unit')
+assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a module other than the file they are written in')
+assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a module other than the file they are written in')
+'''

@@ -1,0 +1,5 @@
+import { scale } from lib
+
+func main() sync {
+    println(scale(7))
+}

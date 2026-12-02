@@ -461,6 +461,12 @@ class Builder {
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
+    // Reads the two ownership tables against the source each root node and root subgraph came from,
+    // and logs the counts. A root node whose owner module is not the module its origin is written
+    // in names a piece of one unit that a build of another unit produced; the same for a subgraph.
+    // That count is the reading a compile per unit starts from, and it is zero or the split is not
+    // sound.
+    void reportUnitOwnership() const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the
