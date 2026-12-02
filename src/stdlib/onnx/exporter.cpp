@@ -15,6 +15,7 @@
 #include "../tensor/ops/support.h"
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"
+#include "../transforms/reduce_loop.h"
 #include "capability.h"
 #include "emitter.h"
 #include "lowering.h"
@@ -554,6 +555,40 @@ bool growsArrayExtent(camel::core::OperId id) {
            id == concatArrOper();
 }
 
+/// `graph` as the loop the fold it holds is (`transforms/reduce_loop.h`), or null when it holds no
+/// fold that rewrite covers -- `why`, when asked for, is that rewrite's own sentence saying what it
+/// would not rewrite. `live` keeps the program holding the loop alive for as long as the export
+/// reads it. Nothing here names an operator: the rewrite reads the fold's shape (a sequence, the
+/// step it is handed, a first value) and answers the loop form or the sentence. A fold is a
+/// repetition of an array, which ONNX has as `Loop` and not as an operator, so the export needs
+/// the loop form of it before it translates anything.
+camel::runtime::GCGraph *foldLoopOf(
+    const core::context::context_ptr_t &context, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph, std::vector<camel::runtime::ProgramHold> &live,
+    std::string *why = nullptr) {
+    camel::transforms::ReduceLoop form = camel::transforms::reduceLoopOf(context, program, graph);
+    if (form.graph == nullptr) {
+        if (why != nullptr) {
+            *why = std::move(form.why);
+        }
+        return nullptr;
+    }
+    live.push_back(std::move(form.program));
+    return form.graph;
+}
+
+/// Whether the export lowers a fold `graph` holds into the loop it is (see `foldLoopOf`): asked by
+/// the refusal the export makes before its simplification, so that a fold is not refused as an
+/// operator ONNX has no counterpart for when the export's own preparation rewrites it first. The
+/// rewrite is `reduceLoopOf`'s, the one place a fold is read as a loop; the answer here is only
+/// whether that rewrite answered a graph.
+bool holdsALowerableFold(
+    core::context::Context &ctx, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph) {
+    std::vector<camel::runtime::ProgramHold> live;
+    return foldLoopOf(ctx.shared_from_this(), program, graph, live) != nullptr;
+}
+
 /// Refuses when an impure operator is reachable from `root`'s exit through data, control or sync
 /// edges, in that graph or in a function it calls or holds as a constant. `beforeSimplification`
 /// is the check the export makes on the graph it received, before its own simplification ran: it
@@ -590,6 +625,23 @@ void refuseEffectsOf(
                     (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri));
                 if (!lowerableBySimplification && core::OperatorTable::instance().effectOf(
                                                       body->oper) != core::sem::Effect::Pure) {
+                    // A fold is impure as an operator -- it runs the function it is handed, once
+                    // per element -- and the export lowers it into the loop it is before it
+                    // translates anything (`foldLoopOf`). Asked here, on the graph the export
+                    // received, because this check runs before that preparation: what is left
+                    // after it is refused by `translatePrepared` with the rewrite's own sentence,
+                    // so a fold the export cannot lower is still never silently passed on.
+                    if (beforeSimplification && holdsALowerableFold(ctx, &programOf(ctx, g), *g)) {
+                        for (const auto inputs :
+                             {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                            for (gc_node_ref_t input : inputs) {
+                                if (seen.insert(input).second) {
+                                    work.push_back(input);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     const uint64_t origin = g->nodeOrigin(ref);
                     const std::string what =
                         std::format("impure operator '{}' cannot be exported", uri);
@@ -5920,6 +5972,10 @@ Model translatePrepared(
     // program`, a defect of the compiler blamed on the program). The operators whose verdict the
     // simplification can still change are left to the check after it (defect A5).
     refuseEffectsOf(ctx, ctx.sourceContext(), root, /*beforeSimplification=*/true);
+    // The loop forms the export makes of the folds it finds: each is a program of its own, and the
+    // export reads it afterwards, so they live as long as this function does.
+    std::vector<camel::runtime::ProgramHold> foldForms;
+    std::string foldWhy;
     try {
         // One export, one count of the runs that changed a graph: the engine requires the state,
         // and a run given none is refused (engine.cpp).
@@ -5943,6 +5999,17 @@ Model translatePrepared(
         }
         root = program->root();
         collectProgramNames(*program, names);
+        // The folds the simplified function holds are the loops they are: ONNX has a `Loop` and no
+        // fold, and a loop is what the export translates (`evalLoopNode`). The rewrite is
+        // `reduceLoopOf`, the one place a fold is read as a loop (`transforms/reduce_loop.h`); a
+        // function with several folds loses one per call, so the question is asked again of the
+        // graph the answer is written in. A fold the rewrite declines leaves its reason in
+        // `foldWhy`, and the export refuses with that sentence rather than handing the translator
+        // an operator it cannot read.
+        while (camel::runtime::GCGraph *loop =
+                   foldLoopOf(context, program, *root, foldForms, &foldWhy)) {
+            root = loop;
+        }
     } catch (const ExportError &) {
         throw;
     } catch (const std::exception &e) {
@@ -5991,6 +6058,16 @@ Model translatePrepared(
     }
     if (prepStats) {
         std::cerr << "ONNX_PREP_STATS simplified " << reachableStats(*program, root) << std::endl;
+    }
+    // A fold the loop rewrite declined: the sentence is that rewrite's (`reduce_loop.h`), and it
+    // names what stopped it -- the fold's function captures values, the function it folds has an
+    // effect, and so on. The export does not add a reading of its own to it.
+    if (!foldWhy.empty()) {
+        throw ExportError(
+            std::format("an array fold cannot be exported: {}", foldWhy),
+            std::string(),
+            camel::source::kInvalidOriginId,
+            ExportError::Kind::Other);
     }
     if (options.dump) {
         GraphVizDumpPass(context).apply(program, std::cerr);
