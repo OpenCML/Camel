@@ -40,9 +40,37 @@ rt::fact::KindId queuedRegionKind() {
          .print = [](bool queued) { return queued ? "queued" : "synchronous"; }});
     return kind;
 }
+rt::fact::KindId shapeParametersKind() {
+    static const auto kind = rt::fact::registerKind<std::vector<size_t>>(
+        {.key   = "tiles.shape_parameters",
+         .owner = "tiles",
+         .cls   = rt::fact::FactClass::Target,
+         .scope = rt::fact::Scope::Graph,
+         .print = [](const std::vector<size_t> &positions) {
+             return std::to_string(positions.size()) + " host shape parameters";
+         }});
+    return kind;
+}
 } // namespace
-bool canCompileRegionTemplate(const rt::GCGraph &graph) {
-    const auto *type = graph.funcType();
+void markShapeParameters(
+    Function *function, rt::fact::FactStore &facts, std::vector<size_t> positions) {
+    facts.put(
+        shapeParametersKind(),
+        rt::fact::Anchor{function->program(), function->graph()},
+        std::move(positions),
+        compiledScopeTarget);
+}
+std::vector<size_t> shapeParameters(Function *function, rt::fact::FactStore &facts) {
+    const auto positions = facts.get<std::vector<size_t>>(
+        shapeParametersKind(),
+        rt::fact::Anchor{function->program(), function->graph()},
+        compiledScopeTarget);
+    return positions ? *positions : std::vector<size_t>{};
+}
+bool canCompileRegionTemplate(Function *function, rt::fact::FactStore &facts) {
+    if (!shapeParameters(function, facts).empty())
+        return false;
+    const auto *type = function->graph()->funcType();
     for (size_t i = 0; i < type->normTypesCount(); ++i)
         if (!supportsStaticParameter(type->normTypeAt(i)))
             return false;
@@ -109,7 +137,8 @@ Program prepareProgram(
     // The outlined call expresses static compilation eligibility. Cache presence
     // is not that identity: another reader may already have discarded a stale fact.
     const rt::fact::Anchor anchor{function->program(), function->graph()};
-    if (function->tuple() && function->tuple()->size())
+    if ((function->tuple() && function->tuple()->size()) ||
+        !shapeParameters(function, facts).empty())
         return compile(function, arguments, facts);
     auto cached = facts.get<std::shared_ptr<const Program>>(
         compiledScopeKind(),

@@ -149,6 +149,8 @@ ResidencyPlan planResidency(
                 throw std::runtime_error("invalid residency region input");
             if (nodes[id].embedded)
                 continue; // The extraction puts the value in the segment's own graph.
+            if (std::ranges::find(regions[r].metadataInputs, id) != regions[r].metadataInputs.end())
+                continue;
             if (!device[id]) {
                 uploads.insert(id);
                 segment.uploads.push_back(id);

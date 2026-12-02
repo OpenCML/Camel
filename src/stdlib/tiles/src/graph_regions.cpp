@@ -25,6 +25,7 @@
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
+#include "tiles/internal/shape_metadata.h"
 #include <algorithm>
 #include <optional>
 #include <span>
@@ -55,7 +56,8 @@ std::optional<DType> narrowElementType(ty::Type *type) {
 
 std::string eligibility(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool device, bool invocationShapes) {
+    rt::fact::FactStore &facts, bool device, bool invocationShapes,
+    std::span<const rt::gc_node_ref_t> metadataInputs) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
@@ -84,7 +86,45 @@ std::string eligibility(
     const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     if (!touchesNothing(oper))
         return "effect";
-    return operatorEligibility(graphs, graph, id, facts, invocationShapes);
+    return operatorEligibility(graphs, graph, id, facts, invocationShapes, metadataInputs);
+}
+
+struct ShapeMetadata {
+    std::vector<rt::gc_node_ref_t> inputs;
+    std::vector<rt::gc_node_ref_t> nodes;
+};
+
+ShapeMetadata
+shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuScopes *scopes) {
+    ShapeMetadata result;
+    if (!scopes)
+        return result;
+    for (auto consumer : rt::liveNodesOf(graph)) {
+        const auto input = integerListPlanInput(graph, consumer);
+        if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
+            graph.node(*input)->kind != rt::GCNodeKind::Fill || *input == graph.outputNodeRef() ||
+            *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
+            continue;
+        const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
+        if (users.size() != 1 || users.front() != consumer)
+            continue;
+        const auto proof = shapeMetadataNodes(program, graph, *input);
+        if (!proof || !std::ranges::all_of(*proof, [&](auto member) {
+                if (graph.nodeRegion(member) != graph.nodeRegion(consumer) ||
+                    member == graph.outputNodeRef() || member == graph.exitNodeRef() ||
+                    member == graph.returnNodeRef())
+                    return false;
+                return std::ranges::all_of(
+                    graph.view().successors(member, camel::graph::EdgeKind::Data),
+                    [&](auto user) {
+                        return user == consumer || std::ranges::find(*proof, user) != proof->end();
+                    });
+            }))
+            continue;
+        result.inputs.push_back(*input);
+        result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
+    }
+    return result;
 }
 
 void ids(std::ostream &out, const std::vector<size_t> &values) {
@@ -269,12 +309,13 @@ SegmentAnalysis analyzeRegions(
     const GpuScopes *scopes, bool specializeShapes) {
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
+    const auto metadata = shapeMetadata(graphs, graph, specializeShapes ? scopes : nullptr);
     // A value-dependent index or domain has no static device plan for this
     // graph. Splitting around it would run only part of the graph on the device.
     for (const auto id : rt::liveNodesOf(graph)) {
         if (placementOf(graph.view(), id).fact == "cpu")
             continue;
-        if (const auto operand = runtimeShapeOperand(graph, id)) {
+        if (const auto operand = runtimeShapeOperand(graph, id, metadata.inputs)) {
             reasons[id]    = runtimeShapeDependency;
             auto residency = planResidency(graphs, graph, nodes, {});
             return {
@@ -310,7 +351,17 @@ SegmentAnalysis analyzeRegions(
             continue;
         }
         const bool device = scopes != nullptr && scopes->covers(graph, id);
-        reasons[id] = eligibility(graphs, graph, id, facts, device, specializeShapes && device);
+        if (std::ranges::find(metadata.nodes, id) != metadata.nodes.end())
+            reasons[id] = "host_shape_metadata";
+        else
+            reasons[id] = eligibility(
+                graphs,
+                graph,
+                id,
+                facts,
+                device,
+                specializeShapes && device,
+                metadata.inputs);
         nodes[id].eligible = reasons[id].empty();
         nodes[id].embedded =
             graph.node(id)->kind == rt::GCNodeKind::Data && graph.node(id)->dataIndex < 0;
@@ -507,8 +558,12 @@ SegmentAnalysis analyzeRegions(
     // The boundary answer comes from the residency conclusion, not from the partition: the
     // partition says which nodes form a segment, and the conclusion says what crosses its boundary
     // (`tiles/internal/residency.h`).
+    for (auto &region : regions)
+        for (auto input : region.inputs)
+            if (std::ranges::find(metadata.inputs, input) != metadata.inputs.end())
+                region.metadataInputs.push_back(input);
     auto residency = planResidency(graphs, graph, nodes, regions);
-    return {std::move(regions), std::move(reasons), std::move(residency)};
+    return {std::move(regions), std::move(reasons), std::move(residency), {}, metadata.nodes};
 }
 namespace {
 // One graph's regions, the boundaries they extract and why the nodes in none are in none, as the

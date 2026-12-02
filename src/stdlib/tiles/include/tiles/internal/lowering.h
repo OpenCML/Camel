@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -78,8 +79,9 @@ const OperatorLowering *operatorLowering(core::OperId oper);
 inline constexpr std::string_view runtimeShapeDependency = "runtime_shape_dependency";
 
 /// An index or shape operand whose value the graph cannot establish before execution.
-std::optional<size_t>
-runtimeShapeOperand(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
+std::optional<size_t> runtimeShapeOperand(
+    const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
+    std::span<const runtime::gc_node_ref_t> metadataInputs = {});
 
 /// Whether this graph node licenses a library matmul accumulation order.
 bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
@@ -95,6 +97,10 @@ bool supportsAdamParameter(core::type::Type *type);
 std::optional<runtime::gc_node_ref_t>
 shapeQueryForPlanAttribute(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
+/// The second argument when the operator declares it as an integer-list plan attribute.
+std::optional<runtime::gc_node_ref_t>
+integerListPlanInput(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
+
 /// A declared shape query or embedded i64 array indexed by a static integer. When requested,
 /// also prove the position is in range before moving the read into a region.
 std::optional<runtime::gc_node_ref_t> staticIndexSource(
@@ -104,5 +110,6 @@ std::optional<runtime::gc_node_ref_t> staticIndexSource(
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    runtime::fact::FactStore &facts, bool invocationShapes = false);
+    runtime::fact::FactStore &facts, bool invocationShapes = false,
+    std::span<const runtime::gc_node_ref_t> metadataInputs = {});
 } // namespace camel::tiles

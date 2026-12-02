@@ -702,6 +702,8 @@ static const runtime::Program *outlineRegionsAttempt(
                 }
                 if (analysis.runtimeShape)
                     continue;
+                if (std::ranges::find(analysis.hostShapeNodes, id) != analysis.hostShapeNodes.end())
+                    continue;
                 // A host effect (`print`, `save_npy`, a file write) is the boundary of a device
                 // scope, not an operator the device must run: the pass leaves it on the host and
                 // the value it observes is downloaded there (docs/design/gpu/plan.cn.md 2.4).
@@ -862,6 +864,8 @@ static const runtime::Program *outlineRegionsAttempt(
         for (const auto &region : analysis.regions) {
             const uint32_t where = whereOf(region);
             for (auto value : region.inputs) {
+                if (std::ranges::find(region.metadataInputs, value) != region.metadataInputs.end())
+                    continue;
                 if (std::find(
                         analysis.residency.uploads.begin(),
                         analysis.residency.uploads.end(),
@@ -925,8 +929,16 @@ static const runtime::Program *outlineRegionsAttempt(
                 callee->id(),
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),
                 core::mm::autoSpace());
+            if (!region.metadataInputs.empty()) {
+                std::vector<size_t> shapePositions;
+                for (size_t i = 0; i < extracted.parameters.size(); ++i)
+                    if (std::ranges::find(region.metadataInputs, extracted.parameters[i]) !=
+                        region.metadataInputs.end())
+                        shapePositions.push_back(i);
+                markShapeParameters(fn, context.facts(), std::move(shapePositions));
+            }
             const bool deferShapes =
-                required && !canCompileRegionTemplate(*callee) &&
+                required && !canCompileRegionTemplate(fn, context.facts()) &&
                 std::ranges::all_of(extracted.parameters, [&](size_t input) {
                     return supportsRuntimeParameter(graph->node(input)->dataType());
                 });
@@ -990,6 +1002,9 @@ static const runtime::Program *outlineRegionsAttempt(
                 // it keeps the source value, and the segment reads it in place (a call between two
                 // graphs of one class moves nothing, `tiles/internal/residency.h`).
                 for (auto &arg : args) {
+                    if (std::ranges::find(region.metadataInputs, arg) !=
+                        region.metadataInputs.end())
+                        continue;
                     const auto found = resident.find(arg);
                     if (found != resident.end())
                         arg = found->second;

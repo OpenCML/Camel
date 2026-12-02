@@ -193,7 +193,7 @@ std::string segmentEntry(const RegionSegment &segment, const std::string &field,
     const auto &graph = *segment.graph->graph();
     const auto entry =
         "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" + jsonString(graph.name());
-    if (!canCompileRegionTemplate(graph))
+    if (!canCompileRegionTemplate(segment.graph, ctx.facts()))
         return entry + ",\"specialization\":\"at_invocation\"}";
     return entry + ",\"" + field +
            "\":" + inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
@@ -215,7 +215,7 @@ std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Cont
         text += "// segment " + std::to_string(i) + ": " + graph.name() + " (call " +
                 std::to_string(segments[i].call) +
                 "), inputs unbound: the call that runs it binds them\n";
-        if (canCompileRegionTemplate(graph))
+        if (canCompileRegionTemplate(segments[i].graph, ctx.facts()))
             text += compileTypes(segments[i].graph, ctx.facts()).source + "\n";
         else
             text += "// CUDA source specializes from the invocation shapes\n";
@@ -571,7 +571,7 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
                 return invokeResidentWrapper(with, norm, ctx, true, blocks);
         }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
-            if (canCompileRegionTemplate(*segment->graph())) {
+            if (canCompileRegionTemplate(segment, ctx.facts())) {
                 try {
                     program = std::make_shared<Program>(prepare(with, norm, ctx, true));
                     return slot_t{};

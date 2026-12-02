@@ -54,3 +54,34 @@ verify_script = """
     assert(!fallback.some(row => row.graph === 'matching'), JSON.stringify(fallback))
 }
 """
+
+[[tests]]
+name = "shape_metadata_list"
+desc = "A plan specializes a reshape from array extents and an integer argument supplied as a literal at all reachable calls. Two shapes and two arguments use the same helper. A shape expression that reads an ordinary array element still falls back."
+kind = "behavior"
+case = "../../cases/modules/tiles/shape_metadata_list.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["divide_axis/tiles.region/", "[[[2.0, 3.0], [4.0, 5.0]]]", "[[[2.0, 3.0], [4.0, 5.0], [6.0, 7.0]]]", "[[[2.0], [3.0], [4.0], [5.0]]]", "[[2.0, 3.0, 4.0, 5.0]]"]
+verify_script = """
+({ input, assert }) => {
+    const decisions = input.stdout.split(/\r?\n/)
+        .filter(line => line.startsWith('TILES_PLACEMENT_FALLBACK '))
+        .map(line => JSON.parse(line.slice('TILES_PLACEMENT_FALLBACK '.length)))
+    assert(decisions.some(row => row.graph === 'from_payload' && row.operator === 'tensor:reshape' &&
+        row.reason === 'runtime_shape_dependency'), JSON.stringify(decisions))
+    assert(!decisions.some(row => row.graph === 'divide_axis'), JSON.stringify(decisions))
+}
+"""
+
+[[tests]]
+name = "shape_metadata_list_division_by_zero"
+kind = "negative"
+case = "../../cases/modules/tiles/shape_metadata_list.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:6:46"]

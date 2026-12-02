@@ -2360,6 +2360,21 @@ class Compiler {
 } // namespace
 
 std::optional<rt::gc_node_ref_t>
+integerListPlanInput(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
+    if (graph.node(node)->kind != rt::GCNodeKind::Oper)
+        return std::nullopt;
+    const auto oper      = graph.nodeBodyAs<rt::GCOperBody>(node)->oper;
+    const auto *consumer = operatorLowering(oper);
+    if (!consumer || !consumer->supported())
+        return std::nullopt;
+    const auto inputs      = rt::kernelArgumentsOf(graph, node).norm;
+    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (inputs.size() != 2 || !integerListParameter(definition, 1) || inputs[0] == inputs[1])
+        return std::nullopt;
+    return inputs[1];
+}
+
+std::optional<rt::gc_node_ref_t>
 shapeQueryForPlanAttribute(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
     const auto recipe = [&](rt::gc_node_ref_t id) -> const OperatorLowering * {
         const auto *entry = graph.node(id);
@@ -2367,15 +2382,10 @@ shapeQueryForPlanAttribute(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
                    ? operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper)
                    : nullptr;
     };
-    const auto *consumer = recipe(node);
-    if (!consumer || !consumer->supported())
+    const auto attribute = integerListPlanInput(graph, node);
+    if (!attribute)
         return std::nullopt;
-    const auto inputs = rt::kernelArgumentsOf(graph, node).norm;
-    const auto oper        = graph.nodeBodyAs<rt::GCOperBody>(node)->oper;
-    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
-    if (inputs.size() != 2 || !integerListParameter(definition, 1))
-        return std::nullopt;
-    const auto query     = inputs[1];
+    const auto query     = *attribute;
     const auto *producer = recipe(query);
     if (!producer || producer->kind != LoweringKind::StaticQuery || producer->opcode != "shape" ||
         query == graph.outputNodeRef() || query == graph.exitNodeRef() ||
@@ -2440,14 +2450,19 @@ staticIndexSource(const rt::GCGraph &graph, rt::gc_node_ref_t node, bool require
     return query;
 }
 
-std::optional<size_t> runtimeShapeOperand(const rt::GCGraph &graph, rt::gc_node_ref_t id) {
+std::optional<size_t> runtimeShapeOperand(
+    const rt::GCGraph &graph, rt::gc_node_ref_t id,
+    std::span<const rt::gc_node_ref_t> metadataInputs) {
     if (graph.node(id)->kind != rt::GCNodeKind::Oper)
         return std::nullopt;
     const auto oper   = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
+    const auto metadata = integerListPlanInput(graph, id);
     for (size_t i = 0; i < inputs.size(); ++i) {
         if (!planAttribute(oper, i) || graph.view().constantOf(inputs[i]) ||
-            shapeQueryForPlanAttribute(graph, id) == inputs[i])
+            shapeQueryForPlanAttribute(graph, id) == inputs[i] ||
+            (metadata == inputs[i] &&
+             std::ranges::find(metadataInputs, inputs[i]) != metadataInputs.end()))
             continue;
         return i;
     }
@@ -2456,7 +2471,8 @@ std::optional<size_t> runtimeShapeOperand(const rt::GCGraph &graph, rt::gc_node_
 
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool invocationShapes) {
+    rt::fact::FactStore &facts, bool invocationShapes,
+    std::span<const rt::gc_node_ref_t> metadataInputs) {
     using Kind           = LoweringKind;
     const auto *lowering = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
     if (!lowering || !lowering->supported())
@@ -2472,7 +2488,7 @@ std::string operatorEligibility(
             return {};
         return "static_query";
     }
-    if (runtimeShapeOperand(graph, id))
+    if (runtimeShapeOperand(graph, id, metadataInputs))
         return std::string(runtimeShapeDependency);
 
     const auto narrow = [](const tensor::TensorFacts &value) {
@@ -2535,10 +2551,12 @@ std::string operatorEligibility(
             return "unresolved_type";
         const auto shapeOfInput =
             invocationShapes ? shapeQueryForPlanAttribute(graph, id) : std::nullopt;
+        const auto metadata = invocationShapes ? integerListPlanInput(graph, id) : std::nullopt;
         bool deferred = false;
         for (size_t i = 0; i < inputs.size(); ++i) {
             const auto ref   = inputs[i];
-            if (shapeOfInput == ref) {
+            if (shapeOfInput == ref || (metadata == ref && std::ranges::find(metadataInputs, ref) !=
+                                                               metadataInputs.end())) {
                 deferred = true;
                 continue;
             }
@@ -2640,6 +2658,7 @@ static Program compileInputs(
         facts,
         function->program(),
         function->program() != nullptr ? function->program()->context() : nullptr);
+    const auto metadata = shapeParameters(function, facts);
     std::vector<Value> with, norm;
     if (auto *closure = function->tuple()) {
         const auto *types = function->tupleType();
@@ -2649,9 +2668,9 @@ static Program compileInputs(
             with.push_back(c.host(closure->get<slot_t>(i), types->typeAt(i), true));
     }
     if (fromTypes) {
-        if (!with.empty())
+        if (!with.empty() || !metadata.empty())
             throw UnsupportedComputation(
-                "type-only compilation requires an extracted closure-free region");
+                "type-only compilation requires a closure-free region without host shape lists");
         auto *signature = function->graph()->funcType();
         for (size_t i = 0; i < signature->normTypesCount(); ++i)
             norm.push_back(c.parameterPlaceholder(signature->normTypeAt(i)));
@@ -2661,7 +2680,18 @@ static Program compileInputs(
             for (auto &field : value.fields)
                 self(self, field);
         };
-        for (const auto &a : arguments) {
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            const auto &a = arguments[i];
+            if (std::ranges::find(metadata, i) != metadata.end()) {
+                const auto *array =
+                    deviceArrayType(a.type) ? td::fromSlot<Array *>(a.value) : nullptr;
+                if (!array || array->dtype() != ty::TypeCode::Int64 || array->rank() != 1 ||
+                    !array->isCompact() ||
+                    (array->block() && array->block()->device().device_type != core::array::kDLCPU))
+                    throw UnsupportedComputation("shape metadata requires a host i64 vector");
+                norm.push_back(c.host(a.value, a.type));
+                continue;
+            }
             auto value = c.host(a.value, a.type, true);
             markInvocation(markInvocation, value);
             norm.push_back(std::move(value));
@@ -2692,6 +2722,11 @@ static Program compileInputs(
         }
     };
     collect(collect, out);
+    for (auto position : metadata) {
+        const auto &list = norm.at(position).integerArrayInput;
+        if (!list || list->node != SIZE_MAX)
+            throw std::logic_error("a host shape list escaped into a device payload");
+    }
     for (const auto &parameter : norm) {
         const auto start = c.program.parameterInputs.size();
         forEachValueLeaf(parameter, [&](const Value &value) {

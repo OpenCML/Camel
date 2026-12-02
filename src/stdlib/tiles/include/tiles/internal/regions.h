@@ -47,6 +47,7 @@ struct Segment {
     std::vector<size_t> members; // In dependency order, independent of source node numbering.
     std::vector<size_t> inputs;
     std::vector<size_t> outputs;
+    std::vector<size_t> metadataInputs; // Host-only integer lists used to specialize the plan.
 };
 // Includes CPU nodes in cycle checks. Unreachable nodes are excluded. The caller marks
 // all observable roots (including effect/control roots) and all dependency edge kinds.
@@ -78,6 +79,7 @@ struct SegmentAnalysis {
         size_t operand;
     };
     std::optional<RuntimeShapeInput> runtimeShape;
+    std::vector<runtime::gc_node_ref_t> hostShapeNodes;
 };
 /// The regions of one graph, and why the nodes that are in none are in none. With `scopes`, a
 /// node the `#gpu` scope covers is not excluded for the control edge that orders it in its block

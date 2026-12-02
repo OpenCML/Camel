@@ -1,0 +1,26 @@
+import { reshape, shape } from tensor
+
+#gpu
+func divide_axis(x: f32[...], groups: int) => f32[...] {
+    let dims = shape(x)
+    return reshape<[dims[0], groups, dims[1] / groups]>(x) + 1.0
+}
+
+#gpu
+func from_payload(x: f32[...], choice: int[]) => f32[...] {
+    let dims = shape(x)
+    return reshape<[dims[0], choice[0]]>(x) + 1.0
+}
+
+func main(mode: int) sync {
+    let small = [[1.0, 2.0, 3.0, 4.0]] as f32[1, 4]
+    let large = [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]] as f32[1, 6]
+    if mode == 0 then sync {
+        println(divide_axis(small, 2))
+        println(divide_axis(large, 3))
+        println(divide_axis(small, 4))
+        println(from_payload(small, [4]))
+    } else sync {
+        println(divide_axis(small, 0))
+    }
+}
