@@ -8,6 +8,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/opt/generic.h"
+#include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/residency.h"
@@ -65,6 +66,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // an allocation the report of the run would show. The reports above are printed first
         // because they are the reading of the program this pass was handed.
         program            = foldTypedOperators(context_, program, constantBudgetBytes_);
+        program            = decomposeAdam(*context_, program);
         size_t count    = 0;
         slot_t refusal  = NullSlot;
         const auto *result = outlineRegions(

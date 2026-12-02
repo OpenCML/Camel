@@ -48,6 +48,11 @@ specialization answers from known operand shapes. When static queries occur, the
 their count in `static=` and in the total `ops=`. Eligibility at each call site also depends on
 its operand types, shapes, and index contract. Use `tiles::regions` to inspect those decisions.
 
+`TILES_CENSUS_DECOMPOSED` names an Adam operator with a device-scoped call that the pass can split.
+The count appears as `decomposed=`. The device updates ordinary moment and parameter trees with
+f32 trainable tensors or scalars. The step and opaque `OptimizerState` are handled on the host.
+The census omits the internal host operations that unpack and rebuild the state.
+
 A `#gpu` label asks for the device explicitly (design principles 13.4):
 
 ```cml

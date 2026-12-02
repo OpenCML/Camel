@@ -73,6 +73,9 @@ bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
 bool supportsStaticParameter(core::type::Type *type);
 bool supportsRuntimeParameter(core::type::Type *type);
 
+/// Adam's device ABI carries f32 trainable leaves and supported discrete leaves.
+bool supportsAdamParameter(core::type::Type *type);
+
 /// A solely consumed tensor shape that can specialize a sum_to in the same device region.
 std::optional<runtime::gc_node_ref_t>
 shapeQueryForSumTo(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);

@@ -182,6 +182,16 @@ expect_stdout_contains = ["projected closure scopes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
+name = "adam_tree"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/adam_tree.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["Adam tree decomposition passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "f32_gemm_dispatch_plans"
 kind = "behavior"
 tool = "python"

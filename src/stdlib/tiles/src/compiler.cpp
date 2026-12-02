@@ -1319,6 +1319,122 @@ class Compiler {
         return narrow ? composeTensorOperator(":op/dtof", {updated}) : updated;
     }
 
+    Value zeroAdamTree(ty::Type *type, const Value &parameter) {
+        if (ty::tree::isInternal(type)) {
+            Value zero{.type = type};
+            const size_t count = *ty::tree::arity(type);
+            zero.fields.reserve(count);
+            for (size_t i = 0; i < count; ++i)
+                zero.fields.push_back(
+                    zeroAdamTree(ty::tree::childType(type, i), parameter.fields.at(i)));
+            return zero;
+        }
+        const auto facts = tensor::tensorFactsOf(parameter.type);
+        if (!facts.dtype || !facts.isStaticShape())
+            throw UnsupportedComputation(
+                "adam_state requires a concrete shape for each moment leaf",
+                "nn:adam_state",
+                UnsupportedComputation::Reason::Shape);
+        const Shape shape = tensor::extentsOf(*facts.shape);
+        const DType dtype = *dtypeOfElementType(*facts.dtype);
+        Node zero{.op = "input", .dtype = dtype};
+        if (dtype == DType::Bool) {
+            zero.shape = shape;
+            zero.boolData.resize(elements(shape), 0);
+        } else if (dtype == DType::I64) {
+            zero.integerData = {0};
+        } else {
+            zero.data = {0.0f};
+        }
+        auto input = append(std::move(zero));
+        if (!shape.empty() && dtype != DType::Bool) {
+            input = append(
+                Node{
+                    .op      = "reindex",
+                    .shape   = shape,
+                    .inputs  = {input},
+                    .strides = std::vector<size_t>(shape.size(), 0),
+                    .dtype   = dtype});
+        }
+        return {.type = parameter.type, .tensor = input};
+    }
+
+    // The three output trees share the primal's field ordering. The tangent can use a
+    // different type and is addressed through the same field mapping as the native update.
+    using AdamValues = std::array<Value, 3>;
+    AdamValues adamTree(
+        ty::Type *type, ty::Type *tangentType, const std::array<const Value *, 4> &operands,
+        std::span<const size_t> rates) {
+        const auto &[params, grads, mean, variance] = operands;
+        if (ty::tree::isInternal(type)) {
+            AdamValues result{
+                Value{.type = type},
+                Value{.type = tangentType},
+                Value{.type = tangentType}};
+            const size_t count = *ty::tree::arity(type);
+            result[0].fields.reserve(count);
+            const size_t tangentCount = *ty::tree::arity(tangentType);
+            for (size_t i = 1; i < result.size(); ++i)
+                result[i].fields.resize(tangentCount);
+            for (size_t i = 0; i < count; ++i) {
+                const auto &param  = params->fields.at(i);
+                const auto tangent = core::gradientElementIndex(type, i);
+                if (!tangent) {
+                    result[0].fields.push_back(param);
+                    continue;
+                }
+                auto child = adamTree(
+                    ty::tree::childType(type, i),
+                    ty::tree::childType(tangentType, *tangent),
+                    {&param,
+                     &grads->fields.at(*tangent),
+                     &mean->fields.at(*tangent),
+                     &variance->fields.at(*tangent)},
+                    rates);
+                result[0].fields.push_back(std::move(child[0]));
+                for (size_t out = 1; out < result.size(); ++out)
+                    result[out].fields[*tangent] = std::move(child[out]);
+            }
+            return result;
+        }
+        const bool passive = core::machineryTangentTypeOf(type) == nullptr;
+        std::vector<size_t> inputs;
+        if (deviceArrayType(type) || !passive) {
+            for (const auto *operand : operands)
+                inputs.push_back(
+                    deviceArrayType(type) ? tensorValue(*operand)
+                                          : materialize(*operand, "Adam scalar"));
+            const auto &shape = program.nodes[inputs.front()].shape;
+            for (auto input : inputs)
+                if (program.nodes[input].shape != shape)
+                    throw UnsupportedComputation(
+                        "adam: gradient shape differs from its parameter",
+                        "nn:adam",
+                        UnsupportedComputation::Reason::Shape);
+        }
+        if (passive)
+            return {*params, *mean, *variance};
+        const Shape shape = program.nodes[inputs.front()].shape;
+        inputs.insert(inputs.end(), rates.begin(), rates.end());
+        const auto producer = append(
+            Node{
+                .op      = "adam_leaf",
+                .shape   = shape,
+                .inputs  = std::move(inputs),
+                .results = std::vector<ResultType>(3, ResultType{shape, DType::F32})});
+        AdamValues result;
+        for (size_t i = 0; i < result.size(); ++i)
+            result[i] = {
+                .type   = i == 0 ? params->type : mean->type,
+                .tensor = append(
+                    Node{
+                        .op         = "result",
+                        .shape      = shape,
+                        .inputs     = {producer},
+                        .attributes = {static_cast<int64_t>(i)}})};
+        return result;
+    }
+
     Value operation(
         core::OperId id, const std::vector<Value> &args,
         const std::optional<core::sem::IndexedInstance> &indexed, ty::Type *knownResult = nullptr) {
@@ -1331,6 +1447,40 @@ class Compiler {
                 uri());
         const auto kind   = lowering->kind;
         const auto opcode = lowering->opcode;
+        if (kind == Kind::AdamZeroTrees || kind == Kind::AdamUpdateTrees) {
+            const bool init = kind == Kind::AdamZeroTrees;
+            if (!supportsAdamTree(knownResult) || knownResult->code() != ty::TypeCode::Tuple ||
+                args.size() != (init ? 1 : 4))
+                throw UnsupportedComputation(
+                    "adam requires device parameters with f32 tensor or scalar trainable leaves",
+                    init ? "nn:adam_state" : "nn:adam",
+                    UnsupportedComputation::Reason::Shape);
+            auto *result = static_cast<ty::TupleType *>(knownResult);
+            if (init) {
+                auto zero = zeroAdamTree(result->typeAt(0), args[0]);
+                return {.type = knownResult, .fields = {zero, zero}};
+            }
+            const auto &moments   = args[2].fields;
+            const auto &arguments = args[3].fields;
+            if (moments.size() != 2 || arguments.size() != 6)
+                throw UnsupportedComputation(
+                    "adam requires two moments and six f64 rates",
+                    "nn:adam");
+            std::array<size_t, 6> rates;
+            for (size_t i = 0; i < rates.size(); ++i) {
+                if (deviceScalarDType(arguments[i].type) != DType::F64)
+                    throw UnsupportedComputation("adam requires f64 rates", "nn:adam");
+                rates[i] = materialize(arguments[i], "Adam rate");
+            }
+            auto updated = adamTree(
+                result->typeAt(0),
+                result->typeAt(1),
+                {&args[0], &args[1], &moments[0], &moments[1]},
+                rates);
+            return {
+                .type   = knownResult,
+                .fields = {std::move(updated[0]), std::move(updated[1]), std::move(updated[2])}};
+        }
         if (kind == Kind::Sgd) {
             if (args.size() != 3 || !supportsSgdTree(knownResult))
                 throw UnsupportedComputation(
@@ -1344,7 +1494,7 @@ class Compiler {
                     "sgd requires a floating-point learning rate",
                     uri(),
                     UnsupportedComputation::Reason::Shape);
-            SgdRates rates{args[2]};
+            SgdRates rates{.given = args[2]};
             return sgdTree(knownResult, args[0], args[1], rates);
         }
         if (kind == Kind::ScalarIdentity) {
@@ -1870,6 +2020,8 @@ shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
     return query;
 }
 
+bool supportsAdamParameter(ty::Type *type) { return supportsAdamTree(type); }
+
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
     rt::fact::FactStore &facts, bool invocationShapes) {
@@ -1896,20 +2048,28 @@ std::string operatorEligibility(
     try {
         checkAttributeFates(graph, id);
         const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
-        if (lowering->kind == Kind::Sgd) {
-            if (inputs.size() != 3 || !supportsSgdTree(outputType))
+        if (optimizerTreeRecipe(lowering->kind)) {
+            const bool sgd     = lowering->kind == Kind::Sgd;
+            const size_t arity = sgd ? 3 : lowering->kind == Kind::AdamZeroTrees ? 1 : 4;
+            if (inputs.size() != arity ||
+                !(sgd ? supportsSgdTree(outputType) : supportsAdamTree(outputType)))
                 return "unsupported_index_contract";
-            auto *params         = graph.node(inputs[0])->dataType();
-            auto *grads          = graph.node(inputs[1])->dataType();
-            auto *rate           = graph.node(inputs[2])->dataType();
-            const auto rateDType = deviceScalarDType(rate);
-            if (!supportsRuntimeParameter(params) || !supportsRuntimeParameter(grads) ||
-                (rateDType != DType::F32 && rateDType != DType::F64))
-                return "unsupported_index_contract";
-            if (!supportsStaticParameter(params) || !supportsStaticParameter(grads))
+            if (sgd) {
+                const auto rate = deviceScalarDType(graph.node(inputs[2])->dataType());
+                if (rate != DType::F32 && rate != DType::F64)
+                    return "unsupported_index_contract";
+            }
+            bool allStatic = true;
+            for (auto input : inputs) {
+                auto *type = graph.node(input)->dataType();
+                if (!supportsRuntimeParameter(type))
+                    return "unsupported_index_contract";
+                allStatic &= supportsStaticParameter(type);
+            }
+            if (!allStatic)
                 return invocationShapes ? std::string{} : "unresolved_type";
-            for (auto *type : {params, grads, rate})
-                args.push_back(compiler.parameterPlaceholder(type));
+            for (auto input : inputs)
+                args.push_back(compiler.parameterPlaceholder(graph.node(input)->dataType()));
             const auto result = compiler.lowerOperator(graph, id, args);
             forEachValueLeaf(result, [&](const Value &leaf) {
                 compiler.program.outputs.push_back(leaf.tensor);

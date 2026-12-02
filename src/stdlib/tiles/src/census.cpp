@@ -7,7 +7,9 @@
 #include "camel/execute/pass/opt.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
+#include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/lowering.h"
+#include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 
 #include <memory>
@@ -37,13 +39,17 @@ struct OperatorSurface {
     std::set<std::string> device;
     std::set<std::string> gap;
     std::set<std::string> staticQueries;
+    std::set<std::string> decomposed;
 
-    size_t operators() const { return device.size() + gap.size() + staticQueries.size(); }
+    size_t operators() const {
+        return device.size() + gap.size() + staticQueries.size() + decomposed.size();
+    }
 };
 
 OperatorSurface operatorSurface(const rt::Program &program) {
     OperatorSurface surface;
     auto &table = core::OperatorTable::instance();
+    const GpuScopes scopes(program);
     for (const auto *graph : rt::collectReachableGraphs(program, program.root())) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const auto ref   = it.ref();
@@ -54,8 +60,16 @@ OperatorSurface operatorSurface(const rt::Program &program) {
             const std::string name(table.uri(oper));
             if (!onSurface(name) || node->isMacro())
                 continue;
+            const auto adam = classifyAdamOperator(oper);
+            if (adam == AdamOperator::HostMetadata)
+                continue;
             if (!touchesNothing(oper))
                 continue;
+            if (adam == AdamOperator::Initialize || adam == AdamOperator::Update) {
+                (canDecomposeAdam(*graph, ref, scopes, adam) ? surface.decomposed : surface.gap)
+                    .insert(name);
+                continue;
+            }
             const auto *lowering = operatorLowering(oper);
             if (lowering && lowering->kind == LoweringKind::StaticQuery)
                 surface.staticQueries.insert(name);
@@ -63,6 +77,10 @@ OperatorSurface operatorSurface(const rt::Program &program) {
                 (lowering && lowering->supported() ? surface.device : surface.gap).insert(name);
         }
     }
+    // The report counts distinct names. For Adam, a supported device call classifies the name
+    // even when another call to the same operator stays on the host.
+    for (const auto &name : surface.decomposed)
+        surface.gap.erase(name);
     return surface;
 }
 
@@ -74,6 +92,8 @@ std::string censusReport(const rt::Program &program) {
                                     " gap=" + std::to_string(surface.gap.size());
     if (!surface.staticQueries.empty())
         report += " static=" + std::to_string(surface.staticQueries.size());
+    if (!surface.decomposed.empty())
+        report += " decomposed=" + std::to_string(surface.decomposed.size());
     report += '\n';
     for (const std::string &name : surface.device)
         report += "TILES_CENSUS_DEVICE " + name + '\n';
@@ -81,6 +101,8 @@ std::string censusReport(const rt::Program &program) {
         report += "TILES_CENSUS_GAP " + name + '\n';
     for (const std::string &name : surface.staticQueries)
         report += "TILES_CENSUS_STATIC " + name + '\n';
+    for (const std::string &name : surface.decomposed)
+        report += "TILES_CENSUS_DECOMPOSED " + name + '\n';
     return report;
 }
 
