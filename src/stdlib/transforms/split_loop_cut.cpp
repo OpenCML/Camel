@@ -9,6 +9,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/tree.h"
+#include "graph/graph_view.h"
 #include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
@@ -395,8 +396,7 @@ bool readLoopCut(
         return [&cut, function, program, tangentSide](
                    gc_node_ref_t ref,
                    std::vector<gc_node_ref_t> &inputs) -> bool {
-            const rt::GCNode *node = function->node(ref);
-            if (node == nullptr || node->kind != rt::GCNodeKind::Join) {
+            if (!function->view().isBranchValue(ref)) {
                 return false;
             }
             BranchPlan plan;
@@ -600,8 +600,7 @@ bool readLoopCut(
     std::sort(tape.begin(), tape.end());
     // A branch of the round rides in the tape as the enum the arm that ran made.
     for (gc_node_ref_t ref : tape) {
-        const rt::GCNode *node = function->node(ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Join) {
+        if (!function->view().isBranchValue(ref)) {
             continue;
         }
         BranchPlan plan;
@@ -1373,9 +1372,8 @@ SplitGraph cutLoopGraph(
             // yields as the Join itself) is read from the forward half's Join as its first member:
             // the forward Join answers (value, enum).
             const auto roundValueOf = [&](gc_node_ref_t ref, Type *type) -> gc_node_ref_t {
-                const rt::GCNode *face = function->node(ref);
-                if (face != nullptr && face->kind == rt::GCNodeKind::Join &&
-                    forward.branchEnum.contains(ref) && !forward.branchPairs.contains(ref)) {
+                if (function->view().isBranchValue(ref) && forward.branchEnum.contains(ref) &&
+                    !forward.branchPairs.contains(ref)) {
                     const gc_node_ref_t read = draft.addMemberReadNode(type, 0);
                     draft.setNormInputs(
                         read,

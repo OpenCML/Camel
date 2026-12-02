@@ -1435,11 +1435,11 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
     std::vector<std::pair<gc_node_ref_t, std::vector<size_t>>> joinArms;
     for (const auto &[user, missing] : callUsers) {
         const auto *userHeader = draft.header(user);
-        if (missing.empty() || !userHeader || userHeader->kind != GCNodeKind::Join) {
+        if (missing.empty() || !userHeader || !draft.view().isBranchValue(user)) {
             continue;
         }
         std::vector<size_t> arms;
-        const auto results = draft.withInputsOf(user);
+        const auto results = draft.view().armResultsOf(user);
         for (size_t arm = 0; arm < results.size(); ++arm) {
             if (results[arm] == funcNodeId) {
                 arms.push_back(arm);

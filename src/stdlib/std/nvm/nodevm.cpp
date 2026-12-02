@@ -33,6 +33,7 @@
 #include "camel/core/mm.h"
 
 #include <algorithm>
+#include <limits>
 #include <span>
 
 using namespace std;
@@ -45,7 +46,6 @@ namespace {
 
 using camel::runtime::gc_data_idx_t;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCBrchBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 using camel::runtime::GCNodeKind;
@@ -367,14 +367,16 @@ slot_t NodeVMSchedPass::call(
             rootProgram != nullptr ? rootProgram : &programs_.of(currRuntimeGraph);
 
         // Branch execution is implemented by skipping until the selected arm's
-        // entry, executing through the arm tail, and then resuming at JOIN.
-        gc_node_ref_t tillNode = kInvalidNodeRef;
-        gc_node_ref_t skipNode = kInvalidNodeRef;
-        gc_node_ref_t joinNode = kInvalidNodeRef;
-        // A BRCH met while an arm is still running (a branch nested in an arm of the same graph,
-        // e.g. after inlining) must not lose that arm's end: the enclosing (tail, join) pairs
-        // wait here and are restored when the nested JOIN is reached.
-        std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> enclosingArms;
+        // entry, executing through the arm tail, and then resuming at the merge. The three are
+        // positions of the plan; kNoPosition is "not skipping".
+        constexpr size_t kNoPosition = std::numeric_limits<size_t>::max();
+        size_t tillPos               = kNoPosition;
+        size_t skipPos               = kNoPosition;
+        size_t mergePos              = kNoPosition;
+        // A branch met while an arm is still running (a branch nested in an arm of the same graph,
+        // e.g. after inlining) must not lose that arm's end: the enclosing (tail, merge) pairs
+        // wait here and are restored when the nested merge is reached.
+        std::vector<std::pair<size_t, size_t>> enclosingArms;
         // The loops of the graph that are running, the innermost last.
         uint32_t resumedLoop = camel::execute::kNoLoop;
         // Members of a fusion group this round defers to the group's tail (see
@@ -406,16 +408,16 @@ slot_t NodeVMSchedPass::call(
             faultNodeRef                       = nodeRef;
             const GCNode *n                    = en.node;
 
-            if (tillNode != kInvalidNodeRef) {
-                if (tillNode == nodeRef) {
+            if (tillPos != kNoPosition) {
+                if (tillPos == i) {
                     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                         "NodeVM",
-                        "Reached tillNode [{}/{}] graph={}: ref={}",
+                        "Reached tillPos [{}/{}] graph={}: ref={}",
                         i + 1,
                         currNodes.size(),
                         currRuntimeGraph->name(),
                         nodeRef));
-                    tillNode = kInvalidNodeRef;
+                    tillPos = kNoPosition;
                 } else {
                     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                         "NodeVM",
@@ -442,23 +444,23 @@ slot_t NodeVMSchedPass::call(
                     continue;
                 }
             }
-            if (skipNode == kInvalidNodeRef && !enclosingArms.empty() && nodeRef == joinNode) {
+            if (skipPos == kNoPosition && !enclosingArms.empty() && i == mergePos) {
                 // The nested branch is over; the enclosing arm continues (its tail may be
-                // this very JOIN, which the next check handles).
-                skipNode = enclosingArms.back().first;
-                joinNode = enclosingArms.back().second;
+                // this very merge, which the next check handles).
+                skipPos  = enclosingArms.back().first;
+                mergePos = enclosingArms.back().second;
                 enclosingArms.pop_back();
             }
-            if (skipNode != kInvalidNodeRef && skipNode == nodeRef) {
+            if (skipPos != kNoPosition && skipPos == i) {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "NodeVM",
-                    "Reached skipNode [{}/{}] graph={}: ref={}",
+                    "Reached skipPos [{}/{}] graph={}: ref={}",
                     i + 1,
                     currNodes.size(),
                     currRuntimeGraph->name(),
                     nodeRef));
-                skipNode = kInvalidNodeRef;
-                tillNode = joinNode;
+                skipPos = kNoPosition;
+                tillPos = mergePos;
             }
             // The body's tuple FILL of a loop whose state is kept as its components: nothing
             // reads the tuple, and the loop takes the components themselves (ExecPlan::elidedAt).
@@ -547,60 +549,51 @@ slot_t NodeVMSchedPass::call(
                 camel::execute::runBind(*currProgram, *currRuntimeGraph, en, *currFrame);
             } else if (en.shape != camel::execute::OperShape::None) {
                 camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
-            } else
-                switch (n->kind) {
-                case GCNodeKind::Brch: {
-                    const size_t jumpIdx =
-                        camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
-                    currFrame->set(n->dataIndex, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
+            } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
+                const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
+                const size_t jumpIdx =
+                    camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
+                currFrame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
 
-                    const auto *body = en.bodyAs<GCBrchBody>();
-                    GUARD(jumpIdx < en.armCount, "Branch arm index out of range in NodeVM.");
-                    // The arm runs from its first executable node in the linear order (not from
-                    // its recorded head: after inlining, nodes of the arm can precede the head)
-                    // through its tail. An arm with nothing to execute resumes at the JOIN.
-                    if (skipNode != kInvalidNodeRef) {
-                        enclosingArms.emplace_back(skipNode, joinNode);
-                    }
-                    joinNode = body->join;
-                    tillNode = currPlan->branchArmEntriesOf(i)[jumpIdx];
-                    skipNode = tillNode == joinNode ? kInvalidNodeRef
-                                                    : currPlan->branchArmTailsOf(i)[jumpIdx];
-                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                        "NodeVM",
-                        "BRCH ref {}: jumpIdx={}, branches={}, tillNode={}, skipNode={}, "
-                        "joinNode={}",
-                        nodeRef,
-                        jumpIdx,
-                        en.armCount,
-                        tillNode,
-                        skipNode,
-                        joinNode));
-                } break;
-
-                case GCNodeKind::Join: {
-                    const auto nargs = en.normInputs();
-                    const auto wargs = en.withInputs();
-                    GUARD(!nargs.empty(), "JOIN must have norm input (branch index).");
-                    int32_t brIndex =
-                        currFrame->get<int32_t>(planDataIndex(*currPlan, nargs.front()));
-                    GUARD(
-                        brIndex >= 0 && static_cast<size_t>(brIndex) < wargs.size(),
-                        "JOIN branch index out of range in NodeVM.");
-                    if (n->dataIndex == 0) {
-                        break;
-                    }
-                    if (n->dataType() == Type::Void()) {
-                        currFrame->set(n->dataIndex, NullSlot);
-                        break;
-                    }
+                GUARD(jumpIdx < branch.armCount, "Branch arm index out of range in NodeVM.");
+                // The arm runs from its first executable node in the linear order (not from
+                // its recorded head: after inlining, nodes of the arm can precede the head)
+                // through its tail. An arm with nothing to execute resumes at the merge.
+                if (skipPos != kNoPosition) {
+                    enclosingArms.emplace_back(skipPos, mergePos);
+                }
+                mergePos = branch.merge;
+                tillPos  = currPlan->armEntriesOf(branch)[jumpIdx];
+                skipPos = tillPos == mergePos ? kNoPosition : currPlan->armTailsOf(branch)[jumpIdx];
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "NodeVM",
+                    "BRCH ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
+                    nodeRef,
+                    jumpIdx,
+                    branch.armCount,
+                    tillPos,
+                    skipPos,
+                    mergePos));
+            } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge) {
+                const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
+                const auto wargs                         = en.withInputs();
+                int32_t brIndex = currFrame->get<int32_t>(branch.choiceSlot);
+                GUARD(
+                    brIndex >= 0 && static_cast<size_t>(brIndex) < wargs.size(),
+                    "JOIN branch index out of range in NodeVM.");
+                if (n->dataIndex == 0) {
+                    // The branch has no value to carry.
+                } else if (n->dataType() == Type::Void()) {
+                    currFrame->set(n->dataIndex, NullSlot);
+                } else {
                     // The selected arm has already executed sequentially. Its tail
-                    // slot now holds the branch result consumed by JOIN.
+                    // slot now holds the branch result the merge takes.
                     slot_t branchResult = currFrame->get<slot_t>(
                         planDataIndex(*currPlan, wargs[static_cast<size_t>(brIndex)]));
                     currFrame->set(n->dataIndex, branchResult);
-                } break;
-
+                }
+            } else
+                switch (n->kind) {
                 case GCNodeKind::Call: {
                     const auto withInputs = en.withInputs();
                     GUARD(!withInputs.empty(), "CALL node must have exactly one callee input");
@@ -638,7 +631,7 @@ slot_t NodeVMSchedPass::call(
                             "graph "
                             "table"));
                     const bool isTailCall = currPlan->directCallTailEligible[i] != 0 ||
-                                            currPlan->directCallFeedsTailJoin[i] != 0;
+                                            currPlan->directCallFeedsTailBranch[i] != 0;
                     // The entry graph's own activation is not a call of the program, and its call
                     // of `main` is the one call kEntryCalls excuses (camel/execute/limits.h): the
                     // room check below subtracts both by name. A tail call reuses its caller's
@@ -663,8 +656,8 @@ slot_t NodeVMSchedPass::call(
                             observer->tailCall();
                         }
                         Frame *lastFrame = currFrame;
-                        tillNode         = kInvalidNodeRef;
-                        skipNode         = kInvalidNodeRef;
+                        tillPos          = kNoPosition;
+                        skipPos          = kNoPosition;
                         enclosingArms.clear();
 
                         const auto argSlots = currPlan->directCallArgSlotsOf(i);

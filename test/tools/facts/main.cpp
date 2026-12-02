@@ -126,6 +126,9 @@ class ThreeNodeView final : public g::GraphView {
         return ancestor == region;
     }
     std::vector<g::RegionId> regionsOwnedBy(g::NodeRef) const override { return {}; }
+    g::NodeRef branchValueOf(g::NodeRef) const override { return g::kNoNode; }
+    g::NodeRef branchOf(g::NodeRef) const override { return g::kNoNode; }
+    bool isBranchValue(g::NodeRef) const override { return false; }
 
     g::CalleeRef calleeOf(g::NodeRef) const override { return {}; }
     camel::core::OperId operatorOf(g::NodeRef ref) const override {

@@ -1077,11 +1077,11 @@ gc_node_ref_t expandRuleRightSide(
         if (brch == nullptr || brch->kind != rt::GCNodeKind::Brch) {
             continue;
         }
-        const auto *brchBody = body->nodeBodyAs<rt::GCBrchBody>(ref);
-        if (brchBody == nullptr || brchBody->join == rt::kInvalidNodeRef) {
+        const gc_node_ref_t joinRef = body->view().branchValueOf(ref);
+        if (joinRef == rt::kInvalidNodeRef) {
             continue;
         }
-        const rt::GCNode *join = body->node(brchBody->join);
+        const rt::GCNode *join = body->node(joinRef);
         if (join == nullptr) {
             continue;
         }
@@ -1397,9 +1397,8 @@ gc_node_ref_t expandRuleRightSide(
                 // condition, one region per arm, and each arm's own value carried into it. The
                 // condition is the branch's one ordinary input; it is a value of the region the
                 // branch stands in, so it is copied before the branch and read, never rewritten.
-                const auto *brchBody = body->nodeBodyAs<rt::GCBrchBody>(ref);
-                const auto branchAt  = branchOfBrch.find(ref);
-                if (brchBody == nullptr || branchAt == branchOfBrch.end()) {
+                const auto branchAt = branchOfBrch.find(ref);
+                if (branchAt == branchOfBrch.end()) {
                     why = "the rule's right side has a branch with no join";
                     discardBranches();
                     return rt::kInvalidNodeRef;
@@ -1421,7 +1420,7 @@ gc_node_ref_t expandRuleRightSide(
                 // Each arm is a region of the body, taken from the branch's own record of them: the
                 // region this Brch owns whose index is the arm's number. The region is made here
                 // and the arm's nodes are written into it where the walk meets them.
-                for (uint32_t arm = 0; arm < brchBody->armCount; ++arm) {
+                for (uint32_t arm = 0; arm < body->view().armResultsOf(ref).size(); ++arm) {
                     const uint32_t srcArm = armRegionOfBody(ref, arm);
                     if (srcArm == 0) {
                         why = "the rule's right side has a branch whose arm " +
@@ -1437,22 +1436,23 @@ gc_node_ref_t expandRuleRightSide(
                 // The Join the branch answers with: its arms' results are its inputs, one per arm,
                 // in arm order, and it names the Brch. Its head was made before the walk; here it
                 // is wired once every arm has a value to hand it.
-                const auto *joinBody = body->nodeBodyAs<rt::GCJoinBody>(ref);
-                if (joinBody == nullptr || joinBody->brch == rt::kInvalidNodeRef ||
-                    branchOfBrch.find(joinBody->brch) == branchOfBrch.end()) {
+                const gc_node_ref_t joinBrch = body->view().branchOf(ref);
+                const auto joinArmResults    = body->view().armResultsOf(ref);
+                if (joinBrch == rt::kInvalidNodeRef ||
+                    branchOfBrch.find(joinBrch) == branchOfBrch.end()) {
                     why = "the rule's right side has a join with no branch";
                     discardBranches();
                     return rt::kInvalidNodeRef;
                 }
-                const auto brchAt = copied.find(joinBody->brch);
+                const auto brchAt = copied.find(joinBrch);
                 if (brchAt == copied.end()) {
                     blocked = true;
                     continue;
                 }
                 std::vector<gc_node_ref_t> armResults;
                 bool armMissing = false;
-                for (uint32_t arm = 0; arm < joinBody->armCount; ++arm) {
-                    const uint32_t srcArm      = armRegionOfBody(joinBody->brch, arm);
+                for (uint32_t arm = 0; arm < joinArmResults.size(); ++arm) {
+                    const uint32_t srcArm      = armRegionOfBody(joinBrch, arm);
                     const rt::GCRegion *region = srcArm == 0 ? nullptr : body->region(srcArm);
                     const auto result =
                         region == nullptr ? copied.end() : copied.find(region->result);
@@ -1466,9 +1466,9 @@ gc_node_ref_t expandRuleRightSide(
                     blocked = true;
                     continue;
                 }
-                auto branchAt = branchOfBrch.find(joinBody->brch);
-                for (uint32_t arm = 0; arm < joinBody->armCount; ++arm) {
-                    const uint32_t srcArm = armRegionOfBody(joinBody->brch, arm);
+                auto branchAt = branchOfBrch.find(joinBrch);
+                for (uint32_t arm = 0; arm < joinArmResults.size(); ++arm) {
+                    const uint32_t srcArm = armRegionOfBody(joinBrch, arm);
                     const uint32_t dstArm = srcArm == 0 ? 0 : dstRegionOf[srcArm];
                     GUARD(
                         dstArm != 0,
@@ -1477,7 +1477,7 @@ gc_node_ref_t expandRuleRightSide(
                 }
                 // The condition of the copy: the same value the Brch case read, already copied --
                 // the branch's close is where it is wired, with the type and the arm count.
-                const auto conditionInputs = body->normInputsOf(joinBody->brch);
+                const auto conditionInputs = body->normInputsOf(joinBrch);
                 const auto condition       = copied.find(conditionInputs.front());
                 copied[ref] =
                     branchAt->second.finishBranch(body->node(ref)->dataType(), condition->second);

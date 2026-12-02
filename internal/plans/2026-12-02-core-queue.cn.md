@@ -37,3 +37,7 @@
 - **安全点握手的锁竞争**：收集器持 `registryMutex_` 自旋等静止，叶子用 Camel 写的归并排序因此内核态时间极高。
 - **`each` 的轮间并发**：执行侧让 `EACH` 的各轮在 `prl` 下真正并发（编译侧的冲突判定在核心队列第 9 件）。
 - **线程与核**：大小核混合的机器上的线程放置、超线程的取舍，按物理核的曲线定默认线程数。
+
+## 下一个空出的开发名额先接：`grad(grad f)`（反向套反向）
+
+`jvp(vjp f)` 已通（`dm/core-transforms@cf60b990c0`）。`grad(grad(x⁴))` 在 2 处应为 48，今天卡在 `split`：`exitHalvesOf` 把函数成员一律放进前向一半，而内层交出的回传闭包同时捕获前向的残差与只有线性一半能算的量。按 `docs/design/program-transforms/nested-transforms.cn.md` 2.5（负责人 12-02 定，论文重点）：闭包是 `BIND`（静态代码 + 捕获），三个算子各一句话、不为函数开特例。在 `BIND`（`dm/core-node-kinds`）合入之后基于它做，不在旧的闭包表示上打补丁。诊断与图转储见容器 `/work/dm/core-transforms-plan.md` §10。冻结前要做。

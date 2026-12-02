@@ -227,49 +227,33 @@ static bytecode_vec_t compileRuntimeGraph(
     std::unordered_set<camel::runtime::gc_node_ref_t> topoNodeSet(
         topoSortedIndices.begin(),
         topoSortedIndices.end());
-    // JOINs in tail position, and the calls in tail position (the plan's rule): a call ending an
-    // arm of a tail JOIN is a tail call.
-    const std::unordered_set<camel::runtime::gc_node_ref_t> tailJoins(
-        plan.tailJoins.begin(),
-        plan.tailJoins.end());
+    // The merges of branches in tail position, and the calls in tail position (the plan's rule):
+    // a call ending an arm of a tail branch is a tail call.
+    const std::unordered_set<camel::runtime::gc_node_ref_t> tailBranchValues(
+        plan.tailBranchValues.begin(),
+        plan.tailBranchValues.end());
 
-    unordered_map<camel::runtime::gc_node_ref_t, vector<size_t>> brchTargetMap;
-    unordered_map<camel::runtime::gc_node_ref_t, vector<pair<size_t, size_t>>> joinTargetMap;
+    // By position of the plan: the jumps that land where an arm starts (brchTargetMap) and the
+    // ones that land at a merge (joinTargetMap).
+    unordered_map<size_t, vector<size_t>> brchTargetMap;
+    unordered_map<size_t, vector<pair<size_t, size_t>>> joinTargetMap;
     unordered_map<camel::runtime::gc_node_ref_t, size_t> valueProducerMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
     unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
 
-    // An arm runs from its entry to its tail and then must leave for the JOIN rather than fall
-    // into the next arm: every arm tail laid out between its BRCH and JOIN gets a JUMP to the
-    // JOIN after it (the one before the JOIN itself is folded away by the optimizer). An arm with
-    // nothing to run has the JOIN for its tail.
-    unordered_map<camel::runtime::gc_node_ref_t, vector<camel::runtime::gc_node_ref_t>>
-        armExitJoins;
-    {
-        unordered_map<camel::runtime::gc_node_ref_t, size_t> position;
-        for (size_t i = 0; i < topoSortedIndices.size(); ++i) {
-            position[topoSortedIndices[i]] = i;
-        }
-        for (const auto brch : topoSortedIndices) {
-            const auto *node = graph->node(brch);
-            if (!node || node->kind != camel::runtime::GCNodeKind::Brch) {
+    // An arm runs from its entry to its tail and then must leave for the merge rather than fall
+    // into the next arm: every arm tail laid out between its head and merge gets a JUMP to the
+    // merge after it (the one before the merge itself is folded away by the optimizer). An arm
+    // with nothing to run has the merge for its tail. Keyed by the position of the tail.
+    unordered_map<size_t, vector<size_t>> armExitMerges;
+    for (const camel::runtime::ExecBranch &branch : plan.branches) {
+        for (const size_t tail : plan.armTailsOf(branch)) {
+            if (tail <= branch.head || tail >= branch.merge) {
                 continue;
             }
-            const auto join = graph->nodeBodyAs<camel::runtime::GCBrchBody>(brch)->join;
-            auto joinPos    = position.find(join);
-            if (joinPos == position.end()) {
-                continue;
-            }
-            for (const auto tail : plan.branchArmTailsOfNode(brch)) {
-                auto tailPos = position.find(tail);
-                if (tailPos == position.end() || tailPos->second <= position.at(brch) ||
-                    tailPos->second >= joinPos->second) {
-                    continue;
-                }
-                auto &joins = armExitJoins[tail];
-                if (std::find(joins.begin(), joins.end(), join) == joins.end()) {
-                    joins.push_back(join);
-                }
+            auto &merges = armExitMerges[tail];
+            if (std::find(merges.begin(), merges.end(), branch.merge) == merges.end()) {
+                merges.push_back(branch.merge);
             }
         }
     }
@@ -283,7 +267,7 @@ static bytecode_vec_t compileRuntimeGraph(
         const size_t bytecodeStart = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
 
-        if (auto it = brchTargetMap.find(runtimeNodeIndex); it != brchTargetMap.end()) {
+        if (auto it = brchTargetMap.find(i); it != brchTargetMap.end()) {
             for (size_t jumpIndex : it->second) {
                 auto &header     = bytecodes[jumpIndex];
                 header.fastop[0] = as_index(bytecodes.size());
@@ -491,20 +475,11 @@ static bytecode_vec_t compileRuntimeGraph(
                        camel::runtime::inlineShapeOf(*graph, runtimeNodeIndex);
                    shape != camel::execute::OperShape::None) {
             emitShaped(shape);
-        } else
-        switch (record->kind) {
-        case camel::runtime::GCNodeKind::Brch: {
-            appendBytecode(bytecodes, OpCode::BRCH, record->dataIndex, {}, normOps, withOps);
-            const size_t armCount = graph->view().regionsOwnedBy(runtimeNodeIndex).size();
-            for (size_t armIndex = 0; armIndex < armCount; ++armIndex) {
-                const auto armEntry = plan.branchArmEntriesOf(i)[armIndex];
-                GUARD(
-                    armEntry != camel::runtime::kInvalidNodeRef,
-                    std::format(
-                        "FastVM runtime compile cannot resolve BRCH arm {} entry in graph '{}'.",
-                        armIndex,
-                        graph->name()));
-                brchTargetMap[armEntry].push_back(bytecodes.size());
+        } else if (plan.step[i] == camel::runtime::ExecStep::BranchHead) {
+            const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            appendBytecode(bytecodes, OpCode::BRCH, branch.choiceSlot, {}, normOps, withOps);
+            for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
+                brchTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
             }
             if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
@@ -515,13 +490,12 @@ static bytecode_vec_t compileRuntimeGraph(
             }
 
             continue;
-        }
+        } else if (plan.step[i] == camel::runtime::ExecStep::BranchMerge) {
+            const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            const bool isTail                        = tailBranchValues.contains(branch.value);
 
-        case camel::runtime::GCNodeKind::Join: {
-            const bool isTail = tailJoins.contains(runtimeNodeIndex);
-
-            if (joinTargetMap.find(runtimeNodeIndex) != joinTargetMap.end()) {
-                for (const auto &[jumpIdx, fromIdx] : joinTargetMap[runtimeNodeIndex]) {
+            if (joinTargetMap.find(i) != joinTargetMap.end()) {
+                for (const auto &[jumpIdx, fromIdx] : joinTargetMap[i]) {
                     auto &jump     = bytecodes[jumpIdx];
                     auto &from     = bytecodes[fromIdx];
                     jump.fastop[0] = as_index(bytecodes.size());
@@ -529,9 +503,15 @@ static bytecode_vec_t compileRuntimeGraph(
                         from.opcode = OpCode::TAIL;
                     }
                 }
-                joinTargetMap.erase(runtimeNodeIndex);
+                joinTargetMap.erase(i);
             }
 
+            // The merge reads the arm taken from the choice slot and copies that arm's value.
+            normOps.assign(1, static_cast<data_idx_t>(branch.choiceSlot));
+            withOps.clear();
+            for (const auto armValue : graph->view().armResultsOf(branch.brch)) {
+                withOps.push_back(runtimeDataIndexOf(graph, armValue));
+            }
             appendBytecode(
                 bytecodes,
                 OpCode::JOIN,
@@ -541,184 +521,187 @@ static bytecode_vec_t compileRuntimeGraph(
                 withOps,
                 true,
                 {.pType = record->dataType()});
+        } else
+            switch (record->kind) {
 
-            break;
-        }
+            case camel::runtime::GCNodeKind::Call:
+                appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
+                break;
 
-        case camel::runtime::GCNodeKind::Call:
-            appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
-            break;
+            case camel::runtime::GCNodeKind::Func: {
+                bool isTail              = plan.directCallTailEligible[i] != 0;
+                auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
+                GUARD(
+                    targetRuntimeGraph != nullptr,
+                    std::format(
+                        "FastVM runtime compile cannot resolve direct runtime callee for node ref "
+                        "{} "
+                        "in graph '{}'.",
+                        runtimeNodeIndex,
+                        graph->name()));
+                normOps.insert(normOps.end(), withOps.begin(), withOps.end());
+                auto directCall = directCallLayoutOf(targetRuntimeGraph);
+                GUARD(
+                    normOps.size() == directCall.slots.size(),
+                    std::format(
+                        "FastVM direct-call arity mismatch for node ref {} in graph '{}': "
+                        "callerArgs={}, calleePorts={}.",
+                        runtimeNodeIndex,
+                        graph->name(),
+                        normOps.size(),
+                        directCall.slots.size()));
+                Bytecode *callBc = appendBytecode(
+                    bytecodes,
+                    (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
+                    record->dataIndex,
+                    {},
+                    normOps,
+                    directCall.slots,
+                    true,
+                    {.runtimeGraph = targetRuntimeGraph},
+                    BytecodeHeader::directCallExtraWordCount(),
+                    directCall.types);
+                // Which captured variables the callee writes, which is what the call hands on the
+                // new version of beside the return value (GCFuncRef::reserved); 0 when none, and
+                // then the call's value is the result alone.
+                setFuncExtraWriteMask(
+                    callBc,
+                    camel::runtime::funcWriteMaskOf(*graph, runtimeNodeIndex));
+                break;
+            }
 
-        case camel::runtime::GCNodeKind::Func: {
-            bool isTail              = plan.directCallTailEligible[i] != 0;
-            auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
-            GUARD(
-                targetRuntimeGraph != nullptr,
-                std::format(
-                    "FastVM runtime compile cannot resolve direct runtime callee for node ref {} "
-                    "in graph '{}'.",
-                    runtimeNodeIndex,
-                    graph->name()));
-            normOps.insert(normOps.end(), withOps.begin(), withOps.end());
-            auto directCall = directCallLayoutOf(targetRuntimeGraph);
-            GUARD(
-                normOps.size() == directCall.slots.size(),
-                std::format(
-                    "FastVM direct-call arity mismatch for node ref {} in graph '{}': "
-                    "callerArgs={}, calleePorts={}.",
-                    runtimeNodeIndex,
-                    graph->name(),
-                    normOps.size(),
-                    directCall.slots.size()));
-            Bytecode *callBc = appendBytecode(
-                bytecodes,
-                (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
-                record->dataIndex,
-                {},
-                normOps,
-                directCall.slots,
-                true,
-                {.runtimeGraph = targetRuntimeGraph},
-                BytecodeHeader::directCallExtraWordCount(),
-                directCall.types);
-            // Which captured variables the callee writes, which is what the call hands on the new
-            // version of beside the return value (GCFuncRef::reserved); 0 when none, and then the
-            // call's value is the result alone.
-            setFuncExtraWriteMask(
-                callBc,
-                camel::runtime::funcWriteMaskOf(*graph, runtimeNodeIndex));
-            break;
-        }
+            case camel::runtime::GCNodeKind::Oper: {
+                // The operator the node names, as the view hands it out: the record's own field.
+                const camel::core::OperId operId = graph->view().operatorOf(runtimeNodeIndex);
+                // The plan names the operator: an update node whose storage must not be reused runs
+                // the plain form of the operator it names, and the copying form of an operator that
+                // has an in-place one runs it where the plan handed over the value it was given
+                // (docs/design/arrays-memory/README.cn.md 4.3.1).
+                const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
 
-        case camel::runtime::GCNodeKind::Oper: {
-            // The operator the node names, as the view hands it out: the record's own field.
-            const camel::core::OperId operId = graph->view().operatorOf(runtimeNodeIndex);
-            // The plan names the operator: an update node whose storage must not be reused runs
-            // the plain form of the operator it names, and the copying form of an operator that
-            // has an in-place one runs it where the plan handed over the value it was given
-            // (docs/design/arrays-memory/README.cn.md 4.3.1).
-            const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
-
-            if (opt.enableInlineOperators) {
-                const auto &inlineOpMap = getSupportedInlineOperatorsMap();
-                auto it                 = inlineOpMap.find(operId);
-                if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
-                    if (opt.enableInlineArrayOperators) {
-                        requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 1);
-                        appendBytecode(bytecodes, it->second, record->dataIndex, {normOps.front()});
+                if (opt.enableInlineOperators) {
+                    const auto &inlineOpMap = getSupportedInlineOperatorsMap();
+                    auto it                 = inlineOpMap.find(operId);
+                    if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
+                        if (opt.enableInlineArrayOperators) {
+                            requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 1);
+                            appendBytecode(
+                                bytecodes,
+                                it->second,
+                                record->dataIndex,
+                                {normOps.front()});
+                            break;
+                        }
+                    } else if (it != inlineOpMap.end()) {
+                        requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 2);
+                        appendBytecode(
+                            bytecodes,
+                            it->second,
+                            record->dataIndex,
+                            {
+                                normOps.front(),
+                                normOps.back(),
+                            });
                         break;
                     }
-                } else if (it != inlineOpMap.end()) {
-                    requireInputCount("OPER", runtimeNodeIndex, "norm", normOps.size(), 2);
+                }
+
+                if (camel::core::OperatorTable::instance().isMarked(operId)) {
+                    const std::optional<MarkOpCode> markOp = markOpCodeOf(operId);
+                    if (!markOp) {
+                        // A marked operator the bytecode set cannot express: a compiler defect.
+                        ctx->rtmDiags()
+                            ->of(RuntimeDiag::PassInternalError)
+                            .commit(
+                                "std::fvm",
+                                "the marked operator '" + uri + "' has no bytecode of its own");
+                        break;
+                    }
+
                     appendBytecode(
                         bytecodes,
-                        it->second,
+                        OpCode::SCHD,
                         record->dataIndex,
+                        {},
+                        normOps,
+                        withOps,
+                        true,
                         {
-                            normOps.front(),
-                            normOps.back(),
+                            .mark = *markOp,
                         });
                     break;
                 }
-            }
 
-            if (camel::core::OperatorTable::instance().isMarked(operId)) {
-                const std::optional<MarkOpCode> markOp = markOpCodeOf(operId);
-                if (!markOp) {
-                    // A marked operator the bytecode set cannot express: a compiler defect.
+                const auto opFunc = ctx->execMgr().find(uri);
+
+                if (!opFunc) {
+                    // The graph names an operator no loaded module implements: a compiler defect,
+                    // and the node can get no bytecode.
                     ctx->rtmDiags()
                         ->of(RuntimeDiag::PassInternalError)
-                        .commit(
-                            "std::fvm",
-                            "the marked operator '" + uri + "' has no bytecode of its own");
+                        .commit("std::fvm", "the operator '" + uri + "' has no implementation");
                     break;
                 }
 
-                appendBytecode(
+                auto *native = appendBytecode(
                     bytecodes,
-                    OpCode::SCHD,
+                    OpCode::OPER,
                     record->dataIndex,
                     {},
                     normOps,
                     withOps,
                     true,
                     {
-                        .mark = *markOp,
-                    });
+                        .func = camel::profile::profiledOperator(uri, *opFunc),
+                    },
+                    3);
+                *native->extra2() = graph->view().operatorOf(runtimeNodeIndex);
+                // What a pass recorded about this node (design principles 9.6); native_call hands
+                // it to the operator through its ArgsView.
+                *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);
                 break;
             }
 
-            const auto opFunc = ctx->execMgr().find(uri);
-
-            if (!opFunc) {
-                // The graph names an operator no loaded module implements: a compiler defect,
-                // and the node can get no bytecode.
-                ctx->rtmDiags()
-                    ->of(RuntimeDiag::PassInternalError)
-                    .commit("std::fvm", "the operator '" + uri + "' has no implementation");
+            case camel::runtime::GCNodeKind::Loop:
+                // The rounds are the instructions of the events of the plan (LBEG, LTST, LEND),
+                // which were emitted before the node; the LOOP node has no instruction of its own.
                 break;
-            }
 
-            auto *native = appendBytecode(
-                bytecodes,
-                OpCode::OPER,
-                record->dataIndex,
-                {},
-                normOps,
-                withOps,
-                true,
-                {
-                    .func = camel::profile::profiledOperator(uri, *opFunc),
-                },
-                3);
-            *native->extra2() =
-                graph->view().operatorOf(runtimeNodeIndex);
-            // What a pass recorded about this node (design principles 9.6); native_call hands it
-            // to the operator through its ArgsView.
-            *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);
-            break;
-        }
+            case camel::runtime::GCNodeKind::Each:
+                // The same shape as Loop: an EACH's rounds are the instructions of its plan's
+                // events, emitted before the node, and the node itself has no instruction. It is
+                // the entry in this switch that says the bytecode generation knows the kind; what a
+                // round does -- where its element comes from, whether a condition skips it -- is
+                // the plan's, not this file's.
+                break;
 
-        case camel::runtime::GCNodeKind::Loop:
-            // The rounds are the instructions of the events of the plan (LBEG, LTST, LEND), which
-            // were emitted before the node; the LOOP node has no instruction of its own.
-            break;
-
-        case camel::runtime::GCNodeKind::Each:
-            // The same shape as Loop: an EACH's rounds are the instructions of its plan's events,
-            // emitted before the node, and the node itself has no instruction. It is the entry in
-            // this switch that says the bytecode generation knows the kind; what a round does --
-            // where its element comes from, whether a condition skips it -- is the plan's, not
-            // this file's.
-            break;
-
-        case camel::runtime::GCNodeKind::Data:
-            [[fallthrough]];
-        case camel::runtime::GCNodeKind::Gate: {
-            const auto normInputs =
-                graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal);
-            if (!normInputs.empty()) {
-                // The value a GATE hands on is its first normal input (design principles 3.1);
-                // the inputs after it are the reads of the region's
-                // writes and are not what it produces.
-                const auto valueInput = normInputs.front();
-                if (auto it = valueProducerMap.find(valueInput); it != valueProducerMap.end()) {
-                    valueProducerMap[runtimeNodeIndex] = it->second;
+            case camel::runtime::GCNodeKind::Data:
+                [[fallthrough]];
+            case camel::runtime::GCNodeKind::Gate: {
+                const auto normInputs =
+                    graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal);
+                if (!normInputs.empty()) {
+                    // The value a GATE hands on is its first normal input (design principles 3.1);
+                    // the inputs after it are the reads of the region's
+                    // writes and are not what it produces.
+                    const auto valueInput = normInputs.front();
+                    if (auto it = valueProducerMap.find(valueInput); it != valueProducerMap.end()) {
+                        valueProducerMap[runtimeNodeIndex] = it->second;
+                    }
                 }
+                break;
             }
-            break;
-        }
 
-        case camel::runtime::GCNodeKind::Port:
-            continue;
+            case camel::runtime::GCNodeKind::Port:
+                continue;
 
-        default:
-            GUARD(
-                false,
-                std::format(
-                    "Unsupported node type encountered in runtime bytecode generation: {}",
-                    static_cast<int>(record->kind)));
-        }
+            default:
+                GUARD(
+                    false,
+                    std::format(
+                        "Unsupported node type encountered in runtime bytecode generation: {}",
+                        static_cast<int>(record->kind)));
+            }
 
         if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
             (*localPcOrigins)[currIdx] = nodeOrigin;
@@ -731,7 +714,7 @@ static bytecode_vec_t compileRuntimeGraph(
             valueProducerMap[runtimeNodeIndex] = currIdx;
         }
 
-        if (auto exits = armExitJoins.find(runtimeNodeIndex); exits != armExitJoins.end()) {
+        if (auto exits = armExitMerges.find(i); exits != armExitMerges.end()) {
             size_t fromIdx = currIdx;
             if (auto it = valueProducerMap.find(runtimeNodeIndex); it != valueProducerMap.end()) {
                 fromIdx = it->second;
@@ -745,8 +728,8 @@ static bytecode_vec_t compileRuntimeGraph(
             const bool armEndsWithValue =
                 armValue != camel::runtime::kInvalidNodeRef &&
                 camel::execute::runtimeArmEndsWithValue(graph, runtimeNodeIndex, armValue);
-            for (const auto joinNode : exits->second) {
-                joinTargetMap[joinNode].push_back({
+            for (const auto mergePosition : exits->second) {
+                joinTargetMap[mergePosition].push_back({
                     bytecodes.size(),
                     armEndsWithValue ? fromIdx : bytecodes.size(),
                 });
