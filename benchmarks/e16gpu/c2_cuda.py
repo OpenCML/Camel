@@ -129,9 +129,10 @@ func start_window(setup_ns: int) => int sync {
     return 0
 }
 
-func finish_window(result: (Mlp, OptimizerState, float[])) => (Mlp, float[]) sync {
+#cpu
+func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
     tiles::synchronize()
-    return (result.0, result.2)
+    return (weights, losses)
 }
 
 func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
@@ -154,7 +155,8 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
             @BODY@
             (next.0, next.1, step + 1, losses->append<value>)
         }
-        return finish_window((trained, final_state, losses))
+        let weights: Mlp = {w1: trained.w1, b1: trained.b1, w2: trained.w2, b2: trained.b2}
+        return finish_window(weights, losses)
     }, start)
     let (trained, losses) = training
     let _ = (trained->save_tree<checkpoint>)!
@@ -215,8 +217,18 @@ def torch_child(args):
     x, y, order = [torch.from_numpy(np.load(data / filename)) for filename in
                    ('train_images.npy', 'train_labels.npy', 'train_order.npy')]
     assert x.dtype == torch.float32 and y.dtype == order.dtype == torch.int64
-    model = load_model(data).to(device)
-    opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+    model = load_model(data)
+    def setup_device():
+        model.to(device)
+        return torch.optim.Adam(model.parameters(), lr=args.lr)
+
+    def snapshot():
+        return {name: tensor.detach().cpu().numpy() for name, tensor in (
+            ('w1', model.fc1.weight.T), ('b1', model.fc1.bias),
+            ('w2', model.fc2.weight.T), ('b2', model.fc2.bias))}
+
+    if args.phase != 'step':
+        opt = setup_device()
     torch.cuda.synchronize(device)
     print('C2_READY', time.perf_counter_ns() - begin, flush=True)
     sys.stdin.readline()
@@ -225,8 +237,12 @@ def torch_child(args):
     capture = (torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
                                                        torch.profiler.ProfilerActivity.CUDA])
                if args.torch_trace else nullcontext())
-    with capture as trace:
+    whole = (torch.profiler.record_function('c2.whole_loop') if args.torch_trace and args.phase == 'step'
+             else nullcontext())
+    with capture as trace, whole:
         train_start = time.perf_counter_ns()
+        if args.phase == 'step':
+            opt = setup_device()
         for step in range(args.steps):
             marker = (torch.profiler.record_function('c2.step') if args.torch_trace and args.phase == 'step'
                       else nullcontext())
@@ -262,18 +278,18 @@ def torch_child(args):
                     durations.append(elapsed)
                 losses.append(observed)
         if args.phase == 'step':
+            weights = snapshot()
             torch.cuda.synchronize(device)
         train_ns = time.perf_counter_ns() - train_start
     if args.phase == 'step':
         print('C2_TRAIN_NS', train_ns)
     if args.torch_trace:
         trace.export_chrome_trace(str(args.torch_trace))
-    # Same parameter names and layout as the showcase checkpoint. Transfers are
-    # after the last step timer and outside the training-only Kineto trace.
+    if args.phase != 'step':
+        weights = snapshot()
     args.checkpoint.mkdir(exist_ok=True)
-    for name, tensor in [('w1', model.fc1.weight.T), ('b1', model.fc1.bias),
-                         ('w2', model.fc2.weight.T), ('b2', model.fc2.bias)]:
-        np.save(args.checkpoint / name, tensor.detach().cpu().numpy())
+    for name, array in weights.items():
+        np.save(args.checkpoint / name, array)
     print('C2_NS', json.dumps(durations))
     print('C2_LOSSES', json.dumps(losses))
 
@@ -372,12 +388,12 @@ def check_parameters(camel_dir, torch_dir, initial_dir, atol, rtol):
     return errors
 
 
-def torch_step_work(events, steps):
+def torch_window_work(events, marker, count):
     """Attribute CUDA calls and actual transfer bytes to their initiating host step."""
-    spans = sorted((e for e in events if e.get('name') == 'c2.step'
+    spans = sorted((e for e in events if e.get('name') == marker
                     and e.get('cat') == 'user_annotation'), key=lambda e: e['ts'])
-    if len(spans) != steps:
-        raise ValueError('incomplete PyTorch step trace')
+    if len(spans) != count:
+        raise ValueError(f'incomplete PyTorch trace for {marker}')
     # Correlation IDs connect GPU memcpy events (which can finish outside the
     # marked interval) to the runtime/driver calls that issued them.
     copies = [e for e in events if e.get('cat') == 'gpu_memcpy']
@@ -534,6 +550,19 @@ def compare(args):
             traffic = {'camel_installation': profile_installation,
                        'camel_whole_process': work, 'torch_training_only_copy_sizes_bytes': copies,
                        'torch_cuda_copies_observed': bool(copies['HtoD'])}
+            if args.phase == 'step' and args.form == 'pipeline':
+                # Host setup reads NPY files. The only device call outside time::timed
+                # is start_window's fence. The post-timer writer receives host arrays.
+                window = {key: work[key] for key in ('syncs', 'to_device_bytes', 'to_host_bytes')}
+                window['syncs'] -= 1
+                torch_window = torch_window_work(events, 'c2.whole_loop', 1)
+                transfer = sum(4 * math.prod(entry['shape']) for entry in manifest['init'].values())
+                expected = {'to_device_bytes': transfer + args.steps * args.batch * (4 * manifest['features'] + 8),
+                            'to_host_bytes': transfer + 8 * args.steps}
+                traffic['whole_loop'] = dict(camel=window, torch=torch_window,
+                    camel_outside_window={'syncs': 1, 'to_device_bytes': 0, 'to_host_bytes': 0},
+                    logical_payload=expected, parameter_bytes=transfer,
+                    differences={key: window[key] - torch_window[key] for key in window})
             if args.phase == 'step' and args.steps > 1:
                 shorter = read_device_work(args.steps - 1)
                 fields = ('transfers', 'to_host_bytes', 'to_device_bytes', 'kernels', 'syncs', 'compiles')
@@ -542,7 +571,7 @@ def compare(args):
                     'shorter_run_counters': {k: shorter[k] for k in fields},
                     'process_counter_difference': {k: work[k] - shorter[k] for k in fields},
                 }
-                torch_work = torch_step_work(events, args.steps)
+                torch_work = torch_window_work(events, 'c2.step', args.steps)
                 traffic['torch_last_step'] = torch_work
                 camel_work = traffic['camel_last_step']['process_counter_difference']
                 traffic['last_step_mismatches'] = [
@@ -599,12 +628,19 @@ def compare(args):
 
 
 def whole_loop_boundary(steps, traffic):
+    window = traffic.get('whole_loop') if traffic else None
+    reasons = []
+    if not window:
+        reasons.append('complete-window counters unavailable')
+    else:
+        for key, difference in window['differences'].items():
+            if difference:
+                reasons.append(f'whole-loop {key} differs by {difference} (Camel minus PyTorch)')
+        for key, required in window['logical_payload'].items():
+            if any(window[engine][key] < required for engine in ('camel', 'torch')):
+                reasons.append(f'incomplete whole-loop {key} payload')
     return dict(
-        whole_loop_completed=True, whole_loop_comparable=False,
-        reasons=['initial weight transfer is inside the Camel window and before the PyTorch window',
-                 'the measured Camel function returns its trained model across a host boundary; '
-                 'PyTorch downloads final parameters after timing',
-                 'extra-step counters exclude these fixed costs'],
+        whole_loop_completed=True, whole_loop_comparable=not reasons, reasons=reasons,
         measured_window='one cold update' if steps == 1 else 'cold and subsequent updates together',
         steady_window_isolated=False,
         clocks={'camel_train_ns': 'time::timed (steady_clock), ending after tiles::synchronize',
