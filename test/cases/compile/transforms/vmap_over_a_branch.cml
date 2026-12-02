@@ -1,23 +1,27 @@
 /**
- * `vmap` over a function that holds a branch is refused by name today, and this case is where the
- * boundary is written down.
+ * A branch inside the function `vmap` batches is taken: the condition is computed from the row
+ * (`x > 0.0`), so the two arms are chosen between element by element rather than once for the whole
+ * body. Both arms are batches -- `x * 2.0` and `x` each depend on the row, so neither is the one-row
+ * batch a constant would lift as -- and the value of the branch is the elementwise choice of them.
  *
- * The walk's machinery for a branch is there: `branch_walk.h` makes one region per region of the body
- * and one branch per `Brch` before the walk begins, the walk writes each arm's nodes into its own
- * region and closes the branch on the value that selects the arm, and a host is asked twice -- once
- * before the walk stops on a branch (`liftBranch`) and once when its arms have yielded
- * (`closeBranch`). What no host answers yet is the batching one: a rule set's walk keeps the default
- * `liftBranch`, which refuses by name, because a per-element choice of two arms is not a branch this
- * tier writes and choosing one arm for the whole batch is not the answer either. The day a host
- * answers, this case turns green -- it names the gap, it does not hide it.
+ * The walk reaches the arms at all because they are regions of the same graph and a walk that copies
+ * node by node does not see them through the edges: `branch_walk.h` makes one region per region of the
+ * body and one branch per `Brch` before the walk begins, the arms are written into their own regions,
+ * and the branch is closed on the value that selects the arm.
+ *
+ * The reading names the two rules the answer is made of: `vmap_rule_gt` batches the comparison into a
+ * batch of `bool`, one per row, and `vmap_rule_select` is the choice of the two arms under that mask
+ * (`select(c, a, b)` in `prelude.cml`). `[1.0, 2.0, 3.0]` answers `[2.0, 4.0, 6.0]` -- the same value
+ * the row-by-row loop gives.
  */
+import rulesets.vmap
 import { vmap } from transforms
+
+func scale(x: f32) => f32 {
+    return if x > 0.0 then x * 2.0 else x
+}
 
 func main() sync {
     let xs: f32[3] = [1.0, 2.0, 3.0]
-    let up: bool = true
-    let scaled = vmap(func (x: f32) => f32 {
-        return if up then x * 2.0 else x * 10.0
-    })
-    println(scaled(xs))
+    println(vmap(scale)(xs))
 }
