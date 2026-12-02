@@ -1,0 +1,16 @@
+// `jvp` is the library's `reinterp<jvp>`, so it carries its rule set as a value: this program imports
+// nothing but `jvp`, and differentiates. The second reading spells the same transform out with the
+// `rules` value of the ruleset module.
+import { rules as jvp_rules } from rulesets.jvp
+import { jvp, reinterp } from transforms
+
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let (y, dy) = jvp(square)(3.0, 1.0)
+    'jvp {:.1f} {:.1f}'->format<y, dy>->println
+    let (z, dz) = reinterp<jvp_rules>(square)(3.0, 1.0)
+    'reinterp {:.1f} {:.1f}'->format<z, dz>->println
+}

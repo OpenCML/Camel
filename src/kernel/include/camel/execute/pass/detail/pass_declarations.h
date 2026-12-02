@@ -112,6 +112,11 @@ const PassDeclaration *findPassDeclaration(
 /// pipeline cannot show to hold is refused, and `why` says which.
 bool passDeclarationApplies(const PassDeclaration &declaration, std::string &why);
 
+/// The name the entry program's own module has: the entry file's name without its extension, which
+/// is the name the program's declarations are written under. Empty when the host named no entry
+/// file, and then no word is the entry program's.
+std::string entryModuleNameOf(const camel::core::context::context_ptr_t &ctx);
+
 /// The file the declarations of `module` are read from, or empty when there is none.
 std::string
 moduleDeclarationPath(const std::string &module, const camel::core::context::context_ptr_t &ctx);

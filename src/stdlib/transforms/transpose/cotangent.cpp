@@ -106,7 +106,10 @@ std::string resultCotangentRefusalImpl(const Type *result) {
         return "the result type is not known here";
     }
     const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(result);
-    if (!space.hasSpace() || space.space == nullptr) {
+    // A tuple or a struct with a discrete member has no space as a whole and a gradient of its own
+    // type all the same (`hasPartialTangent`): it is answered member by member below.
+    const bool partial = camel::core::hasPartialTangent(result);
+    if ((!space.hasSpace() || space.space == nullptr) && !partial) {
         const camel::core::type::TypeCode code = result->code();
         const bool discrete = code != camel::core::type::TypeCode::Tuple &&
                               code != camel::core::type::TypeCode::Struct &&
@@ -140,7 +143,7 @@ std::string resultCotangentRefusalImpl(const Type *result) {
         }
         return {};
     }
-    if (addUriOfSpace(space.space).empty()) {
+    if (space.space != nullptr && addUriOfSpace(space.space).empty()) {
         return "the cotangent space of `" + result->toString() + "` is `" +
                space.space->toString() +
                "`, which registers no addition (`TangentSpace::addUri` is empty), and a cotangent "

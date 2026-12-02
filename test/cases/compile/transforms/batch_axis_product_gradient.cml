@@ -1,0 +1,39 @@
+/**
+ * The gradient of products with a batch axis: a batched matrix times a batched matrix, a batched
+ * matrix times a matrix, a batched matrix times a vector, and a vector times a vector. Each is the
+ * product's own transpose applied at every batch index, and the cotangent of an operand that was
+ * shared across the batch is the sum over it. The printed numbers are the dedicated engine's.
+ */
+import { with_grad } from vjp
+import { reshape, sum } from tensor
+
+type P = { a: float[...], b: float[...], c: float[...], v: float[...], w: float[...] }
+
+with <m: P>
+func loss(x: float[...], y: float[...], z: float[...]) => float {
+    let p = m.a @ m.b
+    let q = m.a @ m.c
+    let r = m.a @ m.v
+    let s = m.v @ m.w
+    return float(sum(p * x)) + float(sum(q * y)) + float(sum(r * z)) + float(sum(s * s))
+}
+
+func main() sync {
+    let m = {
+        a: reshape<[2, 2, 3]>([0.5, -0.25, 0.75, 1.0, -0.5, 0.25, 0.125, -0.375, 0.625, -0.125, 0.875, -0.75]),
+        b: reshape<[2, 3, 2]>([1.0, -1.0, 0.5, 0.25, -0.75, 0.125, 0.375, -0.5, 1.25, 0.75, -0.25, 0.5]),
+        c: reshape<[3, 2]>([0.5, 0.25, -1.0, 2.0, 1.5, -0.5]),
+        v: reshape<[3]>([0.1, -0.2, 0.3]),
+        w: reshape<[3]>([0.4, 0.5, -0.6])
+    }
+    let x = reshape<[2, 2, 2]>([1.0, 2.0, -1.0, 0.5, 0.25, -0.75, 1.5, -0.5])
+    let y = reshape<[2, 2, 2]>([0.5, -2.0, 1.0, 0.25, 1.5, 0.75, -1.0, 0.5])
+    let z = reshape<[2, 2]>([1.0, -1.0, 0.5, 2.0])
+    let vg = with_grad(loss)<m>(x, y, z)
+    println(vg.0)
+    println(vg.1.a)
+    println(vg.1.b)
+    println(vg.1.c)
+    println(vg.1.v)
+    println(vg.1.w)
+}

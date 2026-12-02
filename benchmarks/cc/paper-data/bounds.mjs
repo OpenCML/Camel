@@ -175,6 +175,17 @@ function main() {
       failed += 1;
       continue;
     }
+    // The serial spans are taken inside the total span of the same run, so their sum is a part of
+    // it: a serial total larger than the whole means the two were read from different runs (or
+    // from different regions), and the ratio would then claim a program can be sped up below its
+    // serial part -- `bound = T1 / T_serial` under 1 is that arithmetic, not a reading.
+    if (serial > t1) {
+      process.stderr.write(
+        `bounds: ${program.program}: FAILED -- T_serial ${serial} ns exceeds T1 ${t1} ns: the serial spans must be measured inside the total span of the same run\n`
+      );
+      failed += 1;
+      continue;
+    }
     const row = {
       program: program.program,
       total_ns: t1,
@@ -213,6 +224,7 @@ function main() {
       window: options.window,
     },
     timing: 'program-internal only: T1 and T_serial are time::timed spans the program takes inside itself; this script starts no clock and divides no wall time',
+    containment: 'the serial span is measured inside the total span, in the same run: T_serial <= T1 holds by construction, and a program whose whole work is serial has both spans over the same region, so its ratio is 1 plus the outer span\'s own overhead',
     implementation: {
       'std::prl': 'the parallel scheduler of this tree (src/stdlib/std/prl), the pass the run names; the spans themselves are time::timed, an operator of this tree',
     },

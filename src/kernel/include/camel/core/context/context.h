@@ -231,7 +231,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// a `.cmo` with declarations beside it is not `module->path()`.
     module_ptr_t acceptModule(
         module_ptr_t module, const std::string &resolvedPath, const std::string &importName);
-    std::string getModulePath(const std::string &moduleName);
     /// Load the module at a path that was resolved for it (a `.cmo` as a dynamic library, any
     /// other file as source). Kept apart from the lookup so a caller can name the directory the
     /// path was found in.
@@ -328,6 +327,10 @@ class Context : public std::enable_shared_from_this<Context> {
         return entryConfig_.sourceOverride ? entryConfig_.sourceOverride(path) : std::nullopt;
     }
     const std::string &entryDir() const { return entryConfig_.entryDir; }
+    /// The entry program's own file, as the host named it; empty when the program was not read from
+    /// a file. The entry module's name is this file's name without its extension, which is the name
+    /// the program's own declarations are written under.
+    const std::string &entryFile() const { return entryConfig_.entryFile; }
     /// The roots a module is looked for under, in order. A pass declaration is a module
     /// declaration, so the pipeline finds `std.cml`, `onnx.cml`, ... here.
     const std::vector<std::string> &searchPaths() const { return entryConfig_.searchPaths; }
@@ -612,6 +615,12 @@ class Context : public std::enable_shared_from_this<Context> {
     /// loaded: what tells a name with no module behind it from a module that is there and cannot
     /// be used.
     bool moduleFileExists(const std::string &moduleName);
+    /// The file the module name resolves to, asked from the entry program: the one lookup the
+    /// loader uses (`ModuleResolver`), so a caller that has a name and wants the file it stands for
+    /// does not look the name up a second way. Empty when the name resolves to no file. A `.cmo` is
+    /// answered as the `.cmo`: what the name stands for is that file, and the `.cml` beside it is
+    /// its declaration module (design principles 6.4).
+    std::string getModulePath(const std::string &moduleName);
 };
 
 } // namespace camel::core::context

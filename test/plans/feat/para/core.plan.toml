@@ -748,3 +748,78 @@ assert(counts.disposed === 0, 'so the exit had nothing left to dispose: ' + line
 }
 """
 timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_read_write_t4"
+desc = "An each whose body reads and writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_read_write.cml"
+backends = ["nvm", "fvm", "prl"]
+args = ["-t", "4", "${case}", "${backend}"]
+cores = 4
+expect_exit = 0
+expect_stdout_exact = "A\n1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_read_write_t1"
+desc = "An each whose body reads and writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_read_write.cml"
+backends = ["prl"]
+args = ["-t", "1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "A\n1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_read_t4"
+desc = "An each whose body only reads a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_read.cml"
+backends = ["nvm", "fvm", "prl"]
+args = ["-t", "4", "${case}", "${backend}"]
+cores = 4
+expect_exit = 0
+expect_stdout_exact = "A\n5\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_read_t1"
+desc = "An each whose body only reads a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_read.cml"
+backends = ["prl"]
+args = ["-t", "1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "A\n5\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_write_t4"
+desc = "An each whose body only writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_write.cml"
+backends = ["nvm", "fvm", "prl"]
+args = ["-t", "4", "${case}", "${backend}"]
+cores = 4
+expect_exit = 0
+expect_stdout_exact = "A\n7\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "ref_after_each_write_t1"
+desc = "An each whose body only writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
+kind = "behavior"
+case = "../../../cases/para/core/ref_after_each_write.cml"
+backends = ["prl"]
+args = ["-t", "1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "A\n7\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

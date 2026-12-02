@@ -1,0 +1,47 @@
+id = "opt.commit_fault_shapes"
+order = 484
+tier = "slow"
+tags = ["feat", "opt", "effects", "commit-checks"]
+
+# The thirteen fault shapes of the commit checks, injected again and again with another parameter
+# each time by `test/tools/faultshapes/inject.py`. The shapes are the rows of the fault reading's
+# table -- ten illegal graphs a commit must refuse
+# and three changed-meaning rewrites no commit has anything to say about -- and the driver reads
+# every one of them from the check that names it, in `test/passes/test/commit_checks.cpp`, plus the
+# three Camel fixtures under `test/tools/faultshapes/fixtures/` for the shapes no draft can inject.
+#
+# What this plan locks is that the driver runs and reads all thirteen: one row per shape, and the
+# two totals (40 and 60 injections). It does not lock the counts themselves. A count is what the
+# driver measures -- a shape that a commit publishes is a reading, not a defect of this plan, and
+# baking the first reading into a red/green gate would make the next reading of the same shape
+# fail the suite instead of being reported. The counts live in the page the driver writes them to.
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 600000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "commit_fault_shapes.thirteen_listed"
+desc = "The thirteen shapes the driver injects are the thirteen rows of stage-faults-injected.csv -- ten illegal graphs and three changed-meaning ones -- and each row names the device that injects it: a `test::` pass of the commit checks, or a Camel fixture whose own rules rewrite a function."
+tool = "python"
+case = "../../../tools/faultshapes/inject.py"
+args = ["${case}", "--list"]
+expect_stdout_contains = ["shapes=13 illegal=10 changed=3", "conflicting writes unordered", "effect beyond the type", "input cycle", "exit region", "ancestor region", "sister arm", "port type", "made graph port type", "loop body read", "splice a write into an arm", "one rule rewrote a + b into a - b", "a rule set let a rewrite see another writing", "a rewrite moved a write across an arm"]
+
+[[tests]]
+name = "commit_fault_shapes.total_40"
+desc = "Every shape is injected at least once, and the run reads 40 injections: the same shapes with the back end and the presence of std::opt varied."
+tool = "python"
+case = "../../../tools/faultshapes/inject.py"
+args = ["${case}", "--total", "40"]
+expect_stdout_contains = ["SHAPES rows=13 cells=40"]
+
+[[tests]]
+name = "commit_fault_shapes.total_60"
+desc = "The same driver read at the second total: 60 injections over the same thirteen rows."
+tool = "python"
+case = "../../../tools/faultshapes/inject.py"
+args = ["${case}", "--total", "60"]
+expect_stdout_contains = ["SHAPES rows=13 cells=60"]

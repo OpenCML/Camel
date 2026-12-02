@@ -1,7 +1,7 @@
 /**
  * A tensor built inside the differentiated function from a literal and passed as the start of a
- * recursion: the lift refuses with "jvp has no forward transform for this function" and no reason. The
- * same tensor passed in as an argument is accepted.
+ * recursion. The literal is a constant of the function, so its tangent is zero and the gradient
+ * is taken with respect to the weight alone.
  */
 import { with_grad } from vjp
 import { sum } from tensor

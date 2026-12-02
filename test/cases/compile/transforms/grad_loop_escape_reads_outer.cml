@@ -1,0 +1,13 @@
+import rulesets.jvp
+import rulesets.transpose
+import { vjp } from vjp
+
+func read_outer(x: float) => float {
+    let k = x * x
+    return loop s = x for i in 0 .. 3 do 2.0 * s + k + x
+}
+
+func main() sync {
+    let (y, pb) = vjp(read_outer)(1.0)
+    println(pb(1.0).0)
+}
