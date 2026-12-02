@@ -195,6 +195,36 @@ template <std::signed_integral T> T intAbs(T a) {
     return a < 0 ? static_cast<T>(U(0) - static_cast<U>(a)) : a;
 }
 
+/// `math::bit_and`, `math::bit_or` and `math::bit_xor` of two int32 or int64 values
+/// (math:bit_and_i, math:bit_or_l, ...): the two's complement of the same width, which is what the
+/// interpreter answers (modules/math/numeric.cpp, CAMEL_MATH_INTEGER). Written as the C++ operator
+/// on the two operands by the rule table, so no function is needed here.
+
+/// `math::shl` and `math::shr` of an int32 or int64 value (math:shl_i, math:shr_l, ...): the count
+/// is the operator's one `with` argument, an integer, and a count outside 0..width-1 is a fault --
+/// the interpreter's refusal, `RuntimeDiag::InvalidArgument` naming the operator and the count
+/// (modules/math/numeric.cpp, shiftByWith). The shift itself is done on the unsigned value for the
+/// left one, so a bit shifted out is dropped rather than undefined behaviour, and on the signed
+/// value for the right one, which is the arithmetic shift the interpreter does.
+template <std::signed_integral T>
+T intShl(T x, int64_t count, const Site &site) {
+    constexpr int bits = static_cast<int>(sizeof(T) * 8);
+    if (count < 0 || count >= bits) [[unlikely]] {
+        fault(site, {std::to_string(count)});
+    }
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(x) << count);
+}
+
+template <std::signed_integral T>
+T intShr(T x, int64_t count, const Site &site) {
+    constexpr int bits = static_cast<int>(sizeof(T) * 8);
+    if (count < 0 || count >= bits) [[unlikely]] {
+        fault(site, {std::to_string(count)});
+    }
+    return static_cast<T>(x >> count);
+}
+
 // ---- Number to number (:op/ltoi, :op/dtol, ...) ----
 
 namespace detail {

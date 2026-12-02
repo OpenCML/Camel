@@ -4894,6 +4894,7 @@ c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 49858989770fa285 ok test/cases/trans/cpp/abs_smallest_int.cml
 822833dee3105bdc ok test/cases/trans/cpp/arg_axis_rank.cml
 a359d888499691ed ok test/cases/trans/cpp/array_compare.cml
+8aa33c2f68ac3385 ok test/cases/trans/cpp/bit_ops.cml
 f3647b133820b56e ok test/cases/trans/cpp/cast_shape_fault.cml
 4e53bee456806d2b ok test/cases/trans/cpp/cast_shape_holds.cml
 03369d7b02750c47 ok test/cases/trans/cpp/complex_scalar.cml

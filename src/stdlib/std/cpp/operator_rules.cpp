@@ -1658,6 +1658,44 @@ Rules buildRules() {
         r[std::format("math:min_{}", t)] = runtimeFunction("intMin");
         r[std::format("math:max_{}", t)] = runtimeFunction("intMax");
     }
+    // The bit operations of the integers (math:bit_and_i, math:bit_or_l and the xor forms):
+    // two's complement of the operand's width, which the C++ infix operator of the same width
+    // answers on the same value (modules/math/numeric.cpp, CAMEL_MATH_INTEGER: `a & b` and its
+    // two neighbours on an Int32 or an Int64). Nothing is answered differently, so there is no
+    // fault and the expression is pure.
+    for (const char *t : {"i", "l"}) {
+        r[std::format("math:bit_and_{}", t)] = infix("&");
+        r[std::format("math:bit_or_{}", t)]  = infix("|");
+        r[std::format("math:bit_xor_{}", t)] = infix("^");
+    }
+    // The shifts (math:shl_i, math:shr_l, ...): the count is the declaration's angle-bracket
+    // argument, so it is the one `with` value, and a count outside 0..width-1 is a fault the
+    // interpreter raises as InvalidArgument naming the operator and the count (modules/math/
+    // numeric.cpp, shiftByWith). rt::intShl / rt::intShr (standalone/num.h) do the same shift --
+    // the left one through the unsigned value, the right one arithmetic -- and raise the same
+    // report, the count being the one value in it.
+    for (const char *t : {"i", "l"}) {
+        const bool wide = t[0] == 'l';
+        for (const bool left : {true, false}) {
+            const char *name = left ? "shl" : "shr";
+            const std::string what = std::format(
+                "the shift count {} is not in 0..{} for a {}-bit integer",
+                SiteTable::valueMark(0),
+                wide ? 63 : 31,
+                wide ? 64 : 32);
+            r[std::format("math:{}_{}", name, t)] = {
+                [name, what](OperatorCall &c) -> std::optional<std::string> {
+                    return std::format(
+                        "rt::int{}<{}>({}, {}, {})",
+                        name == std::string_view("shl") ? "Shl" : "Shr",
+                        c.cppType(c.resultType()),
+                        c.norm(0).text,
+                        c.with(0).text,
+                        c.site(RuntimeDiag::InvalidArgument, {std::string("math.") + name, what}));
+                },
+                false};
+        }
+    }
     // The complex functions (modules/math/operators.cpp): abs is hypot of the parts, exp is
     // std::exp of a std::complex, conj negates the imaginary part, re and im read one part.
     for (const char *t : {"c", "z"}) {

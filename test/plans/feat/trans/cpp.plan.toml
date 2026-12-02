@@ -798,3 +798,15 @@ timeout_ms = 900000
 # Slow layer: over the 2 s the fast layer allows -- 32.53 s of
 # child wall clock.
 tier = "slow"
+
+[[tests]]
+name = "bit_ops_need_no_runtime"
+desc = "The bit operations and the shifts of the integers have a translation of their own: `bit_and`, `bit_or` and `bit_xor` are the C++ operators of the operand's width, and a shift is rt::intShl / rt::intShr with the count's check against that width. Nothing of them reaches the runtime bridge, so the generated file names neither the bridge nor libcamel -- the whole family stays standalone, which is what the benchmark matrix programs (b1_mandelbrot, c2_mandelbrot_rows) need. No `std::nop` time is spent running it: the case is translated and the graph dropped, and agree_with_fvm is what runs it."
+kind = "behavior"
+case = "../../../cases/trans/cpp/bit_ops.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["#include \"camel/standalone/runtime.h\"", "rt::intShl<", "rt::intShr<"]
+expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
