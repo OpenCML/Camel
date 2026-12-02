@@ -39,7 +39,8 @@
   "timeout_rule": "a run that does not finish in time is recorded as not measured with its reason and an empty cell: never 0, never a large sentinel, because a sentinel would be averaged",
   "unreadable": {
     "tensor": "no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms",
-    "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only"
+    "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only",
+    "references": "not run (未跑): waiting for the permission to mount the external reference checkouts, AWFY and CLBG at the revisions manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission. The CLBG entries are published pages, so their source has to be extracted from `public/program/*.html` after the checkout is there"
   },
   "window": {
     "label": "<the window's label, written when it opens>",

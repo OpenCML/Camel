@@ -64,17 +64,82 @@ const die = (message) => {
   process.exit(2)
 }
 
-// The set is `benchmarks/rq1/crosslang/manifest.toml`'s, in its order. `file` is the collection's own
-// path for the implementation (the AWFY and CLBG checkouts), which is what `--refs` mounts; `entry` is
-// the callable that frames the algorithm body, and it is the one thing that has to be looked at
-// against the pinned checkout before the window -- `--dry-run` prints it for that.
+// The set is `benchmarks/rq1/crosslang/manifest.toml`'s, in its order, and every path below is the one
+// the manifest writes. `kind` matters: the AWFY entries are runnable sources, while the CLBG entries are
+// the published *pages* (`public/program/*.html`) -- the manifest names a page because that is what the
+// collection publishes, so the source has to be extracted from it before anything can run, and this
+// runner never pretends a page is a program.
+//
+// `entry`/`nodeEntry`/`cppClass` are the framing expressions, and `entryCheck` is what has to be read
+// against the pinned checkout before the window: a wrong expression records "not measured", never a
+// number, which is why the check is cheap enough to do on the day.
 const PROGRAMS = [
-  { id: 'awfy-queens', file: 'benchmarks/Python/queens.py', node: 'benchmarks/JavaScript/queens.js', cpp: 'benchmarks/C++/src/queens.h', entry: 'Queens().run', nodeEntry: 'new Queens().run()', cppClass: 'Queens' },
-  { id: 'awfy-permute', file: 'benchmarks/Python/permute.py', node: 'benchmarks/JavaScript/permute.js', cpp: 'benchmarks/C++/src/permute.h', entry: 'Permute().run', nodeEntry: 'new Permute().run()', cppClass: 'Permute' },
-  { id: 'awfy-sieve', file: 'benchmarks/Python/sieve.py', node: 'benchmarks/JavaScript/sieve.js', cpp: 'benchmarks/C++/src/sieve.h', entry: 'Sieve().run', nodeEntry: 'new Sieve().run()', cppClass: 'Sieve' },
-  { id: 'awfy-mandelbrot', file: 'benchmarks/Python/mandelbrot.py', node: 'benchmarks/JavaScript/mandelbrot.js', cpp: 'benchmarks/C++/src/mandelbrot.h', entry: 'Mandelbrot().run', nodeEntry: 'new Mandelbrot().run()', cppClass: 'Mandelbrot' },
-  { id: 'clbg-nbody', file: 'benchmarks/Python/nbody.py', node: null, cpp: 'benchmarks/C++/src/nbody.h', entry: 'main_timed()', nodeEntry: null, cppClass: 'NBody' },
-  { id: 'clbg-spectralnorm', file: 'benchmarks/Python/spectralnorm.py', node: null, cpp: 'benchmarks/C++/src/spectralnorm.h', entry: 'main_timed()', nodeEntry: null, cppClass: 'SpectralNorm' }
+  {
+    id: 'awfy-queens',
+    kind: 'source',
+    file: 'benchmarks/Python/queens.py',
+    node: 'benchmarks/JavaScript/queens.js',
+    cpp: 'benchmarks/C++/src/queens.h',
+    entry: 'Queens().run',
+    nodeEntry: 'new Queens().run()',
+    cppClass: 'Queens',
+    entryCheck: 'class Queens with run() in the .py; class Queens and its run() in the .js; class Queens : public Benchmark with innerBenchmarkLoop(int) in the .h, built against the collection\'s harness.h'
+  },
+  {
+    id: 'awfy-permute',
+    kind: 'source',
+    file: 'benchmarks/Python/permute.py',
+    node: 'benchmarks/JavaScript/permute.js',
+    cpp: 'benchmarks/C++/src/permute.h',
+    entry: 'Permute().run',
+    nodeEntry: 'new Permute().run()',
+    cppClass: 'Permute',
+    entryCheck: 'class Permute with run(); the .js defines Permute and run(); class Permute : public Benchmark in the .h'
+  },
+  {
+    id: 'awfy-sieve',
+    kind: 'source',
+    file: 'benchmarks/Python/sieve.py',
+    node: 'benchmarks/JavaScript/sieve.js',
+    cpp: 'benchmarks/C++/src/sieve.h',
+    entry: 'Sieve().run',
+    nodeEntry: 'new Sieve().run()',
+    cppClass: 'Sieve',
+    entryCheck: 'class Sieve with run(); class Sieve : public Benchmark in the .h'
+  },
+  {
+    id: 'awfy-mandelbrot',
+    kind: 'source',
+    file: 'benchmarks/Python/mandelbrot.py',
+    node: 'benchmarks/JavaScript/mandelbrot.js',
+    cpp: 'benchmarks/C++/src/mandelbrot.h',
+    entry: 'Mandelbrot().run',
+    nodeEntry: 'new Mandelbrot().run()',
+    cppClass: 'Mandelbrot',
+    entryCheck: 'class Mandelbrot with run(); class Mandelbrot : public Benchmark in the .h'
+  },
+  {
+    id: 'clbg-nbody',
+    kind: 'page',
+    file: 'public/program/nbody-python3-2.html',
+    node: null,
+    cpp: 'public/program/nbody-clang-2.html',
+    entry: null,
+    nodeEntry: null,
+    cppClass: null,
+    entryCheck: 'the manifest names published pages, not runnable files: `nbody-python3-2.html` and `nbody-clang-2.html` carry the source in the page body, so the source has to be extracted (and its check value -0.169075164 confirmed) before any run; the page has no run()/class entry to frame'
+  },
+  {
+    id: 'clbg-spectralnorm',
+    kind: 'page',
+    file: 'public/program/spectralnorm-python3-4.html',
+    node: null,
+    cpp: 'public/program/spectralnorm-clang-1.html',
+    entry: null,
+    nodeEntry: null,
+    cppClass: null,
+    entryCheck: 'the manifest names published pages, not runnable files: `spectralnorm-python3-4.html` and `spectralnorm-clang-1.html` carry the source in the page body, so the source has to be extracted (and its check value 1.274224153 confirmed) before any run'
+  }
 ]
 
 // One driver per language. Each takes its program, its entry expression and the counts on the command
@@ -204,6 +269,45 @@ function main() {
   const pin = argValue(argv, '--pin', '')
 
   const languages = wanted === 'all' ? ['cpython', 'node', 'gxx'] : [wanted]
+
+  // Two read-only modes, both of them the mount list the window needs: `--list-entries` prints what has
+  // to be read against the checkout, `--check-refs <dir>` says which of the named files are there.
+  if (argv.includes('--list-entries')) {
+    for (const program of PROGRAMS) {
+      process.stdout.write(`${program.id} [${program.kind}]\n`)
+      if (program.file) process.stdout.write(`  cpython: ${program.file}  entry ${program.entry ?? '(a page: source must be extracted first)'}\n`)
+      if (program.node) process.stdout.write(`  node:    ${program.node}  entry ${program.nodeEntry}\n`)
+      if (program.cpp) process.stdout.write(`  gxx:     ${program.cpp}  class ${program.cppClass ?? '(a page: source must be extracted first)'}\n`)
+      process.stdout.write(`  check:   ${program.entryCheck}\n`)
+    }
+    return
+  }
+
+  const checkRefs = argValue(argv, '--check-refs')
+  if (checkRefs) {
+    let present = 0
+    let missing = 0
+    for (const program of PROGRAMS) {
+      for (const [language, rel] of [
+        ['cpython', program.file],
+        ['node', program.node],
+        ['gxx', program.cpp]
+      ]) {
+        if (!rel) continue
+        if (!languages.includes(language)) continue
+        const full = path.join(checkRefs, rel)
+        const there = fs.existsSync(full)
+        if (there) present += 1
+        else missing += 1
+        const note = program.kind === 'page' ? ' (published page: the source has to be extracted)' : ''
+        process.stdout.write(`  ${there ? 'present' : 'missing'}  ${language.padEnd(7)} ${rel}${note}\n`)
+      }
+    }
+    process.stdout.write(`check-refs: ${present} present, ${missing} missing under ${checkRefs}\n`)
+    if (missing) process.exitCode = 1
+    return
+  }
+
   const steps = []
   // Round-robin, built once so the printed plan and the executed plan are the same list.
   for (let rep = 0; rep < reps; rep += 1) {
@@ -225,11 +329,24 @@ function main() {
   fs.writeFileSync(drivers.node, nodeDriver(), 'utf8')
 
   const refsNote = refs
-    ? { mounted: fs.existsSync(refs), path: refs }
+    ? fs.existsSync(refs)
+      ? { mounted: true, path: refs }
+      : { mounted: false, path: refs, why: 'the path given to --refs holds no checkout' }
     : { mounted: false, why: 'no --refs: the pinned collection checkout is what carries the reference programs, and it is not mounted' }
 
   const plan = steps.map((step) => {
     const program = step.programSpec
+    if (program.kind === 'page') {
+      const named = step.language === 'cpython' ? program.file : program.cpp
+      return {
+        ...step,
+        kind: 'page',
+        argv: null,
+        timeout_ms: timeoutMs,
+        needs: named,
+        reason: `the manifest names a published page (${named}), so its source has to be extracted before it can run: nothing was run`
+      }
+    }
     if (step.language === 'cpython') {
       return {
         ...step,
@@ -257,7 +374,7 @@ function main() {
   // One build per program, before the first run: the compile is the same for every repetition, and
   // compiling per repetition would put 30 compiles inside one window for no reading.
   const builds = languages.includes('gxx')
-    ? PROGRAMS.map((program) => {
+    ? PROGRAMS.filter((program) => program.kind !== 'page').map((program) => {
         const source = path.join(scratch, `${program.id}.cpp`)
         fs.writeFileSync(source, cppDriver(program), 'utf8')
         return {
@@ -297,7 +414,10 @@ function main() {
     unreadable: {
       tensor:
         'no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms',
-      node: 'the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only'
+      node: 'the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only',
+      references: refsNote.mounted
+        ? 'the reference checkout is mounted, so this reason does not apply to this reading'
+        : 'not run (未跑): waiting for the permission to mount the external reference checkouts, which are read outside this tree and only with the owner\'s approval. Nothing was downloaded, no reference file was read, and these cells stay empty rather than carry a number from another source'
     },
     window: {
       label: windowLabel || null,
@@ -315,7 +435,10 @@ function main() {
 
   if (dryRun) {
     const lines = []
-    lines.push(`crosslang-timing: dry run, ${plan.length} step(s), ${builds.length} build(s), nothing measured, nothing written`)
+    const pageSteps = plan.filter((step) => step.kind === 'page').length
+    lines.push(
+      `crosslang-timing: dry run, ${plan.length} step(s) (${pageSteps} of them a published page, not planned), ${builds.length} build(s), nothing measured, nothing written`
+    )
     lines.push(`  refs: ${refsNote.mounted ? refs : `not mounted (${refsNote.why})`}`)
     lines.push(`  reps ${reps}, warmup ${warmup} (discarded), timeout ${timeoutMs} ms, order round-robin`)
     if (meta.pin_relation.pin) {
@@ -325,6 +448,10 @@ function main() {
     }
     for (const build of builds) lines.push(`  [gxx ${build.program}] compile (outside every timed value): ${build.argv.join(' ')}`)
     for (const step of plan) {
+      if (step.kind === 'page') {
+        lines.push(`  [${step.language} ${step.program} rep ${step.rep}] not planned: ${step.reason}`)
+        continue
+      }
       lines.push(`  [${step.language} ${step.program} rep ${step.rep}] run: ${step.argv.join(' ')}`)
     }
     lines.push(`  meta skeleton keys: ${Object.keys(meta).join(', ')}`)
@@ -336,7 +463,9 @@ function main() {
     return
   }
 
-  if (!refsNote.mounted) exit2('no --refs checkout: the reference programs are not in this tree, so there is nothing to run')
+    if (!refsNote.mounted && !argv.includes('--allow-absent-refs')) {
+    exit2('no --refs checkout: the reference programs are not in this tree, so there is nothing to run (--allow-absent-refs records every step as not measured instead)')
+  }
   fs.mkdirSync(out, { recursive: true })
   const results = []
   const buildResults = new Map()
@@ -356,6 +485,10 @@ function main() {
     )
   }
   for (const step of plan) {
+    if (step.kind === 'page') {
+      results.push({ ...step, status: 'not measured', reason: step.reason })
+      continue
+    }
     const missing = step.needs && !fs.existsSync(path.join(refs, step.needs))
     if (missing) {
       results.push({ ...step, status: 'not measured', reason: `the reference file is not in the checkout: ${step.needs}` })
