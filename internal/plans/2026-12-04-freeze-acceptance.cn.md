@@ -42,6 +42,18 @@
      - 两个最小对照（无冲突的写并发、真冲突的写顺序）钉成用例，`prl` 与 `nvm` 同答。
    - 旧的 `unordered_foreach`、`unordered_reduce`、`:mark/*_arr` 删除，用例改写成 `each`/`find`/`race`（协调者，排在前面几件之后）。
 
+### 4. 与 PyTorch 的对比（负责人 12-02）
+- 经手：协调者（`cc-eval-readings`）量与剖析；改进项由负责人看剖析后定，归决策者的开发子代理或协调者的车道。
+- 量法：
+  - 命令不写后端，走默认的 `std::run`（配置默认 `std::fvm`），与用户直接运行同一条路；meta 记下当次 `passes.run` 的实际目标。`nvm`、`jit` 只出现在 `perf-e-size` 自己的那几列。
+  - 程序按语言惯用法写：梯度函数在循环外求一次（论文 5.3 的写法）；另量一列 `std::macro`（运行前展开 `with_grad`）。
+  - 两侧线程数写进命令（Camel `-t`，PyTorch `OMP/MKL_NUM_THREADS`），每格给 cpu/wall。
+- 验收：
+  - `perf-e-size` 与 `perf-matrix` 的 D1–D3（含 `tensor`、`tensor_peer`）在冻结尖上有数，meta 写明后端、线程、写法。
+  - MLP 剖析页：单线程时间按"分派与图开销 / 矩阵乘内核 / 分配与拷贝 / 优化器更新 / 其他"归段，两侧对照；答清梯度图是否每步重做、矩阵乘走哪个内核、多线程收益在哪一层。
+  - GPU：训练程序 C2（`#gpu` + `tiles::compile`）有数，并与 PyTorch CUDA 同 dtype、同步数对照，两侧含数据搬运。
+  - 剖析指出的、冻结前能修且不改语义的差距（如每步重做梯度图）修掉后重量；更大的改进由负责人看剖析定。
+
 ## 二、核心层按设计（审计总表 `internal/reports/2026-12-02-design-audit.cn.md`）
 
 | 项 | 经手 | 验收 |
@@ -58,7 +70,7 @@
 
 ## 三、论文读数（CC，截稿北京 12-04 20:00）
 
-- 13 张表在冻结尖上全部有数，初步版标 `prelim-not-quiet`，冻结夜净窗重量替换；凡有 C++ 一列的一律用性能矩阵同一个 g++ 与同一组选项，meta 写明。
+- 13 张表在冻结尖上全部有数，初步版标 `prelim-not-quiet`，冻结夜净窗重量替换；凡有 C++ 一列的一律用性能矩阵同一个 clang 与同一组选项（负责人 12-02：跨平台用 clang），meta 写明；D 类各格用同一种矩阵乘配置并写进 meta。
 - 每项读数的定义以归档 `CC2027/eval/DESIGN.md` 与论文侧的 `DEV-CHECKLIST.md` 为准。
 
 ## 四、已定不在冻结前做的

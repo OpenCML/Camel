@@ -123,7 +123,7 @@
 - **4 条**（`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`）= **同一个 `arrayLengthReason` 守卫的下游症状**，无独立提交。
 - **机制一句话**：伪 `ArrayType*` 上读出的伪长度让 `rejectLiteralData` 在错误位置抛 `BuildAbortException`，draft 没走正常回滚就被判"没回到 mark"；守卫补上后诊断走正路，回滚不再被冤枉。
 
-**⇒ 根表**：`tree.h(66)` 54/54、`frame.h(597)` 0/14、`type.h(45)` 4/12、`draft_session.cpp(1048)` 8/8、~~`draft_undo.cpp(712)`~~ 4/0（并入 `type.h(45)`）、`pass_call_operator.cpp(59)` 2/2、`graph.h(1082)` 1/1、无站点 32/32；合计 127 → **101**。
+**⇒ 根表**：`tree.h(66)` 54/54、`frame.h(597)` 0/14、`type.h(45)` 4/12、`draft_session.cpp(1048)` 8/8、`draft_undo.cpp(712)` **4/4（未结，独立根：`rollbackTo` 不截 `nodesById_`；`D-1202-193` 改判、经手 dev-release）**、`pass_call_operator.cpp(59)` 2/2、`graph.h(1082)` 1/1、无站点 32/32；合计 127 → **101**。
 
 **论文口径（最终）**：`127 = 95 条落在 6 个独立断言位点 + 21 条条目钉 Release 安装目录 + 11 条另 7 种形状`；95 的构成 = `54+14+12+8+2+1 = 91` 直接 + **4 条下游**。消失的 26 = **22 条来自本次两个修 + 4 条同一守卫的下游**；第 8 个根 `frame.h(154)` 在 127 之外单列。
 

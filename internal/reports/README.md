@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：497 页（`<日期>-<主题>.cn.md`）
+## 索引：499 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -16,12 +16,14 @@
 | 2026-12-02 | [`2026-12-02-cpp-standalone-bridge-ops.cn`](2026-12-02-cpp-standalone-bridge-ops.cn.md) — 哪些算子会让 `std::cpp` 回调运行时桥（cpp-standalone 修补清单） |
 | 2026-12-02 | [`2026-12-02-debug-reds-verdict.cn`](2026-12-02-debug-reds-verdict.cn.md) — Debug 层 127 条红的判定（只判定，不修代码） |
 | 2026-12-02 | [`2026-12-02-design-audit.cn`](2026-12-02-design-audit.cn.md) — 设计与实现的审计：总表 |
+| 2026-12-02 | [`2026-12-02-discrete-tangent-account.cn`](2026-12-02-discrete-tangent-account.cn.md) — 账：一个离散值的切量被当成 `()` 交进要 `int\[...\]` 的形参 |
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
 | 2026-12-02 | [`2026-12-02-each-serial-overhead.cn`](2026-12-02-each-serial-overhead.cn.md) — `each` 在 `std::prl` 上的串行开销：一轮 147→120 ns 的读数（B1 车） |
 | 2026-12-02 | [`2026-12-02-fold-draft-visibility-probe.cn`](2026-12-02-fold-draft-visibility-probe.cn.md) — 探针：同一草稿里 `replace` 之后，查询看到的是新值（前提成立） |
 | 2026-12-02 | [`2026-12-02-merge-sort-fanout-reading.cn`](2026-12-02-merge-sort-fanout-reading.cn.md) — ② 运行期读数：开了几个 task graph、handoff 有没有发生、天花板是规则不是缺陷 |
 | 2026-12-02 | [`2026-12-02-merge-sort-layer-comparison.cn`](2026-12-02-merge-sort-layer-comparison.cn.md) — 逐层计时对比（D-1202-009）：每一段自身都更快，但并行因子丢了，净效果是旧用例慢 3.2× |
 | 2026-12-02 | [`2026-12-02-merge-sort-threaded-criterion.cn`](2026-12-02-merge-sort-threaded-criterion.cn.md) — 归并排序：判据放宽后，老案例从串行变成 63 个任务图 |
+| 2026-12-02 | [`2026-12-02-mlp-five-segments.cn`](2026-12-02-mlp-five-segments.cn.md) — MLP 五段剖析（第一版）：Camel 与 PyTorch 同题同机 |
 | 2026-12-02 | [`2026-12-02-mlp-thread-window.cn`](2026-12-02-mlp-thread-window.cn.md) — MLP 同工作量核对：两侧各固定 1 线程的定稿窗 |
 | 2026-12-02 | [`2026-12-02-overnight-0000.cn`](2026-12-02-overnight-0000.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
 | 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃 |

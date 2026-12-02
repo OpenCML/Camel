@@ -3076,9 +3076,10 @@ A function that calls itself, directly or through other functions, must use a va
 func main() sync {
     var count = 0
     func walk(n: int) => int sync {
-        let rest = if n > 0 then walk(n - 1) else 0
-        count += 1
-        return rest + count
+        let f = walk
+        let rest = if n > 0 then f(n - 1) else 0
+        let seen = count
+        return rest + seen
     }
     println(walk(3))
 }
