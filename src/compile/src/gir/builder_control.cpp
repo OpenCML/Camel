@@ -3063,6 +3063,24 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
         throw BuildAbortException();
     }
+    // A range that is not written `a .. b` (a parameter, a call's answer, a range built by
+    // `to_range`) has no pair of bounds among its inputs: the rounds are then the integers
+    // `0 .. range_count(r)`, and the element of round `k` is `range_nth(r, k)`, both read from the
+    // value when the node runs. No array of the range is built, and the step is the range's own.
+    const bool runtimeRange =
+        intervalSpace && nameCount == 1 && rangeCountGraph_ != nullptr && rangeNthGraph_ != nullptr &&
+        !intervalLiteralNodes_.contains({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(valueOf(spaceNode)))}) &&
+        !intervalLiteralNodes_.contains({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(sequence))});
+    node_handle_t rangeValue = nullptr;
+    if (runtimeRange) {
+        rangeValue = sequence;
+        node_handle_t count = rangeHelperCall(rangeCountGraph_, {rangeValue}, gct->eachSpace());
+        const data_ptr_t zero = tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{0}));
+        node_handle_t zeroNode = currGraph_->addStaticDataNode(zero);
+        rememberConstant(zeroNode, zero);
+        sequence  = intervalValue(zeroNode, count, gct->eachSpace());
+        spaceNode = sequence;
+    }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
     // an `int`, exactly as it is when the range is turned into an array.
@@ -3079,9 +3097,13 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     const auto declarePorts = [&](ArmBuild &part) {
-        node_handle_t port = currGraph_->addRegionPortNode(elementType, portName);
+        node_handle_t port = currGraph_->addRegionPortNode(elementType, runtimeRange ? std::string("$round") : portName);
         part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
-        insertNode(portName, port);
+        insertNode(runtimeRange ? std::string("$round") : portName, port);
+        if (runtimeRange) {
+            // The name the program writes is the range's integer of this round.
+            insertNode(portName, rangeHelperCall(rangeNthGraph_, {rangeValue, port}, gct));
+        }
         part.ports.push_back(port);
         if (nameCount > 1) {
             const auto *tuple = tt::as_ptr<TupleType>(elementType);
@@ -3182,7 +3204,12 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                            : bodyPart->firstNode;
         std::string reason;
         if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
-            if (reason == "unnamed") {
+            // A comprehension is the sugar for "the value of each round, by position": it is an EACH
+            // when the rounds can be shown not to meet and a loop otherwise, and the program wrote
+            // nothing that the loop breaks. The words `each`, `find` and `race` declare more, and
+            // a demotion of one of them is reported.
+            if (reason == "unnamed" &&
+                gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
                 const char *word = "each";
                 switch (gct->eachForm()) {
                 case camel::core::RepetitionForm::Race:

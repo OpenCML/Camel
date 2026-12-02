@@ -2295,14 +2295,8 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // The rules of `contains` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("contains", {}),
         // ======= Marked Operators =======
-        // The rule of `map` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("map", {}),
-        // The rule of `filter` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("filter", {}),
         // The rule of `reduce` is the declaration of stdlib/prelude.cml.
         OperatorGroup::create("reduce", {}),
-        // The rule of `foreach` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("foreach", {}),
         // ======= Diagnostics =======
         // `std::mem::blocks()`: the block counters as a struct, readable between two
         // operations (docs/design-principles 10.5; the allocation-count assertions). Declared

@@ -1102,6 +1102,27 @@ export func to_array(r: Range) => int[] {
     return range(start, stop, r.step)
 }
 
+/// How many integers r names: the rounds of an `each` over it, which takes them from this and from
+/// `range_nth` instead of an array. A range whose end is left out names no integers, as in
+/// `to_array`.
+/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `InvalidArgument` when the step is 0
+/// @example range_count(to_range(1, 8, 3))    // 3
+export func range_count(r: Range) => int {
+    let start = r.start ?? fail('RangeWithoutEnd', 'an open range has no rounds: start is left out')
+    let stop = r.stop ?? fail('RangeWithoutEnd', 'an open range has no rounds: stop is left out')
+    let step = r.step
+    let forward = if stop > start then (stop - start + step - 1) / step else 0
+    let backward = if start > stop then (start - stop - step - 1) / (0 - step) else 0
+    return if step > 0 then forward else if step < 0 then backward else fail('InvalidArgument', 'the step is 0; a range needs a step that moves')
+}
+
+/// The integer of round k of r: start + k * step.
+/// @example range_nth(to_range(1, 8, 3), 2)    // 7
+export func range_nth(r: Range, k: int) => int {
+    return (r.start ?? 0) + k * r.step
+}
+
 /// Whether r holds no integer.
 /// @example to_range(3, 3, 1)->is_empty()    // true
 export func is_empty(r: Range) => bool {
@@ -1120,28 +1141,28 @@ export func is_empty(r: Range) => bool {
 // the name, the overloads its imports bring and these bodies are gathered into one set, and a
 // candidate whose `when` does not hold is not one of them). So `(0 .. 3)->map<f>` from another
 // module resolves to the function below by its argument's type, and the array's own rule
-// (`:mark/map_arr`) stays the candidate of an `int[]` call.
+// (the one over `T[]` below) stays the candidate of an `int[]` call.
 
 /// f applied to every integer r names; the calls have no order among them, and the result is by
 /// position, as `map` on the array the range names.
 /// @example (0 .. 3)->map<func (x: int) => int { x * 2 }>    // [0, 2, 4]
 with <f: (item: int) => U>
-export func map::<U>(r: Range) => U[] {
-    return to_array(r)->map<f>
+export func map::<U>(r: Range) => U[] when !is_array::<Range>() {
+    return each for x in r do f(x)
 }
 
 /// The integers of r for which f is true, in order; the calls of f have no order among them.
 /// @example (0 .. 5)->filter<func (x: int) => bool { x % 2 == 0 }>    // [0, 2, 4]
 with <f: (item: int) => bool>
-export func filter(r: Range) => int[] {
-    return to_array(r)->filter<f>
+export func filter::<R>(r: R) => int[] when is_same::<R, Range>() {
+    return each for x in r if f(x) do x
 }
 
 /// Calls f for every integer r names, in order, as `foreach` on the array the range names.
 /// @example (0 .. 3)->foreach<func (x: int) { println(x) }>
 with <f: (item: int) => void>
-export func foreach(r: Range) => void {
-    return to_array(r)->foreach<f>
+export func foreach::<R>(r: R) => void when is_same::<R, Range>() {
+    loop for x in r do f(x)
 }
 
 /// The integers of r for which pred is true, counted. The calls of pred have no order among
@@ -1332,15 +1353,17 @@ export func append::<T>(xs: T[]) => T[]
 /// becomes a function of an array of them, and of nothing else. Batching a second array, choosing
 /// or naming the axis, and applying the batch where no array is written yet are not this function.
 /// @example [1, 2, 3]->map<func (x) { x * 2 }>    // [2, 4, 6]
-#op(':mark/map_arr')
 with <f: (item: T) => U>
-export func map::<T, U>(xs: T[]) => U[]
+export func map::<T, U>(xs: T[]) => U[] when is_array::<T[]>() {
+    return each for x in xs do f(x)
+}
 
 /// The elements for which f is true, in order; the calls of f have no order among them.
 /// @example [1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>    // [2, 4]
-#op(':mark/filter_arr')
 with <f: (item: T) => bool>
-export func filter::<T>(xs: T[]) => T[]
+export func filter::<T>(xs: T[]) => T[] when is_array::<T[]>() {
+    return each for x in xs if f(x) do x
+}
 
 /// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
 /// @example [1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>    // 6
@@ -1350,9 +1373,10 @@ export func reduce::<U, T>(xs: T[]) => U
 
 /// Calls f for every element, in order.
 /// @example [1, 2, 3]->foreach<func (x) { println(x) }>
-#op(':mark/foreach_arr')
 with <f: (item: T) => void>
-export func foreach::<T>(xs: T[]) => void
+export func foreach::<T>(xs: T[]) => void when is_array::<T[]>() {
+    loop for x in xs do f(x)
+}
 
 // ---- fault isolation ----
 //

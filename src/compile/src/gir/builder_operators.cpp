@@ -418,7 +418,8 @@ const Builder::OperatorOverloads &Builder::importedOperatorOverloadsOf(const std
     return importedOperators_.emplace(key, std::move(set)).first->second;
 }
 
-const Builder::OperatorOverloads &Builder::preludeOperatorOverloadsOf(const std::string &group) {
+const Builder::OperatorOverloads &
+Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePrelude) {
     // The prelude is the ambient layer: what it exports is reachable without an import (design
     // principles 10.2, layer 5), and it is not a module of this program, so the import sets do not
     // bring it. What it declares under `group` with a body is an overload of the name's operator
@@ -432,7 +433,7 @@ const Builder::OperatorOverloads &Builder::preludeOperatorOverloadsOf(const std:
     OperatorOverloads set;
     const module_ptr_t prelude = context_ != nullptr ? context_->preludeModule() : nullptr;
     if (prelude != nullptr && module_ != nullptr && exports_ != nullptr &&
-        prelude.get() != module_.get()) {
+        (fromInsidePrelude || prelude.get() != module_.get())) {
         // Inside the prelude its names are its own, layer 2: a call there is resolved by the
         // module's declarations alone, and the builder of that module does not read this.
         const std::string name = prelude->name();

@@ -4090,7 +4090,7 @@ class Builder {
     /// (ProgramExports::exportedOperatorOverloads of the ambient layer): the layer a name needs
     /// no import for, and the one the import sets do not bring. Computed once per operator: the
     /// prelude does not change while a program is built.
-    const OperatorOverloads &preludeOperatorOverloadsOf(const std::string &group);
+    const OperatorOverloads &preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePrelude = false);
     std::map<std::string, OperatorOverloads> preludeOperators_;
     /// The two types the range conversion is declared with, and the declaration itself, read once
     /// (`rangeValueType`).
@@ -4098,6 +4098,13 @@ class Builder {
     camel::core::type::Type *rangeValueType_ = nullptr;
     camel::core::type::Type *rangeArrayType_ = nullptr;
     compile_graph_ptr_t rangeConversionGraph_;
+    /// The prelude's `range_count(r)` and `range_nth(r, k)`: how many rounds a range value makes and
+    /// the integer of round k. An EACH over a range that is not written `a .. b` takes both.
+    compile_graph_ptr_t rangeCountGraph_;
+    compile_graph_ptr_t rangeNthGraph_;
+    /// The nodes the interval reading of `a .. b` made (graph, node): the ones whose two bounds are
+    /// the node's own inputs.
+    std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
     /// The DREF for a use of the operator `group` (visitDRefNode).
     node_handle_t operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct);
     /// The program's overload a call of an operator takes (an instance for a generic one), or
@@ -4411,6 +4418,11 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on `args`,
+    /// written the way `rangeArrayNode` writes its call.
+    node_handle_t rangeHelperCall(
+        const compile_graph_ptr_t &graph, const std::vector<node_handle_t> &args,
+        const GCT::node_ptr_t &origin);
     /// `node` where a value of type `target` is expected (design principles 5.5): `node`
     /// itself when its type is assignable; otherwise the value put into `T?` / `T!` (one
     /// CAST per level), `null` as a `T?`, or the empty literal `[]` given the element type of
