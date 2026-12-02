@@ -16,10 +16,10 @@ func first_dropped() => int {
 // so that write executes. Here the nearest write is the second one, and it prints 2.
 //
 // The other half -- `var x = println(1); x = println(2); return x`, where the initializer's
-// write is read by nothing and must not run -- is not asserted here yet: the cell (`:var/new`)
-// still takes the initializer's value as a data input, so the initializer's effect is reachable
-// from the read whatever the writes do. The rule gives the cell no value input and gives the
-// read a data edge from the nearest write --
+// write is read by nothing and must not run -- is not asserted here yet. The rule is that the
+// variable is a name for values: the read has a data edge from the nearest write and none from
+// the initializer, so the initializer's effect is reachable only if the read takes it --
+//
 // the rule and
 // " -capture-order-edge".
 func write_used() => int {

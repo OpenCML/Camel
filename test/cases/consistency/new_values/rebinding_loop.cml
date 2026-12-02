@@ -12,9 +12,9 @@
  * that name the loop's carried state (3.5). The subject -- rebinding a name to a grown array, in
  * place when nobody else holds the old one -- and the output are what they were.
  *
- * The `:var/*` vocabulary the graph and the C++ entry used to pin (`:var/peek`, `:op/assn_owned`,
- * `.set(rt::append(`) named a rebound `var` cell; a loop state is carried another way, so those
- * two entries went with this migration.
+ * A loop body's assignment to an outer `var` is the loop's carried state, so the graph holds no
+ * node that stands for the variable itself: the plan pins the output and the copies the loop
+ * makes, not a variable vocabulary.
  */
 
 type Box = { label: string, values: int[] }

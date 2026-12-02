@@ -13,8 +13,8 @@ ask, and no pass or back end expands a definition by default.
 
 ### 1.1 What is declared
 
-Only some things have an identity a program can observe (design principles 10.5): a `var` cell,
-an object changed in place, an object a module wraps. Besides those, some state is named by no
+Only some things have an identity a program can observe (design principles 10.5): an object
+changed in place, an object a module wraps. Besides those, some state is named by no
 value: the file system, the console, a module's random generator. An operator's
 `OperatorSemantics::resources` (`sem::ResourceSpec`) says, per access:
 

@@ -494,7 +494,7 @@ e1cbb77583bbe454 ok docs/tutorial/examples/09_fault.cml
 4cb295863ecb60c9 ok docs/tutorial/examples/10_nullable.cml
 88ffa93d1f242052 ok docs/tutorial/examples/10_pure_callback.cml
 712158010a2f7b2e ok docs/tutorial/examples/10_pure_callback_wrong.cml
-8338b5d29080dc73 ok docs/tutorial/examples/10_resources.cml
+5eb65276d80271f1 ok docs/tutorial/examples/10_resources.cml
 d8d782ba8a452ff3 ok docs/tutorial/examples/10_same_resource.cml
 8e5990c307bd1f01 ok docs/tutorial/examples/10_sync_block.cml
 adbbb8e2564ddf91 ok docs/tutorial/examples/10_sync_body.cml
@@ -2351,13 +2351,13 @@ eaf4cee0dbc60e64 ok test/cases/compile/unused_values/fallible_body.cml
 04261efbf159d803 ok test/cases/compile/var/append_in_arm.cml
 cd85db095b7066e2 ok test/cases/compile/var/arm_let.cml
 438d93585c631714 ok test/cases/compile/var/arm_shadow_var.cml
-2b64623ca3edf12e ok test/cases/compile/var/arm_var.cml
+0a0e0c28e2808207 ok test/cases/compile/var/arm_var.cml
 51ddc9178acb8d0f ok test/cases/compile/var/branch_carry_both_arms_else.cml
 e97a9eb9d1124a82 ok test/cases/compile/var/branch_carry_both_arms_then.cml
-378f4c0c835b5d29 ok test/cases/compile/var/branch_carry_taken_writes.cml
+6a550c80af4c3462 ok test/cases/compile/var/branch_carry_taken_writes.cml
 42006453a5910b21 ok test/cases/compile/var/branch_carry_untaken_keeps_initialiser.cml
 f337231893968cfb ok test/cases/compile/var/branch_carry_value_written_before.cml
-52eecbba147d29d8 ok test/cases/compile/var/capture_value_port.cml
+fb2257421d5ad578 ok test/cases/compile/var/capture_value_port.cml
 fe6045ee5bc4f719 ok test/cases/compile/var/closure_read.cml
 4180c456c24dd810 ok test/cases/compile/var/closure_read_let.cml
 e33c885d7cd23230 ok test/cases/compile/var/compound_write_then_store.cml
@@ -2378,8 +2378,8 @@ e04214f618814c98 ok test/cases/compile/var/loop_nested.cml
 4330c8167ad028ac ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
-923195262b564623 ok test/cases/compile/var/write_in_branch.cml
-eddc6bec329bdeff ok test/cases/compile/var/write_in_loop.cml
+46325c13a88fbe66 ok test/cases/compile/var/write_in_branch.cml
+47cbda52f3160d66 ok test/cases/compile/var/write_in_loop.cml
 f8c905b5d95c720a ok test/cases/compile/var_closure/err_a_captured_nullable_var_is_not_narrowed.cml
 1184ed4ea9d5b838 ok test/cases/compile/var_closure/err_captured_name_handed_to_var_parameter_in_a_closure.cml
 6867fddfa6ba9f32 ok test/cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml
@@ -2705,8 +2705,8 @@ f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 a3e1aa68faf0affc ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
 ff2b5624cddf20cf ok test/cases/consistency/new_values/peek.cml
-e9f9d3eed56881f7 ok test/cases/consistency/new_values/peek_loop.cml
-6c1b98666262d89f ok test/cases/consistency/new_values/rebinding_loop.cml
+0fdecdb447904166 ok test/cases/consistency/new_values/peek_loop.cml
+ad45b0dbe215ba61 ok test/cases/consistency/new_values/rebinding_loop.cml
 076721bb44595822 ok test/cases/consistency/new_values/snapshot_state.cml
 7b2a64ae9a50e00d ok test/cases/consistency/new_values/sort_rebinding.cml
 6e756f25f37a3f2c ok test/cases/consistency/new_values/two_names_for_a_struct.cml
@@ -2990,7 +2990,7 @@ f8fdaf9cfbfa20b8 ok test/cases/linear/backend_agree/ordered_effects.cml
 4d06414222b3640b ok test/cases/linear/backend_agree/sort4.cml
 383b2b105414e346 ok test/cases/linear/backend_agree/sort5.cml
 c455beb10d6ce0af ok test/cases/linear/byref/element_assigned.cml
-5e68a3e35b95c3dc ok test/cases/linear/byref/element_assigned_append.cml
+10923a71b93ecff7 ok test/cases/linear/byref/element_assigned_append.cml
 79c59a313ac186aa ok test/cases/linear/byref/element_assigned_copy.cml
 2767e083f86c59d7 ok test/cases/linear/byref/field_assigned.cml
 c31e1085e142fa19 ok test/cases/linear/byref/inplace_write_then_read.cml
@@ -3024,9 +3024,9 @@ cc6679d109862ab1 ok test/cases/linear/byref/path_arg_value_semantics.cml
 6a92739d36831aba ok test/cases/linear/byref/path_arg_written_many_times.cml
 277279217e93ae38 ok test/cases/linear/byref/path_assigned.cml
 51f41e290c36dfea ok test/cases/linear/byref/path_assigned_allocs.cml
-2679d5ac8a29d803 ok test/cases/linear/byref/ref_handle_capture.cml
+6a5ebb8e8639eded ok test/cases/linear/byref/ref_handle_capture.cml
 9be7f5dd2a2ad43e ok test/cases/linear/byref/var_alias_captured.cml
-ea0838738041e49d ok test/cases/linear/byref/var_alias_read_then_param.cml
+63607c3f09608dcc ok test/cases/linear/byref/var_alias_read_then_param.cml
 fb5ba62df706e094 ok test/cases/linear/byref/var_alias_through_param.cml
 907290832256c348 ok test/cases/linear/byref/var_alias_two_cells.cml
 19433087f0fd7f4d ok test/cases/linear/byref/var_argument_declared.cml
@@ -3036,7 +3036,7 @@ fb5ba62df706e094 ok test/cases/linear/byref/var_alias_through_param.cml
 f88afe47bd92f93b ok test/cases/linear/byref/var_capture_reference.cml
 8c7ef62aacba770a ok test/cases/linear/byref/var_function_as_value_function.cml
 f564122f7834552e ok test/cases/linear/byref/var_function_to_operator.cml
-3689f340c5a05298 ok test/cases/linear/byref/var_param_jit.cml
+45f0ca807a68b96c ok test/cases/linear/byref/var_param_jit.cml
 3a2903467612522c ok test/cases/linear/byref/var_param_reference.cml
 fb0c044dd868aec2 ok test/cases/linear/byref/var_param_slot_array.cml
 b3e3f60b746122c4 ok test/cases/linear/byref/var_read_before_callee_write.cml
@@ -3120,7 +3120,7 @@ d806abe5462468f6 ok test/cases/linear/operators/compound_assign.cml
 40a5295fa482e045 ok test/cases/linear/runtime/effects_model_edges.cml
 73916a40212c3d5d ok test/cases/linear/runtime/effects_outside_sync.cml
 0d0a1ec4ca99eeb4 ok test/cases/linear/runtime/float_compare_branch.cml
-73542df71f87f370 ok test/cases/linear/runtime/order_edges.cml
+45cf098a71e58269 ok test/cases/linear/runtime/order_edges.cml
 07a65ec9ac7f4c5e ok test/cases/linear/runtime/order_edges_regions.cml
 19c549bd86177cd6 ok test/cases/linear/runtime/partial_application_written_var.cml
 d023c8384af67c07 ok test/cases/linear/runtime/recursion_depth_limit.cml
@@ -3131,8 +3131,8 @@ f40fcf2fd6a3b22c ok test/cases/linear/runtime/second_name_in_round.cml
 7eec55bad8502b00 ok test/cases/linear/runtime/sync_block_order.cml
 059e34c0ceb41bf8 ok test/cases/linear/runtime/sync_literal_operands.cml
 be74645546700c7b ok test/cases/linear/runtime/var_between_statements.cml
-0c1f1de608a21878 ok test/cases/linear/runtime/var_read_before_region.cml
-88f1ceda95a33f9e ok test/cases/linear/runtime/var_read_before_write.cml
+9ce5f778c103b368 ok test/cases/linear/runtime/var_read_before_region.cml
+c5f6740005fdb911 ok test/cases/linear/runtime/var_read_before_write.cml
 569d3bb4d20c3b1b ok test/cases/linear/subscript/bytes_slice.cml
 9492cbeef6c3f0cb ok test/cases/linear/subscript/slice_positions.cml
 4d2ff8538447c095 ok test/cases/linear/subscript/string_slice.cml
@@ -3422,7 +3422,7 @@ b0e4d8c40f8aa8fa ok test/cases/modules/autodiff/transpose_needs_parameter_shape.
 7b0a8a3f4be5e94a ok test/cases/modules/autodiff/value_with_grad.cml
 ea982bfb5e67f6ab ok test/cases/modules/autodiff/value_with_reduce.cml
 9a8a3b1a8d1d88e3 ok test/cases/modules/autodiff/value_with_refusal.cml
-58d33e63cbdeaaa0 ok test/cases/modules/autodiff/var_array_append.cml
+6563310382f5ad79 ok test/cases/modules/autodiff/var_array_append.cml
 4660fda77f55c3ee ok test/cases/modules/autodiff/var_tensor_local.cml
 443133d62659fdb9 ok test/cases/modules/autodiff/var_tensor_read.cml
 187f814df35bf7ac ok test/cases/modules/autodiff/var_tensor_read_after_call.cml
@@ -4540,7 +4540,7 @@ ce4a3ce1904df3a8 ok test/cases/opt/generic/recursion_unroll.cml
 b4229257cfb07117 ok test/cases/opt/generic/rounds_exhausted.cml
 5da1e247568ac524 ok test/cases/opt/generic/shape_unroll.cml
 2571665b3f179399 ok test/cases/opt/generic/simplify_growth_budget.cml
-8189316c6a2c194f ok test/cases/opt/generic/specialization_survives_the_round.cml
+5eae8878da658471 ok test/cases/opt/generic/specialization_survives_the_round.cml
 e5b9e58cf16ee40a ok test/cases/opt/generic/specialize_dim_name_grow.cml
 7678b18d1b7452bc ok test/cases/opt/generic/specialize_dim_name_recursion.cml
 bfddedc2c07f2d8c ok test/cases/opt/generic/specialize_element_type_nest.cml
@@ -4881,7 +4881,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 0641726b6e67df0a ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
-145e14c220727b77 ok test/cases/trans/cml/arm_read.cml
+1a9ee2803f54a41d ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
 cd77b8b06014d728 ok test/cases/trans/cml/branch.cml
 40fa40df9f093e93 ok test/cases/trans/cml/closure.cml
