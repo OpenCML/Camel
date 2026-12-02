@@ -832,9 +832,12 @@ class CanonicalWalk {
                 note('w', port++, input);
             }
             port = 0;
-            port = 0;
+            // The writes a GATE waits for are a tie group (see `number`): they have no port of
+            // their own, so the text does not say which one was written first.
+            const GCNode *described = graph_.node(ref);
+            const bool tieGroup     = described != nullptr && described->kind == GCNodeKind::Gate;
             for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
-                note('s', port++, pred);
+                note('s', tieGroup ? 0 : port++, pred);
             }
             port = 0;
             for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
