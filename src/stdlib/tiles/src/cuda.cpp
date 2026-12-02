@@ -589,9 +589,44 @@ class DeviceRun {
         }
         return result;
     }
-    std::vector<std::shared_ptr<DeviceValue>> retainOutputs(bool complete = true) {
-        if (complete)
-            synchronize();
+    std::shared_ptr<DeviceValue> retainAllocation(size_t id) {
+        const auto &node = program.nodes[id];
+        auto owner       = std::make_shared<OwnedAllocation>();
+        auto value       = std::make_shared<DeviceValue>();
+        value->shape     = node.shape;
+        value->dtype     = node.dtype;
+        value->address   = pointers[id];
+        value->owner     = owner;
+        value->placement = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
+        // Each exported value keeps its logical byte bound and shares only the lease.
+        // The submission owns that lease until all pending DMA has drained.
+        if (submission)
+            submission->keepAlive(owner);
+        owner->lease = resources.shareDevice(pointers[id]);
+        if (!owner->lease)
+            throw std::runtime_error("resident output allocation is not owned");
+        owner->logicalBytes = bytes(node);
+        return value;
+    }
+    std::shared_ptr<DeviceValue> retainInput(size_t id) {
+        if (id == SIZE_MAX)
+            return {};
+        const auto &node  = program.nodes.at(id);
+        const size_t slot = program.storage.slots.at(id);
+        if (node.op != "input" || node.shape.empty() || node.resident || !bytes(node) ||
+            !hostInputs.at(id) || slot == SIZE_MAX ||
+            std::ranges::count(program.storage.slots, slot) != 1)
+            return {};
+        const bool read = std::ranges::any_of(program.launches, [&](const Launch &launch) {
+            return launch.elements && std::ranges::any_of(launch.members, [&](size_t member) {
+                       const auto &inputs = program.nodes[member].inputs;
+                       return std::ranges::find(inputs, id) != inputs.end();
+                   });
+        });
+        return read ? retainAllocation(id) : nullptr;
+    }
+    std::vector<std::shared_ptr<DeviceValue>>
+    retainOutputs(std::span<const size_t> preserveInputs) {
         std::vector<std::shared_ptr<DeviceValue>> result;
         std::unordered_map<size_t, std::shared_ptr<DeviceValue>> retained;
         for (auto id : program.outputs) {
@@ -609,29 +644,12 @@ class DeviceRun {
                 result.push_back(std::move(value));
                 continue;
             }
-            // Distinct output nodes can resolve to the same allocation. Each
-            // keeps its own shape, dtype and logical byte bound and shares only
-            // the underlying lease, so one node's metadata can never widen
-            // another node's read. Only an identical node reuses its whole value.
-            auto owner     = std::make_shared<OwnedAllocation>();
-            auto value     = std::make_shared<DeviceValue>();
-            value->shape   = node.shape;
-            value->dtype   = node.dtype;
-            value->address = pointers[id];
-            value->owner   = owner;
-            value->placement = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
-            // The submission must retain the exported owner before anything can
-            // throw; Resources keeps its own share for the whole drain, so a
-            // pending DMA can never see this block reused underneath it.
-            if (submission)
-                submission->keepAlive(owner);
-            owner->lease = resources.shareDevice(pointers[id]);
-            if (!owner->lease)
-                throw std::runtime_error("resident output allocation is not owned");
-            owner->logicalBytes = bytes(node);
+            auto value = retainAllocation(id);
             retained.emplace(id, value);
             result.push_back(std::move(value));
         }
+        for (auto id : preserveInputs)
+            result.push_back(retainInput(id));
         return result;
     }
 };
@@ -930,7 +948,8 @@ std::vector<std::byte> execute(std::shared_ptr<const Program> snapshot) {
 }
 
 SubmittedProgram cuda_detail::submitWithGemmFactory(
-    std::shared_ptr<const Program> snapshot, const GemmFactory &factory) {
+    std::shared_ptr<const Program> snapshot, const GemmFactory &factory,
+    std::span<const size_t> preserveInputs) {
     if (!snapshot)
         throw std::invalid_argument("missing Tiles program snapshot");
     const auto &p = *snapshot;
@@ -943,8 +962,10 @@ SubmittedProgram cuda_detail::submitWithGemmFactory(
     DeviceRun run(std::move(snapshot), b->api, std::move(module), completion, factory);
     run.upload(false);
     run.launch();
-    SubmittedProgram submitted{run.retainOutputs(false), completion};
+    SubmittedProgram submitted{run.retainOutputs(preserveInputs), completion};
     for (const auto &output : submitted.outputs) {
+        if (!output)
+            continue;
         // A submitted region can join several producers, even when it only
         // uploads or forwards inputs. Publish this submission on its outputs
         // without changing the token of an existing alias.
@@ -967,13 +988,13 @@ std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const 
     return std::move(submitted.outputs);
 }
 
-std::vector<std::shared_ptr<DeviceValue>>
-executeRegionResident(std::shared_ptr<const Program> snapshot) {
+std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(
+    std::shared_ptr<const Program> snapshot, std::span<const size_t> preserveInputs) {
     if (!snapshot)
         throw std::invalid_argument("missing Tiles program snapshot");
-    if (!snapshot->outputs.empty() && snapshot->launches.empty() && snapshot->nodes.size() == 1 &&
-        snapshot->nodes.front().op == "input" && snapshot->nodes.front().resident &&
-        snapshot->nodes.front().resident->block) {
+    if (preserveInputs.empty() && !snapshot->outputs.empty() && snapshot->launches.empty() &&
+        snapshot->nodes.size() == 1 && snapshot->nodes.front().op == "input" &&
+        snapshot->nodes.front().resident && snapshot->nodes.front().resident->block) {
         // Returning existing arrays requires no stream or event. Submitting
         // an empty job here would synchronise when its last completion drops.
         validatePlan(*snapshot);
@@ -983,7 +1004,8 @@ executeRegionResident(std::shared_ptr<const Program> snapshot) {
     // A checked fault must reach the scheduler at the operator even if the
     // caller drops its value. Other regions can hand ownership to consumers.
     const bool observe = snapshot->outputs.empty() || programMayFault(*snapshot);
-    auto submitted     = submitProgram(std::move(snapshot));
+    auto submitted =
+        cuda_detail::submitWithGemmFactory(std::move(snapshot), defaultGemmFactory, preserveInputs);
     if (observe)
         submitted.completion->wait();
     return std::move(submitted.outputs);
@@ -1195,7 +1217,8 @@ std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const 
     (void)deviceInfo();
     return {};
 }
-std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(std::shared_ptr<const Program>) {
+std::vector<std::shared_ptr<DeviceValue>>
+executeRegionResident(std::shared_ptr<const Program>, std::span<const size_t>) {
     (void)deviceInfo();
     return {};
 }

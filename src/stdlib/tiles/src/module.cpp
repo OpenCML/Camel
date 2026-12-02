@@ -328,11 +328,53 @@ slot_t availableKernel(ArgsView &, ArgsView &, Context &) {
     // "no device here": `available()` answers a capability question, not a configuration one.
     return checked([] { return td::toSlot(available()); });
 }
+std::vector<size_t> inputExports(ArgsView &with) {
+    if (with.size() == 1)
+        return {};
+    const auto *indices = with.get<::Tuple *>(1);
+    std::vector<size_t> result;
+    result.reserve(indices->size());
+    for (size_t i = 0; i < indices->size(); ++i)
+        result.push_back(static_cast<size_t>(indices->get<int64_t>(i)));
+    return result;
+}
+
+slot_t wrapInputExports(
+    ArgsView &with, ArgsView &norm, slot_t original, std::span<const size_t> ordinals,
+    std::span<const std::shared_ptr<DeviceValue>> placed = {}) {
+    if (ordinals.empty())
+        return original;
+    core::mm::NoCollectionScope noCollection;
+    auto *type = static_cast<TupleType *>(with.resultType());
+    auto *out  = ::Tuple::create(type->size(), core::mm::autoSpace());
+    out->set(0, original, type);
+    for (size_t i = 0; i < ordinals.size(); ++i) {
+        const auto slot = !placed.empty() && placed[i]
+                              ? residentArrayValue(type->typeAt(i + 1), placed[i])
+                              : (with.get<::Function *>(0)->graph()->normPorts().size() == 1
+                                     ? norm.slot(0)
+                                     : norm.get<::Tuple *>(0)->get<slot_t>(ordinals[i]));
+        out->set(i + 1, slot, type);
+    }
+    return td::toSlot(out);
+}
+
 slot_t runResidentPrepared(
     ArgsView &with, std::shared_ptr<const Program> program, bool queueRegion = false,
-    bool blocks = false) {
+    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {}) {
     return checked([&] {
-        auto values = queueRegion ? executeRegionResident(std::move(program))
+        std::vector<size_t> inputs;
+        for (const auto ordinal : exports) {
+            if (program->parameterInputCounts.at(ordinal) != 1) {
+                inputs.push_back(SIZE_MAX);
+                continue;
+            }
+            size_t offset = 0;
+            for (size_t i = 0; i < ordinal; ++i)
+                offset += program->parameterInputCounts[i];
+            inputs.push_back(program->parameterInputs.at(offset));
+        }
+        auto values = queueRegion ? executeRegionResident(std::move(program), inputs)
                                   : executeResident(std::move(program));
         core::mm::NoCollectionScope noCollection;
         auto *exitType   = static_cast<FunctionType *>(with.type(0))->exitType();
@@ -363,7 +405,15 @@ slot_t runResidentPrepared(
                 out->set(i, self(self, types->typeAt(i)), types);
             return td::toSlot(out);
         };
-        return rebuild(rebuild, resultType);
+        const auto original = rebuild(rebuild, resultType);
+        return exports.empty()
+                   ? original
+                   : wrapInputExports(
+                         with,
+                         *norm,
+                         original,
+                         exports,
+                         std::span<const std::shared_ptr<DeviceValue>>(values).subspan(leaf));
     });
 }
 slot_t runCompiledDeviceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -539,6 +589,7 @@ slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return retainPreferred(with, norm, ctx, true);
 }
 slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
+    const auto exports = blocks ? inputExports(with) : std::vector<size_t>{};
     std::shared_ptr<Program> program;
     std::string refusalOper, refusalDetail;
     bool refusalShape = false;
@@ -568,7 +619,11 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
             if (std::ranges::any_of(regions, [&](const RegionSegment &region) {
                     return isQueuedRegion(region.graph, ctx.facts());
                 }))
-                return invokeResidentWrapper(with, norm, ctx, true, blocks);
+                return wrapInputExports(
+                    with,
+                    norm,
+                    invokeResidentWrapper(with, norm, ctx, true, blocks),
+                    exports);
         }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
             if (canCompileRegionTemplate(segment, ctx.facts())) {
@@ -619,7 +674,11 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
                           : "no device program for this operator") +
                     ": " + refusalDetail);
         }
-        return invokeResidentWrapper(with, norm, ctx, false, blocks);
+        return wrapInputExports(
+            with,
+            norm,
+            invokeResidentWrapper(with, norm, ctx, false, blocks),
+            exports);
     }
     // Selection is complete before transfers. Transfer/compile/launch faults
     // propagate; none trigger replay of the graph on another target.
@@ -639,7 +698,9 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         with,
         std::move(program),
         isQueuedRegion(with.get<::Function *>(0), ctx.facts()),
-        blocks);
+        blocks,
+        &norm,
+        exports);
 }
 slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return runPreferredResident(with, norm, ctx, false);

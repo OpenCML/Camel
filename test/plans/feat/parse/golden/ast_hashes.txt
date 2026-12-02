@@ -4300,6 +4300,7 @@ dcdaf088a58b41f8 ok test/cases/modules/tiles/escaped_capture_write.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 2d5624882b14e1b7 ok test/cases/modules/tiles/f32_gemm_batched.cml
 73c4d8f9a3e7edfd ok test/cases/modules/tiles/f32_gemm_dispatch.cml
+ba2eb059314f3218 ok test/cases/modules/tiles/forward_input_exports.cml
 87a3ee6defa9342b ok test/cases/modules/tiles/fused_linear.cml
 2f5c99abcebbf2da ok test/cases/modules/tiles/fusion.cml
 9b5cc234501bd3c1 ok test/cases/modules/tiles/gpu_fallback.cml

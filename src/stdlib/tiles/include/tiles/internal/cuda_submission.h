@@ -22,8 +22,9 @@ namespace camel::tiles::cuda_detail {
 class MixedGemm;
 using GemmFactory = std::function<std::shared_ptr<MixedGemm>(std::shared_ptr<Backend>, CUstream)>;
 ScalarUploadKey scalarUploadKey(const Node &node);
-SubmittedProgram
-submitWithGemmFactory(std::shared_ptr<const Program> program, const GemmFactory &factory);
+SubmittedProgram submitWithGemmFactory(
+    std::shared_ptr<const Program> program, const GemmFactory &factory,
+    std::span<const size_t> preserveInputs = {});
 
 class Submission final : public DeviceCompletion {
     enum class State { Open, Recorded, Completing, Complete };

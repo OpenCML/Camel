@@ -17,7 +17,8 @@ struct SubmittedProgram {
 };
 SubmittedProgram submitProgram(std::shared_ptr<const Program> program);
 // Publish the retained outputs of a region. Checked language faults are observed
-// before returning to the scheduler.
-std::vector<std::shared_ptr<DeviceValue>>
-executeRegionResident(std::shared_ptr<const Program> program);
+// before returning to the scheduler. Requested input nodes follow the normal results.
+// A null entry means that the caller's original input must be kept.
+std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(
+    std::shared_ptr<const Program> program, std::span<const size_t> preserveInputs = {});
 } // namespace camel::tiles

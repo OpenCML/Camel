@@ -1,0 +1,31 @@
+import { with_grad } from autodiff
+import { reshape, sum } from tensor
+
+type Model = { a: f32[...], b: f32[...] }
+
+#gpu
+with <m: Model>
+func predict(x: f32[...]) => f32[...] {
+    return (x @ m.a) @ m.b
+}
+
+#gpu
+with <m: Model>
+func loss(x: f32[...]) => float {
+    return float(sum(predict<m>(x)))
+}
+
+func init(a: f32[...], b: f32[...]) => Model {
+    return { a: a, b: b }
+}
+
+func main(n: float) sync {
+    let a = reshape<[2, 2]>([1.0, 2.0, 3.0, f32(n)] as f32[])
+    let b = reshape<[2, 2]>([1.0, 0.0, -1.0, 2.0] as f32[])
+    let x = reshape<[1, 2]>([2.0, 3.0] as f32[])
+    let model = init(a, b)
+    let derive = with_grad(loss)
+    let (value, gradient) = derive<model>(x)
+    println(value)
+    println(gradient)
+}

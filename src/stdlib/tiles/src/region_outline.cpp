@@ -569,7 +569,8 @@ static const runtime::Program *outlineRegionsAttempt(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
     bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp,
-    std::ostream *placement, bool tryBlockFlow, bool &flowRefused) {
+    std::ostream *placement, bool tryBlockFlow, bool &flowRefused, bool tryInputExports,
+    bool &exportsRefused) {
     namespace rt = runtime;
     rt::RuntimeGraphDraftSession session(context.shared_from_this(), program, root);
     count             = 0;
@@ -578,6 +579,7 @@ static const runtime::Program *outlineRegionsAttempt(
     // this list right before the commit reads the drafts: the commit encodes the draft it holds,
     // and `addStaticGraphRef` refuses a duplicate, so the second statement costs nothing.
     std::vector<std::pair<rt::GCGraph *, rt::GraphId>> namedCallees;
+    std::vector<OriginalCapture> originalCaptures;
     const auto graphs = session.collectReachableRuntimeGraphs();
     // A `#gpu` scope promises that the device runs everything written in it, and (GPU design 2.3,
     // 2.4) the functions it calls are part of that scope. Code written in an arm or a loop of a
@@ -1042,6 +1044,37 @@ static const runtime::Program *outlineRegionsAttempt(
             // The call is written where its members were: in the region that holds them, so an
             // arm's segment runs in the arm and a loop's segment runs where the loop runs.
             draft.setInsertRegion(whereOf(region));
+            std::vector<RegionInputCapture> captures;
+            std::vector<size_t> ordinals;
+            if (tryInputExports && tryBlockFlow && required) {
+                captures =
+                    regionInputCaptures(*program, *graph, region.members, extracted.parameters);
+                for (const auto &capture : captures) {
+                    const auto position  = std::ranges::find(extracted.parameters, capture.input);
+                    const size_t ordinal = position - extracted.parameters.begin();
+                    if (args[ordinal] == capture.input &&
+                        std::ranges::find(region.metadataInputs, capture.input) ==
+                            region.metadataInputs.end() &&
+                        std::ranges::find(ordinals, ordinal) == ordinals.end())
+                        ordinals.push_back(ordinal);
+                }
+            }
+            std::vector<rt::gc_node_ref_t> contexts{fnNode};
+            auto *originalResultType = type;
+            if (!ordinals.empty()) {
+                // Only the private exec result is widened. The extracted graph and
+                // physical plan keep their existing result types and lifetimes.
+                std::vector<core::type::Type *> fields{type};
+                std::vector<rt::gc_node_ref_t> positions;
+                for (const auto ordinal : ordinals) {
+                    fields.push_back(graph->node(extracted.parameters[ordinal])->dataType());
+                    positions.push_back(draft.materializeStaticValue(
+                        core::rtdata::toSlot(static_cast<int64_t>(ordinal)),
+                        core::type::Type::Int64()));
+                }
+                type = core::type::TupleType::create(fields);
+                contexts.push_back(packGraphTuple(draft, positions));
+            }
             if (run) {
                 const auto packed = args.size() == 1 ? args.front() : packGraphTuple(draft, args);
                 call              = draft.addOperNode(
@@ -1054,7 +1087,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 call = draft.addCallNode(type, {}, draft.allocateRuntimeSlot(type));
                 draft.setNormInputs(call, args);
             }
-            draft.setWithInputs(call, std::span(&fnNode, 1));
+            draft.setWithInputs(call, contexts);
             // The callee was in no program before this edit: it is delivered because the session
             // notes it as a graph this edit made, and not because a draft reaches it (design 2.5,
             // `collectCommitClosure`; the same call `draft_outline.cpp` makes for the graph its
@@ -1083,9 +1116,43 @@ static const runtime::Program *outlineRegionsAttempt(
             for (auto member : region.members)
                 members.push_back(static_cast<rt::gc_node_ref_t>(member));
             runtime::moveStatementPlaceOnto(txn, *graph, members, call);
+            auto originalResult = call;
+            if (!ordinals.empty()) {
+                originalResult = draft.addAccsNode(
+                    originalResultType,
+                    uint32_t{0},
+                    draft.allocateRuntimeSlot(originalResultType));
+                draft.setNormInputs(originalResult, std::span(&call, 1));
+                for (size_t i = 0; i < ordinals.size(); ++i) {
+                    const auto input =
+                        static_cast<rt::gc_node_ref_t>(extracted.parameters[ordinals[i]]);
+                    auto *array       = graph->node(input)->dataType();
+                    const auto placed = draft.addAccsNode(
+                        array,
+                        static_cast<uint32_t>(i + 1),
+                        draft.allocateRuntimeSlot(array));
+                    draft.setNormInputs(placed, std::span(&call, 1));
+                    draft.setNodeOrigin(placed, graph->nodeOrigin(input));
+                    for (const auto &capture : captures) {
+                        if (capture.input != input)
+                            continue;
+                        const auto current = draft.withInputsOf(capture.closure);
+                        if (std::ranges::find(current, input) == current.end())
+                            continue;
+                        if (std::ranges::none_of(originalCaptures, [&](const OriginalCapture &old) {
+                                return old.graph == graph && old.closure == capture.closure;
+                            }))
+                            originalCaptures.push_back(
+                                {graph, capture.closure, {current.begin(), current.end()}});
+                        std::vector<rt::gc_node_ref_t> inputs(current.begin(), current.end());
+                        std::ranges::replace(inputs, input, placed);
+                        draft.setWithInputs(capture.closure, inputs);
+                    }
+                }
+            }
             for (size_t i = 0; i < region.outputs.size(); ++i) {
                 const auto old   = static_cast<rt::gc_node_ref_t>(region.outputs[i]);
-                auto replacement = call;
+                auto replacement = originalResult;
                 if (region.outputs.size() > 1) {
                     auto *fieldType = draft.header(old)->dataType;
                     if (device)
@@ -1094,7 +1161,7 @@ static const runtime::Program *outlineRegionsAttempt(
                         fieldType,
                         static_cast<uint32_t>(i),
                         draft.allocateRuntimeSlot(fieldType));
-                    draft.setNormInputs(replacement, std::span(&call, 1));
+                    draft.setNormInputs(replacement, std::span(&originalResult, 1));
                 }
                 draft.setNodeOrigin(replacement, graph->nodeOrigin(old));
                 if (device) {
@@ -1132,6 +1199,9 @@ static const runtime::Program *outlineRegionsAttempt(
         // device map, so replacing host uses cannot route them through a download.
         for (auto [old, replacement] : replacements) {
             draft.replaceAllValueUses(old, replacement);
+            for (auto &capture : originalCaptures)
+                if (capture.graph == graph)
+                    std::ranges::replace(capture.inputs, old, replacement);
             if (draft.outputNode() == old)
                 draft.setOutputNode(replacement);
             if (draft.exitNode() == old)
@@ -1167,6 +1237,12 @@ static const runtime::Program *outlineRegionsAttempt(
         firstPreview = session.prepared();
         // The preview holds the rewritten graph table before commit sets its root.
         const auto *entry       = firstPreview->graph(root->id());
+        // The provisional capture edges keep their private projections alive in
+        // this preview. Retry without them if an escape or a host read would change.
+        if (!preservesCaptureObservations(session, *firstPreview, *entry, originalCaptures)) {
+            exportsRefused = true;
+            return program;
+        }
         const auto observations = reuseResidentCaptures(
             session,
             *firstPreview,
@@ -1201,7 +1277,20 @@ static const runtime::Program *outlineRegionsAttempt(
     for (const auto &[graph, callee] : namedCallees) {
         session.edit(graph).edit().addStaticGraphRef(callee);
     }
-    return session.commit();
+    try {
+        return session.commit();
+    } catch (const rt::GraphCommitRefused &refusal) {
+        const auto &violation = refusal.violation();
+        if (!tryBlockFlow || violation.check != rt::CommitCheck::Effect)
+            throw;
+        // The commit's effect check runs before publication. An optional placement
+        // edit that cannot state its host observation is discarded and retried.
+        if (tryInputExports)
+            exportsRefused = true;
+        else
+            flowRefused = true;
+        return program;
+    }
 }
 
 const runtime::Program *outlineRegions(
@@ -1219,6 +1308,7 @@ const runtime::Program *outlineRegions(
     std::lock_guard rewriteLock(rewriteMutex);
     core::mm::NoCollectionScope noCollection;
     bool flowRefused     = false;
+    bool exportsRefused  = false;
     const auto *outlined = outlineRegionsAttempt(
         context,
         program,
@@ -1233,7 +1323,28 @@ const runtime::Program *outlineRegions(
         safeFp,
         placement,
         device && device->blocks,
-        flowRefused);
+        flowRefused,
+        true,
+        exportsRefused);
+    if (exportsRefused) {
+        outlined = outlineRegionsAttempt(
+            context,
+            program,
+            root,
+            run,
+            uri,
+            count,
+            device,
+            refuseGpuScopes,
+            error,
+            outlinesForDevice,
+            safeFp,
+            placement,
+            device && device->blocks,
+            flowRefused,
+            false,
+            exportsRefused);
+    }
     if (!flowRefused)
         return outlined;
     return outlineRegionsAttempt(
@@ -1250,7 +1361,9 @@ const runtime::Program *outlineRegions(
         safeFp,
         nullptr,
         false,
-        flowRefused);
+        flowRefused,
+        false,
+        exportsRefused);
 }
 
 const runtime::Program *
@@ -1352,10 +1465,10 @@ std::vector<RegionSegment> regionSegments(const runtime::GCGraph &graph) {
             continue;
         if (!isRegionExec(graph.nodeBodyAs<runtime::GCOperBody>(id)->oper))
             continue;
-        // The pass writes exactly one context argument: the function value that owns the
-        // segment's graph. A call without one is not a segment call and is left to the caller.
+        // The first context argument is the function value that owns the segment's graph.
+        // The optional second argument selects its private input exports.
         const auto with = graph.withInputsOf(id);
-        if (with.size() != 1)
+        if (with.empty() || with.size() > 2)
             continue;
         const auto *carried = graph.node(with.front());
         if (carried->kind != runtime::GCNodeKind::Data || carried->dataIndex >= 0)

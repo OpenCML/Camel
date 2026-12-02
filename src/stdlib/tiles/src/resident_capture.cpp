@@ -7,6 +7,7 @@
 
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/resources.h"
+#include "graph/graph_view.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"
 
@@ -212,6 +213,63 @@ bool privateCaptureUse(
 }
 
 } // namespace
+
+std::vector<RegionInputCapture> regionInputCaptures(
+    const rt::Program &program, const rt::GCGraph &graph, std::span<const size_t> members,
+    std::span<const size_t> inputs) {
+    std::vector<RegionInputCapture> result;
+    if (members.empty())
+        return result;
+    const auto live = rt::liveNodesOf(graph);
+    for (auto closure : live) {
+        if (!constructsClosure(graph, closure))
+            continue;
+        const auto normal = graph.normInputsOf(closure);
+        if (normal.size() != 1 || !graph.view().constantOf(normal.front()))
+            continue;
+        const auto eager = eagerInputs(graph, closure);
+        if (std::ranges::none_of(members, [&](size_t id) { return eager[id]; }))
+            continue;
+        for (auto input : graph.withInputsOf(closure))
+            if (deviceArrayType(graph.node(input)->dataType()) &&
+                std::ranges::find(inputs, input) != inputs.end() &&
+                std::ranges::none_of(members, [&](size_t member) {
+                    return mayChangeInput(
+                        program,
+                        graph,
+                        live,
+                        input,
+                        static_cast<rt::gc_node_ref_t>(member),
+                        closure);
+                }))
+                result.push_back({closure, input});
+    }
+    return result;
+}
+
+bool preservesCaptureObservations(
+    rt::RuntimeGraphDraftSession &session, const rt::Program &preview, const rt::GCGraph &root,
+    std::span<const OriginalCapture> originals) {
+    if (originals.empty())
+        return true;
+    std::vector<BlockCaptureInputs> overrides;
+    const ClosureTargets targets(preview, root);
+    for (const auto &original : originals) {
+        const auto *graph = preview.graph(original.graph->id());
+        const auto refs   = session.committedNodeRefs(original.graph);
+        auto inputs       = original.inputs;
+        for (auto &input : inputs)
+            input = refs[input];
+        if (refs[original.closure] == rt::kInvalidNodeRef ||
+            std::ranges::find(inputs, rt::kInvalidNodeRef) != inputs.end() ||
+            !privateCaptureUse(preview, targets, *graph, refs[original.closure]))
+            return false;
+        overrides.push_back({graph, refs[original.closure], std::move(inputs)});
+    }
+    const auto unmodified = planBlockObservations(preview, root, overrides);
+    const auto rewritten  = planBlockObservations(preview, root);
+    return unmodified && rewritten && key(*unmodified) == key(*rewritten);
+}
 
 std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
     rt::RuntimeGraphDraftSession &session, const rt::Program &preview, const rt::GCGraph &root,
