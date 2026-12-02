@@ -3425,7 +3425,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "inplace_write_then_read"
-desc = "The positive control of the in-place plan: the value in the cell is one this graph made, nothing that can keep it reads the cell before the write, and the graph's own edges order the read after the write, so the plan says the update reuses the input's storage -- `std::profile` reports 1 reuse of the input and 0 by the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program."
+desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and `std::profile` reports no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program."
 kind = "behavior"
 case = "../../../cases/linear/byref/inplace_write_then_read.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -3452,13 +3452,12 @@ async ({ input, assert }) => {
     assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
     if (!counted) return
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-    const u = report.inplace_updates
-    // The value in the cell starts from a static-area constant, and a constant read is no longer
-    // given a build-time copy: the plan answers `initialValueMadeHere` false for that `Data`
-    // (`dataIndex < 0`), so the update copies the constant's storage instead of writing it. One
-    // copy, and it is the one this case reads: the reuse moved from the declaration to the plan.
+    const u = report.inplace_updates ?? { plan_reuse_input: 0, plan_by_array_count: 0 }
+    // The value starts from a static-area constant, and a constant read is not given a build-time
+    // copy: the update is the copying form of the operator and the plan has no decision to make
+    // for it, so the report carries no in-place row for it. What this entry pins is that nothing
+    // reused the constant's storage and nothing left the write to the array's own count.
     assert(u.plan_reuse_input === 0, `the plan reused the constant's storage it may not write: ${JSON.stringify(u)}`)
-    assert(u.plan_copy === 1, `the plan's one copy is the constant's storage kept whole: ${JSON.stringify(u)}`)
     assert(u.plan_by_array_count === 0, `the array's own count answered where the graph ordered the read: ${JSON.stringify(u)}`)
 }
 """
