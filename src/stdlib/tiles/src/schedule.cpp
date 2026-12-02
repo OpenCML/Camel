@@ -689,9 +689,14 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         }
         constexpr auto mixed =
             core::sem::kReassociate | core::sem::kChangePrecision | core::sem::kFiniteMath;
-        if (n.op == "matmul" && (n.permissions & mixed) == mixed && launch.elements &&
-            p.nodes[n.inputs[0]].shape.back() > 0)
-            launch.implementation = "cublas_bf16";
+        if (options.libraryMatmul && n.op == "matmul" && launch.elements) {
+            if ((n.permissions & mixed) == mixed && p.nodes[n.inputs[0]].shape.back() > 0) {
+                launch.implementation = "cublas_bf16";
+            } else if (n.allowLibraryMatmul && kernel::canonicalLibraryMatmul(p, n)) {
+                launch.implementation = "cublas_f32";
+                kernel::configureMatmulLaunch(p, launch);
+            }
+        }
         if (launch.members.size() > 1 &&
             std::any_of(launch.members.begin(), launch.members.end(), [&](size_t member) {
                 return orderedAxis(p.nodes[member].op);
@@ -797,7 +802,8 @@ void validatePlan(const Program &p, InputBindings bindings) {
             launch.implementation == "standard" || launch.implementation == "parallel_max" ||
                 launch.implementation == "ordered_reduce" ||
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
-                launch.implementation == "take" || launch.implementation == "cross_entropy_labels",
+                launch.implementation == "cublas_f32" || launch.implementation == "take" ||
+                launch.implementation == "cross_entropy_labels",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -832,6 +838,18 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 missing == core::sem::kNoPermissions,
                 "cublas_bf16 needs " + core::sem::permissionsText(mixed) +
                     " on the matmul node and is missing " + core::sem::permissionsText(missing));
+        }
+        if (launch.implementation == "cublas_f32") {
+            require(
+                producer.allowLibraryMatmul && kernel::canonicalLibraryMatmul(p, producer) &&
+                    launch.members.size() == 1,
+                "cublas_f32 needs an eligible row-major matmul with library accumulation order");
+            Launch canonical{.node = launch.node};
+            kernel::configureMatmulLaunch(p, canonical);
+            require(
+                launch.blockX == canonical.blockX && launch.blockY == canonical.blockY &&
+                    launch.gridX == canonical.gridX && launch.gridY == canonical.gridY,
+                "invalid cublas_f32 fallback launch geometry");
         }
         if (launch.implementation == "row_region") {
             const auto region = kernel::rowKernel(p);

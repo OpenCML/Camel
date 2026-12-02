@@ -9,6 +9,7 @@ func normalize(x: f32[...]) => f32[...] {
     let e = exp(x - max<1, true>(x))
     return e / sum<1, true>(e)
 }
+#strict
 func product(x: f32[...], y: f32[...]) => f32[...] {
     return x @ y
 }

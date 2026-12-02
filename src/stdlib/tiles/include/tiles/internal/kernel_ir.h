@@ -105,6 +105,8 @@ ReductionAccess reductionAccess(
 bool canonicalAxisReduction(const Program &program, const Node &node);
 bool canonicalPointwise(const Program &program, const Node &node);
 void validateMatmulContract(const Program &program, const Node &node);
+bool canonicalLibraryMatmul(const Program &program, const Node &node);
+void configureMatmulLaunch(const Program &program, Launch &launch);
 KernelBody scalarBody(const Program &program, Launch &launch);
 KernelBody loopBody(const Program &program, Launch &launch);
 void validateLoopRegion(const Program &program, const Node &node);

@@ -114,6 +114,7 @@ class Key {
             text(n.op);
             number(static_cast<uint64_t>(n.dtype));
             number(n.permissions);
+            number(n.allowLibraryMatmul);
             number(n.semantic);
             numbers(n.shape);
             numbers(n.inputs);
@@ -159,9 +160,10 @@ class Key {
 };
 std::string planKey(const Program &p, ScheduleOptions options) {
     Key key;
-    key.number(8); // Process-local key schema; not a persistent semantic fingerprint.
+    key.number(9); // Process-local key schema; not a persistent semantic fingerprint.
     key.number(options.fuseElementwise);
     key.number(options.parallelMax);
+    key.number(options.libraryMatmul);
     key.program(p);
     return key.finish();
 }

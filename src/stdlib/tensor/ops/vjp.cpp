@@ -8,6 +8,7 @@
 #include "vjp.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/tags.h"
 
 #include "../attrs.h"
 #include "../dtype.h"
@@ -349,10 +350,13 @@ void accumulateMatmulGradients(
     vjp_node_t rhs,
     vjp_node_t dy,
     attr::AttrSetId forwardAttrs) {
-    // The gradient operators run the same licence decision as the forward matmul: tensor::fuse
-    // writes tensor.kernel on the forward node, and the rule carries that one key to the nodes it
-    // emits. Copying the whole set would also copy tensor.fusion, which describes a forward group.
-    const attr::AttrValueId kernel = attr::valueOf(forwardAttrs, kernelAttrKey());
+    // A strict forward contraction also fixes the accumulation order of each pullback, even
+    // when differentiation runs before tensor::fuse has chosen its implementation.
+    const auto permissions =
+        core::tag::permissionsInEffect(forwardAttrs, 0, core::sem::NumericPolicy::relaxed());
+    const auto kernel = !(permissions & core::sem::kReassociate)
+                            ? attr::symbol(kCanonicalKernel)
+                            : attr::valueOf(forwardAttrs, kernelAttrKey());
     const attr::AttrSetId attrs =
         kernel == attr::kNoValue ? attr::kNoAttrs : attr::single(kernelAttrKey(), kernel);
     builder.accumulateGradient(

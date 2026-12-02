@@ -5,14 +5,16 @@
 
 #include "camel/core/mm/gen.h"
 #include "camel/core/operator_semantics.h"
-#include "camel/core/tags.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/loop.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/loop.h"
 #include "camel/runtime/operator_instance.h"
+#include "src/stdlib/tensor/attrs.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
 #include <optional>
 #include <stdexcept>
@@ -41,6 +43,23 @@ ty::Type *typeOf(const rt::GCGraph &source, size_t id) {
 }
 } // namespace
 namespace {
+/// Keep the kernel choice when the selected matmul moves outside its lexical scope. The
+/// explicit permission bits travel separately. In strict mode both the device and any CPU
+/// fallback through the outlined function read the canonical choice.
+core::attr::AttrSetId matmulAttrs(const rt::GCGraph &source, rt::gc_node_ref_t ref, bool safeFp) {
+    if (source.node(ref)->kind != rt::GCNodeKind::Oper)
+        return core::attr::kNoAttrs;
+    const auto *lowering = operatorLowering(source.nodeBodyAs<rt::GCOperBody>(ref)->oper);
+    if (!lowering ||
+        (lowering->kind != LoweringKind::Matmul && lowering->kind != LoweringKind::MatmulGradient))
+        return core::attr::kNoAttrs;
+    const auto key    = tensor::kernelAttrKey();
+    const auto choice = safeFp || !allowsLibraryMatmul(source, ref)
+                            ? core::attr::symbol(tensor::kCanonicalKernel)
+                            : core::attr::valueOf(source.nodeAttrs(ref), key);
+    return choice == core::attr::kNoValue ? core::attr::kNoAttrs : core::attr::single(key, choice);
+}
+
 /// The nodes in the condition and the body regions of the LOOP node `loop`, in node order.
 std::vector<rt::gc_node_ref_t> loopInternals(const rt::GCGraph &source, rt::gc_node_ref_t loop) {
     const uint32_t cond = source.loopRegionOf(loop, rt::GCRegionKind::LoopCond);
@@ -69,7 +88,7 @@ std::vector<rt::gc_node_ref_t> loopInternals(const rt::GCGraph &source, rt::gc_n
 /// are the nodes `sourceToNode` has), and gives `sourceToNode` the copies.
 std::vector<rt::gc_node_ref_t> copyLoopNodes(
     const rt::GCGraph &source, rt::GraphDraft &draft, std::vector<rt::gc_node_ref_t> &sourceToNode,
-    rt::gc_node_ref_t loop) {
+    rt::gc_node_ref_t loop, bool safeFp) {
     const auto nodes = loopInternals(source, loop);
     for (auto ref : nodes) {
         const auto *node = source.node(ref);
@@ -93,6 +112,7 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
                  .runtimeFlags = node->flags,
                  .origin       = source.nodeOrigin(ref),
                  .permissions  = permissions,
+                 .attrs        = matmulAttrs(source, ref, safeFp),
                  .payload      = source.nodePayloadBytes(ref)});
         }
         draft.setNodeOrigin(sourceToNode[ref], source.nodeOrigin(ref));
@@ -147,7 +167,8 @@ void makeLoopRegions(
 }
 } // namespace
 
-RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id) {
+RegionDraft
+extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, bool safeFp) {
     require(!region.members.empty() && !region.outputs.empty(), "empty region or result");
     RegionDraft result{
         rt::GraphTransaction::open(id),
@@ -216,7 +237,7 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
         // into the draft first, the LOOP node takes their results as its With inputs.
         std::vector<rt::gc_node_ref_t> loopNodes;
         if (node->kind == rt::GCNodeKind::Loop) {
-            loopNodes = copyLoopNodes(source, draft, result.sourceToNode, ref);
+            loopNodes = copyLoopNodes(source, draft, result.sourceToNode, ref, safeFp);
             for (auto input : source.withInputsOf(ref))
                 captures.push_back(mapped(input));
         } else {
@@ -235,6 +256,7 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
              .runtimeFlags = node->flags,
              .origin       = source.nodeOrigin(ref),
              .permissions  = permissions,
+             .attrs        = matmulAttrs(source, ref, safeFp),
              .payload      = source.nodePayloadBytes(ref),
              .normInputs   = inputs,
              .withInputs   = captures});

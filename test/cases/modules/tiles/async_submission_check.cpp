@@ -160,6 +160,59 @@ void testNativeGemm() {
         std::cout << "tiles cuBLAS: BF16 and f32 share a handle correctly\n";
 }
 
+void testMissingGemmLibrary() {
+    namespace sem = camel::core::sem;
+    const std::string uri = "tilestest:gemm_fallback";
+    const auto f32 = camel::core::type::TypeCode::Float32;
+    auto &table = camel::core::OperatorTable::instance();
+    const auto id = table.intern(uri);
+    sem::OperatorSemantics declaration{
+        .key = sem::OperatorKey::of(uri),
+        .laws = {{.name = "fma", .kind = sem::LawKind::FmaChain,
+                  .input = f32, .accumulator = f32, .result = f32}}};
+    table.declareSemantics(uri, declaration);
+    Program p;
+    p.contracts = {{.uri = uri, .key = declaration.key, .declaration = table.semantics(id)}};
+    p.nodes = {{.op = "input", .shape = {2, 2}, .data = {1, 2, 3, 4}},
+               {.op = "input", .shape = {2, 3}, .data = {5, 6, 7, 8, 9, 10}},
+               {.op = "matmul", .shape = {2, 3}, .inputs = {0, 1}, .allowLibraryMatmul = true,
+                .semantic = 0}};
+    p.outputs = {2};
+    auto &map = p.nodes.back().indexing.emplace();
+    const auto row = map.exprs.dim(0), col = map.exprs.dim(1), inner = map.exprs.dim(2);
+    const auto two = map.exprs.constant(2), three = map.exprs.constant(3);
+    map.domain.dims = {{"row", two, sem::DimRole::Parallel}, {"col", three, sem::DimRole::Parallel},
+                       {"inner", two, sem::DimRole::Reduction}};
+    map.norm = {{.kind = sem::AccessKind::Affine, .coords = {row, inner}},
+                {.kind = sem::AccessKind::Affine, .coords = {inner, col}}};
+    map.output = {.coords = {row, col}, .mode = sem::WriteMode::Combine};
+    map.law = 0;
+    const auto program = generated(std::move(p));
+    require(program->launches.size() == 1 && program->launches.front().implementation == "cublas_f32",
+            "missing-library test did not select an f32 library GEMM");
+    unsigned attempts = 0;
+    const auto result = submitWithGemmFactory(program, [&](auto, auto) -> std::shared_ptr<MixedGemm> {
+        ++attempts;
+        throw GemmUnavailable("test cuBLAS library is unavailable");
+    });
+    result.completion->wait();
+    const std::array<float, 6> expected{21, 24, 27, 47, 54, 61};
+    const auto payload = downloadValue(*result.outputs.at(0));
+    require(attempts == 1 && payload.size() == sizeof(expected) &&
+                std::memcmp(payload.data(), expected.data(), sizeof(expected)) == 0,
+            "missing optional library did not execute the generated matrix kernel");
+    bool propagated = false;
+    try {
+        (void)submitWithGemmFactory(program, [](auto, auto) -> std::shared_ptr<MixedGemm> {
+            throw std::runtime_error("test GEMM initialization error");
+        });
+    } catch (const std::runtime_error &error) {
+        propagated = std::string(error.what()) == "test GEMM initialization error";
+    }
+    require(propagated, "a GEMM initialization error was treated as a missing library");
+    std::cout << "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate\n";
+}
+
 void testNativeChain() {
     Program p;
     p.nodes = {
@@ -476,6 +529,7 @@ int main() {
     try {
         runMemoryPoolChecks();
         testNativeGemm();
+        testMissingGemmLibrary();
         testNativeChain();
         testFaultChain();
         testTakeFaultCompletion();

@@ -23,6 +23,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
+#include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/tensor/ops/registry.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -124,6 +125,16 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         if (elementTypeOf(identity.scalarWidth) == conversion->source)
             return &identity;
     return nullptr;
+}
+
+bool allowsLibraryMatmul(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
+    const auto choice = core::attr::valueOf(graph.nodeAttrs(node), tensor::kernelAttrKey());
+    if (choice != core::attr::kNoValue &&
+        core::attr::value(choice).text == tensor::kCanonicalKernel)
+        return false;
+    const auto permissions =
+        core::tag::effectivePermissions(graph, node, core::sem::NumericPolicy::relaxed());
+    return (permissions & core::sem::kReassociate) != 0;
 }
 
 namespace {
@@ -1030,16 +1041,24 @@ class Compiler {
                 knownResult = graph.node(id)->dataType();
         }
         auto out = operation(oper, args, indexed, knownResult);
-        // Only the nodes synthesized for this operator inherit its lexical grant.
+        // Only the nodes synthesized for this operator inherit its lexical grant. Matmul
+        // additionally uses the relaxed default to choose an accumulation order. This also
+        // applies to the matmul synthesized by a gradient, whose choice travels from its primal.
         const auto permissions = camel::core::tag::effectivePermissions(
             graph,
             id,
             core::sem::NumericPolicy::explicitOnly());
         for (size_t i = first; i < program.nodes.size(); ++i) {
-            program.nodes[i].permissions = permissions;
-            program.nodes[i].origin      = graph.nodeOrigin(id);
-            if (program.nodes[i].semantic == SIZE_MAX)
-                program.nodes[i].semantic = semantic;
+            auto &node       = program.nodes[i];
+            node.permissions = permissions;
+            node.origin      = graph.nodeOrigin(id);
+            if (node.semantic == SIZE_MAX)
+                node.semantic = semantic;
+            if (node.op == "matmul") {
+                node.allowLibraryMatmul = allowsLibraryMatmul(graph, id);
+                if (!node.allowLibraryMatmul)
+                    node.permissions = core::sem::kNoPermissions;
+            }
         }
         // The operator's instance describes its result, never a synthetic argument.
         if (out.tensor != SIZE_MAX && out.tensor >= first && !program.nodes[out.tensor].indexing)

@@ -457,7 +457,7 @@ void declareBodiesOverDrafts(runtime::RuntimeGraphDraftSession &session) {
 const runtime::Program *outlineRegions(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
-    bool refuseGpuScopes, slot_t *error, bool outlinesForDevice) {
+    bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp) {
     namespace rt = runtime;
     if (device &&
         (!device->upload || !device->execute || !device->download || run != device->execute))
@@ -791,7 +791,7 @@ const runtime::Program *outlineRegions(
         }
         std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> replacements;
         for (const auto &region : analysis.regions) {
-            auto extracted  = extractRegion(*graph, region, context.graphIds().allocate());
+            auto extracted  = extractRegion(*graph, region, context.graphIds().allocate(), safeFp);
             const auto name = graph->name() + "/tiles.region/" + std::to_string(count++);
             auto *callee    = extracted.graph->edit().encode(name, name);
             auto *fn        = ::Function::create(

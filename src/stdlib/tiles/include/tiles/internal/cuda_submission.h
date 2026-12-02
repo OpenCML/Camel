@@ -11,12 +11,19 @@
 #include "tiles/device.h"
 #include "tiles/internal/cuda_resources.h"
 #include "tiles/internal/kernel_fault.h"
+#include "tiles/internal/submission.h"
 #include <condition_variable>
 #include <exception>
+#include <functional>
 #include <mutex>
 #include <optional>
 
 namespace camel::tiles::cuda_detail {
+class MixedGemm;
+using GemmFactory = std::function<std::shared_ptr<MixedGemm>(std::shared_ptr<Backend>, CUstream)>;
+SubmittedProgram
+submitWithGemmFactory(std::shared_ptr<const Program> program, const GemmFactory &factory);
+
 class Submission final : public DeviceCompletion {
     enum class State { Open, Recorded, Completing, Complete };
     std::shared_ptr<Backend> backend_;

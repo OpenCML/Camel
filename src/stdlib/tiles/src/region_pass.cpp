@@ -23,13 +23,14 @@ class RegionPass final : public RuntimeGraphRewritePass {
     /// fold is the one `std::cxx::fold` runs (`foldTypedOperators`), and the number is the
     /// declaration's, so no default is stated here (see config.h, RewriteConfig).
     size_t constantBudgetBytes_;
+    bool safeFp_;
 
   public:
     RegionPass(
         const core::context::context_ptr_t &context, SegmentDeviceOps preferred,
-        size_t constantBudgetBytes)
+        size_t constantBudgetBytes, bool safeFp)
         : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
-          constantBudgetBytes_(constantBudgetBytes) {}
+          constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp) {}
     const runtime::Program *apply(const runtime::Program *program, std::ostream &out) override {
         // A `#gpu` scope's gradient is not expanded here: `grad` and `with_grad` are macro
         // operators, and the pass that builds their derived graph ahead of time is `std::macro`
@@ -75,7 +76,9 @@ class RegionPass final : public RuntimeGraphRewritePass {
             count,
             &preferred_,
             /*refuseGpuScopes=*/true,
-            &refusal);
+            &refusal,
+            /*outlinesForDevice=*/false,
+            safeFp_);
         if (refusal != NullSlot) {
             // A `#gpu` scope holds an operator the device cannot run: the pass cannot keep the
             // scope's promise, so it fails, and its failure is an error value (design principles
@@ -94,18 +97,15 @@ class RegionPass final : public RuntimeGraphRewritePass {
 };
 } // namespace
 void registerRegionPass(SegmentDeviceOps preferred) {
-    // The pass is `tiles::compile` of the declaration (`stdlib/tiles.cml`): its one parameter,
-    // `constant_budget`, says how many bytes of constants the fold it runs may materialize. The
-    // declaration's default is the only place that number is written down -- no constant stands
-    // behind it in C++ (config.h, RewriteConfig), because a second copy drifts with no reading to
-    // show it, and the pipeline's `constant_budget=` word and the declaration are one thing.
+    // The defaults for the fold budget and numerical policy come from `stdlib/tiles.cml`.
     PassDescriptor descriptor;
     descriptor.make =
         [preferred](const core::context::context_ptr_t &context, const PassArgs &args) {
             return std::make_unique<RegionPass>(
                 context,
                 preferred,
-                camel::execute::constantBudgetOf(args));
+                camel::execute::constantBudgetOf(args),
+                args.getBool("safe_fp"));
         };
     registerModulePass("tiles:compile", std::move(descriptor));
     // The pass reads the kernel, tile and permission facts of the nodes it compiles.

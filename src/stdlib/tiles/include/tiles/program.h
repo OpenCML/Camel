@@ -59,6 +59,7 @@ struct Node {
     std::vector<size_t> strides;
     DType dtype                           = DType::F32;
     core::sem::PermissionMask permissions = core::sem::kNoPermissions;
+    bool allowLibraryMatmul = false; // The graph permits a library accumulation order.
     size_t semantic =
         SIZE_MAX; // Originating operator contract; absent for native/synthetic inputs.
     // Owned core declaration instance, specialized to this call; no graph or GC pointers.
@@ -83,6 +84,7 @@ struct Launch {
 struct ScheduleOptions {
     bool fuseElementwise = true;
     bool parallelMax     = true;
+    bool libraryMatmul   = true;
 };
 // Planning may precede value binding. Execution always requires complete inputs.
 enum class InputBindings { Required, Deferred };

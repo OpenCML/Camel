@@ -3,8 +3,8 @@
 
 // Scoped execution, resident allocation ownership and GPU benchmark measurements.
 
-#include "tiles/dtype.h"
 #include "tiles/device.h"
+#include "tiles/dtype.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/mixed_gemm.h"
 #include "tiles/internal/profile_hooks.h"
@@ -20,8 +20,10 @@
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -48,7 +50,8 @@ struct ValueDependencies {
     std::vector<size_t> inputs;
     bool relaxed = false;
 };
-ValueDependencies valueDependencies(const Program &program, size_t output);
+ValueDependencies valueDependencies(
+    const Program &program, size_t output, const std::vector<bool> *libraryOutputs = nullptr);
 
 ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     const auto &region        = *producer.loop;
@@ -110,7 +113,8 @@ ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     return result;
 }
 
-ValueDependencies valueDependencies(const Program &program, size_t output) {
+ValueDependencies
+valueDependencies(const Program &program, size_t output, const std::vector<bool> *libraryOutputs) {
     constexpr auto relaxed = core::sem::kReassociate | core::sem::kContract |
                              core::sem::kApproxMath | core::sem::kChangePrecision;
     std::vector<bool> visited(program.nodes.size());
@@ -133,16 +137,13 @@ ValueDependencies valueDependencies(const Program &program, size_t output) {
             pending.insert(pending.end(), dependencies.inputs.begin(), dependencies.inputs.end());
             continue;
         }
-        result.relaxed = result.relaxed || bool(node.permissions & relaxed);
+        result.relaxed = result.relaxed || bool(node.permissions & relaxed) ||
+                         (libraryOutputs && (*libraryOutputs)[id]);
         if (node.op == "input")
             result.inputs.push_back(id);
         pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
     }
     return result;
-}
-
-bool outputHasRelaxedDependency(const Program &program, size_t output) {
-    return valueDependencies(program, output).relaxed;
 }
 
 // Exported resident storage: a share of one pooled device lease plus the logical
@@ -175,6 +176,18 @@ struct OwnedAllocation final : DeviceStorage {
 };
 
 // Production submissions and benchmarks share allocation, uploads and launches.
+std::optional<GemmPrecision> gemmPrecision(const Launch &stage) {
+    if (stage.implementation == "cublas_f32")
+        return GemmPrecision::F32;
+    if (stage.implementation == "cublas_bf16")
+        return GemmPrecision::BF16;
+    return std::nullopt;
+}
+
+const GemmFactory defaultGemmFactory = [](std::shared_ptr<Backend> backend, CUstream stream) {
+    return std::make_shared<MixedGemm>(std::move(backend), stream);
+};
+
 // Benchmarks explicitly complete upload before timing; production records one
 // completion after all work. Allocation reuse requires restoring every input.
 class DeviceRun {
@@ -198,7 +211,7 @@ class DeviceRun {
   public:
     DeviceRun(
         std::shared_ptr<const Program> snapshot, Api &a, ModuleLease module,
-        std::shared_ptr<Submission> pending = {})
+        std::shared_ptr<Submission> pending = {}, const GemmFactory &makeGemm = defaultGemmFactory)
         : moduleLease(std::move(module)), programOwner(std::move(snapshot)), program(*programOwner),
           api(a), submission(std::move(pending)),
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
@@ -267,13 +280,26 @@ class DeviceRun {
                 hostOffset += storage.size();
             }
         }
+        const auto needsBf16 = std::ranges::any_of(p.launches, [](const Launch &s) {
+            return gemmPrecision(s) == GemmPrecision::BF16;
+        });
+        if (std::ranges::any_of(p.launches, [](const Launch &s) {
+                return gemmPrecision(s).has_value();
+            })) {
+            try {
+                mixedGemm = makeGemm(moduleLease.backend, resources.stream);
+                if (!mixedGemm)
+                    throw std::logic_error("missing cuBLAS handle after initialization");
+            } catch (const GemmUnavailable &) {
+                if (needsBf16)
+                    throw;
+                // The f32 plan includes the canonical kernel for this capability miss.
+            }
+            if (mixedGemm && submission)
+                submission->keepAlive(mixedGemm);
+        }
         for (const auto &launch : p.launches) {
-            if (launch.implementation == "cublas_bf16") {
-                if (!mixedGemm) {
-                    mixedGemm = std::make_shared<MixedGemm>(moduleLease.backend, resources.stream);
-                    if (submission)
-                        submission->keepAlive(mixedGemm);
-                }
+            if (mixedGemm && gemmPrecision(launch)) {
                 kernels.push_back(nullptr);
                 continue;
             }
@@ -286,6 +312,12 @@ class DeviceRun {
     }
     CUstream stream() const { return resources.stream; }
     CUdeviceptr faultSlot() const { return fault; }
+    std::string_view executedImplementation(size_t stage) const {
+        const auto &launch = program.launches.at(stage);
+        if (launch.implementation == "cublas_f32" && kernels.at(stage))
+            return "standard";
+        return launch.implementation;
+    }
     void upload(bool complete = true) {
         if (fault)
             api.check(
@@ -314,24 +346,24 @@ class DeviceRun {
             const auto &s = program.launches[i];
             if (!kernel::launchWorkItems(program, s))
                 continue;
-            if (s.implementation == "cublas_bf16") {
-                mixedGemm->run(program, program.nodes[s.node], pointers);
-                continue;
+            if (kernels[i]) {
+                api.check(
+                    api.cuLaunchKernel(
+                        kernels[i],
+                        s.gridX,
+                        s.gridY,
+                        1,
+                        s.blockX,
+                        s.blockY,
+                        1,
+                        0,
+                        resources.stream,
+                        args,
+                        nullptr),
+                    "launch kernel");
+            } else {
+                mixedGemm->run(program, program.nodes[s.node], pointers, *gemmPrecision(s));
             }
-            api.check(
-                api.cuLaunchKernel(
-                    kernels[i],
-                    s.gridX,
-                    s.gridY,
-                    1,
-                    s.blockX,
-                    s.blockY,
-                    1,
-                    0,
-                    resources.stream,
-                    args,
-                    nullptr),
-                "launch kernel");
             if (profile_hooks::kernel) {
                 profile_hooks::kernel(s.name.c_str());
             }
@@ -664,7 +696,8 @@ std::vector<std::byte> execute(std::shared_ptr<const Program> snapshot) {
     return result;
 }
 
-SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
+SubmittedProgram cuda_detail::submitWithGemmFactory(
+    std::shared_ptr<const Program> snapshot, const GemmFactory &factory) {
     if (!snapshot)
         throw std::invalid_argument("missing Tiles program snapshot");
     const auto &p = *snapshot;
@@ -674,7 +707,7 @@ SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
     auto module = b->module(p.source);
     auto completion =
         std::make_shared<Submission>(b, std::make_unique<Resources>(b), snapshot, module);
-    DeviceRun run(std::move(snapshot), b->api, std::move(module), completion);
+    DeviceRun run(std::move(snapshot), b->api, std::move(module), completion, factory);
     run.upload(false);
     run.launch();
     SubmittedProgram submitted{run.retainOutputs(false), completion};
@@ -682,6 +715,10 @@ SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
         output->completion = completion;
     completion->finish(run.faultSlot());
     return submitted;
+}
+
+SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
+    return cuda_detail::submitWithGemmFactory(std::move(snapshot), defaultGemmFactory);
 }
 
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program> snapshot) {
@@ -701,7 +738,7 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         }))
         throw std::runtime_error("benchmark requires a nonempty computed output");
     Program reference = program;
-    generate(reference, {.fuseElementwise = false, .parallelMax = false});
+    generate(reference, {.fuseElementwise = false, .parallelMax = false, .libraryMatmul = false});
     auto start              = Clock::now();
     Backend &b              = backend();
     double initializationMs = elapsed(start);
@@ -720,8 +757,8 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         {"repetitions", 21},
         {"timing", "CUDA event span including launch gaps; inputs restored before every sample"},
         {"includes_graph_specialization", false},
-        {"reference_policy", {{"fuse_elementwise", false}, {"parallel_max", false}}},
-        {"identical_device_code", program.source == reference.source}};
+        {"reference_policy",
+         {{"fuse_elementwise", false}, {"parallel_max", false}, {"library_matmul", false}}}};
     report["output_shapes"] = json::array();
     report["output_dtypes"] = json::array();
     for (auto output : program.outputs)
@@ -743,6 +780,7 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         std::make_shared<const Program>(std::move(reference))};
     const char *names[] = {"optimized", "unfused"};
     std::unique_ptr<DeviceRun> runs[2];
+    std::vector<bool> libraryOutputs(program.nodes.size());
     for (size_t i = 0; i < 2; ++i) {
         const auto &p                 = *plans[i];
         auto &r                       = report[names[i]];
@@ -753,10 +791,20 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         r["compile_load_host_ms"]     = elapsed(start);
         start                         = Clock::now();
         runs[i]                       = std::make_unique<DeviceRun>(plans[i], b.api, module);
+        r["executed_implementations"] = json::array();
+        for (size_t stage = 0; stage < p.launches.size(); ++stage) {
+            const auto implementation = runs[i]->executedImplementation(stage);
+            r["executed_implementations"].push_back(implementation);
+            if (i == 0 && (implementation == "cublas_f32" || implementation == "cublas_bf16"))
+                libraryOutputs[p.launches[stage].node] = true;
+        }
         r["allocation_setup_host_ms"] = elapsed(start);
         r["device_ms"]                = json::array();
         r["upload_host_ms"]           = json::array();
     }
+    report["identical_device_code"] =
+        plans[0]->source == plans[1]->source && report["optimized"]["executed_implementations"] ==
+                                                    report["unfused"]["executed_implementations"];
     Event begin(b.api), end(b.api);
     std::vector<std::byte> results[2];
     for (size_t i = 0; i < 2; ++i) {
@@ -774,7 +822,8 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
             const size_t count = elements(node.shape), length = bytes(node);
             if (length > results[0].size() - offset || length > results[1].size() - offset)
                 throw std::runtime_error("incomplete benchmark output");
-            if (!isFloating(node.dtype) || !outputHasRelaxedDependency(program, output)) {
+            if (!isFloating(node.dtype) ||
+                !valueDependencies(program, output, &libraryOutputs).relaxed) {
                 bitwiseElements += count;
                 if (length &&
                     std::memcmp(results[0].data() + offset, results[1].data() + offset, length))

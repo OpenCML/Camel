@@ -13,6 +13,17 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "f32_gemm_dispatch"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/f32_gemm_dispatch.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["f32 GEMM dispatch passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
 name = "label_loss_and_faults"
 kind = "behavior"
 tool = "python"
@@ -240,7 +251,9 @@ for (const r of records) {
   }
 }
 assert(records[0].optimized.plan.kernels === 1 && records[0].unfused.plan.kernels === 5, 'missing unfused control')
-assert(records[2].identical_device_code === true, 'matmul must be the same-code noise control')
+assert(records[2].identical_device_code === true, 'strict matmul must be the same-code noise control')
+assert(records[2].optimized.executed_implementations.join(',') === 'standard' &&
+       records[2].unfused.executed_implementations.join(',') === 'standard', 'noise control must execute the generated kernel twice')
 assert(records[3].optimized.plan.stages[0].implementation === 'parallel_max', 'missing parallel reduction')
 assert(records[3].unfused.plan.stages[0].implementation === 'standard', 'missing serial reduction control')
 }
@@ -1300,7 +1313,7 @@ tool = "python"
 case = "../../cases/modules/tiles/async_submission.py"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles async take: wait and ready preserve the first invalid i64 index on empty rows", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
+expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate", "tiles async take: wait and ready preserve the first invalid i64 index on empty rows", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
 timeout_ms = 120000
 
 [[tests]]

@@ -33,6 +33,8 @@ void kernel::emitCUDA(Program &p) {
             code << '\n';
             continue;
         }
+        if (launch.implementation == "cublas_f32")
+            code << "// cuBLAS FP32 candidate. The entry below is its canonical fallback.\n";
         code << "// " << n.op << "\nextern \"C\" __global__ void " << launch.name
              << "(float** v) {\n";
         if (launch.implementation == "row_region") {

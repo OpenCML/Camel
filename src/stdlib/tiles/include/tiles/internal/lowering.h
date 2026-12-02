@@ -58,6 +58,9 @@ struct OperatorLowering {
 
 const OperatorLowering *operatorLowering(core::OperId oper);
 
+/// Whether this graph node licenses a library matmul accumulation order.
+bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
+
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(
