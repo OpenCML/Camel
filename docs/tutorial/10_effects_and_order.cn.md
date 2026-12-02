@@ -112,7 +112,7 @@ six
 
 ## `var` 与写入的顺序
 
-`var` 是能写的格子；写与读的先后同样来自写它的那个同步块。[`examples/10_var_order.cml`](examples/10_var_order.cml)：
+`var` 是可以改指新值的名字；写与读的先后同样来自写它的那个同步块。[`examples/10_var_order.cml`](examples/10_var_order.cml)：
 
 ```cml
 // A `var` and the order of its writes: in a sync body the statements run in the order written, a
@@ -168,7 +168,7 @@ help: An assignment stores a value for whatever reads the variable afterwards, a
   `c = 3` 在它之后，改不到它。所以 `before` 是 `2`，与最后的 `c` 无关。
 
 最后那句 `c = 3` 写下的值没有任何地方读，所以它报了上面那条警告：**写之后没有任何地方再读这个变量，写进去的
-值就没人用**。这是下面那条规则的引子。同一个格子、两种函数体，输出一样，报的都是同一条——给 `var` 赋值不是
+值就没人用**。这是下面那条规则的引子。同一个变量、两种函数体，输出一样，报的都是同一条——给 `var` 赋值不是
 效应（[设计原则 3.1](../design-principles.cn.md#31-按依赖求值)、3.3），所以这里报的是"这个值没人用"，不是
 "这次赋值有副作用"
 （[`examples/10_write_nobody_reads.cml`](examples/10_write_nobody_reads.cml)）：
@@ -291,7 +291,7 @@ camel docs/tutorial/examples/10_same_resource.cml
 ```cml
 // What a call touches: a resource of the module, a group of them, a handle type and `uses` on a
 // handle parameter. A variable is never written in a clause -- a `var` parameter is declared by the
-// `var` in the parameter list and its uses are measured from the body -- so `bump` writes the cell
+// `var` in the parameter list and its uses are measured from the body -- so `bump` writes the variable
 // it is handed and every clause here names exactly what its body reaches.
 // Run: camel docs/tutorial/examples/10_resources.cml
 
@@ -358,7 +358,7 @@ camel docs/tutorial/examples/10_resources.cml
 ```
 
 三行都在说"这个调用会碰到什么"：`read_id` 碰它收到的那个句柄，`tick` 碰 `console` 这一组（展开成 `db` 与
-`console`），`bump` 碰调用方给它的那个格子。**这就是资源推断**：不必手写，图上看得到；手写出来的是承诺，函数体
+`console`），`bump` 碰调用方给它的那个变量。**这就是资源推断**：不必手写，图上看得到；手写出来的是承诺，函数体
 超出就是编译错误（下面几条）。
 
 写错了会看到什么（都是编译错误）：
@@ -503,16 +503,14 @@ camel: 1 error
 
 ## 在图上
 
-把 [`examples/10_var_order.cml`](examples/10_var_order.cml) 的 `twice` 画出来（`camel docs/tutorial/examples/10_var_order.cml std::rgir std::nop`，本书的图都由第 1 章那个脚本生成）：
+看 [`examples/10_var_order.cml`](examples/10_var_order.cml) 的 `twice`（`camel docs/tutorial/examples/10_var_order.cml std::rgir std::nop` 会打印它的子图）。`var` 在图上没有自己的节点：它是一个名字，每次写都让名字指向一个新值。
 
-![twice 的子图：`var c` 是一个格子，两次写入之间有同步边](images/10_var_order.svg)
-
-- `N09` 是 `var c = 0` 建出来的那个**格子**（`:var/new`）：`var` 在图上是"一个建格子的节点 + 普通的读写"，
-  不是一个会自己变的变量。
-- `N0A`、`N0B` 是两次 `bump` 调用，**它们之间有一条同步边**（虚线，`type="CTRL"`）：写在同步块里，所以
-  后一次在前一次之后。**它们之间还有一条顺序边**（点线，`type="ORDER"`）：同一个格子的两次写之间只有先后，
-  顺序边不传递"被用到"，哪一次真的执行看有没有读接到它。这就是 `2` 的来源。
-- `N0C`（`:var/get`）读的是那个格子，`N0D` 是 `GATE`：同步链的末尾把值经它交出去，它一头读值、一头接链尾，
+- `var c = 0` 只建出 `0` 这一个节点，`c` 是它的名字。
+- 两次 `bump(c)` 是两个节点。每个读 `c` 此刻所指的值，交回 `var` 形参的新值；调用把这个值写回，所以第一次调用之后
+  `c` 指向第一次调用的结果，第二次之后指向第二次的结果。**第二次调用经数据边读第一次调用的结果**：这条边排定了
+  先后，也让第一次写入被需要。**它们之间还有一条同步边**（虚线，`type="CTRL"`）：写在同步块里，所以后一次在前一次之后。
+- `return c` 读第二次调用的结果，这就是 `2` 的来源。第一次写入并不是没人读的值：第二次调用要用它。
+- 同步链末尾只有在函数交出的值不是从最后一条语句算出来的时候才会有 `GATE`：它一头读值、一头接链尾，
   值原样放行（[设计稿：图上的三种边](../design/effects/edges.cn.md)）。
 
 图上有三类边，这一章把后两类认全了：
@@ -521,7 +519,7 @@ camel: 1 error
 |---|---|---|
 | 数据边 | 值从哪来；被用到的节点把"被用到"传给它读的节点 | 值的传递 |
 | 同步边 | 先后，并且前一条因此被用到 | 同步块里相邻的语句 |
-| 顺序边 | 只排先后，**不**传递"被用到" | 同一资源上的效应之间；同一 `var` 的写与写之间 |
+| 顺序边 | 只排先后，**不**传递"被用到" | 同一资源上的效应之间 |
 
 **只有数据边与同步边决定"执行不执行"**；顺序边只管"都执行时谁在前"。这一条推论很值钱：一个效应只要没人要、
 又不在同步块里，它可以整个不执行——这一章开头那个 `1` 就是这么来的。
