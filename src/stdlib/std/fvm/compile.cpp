@@ -257,6 +257,10 @@ static bytecode_vec_t compileRuntimeGraph(
                     break;
                 case camel::runtime::ExecLoopEvent::End:
                     bytecodes[loopTestPc.at(code / 3)].fastop[0] = as_index(eventPc);
+                    // Its guard record, when it has one, stops to the same End.
+                    if (loop.guardIndex != UINT32_MAX) {
+                        bytecodes[loopTestPc.at(loop.guardIndex)].fastop[0] = as_index(eventPc);
+                    }
                     appendBytecode(
                         bytecodes,
                         OpCode::LEND,

@@ -340,6 +340,9 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     const camel::runtime::ExecPlan &plan = root->execPlan();
     for (size_t i = 0; i < plan.loops.size(); ++i) {
         const camel::runtime::ExecLoop &loop = plan.loops[i];
+        if (loop.guard) {
+            continue; // the test before a condition, not a repetition
+        }
         os << "EACH_PLAN " << i << " join=" << static_cast<int>(loop.join)
            << " cond=" << (loop.hasCond ? 1 : 0) << " iterates=" << loop.iterates
            << " round=" << loop.roundSlot << " body=[" << loop.condEnd << "," << loop.position

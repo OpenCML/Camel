@@ -274,6 +274,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         uint32_t code;
     };
     std::vector<Event> events;
+    std::vector<uint32_t> guarded; // the repetitions that get a guard record
     std::optional<ControlRegions> regions;
     for (uint32_t li = 0; li < plan.topo.size(); ++li) {
         const gc_node_ref_t ref = plan.topo[li];
@@ -542,10 +543,27 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.begin   = !condEmpty ? condFirst : (!bodyEmpty ? bodyFirst : li);
         loop.condEnd = !bodyEmpty ? bodyFirst : li;
         events.push_back({loop.begin, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Begin)});
+        // An EACH with a condition gets a guard record (ExecLoop::guard) after the repetitions.
+        if (each && loop.hasCond) {
+            guarded.push_back(index);
+        }
         events.push_back(
             {loop.condEnd, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
         events.push_back({li, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::End)});
         plan.loops.push_back(loop);
+    }
+    // The test an EACH with a condition makes before its condition runs: one more record, after the
+    // repetitions, whose one event is a Test at the repetition's first node.
+    for (const uint32_t parent : guarded) {
+        ExecLoop guard      = plan.loops[parent];
+        guard.guard         = true;
+        guard.hasCond       = false;
+        guard.condPortCount = 0;
+        const uint32_t at   = static_cast<uint32_t>(plan.loops.size());
+        plan.loops[parent].guardIndex = at;
+        events.push_back(
+            {guard.begin, guard.position, at * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
+        plan.loops.push_back(guard);
     }
     if (plan.loops.empty()) {
         return;
@@ -556,14 +574,17 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.stateSlots = plan.loopSlots.data() + loop.stateSlotsOffset;
         }
     }
-    std::stable_sort(events.begin(), events.end(), [](const Event &a, const Event &b) {
+    std::stable_sort(events.begin(), events.end(), [&plan](const Event &a, const Event &b) {
         if (a.position != b.position) {
             return a.position < b.position;
         }
         if (a.loopEnd != b.loopEnd) {
             return a.loopEnd > b.loopEnd; // the outer loop first
         }
-        return a.code % 3 < b.code % 3;
+        if (a.code % 3 != b.code % 3) {
+            return a.code % 3 < b.code % 3;
+        }
+        return plan.loops[a.code / 3].guard && !plan.loops[b.code / 3].guard; // the guard first
     });
     plan.loopEventOffsets.assign(plan.topo.size() + 1, 0);
     for (const Event &event : events) {
