@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "compile.h"
-#include "version_state.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
@@ -17,7 +16,9 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/reachable.h"
 #include "graph/graph_view.h"
+#include "inline_operators_registry.h"
 #include "runtime/graph_build.h"
+#include "version_state.h"
 #include <algorithm>
 #include <iostream>
 
@@ -94,49 +95,11 @@ static std::optional<MarkOpCode> markOpCodeOf(camel::core::OperId id) {
     return std::nullopt;
 }
 
-/// The operators the bytecode runs as one instruction, by OperId (the table is built once, from
-/// the URIs, when the first graph is compiled).
+/// The operators the bytecode runs as one instruction, by OperId. The names they are built from,
+/// and the instruction each becomes, live in `inline_operators_registry.cpp`: the back end's one
+/// spelling of an operator name, beside the instruction it reaches.
 const std::unordered_map<camel::core::OperId, OpCode> &getSupportedInlineOperatorsMap() {
-    static const std::unordered_map<std::string_view, OpCode> byUri = {
-        {":op/add_i", OpCode::IADD},      {":op/add_l", OpCode::LADD},
-        {":op/add_f", OpCode::FADD},      {":op/add_d", OpCode::DADD},
-
-        {":op/sub_i", OpCode::ISUB},      {":op/sub_l", OpCode::LSUB},
-        {":op/sub_f", OpCode::FSUB},      {":op/sub_d", OpCode::DSUB},
-
-        {":op/mul_i", OpCode::IMUL},      {":op/mul_l", OpCode::LMUL},
-        {":op/mul_f", OpCode::FMUL},      {":op/mul_d", OpCode::DMUL},
-
-        {":op/div_i", OpCode::IDIV},      {":op/div_l", OpCode::LDIV},
-        {":op/div_f", OpCode::FDIV},      {":op/div_d", OpCode::DDIV},
-
-        {":op/mod_i", OpCode::IMOD},      {":op/mod_l", OpCode::LMOD},
-
-        {":op/lt_i", OpCode::ILT},        {":op/lt_l", OpCode::LLT},
-        {":op/lt_f", OpCode::FLT},        {":op/lt_d", OpCode::DLT},
-
-        {":op/gt_i", OpCode::IGT},        {":op/gt_l", OpCode::LGT},
-        {":op/gt_f", OpCode::FGT},        {":op/gt_d", OpCode::DGT},
-
-        {":op/eq_i", OpCode::IEQ},        {":op/eq_l", OpCode::LEQ},
-        {":op/eq_f", OpCode::FEQ},        {":op/eq_d", OpCode::DEQ},
-
-        {":op/le_i", OpCode::ILE},        {":op/le_l", OpCode::LLE},
-        {":op/le_f", OpCode::FLE},        {":op/le_d", OpCode::DLE},
-
-        {":op/ge_i", OpCode::IGE},        {":op/ge_l", OpCode::LGE},
-        {":op/ge_f", OpCode::FGE},        {":op/ge_d", OpCode::DGE},
-
-        {":struct/len_arr", OpCode::LEN},
-    };
-    static const std::unordered_map<camel::core::OperId, OpCode> supportedInlineOperators = [] {
-        std::unordered_map<camel::core::OperId, OpCode> byId;
-        for (const auto &[uri, code] : byUri) {
-            byId.emplace(camel::core::OperatorTable::instance().intern(uri), code);
-        }
-        return byId;
-    }();
-    return supportedInlineOperators;
+    return camel::fvm::inlineOperatorsByOperId();
 }
 
 static bytecode_vec_t compileRuntimeGraph(
