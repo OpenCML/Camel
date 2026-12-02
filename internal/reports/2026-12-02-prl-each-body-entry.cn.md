@@ -1,7 +1,7 @@
 # `prl` 的 EACH 体：让调度器直接跑父图字节码里那个区域（设计定稿）
 
 **目标**：`prl -t 1` 上 1/4/8 节点的斜率与 `prl` map 相差 ≤10%，`each/map ≤ 1.05`。
-**性质**：这是“`prl` 只留一条执行路径”的第一步——做完后**删掉逐节点解释 EACH 体的那段**，不留两条路。
+**性质**：这是“`prl` 只留一条执行路径”的第一步——做完后**删掉逐节点解释 EACH 体的那段**，不留两条路。**已批准**：主案 A1' 照此做、备案 A2 不做；(b) 取①（链接期按循环把 `prl` 驱动的 EACH 的 `LEND` 出口换成 `RETN`，同图里嵌套的 `loop` 不动）。
 
 **前提读数**（本机 `-t 1`、n=200000，每轮 ns = 时间/200000）
 
@@ -70,7 +70,8 @@
 | 故障传播 | `callHosted` 抛 `Diagnostic`，块内 `catch`/`faultAt` 不变 | `test/cases/para/exec_pred/fault.cml`、`handoff/fault_after_caught.cml`、`fault_deep.cml`、`fault_slow_earliest.cml` |
 | 每轮 `loopTest` 绑定 | 由 LTST 承担（同一规则），`prl` 不再自己算元素 | `test/cases/consistency/comprehension/range_rounds.cml` |
 | 闭包捕获/外层变量 | `carryInput` 那套不变（每 block 一次） | `closure_capture_gives_its_box_back.cml`、`arm_reads_outer_value.cml` |
-| 体里含分支 | 程序里本来就是 BRCH；区域外出口（`break`/`continue`）首版**拒绝**（退回今天那条路） | `test/cases/para/exec_pred/branch.cml`（先确认它是“拒绝”还是“不支持”再动） |
+| 体里含分支 | 程序里本来就是 BRCH；**验收要求全部形状都走新路**，含带分支的体 | `test/cases/para/exec_pred/branch.cml` |
+| 区域外出口（`break`/`continue`） | **验收要求新路覆盖**：只有施工中间态可以退回旧路，落地前这一类必须自己有用例 | 新增一条（以该路径今天的读数为准） |
 | 计数/轮数 | `roundSlot`/计数语义不变 | `test/cases/para/core/plan_counts.cml` |
 | GC | 程序内 safepoint 已是 `pollSafepoint`（`handoff.h:92-97`），与调度器同一契约 | `--gc-check poison` 跑 `feat/para` + `benchmarks/parallel/cases` |
 
@@ -79,7 +80,7 @@
 1. **同图两个循环、一个由 `prl` 驱动一个由程序自跑** ⇒ LEND 出口必须**按循环**换、在链接期一次定。
 2. **`carryInput` 的时机**：必须仍是每 block 一次；挪到每轮会白付 4–6 个槽拷贝，斜率立刻变差。
 3. **`first`/`fastest` 的“跑完丢结果”**：体已跑完但不 join，效应照跑，要有用例证明。
-4. **hosted frame**：每轮 `acquireHostedFrame(graph)`；`map` 每元素也这么做（5.3 ns/节点证明可接受），但要确认长循环里帧不被堆住（块化后每块复用同一帧）。
+4. **hosted frame**：每轮 `acquireHostedFrame(graph)`；`map` 每元素也这么做（5.3 ns/节点证明可接受），但要确认长循环里帧不被堆住（块化后每块复用同一帧）。**验收读数**：长循环 n=10^6 跑完，RSS 与帧数不涨（前后各一次、跑中一次）。
 
 ## 2. 备案 A2：`[condEnd, position)` outline 成独立图、父图放一次 CALL
 
@@ -94,7 +95,7 @@
 4. `taskflow.cpp` 轮循环换入口（`Position`/无 `if`/无 BRCH 先开，其余走原路）；
 5. 每改一处跑 §1.5 对应的一条用例；合并前跑整层（`feat/para` + `benchmarks/parallel/cases` fast、`-t 1`≡`-t 4`、三形状 `sum` 逐位）；
 6. 出斜率表（prl each / prl map / fvm each / fvm map）与 `each/map`（`call`/`inline` 两种体）的 `prelim-not-quiet` A/B；
-7. **删掉逐节点解释 EACH 体的那段**（第 1 步之后它是死路）。
+7. **删掉逐节点解释 EACH 体的那段**（第 1 步之后它是死路）——**前提是新路已覆盖全部形状**：`Keep` 带 `if`、体里有 `BRCH`、`first`/`fastest` 早停、故障、**区域外出口**，每一类各有自己的用例。施工中间态允许“某类先走旧路”，**验收时不允许还有回退路径**；冻结前做不全的那一类当场报决策者，不留“暂时退回”的分支。
 
 ## 4. 记录：一条被否掉的假设（别再走）
 
