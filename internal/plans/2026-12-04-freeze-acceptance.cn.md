@@ -13,7 +13,7 @@
   - 全语料 `cell` 节点数为 0。
   - Legacy 降级、`--lowering` 开关、cell 机制、`copyNodeOf` 已从源码删除，不留别名与诊断；`resources.cpp` 里按"cell"推理的 `var` 形参别名判定一并改写。
   - 函数类型保留声明的返回类型；`var` 写回的结果包只由内核函数类型上的一个方法推出，打印、`ResultOf`、诊断都读声明的类型。
-  - 循环里按路径写 `var` 数组原地更新：`path_assigned_allocs` 的分配数与 Legacy 相同（`1 0 0`）。
+  - 循环里按路径写 `var` 数组原地更新：`path_assigned_allocs` 的分配数不多于 Legacy（Legacy 为 `1 0 0`；首写落在新造的调用结果上可以是 0）。
   - 生成器跨 `yield` 的局部变量走状态元组的 `T?` 槽，不建 cell。
 - 当前：第 1–3 步在枝上（拒绝 168 → 21，只剩生成器）；类型泄漏与两处过期钉在改，之后合成一次送测。
 
@@ -60,7 +60,7 @@
 | 项 | 经手 | 验收 |
 |---|---|---|
 | 节点九种：`FILL`、`ACCS` 并入 `OPER`，闭包是 `BIND`，`DREF` 出图 | `dev-kinds`，`dm/core-node-kinds` | 源码里无 `Fill`/`Accs`/`Dref` 种类及其结构、无别名；闭包布局只来自 `BIND`；构造槽位只有一个访问器知道编码；fvm 指令数前后逐项相同 |
-| `BRCH` 拥有区域，`JOIN` 删除 | `dev-brch`，`dm/core-brch-regions` | 源码里无 `Join` 种类；分支读接口经视图；执行计划是唯一知道分支怎么存的地方；选臂状态只在执行计划里；fvm 字节码前后逐字节相同 |
+| `BRCH` 拥有区域，`JOIN` 删除 | `dev-brch`，`dm/core-brch-regions` | 源码里无 `Join` 种类；分支读接口经视图；执行计划是唯一知道分支怎么存的地方；选臂状态只在执行计划里；fvm 字节码前后操作码序列逐条相同、无多余指令，操作数差异只允许 JOIN 不再占槽带来的槽号重排，逐处说明 |
 | 边只有三种，控制边并入同步边 | `dev-edges`，`dm/core-edges` | 端口按名字分组、种类表一处声明、读经视图；同步边可多前驱；`ctrlInputsOf` 一类为 0；旁数组删除；草稿账本不新增直连 |
 | 程序变换是三个图算子之上的库 | `dev-transforms-2`，`dm/core-transforms` | `jvp`、`vmap` 是 `reinterp` 的一行库写法；一份通用走图、剩余重复为 0；闭包按 `nested-transforms` 2.5 一条规则；`Jvp<F>`/`Vmap<F>` 与解析器同一份定义；`jvp(vjp f)`、`grad(grad f)`、`vmap(grad f)` 各一条用例过闸，对照 JAX（`grad(grad f)` 另加中心差分）；库求导答出引擎能答的全部，C++ 求导引擎删除 |
 | 改图只有 `view`/`edit` 块 | `dev-editblocks`，`dm/core-editblocks` | `opt.cml` 与全部用例是块写法；句柄出块由类型检查报命名错误，标签不进图；`open`/`commit`/`graph_of`/`abort`/`graphs_of` 公开接口删除；`feat/opt` 的 C++ 与 Camel 对照照旧全过 |
