@@ -51,6 +51,12 @@ time_saturation,0.0949985,s,ok,,profile phase, not a wall clock (取 profile 相
 - "逐项相同"比的是 `GRAPH_STATS` 的**十二项**：`graphs / nodes / edges / opers / direct_calls / indirect_calls / closures / branches / loops / eaches / bytes / specializations`，**不只 nodes**。
 - 比值由原始数除分母得到，取三位小数；**原始数以表 C 为准**，比值仅作呈现。
 
+## 一句独立结论：饱和再提取回到的是**同一个程序**
+**三个程序**（`p1_matmul_chain`、`p2_mlp_forward`、`p3_elementwise_chain`）在 `std::cxx::saturate` 之后经 `rewrite::extract` 取回的图与原程序**十二项计数逐项相同**（`graphs/nodes/edges/opers/direct_calls/indirect_calls/closures/branches/loops/eaches/bytes/specializations`）——**饱和再提取回到的是同一个程序**，不是近似。
+
+依据：`w8-field-equality` 的两侧 CSV 行**逐字节相等**（该行的 `graph_identical_to_other_road` 列读到 **`yes`**，`differing_fields` 为空），不是"数值接近"或"只比了 nodes"。
+边界：这句话**只管这三个程序**；`spectral_norm` 与 `svm` 的饱和路**没有跑完**（`rewrite::extract` 内部错，见下一节），它们那两格是"未测"，不参与这句话。
+
 ## 两条 saturate 的"未测"是缺陷，不是缺量具
 | program | 原文（逐字） | 位置 |
 |---|---|---|
