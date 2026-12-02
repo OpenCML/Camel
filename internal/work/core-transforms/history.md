@@ -42,3 +42,8 @@
   - 两处口径标注：枝读数落在别人 `read-attempt` 的窗口内、**无 `[TREE] clean`**（记"读数环境不完整"；红白比较不受负载影响）；基线在 `b0d4ceb884`、枝 rebase 到 `ac2c7bdaf5`（之间只有 docs/merge，不换基重跑）。
 - 判词：**不可落（依赖未落）；应在 `core-transforms` 之后落，单独读不成立**。以后这类"取用来源枝"不送测。
 
+
+- 2026-12-03 05:50（协调者） **`discrete_loop_state` 两堵墙（`lane-block-hash` 止损交回，决策者 `D-1202-418` 判归本线）**：
+  - 第一堵：`jvp` 的 Access 用 `liftedShapeOf`（**签名口径**，问 `gradientTypeOf`）判"聚合是否按两半承载"，对 `(float, int[])` 答"是 pair"，而填充侧（`mixedMemberTypeOf`/`liftedLoopValueType`）按**成员逐个**写 ⇒ 投影拿不到切线、出口 `skip=tangent`；改按机器口径 `pairOf` 即可过。**未提交**，补丁 `D:\Temp\nkf2-car1-jvp-plus-diag.patch`（含诊断，接手第一步剥掉）。
+  - 第二堵（止损）：`transforms: split does not build this function (… the half would have to copy a body region)`（`out/latest/stdlib/vjp.cml:199:19`）——`split` 要**复制 loop 的 body region**（`split_internal.h:758-767`），是 split 的 loop 切口结构、设计层。
+  - 决策者判：jvp 那半与 split 的 loop 切口**都归本事项（他的子代理）**，不进协调者 backlog；**不做**独立的"签名口径 vs 机器口径"普查——修法是"聚合是否按两半承载"**收成一个定义、两侧都调它**，普查随之完成。⇒ 全册 `80→78`（两例 onnx 已 same；`discrete_loop_state` 仍 `library-refuses`、`cause=tangent`）。
