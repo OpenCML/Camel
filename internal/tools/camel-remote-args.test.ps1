@@ -368,6 +368,30 @@ $assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
 $notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
 Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
 
+# --- what the selector says about a merge's selection -------------------------
+# `-AsMerge` reads what a merge would read, and the selector can name no plan. Two shapes mean that:
+# a listing with no plan in it, and the refusal `the selection is empty` (exit 2) that
+# `plansForChanges` gives a change no rule matches. Both are one answer -- nothing would start, so a
+# reading of nothing -- and anything else the selector said is not that answer.
+$listed = Get-CamelSelectionVerdict -ExitOk $true -ChangedFiles 2 -Text @"
+[INFO] --changed: 2 changed file(s) ... select 1 plan(s)
+D:\t\test\plans\feat\tools
+"@
+Check 'a listing with a plan in it is not an empty selection' (-not $listed.Empty) ($listed.Why)
+$listedNone = Get-CamelSelectionVerdict -ExitOk $true -ChangedFiles 2 -Text @"
+[INFO] --changed: 2 changed file(s) ... select 0 plan(s)
+(no plan named by this change)
+"@
+Check 'a listing with no plan in it is an empty selection' ($listedNone.Empty) ($listedNone.Why)
+Check 'and says the change names no plan' ($listedNone.Why -like '*name no plan in test/plan-selection.json*') ($listedNone.Why)
+$refused = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 1 -Text '[ERROR] --changed: no rule in test/plan-selection.json matches the 1 changed file(s): LICENSE, so the selection is empty; an empty selection must not become a plan expansion'
+Check 'the selector refusing an empty selection is the same answer' ($refused.Empty) ($refused.Why)
+Check 'and says the change matched no rule' ($refused.Why -like '*match no rule in test/plan-selection.json*') ($refused.Why)
+$unreadable = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 1 -Text '[ERROR] --changed: cannot read origin/integration'
+Check 'an unreadable base is not an empty selection: the host refusal stands' (-not $unreadable.Empty) ($unreadable.Why)
+$emptyNothing = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 0 -Text ''
+Check 'a failure that said nothing is not an empty selection' (-not $emptyNothing.Empty) ($emptyNothing.Why)
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

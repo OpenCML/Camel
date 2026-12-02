@@ -309,6 +309,44 @@ function Get-CamelLayerKey {
     (@($Tier -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique) -join ',')
 }
 
+# What the selector said about a merge's selection: `@{ Empty = <bool>; Why = <sentence> }`.
+#
+# The selector (`scripts/test.js --changed --list`) has two ways to say "nothing is selected": it lists
+# no plan, or it refuses with `the selection is empty` and exit 2 -- the second is what it does when no
+# rule in `test/plan-selection.json` matches the change, and it is deliberate (an empty selection must
+# not become a plan expansion). Both mean the same thing to a merge reading: nothing would start, and a
+# run that starts nothing prints no `[SUMMARY]`, which is not a reading of the branch. `Empty` is true
+# for both, `Why` says which of the two it was, and anything else it said (an unreadable base, a broken
+# rule file) is not an empty selection: the host's own refusal stands and `Empty` is false.
+#
+# `-ChangedFiles` only fills the sentence in; the decision never rests on it.
+function Get-CamelSelectionVerdict {
+    param(
+        [bool]$ExitOk = $false,
+        [AllowEmptyString()][string]$Text = '',
+        [int]$ChangedFiles = 0
+    )
+    if ($ExitOk) {
+        # The listing's own shape: `[INFO]` lines say how the answer was reached, `(no plan ...)` is
+        # the empty answer spelled out, and every other line is a plan path.
+        $plans = @("$Text" -split "`n" |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('[') -and -not $_.StartsWith('(no plan') })
+        if ($plans.Count -gt 0) { return @{ Empty = $false; Why = '' } }
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) name no plan in test/plan-selection.json -- --changed selects nothing from them"
+        }
+    }
+    if ("$Text" -match 'the selection is empty') {
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) match no rule in test/plan-selection.json -- the selector refuses an empty selection rather than widening it, so nothing would have started"
+        }
+    }
+    return @{ Empty = $false; Why = '' }
+}
+
 # The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.
 #
 # `-AsMerge` is the reading a merge of this branch would take: the plans and the back ends the merge
