@@ -1286,6 +1286,105 @@ struct JvpLift {
         const std::array<gc_node_ref_t, 2> halves{half, halfTangent};
         return fillTupleOf(pairType, halves);
     }
+    /// The value and the tangent of a loop's value read member by member, for a loop whose value
+    /// mixes states with a tangent space and states without one: the lift carries it as the tuple of
+    /// its members' lifts, and the function that answers it answers the pair of the whole.
+    std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
+    pairOfMixedLoopValue(gc_node_ref_t loopRef) {
+        const rt::GCNode *loopFace = nodeOf(function, loopRef);
+        if (loopFace == nullptr || copyOf[loopRef] == rt::kInvalidNodeRef ||
+            loopFace->dataType() == nullptr ||
+            loopFace->dataType()->code() != camel::core::type::TypeCode::Tuple) {
+            return std::nullopt;
+        }
+        Type *const valueType = const_cast<Type *>(loopFace->dataType());
+        // A construction of such a tuple recorded the value and the tangent of each member it lists.
+        if (const auto fields = fieldsOfStructFill.find(copyOf[loopRef]);
+            fields != fieldsOfStructFill.end()) {
+            const LiftedShape built = liftedShapeOf(valueType);
+            if (!built.pair || built.type == nullptr ||
+                static_cast<const TupleType *>(built.type)->typeAt(1)->code() !=
+                    camel::core::type::TypeCode::Tuple) {
+                return std::nullopt;
+            }
+            const auto *members = static_cast<const TupleType *>(valueType);
+            std::vector<gc_node_ref_t> values;
+            std::vector<gc_node_ref_t> tangents;
+            for (size_t j = 0; j < members->size(); ++j) {
+                if (j >= fields->second.size() || fields->second[j].first == rt::kInvalidNodeRef) {
+                    return std::nullopt;
+                }
+                Type *const memberType = const_cast<Type *>(members->typeAt(j));
+                values.push_back(fields->second[j].first);
+                if (pairOf(memberType) != nullptr) {
+                    if (fields->second[j].second == rt::kInvalidNodeRef) {
+                        return std::nullopt;
+                    }
+                    tangents.push_back(fields->second[j].second);
+                    continue;
+                }
+                const std::optional<slot_t> zero = camel::core::discreteZeroSlot(memberType);
+                if (!zero.has_value()) {
+                    return std::nullopt;
+                }
+                tangents.push_back(
+                    draft.materializeStaticValue(*zero, memberType, rt::kGCNodeFlagConstant));
+            }
+            return std::make_pair(
+                fillTupleOf(valueType, values),
+                fillTupleOf(
+                    const_cast<Type *>(static_cast<const TupleType *>(built.type)->typeAt(1)),
+                    tangents));
+        }
+        if (loopFace->kind != rt::GCNodeKind::Loop) {
+            return std::nullopt;
+        }
+        Type *const lifted    = mixedMemberTypeOf(valueType);
+        const auto *copy      = draft.node(copyOf[loopRef]);
+        if (lifted == nullptr || copy == nullptr || copy->header.dataType != lifted) {
+           
+            return std::nullopt;
+        }
+        const LiftedShape shape = liftedShapeOf(valueType);
+        if (!shape.pair || shape.type == nullptr) {
+            return std::nullopt;
+        }
+        const auto *pairType = static_cast<const TupleType *>(shape.type);
+        if (pairType->typeAt(1)->code() != camel::core::type::TypeCode::Tuple) {
+            return std::nullopt;
+        }
+        const auto *members  = static_cast<const TupleType *>(valueType);
+        const auto *liftedAt = static_cast<const TupleType *>(lifted);
+        std::vector<gc_node_ref_t> values;
+        std::vector<gc_node_ref_t> tangents;
+        const gc_node_ref_t whole = copyOf[loopRef];
+        for (size_t j = 0; j < members->size(); ++j) {
+            Type *const memberType = const_cast<Type *>(members->typeAt(j));
+            Type *const liftedType = const_cast<Type *>(liftedAt->typeAt(j));
+            const gc_node_ref_t member =
+                draft.addMemberReadNode(liftedType, static_cast<uint32_t>(j));
+            draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
+            if (pairOf(memberType) != nullptr) {
+                const gc_node_ref_t half = draft.addMemberReadNode(memberType, 0);
+                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
+                const gc_node_ref_t halfTangent = draft.addMemberReadNode(memberType, 1);
+                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&member, 1));
+                values.push_back(half);
+                tangents.push_back(halfTangent);
+                continue;
+            }
+            const std::optional<slot_t> zero = camel::core::discreteZeroSlot(memberType);
+            if (!zero.has_value()) {
+                return std::nullopt;
+            }
+            values.push_back(member);
+            tangents.push_back(
+                draft.materializeStaticValue(*zero, memberType, rt::kGCNodeFlagConstant));
+        }
+        return std::make_pair(
+            fillTupleOf(valueType, values),
+            fillTupleOf(const_cast<Type *>(pairType->typeAt(1)), tangents));
+    }
     gc_node_ref_t liftedValueOf(gc_node_ref_t ref, Type *type) {
         // A value the walk carries as two halves has `valueOf` for its value half, which is
         // not its lift: the lift of such a value is the pair below. `valueOf` is the lifted
@@ -1660,9 +1759,12 @@ struct JvpLift {
         // The second shape is the loop machinery's own -- `prelude.cml`'s `operator for`
         // answers a stream, and a `for` loop over a range calls it -- so refusing it refused
         // every function with a range loop in it (the case the measurement below pins).
+        // A tuple that holds a number beside a differentiable value has no tangent space as a
+        // whole and a tangent of its own all the same (`hasPartialTangent`): its call is lifted.
         const bool answersNoTangentSpace =
             calledType != nullptr &&
-            !camel::core::tangentSpaceOf(calledType->exitType()).hasSpace();
+            !camel::core::tangentSpaceOf(calledType->exitType()).hasSpace() &&
+            !camel::core::hasPartialTangent(calledType->exitType());
         // A call whose `with` argument carries a direction is not a constant even when the
         // callee takes no ordinary parameter: the callee reads that weight, so its answer
         // moves with it, and the callee is lifted with the weight as a parameter.
@@ -5006,8 +5108,20 @@ bool JvpLift::run() {
         discardBranches();
         return fail(refusal);
     }
-    const gc_node_ref_t chainValue   = copyOf[oldValue];
-    gc_node_ref_t chainTangent       = tangentOf[oldValue];
+    const gc_node_ref_t chainValue = copyOf[oldValue];
+    gc_node_ref_t chainTangent     = tangentOf[oldValue];
+    // A loop whose value mixes states with a tangent space and states without one is carried as the
+    // tuple of its members' lifts (`mixedMemberTypeOf`); the function answers the pair of that value,
+    // so the exit reads the members apart: the value of each state, and the tangent of the ones that
+    // have one, the zero of its own type for the others.
+    if (chainTangent == rt::kInvalidNodeRef) {
+        if (const std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>> parts =
+                pairOfMixedLoopValue(oldValue)) {
+            valueOf[oldValue] = parts->first;
+            chainTangent      = parts->second;
+            tangentOf[oldValue] = chainTangent;
+        }
+    }
     const rt::DraftNodeHeader *chain = draft.header(chainValue);
     TupleType *exitPair              = pairOf(valueTypeOf(oldValue));
     const LiftedShape exitShape      = liftedShapeOf(valueTypeOf(oldValue));

@@ -2181,6 +2181,7 @@ ff8bfc8be2726b74 ok test/cases/compile/transforms/mean_axis1_keepdims_gradient_r
 e8630ea3cd8df583 ok test/cases/compile/transforms/mean_axis_negative_axis_through_the_library.cml
 3c56704109b3c184 ok test/cases/compile/transforms/min_gradient_both_legs.cml
 19446d00d4607cab ok test/cases/compile/transforms/minimum_gradient_both_legs.cml
+ba7ed89ff63d4fcc ok test/cases/compile/transforms/mixed_loop_answer_gradient.cml
 10898e2ca86abd5f ok test/cases/compile/transforms/neg_gradient_both_legs.cml
 bdd287498b141a5b ok test/cases/compile/transforms/nested_branch_gradient.cml
 2ee43862b12ad118 ok test/cases/compile/transforms/open_shape_f32_gradient.cml

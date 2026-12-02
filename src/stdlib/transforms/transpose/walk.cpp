@@ -2874,7 +2874,15 @@ bool buildTransposeMember(
                     }
                     const std::vector<gc_node_ref_t> &parts = fillPayload->values;
                     const gc_node_ref_t whole               = cotangent[ref];
-                    Type *const wholeType                   = cotangentTypeOf(ref);
+                    // A tuple that holds a number beside a differentiable value has no cotangent
+                    // space as a whole and a gradient type of its own all the same: its members are
+                    // read back at that type's places.
+                    Type *wholeType = cotangentTypeOf(ref);
+                    if (wholeType == nullptr && function->node(ref) != nullptr &&
+                        function->node(ref)->dataType() != nullptr &&
+                        camel::core::hasPartialTangent(function->node(ref)->dataType())) {
+                        wholeType = camel::core::gradientTypeOf(function->node(ref)->dataType());
+                    }
                     // **The arity rule lands here**: one name answers the count,
                     // and a type the question does not apply to gets no answer rather than a number
                     // read out of its bytes. "No member count" is not "zero members" -- the branch
@@ -5241,6 +5249,15 @@ bool buildTransposeMember(
                         linearType != nullptr
                             ? transposeOperatorType(const_cast<FunctionType *>(linearType))
                             : nullptr;
+                    // The answer of a call through a value read a member at a time has its
+                    // cotangent in the members' slots: the join writes it as one value, the shape the
+                    // transposed function takes.
+                    if (cotangent[ref] == rt::kInvalidNodeRef) {
+                        if (const auto slots = memberCotangents.find(ref);
+                            slots != memberCotangents.end() && !joinMemberRead(ref, slots->second)) {
+                            return false;
+                        }
+                    }
                     const gc_node_ref_t cotangentOfCall = cotangent[ref];
                     if (transposedType != nullptr && transposedType->exitType() != nullptr &&
                         cotangentOfCall != rt::kInvalidNodeRef) {
