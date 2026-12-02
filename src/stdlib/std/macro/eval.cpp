@@ -1127,7 +1127,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             } break;
 
             case GCNodeKind::Loop:
-                // The rounds ran at the events of the plan; the state is the value.
+            case GCNodeKind::Each:
+                // The rounds ran at the events of the plan; the state is the value, and an EACH's
+                // value is what its rounds gave.
                 break;
 
             case GCNodeKind::Data:

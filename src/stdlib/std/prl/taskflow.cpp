@@ -2776,7 +2776,15 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
         if (anchorWanted) {
             boxes.begin();
         }
-        const slot_t result = function(withView, normView, *context_);
+        // A fault the operator raises is described here, at this node, as every other path that
+        // runs an operator describes it (executePreparedOperator): a round of a repetition run in
+        // blocks reaches this function and no other.
+        slot_t result = NullSlot;
+        try {
+            result = function(withView, normView, *context_);
+        } catch (const RuntimeFault &fault) {
+            raiseFault(fault, graph, nodeRef);
+        }
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
         }
