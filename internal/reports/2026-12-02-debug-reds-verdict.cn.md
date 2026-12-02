@@ -148,3 +148,15 @@ expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node
 - **前提不成立**：带读数回来再定。
 - **修好前**：`gelu_grad.bits`、`kernels`、`kernels_expanded` 三条在 Debug 层**留红**、进已知红表并写"**根因待查**"（本页第 6 节里"3 条 tensor golden/哈希重录"那行据此作废：不是重录，是按上面的机制修）。
 - **另**：21 条 `stdlib.fault` 条目的改法（模块相对路径，与安装目录名无关）**已认可**，照常进合并车。
+
+## 8. 后补：两条当尖 Debug 新红（效应类型校验抓到，未进生成表）
+
+在 `dm/core-release@b8f6752834`（已合 `integration-mirror 3b1149324c`）的 Debug 树上跑根 #3/#4/#5 那 20 条时，同跑出现两条**不在任何红表里**的红：
+```
+[FAIL] autodiff.captured_var_written.fvm
+[FAIL] autodiff.captured_vars_three.fvm
+[Error]: 'std::fvm' committed a graph that reaches past the effect its own type declares:
+         node 10 of graph 'jvp_of_bump3' (state:set), …
+```
+**判断（决策者定）：真缺陷，不是断言太严。** `jvp` 造出的函数（`jvp_of_bump3`）写了 `state:set`，但**它的类型没有声明这项效应**；变换交回的函数类型**必须带上原函数的效应子句**——Release 不查效应才没露出来。**归 `dev-transforms` 在 `jvp` 造类型处修**。
+**记法**：这两条**不手改生成的红表**（`2026-12-02-promotion-*-reds.tsv` 是每次晋级跑出来的），等下一次 daily 跑到会自然进表，届时按上面的修法消掉。
