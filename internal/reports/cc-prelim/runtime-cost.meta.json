@@ -1,0 +1,34 @@
+{
+  "csv": "runtime-cost.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
+  "units": "ns for the commit rows, counts for the count rows, ratio elsewhere",
+  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "binary_sha256_16": "243c52618bbb34f8 (the commit rows)",
+  "filled": [
+    "items 1 and 2 at 10^2..10^5 (eight cells, from the quiet window of 06:24)",
+    "the program-level commit counts at 10^2..10^6"
+  ],
+  "empty": {
+    "items 1/2 at 10^6": "waits for the 17:00 window; the file says so in the cell",
+    "items 3-8": "no reading in this batch"
+  },
+  "sources": [
+    "internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
+    "D:\\Temp\\2026-12-02-program-commit-cost.cn.md sec.2 (program-level counts)"
+  ],
+  "window": "2026-12-02 06:24:23 -> 06:24:37, one camel.exe, gate _Total 12.3 % at start, three samples 25.0/16.7/8.9 % after; not pinned, no -t",
+  "timing": "in-program time::timed spans around open, edit, commit (A) and open, edit, abort (B); cost = median(A) - median(B) after the first repetition; the driver load gauge column is blank by decision",
+  "commands": [
+    "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 100,1000,10000,100000 --reps 5 --camel <bin> --out <csv>"
+  ],
+  "columns_from": "internal/plans/paper-data-mock/runtime-cost.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 16,
+  "binary": "camel.exe sha256_16 243c52618bbb34f8, build-info revision 0e32202727057cc1a68fc3a601f3895aa87c06b3, dirty false, Release",
+  "backend_and_tier": "std::nvm with --commit-check tiered and all; Release build",
+  "machine_and_window": "workstation; 2026-12-02 06:24:23 -> 06:24:37; one camel.exe for the whole window; gate _Total 12.3 % at start, three samples 25.0 / 16.7 / 8.9 % after; not pinned, no -t",
+  "implementation": {
+    "std::nvm": "the node VM of that tree; the commit spans are measured inside the program with time::timed",
+    "std::profile": "the profile build counters of that tree; the default build compiles the commit-check counter path out, which is why the counts here come from the program itself"
+  }
+}
