@@ -3199,6 +3199,31 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 if (have == nullptr || !param->assignableFrom(have) ||
                     !have->assignableFrom(param)) {
+                    if (!varCells() && targetFuncType != nullptr && have != nullptr &&
+                        !param->assignableFrom(have)) {
+                        // The variable has the type it was declared with, whatever value it holds:
+                        // an argument that needs a conversion to reach the parameter is reported as
+                        // one, and a `var` parameter takes the variable itself.
+                        type_vec_t declaredWith = withInputTypes;
+                        type_vec_t declaredNorm = normInputTypes;
+                        for (size_t k = 0; k < withInputs.size() && k < declaredWith.size(); ++k) {
+                            if (withInputs[k].expr == arg.expr) {
+                                declaredWith[k] = have;
+                            }
+                        }
+                        for (size_t k = 0; k < normInputs.size() && k < declaredNorm.size(); ++k) {
+                            if (normInputs[k].expr == arg.expr) {
+                                declaredNorm[k] = have;
+                            }
+                        }
+                        reportConversionGaps(
+                            {{std::string(), targetFuncType}},
+                            withInputs,
+                            normInputs,
+                            declaredWith,
+                            declaredNorm,
+                            gct);
+                    }
                     diags_->of(SemanticDiag::VarArgumentTypeMismatch)
                         .atOrigin(arg.expr->origin())
                         .commit(
@@ -3219,6 +3244,19 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     LinkType::Norm};
                 byValue.varResult = true;
                 byValue.place     = arg.expr;
+                // The call writes the name when it returns (3.5, 198): a closure that holds the
+                // value the name has now makes that write a refusal, like an assignment.
+                if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
+                    const std::string name = moduleLevelName(arg.expr->name());
+                    if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                        entry != nullptr && ssa_.valueOf(entry) != nullptr) {
+                        requireCapturedNameWritable(
+                            ssa_.valueOf(entry),
+                            name,
+                            true,
+                            arg.expr->origin());
+                    }
+                }
                 return byValue;
             }
             const bool named = isVariable(arg.node);

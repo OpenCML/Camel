@@ -592,6 +592,13 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
             return nullptr;
         }
     }
+    // A write inside a closure of a name the body around it declared: the closure holds the value
+    // the name had where it was made, and a value has nowhere to write (3.5, 197). The name the
+    // closure reads is its capture port, and the capture's rule answers the write.
+    if (binding != nullptr && ssa_.valueOf(binding) != nullptr &&
+        nodeGraphOf(ssa_.valueOf(binding)) != currGraph_.get()) {
+        requireCapturedNameWritable(resolveNodeByRef(name), name, false, gct->origin());
+    }
     // Design principles 3.5 (198): from the making of a closure to its last use the name may not be
     // assigned. The name is a value here and not a cell, and the rule is about the name, so the
     // check takes the value the binding holds now -- which is the value the closure captured.

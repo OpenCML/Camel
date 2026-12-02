@@ -273,3 +273,13 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "12 6\n1\n4 3\n[10, 21, 30]\n42\n6\n7\n10\n"
+
+[[tests]]
+name = "ssa_lowering.closure_value.ssa"
+desc = "A closure holds the value a name had where the closure was made, not the name (design principles 3.5): a name written after the closure's last use, a closure made in a loop body holding the values of its own round (`[10, 21, 32]`: `acc` is 10, 20, 30 and `i` is 0, 1, 2 where each closure is made), and a function declared in a body naming a `var` around it. The default lowering answers `[0, 11, 22]` for the loop, which reads the name where the closure is called rather than where it was made."
+case = "../../../cases/compile/ssa_lowering/closure_value.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "1\n5\n[10, 21, 32] 30\n101 102\n"

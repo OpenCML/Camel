@@ -186,6 +186,13 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 if (region.contentDepth <= declared) {
                     continue;
                 }
+                if (region.kind == SsaRegion::Other && !varCells()) {
+                    // A closure, a block of its own, a static loop and a loop's condition read the
+                    // value the name has where the region is made: nothing is carried into them.
+                    // A write there is the program's error, reported where the body is built
+                    // (a closure may not assign a name it captured).
+                    continue;
+                }
                 if (region.kind == SsaRegion::Other) {
                     carried = false;
                     if (crossed == SsaRefusal::None) {

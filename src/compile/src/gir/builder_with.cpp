@@ -63,7 +63,9 @@ void Builder::requireWritableRoot(const GCT::node_ptr_t &expr, const std::string
     // A `var` the closure captured is refused by the capture rule (3.5, 197), whose report names the
     // rule and the three ways out. A `let` is refused as a `let`, in a closure or outside one: it has
     // nothing to be written through either way.
-    if (const node_handle_t node = resolveNodeByRef(name); capturePortOfAVariable(node)) {
+    if (const node_handle_t node = resolveNodeByRef(name);
+        capturePortOfAVariable(node) ||
+        (!varCells() && closureCapturedName(node) && ssa_.find(nodeScope_, name) != nullptr)) {
         requireCapturedNameWritable(node, name, false, expr->origin());
     }
     diags_->of(SemanticDiag::ImmutablePassedToVarParam).atOrigin(expr->origin()).commit(name, callee);
