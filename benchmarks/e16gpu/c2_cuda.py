@@ -227,7 +227,7 @@ def torch_child(args):
     print('C2_WITNESSES', json.dumps(witnesses))
 
 
-def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT):
+def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_path=None):
     # The child flushes READY after setup and waits for our acknowledgement. Startup includes
     # process launch, imports, graph compilation and setup. The handshake precedes step timing.
     if timeout <= 0:
@@ -252,19 +252,21 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT):
             for line in child.stdout:
                 log.append(line)
                 key, _, payload = line.strip().partition(' ')
-                if key == 'C2_READY':
+                if key == prefix + '_READY':
                     rows['startup_ms'] = (time.perf_counter_ns() - begin) / 1e6
                     rows['setup_ms'] = int(payload) / 1e6
                     child.stdin.write('\n')
                     child.stdin.flush()
-                elif key in ('C2_NS', 'C2_LOSSES', 'C2_WITNESSES', 'C2_TORCH', 'TILES_PLACEMENT'):
+                elif key in (prefix + '_NS', prefix + '_LOSSES', prefix + '_WITNESSES', prefix + '_TORCH', 'TILES_PLACEMENT'):
                     if key == 'TILES_PLACEMENT':
                         rows.setdefault('placements', []).append(json.loads(payload))
                     else:
-                        rows[key[3:].lower()] = json.loads(payload)
+                        rows[key[len(prefix) + 1:].lower()] = json.loads(payload)
             if child.wait() or 'startup_ms' not in rows or len(rows.get('ns', [])) != steps:
                 raise RuntimeError(''.join(log)[-16000:])
         finally:
+            if log_path is not None:
+                log_path.write_text(''.join(log), encoding='utf8')
             deadline.cancel()
             stop_child()
     if (len(rows['losses']) != steps or len(rows['witnesses']) != steps
