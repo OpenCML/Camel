@@ -337,13 +337,14 @@ b8cd6a6a0515bd22 ok benchmarks/cc/hot/a1_fib_hotstages.cml
 710ffece62dd1beb ok benchmarks/cc/hot/a1_fib_hotstages_timed.cml
 a25e33a1504d4fa2 ok benchmarks/cc/hot/a1_fib_timed.cml
 595ba0f6163310c4 ok benchmarks/cc/hot/a3_queens_hotstages.cml
-1f2cbc69ba1ac154 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
+87feea9b6d2b1b86 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
 3adba01d5fabbceb ok benchmarks/cc/hot/a3_queens_timed.cml
 c4b9536c08aadcc5 ok benchmarks/cc/hot/a4_permute_hotstages.cml
-df185406ceffdd1d ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
+65d2b842e05599fa ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
 c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 66a979cd24a307b1 ok benchmarks/cc/hot/a5_collatz_hotstages.cml
 78747f1c9d74ff54 ok benchmarks/cc/hot/a5_collatz_hotstages_timed.cml
+cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 36c894b986858883 ok benchmarks/cc/hot/a5_collatz_plain.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
@@ -2374,7 +2375,7 @@ e04214f618814c98 ok test/cases/compile/var/loop_nested.cml
 168e7df4c88275fe ok test/cases/compile/var/loop_write_then_read.cml
 5cf870670070aaea ok test/cases/compile/var/step_let.cml
 020356ded1580f17 ok test/cases/compile/var/step_var.cml
-4330c8167ad028ac ok test/cases/compile/var/unused_assigned_value.cml
+d219cb044ea5f598 ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
 923195262b564623 ok test/cases/compile/var/write_in_branch.cml
@@ -2392,6 +2393,7 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 0765ecdd655523f0 ok test/cases/compile/var_closure/ok_generator_body_is_not_a_program_closure.cml
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
 5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
+dda32ebc5acf7623 ok test/cases/compile/var_param_function/passed_on_as_value.cml
 d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
 777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
 355175f857815482 ok test/cases/compile/var_writeback/duplicate_root_refused.cml
@@ -2934,6 +2936,7 @@ ccde508be9ab98e8 ok test/cases/feat/mm/writings/congruence.cml
 26821e508335abc5 ok test/cases/feat/mm/writings/empty.cml
 9e54b356f091f27a ok test/cases/feat/mm/writings/rules_int.cml
 ea676c43f41e23ee ok test/cases/feat/mm/writings/saturate_draw.cml
+e3e71fd810234827 ok test/cases/feat/runtime/attempt_in_loop.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml
 e355c39de5450d65 ok test/cases/format/comments_after_tokens.cml
 0acdc598fe943edd ok test/cases/format/comments_block.cml

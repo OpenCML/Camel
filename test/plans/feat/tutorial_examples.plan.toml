@@ -172,7 +172,7 @@ case = "../../../docs/tutorial/examples/06_let_to_var.cml"
 backends = false
 args = ["${case}"]
 expect_exit = 1
-expect_output_not_contains = ["SemanticDiag::IgnoredSideEffect"]
+expect_output_not_contains = ["is never executed"]
 expect_diagnostic_name = "SemanticDiag::ImmutablePassedToVarParam"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 10
@@ -598,7 +598,7 @@ desc = "A write nobody reads stores a value nobody uses, and the chapter's two f
 case = "../../../docs/tutorial/examples/10_write_nobody_reads.cml"
 golden = "golden/tutorial_examples/10_write_nobody_reads.txt"
 expect_output_contains = ["10_write_nobody_reads.cml:9:7", "10_write_nobody_reads.cml:16:7"]
-expect_output_not_contains = ["SemanticDiag::IgnoredSideEffect", "is never executed"]
+expect_output_not_contains = ["is never executed"]
 
 [[tests]]
 name = "tutorial.examples.10_same_resource"

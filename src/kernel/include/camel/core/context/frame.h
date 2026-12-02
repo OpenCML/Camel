@@ -623,7 +623,42 @@ class FramePool {
         forEachActiveFrame([&](Frame *frame) { fn(frame); });
     }
 
+    /// The frames a fault that a boundary will catch is unwinding: those of the activations the
+    /// boundary encloses, which are above the pool's isolation floor. The frames below it belong to
+    /// activations that go on running when the boundary has caught the fault, and what they hold is
+    /// theirs. With no boundary open every frame is unwinding.
+    void foreachUnwinding(const std::function<void(Frame *)> &fn) const {
+        for (std::byte *cursor = base_; cursor < top_;) {
+            Frame *frame = reinterpret_cast<Frame *>(cursor);
+            if (!frame->layout_ || !frame->dynamicAreaType_) {
+                break;
+            }
+            if (isolationFloor_ == nullptr || cursor >= isolationFloor_) {
+                fn(frame);
+            }
+            cursor += frame->layout_->frameSize;
+        }
+    }
+
+    /// Marks, for the life of the object, where the frames inside a fault boundary start: a call
+    /// made through the boundary acquires its frame above this point.
+    class IsolationFloor {
+      public:
+        explicit IsolationFloor(FramePool &pool) : pool_(pool), saved_(pool.isolationFloor_) {
+            pool.isolationFloor_ = pool.top_;
+        }
+        ~IsolationFloor() { pool_.isolationFloor_ = saved_; }
+        IsolationFloor(const IsolationFloor &)            = delete;
+        IsolationFloor &operator=(const IsolationFloor &) = delete;
+
+      private:
+        FramePool &pool_;
+        std::byte *saved_;
+    };
+
   private:
+    std::byte *isolationFloor_ = nullptr;
+
     template <typename Visitor> void forEachActiveFrame(Visitor &&visitor) const {
         for (std::byte *cursor = base_; cursor < top_;) {
             Frame *frame = reinterpret_cast<Frame *>(cursor);

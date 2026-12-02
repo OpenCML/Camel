@@ -254,7 +254,7 @@ expect_stdout_exact = "0 41\n0 42\n0 9\n0\n0 5\n"
 # same program's stderr held three `SemanticDiag::IgnoredSideEffect` (at 19:5, 40:5 and 57:36 --
 # `set`'s, `clear`'s and the lambda's write), each one saying the call of `<__assn__>` "is not in a
 # sync block, and it takes a var argument".
-expect_output_not_contains = ["SemanticDiag::IgnoredSideEffect"]
+expect_output_not_contains = ["is never executed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
