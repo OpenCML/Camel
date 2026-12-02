@@ -3253,6 +3253,30 @@ assert(!fs.existsSync(path.join(input.test_tmp, 'export_collect_reverse.onnx')),
 timeout_ms = 30000
 
 [[tests]]
+name = "export_transform_refused_by_name"
+desc = "A gradient the language's own reverse mode builds is refused, and the refusal says which wall it is. `vjp`'s `grad` answers the derivative as `transpose(lin)(cotangent)` over the linear map `split(jvp(f))` returns -- a value, not a function written in the program -- so the transposition reaches the graph as the run-time operator `transforms:transpose`. That operator takes and answers a *function*, so no ONNX lowering can express it: the table maps an operator's tensor operands to ONNX nodes. What this entry pins is the sentence, not the wall: the refusal must say the node is a run-time transform of the language, because the generic `has no ONNX lowering at opset 17` would send the reader after a lowering that cannot exist. Whether the wall itself is removed (a static rewriting that takes the transform out before the export, or a gradient the tensor-level lowerings serve) is an open item of the onnx/autodiff work, and this entry does not settle it. The program's own gradient still runs: the value line is computed on the same run that is refused."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_transform_refused.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_transform_refused.onnx"]
+expect_exit = 0
+expect_output_contains = ["lang_gradient ", "is a run-time transform of the language", "transforms:transpose"]
+expect_output_not_contains = ["has no ONNX lowering at opset", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const fs = await import('fs')
+const text = input.normalized.output
+assert(text.includes('is a run-time transform of the language'), 'the refusal must say the node is a run-time transform: ' + text)
+assert(text.includes('transforms:transpose'), 'the refusal must name the operator that stops there: ' + text)
+assert(!text.includes('has no ONNX lowering at opset'), 'the generic message would send the reader after a lowering that cannot exist: ' + text)
+assert(!fs.existsSync(path.join(input.test_tmp, 'export_transform_refused.onnx')), 'a refused export must not write a model')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "pass_export_no_out"
 desc = "The stage form without the out parameter has no file to write: the refusal names the parameter that names the file. The program itself is a plain tensor program."
 kind = "negative"
