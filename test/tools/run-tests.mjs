@@ -6610,6 +6610,11 @@ async function main() {
     // same rule the scratch root follows below: its files must not be read as this run's.
     fs.rmSync(logDir, { recursive: true, force: true })
     ensureDir(logDir)
+    // An approval id counts only for a run that needed one; on any other run it is unused.
+    if (options.approvedBy && approvalNeeds(options, plans).length === 0) {
+        console.log(`${COLORS.cyan}[INFO]${COLORS.reset} approval id ${options.approvedBy} not used: this run needs no approval`)
+        options.approvedBy = null
+    }
     writeRunManifest(logDir, options, plans)
     const testCount = plans.reduce((count, plan) => count + plan.tests.length, 0)
 
@@ -6621,7 +6626,7 @@ async function main() {
     if (options.approvedBy) {
         const needs = approvalNeeds(options, plans)
         // The line the wrapper reads to raise the alert: a run that needed approval is never silent.
-        console.log(`${COLORS.yellow}[APPROVED]${COLORS.reset} approved: ${options.approvedBy}${needs.length ? ` (${needs.join('、')})` : ''}`)
+        console.log(`${COLORS.yellow}[APPROVED]${COLORS.reset} approved: ${options.approvedBy} (${needs.join('、')})`)
     }
     if (testCount === 0 && options.targets.length > 0) {
         // A run that starts nothing is not a pass: every claim it could make is about tests it did
