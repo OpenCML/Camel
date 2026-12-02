@@ -11,6 +11,7 @@
 #include "camel/core/mm/root_handle.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 
 #include <algorithm>
@@ -89,11 +90,11 @@ inline bool handOverSyncWait(
     }
     const bool entryCanFollow =
         camel::runtime::isChainStatement(draft, user) ||
-        (userHeader->kind != camel::runtime::GCNodeKind::Join && draft.syncUsersOf(user).empty() &&
+        (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
     const bool exitCanPrecede =
         camel::runtime::isChainExit(draft, pred) ||
-        (predHeader->kind != camel::runtime::GCNodeKind::Join && draft.syncInputsOf(pred).empty());
+        (!draft.view().isBranchValue(pred) && draft.syncInputsOf(pred).empty());
     if (!entryCanFollow || !exitCanPrecede || !draft.syncInputsOf(user).empty() ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;

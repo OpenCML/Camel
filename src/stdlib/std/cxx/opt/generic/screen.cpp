@@ -15,6 +15,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/graph.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <map>
@@ -53,7 +54,7 @@ ConstantValue constantValue(const GCGraph &graph, gc_node_ref_t ref) {
             ref = graph.normInputsOf(ref).front();
             continue;
         }
-        if (node->kind == GCNodeKind::Join) {
+        if (graph.view().isBranchValue(ref)) {
             return {.maybe = true};
         }
         if (node->kind != GCNodeKind::Data || node->dataIndex >= 0) {
@@ -173,7 +174,7 @@ bool mayMerge(const GCGraph &graph) {
     std::vector<uint64_t> classOf(graph.nodeCount(), 0);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
-        if ((*it)->kind == GCNodeKind::Join) {
+        if (graph.view().isBranchValue(ref)) {
             continue;
         }
         const ConstantValue value = constantValue(graph, ref);
@@ -225,7 +226,7 @@ bool mayRemoveDead(const GCGraph &graph) {
     std::vector<bool> joinOrBrchUser(count, false), anchor(count, false);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
-        const bool joinOrBrch = (*it)->kind == GCNodeKind::Join || (*it)->kind == GCNodeKind::Brch;
+        const bool joinOrBrch = graph.view().kindOf(ref) == camel::graph::NodeKind::Brch;
         for (auto inputs : {graph.normInputsOf(ref), graph.withInputsOf(ref)}) {
             for (gc_node_ref_t in : inputs) {
                 ++valueUsers[in];

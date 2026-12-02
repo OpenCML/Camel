@@ -2050,11 +2050,11 @@ bool liftGraph(
                     function.nodeRegion(ref) != sourceRegion) {
                     continue;
                 }
-                const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-                if (body == nullptr || body->join == rt::kInvalidNodeRef) {
+                const gc_node_ref_t joinRef = function.view().branchValueOf(ref);
+                if (joinRef == rt::kInvalidNodeRef) {
                     continue;
                 }
-                const rt::GCNode *join = nodeOf(function, body->join);
+                const rt::GCNode *join = nodeOf(function, joinRef);
                 if (join == nullptr) {
                     continue;
                 }
@@ -2081,7 +2081,7 @@ bool liftGraph(
                 }
                 auto branch              = rt::beginBranch(draft);
                 const gc_node_ref_t made = branch.join();
-                liftedJoin[body->join]   = made;
+                liftedJoin[joinRef]      = made;
                 joinTypeOfBrch[ref]      = joinType;
                 if (!branchOfBrch.contains(ref)) {
                     branchOfBrch.try_emplace(ref, std::move(branch));
@@ -2090,7 +2090,7 @@ bool liftGraph(
                     // The Join carries the pair itself: an arm writes the pair into it, so a reader
                     // of the join -- the exit among them -- already holds the pair and must not
                     // take it apart.
-                    pairIsTheCopy.insert(body->join);
+                    pairIsTheCopy.insert(joinRef);
                 }
             }
             draft.setInsertRegion(0);
@@ -3220,7 +3220,7 @@ bool liftGraph(
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
                            : (tupleFace->kind == rt::GCNodeKind::Func ||
-                                  tupleFace->kind == rt::GCNodeKind::Join) &&
+                                  function.view().isBranchValue(tuple)) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =
@@ -3229,7 +3229,7 @@ bool liftGraph(
                         // A join's type is written when its branch is closed, after the walk, and
                         // from this same answer (`mixedMemberTypeOf` of the join's type), so a join
                         // of such a struct is the lifted tuple whatever its node says now.
-                        if (tupleFace->kind == rt::GCNodeKind::Join ||
+                        if (function.view().isBranchValue(tuple) ||
                             draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
                             liftedField = keyed
                                               ? static_cast<const camel::core::type::StructType *>(
