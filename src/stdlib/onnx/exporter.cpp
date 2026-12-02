@@ -3334,6 +3334,14 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     if (bodyRegion == 0) {
         unsupported(act, "a comprehension has no body region, so it has no round to translate");
     }
+    // The condition comes first: a comprehension with an `if` keeps only the rounds its condition
+    // accepts, so its length is decided while the model runs -- and that is also why its join is
+    // not `collect`. Naming the condition says what the program wrote; naming the join would name a
+    // consequence of it.
+    //
+    // No test reaches this branch today: the front end writes an `if` comprehension as a `keep`
+    // join and no condition region, which `refuse_each_if` measures. It is kept because it names a
+    // shape the lowering cannot express, not because a case covers it.
     if (regions.eachCondOf(ref) != 0) {
         unsupported(
             act,
@@ -3369,6 +3377,9 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     // One port per component of the element: the round's element is what the body reads by those
     // ports (`builder_control.cpp` declares them from the element's type).
     const auto ports = g->regionPorts(bodyRegion);
+    // No test reaches this branch either: an aggregate element's array has no tensor dtype, so the
+    // element-type refusal below is the one that fires (`refuse_each_string_element` measures that
+    // shape's message). Kept for the same reason as the condition branch above.
     if (ports.size() != 1) {
         unsupported(
             act,
