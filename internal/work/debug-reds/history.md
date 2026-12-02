@@ -219,3 +219,12 @@ default 8192 KB : var N=600 exit=0 | var N=700 exit=139 | var N=3000 exit=139
 - **枝归因**：`lane/ast-parent-fix`（`a5a32cb642`）→ #1；`lane/witness-frame-order` → #2；`#3A` 内容 `a356c4f23e` 在当尖。`lane/debug-reds-type-cast`/`lane/debug-reds-fixes`/`lane/jit-len-fix`/`lane/debugger-const-display` **本地与远端都查不到** ⇒ **#3B、#4、#6、#7 没有任何枝动过**。
 - **未核（如实标）**：① #3B 确切剩余条数（未逐名重跑 Debug）；② 3 条 tensor golden 被哪笔移动；③ #6 里 `uri` 为空的确切来路（不影响"断言站不住"）。第 8 个根 `frame.h(154)` 单列、不计入 127。
 - **谁修**（交回原文）：#4 → `modules/rewrite/module.cpp` 补 `RootScope`（消息已给位置与生命周期）；#3B → `func.cpp:41` 补 `code()==Function` 守卫 + 诊断；json 2 → parser；rules SIGSEGV 2 → rules；transpose 1 → transforms；commit_checks 1 → `opt::cse`；**该改 27 条与"该修"分开开票**。
+
+## 2026-12-02 16:05（协调者）
+
+- `lane/debug-reds-fixes` 已落车（`7920517b21`，两笔：`d613c9c8f1` tensor 收缩位与两单元同值、`ac9bc5dc35` #7 的 Debug-only 断言删掉）。
+- **Debug 已知红表改版依据**：树 `84d6755c0b` 的 127 条红 → `4991794e56` + 本枝两笔上的 **13 条红**（`[SUMMARY] total 8612 / pass 5086 / fail 13 / skip 3511`）。
+  - 114 条不再红：**77 条真转绿**（本枝 4 条 = `gelu_grad.bits`、`kernels`、`kernels_expanded`、`runtime.invariants.node_body_of_a_node_without_one_is_refused`；其余 73 条由 `lane/debug-reds-entries` 的 21 条 `stdlib.fault`、原 #4 的 8 条 `rules`、#1/#2/#3A/#5 各批修掉），**40 条是探针计划整份删除**（单列、不计修复）。
+  - 13 条逐名定性：10 条仍红各有去向（2 autodiff→引擎删除线、2 json→`D-1202-097` 冻结后修、2 rules→`bench` pass 词待 `-StackTrace`、2 pass_as_value→#6 冻结前不动、1 commit_checks→`opt::cse` 越界检查抓对了、1 transpose→决策者子代理）；3 条新红均非本枝（`runtime.pass_call.run_after_opt`=#6 同一断言、故 #6 验收按 3 条；`compile.long_expression.var_chain_200`=编译器栈 `7711/8188 KiB`；`registry.verify_ops`=注册表待重生成）。
+- 本枝对红表的唯一两处作用：tensor 三条的位不再随构建/单元变（Debug 与 Release 同一份金标准、同一串 digest，逐字节相同）；#7 由 GUARD 作唯一说法。
+- 读数页（未进仓）：`D:\Temp\task-dd-member\debug-reds-after-diff.cn.md`（三列表）、`debug-reds-fixes-handback.cn.md`（含 §9 结论）。
