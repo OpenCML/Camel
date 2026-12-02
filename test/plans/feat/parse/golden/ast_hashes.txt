@@ -4269,6 +4269,7 @@ dd74e3e75547ad9d ok test/cases/modules/tensor/subscript/slice_step_zero.cml
 d45ad3ddf48f8a77 ok test/cases/modules/tensor/subscript/slice_view.cml
 2c6775d4359e2b6f ok test/cases/modules/tensor/subscript/take_other_dimension.cml
 72a2f97eb4a410ef ok test/cases/modules/tensor/subscript/take_rows.cml
+8b5f3c76c38796d0 ok test/cases/modules/tiles/adam_state_fork.cml
 308dcda14c33e129 ok test/cases/modules/tiles/adam_tree.cml
 6a0f3f4d5da25a6d ok test/cases/modules/tiles/argmax_axis_scope.cml
 c95de589e8617e20 ok test/cases/modules/tiles/arithmetic_bits.cml

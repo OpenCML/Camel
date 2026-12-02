@@ -58,3 +58,11 @@ verify_script = '''
     assert(!downloads.some(line => line.includes('value_type="(Model, Model)"')), 'optimizer moments stay on the device');
 }
 '''
+
+[[tests]]
+name = "fork_adam_state_across_cpu_and_cuda"
+case = "../../cases/modules/tiles/adam_state_fork.cml"
+args = ["--devices", "0", "--arg", "mixed=true", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ['label="tiles:exec_block"', "[0.12490624, -0.5372893]\n[0.1448908, -0.5576818]\n[0.11518791, -0.5473352]\n[0.09912823, -0.5502846]\n[0.13345006, -0.5660048]\n[0.14480926, -0.539573]\n[0.125, -0.5]"]
