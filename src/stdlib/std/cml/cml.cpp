@@ -498,6 +498,30 @@ class CmlPrinter {
     /// has written so far" (`materialiseRead` says the same for a read the text has not reached),
     /// so after a write to the cell the value it was created with is no longer what the name reads.
     std::unordered_set<gc_node_ref_t> writtenCells_;
+    /// A call of a function with `var` parameters, read back as the source wrote it. Such a
+    /// signature returns what `FunctionType::loweredExitType` states -- the declared result first
+    /// when it is not `void`, then the final value of each `var` parameter, `with` parameters
+    /// first, always as a tuple (`src/kernel/include/camel/core/type/composite/func.h`) -- and
+    /// `valueStage` sits after the last part, so `firstPart` is the part the first `var` argument's
+    /// final value is. The source wrote neither the pack nor the parts: it wrote the call, and the
+    /// name each argument had.
+    struct PackedCall {
+        /// The node each `var` parameter was given, in the order the pack carries them.
+        std::vector<gc_node_ref_t> varArguments;
+        /// The part the first `var` argument's final value is (`0`, or `1` when the declared result
+        /// is part 0).
+        uint32_t firstPart = 0;
+        bool hasResult     = false;
+    };
+    std::unordered_map<gc_node_ref_t, PackedCall> packedCalls_;
+    /// The node that reads a part of a packed call's value, by the call and the part it is.
+    std::unordered_map<gc_node_ref_t, std::pair<gc_node_ref_t, uint32_t>> packedParts_;
+    /// The part nodes of each packed call, in the order the pack carries them.
+    std::unordered_map<gc_node_ref_t, std::vector<std::pair<uint32_t, gc_node_ref_t>>>
+        packedCallParts_;
+    /// The nodes a `var` parameter's argument binds. Their declaration is written `var`: the call
+    /// writes the name back, and a call cannot be given a `let`.
+    std::unordered_set<gc_node_ref_t> varArguments_;
     std::unordered_set<std::string> usedNames_;
     std::vector<std::string> lines_;
     /// The modules the printed program names (see `collectImports`): every operator the printer
@@ -1079,6 +1103,10 @@ class CmlPrinter {
         cells_.clear();
         cellOfValue_.clear();
         writtenCells_.clear();
+        packedCalls_.clear();
+        packedParts_.clear();
+        packedCallParts_.clear();
+        varArguments_.clear();
         usedNames_.clear();
         lines_.clear();
         if (resetNames) {
@@ -1086,6 +1114,7 @@ class CmlPrinter {
         }
         topo_.clear();
         control_ = std::make_unique<camel::runtime::ControlRegions>(*graph);
+        collectPackedCalls(graph);
 
         const FunctionType *type = graph->funcType();
         if (type != nullptr) {
@@ -1163,6 +1192,358 @@ class CmlPrinter {
             if (!name.empty()) {
                 usedNames_.insert(name);
             }
+        }
+    }
+
+    // ---- `var` parameters (FunctionType::loweredExitType) ---------------------------------
+
+    // A function with `var` parameters hands their final values back beside its result: what a
+    // graph of such a signature returns is a pack, the declared result first when it is not
+    // `void`, then the final value of each `var` parameter, `with` parameters first, always as a
+    // tuple (`FunctionType::loweredExitType`, `src/kernel/include/camel/core/type/composite/
+    // func.h`), and a call of one is worth that pack (`packVarResults` in
+    // `src/compile/src/gir/builder_ssa.cpp` builds it, `callValuePartOf` in
+    // `src/compile/src/gir/builder_expr.cpp` reads a part of it).
+    //
+    // The source wrote none of that. It wrote the call, the name each argument had, and the write
+    // the call makes to that name -- a `var` parameter is how a callee reaches the caller's
+    // binding. So the printer reads the pack back as those three things, on both sides of the
+    // call: the callee's pack is split into the writes it stands for, and the parts of a call's
+    // value are the names its arguments were written with (every part after the result's) and the
+    // call itself (the result's part). Printing a part as `.1` would be a tuple read no source can
+    // read back as the write it means, and a `var` declaration printed as `let` is a binding the
+    // call may not be given: the printed program would not compile.
+
+    /// The signature of the function a node calls, when that function has `var` parameters and the
+    /// node's value is the pack the signature states. Null for every other node.
+    const FunctionType *packedSignatureOf(GCGraph *graph, gc_node_ref_t ref) const {
+        const camel::runtime::GCNode *node = graph->node(ref);
+        if (node == nullptr ||
+            (node->kind != camel::runtime::GCNodeKind::Func &&
+             node->kind != camel::runtime::GCNodeKind::Call)) {
+            return nullptr;
+        }
+        GCGraph *callee = program_.calleeOf(*graph, ref);
+        if (callee == nullptr || callee->funcType() == nullptr) {
+            return nullptr;
+        }
+        const FunctionType *type = callee->funcType();
+        if (type->varParamCount() == 0 || !type->hasExitType()) {
+            return nullptr;
+        }
+        Type *lowered = type->loweredExitType();
+        const Type *value   = node->dataType();
+        if (lowered == nullptr || value == nullptr || !value->equals(lowered)) {
+            return nullptr;
+        }
+        return type;
+    }
+
+    /// Whether the value a graph returns for this signature is the pack, rather than the declared
+    /// result itself. `packedSignatureOf` answers the same for a call; this is the callee's side.
+    const FunctionType *packedExitOf(GCGraph *graph, gc_node_ref_t tail) const {
+        if (graph->funcType() == nullptr || graph->funcType()->varParamCount() == 0) {
+            return nullptr;
+        }
+        const FunctionType *type = graph->funcType();
+        if (!type->hasExitType()) {
+            return nullptr;
+        }
+        Type *lowered = type->loweredExitType();
+        const camel::runtime::GCNode *node = graph->node(tail);
+        if (lowered == nullptr || node == nullptr || node->dataType() == nullptr ||
+            !node->dataType()->equals(lowered)) {
+            return nullptr;
+        }
+        return type;
+    }
+
+    /// The names of the `var` parameters, in the order the pack carries their final values.
+    std::vector<std::string> varParameterNames(const FunctionType &type) const {
+        std::vector<std::string> names;
+        const size_t withCount = type.withTypesCount();
+        for (size_t i = 0; i < withCount; ++i) {
+            if (!type.withIsVarAt(i)) {
+                continue;
+            }
+            std::string name(type.argNameAt(i));
+            if (!isIdentifier(name)) {
+                name = std::format("w{}", i);
+            }
+            names.push_back(name);
+        }
+        for (size_t i = 0; i < type.normTypesCount(); ++i) {
+            if (!type.normIsVarAt(i)) {
+                continue;
+            }
+            std::string name(type.argNameAt(withCount + i));
+            if (!isIdentifier(name)) {
+                name = std::format("p{}", i);
+            }
+            names.push_back(name);
+        }
+        return names;
+    }
+
+    /// Finds every call of a function with `var` parameters and every read of a part of such a
+    /// call's value, and marks the binding each `var` argument is written with (see `PackedCall`).
+    /// One pass for the calls (a part read names its call, so the calls have to be known first) and
+    /// one for the parts.
+    void collectPackedCalls(GCGraph *graph) {
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
+                continue;
+            }
+            const gc_node_ref_t ref          = it.ref();
+            const FunctionType *type         = packedSignatureOf(graph, ref);
+            if (type == nullptr) {
+                continue;
+            }
+            PackedCall call;
+            Type *lowered = type->loweredExitType();
+            Type *declared = type->declaredResultOf(lowered);
+            call.hasResult = declared != nullptr && declared->code() != TypeCode::Void;
+            call.firstPart = call.hasResult ? 1 : 0;
+            // The arguments of the `var` parameters, in the order the pack carries them: `with`
+            // parameters first, then the ordinary ones (`packVarResults` collects them the same
+            // way).
+            const auto with   = graph->withInputsOf(ref);
+            const auto inputs = graph->normInputsOf(ref);
+            const size_t withCount = type->withTypesCount();
+            for (size_t i = 0; i < withCount && i < with.size(); ++i) {
+                if (type->withIsVarAt(i)) {
+                    call.varArguments.push_back(with[i]);
+                }
+            }
+            for (size_t i = 0; i < type->normTypesCount() && i < inputs.size(); ++i) {
+                if (type->normIsVarAt(i)) {
+                    call.varArguments.push_back(inputs[i]);
+                }
+            }
+            if (call.varArguments.size() != type->varParamCount()) {
+                fail(
+                    ref,
+                    "a `var` function's call without the argument each `var` parameter was given");
+            }
+            for (const gc_node_ref_t argument : call.varArguments) {
+                // The name the call writes back is the argument's own binding. A place (`v[i]`,
+                // `s.f`) is written by the path assignment the builder made for it instead, and
+                // that assignment is not a part of the pack this printer reads back yet.
+                if (sourceNameIt(graph, argument).empty()) {
+                    continue;
+                }
+                varArguments_.insert(argument);
+            }
+            packedCalls_.emplace(ref, std::move(call));
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            if ((*it)->kind != camel::runtime::GCNodeKind::Oper) {
+                continue;
+            }
+            const gc_node_ref_t ref = it.ref();
+            if (camel::transforms::nodeOperatorOf(*graph, ref) !=
+                camel::transforms::NodeOperator::Access) {
+                continue;
+            }
+            const auto with   = graph->withInputsOf(ref);
+            const auto inputs = graph->normInputsOf(ref);
+            if (with.size() != 1 || inputs.size() != 1) {
+                continue;
+            }
+            if (!packedCalls_.contains(inputs.front())) {
+                continue;
+            }
+            const std::optional<int64_t> part = constantIntOf(with.front());
+            if (!part.has_value() || *part < 0) {
+                continue;
+            }
+            const uint32_t index = static_cast<uint32_t>(*part);
+            packedParts_.emplace(ref, std::make_pair(inputs.front(), index));
+            packedCallParts_[inputs.front()].emplace_back(index, ref);
+        }
+    }
+
+    /// Whether a node's text stands after the one this order walks: `readAfter` answers whether a
+    /// value keeps a reader this call's write does not reach.
+    bool readAfter(gc_node_ref_t value, gc_node_ref_t call) const {
+        size_t at = 0;
+        bool found = false;
+        for (size_t i = 0; i < topo_.size(); ++i) {
+            if (topo_[i] == call) {
+                at    = i;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        for (size_t i = at + 1; i < topo_.size(); ++i) {
+            for (const gc_node_ref_t input : graph_->normInputsOf(topo_[i])) {
+                if (input == value) {
+                    return true;
+                }
+            }
+            for (const gc_node_ref_t input : graph_->withInputsOf(topo_[i])) {
+                if (input == value) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Writes a call of a function with `var` parameters where it stands, and records what each
+    /// part of its value reads as: the call's own result (`packed.firstPart`, when the function
+    /// declares one) or the argument the call wrote back. The call is written once -- a pack read
+    /// in two places would run the call twice.
+    void printPackedCall(gc_node_ref_t ref, const PackedCall &packed) {
+        // The arguments are read while their names still mean the values the call is given.
+        const Expr whole = callExpression(ref);
+        // The write the call makes rebinds each `var` argument's name, so a read of the value that
+        // name meant *before* the call needs a spelling of its own: `var a = 1; let b = a;
+        // swap(a, 2); report(a, b)` reads one and two, and both are the name `a` in the graph (the
+        // first name of a value is the one its node keeps). The capture is written where the source
+        // wrote its own copy, before the call, and names the same value it named (`let cml1 = a`
+        // binds the value `a` holds, and builds no node of its own).
+        std::vector<std::pair<gc_node_ref_t, std::string>> captured;
+        for (const gc_node_ref_t argument : packed.varArguments) {
+            const auto held = declared_.find(argument);
+            if (held == declared_.end() || held->second != sourceNameIt(graph_, argument)) {
+                continue;
+            }
+            if (!readAfter(argument, ref)) {
+                continue;
+            }
+            const std::string name = freshName();
+            // No annotation: `let cml1: T = a` would be a *declared* cell (`typedCell` in the
+            // builder), which is a node of its own, while `let cml1 = a` names the value `a` holds
+            // and builds nothing.
+            emit(std::format("{}let {} = {}", indent_, name, held->second));
+            captured.emplace_back(argument, name);
+        }
+        gc_node_ref_t resultPart = camel::runtime::kInvalidNodeRef;
+        if (const auto parts = packedCallParts_.find(ref); parts != packedCallParts_.end()) {
+            for (const auto &[index, node] : parts->second) {
+                if (index == packed.firstPart) {
+                    resultPart = node;
+                }
+            }
+        }
+        if (packed.hasResult && resultPart != camel::runtime::kInvalidNodeRef) {
+            // The declared result is read: the call is the value it takes, and the print names it
+            // so the reads of the part can keep reading the call's value. A name the source gave
+            // the result stands (`let r = f(...)`), and a fresh one otherwise.
+            std::string name = sourceNameIt(graph_, resultPart);
+            if (name.empty() || !blockNames_.insert(name).second) {
+                name = freshName();
+            }
+            const Type *valueType = graph_->node(resultPart)->dataType();
+            declared_[resultPart] = name;
+            emit(
+                std::format(
+                    "{}let {}{} = {}",
+                    indent_,
+                    name,
+                    annotationOf(valueType),
+                    whole.text));
+        } else {
+            // No one reads the result: the call stands for the write it makes to its `var`
+            // arguments, which is the statement the source wrote.
+            emit(indent_ + whole.text);
+        }
+        // The value the name meant before the call is read through its capture from here on; a part of
+        // the call's own value (the write's result) is what the name means now, and the loop below
+        // gives it back the name.
+        for (const auto &[argument, name] : captured) {
+            declared_[argument] = name;
+        }
+        // The parts after the result are the arguments' final values. Their spelling is the
+        // argument's own name, read after the call: the write is what the call did to it.
+        for (const auto &[index, node] : packedCallParts_[ref]) {
+            if (index < packed.firstPart || index - packed.firstPart >= packed.varArguments.size()) {
+                continue;
+            }
+            const gc_node_ref_t argument = packed.varArguments[index - packed.firstPart];
+            const std::string name       = sourceNameIt(graph_, argument);
+            if (name.empty()) {
+                fail(
+                    node,
+                    "a part of a `var` function's result whose argument is not a name: the "
+                    "call's write to a place has no printed form here yet");
+            }
+            declared_[node] = name;
+        }
+    }
+
+    /// Writes the pack a function with `var` parameters returns as the writes it stands for: each
+    /// `var` parameter's final value is the value its name has when the body ends, and the result
+    /// is the pack's first part when the function declares one. Every value is read before any
+    /// name is written, so two parameters written from each other (`a = b; b = a`) do not read a
+    /// value this text has already replaced.
+    void printPackedReturn(gc_node_ref_t tail, const FunctionType &type) {
+        Type *lowered  = type.loweredExitType();
+        Type *declared = type.declaredResultOf(lowered);
+        const bool hasResult = declared != nullptr && declared->code() != TypeCode::Void;
+        if (lowered == nullptr || lowered->code() != TypeCode::Tuple) {
+            fail(tail, "a `var` function's return whose type is not the pack its signature states");
+        }
+        const size_t parts = static_cast<const TupleType *>(lowered)->size();
+        if (camel::transforms::nodeOperatorOf(*graph_, tail) !=
+            camel::transforms::NodeOperator::Fill) {
+            fail(
+                tail,
+                "a `var` function whose return is not the pack the compiler built: the values the "
+                "`var` parameters end with are not the construction this printer reads back");
+        }
+        // The pack is a construction: its payload says which value fills which part, and the parts
+        // are the tuple's components in order (`packVarResults` fills them in that order).
+        const auto payload = camel::runtime::fillPayloadOf(*graph_, tail);
+        if (!payload) {
+            fail(tail, "a `var` function's return without the values it is made of");
+        }
+        std::vector<gc_node_ref_t> members(parts, camel::runtime::kInvalidNodeRef);
+        for (size_t i = 0; i < payload->values.size() && i < payload->slots.size(); ++i) {
+            const size_t at = static_cast<size_t>(payload->slots[i]);
+            if (at >= parts) {
+                fail(tail, "a `var` function's pack with a part outside its type");
+            }
+            members[at] = payload->values[i];
+        }
+        for (const gc_node_ref_t member : members) {
+            if (member == camel::runtime::kInvalidNodeRef) {
+                fail(
+                    tail,
+                    "a `var` function's pack with a part no value fills: the result and the "
+                    "parameters the function ends with are not all here");
+            }
+        }
+        const std::vector<std::string> names = varParameterNames(type);
+        const size_t firstVar                = hasResult ? 1 : 0;
+        if (names.size() + firstVar != parts) {
+            fail(tail, "a `var` function's pack without a member per `var` parameter");
+        }
+        std::vector<std::string> temps;
+        temps.reserve(names.size());
+        for (size_t i = firstVar; i < parts; ++i) {
+            const gc_node_ref_t member = members[i];
+            const std::string text     = expression(member).text;
+            const std::string temp     = freshName();
+            declared_[member]          = temp;
+            emit(
+                std::format(
+                    "{}let {}{} = {}",
+                    indent_,
+                    temp,
+                    annotationOf(graph_->node(member)->dataType()),
+                    text));
+            temps.push_back(temp);
+        }
+        for (size_t k = 0; k < names.size(); ++k) {
+            emit(std::format("{}{} = {}", indent_, names[k], temps[k]));
+        }
+        if (hasResult) {
+            emit(std::format("{}return {}", indent_, expression(members.front()).text));
         }
     }
 
@@ -2363,7 +2744,13 @@ class CmlPrinter {
 
         if (!isRoot_ && tail != camel::runtime::kInvalidNodeRef && !tailPrintedAsStatement) {
             const Type *type = graph_->node(tail)->dataType();
-            if (type != nullptr && type->code() != TypeCode::Void) {
+            if (const FunctionType *packed = packedExitOf(graph_, tail); packed != nullptr) {
+                // What this graph returns is the pack a function with `var` parameters hands back
+                // (`FunctionType::loweredExitType`), not a tuple the source wrote: the source wrote
+                // the body's writes to the parameters and the result. `printPackedReturn` reads it
+                // back as those.
+                printPackedReturn(tail, *packed);
+            } else if (type != nullptr && type->code() != TypeCode::Void) {
                 // A branch that hands on a cell's version is not the block's value: the cell is,
                 // and the branch is the statement the source wrote (`joinEntryCell` says how one is
                 // recognised). It has to stand where it stands, and the value is read after it --
@@ -2838,6 +3225,19 @@ class CmlPrinter {
             // written back builds its own (see `collectConstructionTemplates`).
             return;
         }
+        if (const auto packed = packedCalls_.find(ref); packed != packedCalls_.end()) {
+            printPackedCall(ref, packed->second);
+            if (ref == tail) {
+                tailPrintedAsStatement = true;
+            }
+            return;
+        }
+        if (packedParts_.contains(ref)) {
+            // A part of a packed call's value is not a value of this graph: `printPackedCall` wrote
+            // the call where it stands and recorded what the part reads as -- the argument's name,
+            // or the call's own result under the name the text gave it. Nothing else is written.
+            return;
+        }
         if (camel::transforms::nodeOperatorOf(*graph_, ref) ==
             camel::transforms::NodeOperator::Copy) {
             // A copy the source named is the value a `var` was *declared* with, and it is the
@@ -2916,12 +3316,19 @@ class CmlPrinter {
             }
             const Expr value = expression(ref);
             declared_[ref]   = name;
+            // A binding a call writes back is a `var`: a `var` parameter is how a callee reaches the
+            // caller's binding, and a call cannot be given a `let` (`printPackedCall` says which
+            // bindings those are). It is written without an annotation, which is the spelling that
+            // binds the value itself -- a `var` with a type is a declared cell, and a cell is what
+            // the graph would then have instead of this value.
+            const bool writtenBack = varArguments_.contains(ref);
             emit(
                 std::format(
-                    "{}let {}{} = {}",
+                    "{}{} {}{} = {}",
                     indent_,
+                    writtenBack ? "var" : "let",
                     name,
-                    annotationOf(node->dataType()),
+                    writtenBack ? std::string{} : annotationOf(node->dataType()),
                     value.text));
         } else if (effect) {
             if (users == 0) {
@@ -3601,6 +4008,12 @@ class CmlPrinter {
         auto savedParams                = params_;
         auto savedDeclared              = declared_;
         auto savedCells                 = cells_;
+        // `prepareGraph` reads the `var` parameters of this graph too, and a lambda's body must not
+        // leave its answers behind for the graph that holds it.
+        auto savedPackedCalls           = packedCalls_;
+        auto savedPackedParts           = packedParts_;
+        auto savedPackedCallParts       = packedCallParts_;
+        auto savedVarArguments          = varArguments_;
         auto savedSkip                  = skip_;
         auto savedTopo                  = topo_;
         auto savedUsed                  = usedNames_;
@@ -3671,6 +4084,10 @@ class CmlPrinter {
         params_            = std::move(savedParams);
         declared_          = std::move(savedDeclared);
         cells_             = std::move(savedCells);
+        packedCalls_       = std::move(savedPackedCalls);
+        packedParts_       = std::move(savedPackedParts);
+        packedCallParts_   = std::move(savedPackedCallParts);
+        varArguments_      = std::move(savedVarArguments);
         skip_              = std::move(savedSkip);
         topo_              = std::move(savedTopo);
         usedNames_         = std::move(savedUsed);
