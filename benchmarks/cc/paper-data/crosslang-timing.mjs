@@ -127,6 +127,7 @@ const PROGRAMS = [
     entry: null,
     nodeEntry: null,
     cppClass: null,
+    unusedReason: '未使用：以网页发布，无可调用的算法体',
     entryCheck: 'the manifest names published pages, not runnable files: `nbody-python3-2.html` and `nbody-clang-2.html` carry the source in the page body, so the source has to be extracted (and its check value -0.169075164 confirmed) before any run; the page has no run()/class entry to frame'
   },
   {
@@ -138,6 +139,7 @@ const PROGRAMS = [
     entry: null,
     nodeEntry: null,
     cppClass: null,
+    unusedReason: '未使用：以网页发布，无可调用的算法体',
     entryCheck: 'the manifest names published pages, not runnable files: `spectralnorm-python3-4.html` and `spectralnorm-clang-1.html` carry the source in the page body, so the source has to be extracted (and its check value 1.274224153 confirmed) before any run'
   }
 ]
@@ -402,7 +404,7 @@ function main() {
         argv: null,
         timeout_ms: timeoutMs,
         needs: named,
-        reason: `the manifest names a published page (${named}), so its source has to be extracted before it can run: nothing was run`
+        reason: program.unusedReason
       }
     }
     if (step.language === 'cpython') {
@@ -482,6 +484,15 @@ function main() {
     timeout_ms: timeoutMs,
     timeout_rule: 'a run that does not finish in time is recorded as not measured with its reason and an empty cell: never 0, never a large sentinel, because a sentinel would be averaged',
     unreadable: {
+      // Per cell, the reason that cell is empty. The four CLBG cells say one thing and say it the same
+      // way, because it is one decision about the collection and not four accidents.
+      cells: Object.fromEntries(
+        PROGRAMS.filter((program) => program.kind === 'page').flatMap((program) => {
+          const cells = [['cpython', program.file]]
+          if (program.cpp) cells.push(['gxx', program.cpp])
+          return cells.map(([language, named]) => [`${program.id}/${language}`, `${program.unusedReason}（${named}）`])
+        })
+      ),
       tensor:
         'no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms',
       node: 'the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only',

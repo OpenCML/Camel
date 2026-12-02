@@ -74,7 +74,13 @@
   "unreadable": {
     "tensor": "no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms",
     "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only",
-    "references": "not run (未跑): waiting for the permission to mount the external reference checkouts, AWFY and CLBG at the revisions manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission. The CLBG entries are published pages, so their source has to be extracted from `public/program/*.html` after the checkout is there"
+    "references": "not run (未跑): waiting for the permission to mount the external reference checkouts, AWFY at the revision manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission",
+    "cells": {
+      "clbg-nbody/cpython": "未使用：以网页发布，无可调用的算法体（public/program/nbody-python3-2.html）",
+      "clbg-nbody/gxx": "未使用：以网页发布，无可调用的算法体（public/program/nbody-clang-2.html）",
+      "clbg-spectralnorm/cpython": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-python3-4.html）",
+      "clbg-spectralnorm/gxx": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-clang-1.html）"
+    }
   },
   "window": {
     "label": "<the window's label, written when it opens>",
