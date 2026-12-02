@@ -206,6 +206,37 @@ expect_stdout_contains = ["std::nvm: fused reduction bytes", "std::fvm: fused re
 timeout_ms = 180000
 
 [[tests]]
+name = "whole_mean_fusion"
+kind = "behavior"
+case = "../../cases/modules/tiles/whole_mean_fusion.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10));
+    assert(lines.slice(0, 4).map(line => line.trim()).join('|') ===
+        '(8388608.0, 8388608.0)|(0.0, 0.0)|(true, true)|(true, true)',
+        'whole mean changed rounding, accumulation order, or NaN propagation');
+    const reports = lines.slice(4).map(line => JSON.parse(line));
+    assert(reports.length === 2, 'missing direct and tape benchmarks');
+    for (const [index, report] of reports.entries()) {
+        assert(report.optimized.plan.kernels === index + 1 &&
+            report.unfused.plan.kernels === index + 2 &&
+            report.optimized.executed_implementations.at(-1) === 'ordered_reduce',
+            'whole mean must eliminate one launch');
+        assert(report.optimized.plan.outputs.length === index + 1,
+            'the square saved for the Transformer pullback must remain an output');
+        for (const c of [report.correctness_before, report.correctness_after]) {
+            assert(c.bitwise_elements === 2 * index + 1 && c.mismatches === 0 &&
+                c.relaxed_elements === 0, 'strict whole mean must match the unfused CUDA reference');
+        }
+    }
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "matmul_rounding.nvm"
 kind = "behavior"
 case = "../../cases/modules/tiles/matmul_rounding.cml"

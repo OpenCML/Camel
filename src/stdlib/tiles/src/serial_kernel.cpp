@@ -99,7 +99,7 @@ class Lowerer {
     }
     ScalarExpr value(Block &body, size_t id, const IndexExpr &at) {
         if (id == reduction)
-            return ScalarExpr::symbol("k_reduced", DType::F32);
+            return ScalarExpr::symbol("k_reduced", p.nodes[id].dtype);
         if (!member(id))
             return load(body, id, at);
         const auto &n         = p.nodes[id];
@@ -213,7 +213,7 @@ KernelBody serialBody(const Program &p, Launch &launch) {
     const Node *reducer = &root;
     if (launch.implementation == "ordered_reduce") {
         for (auto member : launch.members)
-            if (p.nodes[member].op == "sum_axis" || p.nodes[member].op == "mean_axis") {
+            if (orderedReduction(p.nodes[member].op)) {
                 lower.reduction = member;
                 reducer         = &p.nodes[member];
             }

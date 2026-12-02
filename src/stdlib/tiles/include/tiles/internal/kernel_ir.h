@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -100,6 +101,9 @@ struct ReductionAccess {
     size_t count = 0;
     IndexExpr address;
 };
+inline bool orderedReduction(std::string_view op) {
+    return op == "sum_axis" || op == "mean_axis" || op == "mean_all";
+}
 ReductionAccess reductionAccess(
     const Program &program, const Node &node, const IndexExpr &row, const IndexExpr &reduction);
 bool canonicalAxisReduction(const Program &program, const Node &node);

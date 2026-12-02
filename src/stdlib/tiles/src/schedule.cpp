@@ -139,6 +139,17 @@ bool scalar64(const std::string &op) {
            op == "scalar_div" || op == "scalar_neg" || op == "scalar_sqrt";
 }
 bool orderedAxis(const std::string &op) { return op == "sum_axis" || op == "mean_axis"; }
+bool orderedEpilogue(const Program &p, size_t reduction, const Node &member) {
+    const auto &reducer = p.nodes[reduction];
+    if (member.shape != reducer.shape)
+        return false;
+    // Whole means already run in one thread. Keep their producers parallel and only attach
+    // the scalar widening, after the reduction has rounded to its declared result type.
+    if (reducer.op == "mean_all")
+        return member.op == "cast_f64" && member.inputs.size() == 1 &&
+               member.inputs.front() == reduction;
+    return elementwise(member.op) && kernel::canonicalPointwise(p, member);
+}
 bool parallelMaximum(const Program &p, const Node &n) {
     if (!n.indexing || n.semantic >= p.contracts.size() || !elements(n.shape))
         return false;
@@ -834,17 +845,15 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     // Attach one ordered reduction to a same-domain pointwise epilogue. Domain
     // changes and multiple reductions stay separate, avoiding recomputation.
     for (size_t id = count; id-- > 0;) {
-        if (!options.fuseElementwise || !orderedAxis(p.nodes[id].op) || users[id] != 1 ||
-            std::find(p.outputs.begin(), p.outputs.end(), id) != p.outputs.end())
+        if (!options.fuseElementwise || !kernel::orderedReduction(p.nodes[id].op) ||
+            users[id] != 1 || std::find(p.outputs.begin(), p.outputs.end(), id) != p.outputs.end())
             continue;
         const size_t root = owner[consumer[id]];
         if (root == id || groupSize[root] + groupSize[id] > 64)
             continue;
         bool compatible = true;
         for (size_t member = 0; member < count; ++member)
-            if (owner[member] == root &&
-                (!elementwise(p.nodes[member].op) || p.nodes[member].shape != p.nodes[id].shape ||
-                 !kernel::canonicalPointwise(p, p.nodes[member])))
+            if (owner[member] == root && !orderedEpilogue(p, id, p.nodes[member]))
                 compatible = false;
         if (!compatible)
             continue;
@@ -918,7 +927,7 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         }
         if (launch.members.size() > 1 &&
             std::any_of(launch.members.begin(), launch.members.end(), [&](size_t member) {
-                return orderedAxis(p.nodes[member].op);
+                return kernel::orderedReduction(p.nodes[member].op);
             })) {
             launch.implementation = "ordered_reduce";
             launch.blockX         = 32;
@@ -1119,7 +1128,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
         }
         size_t reduction = SIZE_MAX, reductions = 0;
         for (auto member : launch.members)
-            if (member < p.nodes.size() && orderedAxis(p.nodes[member].op)) {
+            if (member < p.nodes.size() && kernel::orderedReduction(p.nodes[member].op)) {
                 reduction = member;
                 ++reductions;
             }
@@ -1131,9 +1140,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
             for (auto member : launch.members)
                 if (member > reduction)
                     require(
-                        member < p.nodes.size() && elementwise(p.nodes[member].op) &&
-                            p.nodes[member].shape == p.nodes[reduction].shape &&
-                            kernel::canonicalPointwise(p, p.nodes[member]),
+                        member < p.nodes.size() && orderedEpilogue(p, reduction, p.nodes[member]),
                         "ordered reduction epilogue domain");
         }
         if (launch.implementation == "parallel_max") {
