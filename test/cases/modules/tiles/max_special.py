@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', root / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 binary = root / 'out/latest/bin' / ('camel.exe' if os.name == 'nt' else 'camel')
 case = Path(__file__).with_suffix('.cml')
 env = os.environ.copy()
@@ -35,7 +37,7 @@ def same(actual, expected):
     return len(actual) == len(expected) and all(
         a == e or (is_nan(a) and is_nan(e)) for a, e in zip(actual, expected))
 
-with tempfile.TemporaryDirectory(prefix='camel-tiles-max-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-tiles-max-') as folder:
     env['TILES_TEST_OUT'] = folder
     for width in [127, 128, 257, 513]:
         env['TILES_TEST_WIDTH'] = str(width)

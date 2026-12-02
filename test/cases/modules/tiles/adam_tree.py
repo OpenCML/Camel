@@ -7,6 +7,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv
 
@@ -57,7 +59,7 @@ expected = values(run('cpu', 'std::nvm'))
 weights = ['1.0, 0.125', '0.985, 0.14', '1.11, 0.09', '1.125, 0.075', '0.985, 0.14']
 assert expected == ['{ weights: [' + w + '], version: 7, stamps: [17, -9007199254740993] }'
                     for w in weights], expected
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory(dir=scratch) as tmp:
     profile = Path(tmp, 'adam.json')
     result = run(device, 'std::profile', f'json={profile}', 'tiles::compile', 'std::nvm')
     assert values(result) == expected, result

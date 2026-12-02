@@ -16,6 +16,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -61,7 +63,7 @@ def verify(folder, values):
 
 
 def run_matrix():
-    with tempfile.TemporaryDirectory(prefix='camel-async-public-') as temporary:
+    with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-async-public-') as temporary:
         base = Path(temporary)
         env = os.environ.copy()
         env.update(CAMEL_HOME=INSTALL)

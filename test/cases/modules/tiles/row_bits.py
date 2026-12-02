@@ -8,6 +8,8 @@ import struct
 import subprocess
 import tempfile
 root = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', root / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 binary = root / 'out/latest/bin' / ('camel.exe' if os.name == 'nt' else 'camel')
 env = os.environ.copy()
 env['CAMEL_HOME'] = str(root / 'out/latest')
@@ -25,7 +27,7 @@ def read(path):
 def nan(bits):
     return bits & 0x7f800000 == 0x7f800000 and bits & 0x7fffff != 0
 rng = random.Random(163)
-with tempfile.TemporaryDirectory(prefix='camel-row-bits-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-row-bits-') as folder:
     folder = Path(folder)
     env['TILES_TEST_OUT'] = str(folder)
     for width in [3,33,257,1024]:
