@@ -655,14 +655,14 @@ timeout_ms = 120000
 
 [[tests]]
 name = "loops.state_in_place"
-desc = "The old value of a loop state is not visible once the next round begins (design principles 10.5): a body whose only use of its single state is `xs->append<v>` starts from a private copy of the literal and appends in place, so 199 rounds take one block (`std::mem::blocks()` read between the operations), while the copying append of an array the loop does not own takes 199; the `for` shape of the same rewrite takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, only the array takes a copy (1 block each), two appended arrays take two, an array starting from a parameter takes 199, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's one copy alone."
+desc = "The old value of a loop state is not visible once the next round begins (design principles 10.5): a body whose only use of its single state is `xs->append<v>` starts from a private copy of the literal and appends in place, so 199 rounds take one block (`std::mem::blocks()` read between the operations), while an array the loop does not own (a parameter, a call's result) is copied once when the loop takes it over and takes 1; the `for` shape of the same rewrite takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, only the array takes a copy (1 block each), two appended arrays take two, an array starting from a parameter takes 1, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's one copy alone."
 kind = "behavior"
 case = "../../../cases/loops/state_in_place.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "200 200 1 199\n0 7 0 7 3 0 7\n6 1 0 5\n200 0 7 199 200 0 7 199\n200 0 7 200 10 8\n200 0 7 199 200 7 199\n1 1 2 199 199\n200 0 7 0 1\n200 0 7 199 1\n200 0 7 199 1\n200 0 7 199 199\n"
+expect_stdout_exact = "200 200 1 1\n0 7 0 7 3 0 7\n6 1 0 5\n200 0 7 199 200 0 7 199\n200 0 7 200 10 8\n200 0 7 199 200 7 199\n1 1 2 1 199\n200 0 7 0 1\n200 0 7 199 1\n200 0 7 199 1\n200 0 7 199 199\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
@@ -674,7 +674,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 199 3 1 2 1 2\n"
+expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]

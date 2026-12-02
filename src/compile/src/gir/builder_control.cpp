@@ -5159,12 +5159,10 @@ void Builder::markLoopStateInPlaceOne(
     if (nexts.empty()) {
         return;
     }
-    // The first value has to be one this loop can take over: a literal (a constant of the graph,
-    // copied once below), or the result of an update the program made earlier in this graph -- a
-    // write that made its array and that nothing else reads or holds a name of, so the loop is its
-    // only holder and needs no copy. A name, a call or a projection can name an array that
-    // something else also reads. A component split out of a struct state is such a projection, and
-    // it is copied below because the struct it comes from is the program's, not the loop's.
+    // The loop starts from a private array: the result of an earlier update in this graph that
+    // nothing else reads or holds a name of is already the loop's own, and every other first value
+    // (a literal, a name, a call, a projection of a struct) is copied once, below, because it may be
+    // an array something else also reads. One copy per loop entry buys every round.
     const auto &table = camel::core::OperatorTable::instance();
     const auto isUpdateOperator = [&](node_handle_t node) {
         if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
@@ -5174,15 +5172,10 @@ void Builder::markLoopStateInPlaceOne(
         return op != nullptr && (table.inPlaceForm((*op)->uri()).has_value() ||
                                  table.plainForm((*op)->uri()).has_value());
     };
-    const bool literalInitial = nodeIsKind(initial[index], runtime::GCNodeKind::Data) ||
-                                nodeIsKind(initial[index], runtime::GCNodeKind::Fill);
-    const bool ownedInitial = !literalInitial && isUpdateOperator(initial[index]) &&
+    const bool ownedInitial = isUpdateOperator(initial[index]) &&
                               normUsersOf(initial[index]).empty() &&
                               withUsersOf(initial[index]).empty() &&
                               ssa_.holdersOf(initial[index]) <= 1;
-    if (!initialIsPrivate && !literalInitial && !ownedInitial) {
-        return;
-    }
     const Type *stateType = valueTypeOf(nodeTypeOf(initial[index]));
     if (stateType == nullptr || stateType->code() != TypeCode::Array) {
         return;

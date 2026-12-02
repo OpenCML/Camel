@@ -2,9 +2,10 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The whole-corpus differential between the default lowering and `--lowering ssa`: every corpus
-// program is run twice and the two runs are compared, so that "the SSA lowering is the default"
-// rests on one reading instead of a plan list.
+// The whole-corpus differential between a reference build and this one: every corpus program is run
+// twice and the two runs are compared, so that a change of lowering rests on one reading instead of a
+// plan list. `--reference <camel home>` names a build of the lowering being replaced (the one
+// the options of which no longer exist here); the candidate is `CAMEL_HOME`.
 //
 // The point of the two runs is the *program's* output, not the compiler's: both sides execute the
 // program (`std::nvm`, deterministic, no timing), stdout is compared byte for byte, and stderr is
@@ -70,6 +71,10 @@ const TIMEOUT = Math.max(1000, Number(option('--timeout', '20000')))
 const ONLY = option('--only', '')
 const PASS = option('--pass', 'std::nvm')
 const QUIET = argv.includes('--quiet')
+const REFERENCE = option('--reference', '')
+const referenceCamel = REFERENCE
+    ? path.join(path.resolve(REFERENCE), 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+    : camel
 const OUT = path.resolve(option('--out', fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-diff-'))))
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -89,11 +94,13 @@ function corpus() {
     return ONLY ? files.filter((f) => f.includes(ONLY)) : files
 }
 
-function run(args) {
+function run(args, which = 'candidate') {
+    const binary = which === 'reference' ? referenceCamel : camel
+    const binaryHome = which === 'reference' && REFERENCE ? path.resolve(REFERENCE) : home
     return new Promise((resolve) => {
-        const child = spawn(camel, args, {
+        const child = spawn(binary, args, {
             cwd: ROOT,
-            env: { ...process.env, CAMEL_HOME: home },
+            env: { ...process.env, CAMEL_HOME: binaryHome },
             stdio: ['ignore', 'pipe', 'pipe'],
         })
         const out = []
@@ -162,8 +169,8 @@ async function main() {
             if (i >= files.length) return
             const file = files[i]
             const rel = path.relative(ROOT, file).split(path.sep).join('/')
-            const d = await run([file, PASS])
-            const s = await run(['--lowering', 'ssa', file, PASS])
+            const d = await run([file, PASS], 'reference')
+            const s = await run(REFERENCE ? [file, PASS] : ['--lowering', 'ssa', file, PASS])
             const outSame = d.stdout.equals(s.stdout)
             const errSame = d.stderr.equals(s.stderr)
             const refusal = refusalOf(s.stderr)
