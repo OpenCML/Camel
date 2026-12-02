@@ -360,14 +360,14 @@ SiblingArms findSiblingArms(const Program &program) {
             if (node == nullptr || node->kind != GCNodeKind::Brch) {
                 continue;
             }
-            const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
-            if (body == nullptr || body->join == kInvalidNodeRef) {
+            const gc_node_ref_t value = graph->view().branchValueOf(ref);
+            if (value == kInvalidNodeRef) {
                 continue;
             }
             SiblingArms found;
             found.graph = graph;
             found.brch  = ref;
-            found.join  = body->join;
+            found.join  = value;
             for (uint32_t region = 1; region < graph->regionCount(); ++region) {
                 const GCRegion *record = graph->region(region);
                 if (record == nullptr || record->kind != GCRegionKind::Arm || record->owner != ref) {

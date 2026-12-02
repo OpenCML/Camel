@@ -858,3 +858,130 @@ expect_exit = 0
 expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_items_enforce"
+tier = "slow"
+desc = "`test/tools/oversight-items-enforce.test.mjs`: a dispatch the channel files must name the item it is for, that item must be on the pushed line, and a title that carries another item's number is refused -- read from the same functions the say route calls, so the status (400, 404, 202) and the line are what a client gets; the hands on an item are the binding log's rows, one row per agent, a row without an item read from its lane name; a dispatch an item's history does not record is named by the command-line reader, and is quiet once recorded; an item in development with no hand fires the watch's own rule; and an item file that does not parse is named while the rest of the table still reads."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-items-enforce.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.backend_differential_selection"
+tier = "slow"
+desc = "`test/tools/backend-differential-selection.test.mjs`: `test/tools/backend-differential.mjs` reads a block's program from `case` or from the first word of `args`, and a block that names neither is left out as one `[EXCLUDED]` line naming the block and what it lacks instead of ending the run in a crash -- `--list` prints both spellings by their repository-relative path without running anything, the real run's report names both, and a `camel` that cannot start is a reading of `no-answer` rather than a crash. The fixture is a stub tree under `test/results/`: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backend-differential-selection.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backend-differential selection: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_revert"
+tier = "slow"
+desc = "`test/tools/merge-batch-revert.test.mjs`: `scripts/merge-batch.mjs` says when landing a lane would revert a file and does not call that `changes nothing` -- a lane whose version of a page is superseded on the tip (a true merge keeps the tip's whole newer version) prints a `would revert:` line naming the file, is skipped by default with a reason naming the file and `--allow-revert`, and lands only under `--allow-revert`, as a merge commit whose second parent is the lane's while its page keeps the tip's version; a lane whose content the tip already has still reads `changes nothing`. The judgement is the merge result and the file's line counts, never the committer time: the fixture's commits can share a second and the answer must not change. Both lanes change `internal/work/` records only, so the fixture is one bare remote and scratch clones: no build and no plan run, and the stub build it is passed must not be reached."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-revert.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+# The self-checks the merge gate's own work landed with (`scripts/merge-batch.mjs`, its configuration
+# and its two stubbed-batch shapes, `internal/tools/camel-remote.ps1`'s host-checkout refusal, the
+# generated-file step, and the `-AsMerge` parameter gate). Each entry starts its file with `node` and
+# asserts the file's own summary line: the count is the file's business and a pinned number goes red
+# for a reason that says nothing about the tool.
+
+[[tests]]
+name = "selfchecks.camel_remote_checkout_update"
+tier = "slow"
+desc = "`internal/tools/camel-remote-checkout-update.test.mjs`: a host checkout that cannot be updated says so as itself, over real git checkouts made to fail the way the host's did."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-checkout-update.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote-checkout-update: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.host_generate"
+tier = "slow"
+desc = "`test/tools/host-generate.test.mjs`: what the generated-file step asks the build host with `-NoBuild`, and what it does with a guard refusal (`__CAMEL_REMOTE_STALE_BINARY__`) or a checkout another run holds."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/host-generate.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["host-generate: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+# The stub `pwsh` this file puts first on PATH is a `.cmd`, which is an argv recorder on Windows and
+# an unreadable file elsewhere: the entry skips with the platform on the line rather than failing on
+# a host the stub cannot stand in for.
+[[tests]]
+name = "selfchecks.merge_batch_build_config"
+tier = "slow"
+desc = "`test/tools/merge-batch-build-config.test.mjs`: the configuration the merge builds is named and it is the profile one, read off the argv the tool hands (the stub `pwsh`)."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-build-config.test.mjs"
+args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-build-config: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_docs_only"
+tier = "slow"
+desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge (`Lane-Reading: docs-only`), builds nothing and reads no plan."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-docs-only.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-docs-only: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_slow_reds"
+tier = "slow"
+desc = "`test/tools/merge-batch-slow-reds.test.mjs`: a merge reads the fast and the slow entries of the plans its change selects, and the two layers are compared by their own tables."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-slow-reds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-slow-reds: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.as_merge_args"
+tier = "slow"
+desc = "`test/tools/as-merge-args.test.mjs`: what `-AsMerge` refuses beside it -- another selection, another layer, a recording, another file to fetch, a maintenance mode -- and what it lets through, including the layer the merge selection names."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/as-merge-args.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["as-merge-args: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

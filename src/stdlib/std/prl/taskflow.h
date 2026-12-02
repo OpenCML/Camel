@@ -445,6 +445,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t normBegin = 0;
         uint32_t end       = 0;
         bool prepared      = false;
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`). A fact of the graph version, read once
+        // here like the two declarations above so the call itself asks nobody.
+        bool outsideRegionKernel = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
     /// What the linear walk does at a node, worked out once when the plan is built: the node's kind
@@ -481,6 +485,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         camel::core::OperId oper            = camel::core::kNoOper;
         uint8_t action                      = static_cast<uint8_t>(LinearAction::Skip);
         bool hasRows                        = false; // refActionsAt its position is not empty
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`), read once with the rest of the facts.
+        bool outsideRegionKernel = false;
     };
     struct GraphPlan {
         camel::runtime::GCGraph *graph = nullptr;
@@ -505,7 +512,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         /// the linear way. Filled when the plan is built, read by the linear walk without a lock.
         std::vector<uint8_t> eachInBlocks;
         camel::runtime::gc_node_ref_t lastNode = camel::runtime::kInvalidNodeRef;
-        bool lastNodeIsJoin                    = false;
+        bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
         // The FUNC nodes in tail position (sorted): the tail value itself, or a call whose
         // result reaches the tail JOIN only through forwarding GATEs and nested JOINs, with
@@ -621,6 +628,15 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
     // counter here at all, and the run's line says so instead of printing a zero.
     camel::profile::counters::ThreadCounts taskGraphBaseline_;
+    // The same records one per thread, and the run's own clock: what `reportThreads` needs to print
+    // each thread's busy time for this run and what is left of the run's wall after it.
+    std::vector<camel::profile::counters::ThreadCounts> threadBaseline_;
+    int64_t threadReportStartNs_ = 0;
+    // What each thread did with its time and where a run can wait: one line per reading group the
+    // profile build keeps (per-thread busy time against the run's wall, the frame pool's traffic,
+    // the GC gate's waits). A Release build prints the line that says these are not recorded
+    // instead of a zero.
+    void reportThreads();
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode

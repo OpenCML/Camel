@@ -1,0 +1,21 @@
+// Two `var` parameters of one graph are two cells that cannot be one cell: a call that gives one
+// name to two `var` parameters is refused (`VarArgumentSameRoot`, design principles 3.5, 198), so
+// inside the callee the two writes have nothing in common and need no order between them.
+
+func bump(var t: int) => int sync {
+    t += 1
+    return t
+}
+
+func both(var a: int, var b: int) sync {
+    bump(a)
+    bump(b)
+}
+
+func main() sync {
+    var x = 1
+    var y = 2
+    both(x, y)
+    println(x)
+    println(y)
+}

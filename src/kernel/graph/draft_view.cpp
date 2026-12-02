@@ -81,7 +81,6 @@ bool viewHasNode(const DraftNodeHeader *header) {
     }
     switch (header->kind) {
     case GCNodeKind::Join:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return false;
     default:
@@ -128,7 +127,6 @@ NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return NodeKind::Data;
     }
@@ -312,8 +310,8 @@ camel::core::sem::PermissionMask DraftGraphAdapter::effectivePermissionsOf(
 
 std::span<const NodeRef> DraftGraphAdapter::inputs(NodeRef ref, PortGroup group) const {
     const GraphDraft &draft = *graph_;
-    // A record at the place, not `contains` (see graph_view.h): a JOIN and a DREF hold one and
-    // answer their ports.
+    // A record at the place, not `contains` (see graph_view.h): a JOIN holds one and
+    // answers its ports.
     if (!holdsPlace(ref) || draft.header(sourceOf(ref)) == nullptr) {
         return {};
     }
@@ -564,6 +562,52 @@ bool DraftGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const {
         }
         at = static_cast<RegionId>(one.parent);
     }
+}
+
+NodeRef DraftGraphAdapter::branchValueOf(NodeRef brch) const {
+    const GraphDraft &draft = *graph_;
+    if (!holdsPlace(brch)) {
+        return kNoNode;
+    }
+    const NodeRef source        = sourceOf(brch);
+    const DraftNodeHeader *head = draft.header(source);
+    camel::runtime::GCBrchBody body;
+    if (head == nullptr || head->kind != GCNodeKind::Brch ||
+        !payloadBodyOf(draft, static_cast<std::uint32_t>(source), body) ||
+        body.join == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    return viewIdOf(static_cast<NodeRef>(body.join));
+}
+
+NodeRef DraftGraphAdapter::branchOf(NodeRef ref) const {
+    const GraphDraft &draft = *graph_;
+    if (!holdsPlace(ref)) {
+        return kNoNode;
+    }
+    const NodeRef source        = sourceOf(ref);
+    const DraftNodeHeader *head = draft.header(source);
+    if (head == nullptr) {
+        return kNoNode;
+    }
+    if (head->kind == GCNodeKind::Brch) {
+        return ref;
+    }
+    camel::runtime::GCJoinBody body;
+    if (head->kind != GCNodeKind::Join ||
+        !payloadBodyOf(draft, static_cast<std::uint32_t>(source), body) ||
+        body.brch == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    return viewIdOf(static_cast<NodeRef>(body.brch));
+}
+
+bool DraftGraphAdapter::isBranchValue(NodeRef ref) const {
+    if (!holdsPlace(ref)) {
+        return false;
+    }
+    const DraftNodeHeader *head = graph_->header(sourceOf(ref));
+    return head != nullptr && head->kind == GCNodeKind::Join;
 }
 
 std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {

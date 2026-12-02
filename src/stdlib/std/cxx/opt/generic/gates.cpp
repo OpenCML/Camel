@@ -5,6 +5,7 @@
 
 #include "camel/runtime/control.h"
 #include "camel/runtime/effect_liveness.h"
+#include "graph/graph_view.h"
 #include "rewrite.h"
 
 #include <algorithm>
@@ -80,7 +81,7 @@ if (!gate || gate->kind != GCNodeKind::Gate || !edgeBudget || !isReplaceable(tra
             // JOIN's values are alternatives. A CTRL edge to JOIN would wait for a producer
             // in an unselected arm. Keep the gate until a branch-aware rewrite can place
             // that wait inside the right arm. BRCH context values are conservative too.
-            if (!h || h->kind == GCNodeKind::Join || h->kind == GCNodeKind::Brch)
+            if (!h || draft.view().kindOf(user) == camel::graph::NodeKind::Brch)
                 return false;
             addUser(user, false);
         }

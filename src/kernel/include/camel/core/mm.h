@@ -58,6 +58,13 @@ void reportSpaceUsage(std::ostream &os);
 /// last counts of live Programs and versions.
 void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanoseconds);
 
+/// The live set a graph space holds, recorded where a version is bound or freed rather than only at
+/// a collection: a run that never collects a graph space still has a reading, and a reading that
+/// was never taken says so instead of printing zero (a zero is "no version was alive", a claim
+/// about the run). Counts the versions a program holds, not the ones a pass has encoded and no
+/// program bound yet. Same switch as the rest of the allocator's statistics line.
+void noteGraphVersionCount(size_t versions);
+
 /// One line with the block space's counters (`[camel] blocks: ...`): blocks alive now, the bytes
 /// they hold, the high-water mark of those bytes, and how many blocks were ever created and
 /// released. A block's bytes are the data the program holds, so this line answers what the data

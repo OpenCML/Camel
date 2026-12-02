@@ -9,6 +9,7 @@
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/blocking.h"
+#include "camel/core/mm/native_kernel.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
@@ -347,38 +348,42 @@ void TaskflowGcGate::reportStats(std::ostream &os) const {
 
 namespace {
 
-// A wait runs outside every GC region (C24, MG/R5/BE/6). A worker that blocks holds its region
-// for as long as it waits, and that is what makes a cooperative stop-the-world collection give
-// up; leaving the region for the wait and re-entering it after lets the collector in, so a
-// blocked worker stops being what stops the world. The depth is kept and put back exactly, so
-// nesting works and a region is as deep after the wait as it was before it.
-thread_local uint32_t blockingWaitNesting = 0;
-thread_local uint32_t blockingSavedDepth  = 0;
+// Something that is not region work runs outside every GC region (C24, MG/R5/BE/6): a wait
+// (mm/blocking.h) or a long native kernel that computes (mm/native_kernel.h). A worker that holds
+// a region while it does either one is what makes a cooperative stop-the-world collection give up;
+// leaving the region for it and re-entering it after lets the collector in, so such a worker stops
+// being what stops the world. The two announcements differ in what the leaf promises -- a wait
+// touches nothing, a kernel touches only block bytes and roots what it holds -- and not in the
+// mechanics, so both are registered with this one pair. The depth is kept and put back exactly, so
+// nesting works (a kernel that waits, a wait inside a kernel) and a region is as deep after the
+// announcement as it was before it.
+thread_local uint32_t regionEscapeNesting    = 0;
+thread_local uint32_t regionEscapeSavedDepth = 0;
 
-void taskflowBlockingWaitEnter() {
-    if (blockingWaitNesting++ != 0) {
+void taskflowRegionEscapeEnter() {
+    if (regionEscapeNesting++ != 0) {
         return;
     }
     TaskflowGcGate &gate            = TaskflowGcGate::instance();
     TaskflowGcGate::ThreadState &ts = gate.self();
-    blockingSavedDepth              = ts.depth;
+    regionEscapeSavedDepth          = ts.depth;
     while (ts.depth > 0) {
         gate.leave(ts);
     }
 }
 
-void taskflowBlockingWaitLeave() {
-    if (blockingWaitNesting == 0 || --blockingWaitNesting != 0) {
+void taskflowRegionEscapeLeave() {
+    if (regionEscapeNesting == 0 || --regionEscapeNesting != 0) {
         return;
     }
     TaskflowGcGate &gate            = TaskflowGcGate::instance();
     TaskflowGcGate::ThreadState &ts = gate.self();
-    for (uint32_t i = 0; i < blockingSavedDepth; ++i) {
+    for (uint32_t i = 0; i < regionEscapeSavedDepth; ++i) {
         // Re-entering waits for a collector already in, as every region entry does: the thread
         // joins the world at a safepoint, not in the middle of a collection.
         gate.enter(ts);
     }
-    blockingSavedDepth = 0;
+    regionEscapeSavedDepth = 0;
 }
 
 } // namespace
@@ -403,6 +408,9 @@ TaskflowGcGate::ThreadState &TaskflowGcGate::self() {
 
 void TaskflowGcGate::waitForCollector() {
     // The collector holds this mutex for as long as it keeps the world stopped.
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().gcGateWaits;
+    }
     std::lock_guard lock(collectorMutex_);
 }
 
@@ -763,7 +771,7 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
 
     // Tail position, by the rule every back end shares (ExecPlan::tailCalls).
     plan->lastNode       = plan->shared->tailValueRef;
-    plan->lastNodeIsJoin = plan->shared->tailValueIsJoin;
+    plan->lastNodeIsBranchValue = plan->shared->tailValueIsBranch;
     plan->anchorOk       = plan->shared->tailAnchorOk;
     plan->tailCalls      = plan->shared->tailCalls;
 
@@ -788,6 +796,9 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         }
         oper.end      = static_cast<uint32_t>(plan->operArgs.size());
         oper.prepared = true;
+        // Whether its kernel may leave the region, from the declaration the operator carries.
+        oper.outsideRegionKernel =
+            OperatorTable::instance().outsideRegionKernel(graph->nodeBodyAs<GCOperBody>(ref)->oper);
     }
 
     // What the walk does at each node of the linear order, and -- for an operator whose function is
@@ -821,6 +832,7 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
             step.withBegin = plan->opers[ref].withBegin;
             step.normBegin = plan->opers[ref].normBegin;
             step.end       = plan->opers[ref].end;
+            step.outsideRegionKernel = plan->opers[ref].outsideRegionKernel;
         }
     }
 
@@ -1096,12 +1108,13 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             auto &items        = plan.scopes[static_cast<size_t>(scopeIdx)]->items;
             const auto itemIdx = static_cast<uint32_t>(items.size());
 
-            if (node->kind == GCNodeKind::Join) {
+            if (camel::execute::runtimeBranchOfMerge(*graph, ref) != nullptr) {
                 throw PlanMismatch{"a JOIN is reached outside its branch region"};
             }
             if (node->kind == GCNodeKind::Brch) {
-                const auto *body         = graph->nodeBodyAs<camel::runtime::GCBrchBody>(ref);
-                const gc_node_ref_t join = body ? body->join : kInvalidNodeRef;
+                const camel::runtime::ExecBranch *branch =
+                    camel::execute::runtimeBranchOfHead(*graph, ref);
+                const gc_node_ref_t join = branch ? branch->value : kInvalidNodeRef;
                 if (join >= blocks || pos[join] == kNo) {
                     throw PlanMismatch{"a BRCH has no reachable JOIN"};
                 }
@@ -1122,12 +1135,12 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 std::vector<int32_t> armScopes;
                 armScopes.reserve(armCount);
                 for (size_t arm = 0; arm < armCount; ++arm) {
-                    const gc_node_ref_t entry = graph->execPlan().branchArmEntriesOfNode(ref)[arm];
+                    const gc_node_ref_t entry = topo[graph->execPlan().armEntriesOf(*branch)[arm]];
                     if (entry == join) {
                         armScopes.push_back(-1);
                         continue;
                     }
-                    const gc_node_ref_t tail = graph->execPlan().branchArmTailsOfNode(ref)[arm];
+                    const gc_node_ref_t tail = topo[graph->execPlan().armTailsOf(*branch)[arm]];
                     if (entry >= blocks || tail >= blocks || pos[entry] == kNo ||
                         pos[tail] == kNo) {
                         throw PlanMismatch{"a branch arm is not in the linear order"};
@@ -1584,6 +1597,8 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     TaskflowGcGate::instance().setCollectionsPaced(!options_.gcStress);
     if constexpr (camel::profile::kProfile) {
         taskGraphBaseline_ = camel::profile::counters::totals();
+        threadBaseline_      = camel::profile::counters::rows();
+        threadReportStartNs_ = steadyNowNs();
     }
     {
         std::lock_guard lock(heavyMutex_);
@@ -1603,10 +1618,15 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // holds the region and a collector that finds it gives up, which is the path the escalation
     // diagnostic reports on.
     if (options_.blockingLeaves) {
-        camel::core::mm::setBlockingWaitHooks(taskflowBlockingWaitEnter, taskflowBlockingWaitLeave);
+        camel::core::mm::setBlockingWaitHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
     } else {
         camel::core::mm::setBlockingWaitHooks(nullptr, nullptr);
     }
+    // And how a long native kernel announces itself, so that an operator whose declaration says
+    // its kernel may run outside the region can take its thread out for it (mm/native_kernel.h).
+    // The permission is per call and comes from that declaration, so a kernel of an operator that
+    // declared nothing stays inside whatever this pair says: the pair only opens the door.
+    camel::core::mm::setNativeKernelHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
     prepareBytecodeHandoff(graph);
     // The bytecode side of the run, on the line after the collector's.
     const auto reportHandoff = [this]() {
@@ -1638,7 +1658,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         slot_t result = NullSlot;
         {
             // The entry graph is called like any other graph: a program with nothing to
-            // parallelise runs as bytecode from here.
+            // parallelise runs as bytecode from here. The calling thread's own work on the entry
+            // graph is one stretch of busy time, as a task's is (`evalGraphTF`).
+            const camel::profile::counters::BusyScope busy;
             TaskflowGcRegion region;
             result = callGraph(graph, nullptr, region, [](Frame *) {});
         }
@@ -1706,6 +1728,10 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
                 forkDepthCeiling_,
                 taskGraphBudget_.load(std::memory_order_relaxed));
+            // What each thread did with its time and where it could have waited. Busy is what the
+            // work itself recorded (element chunks and hosted calls); what is left of the run is
+            // time in the executor's own queue, which this tree does not own and cannot count.
+            reportThreads();
         } else {
             // A Release build has the numbers nowhere: saying which diagnosis is missing is what
             // keeps the line from reading as "the run started no task graphs".
@@ -1713,13 +1739,59 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 << "[taskflow] counts not recorded: task_graphs, fork_ceiling and the fork counts "
                    "are kept only by a profile build (`npm run profile`), and this build is not "
                    "one; `gc_stats` printed the allocator's statistics above and nothing else.\n";
+            std::cerr << "[taskflow] counts not recorded: the per-thread busy time, the frame "
+                         "pool's takes and gives and the GC gate's wait count are kept only by a "
+                         "profile build (`npm run profile`), and this build is not one.\n";
         }
     }
     return nullptr;
 }
 
+void TaskflowExecSchedPass::reportThreads() {
+    if constexpr (!camel::profile::kProfile) {
+        return;
+    }
+    const std::vector<camel::profile::counters::ThreadCounts> now =
+        camel::profile::counters::rows();
+    // The run's own clock, from the moment its records were taken: what a thread did not spend
+    // working is the rest of it. That rest is mostly the executor's queue, which this tree does not
+    // own -- the reading says how much of the wall was not the work, not what it was.
+    const double wallMs = static_cast<double>(steadyNowNs() - threadReportStartNs_) / 1e6;
+    const auto total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
+    std::string busy;
+    std::string idle;
+    for (size_t i = 0; i < now.size(); ++i) {
+        const uint64_t before = i < threadBaseline_.size() ? threadBaseline_[i].busyNs : 0;
+        const double busyMs   = static_cast<double>(now[i].busyNs - before) / 1e6;
+        if (i != 0) {
+            busy += ',';
+            idle += ',';
+        }
+        busy += std::format("{:.1f}", busyMs);
+        idle += std::format("{:.1f}", std::max(0.0, wallMs - busyMs));
+    }
+    std::cerr << std::format(
+        "[taskflow] threads: count={} wall_ms={:.1f} busy_ms=[{}] idle_ms=[{}]\n",
+        now.size(),
+        wallMs,
+        busy,
+        idle);
+    std::cerr << std::format(
+        "[taskflow] pool: take={} give={} empty={} over={}\n",
+        total.frameTake,
+        total.frameGive,
+        total.frameListEmpty,
+        total.frameListOver);
+    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+}
+
 slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {
     GUARD(graph != nullptr, "Taskflow evaluation requires a runtime graph.");
+    // This task's time on the thread's record: the whole of what the thread does for the task is
+    // below, nested calls included, so one scope here counts the work once and nothing below needs
+    // its own (a scope per call would count the same work again at every level).
+    const camel::profile::counters::BusyScope busy;
     TaskflowGcRegion region;
     return evalGraph(graph, frame, region);
 }
@@ -1938,6 +2010,10 @@ void TaskflowExecSchedPass::runScope(
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
     TaskflowGcRegion &region) {
+    // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
+    // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
+    // here.
+    const camel::profile::counters::BusyScope busy;
     auto *graph = plan.graph;
     for (const PlanItem &item : items) {
         switch (item.kind) {
@@ -2152,20 +2228,21 @@ void TaskflowExecSchedPass::runLinearBody(
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
 
-            const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
+            const camel::runtime::ExecBranch *branch =
+                camel::execute::runtimeBranchOfHead(*graph, nodeRef);
             GUARD(
-                jumpIdx < graph->armCountOf(nodeRef),
+                branch != nullptr && jumpIdx < branch->armCount,
                 "Taskflow linear BRCH arm index is out of range.");
             // Same arm range as NodeVM: from the arm's first executable node in the linear
             // order (nodes of an inlined arm can precede its recorded head) through its tail.
             if (skipNode != kInvalidNodeRef) {
                 enclosingArms.emplace_back(skipNode, joinNode);
             }
-            joinNode = body->join;
+            joinNode = branch->value;
             tillNode = branchArmEntryForLinear(graph, nodeRef, jumpIdx, nodes);
             skipNode = tillNode == joinNode
                            ? kInvalidNodeRef
-                           : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
+                           : graph->execPlan().topo[graph->execPlan().armTailsOf(*branch)[jumpIdx]];
             continue;
         }
 
@@ -2603,11 +2680,22 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
         return result;
     };
     slot_t result = NullSlot;
-    if (camel::execute::hasCallScope()) {
-        camel::execute::FunctionCallScope invocation(*context_, camel::execute::FunctionInvoker{});
-        result = call();
-    } else {
-        result = call();
+    {
+        // The permission this call's declaration gives its kernel, for this call alone: a kernel
+        // that announces itself (mm/native_kernel.h) may then take the thread out of its region
+        // while it computes, and it is back in it before the rows below touch any object.
+        std::optional<camel::core::mm::NativeKernelPermission> outsideRegion;
+        if (step.outsideRegionKernel) {
+            outsideRegion.emplace(true);
+        }
+        if (camel::execute::hasCallScope()) {
+            camel::execute::FunctionCallScope invocation(
+                *context_,
+                camel::execute::FunctionInvoker{});
+            result = call();
+        } else {
+            result = call();
+        }
     }
     // The rows run after the call and before the value is published, in this position's order --
     // the order `callOperator` gave them when every backend ran them itself.
@@ -2694,18 +2782,19 @@ void TaskflowExecSchedPass::runNodesInRange(
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             const auto *node     = requireNode(graph, nodeRef);
             frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
-            const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
+            const camel::runtime::ExecBranch *branch =
+                camel::execute::runtimeBranchOfHead(*graph, nodeRef);
             GUARD(
-                jumpIdx < graph->armCountOf(nodeRef),
+                branch != nullptr && jumpIdx < branch->armCount,
                 "Taskflow each BRCH arm index is out of range.");
             if (skipNode != kInvalidNodeRef) {
                 enclosingArms.emplace_back(skipNode, joinNode);
             }
-            joinNode = body->join;
+            joinNode = branch->value;
             tillNode = branchArmEntryForLinear(graph, nodeRef, jumpIdx, nodes);
             skipNode = tillNode == joinNode
                            ? kInvalidNodeRef
-                           : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
+                           : graph->execPlan().topo[graph->execPlan().armTailsOf(*branch)[jumpIdx]];
             break;
         }
         }
@@ -2981,31 +3070,15 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
+    if (const camel::runtime::ExecBranch *merge =
+            camel::execute::runtimeBranchOfMerge(*graph, nodeRef)) {
+        return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
+    }
+
     switch (node->kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Join: {
-        const auto normInputs = graph->normInputsOf(nodeRef);
-        const auto withInputs = graph->withInputsOf(nodeRef);
-        GUARD(!normInputs.empty(), "Taskflow linear JOIN must have branch-index input.");
-        const auto brIndex = frame->get<Int32>(dataIndexOf(graph, normInputs.front()));
-        GUARD(
-            brIndex >= 0 && static_cast<size_t>(brIndex) < withInputs.size(),
-            "Taskflow linear JOIN branch index is out of range.");
-        if (node->dataIndex == 0) {
-            return NullSlot;
-        }
-        if (node->dataType() == Type::Void()) {
-            frame->set(node->dataIndex, NullSlot);
-            return NullSlot;
-        }
-        const slot_t result =
-            frame->get<slot_t>(dataIndexOf(graph, withInputs[static_cast<size_t>(brIndex)]));
-        frame->set(node->dataIndex, result);
-        return result;
-    }
 
     case GCNodeKind::Gate: {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
@@ -3131,6 +3204,12 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
     region.enter();
     camel::execute::FunctionInvoker invoker;
     const auto *operatorBody = graph->nodeBodyAs<GCOperBody>(nodeRef);
+    // Whether this node's kernel may leave the region, read once here from the plan's copy of the
+    // declaration (or, on a graph with no plan, from the table itself).
+    const bool operatorOutsideRegion =
+        plan != nullptr && nodeRef < plan->opers.size()
+            ? plan->opers[nodeRef].outsideRegionKernel
+            : OperatorTable::instance().outsideRegionKernel(operatorBody->oper);
     if (OperatorTable::instance().callsGraphs(operatorBody->oper)) {
         invoker =
             [&](Function *function, std::span<const slot_t> with, std::span<const slot_t> normal) {
@@ -3166,11 +3245,20 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
         if (anchorWanted) {
             boxes.begin();
         }
-        const slot_t result = camel::execute::callOperator(
-            {plan != nullptr && plan->shared != nullptr ? *plan->shared : graph->execPlan(),
-             *frame,
-             nodeRef},
-            [&] { return function(with, normal, *context_); });
+        const slot_t result = [&]() -> slot_t {
+            // The permission this call's declaration gives its kernel, for this call alone
+            // (mm/native_kernel.h): outside the lambda the thread is back in its region, and the
+            // publish below hands the value on from inside it.
+            std::optional<camel::core::mm::NativeKernelPermission> outsideRegion;
+            if (operatorOutsideRegion) {
+                outsideRegion.emplace(true);
+            }
+            return camel::execute::callOperator(
+                {plan != nullptr && plan->shared != nullptr ? *plan->shared : graph->execPlan(),
+                 *frame,
+                 nodeRef},
+                [&] { return function(with, normal, *context_); });
+        }();
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
         }
@@ -3334,31 +3422,15 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
+    if (const camel::runtime::ExecBranch *merge =
+            camel::execute::runtimeBranchOfMerge(*graph, nodeRef)) {
+        return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
+    }
+
     switch (node->kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Join: {
-        const auto normInputs = graph->normInputsOf(nodeRef);
-        const auto withInputs = graph->withInputsOf(nodeRef);
-        GUARD(!normInputs.empty(), "Taskflow JOIN must have branch-index input.");
-        const auto brIndex = frame->get<Int32>(dataIndexOf(graph, normInputs.front()));
-        GUARD(
-            brIndex >= 0 && static_cast<size_t>(brIndex) < withInputs.size(),
-            "Taskflow JOIN branch index is out of range.");
-        if (node->dataIndex == 0) {
-            return NullSlot;
-        }
-        if (node->dataType() == Type::Void()) {
-            frame->set(node->dataIndex, NullSlot);
-            return NullSlot;
-        }
-        const slot_t result =
-            frame->get<slot_t>(dataIndexOf(graph, withInputs[static_cast<size_t>(brIndex)]));
-        frame->set(node->dataIndex, result);
-        return result;
-    }
 
     case GCNodeKind::Gate: {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
@@ -3410,7 +3482,6 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     }
 
     case GCNodeKind::Bind:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         // Reserved kinds: never part of a frozen graph (see GCNodeKind). Listed only to keep
         // this switch exhaustive.
@@ -3463,6 +3534,8 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
             shape != camel::execute::OperShape::None) {
             task =
                 buildShapedTask(flowLike, graph, nodeRef, frame, camel::execute::shapeName(shape));
+        } else if (camel::execute::runtimeBranchOfMerge(*graph, nodeRef) != nullptr) {
+            task = flowLike.emplace([]() {}).name("JOIN");
         } else
             switch (node->kind) {
             case GCNodeKind::Data:
@@ -3492,9 +3565,6 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                            })
                            .name("GATE");
                 break;
-            case GCNodeKind::Join:
-                task = flowLike.emplace([]() {}).name("JOIN");
-                break;
             default:
                 continue;
             }
@@ -3515,7 +3585,7 @@ void TaskflowExecSchedPass::connectRuntimeDependencies(
             return;
         }
         if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-            requireNode(graph, inputRef)->kind != GCNodeKind::Join) {
+            camel::execute::runtimeBranchOfMerge(*graph, inputRef) == nullptr) {
             return;
         }
         taskMap[inputRef].precede(task);
@@ -3636,7 +3706,7 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
     auto precedeFromInputs = [&](std::span<const gc_node_ref_t> inputs, tf::Task task) {
         for (gc_node_ref_t inputRef : inputs) {
             if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-                requireNode(runtimeGraph, inputRef)->kind != GCNodeKind::Join) {
+                camel::execute::runtimeBranchOfMerge(*runtimeGraph, inputRef) == nullptr) {
                 continue;
             }
             if (inputRef < taskBuilt.size() && taskBuilt[inputRef] != 0) {
@@ -3672,10 +3742,13 @@ gc_node_ref_t TaskflowExecSchedPass::branchArmEntryForLinear(
     std::lock_guard lock(linearCacheMutex_);
     auto [it, inserted] = linearArmEntryCache_[graph].try_emplace(brchRef);
     if (inserted) {
-        const size_t armCount = graph->armCountOf(brchRef);
-        it->second.reserve(armCount);
-        for (size_t arm = 0; arm < armCount; ++arm) {
-            it->second.push_back(graph->execPlan().branchArmEntriesOfNode(brchRef)[arm]);
+        const camel::runtime::ExecBranch *branch =
+            camel::execute::runtimeBranchOfHead(*graph, brchRef);
+        GUARD(branch != nullptr, "Taskflow linear BRCH is not in the execution plan.");
+        it->second.reserve(branch->armCount);
+        for (size_t arm = 0; arm < branch->armCount; ++arm) {
+            it->second.push_back(
+                graph->execPlan().topo[graph->execPlan().armEntriesOf(*branch)[arm]]);
         }
     }
     GUARD(armIndex < it->second.size(), "Taskflow linear BRCH arm index is out of range.");
@@ -3806,6 +3879,10 @@ void TaskflowExecSchedPass::runElements(
     // Claims and runs chunks on the calling thread until none is left. With `probing`,
     // returns false as soon as the rest is worth helpers.
     const auto drain = [&](bool probing) {
+        // The elements this thread runs are its own stretch of work; the helpers below run one
+        // `drain` per task, so each of them counts the chunks it took. On the thread that started
+        // the operator this scope is inside the run's own, and counts nothing there.
+        const camel::profile::counters::BusyScope busy;
         TaskflowGcRegion region;
         InheritedDepth inherited(region.thread(), site.depth, site.domain);
         for (;;) {

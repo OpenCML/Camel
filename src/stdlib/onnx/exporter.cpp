@@ -1231,8 +1231,8 @@ findTreeRecursion(const camel::runtime::Program &program, const GCGraph *root) {
         }
         std::unordered_set<gc_node_ref_t> arms;
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            if (*it != nullptr && (*it)->kind == GCNodeKind::Join) {
-                for (gc_node_ref_t arm : g->withInputsOf(it.ref())) {
+            if (*it != nullptr && g->view().isBranchValue(it.ref())) {
+                for (gc_node_ref_t arm : g->view().armResultsOf(it.ref())) {
                     arms.insert(arm);
                 }
             }
@@ -2249,8 +2249,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         break;
     }
     case GCNodeKind::Join: {
-        const gc_node_ref_t brch = g->normInputsOf(ref).front();
-        const auto arms          = g->withInputsOf(ref);
+        const gc_node_ref_t brch = g->view().branchOf(ref);
+        const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
         for (gc_node_ref_t arm : arms) {
             recursive = recursive || nodeReachesCall(g, arm, loop.fn);
@@ -3568,10 +3568,10 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
     // whose two sides both use the call's result is part of what is done with that result.)
     size_t deciding = 0;
     for (auto it = fn->nodes().begin(); it != fn->nodes().end(); ++it) {
-        if (*it == nullptr || (*it)->kind != GCNodeKind::Join) {
+        if (*it == nullptr || !fn->view().isBranchValue(it.ref())) {
             continue;
         }
-        const auto arms = fn->withInputsOf(it.ref());
+        const auto arms = fn->view().armResultsOf(it.ref());
         size_t reaching = 0, which = 0;
         for (size_t i = 0; i < arms.size(); ++i) {
             if (nodeReachesCall(fn, arms[i], fn)) {
@@ -3582,7 +3582,7 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
         if (reaching == 0 || reaching == arms.size()) {
             continue;
         }
-        const gc_node_ref_t brch = fn->normInputsOf(it.ref()).front();
+        const gc_node_ref_t brch = fn->view().branchOf(it.ref());
         if (arms.size() != 2 || !fn->withInputsOf(brch).empty()) {
             unsupported(act, "a recursion decided by a match cannot be exported; use if / else");
         }
@@ -4795,6 +4795,25 @@ Value Evaluator::applyOper(
                     "in '{}': the length of a value this loop carries is not nameable here: "
                     "the export is not inside a loop body it computed the rounds of",
                     act.graph->name()));
+        }
+        // A transform (`transforms:jvp`, `transforms:split`, `transforms:transpose`) is not a
+        // tensor operator: it takes and answers a *function*, because the reverse mode is
+        // run-time machinery. The library's `grad` and `with_grad` build a gradient as
+        // `transpose(lin)(seed)` over the linear map `split(jvp(f))` answers, and that map is a
+        // value, so the transposition reaches the graph as a run-time operator (the call-closure
+        // branch of the transpose walk). A lowering maps an operator's tensor operands to ONNX
+        // nodes, so no entry in the table can express one of these, and "has no ONNX lowering at
+        // opset N" would send the reader after a lowering that cannot exist: what a static
+        // rewriting leaves behind is a tensor graph, and that is what an export can lower.
+        if (uri.rfind("transforms:", 0) == 0) {
+            unsupported(
+                act,
+                std::format(
+                    "'{}' is a run-time transform of the language, not an operator the export "
+                    "could lower: it takes and answers a function value, so what exports is the "
+                    "tensor graph a static rewriting leaves behind (or a gradient that the "
+                    "tensor-level lowerings serve), never this node",
+                    uri));
         }
         unsupported(
             act,

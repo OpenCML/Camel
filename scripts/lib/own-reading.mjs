@@ -131,9 +131,10 @@ function planRead(have, need) {
 
 /**
  * Whether a lane's own reading covers what a merge would read: every plan the merge's selection
- * names, on the fast layer, whole, on every back end the merge reads. `plans` and `backends` are the
- * merge's own answers (`--changed --list`, `--changed --list-backends`; a null `backends` is "every
- * back end"). Returns `{ ok: true }` or `{ ok: false, why }`.
+ * names, on the layers the merge reads (`tier`, `fast,slow` since a merge reads both), whole, on
+ * every back end the merge reads. `plans` and `backends` are the merge's own answers
+ * (`--changed --list`, `--changed --list-backends`; a null `backends` is "every back end").
+ * Returns `{ ok: true }` or `{ ok: false, why }`.
  */
 export function laneReadingCovers(record, { plans, backends, tier = 'fast' }) {
     if (record.tier !== tier) return { ok: false, why: `it read the ${record.tier} layer, the merge reads ${tier}` }

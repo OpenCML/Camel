@@ -1794,9 +1794,52 @@ async function exampleSource(module, entries, entry, code, asStatement = false) 
 //     `CAMEL_TEST_EXTRA_LIB_DIRS`, `:`-separated (the runner joins them the same way). Without it a
 //     reader who runs this script by hand gets "GLIBCXX_3.4.36 not found" from a binary that the
 //     gate runs without trouble, and learns to skip the check rather than to set the path.
+// The library every example is compiled against, copied once per run out of the install. The copy
+// is what makes the run a measurement: `scripts/collect-out.js` replaces `out/<tag>/stdlib` whole --
+// it removes the root and then copies the files back one by one -- so a run reading the install's own
+// path compiles against a library that can be half-written at that moment, and a module that loses a
+// name for the length of a copy turns every example that used it into "does not compile". The copy
+// is read by `CAMEL_STD_LIB`, the same way `test/tools/check-vjp-ruleset.mjs` pins a library of its
+// own; the bytes are the install's, so nothing about what is compiled changes.
+let libraryCopy = null
+
+function librarySnapshot(exe) {
+    if (libraryCopy !== null && libraryCopy.exe === exe) return libraryCopy
+    const installed = path.join(path.dirname(path.dirname(exe)), 'stdlib')
+    let root = null
+    if (fs.existsSync(installed)) {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-lib-'))
+        fs.cpSync(installed, root, { recursive: true })
+        process.once('exit', () => fs.rmSync(root, { recursive: true, force: true }))
+    }
+    libraryCopy = { exe, installed, root }
+    return libraryCopy
+}
+
+/**
+ * Whether a location the compiler printed is inside one of the two library roots: the copy this run
+ * reads, and the install path it was copied from. A diagnostic standing on either is a reading about
+ * the library and not about the example -- the program the example wrote is under the run's own
+ * temporary directory, never here.
+ */
+function inLibrary(location, cwd, copy) {
+    if (location === undefined || location === null) return false
+    const full = path.resolve(cwd, location)
+    for (const root of [copy.root, copy.installed]) {
+        if (!root) continue
+        const rel = path.relative(path.resolve(root), full)
+        if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return true
+    }
+    return false
+}
+
 function installEnvironment(exe) {
     const env = { ...process.env }
     env.CAMEL_HOME = path.dirname(path.dirname(exe))
+    // The copy, not the install: see `librarySnapshot` above. A missing `stdlib` beside the install
+    // leaves the variable unset rather than pointing at a directory that is not there.
+    const copy = librarySnapshot(exe)
+    if (copy.root !== null) env.CAMEL_STD_LIB = copy.root
     const extra = process.env.CAMEL_TEST_EXTRA_LIB_DIRS
     if (extra && process.platform !== 'win32') {
         const dirs = extra.split(':').filter(Boolean)
@@ -1820,6 +1863,27 @@ function runCamelCompile(file, cwd) {
         child.on('error', (error) => resolve({ ok: false, message: error.message }))
         child.on('close', (code) => {
             if (code === 0) return resolve({ ok: true })
+            // Where the compiler stood when it stopped. A diagnostic whose location is inside the
+            // library was read while the library was being replaced under the run -- the program the
+            // example wrote is a file of the run's own temporary directory, never one of the
+            // library's -- so it says nothing about the example and must not be filed as "the
+            // example does not compile". Both shapes of location are read: the `--> <file>:<line>:<col>`
+            // line of the text format, and the inline `<file>:<line>:<col>` a diagnostic carries in the
+            // one-line form, which may be prefixed by the module it was read in (`(rulesets.jvp)/…`,
+            // `(main)/tmp/…`).
+            const copy = librarySnapshot(exe)
+            const located = [...output.matchAll(/(?:^|[\s("'[{])((?:\([^)\r\n]*\))?[^\s()"'\]]+?):(\d+):(\d+)/g)].map((one) =>
+                one[1].replace(/^\([^)]*\)/, ''),
+            )
+            const elsewhere = located.find((one) => inLibrary(one, cwd, copy))
+            if (elsewhere !== undefined) {
+                const first = output.split(/\r?\n/).map((entry) => entry.trim()).find(Boolean) || `exit ${code}`
+                return resolve({
+                    ok: false,
+                    infrastructure: true,
+                    message: `the installed library changed under the run: ${elsewhere} was read while it was being replaced (${first.slice(0, 160)})`,
+                })
+            }
             const line = output
                 .split(/\r?\n/)
                 .map((entry) => entry.trim())
@@ -1848,12 +1912,23 @@ async function compileExample(job) {
         const bindings = bindArguments(entry, code).map((binding) => binding.name)
         fs.writeFileSync(file, await exampleSource(module, entries, entry, code))
         const result = await runCamelCompile(file, dir)
-        if (!result.ok && !STATEMENT_STARTS.test(code)) {
+        // A run that could not be read is not retried as a statement: the second compile would meet
+        // the same library and record a different answer for the same reason.
+        if (!result.ok && !result.infrastructure && !STATEMENT_STARTS.test(code)) {
             fs.writeFileSync(file, await exampleSource(module, entries, entry, code, true))
             const asStatement = await runCamelCompile(file, dir)
             if (asStatement.ok) return { ...job, ok: true, bindings }
         }
-        return { ...job, ok: result.ok, message: result.message, diagnostic: result.diagnostic, bindings }
+        // The state travels with the result: the calls above decide on it, and the report below reads
+        // it to keep an interrupted example out of the counts.
+        return {
+            ...job,
+            ok: result.ok,
+            infrastructure: result.infrastructure === true,
+            message: result.message,
+            diagnostic: result.diagnostic,
+            bindings,
+        }
     } finally {
         fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -1998,6 +2073,10 @@ function exampleStopClass(result) {
 // It needs a built compiler, like --verify-ops.
 async function verifyDocs() {
     const problems = []
+    // The examples the compiler could not be asked about because the library itself moved under the
+    // run (`runCamelCompile` reports those as `infrastructure`): kept apart from `problems`, because
+    // nothing about the documentation was measured for them.
+    const unread = []
     let checked = 0
     let fragments = 0
     // What happened to every example of every module, so that none of them is dropped: how many were
@@ -2051,7 +2130,10 @@ async function verifyDocs() {
         coverage.written += compiled.declared
         coverage.programs += compiled.results.length
         fragments += compiled.fragments.length
-        for (const result of compiled.results) tally(result)
+        for (const result of compiled.results) {
+            if (result.infrastructure) unread.push(result)
+            else tally(result)
+        }
         if (pending !== null) {
             // Not compiled as a problem -- the module is left out on purpose -- but compiled all the
             // same, because "the examples compile now" is the signal that the omission is over and
@@ -2071,6 +2153,9 @@ async function verifyDocs() {
         }
         problems.push(...docProblems(entries))
         for (const result of compiled.results) {
+            // A run the library interrupted was already put aside above; counting it here would
+            // report it as an example of this module and repeat the same line once per example.
+            if (result.infrastructure) continue
             checked++
             // A marked fragment that does not compile is what the marker is for: the run counts it
             // and the class table says why. An example the page presents as a program has to
@@ -2085,6 +2170,21 @@ async function verifyDocs() {
                 )
             }
         }
+    }
+    // The examples the library interrupted: named once each, with the line that says what happened,
+    // and the run refuses to answer at all. The counts below would otherwise carry a library that was
+    // being replaced as if it were a property of the documentation, and "does not compile" is the
+    // wrong sentence for a program whose import was mid-copy. Exit 2 is this script's refusal (see
+    // `refuseInstallNotOfThisTree`): the measurement was not taken, so no verdict is reported.
+    if (unread.length > 0) {
+        for (const one of unread) {
+            console.log(`${one.file}:${one.line}: '${one.name}' was not read: ${one.message}`)
+        }
+        console.log(
+            `${unread.length} example(s) could not be read: the installed library was being replaced while ` +
+                'the run compiled them -- the examples do not compile is not what this run measured',
+        )
+        process.exit(2)
     }
     return { problems, checked, fragments, coverage }
 }

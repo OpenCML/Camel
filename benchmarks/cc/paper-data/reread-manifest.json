@@ -361,7 +361,7 @@
       },
       "today": {
         "columns": ["program", "cost_greedy", "cost_eqsat"],
-        "source": "benchmarks/cc/perf-w/w8-field-equality.csv (GRAPH_STATS node counts of the greedy and saturating roads)"
+        "source": "benchmarks/cc/paper-data/w8-field-equality.csv (GRAPH_STATS node counts of the greedy and saturating roads)"
       },
       "reread": {
         "columns": ["cost_greedy", "cost_eqsat", "time_greedy", "time_eqsat", "time_saturation", "saturation_s"],
@@ -374,7 +374,7 @@
           {
             "site": "workstation",
             "cwd": "the tree",
-            "run": "node benchmarks/cc/perf-w/w8-field-equality.mjs --bin <camel>",
+            "run": "node benchmarks/cc/paper-data/w8-field-equality.mjs --bin <camel>",
             "produces": "the two cost columns (the script takes no time reading)"
           },
           {
@@ -443,7 +443,7 @@
       },
       "today": {
         "columns": ["lines", "rules", "operators"],
-        "source": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries-files.csv (per file, physical lines) and benchmarks/cc/perf-w/w9-module-operators.csv (run-time operators per module)"
+        "source": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries-files.csv (per file, physical lines) and benchmarks/cc/paper-data/w9-module-operators.csv (run-time operators per module)"
       },
       "reread": {
         "columns": ["lines", "rules", "operators"],
@@ -462,7 +462,7 @@
           {
             "site": "build host",
             "cwd": "the tree",
-            "run": "node benchmarks/cc/perf-w/w9-module-operators.mjs --bin <camel>",
+            "run": "node benchmarks/cc/paper-data/w9-module-operators.mjs --bin <camel>",
             "produces": "operators per module, to be summed over each library's modules"
           }
         ],

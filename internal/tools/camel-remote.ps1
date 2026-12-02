@@ -57,6 +57,15 @@
 # refusal is about the target and is printed before anything is pushed; see
 # `camel-remote-targets.ps1`, which also says why it is not a `--changed` refusal).
 #
+# 8 means **the host checkout could not be updated**: the `git fetch` or the forced checkout that
+# brings the host's copy to the commit this run pushes failed there (typically `cannot lock ref` from
+# a renamed lane branch, whose stale `refs/remotes/origin/tmp` file is in the way of `origin/tmp/<leaf>`).
+# Nothing was built and nothing was planned, so this is not a verdict about the lane's change either
+# way; it is a host-checkout problem, it is printed with git's own first line first, and `-Clean` then
+# a re-run is the next step. It had been `exit 2`, the class of "the worktree, the push or the transfer
+# failed", whose summary (`state=read buildJobs=not built planJobs=no plan`) reads like a build that
+# gave no verdict -- the misreading this code exists to end.
+#
 # 7 means **the reading is complete and the exit code was not obtained**, which is neither a pass nor
 # a failure. It is the run that printed every line it had -- [provenance], [SUMMARY], [SPLIT] -- and
 # then did not close: the closing session outlived its own work (`exit` ends the remote shell, not
@@ -119,6 +128,21 @@
 # `-Tier debug` makes the plan runner read out/debug, so the guard checks out/debug; every other run
 # checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
+#
+# --- the build configuration is the profile build unless a caller says otherwise -------
+# `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
+# `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
+# (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
+# two different configurations is exit 2 before anything runs. With neither named this builds
+# **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
+# Release build, so a gate that only ever built Release read the diagnostic promises in their
+# refusal branch alone and never in their accepting one -- the merge gate now reads the profile
+# build, and `-Build release` is how a caller that wants the faster Release build says so. The
+# profile build is the slow one (about 290 s on the host plus a 28.9 s cache layer), and that
+# slowness is a cost of the reading, not a reason to quietly build Release instead.
+#
+# The run prints its configuration on its second line (`build configuration: RelWithDebInfo
+# (-Build profile)`), so a log never has to be told from another configuration's by its speed.
 #
 # A checkout that predates the guard has no scripts/build-info.js: the run prints a warning that it
 # cannot be verified and continues. That is the one honest hole: an old branch cannot be guarded, and
@@ -337,12 +361,20 @@ param(
     # The directory holding build-state.json, test-state.json and run-registry.jsonl. Empty means
     # the local settings file decides.
     [string]$StateDir = '',
-    [ValidateSet('Release', 'Debug')][string]$Config = 'Release',
+    # The build configuration. It follows `-Build` when `-Config` is not named (`release` ->
+    # Release, `debug` -> Debug, `profile` -> RelWithDebInfo), and the caller may name either one;
+    # naming both and meaning two different configurations is refused rather than guessed. The
+    # default is the profile build: a merge gate that only ever built Release measured the diagnostic
+    # paths compiled out (`if constexpr`), so the "two readings" promises about diagnostics were
+    # only ever read in their refusal branch.
+    [ValidateSet('', 'Release', 'Debug', 'RelWithDebInfo')][string]$Config = '',
     # The build the plan reads, handed to the runner as `--build <value>` (`release` = out/latest,
     # `debug` = out/debug). `-Config Debug` builds that install; it does not make a plan read it,
     # because the runner chooses by layer (`--tier debug` -> out/debug) and a fast-layer run would
-    # read out/latest. Empty passes no `--build` and leaves the runner's own choice alone.
-    [ValidateSet('release', 'debug')][string]$Build = '',
+    # read out/latest. `profile` (the default) builds RelWithDebInfo into out/latest, and no
+    # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
+    # own choice reaches the same install (see "another configuration" above).
+    [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 16,
@@ -401,11 +433,13 @@ param(
     [string]$ChangedBase = '',
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
-    # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
-    # the upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
+    # names, at the layer `merge-selection.mjs` names for a merge (the tier below is that layer's, not
+    # the fast one), against the integration tip the branch was rebased on (-ChangedBase, default the
+    # upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
     # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
     # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
-    # one way to name a run, so it excludes -Plan and -Changed.
+    # one way to name a run, so it excludes -Plan and -Changed, and every other parameter that cannot
+    # change what the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
     # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
@@ -573,6 +607,30 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# --- the build configuration ---------------------------------------------------
+# `-Build` names the configuration by the name the build commands use (release | debug | profile)
+# and `-Config` by the CMake name (Release | Debug | RelWithDebInfo). One is derived from the other:
+# the caller may name either, naming both and meaning two configurations is refused instead of
+# guessed, and naming neither builds the profile (RelWithDebInfo) -- the merge gate reads the
+# diagnostics, and a Release-only gate read every one of them compiled out.
+$script:ConfigForBuild = @{ release = 'Release'; debug = 'Debug'; profile = 'RelWithDebInfo' }
+$script:BuildForConfig = @{ Release = 'release'; Debug = 'debug'; RelWithDebInfo = 'profile' }
+$script:namedBuild = $PSBoundParameters.ContainsKey('Build')
+$script:namedConfig = $PSBoundParameters.ContainsKey('Config') -and -not [string]::IsNullOrWhiteSpace($Config)
+if ($script:namedBuild -and $script:namedConfig -and $script:ConfigForBuild[$Build] -ne $Config) {
+    Write-Host ("[camel-remote] -Build '{0}' is configuration '{1}', but -Config named '{2}': one build, two names for it -- name one of them" -f `
+        $Build, $script:ConfigForBuild[$Build], $Config)
+    exit 2
+}
+# A parameter may normalise itself and may not otherwise be rewritten at script scope (the rule
+# `camel-remote-args.test.ps1` enforces, and the reason is in that check: a script-scope assignment
+# silently replaces the caller's word). Both lines below are that one allowed form.
+$Config = if ([string]::IsNullOrWhiteSpace($Config)) { $script:ConfigForBuild[$Build] } else { $Config }
+$Build = if ($script:namedConfig -and -not $script:namedBuild) { $script:BuildForConfig[$Config] } else { $Build }
+# One line, early, so every reading below says which configuration it measured (a build log that does
+# not name its configuration cannot be told from another one's).
+Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+
 # --- the machine-local settings --------------------------------------------
 # Nothing below names a host or a path on this workstation: those come from
 # camel-gate.local.json beside this script (git-ignored), and a run that needs a setting the file
@@ -647,12 +705,45 @@ if (Test-Path -LiteralPath $keptGeneratedListPath) {
     }
 }
 if ($AsMerge) {
-    if ($Plan.Count -gt 0 -or $Changed) {
-        Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+    # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
+    # and the layer are the merge selection's own. A parameter that names another selection, another
+    # layer, a recording, another file to fetch or a maintenance mode cannot change this run, so it is
+    # refused here -- before the push -- instead of being dropped in silence. `Get-CamelAsMergeArgRefusal`
+    # holds the sentences and why each parameter is on that list; `-Backends`, `-ChangedBase` and `-Env`
+    # are honoured and are not on it.
+    $asMergeLayer = Get-CamelAsMergeLayer -Path $Path
+    $asMergeRefusal = Get-CamelAsMergeArgRefusal -Plan $Plan -Changed $Changed `
+        -TierNamed ($PSBoundParameters.ContainsKey('Tier')) -Tier $Tier -MergeLayer $asMergeLayer `
+        -UpdateGolden $UpdateGolden -Entry $Entry `
+        -UpdateAstHashes $UpdateAstHashes -AstOnly $AstOnly -AstDrop $AstDrop `
+        -FetchFileNamed ($FetchFileArg -ne '') -FromThisRun ([bool]$FromThisRunArg) `
+        -Clean $Clean -Cancel $Cancel -CancelCheckout $CancelCheckout
+    if ($asMergeRefusal) {
+        Write-Host "[camel-remote] $asMergeRefusal"
         exit 2
     }
     $FetchFile = 'summary.json'
     $FromThisRun = $true
+}
+# Parameters of a test run, given to a run with no test in it -- no -Plan, no -Changed and no
+# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env`
+# reaches that run's environment on the host, and `-CancelCheckout` names the checkout `-Cancel`
+# ends. A request nobody carries out must not look like one that ran, so each is refused here, before
+# the machine settings are read and before anything is pushed.
+$planRunNamed = (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) -or $Changed -or $AsMerge
+if (-not $planRunNamed) {
+    if ($Backends) {
+        Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan, -Changed or -AsMerge this run starts no plan. Give one, or drop -Backends.'
+        exit 2
+    }
+    if ($Env.Count -gt 0) {
+        Write-Host '[camel-remote] -Env sets the environment of the test run; with no -Plan, -Changed or -AsMerge this run starts no test. Give one, or drop -Env.'
+        exit 2
+    }
+}
+if ($CancelCheckout -ne '' -and -not $Cancel) {
+    Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
+    exit 2
 }
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
@@ -1296,7 +1387,7 @@ if ($null -ne $loadStart) {
 # every other run reads out/latest, unless `-Build` names the install. The -NoBuild guard checks that
 # directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
 # and a guard still checking out/latest would accept a Debug install nobody verified.
-$verifyTag = if ($Build) { if ($Build -eq 'debug') { 'debug' } else { 'latest' } } elseif ($Tier -eq 'debug') { 'debug' } else { 'latest' }
+$verifyTag = if ($Tier -eq 'debug' -or $Build -eq 'debug') { 'debug' } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
@@ -1489,10 +1580,21 @@ orphan_watch() {
     # lock held and keeps the CPU time it was given, which is why the sweep does not lean on the
     # parent links alone.
     orphan_remember() {
-        local one
+        local one pgid
         for one in $(orphan_descendants "$run" "$me"); do
             case " $seen " in *" $one "*) ;; *) seen="$seen$one ";; esac
         done
+        # The same list on disk, with the group each pid leads. The run's own exit sweeps from this
+        # file: by then a process the run started may have been adopted by init, and the parent links
+        # no longer name it. Rewritten every poll rather than appended to, because it is a reading of
+        # what was alive, and the sweep below is the one place that decides what to do about it.
+        if [ -n "${orphan_seen:-}" ]; then
+            : > "$orphan_seen" 2>/dev/null || return 0
+            for one in $seen; do
+                pgid=$(orphan_pgrp "$one" 2>/dev/null)
+                [ -n "$pgid" ] && echo "$one $pgid" >> "$orphan_seen" 2>/dev/null
+            done
+        fi
     }
     # The same list, ended -- and then the groups it leads. A build runs under `setsid`, so ending
     # its leader leaves the compilers under it running; the group is the only handle on them. This
@@ -1537,6 +1639,9 @@ orphan_begin() {
     # (and for anyone reading the host afterwards): the copy is the only place a `[SUMMARY]` survives
     # the workstation side going away, so the path is said rather than hunted for afterwards.
     orphan_copy="$base.out"
+    # What the watchdog has seen under the run, with the group each pid leads: the reading the run's
+    # own exit sweeps from. Beside the output for the same reason the output is kept.
+    orphan_seen="$base.pids"
     # The script itself, kept beside the output for the same reason and with the same stamp. A run
     # that fails on a line of this script leaves nothing readable behind: the scratch the caller
     # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
@@ -1561,15 +1666,63 @@ orphan_begin() {
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh" "${f%.out}.pids"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
     trap orphan_end EXIT
 }
-# The watchdog ends with the run. A later `trap ... EXIT` replaces this one, so it calls this itself.
+# The command line of $1 as one word, for telling the run's own copies of its streams from the
+# processes it started: `tee` writes those copies, so `tee` is what the sweep below must leave alone.
+orphan_comm() {
+    sed -n '1p' "/proc/$1/comm" 2>/dev/null
+}
+# The watchdog ends with the run, and so does whatever the run still has under it. A case is started
+# as its own process group and a build under `setsid`, so ending the run's own shell leaves them
+# running on a host nobody is watching: that is how four cases of one plan were still alive 21 hours
+# after the run they belonged to had ended. The groups are ended first (the group is the only handle
+# on what a `setsid` build started), then the pids, and the copies of the two streams are skipped:
+# killing a `tee` here would cut the run's own last lines out of the file kept for it. A later
+# `trap ... EXIT` replaces this one, so it calls this itself.
 orphan_end() {
-    [ -n "${orphan_watch_pid:-}" ] && kill "$orphan_watch_pid" 2>/dev/null
+    local grace="${CAMEL_ORPHAN_GRACE_S:-10}" pass one pgid comm my_pg reader_pg found
+    # The watchdog ends the run by `exit`ing, and that runs this too: there `orphan_watch_pid` is not
+    # set (it is assigned after the watchdog is started), and the pass already ended what it found.
+    [ -n "${orphan_watch_pid:-}" ] || return 0
+    kill "$orphan_watch_pid" 2>/dev/null
+    orphan_watch_pid=
+    my_pg=$(orphan_pgrp "$BASHPID" 2>/dev/null)
+    # The group of whatever started this run is not ended: it is the session's, and the sweep is
+    # here to end what the run started, not the run's own caller.
+    reader_pg=$(orphan_pgrp "$(orphan_ppid "$BASHPID" 2>/dev/null)" 2>/dev/null)
+    for pass in TERM KILL; do
+        found=" "
+        if [ -n "${orphan_seen:-}" ] && [ -s "$orphan_seen" ]; then
+            while read -r one pgid; do
+                [ -n "$one" ] || continue
+                case $found in *" $one "*) continue ;; esac
+                kill -0 "$one" 2>/dev/null || continue
+                found="$found$one "
+                [ -n "$pgid" ] && [ "$pgid" != 0 ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                    && kill "-$pass" -- "-$pgid" 2>/dev/null
+                comm=$(orphan_comm "$one")
+                [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+            done < "$orphan_seen"
+        fi
+        for one in $(orphan_descendants "$$" "" 2>/dev/null); do
+            case $found in *" $one "*) continue ;; esac
+            found="$found$one "
+            comm=$(orphan_comm "$one")
+            pgid=$(orphan_pgrp "$one" 2>/dev/null)
+            [ -n "$pgid" ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                && kill "-$pass" -- "-$pgid" 2>/dev/null
+            [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+        done
+        # A run that ends with nothing under it ends as it did before this sweep existed.
+        [ -n "${found// /}" ] || break
+        [ "$pass" = TERM ] && sleep "$grace"
+    done
+    [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
     return 0
 }
 orphan_begin "$PPID"
@@ -2546,8 +2699,8 @@ try {
     # green". `-Tier` is the layer *a plan* runs at, not a build option: asked alone it is a question
     # about a selection nobody made. Refused here, before the host is touched, and not turned into a
     # build-only run.
-    if (-not $Plan -and -not $Changed -and $PSBoundParameters.ContainsKey('Tier')) {
-        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, or drop -Tier.'
+    if (-not $Plan -and -not $Changed -and -not $AsMerge -and $PSBoundParameters.ContainsKey('Tier')) {
+        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed, no -AsMerge) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, give -AsMerge, or drop -Tier.'
         exit 2
     }
 
@@ -2563,8 +2716,11 @@ try {
     if ($Backends) { $tierArg += " --backends '$Backends'" }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
-    # the debug layer. Empty is nothing, and the runner's choice stands.
-    $buildArg = if ($Build) { " --build '$Build'" } else { '' }
+    # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
+    # nothing: the RelWithDebInfo build collects into out/latest (scripts/collect-out.js), which is
+    # the install the runner's own choice names, so `--build profile` would name a directory the
+    # runner does not know -- and it does not need to.
+    $buildArg = if ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
     # The back ends this run asks the runner to keep, said on this side, because two of the three ways
     # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
     # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
@@ -2606,7 +2762,7 @@ try {
 # adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
 # a diagnostic build is a different build.
 $stackTraceArg = if ($StackTrace) { ' -- --stack-trace' } else { '' }
-$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "npm run build$stackTraceArg" }
+$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$stackTraceArg" } else { "npm run build$stackTraceArg" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
     # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide
@@ -3604,9 +3760,30 @@ if [ "`$cur" = '$headSha' ] && [ -z "`$dirty" ] && [ ! -s '$remoteScratch/change
     echo '[camel-remote] checkout already at this commit, clean, with nothing to apply'
 else
     $keptGeneratedStage
-    git fetch -q origin || exit 2
+    # Updating the host checkout is not a measurement, and its failures must not read like one. A
+    # git fetch here writes every branch of the staging bare into refs/remotes/origin/*; when this
+    # checkout still holds refs/remotes/origin/tmp as a file (a lane branch named tmp/... was
+    # renamed after it was fetched) and the bare now has refs/heads/tmp/<leaf>, git refuses with
+    # "cannot lock ref refs/remotes/origin/tmp/<leaf>: refs/remotes/origin/tmp exists" and exits 1.
+    # That used to arrive as a bare "|| exit 2" with git's message buried among the run's lines:
+    # the summary then read state=read buildJobs=not built planJobs=no plan exit 2, which is the
+    # shape of a build that gave no verdict, and readers went looking at the build and at the lane.
+    # It is neither: nothing was built and nothing was planned. Git's own first line goes out first,
+    # then one line saying what failed and that it is the checkout update, then git's rest verbatim;
+    # the exit is 8, its own class (2 stays "the worktree, the push or the transfer failed").
+    if ! fetch_out=`$(git fetch -q origin 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$fetch_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: git fetch failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. A stale refs/remotes/origin entry (a branch renamed from tmp/<leaf> to tmp-<leaf>) is the usual cause: run -Clean and re-run"
+        printf '%s\n' "`$fetch_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     phase_mark fetch
-    git checkout -q -f -B '$branch' 'origin/$branch' || exit 2
+    if ! checkout_out=`$(git checkout -q -f -B '$branch' 'origin/$branch' 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$checkout_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: the forced checkout of '$branch' failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. Run -Clean and re-run"
+        printf '%s\n' "`$checkout_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     git reset -q --hard || true
     phase_mark checkout
     git clean -qfd -e build -e out || true
@@ -5479,7 +5656,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # The third state, stated once and in the place the reader looks for the verdict: the code
         # was not obtained, the readings above are the run's, and this is neither a pass nor a fail.
         # Exit 7 is the code for it -- 0/1 are the two verdicts, 2 is "no reading", 3 file system,
-        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe.
+        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe, 8 a host checkout that could
+        # not be updated.
         Write-Host ("[camel-remote] {0} exit unknown ({1}; total {2} s)" -f `
             $name, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
         $unknownWhy = 'the exit code was not obtained: the run printed its summary and the session did not ' +
@@ -5494,9 +5672,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # 1 needs no tag (its `[SUMMARY]` is the criterion) and 7 says `exit unknown` for itself.
         # The reason goes *inside* the one parenthesis the line already has: it is half of the same
         # verdict, not a second remark -- two brackets in a row read as two statements.
-        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' } else { '' }
+        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' }
+            elseif ($code -eq 8) { 'the host checkout could not be updated; ' }
+            else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
+        # 8 is not a verdict, and the summary above (state=read, buildJobs=not built, planJobs=no plan)
+        # is exactly the shape of one -- a build that gave no conclusion. Say what it is in the place the
+        # reader looks for the verdict, and say that nothing about the lane's change was decided.
+        if ($code -eq 8) {
+            Write-Host '[camel-remote] exit 8: the host checkout could not be updated (see the first line of the failure above, quoted from git). Nothing was built and no plan was run, so this is not a build that gave no verdict and not a red: the lane''s change was never measured. Run internal/tools/camel-remote-cleanup.ps1 -Branch <name> -Apply (or -Clean), then re-run.'
+        }
     }
     # `exit 4` is a message a program reads, not lines a person scrolls back through: the merge seat
     # runs this tool and its exit code is what decides its next step, so the facts a caller needs to

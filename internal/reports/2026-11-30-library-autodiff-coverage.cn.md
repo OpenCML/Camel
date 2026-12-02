@@ -73,6 +73,9 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() 
 
 ## 3. 拒绝与静默错的逐条读数
 
+> **§3.3 的那条静默错值已于 `228b9ad28c`（2026-11-29，"vjp: the cotangent of the other operand of a vector-matrix product is spread along the right axis"）修掉；本节保留为当时的读数。** 当尖复测（`vjp` 库侧 vs `with_grad` 引擎侧）在 float 2×3、f32 3×3、f32 2×3（非方阵）三组上最大绝对差**恰为 0**，非方阵也不再抛 `TensorDimensionMismatch`；该提交同时新增 `test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml`（非均匀余切、四条腿）。
+> **§3.4（`with` 传入的值被当常数）在当尖也不复现**：原例 `with <k: float> cube_in()` / `with <x: float> outer()` 的 `cube_in<x>() + x`，`x=2`，引擎 `(10.0, 13.0)`、库 `(10.0, 13.0)` 一致（手算 `3x²+1 = 13`）。本节与 §3.3 一样是当时的读数。
+
 ### 3.1 拒绝（给出原文与位置）
 
 标注的位置是**抛出处**的源文件行（本树即构建所用的树）。

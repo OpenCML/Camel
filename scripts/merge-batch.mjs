@@ -99,12 +99,24 @@
  *                                   commit the reading was taken on -- not at whatever its branch
  *                                   grew to after it was queued; the commit must be on the branch.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
+ *        [--build-config <profile|release>]
+ *                                   the configuration the default build names (default `profile`,
+ *                                   i.e. RelWithDebInfo); `release` switches it back. Only the
+ *                                   default build is affected: `--build` is a command and keeps
+ *                                   whatever configuration it names. The merge gate builds the
+ *                                   profile configuration because the diagnostic counts are compiled
+ *                                   out of Release (`if constexpr`), so a Release-only gate reads
+ *                                   the diagnostics' refusal branch and never their accepting one.
+ *                                   It is the slow build (about 290 s on the host); that cost is the
+ *                                   reading's, not a reason to build Release in silence.
  *        [--red-exit <n>]           the build's exit code that means "the sources do not build"
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
  *        [--read <command>]         the plan run of step 5; {seat} is the seat path, {plans} the
- *                                   touched plans, comma-joined and relative to the seat, and {backends}
- *                                   the back ends to read, comma-joined (empty: every back end). It must leave
+ *                                   touched plans, comma-joined and relative to the seat, {backends}
+ *                                   the back ends to read, comma-joined (empty: every back end), and
+ *                                   {tier} the layers the reading asks for (`fast,slow`, the same
+ *                                   string the merge gate reads). It must leave
  *                                   {seat}/test/results/fetched/<run>/summary.json (the runner's summary)
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
  *        [--whole]                  read the whole fast layer ({plans} is test/plans) on the same back
@@ -121,8 +133,11 @@
  *                                   30 s) and pushes then, and pushes nothing (exit 6) if it never does
  *
  * The default build command runs `internal/tools/camel-remote.ps1` on the seat with no plan, which
- * builds on the host and runs nothing else. The default plan run is the same script with `-Plan` and
- * `-Tier fast`, the layer the promotion's red table is measured on.
+ * builds on the host and runs nothing else. It builds the profile configuration
+ * (`RelWithDebInfo`, `--build-config release` switches it back): the diagnostic counts are compiled
+ * out of Release, so a Release-only merge gate read the diagnostics' refusal branch and never their
+ * accepting one. The default plan run is the same script with `-Plan` and `-Tier fast,slow`, the
+ * layers the promotion's and the daily all-layer red tables are measured on.
  *
  * A lane whose own added lines carry process traces (the check the pre-push hook runs, when the seat
  * has it) is skipped before the build, with the lines it found; a check that cannot read a lane is
@@ -161,22 +176,36 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fetchedSince } from './lib/fetched.mjs'
-import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
+import { arrivalClass, docsOnly, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
+import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
-import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
+import { isKnownRed, parseRedTable, planIdsOf, slowRedTable } from './lib/known-reds.mjs'
+import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
+import { MERGE_TIER, selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel -Build {buildConfig}'
+
+// The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
+// which configuration the batch built, and `profile` is the default (see the usage above for why).
+const BUILD_CONFIGS = { profile: 'RelWithDebInfo', release: 'Release' }
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier {tier} -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
-// The tier the promotion's red table is measured on; the reading compares only that tier's cases.
+// The layers a merge reads (the same string `scripts/lib/merge-selection.mjs` hands the runner): the
+// fast entries against the promotion's table, the slow entries against the newest all-layer table.
 const BASELINE_TIER = 'fast'
+
+// Why the `host` entries of the generated-file step are not run for a batch of pages and records: they
+// are generated from declarations, the parser and the diagnostic registry, none of which such a batch
+// touches, and running them would need the install this batch does not build.
+const PAGES_ONLY_HOST_SKIP =
+    'a batch of pages and internal records changes none of the sources these entries are generated from, so they are left to the next merge that builds'
 
 function fail(code, why) {
     process.stderr.write(`merge-batch: ${why}\n`)
@@ -195,7 +224,8 @@ function parseArgs(argv) {
         seat: null,
         lanes: [],
         lanesFile: null,
-        build: DEFAULT_BUILD,
+        build: null,
+        buildConfig: 'profile',
         redExit: 1,
         buildTimeout: 5400,
         read: DEFAULT_READ,
@@ -227,6 +257,7 @@ function parseArgs(argv) {
             out.lanes.push(laneSpec(spec.slice(0, at), spec.slice(at + 1)))
         } else if (name === '--lanes') out.lanesFile = value()
         else if (name === '--build') out.build = value()
+        else if (name === '--build-config') out.buildConfig = value()
         else if (name === '--red-exit') out.redExit = Number(value())
         else if (name === '--build-timeout') out.buildTimeout = Number(value())
         else if (name === '--read') out.read = value()
@@ -271,6 +302,15 @@ function parseArgs(argv) {
         seen.add(lane.branch)
     }
     if (!Number.isInteger(out.redExit)) fail(2, '--red-exit needs an integer')
+    if (!Object.hasOwn(BUILD_CONFIGS, out.buildConfig)) {
+        fail(2, `--build-config must be one of ${Object.keys(BUILD_CONFIGS).join(', ')}, got '${out.buildConfig}'`)
+    }
+    if (out.build === null) {
+        out.build = DEFAULT_BUILD.split('{buildConfig}').join(out.buildConfig)
+        out.buildIsDefault = true
+    } else {
+        out.buildIsDefault = false
+    }
     if (!(out.buildTimeout > 0)) fail(2, '--build-timeout needs a positive number of seconds')
     if (!(out.readTimeout > 0)) fail(2, '--read-timeout needs a positive number of seconds')
     if (!out.base) out.base = `${out.remote}/${out.integration}`
@@ -368,10 +408,10 @@ function blobOfBytes(bytes) {
 
 /**
  * The files the lane is behind the tree it is merged onto in: both sides have the
- * file, their contents differ, the lane's side was last touched earlier, and a 3-way merge of the
- * three versions keeps one of them whole -- the tip's (the lane's content has been superseded, so the
- * lane adds nothing there, and any resolution toward the lane undoes the tip's newer content) or the
- * lane's (the tip's newer content would be undone outright). Those are the files the merge must name.
+ * file, their contents differ, and a 3-way merge of the three versions keeps one of them whole -- the
+ * tip's (the lane's content has been superseded, so the lane adds nothing there, and any resolution
+ * toward the lane undoes the tip's newer content) or the lane's (the tip's newer content would be
+ * undone outright). Those are the files the merge must name.
  *
  * The case that has no name otherwise: a lane edits a file, the tree it is merged onto carries the
  * lane's edit *plus* a later change of its own in the same file, a true merge keeps that whole newer
@@ -380,9 +420,18 @@ function blobOfBytes(bytes) {
  * says the content is already there; "behind" says the content there is newer, and the two need
  * different words.
  *
- * The timestamp pair alone is not the test. A lane that changes a file the tip changed later elsewhere
- * is a normal merge whose result combines both versions, and refusing it would be wrong; only a
- * whole-side winner counts as a revert.
+ * Which of the two sides is the newer one is not read from a clock. It was, and that made the answer
+ * a function of the host: `%ct` counts whole seconds, a batch can bring a lane whose commit and the
+ * tip's commit fall in the same second, and the comparison then said "not behind" about a lane that
+ * was -- measured on one fixture, the same two commits read 1 s apart on a workstation and 0 s apart
+ * on the build host, so the same tree got two answers. The merge result decides instead: keeping the
+ * tip whole is a lane whose writing is already there, and keeping the lane whole is a lane that adds
+ * to the file (ahead: it must merge, refusing it would refuse a legitimate lane) or one that drops
+ * lines the tip holds (a revert). Only the second of those two is a risk.
+ *
+ * The timestamp pair alone is not the test either. A lane that changes a file the tip changed later
+ * elsewhere is a normal merge whose result combines both versions, and refusing it would be wrong;
+ * only a whole-side winner counts as a revert.
  */
 function revertRisks(onto, laneSha) {
     const base = git(['merge-base', onto, laneSha], { allowFailure: true }).out
@@ -399,9 +448,6 @@ function revertRisks(onto, laneSha) {
             if (!laneBlob || !tipBlob || !baseBlob) continue
             // Same content: nothing to revert. The tip unchanged since the base: the lane's own change.
             if (laneBlob === tipBlob || baseBlob === tipBlob) continue
-            const laneWhen = Number(git(['log', '-1', '--format=%ct', laneSha, '--', file], { allowFailure: true }).out || 0)
-            const tipWhen = Number(git(['log', '-1', '--format=%ct', onto, '--', file], { allowFailure: true }).out || 0)
-            if (!(laneWhen > 0 && tipWhen > 0 && laneWhen < tipWhen)) continue
             const sides = { lane: path.join(scratch, 'lane'), base: path.join(scratch, 'base'), tip: path.join(scratch, 'tip') }
             for (const [name, rev] of [['lane', laneSha], ['base', base], ['tip', onto]]) {
                 const bytes = fileBytes(rev, file)
@@ -415,6 +461,11 @@ function revertRisks(onto, laneSha) {
             const keptTip = mergedBlob === tipBlob
             const keptLane = mergedBlob === laneBlob
             if (!keptTip && !keptLane) continue
+            // Keeping the tip whole is a lane whose writing on this file is already there -- it is
+            // behind, and no other reading is needed. Keeping the lane whole is either a lane ahead
+            // (its version adds to the file, so merging it is right) or one that undoes the tip's
+            // change; the file's own counts tell them apart, the clock does not (see above).
+            if (!keptTip && laneOnlyAdds(onto, laneSha, file)) continue
             risks.push({ file, keptTip })
         }
     } finally {
@@ -423,7 +474,48 @@ function revertRisks(onto, laneSha) {
     return risks
 }
 
-function mergeOne(lane, laneSha, intoName, allowRevert) {
+/// The `internal/work/<id>/item.toml` files the batch touches and that the reader cannot take, with where
+/// the reader stopped. The reader is `parseItemToml` itself -- imported, not written a second time -- so
+/// what the batch refuses and what the channel's item table reads are one judgement.
+function brokenItemFiles(laneSha) {
+    const base = git(['merge-base', 'HEAD', laneSha], { allowFailure: true }).out
+    const files = git(['diff', '--name-only', base, laneSha])
+        .out.split('\n')
+        .filter((file) => /^internal\/work\/[^/]+\/item\.toml$/.test(file))
+    const broken = []
+    for (const file of files) {
+        const shown = git(['show', `${laneSha}:${file}`], { allowFailure: true })
+        if (shown.code !== 0) continue
+        try {
+            parseItemToml(shown.out)
+        } catch (error) {
+            broken.push({
+                file,
+                line: error && error.line ? error.line : null,
+                column: error && error.column ? error.column : null,
+                excerpt: (error && error.excerpt) || '',
+                problem: String((error && error.message) || error),
+            })
+        }
+    }
+    return broken
+}
+
+
+/**
+ * Whether a lane's version of one file only adds to the tree's: a lane ahead of the merge, whose
+ * content is the newer one. Read from git's own line counts rather than from a clock, because two
+ * commits written in the same second have the same `%ct` and the second they are compared at is the
+ * host's speed. A binary file, or one git cannot count lines for, is not read as an advance.
+ */
+function laneOnlyAdds(onto, laneSha, file) {
+    const counts = git(['diff', '--numstat', onto, laneSha, '--', file], { allowFailure: true }).out.trim().split('\t')
+    if (counts.length < 2) return false
+    const [added, deleted] = counts
+    return deleted === '0' && added !== '0' && added !== '-'
+}
+
+function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
     // lines stay in the result, because the human who passed it should still see what it costs).
     const risks = revertRisks('HEAD', laneSha)
@@ -441,14 +533,36 @@ function mergeOne(lane, laneSha, intoName, allowRevert) {
             }
         }
     }
+    // An item file the batch touches must parse, read with the one reader (`parseItemToml`) that the
+    // channel, `scripts/work.mjs` and the watch also read: landing a file it cannot take would stop the
+    // item table for everybody, and the batch is the last place before the line. Only the commits that
+    // touch `internal/work/<id>/item.toml` are asked; a lane that changes no item is not slowed down.
+    const brokenItems = brokenItemFiles(laneSha)
+    if (brokenItems.length > 0) {
+        for (const one of brokenItems) {
+            process.stdout.write(`merge-batch: item file does not parse: ${one.file}${one.line ? `:${one.line}:${one.column}` : ''} -- ${one.problem}\n`)
+            if (one.excerpt) process.stdout.write(`merge-batch:   the line starts: ${one.excerpt}\n`)
+        }
+        return {
+            ok: false,
+            reason: `internal/work item file does not parse in ${lane.branch}: ${brokenItems.map((one) => `${one.file}${one.line ? `:${one.line}:${one.column}` : ''}`).join(', ')} -- one reader (internal/tools/camel-oversight/items.js) reads every item file, so a broken one stops the channel's item table; fix it on the lane and hand it over again`,
+            itemFiles: brokenItems.map((one) => one.file),
+        }
+    }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
+    // A lane that changes only pages and internal records is landed as a documentation merge, the
+    // trailer the push hook documents for it. Its own reading line describes a read that this merge
+    // does not make (there is no plan to read), so the merge says what it is instead.
+    const laneBase = git(['merge-base', baseSha, laneSha], { allowFailure: true })
+    const laneFiles = laneBase.code === 0 && laneBase.out ? git(['diff', '--name-only', laneBase.out, laneSha]).out.split('\n').filter(Boolean) : []
+    const reading = laneFiles.length > 0 && docsOnly(laneFiles) ? 'docs-only' : lane.reading
     const message = [
         `Merge ${lane.branch} into ${intoName}`,
         '',
         ...lines,
         '',
-        `Lane-Reading: ${lane.reading}`,
+        `Lane-Reading: ${reading}`,
         '',
     ].join('\n')
     const merged = git(['merge', '--no-ff', '--no-commit', laneSha], { allowFailure: true })
@@ -494,6 +608,13 @@ const tailOf = (done) => `${done.stdout || ''}${done.stderr || ''}`.trim().split
  * this tree. A batch that changes a build input has no such install -- the merge builds only when it
  * is not read on its own tree -- so the generate command carries the build itself; that is the build
  * the reading would otherwise start, not one more, and it leaves the `camel-built` record behind.
+ *
+ * "Nothing the batch reads changed" is not the same as "the install is this tree's build": an install
+ * another tree's run collected, or one replaced under this one, is not, and the guard inside
+ * `camel-remote.ps1` says so (`lib/host-generate.mjs` has the reason the guard is asked rather than a
+ * recorded sha compared). A refused `-NoBuild` is answered by asking once more with the build, which
+ * is what a pure `benchmarks/` batch used to fail on: its run left `exit 4, nothing was pushed` before
+ * it had read anything.
  */
 const BUILD_INPUTS = ['src', 'stdlib', 'third_party', 'cmake', 'CMakeLists.txt', 'conanfile.txt']
 
@@ -506,19 +627,20 @@ function regenerateOnHost(entries, baseSha, tip) {
     const tool = path.join(seat, 'internal', 'tools', 'camel-remote.ps1')
     const files = entries.map((one) => one.file).join(', ')
     const inputs = changedBuildInputs(baseSha, tip)
-    const build = inputs.length === 0 ? ' -NoBuild' : ''
-    const command = `pwsh -NoProfile -File "${tool}" -Path "${seat}"${build} -Generate -Jobs 4 -TokenClass funnel`
+    const noBuild = inputs.length === 0
     process.stdout.write(
-        inputs.length === 0
+        noBuild
             ? `merge-batch: regenerate on the host (${files}), with the install this tree was built for (-NoBuild)\n`
             : `merge-batch: regenerate on the host (${files}); the batch changes ${inputs.length} path(s) the build reads (${inputs.slice(0, 3).join(', ')}), so this run builds the install it generates with\n`,
     )
     const started = Date.now()
-    const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: buildTimeout * 1000 })
-    process.stdout.write(`merge-batch: regenerate on the host took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
+    const run = (command) =>
+        spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: buildTimeout * 1000 })
+    const { done, built } = hostGenerateWithFallback({ noBuild, tool, seat, run, say: (line) => process.stdout.write(`merge-batch: ${line}\n`) })
+    process.stdout.write(`merge-batch: regenerate on the host took ${secondsSince(started)} s (exit ${done.status ?? -1}${built ? ', after one build' : ''})\n`)
     if (done.status !== 0) {
         const why = done.signal ? `, ended by ${done.signal}` : ''
-        fail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${command}\n${tailOf(done)}\nnothing was read or pushed`)
+        fail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${hostGenerateCommand({ tool, seat, noBuild: noBuild && !built })}\n${tailOf(done)}\nnothing was read or pushed`)
     }
 }
 
@@ -623,9 +745,11 @@ function gateTreeToPush(tip) {
  * on: no file is checked a second time for having been checked once.
  *
  * `alsoChanged` names files whose conflict this batch settled by taking the integration side; they
- * are checked here like every other file. Returns the new tip, or the old one when nothing changed.
+ * are checked here like every other file. `skipHost` is the reason the `host` entries are not run on
+ * this batch's tree (a batch of pages and internal records changes none of the sources those entries
+ * are generated from); empty means they run. Returns the new tip, or the old one when nothing changed.
  */
-function regenerateGenerated(baseSha, tip, alsoChanged = []) {
+function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '') {
     // The list the step runs is the one the merged tree carries: a batch can bring a change to this
     // file (a generator moving to the host, say), and the step must act on the tree it is acting on.
     const entries = readGeneratedList(tip)
@@ -637,7 +761,11 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
     const local = entries.filter((one) => !one.host)
     const hosted = entries.filter((one) => one.host)
     checkLocalEntries(local)
-    if (hosted.length > 0) regenerateOnHost(hosted, baseSha, tip)
+    if (hosted.length > 0 && skipHost) {
+        process.stdout.write(`merge-batch: not running the host half of the generated-file step (${hosted.map((one) => one.file).join(', ')}): ${skipHost}\n`)
+    } else if (hosted.length > 0) {
+        regenerateOnHost(hosted, baseSha, tip)
+    }
     git(['add', '-A', '--', ...entries.map((one) => one.file)])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
@@ -982,24 +1110,6 @@ function newestRedTable() {
     return best
 }
 
-/**
- * The names a red table holds, as keys a summary row can be looked up by. The promotion writes
- * `<plan id>\t<case>`; a table written by hand has `<case>\t<plan path>\t...`. A row is looked up
- * under both shapes, so either table answers.
- */
-function parseRedTable(text) {
-    const keys = new Set()
-    for (const raw of text.split(/\r?\n/)) {
-        const line = raw.trimEnd()
-        if (!line || line.startsWith('#')) continue
-        const cells = line.split('\t')
-        if (cells.length < 2) continue
-        keys.add(`${cells[0]}\t${cells[1]}`)
-        keys.add(`${cells[0]}\t${toSlashes(cells[1])}`)
-    }
-    return keys
-}
-
 function readSummary(file) {
     let doc
     try {
@@ -1020,12 +1130,41 @@ function readSummary(file) {
  * decided. Every other red outside the table is new.
  */
 function judgeReds(reds, known) {
-    const outside = reds.filter((row) => !known.has(`${row.plan}\t${row.test}`) && !known.has(`${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`))
+    const outside = reds.filter((row) => !isKnownRed(row, known))
     const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const newReds = outside
         .filter((row) => !intermittent.includes(row))
         .map((row) => ({ plan: String(row.plan), case: String(row.test) }))
     return { intermittent, newReds }
+}
+
+/**
+ * The two tables a reading of `plans` is compared against, one per layer it reads (`MERGE_TIER`): the
+ * fast entries against the newest promotion's table, the slow entries against the newest comparable
+ * all-layer table, filtered to the plans read. `whole` is a reading of the whole fast layer -- the
+ * promotion's own shape -- and compares no slow entry, because the slow layer is the daily reading's.
+ *
+ * No all-layer table is not "no baseline to worry about": `slowKnown` is empty then, so every slow red
+ * is new and the reading refuses with `slowMissing`, which names what is absent and what to run.
+ */
+function readingBaselines(plans, { whole = false } = {}) {
+    const baseline = newestRedTable()
+    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
+    const table = whole ? null : slowRedTable(seat, { planIds: plans.length > 0 ? planIdsOf(seat, plans) : null })
+    const slow = table && table.keys ? table : null
+    const slowMissing = slow
+        ? ''
+        : whole
+          ? "a reading of the whole fast layer compares the fast layer only; the slow layer is the daily all-layer reading's"
+          : table.missing
+    return {
+        baseline,
+        fastKnown: parseRedTable(baseline.text),
+        slow,
+        slowKnown: slow ? slow.keys : new Set(),
+        slowMissing,
+        label: `${baseline.name}${baseline.from ? ` (from ${baseline.from})` : ''} and ${slow ? `${slow.name} (comparable=true)` : 'no all-layer table'}`,
+    }
 }
 
 /** The text of `camel-read/<sha>`, as the hook reads it. */
@@ -1036,7 +1175,7 @@ function readingRecordText({ scope, plans, backends, reds, baseline, intermitten
         ...(backends ? [`backends=${backends.join(',')}`] : []),
         `reds=${reds}`,
         `baseline=${baseline}`,
-        `tier=${BASELINE_TIER}`,
+        `tier=${MERGE_TIER}`,
         ...(intermittent.length > 0 ? [`flaky=${intermittent.map((row) => `${row.plan}/${row.test}`).join(',')}`] : []),
         ...extra,
         'new=0',
@@ -1065,16 +1204,13 @@ function readTip(args, baseSha, tip) {
     // A record of an earlier reading of this commit does not speak for this one.
     fs.rmSync(recordFile, { force: true })
 
-    const baseline = newestRedTable()
-    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(baseline.text)
-
     const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
     const backends = touchedBackends(baseSha)
+    const baselines = readingBaselines(plans, { whole })
     process.stdout.write(
         whole
             ? `merge-batch: reading the whole fast layer (test/plans); back ends: ${backends ? backends.join(', ') : 'all'}\n`
-            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
+            : `merge-batch: reading ${plans.length} touched plan(s) on ${MERGE_TIER}: ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
     )
     let rows = []
     let summary = null
@@ -1083,7 +1219,7 @@ function readTip(args, baseSha, tip) {
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '')
+        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '').split('{tier}').join(MERGE_TIER)
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
         process.stdout.write(
@@ -1100,28 +1236,39 @@ function readTip(args, baseSha, tip) {
         if (!summary) fail(2, `the plan run fetched no summary.json into ${path.join(seat, 'test', 'results', 'fetched')}/<run>/; nothing was pushed`)
         rows = readSummary(summary)
     }
-    // A plan file named as a target runs every case in it, whatever the tier asked for, while the
-    // table is measured on one tier. Only the cases of that tier are compared; a row that says
-    // nothing about its tier is compared, because a red that cannot be placed must not be dropped.
-    const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
-    const { intermittent, newReds } = judgeReds(reds, known)
+    // A plan file named as a target runs every case in it, whatever the tier asked for. The reading
+    // asks for two layers, and each is compared with the table that measures it (`readingBaselines`):
+    // the fast entries with the newest promotion's table, the slow entries with the newest comparable
+    // all-layer table. A row that says nothing about its tier is compared as a fast one, because a red
+    // that cannot be placed must not be dropped.
+    const fastReds = rows.filter((row) => row.red !== false && row.tier !== 'slow')
+    const slowReds = rows.filter((row) => row.red !== false && row.tier === 'slow')
+    const fastJudge = judgeReds(fastReds, baselines.fastKnown)
+    const slowJudge = judgeReds(slowReds, baselines.slowKnown)
+    const intermittent = [...fastJudge.intermittent, ...slowJudge.intermittent]
+    const newReds = [...fastJudge.newReds, ...slowJudge.newReds]
     process.stdout.write(
-        `merge-batch: ${rows.length} case(s) read, ${reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from})` +
+        `merge-batch: ${rows.length} case(s) read, ${fastReds.length} fast red (baseline ${baselines.baseline.name} from ${baselines.baseline.from})` +
+            `, ${slowReds.length} slow red (baseline ${baselines.slow ? `${baselines.slow.name}, comparable=true` : `missing: ${baselines.slowMissing}`})` +
+            `; ${newReds.length} new` +
             `${intermittent.length > 0 ? `, ${intermittent.length} more declared flaky` : ''}\n`,
     )
+    if (slowReds.length > 0 && !baselines.slow) {
+        process.stdout.write(`merge-batch: no all-layer baseline: ${baselines.slowMissing}; every slow-layer red of this reading is new until that reading exists (run the daily-all reading first)\n`)
+    }
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     if (newReds.length > 0) {
         for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
-        return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
+        return { skipped: false, newReds, plans, reds: fastReds.length + slowReds.length, baseline: baselines.label, slowMissing: baselines.slow ? null : baselines.slowMissing }
     }
     fs.mkdirSync(path.dirname(recordFile), { recursive: true })
     fs.writeFileSync(
         recordFile,
-        readingRecordText({ scope: whole ? 'whole' : 'selected', plans, backends, reds: reds.length, baseline: baseline.name, intermittent }),
+        readingRecordText({ scope: whole ? 'whole' : 'selected', plans, backends, reds: fastReds.length + slowReds.length, baseline: baselines.label, intermittent }),
     )
     // Only a reading of the whole layer can stand in for a promotion's own; touched plans cannot.
     if (whole && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
-    return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
+    return { skipped: false, newReds, plans, reds: fastReds.length + slowReds.length, baseline: baselines.label }
 }
 
 /**
@@ -1164,28 +1311,36 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     const built = path.join(common, 'camel-built', laneSha)
     if (reachesBuild(files) && !fs.existsSync(built)) return decline('no build record stands for the lane tip')
     if (needsReading) {
-        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: BASELINE_TIER })
+        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: MERGE_TIER })
         if (!covers.ok) return decline(covers.why)
     }
-    const baseline = newestRedTable()
-    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(baseline.text)
-    const { intermittent, newReds } = judgeReds(record.reds, known)
+    // The lane read the same two layers this merge reads, so its reds are compared with the same two
+    // tables (`readingBaselines`): a slow red it found is known only if the all-layer table lists it.
+    const baselines = readingBaselines(record.plans)
+    const fastReds = record.reds.filter((row) => row.tier !== 'slow')
+    const slowReds = record.reds.filter((row) => row.tier === 'slow')
+    const fastJudge = judgeReds(fastReds, baselines.fastKnown)
+    const slowJudge = judgeReds(slowReds, baselines.slowKnown)
+    const intermittent = [...fastJudge.intermittent, ...slowJudge.intermittent]
+    const newReds = [...fastJudge.newReds, ...slowJudge.newReds]
     process.stdout.write(
-        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from}); no build and no plan run\n`,
+`merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records to the lane\'s tree)' : ''}: ${record.total} case(s), ${fastReds.length} fast red, ${slowReds.length} slow red, ${newReds.length} new against ${baselines.label}; no build and no plan run\n`,
     )
+    if (slowReds.length > 0 && !baselines.slow) {
+        process.stdout.write(`merge-batch: no all-layer baseline: ${baselines.slowMissing}; every slow-layer red of this reading is new until that reading exists (run the daily-all reading first)\n`)
+    }
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
     const reading = needsReading
-        ? { skipped: false, newReds, plans: record.plans, reds: record.reds.length, baseline: baseline.name, sameTree: tree, addsOnly: addsOnly ? laneTree : null }
+        ? { skipped: false, newReds, plans: record.plans, reds: fastReds.length + slowReds.length, baseline: baselines.label, sameTree: tree, addsOnly: addsOnly ? laneTree : null }
         : { skipped: true, newReds: [], sameTree: tree, addsOnly: addsOnly ? laneTree : null }
     const readText = needsReading
         ? readingRecordText({
               scope: 'selected',
               plans: record.plans,
               backends: record.backends,
-              reds: record.reds.length,
-              baseline: baseline.name,
+              reds: fastReds.length + slowReds.length,
+              baseline: baselines.label,
               intermittent,
               extra: [`same-tree-as=${laneSha}`, `tree=${tree}`],
           })
@@ -1230,6 +1385,18 @@ function main() {
     buildTimeout = args.buildTimeout
     readTimeout = args.readTimeout
     const startedAt = Date.now()
+    // Which configuration this batch builds, said before any build starts: a build log that does not
+    // name its configuration cannot be told from another configuration's, and the default is the
+    // profile build for a reason the reader should see here rather than infer from the timing.
+    if (args.buildIsDefault) {
+        process.stdout.write(
+            `merge-batch: the build configuration is ${BUILD_CONFIGS[args.buildConfig]} (${args.buildConfig})` +
+                (args.buildConfig === 'profile' ? '; --build-config release builds Release instead' : '') +
+                '\n',
+        )
+    } else {
+        process.stdout.write('merge-batch: --build names its own command, so the configuration is whatever that command builds\n')
+    }
     refuseUncommittedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
@@ -1340,7 +1507,7 @@ function main() {
                 skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
             }
-            const result = mergeOne(lane, sha, args.integration, args.allowRevert)
+            const result = mergeOne(lane, sha, args.integration, baseSha, args.allowRevert)
             if (result.ok) merged.push({ lane, sha: result.sha })
             else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict, revert: result.revert })
         }
@@ -1348,12 +1515,23 @@ function main() {
     mergeAll(resolved, '')
     if (merged.length > 0) checkAddedFilesPresent(baseSha, merged, new Map(resolved.map((one) => [one.lane, one.sha])))
 
+    // A batch that changes only pages and internal records lands as a documentation merge: no plan
+    // can read it (the selector names plans of another layer, whose fast run starts nothing) and it
+    // changes nothing the build reads. It is measured before anything is built, so the whole path is
+    // skipped rather than entered and found empty -- the shape that used to end such a batch at
+    // `plan run exit 2` with nothing pushed.
+    const batchFiles = merged.length > 0 ? git(['diff', '--name-only', baseSha, merged[merged.length - 1].sha]).out.split('\n').filter(Boolean) : []
+    const pagesOnly = docsOnly(batchFiles)
+    if (pagesOnly) {
+        process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
+    }
+
     let buildSeconds = 0
     let builds = 0
     let baseBuilds = false // the integration tip is known to build once this is true
     // One lane whose merge has its own tip's tree, read on that tree: nothing to build or read again.
     const same = merged.length === 1 ? sameTreeReading(args, baseSha, merged[0].sha, resolved.find((one) => one.lane === merged[0].lane).sha) : null
-    if (merged.length > 0 && !same) {
+    if (merged.length > 0 && !same && !pagesOnly) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
             const full = runBuild(args.build, `${merged.length} merge(s)`)
@@ -1411,7 +1589,7 @@ function main() {
         // The host half of this step decides for itself whether to build, and it decides on
         // `git diff --name-only <base> <tip> -- <BUILD_INPUTS>`: the batch's own change, not the
         // build this line already ran, because a merge read on its own tree is not built at all.
-        tip = regenerateGenerated(baseSha, tip)
+        tip = regenerateGenerated(baseSha, tip, [], pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
         if (tip !== built) {
             // The commit changes only generated files, which the build does not read, so the record
             // of the build of `built` speaks for it.
@@ -1430,7 +1608,7 @@ function main() {
             }
         }
     }
-    const reading = same ? same.reading : merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
+    const reading = merged.length === 0 ? { skipped: true, newReds: [] } : pagesOnly ? { skipped: true, newReds: [], pagesOnly: true } : same ? same.reading : readTip(args, baseSha, tip)
     const held = reading.newReds.length > 0
     if (same && !held) {
         // The hook asks for a build and a reading on the pushed commit's first-parent line; the lane's,
@@ -1554,7 +1732,7 @@ function main() {
             // given the landing tree as both ends of its diff, so it stays on `-NoBuild`: an arrival
             // changes no path the build reads, and the install under the seat is this commit's. The
             // local checks are the ones the cheap checks re-run below, on the committed tree.
-            landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)))
+                    landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)), pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
             const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...readGeneratedList(landed)
@@ -1584,9 +1762,12 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write(
-        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
+`  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records to the lane's tree` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? (reading.pagesOnly ? 'not needed (pages and internal records only; the merge carries Lane-Reading: docs-only)' : 'not needed (no path the build reads)') : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
+    if (reading.newReds.length > 0 && reading.slowMissing) {
+        process.stdout.write(`  baseline  no all-layer baseline: ${reading.slowMissing} -- the daily-all reading (test/plans --tier all) has to run before a slow-layer red can be told from a new one\n`)
+    }
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
     process.stdout.write(
         `MERGE_BATCH_RESULT ${JSON.stringify({
@@ -1604,7 +1785,10 @@ function main() {
         })}\n`,
     )
     if (held) {
-        fail(5, `the plans the batch touched have ${reading.newReds.length} red(s) that ${reading.baseline} does not list; nothing was pushed (the seat decides which lane brought them)`)
+        const missingSlow = reading.slowMissing
+            ? `; no all-layer baseline (${reading.slowMissing}) -- run the daily-all reading first, a slow-layer red cannot be told from a new one without it`
+            : ''
+        fail(5, `the plans the batch touched have ${reading.newReds.length} red(s) that ${reading.baseline} does not list; nothing was pushed${missingSlow} (the seat decides which lane brought them)`)
     }
     if (stackLost) {
         fail(6, `the batch this one stacks on (${baseSha.slice(0, 12)}) did not land; nothing was pushed -- run the batch again from integration's tip`)
@@ -1615,3 +1799,7 @@ function main() {
 }
 
 main()
+
+
+
+

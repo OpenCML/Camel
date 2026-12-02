@@ -138,12 +138,12 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
         }
         // Not one function for these arguments. A name may still be settled by the position
         // it stands in (a parameter of function type); a value cannot.
-        if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        if (!isDrefNode(node)) {
             rejectUnappliedBinding(node, at);
         }
         return node;
     }
-    if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    if (!isDrefNode(node)) {
         return node;
     }
     // A function named as a value: a decorated function yields what its decorators return, a
@@ -366,7 +366,7 @@ node_handle_t Builder::partialApplicationOf(
     type_vec_t boundTypes;
     for (Argument &arg : bound) {
         arg.node = functionValueOf(arg.node, arg.expr);
-        if (nodeIsKind(arg.node, runtime::GCNodeKind::Dref)) {
+        if (isDrefNode(arg.node)) {
             return nullptr; // a name without a function value among the arguments
         }
         boundTypes.push_back(valueTypeOf(nodeTypeOf(arg.node)));
@@ -437,7 +437,7 @@ node_handle_t Builder::partialApplicationOf(
     };
     // The functions the name stands for, in declaration order.
     std::vector<FunctionType *> candidates;
-    if (nodeIsKind(target, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(target)) {
         const auto &drefTarget = nodeGraphOf(target)->drefTarget(target);
         if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
             if (auto graphs = asCompileGraphVec(drefTarget)) {
@@ -574,7 +574,7 @@ node_handle_t Builder::partialApplicationOf(
     };
     const auto nameNode    = [&](const std::string &name) { return make(tree_->makeDRef(name)); };
     GCT::node_ptr_t callee = nullptr;
-    if (nodeIsKind(target, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(target)) {
         const auto known = boundWithCallee_.find(target);
         GUARD(known != boundWithCallee_.end(), "A bound callee has its expression recorded.");
         callee = tree_->clone(known->second);
@@ -709,7 +709,7 @@ const Builder::TopLevelDeclaration *Builder::ruleBindingOf(const compile_graph_p
 }
 
 bool Builder::isRuleBindingTarget(node_handle_t node) const {
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    if (node == nullptr || !isDrefNode(node)) {
         return false;
     }
     return ruleBindingOf(singleGraphOfDref(nodeGraphOf(node)->drefTarget(node))) != nullptr;
@@ -1069,7 +1069,7 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
         } else {
             ExpectedValueScope indexScope(expectedValueType_, nullptr);
             node_handle_t value = valueOf(visitOperand(index, node));
-            if (nodeIsKind(value, runtime::GCNodeKind::Dref) || boundWithArgs_.contains(value)) {
+            if (isDrefNode(value) || boundWithArgs_.contains(value)) {
                 rejectNameWithoutValue(value, "the index", index);
             }
             index = make(tree_->makeDRef(bindTemporary(value)), index);
@@ -1216,7 +1216,7 @@ Builder::defaultsOfCallee(node_handle_t callee, bool isWith) const {
     if (const auto generic = genericDrefs_.find(callee); generic != genericDrefs_.end()) {
         return defaultsOf(generic->second.one().get());
     }
-    if (!nodeIsKind(callee, runtime::GCNodeKind::Dref)) {
+    if (!isDrefNode(callee)) {
         return nullptr;
     }
     const auto &target = nodeGraphOf(callee)->drefTarget(callee);
@@ -1287,7 +1287,7 @@ std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t ca
             set.label = candidate->name;
             set.declarations.push_back(std::move(declaration));
         }
-    } else if (nodeIsKind(callee, runtime::GCNodeKind::Dref)) {
+    } else if (isDrefNode(callee)) {
         const auto &target = nodeGraphOf(callee)->drefTarget(callee);
         if (std::holds_alternative<oper_group_ptr_t>(target)) {
             // The rules of an operator group are the declarations of its name (design principles
@@ -1631,7 +1631,7 @@ void Builder::bindArguments(
             return;
         }
     }
-    if (nodeIsKind(callee, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(callee)) {
         const auto &target = nodeGraphOf(callee)->drefTarget(callee);
         if (std::holds_alternative<graph_vec_ptr_t>(target)) {
             const auto graphs = std::get<graph_vec_ptr_t>(target);

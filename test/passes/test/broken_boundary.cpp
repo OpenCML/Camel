@@ -16,6 +16,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <stdexcept>
 #include <vector>
@@ -153,7 +154,7 @@ BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             continue;
         }
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if (it.ref() != brch && (*it)->kind != GCNodeKind::Join) {
+            if (it.ref() != brch && !graph->view().isBranchValue(it.ref())) {
                 other = it.ref();
                 break;
             }

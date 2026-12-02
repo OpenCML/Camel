@@ -1,0 +1,97 @@
+{
+  "_comment": "The second batch's cross-language reading, as `crosslang-timing.mjs --write-meta` writes it in the window. Every value here is a placeholder except the rules: the numbers come from the window, and no number in this file is a reading.",
+  "csv": "perf-matrix.csv and perf-startup.csv (the cpython, node and gxx columns)",
+  "reading": "cpython, node and gxx for the six cross-language programs",
+  "tree": {
+    "sha": "<git rev-parse HEAD of the measuring tree>",
+    "dirty_files": "<git status --porcelain -u normal | count>"
+  },
+  "pin_relation": {
+    "pin": "<the commit the reading is compared to>",
+    "ahead": "<git rev-list --count pin..HEAD>",
+    "behind": "<git rev-list --count HEAD..pin>",
+    "markers": {
+      "src/dm": "<does src/dm exist in the measuring tree>",
+      "src/core-*": "<does src/ hold a core* directory>"
+    }
+  },
+  "binary": {
+    "read": false,
+    "why": "no --camel: these readings are the reference programs' own and claim no Camel build"
+  },
+  "refs": {
+    "mounted": "<does --refs point at the pinned collection checkout>",
+    "path": "<the checkout: AWFY and CLBG at the revisions manifest.toml names>"
+  },
+  "cxx": {
+    "command": "<--cxx: the C++ compiler the gxx column is measured with, default g++>",
+    "flags": "<--cxx-flags: default `-O2 -std=c++17`; a compiler that spells them differently is named with its own>",
+    "column": "gxx",
+    "label": "<the table's name for the column, from that compiler's own --version line, e.g. C++ (clang++ 22.1.0-rc3)>"
+  },
+  "column_labels": {
+    "gxx": "<the same label: the column says which compiler measured it, and gxx stays the machine key the contract names>"
+  },
+  "toolchains": {
+    "unread": "asked of the programs when the window runs, not in a dry run",
+    "cpython": {
+      "version": "<python --version, first line>",
+      "path": "<sys.executable>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "node": {
+      "version": "<process.version>",
+      "path": "<process.execPath>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "gxx": {
+      "version": "<the C++ compiler's --version, first line>",
+      "path": "<where/which of that command>",
+      "sha256": "<sha256 of that executable>",
+      "unread": null
+    },
+    "numpy": {
+      "version": "<python -c 'import numpy; print(numpy.__version__)'>",
+      "unread": null
+    }
+  },
+  "framing": "the timed interval is the algorithm body the entry expression names, measured inside the process by the language's own monotonic clock; import, argument parsing and printing are outside it",
+  "clocks": {
+    "cpython": "time.perf_counter_ns()",
+    "node": "process.hrtime.bigint()",
+    "gxx": "std::chrono::steady_clock, read around the benchmark object's body"
+  },
+  "programs": ["awfy-queens", "awfy-permute", "awfy-sieve", "awfy-mandelbrot", "clbg-nbody", "clbg-spectralnorm"],
+  "reps": 5,
+  "warmup": 1,
+  "discard_rule": "1 discarded run per program and language before the timed runs: it is the warm-up (V8's for node), not a slow first sample to be kept",
+  "order": "round-robin: one repetition of every program and language before the next repetition, so a load change cannot land on one language alone",
+  "median_rule": "each program's timed nanoseconds are reduced to the median; the column is the median over the programs (perf-matrix) or over programs and repetitions (perf-startup)",
+  "timeout_ms": 120000,
+  "timeout_rule": "a run that does not finish in time is recorded as not measured with its reason and an empty cell: never 0, never a large sentinel, because a sentinel would be averaged",
+  "unreadable": {
+    "tensor": "no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms",
+    "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only",
+    "references": "not run (未跑): waiting for the permission to mount the external reference checkouts, AWFY at the revision manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission",
+    "cells": {
+      "clbg-nbody/cpython": "未使用：以网页发布，无可调用的算法体（public/program/nbody-python3-2.html）",
+      "clbg-nbody/gxx": "未使用：以网页发布，无可调用的算法体（public/program/nbody-clang-2.html）",
+      "clbg-spectralnorm/cpython": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-python3-4.html）",
+      "clbg-spectralnorm/gxx": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-clang-1.html）"
+    }
+  },
+  "window": {
+    "label": "<the window's label, written when it opens>",
+    "started_at": "<ISO time the first step started>",
+    "ended_at": "<ISO time the last step finished>",
+    "load_1m_start": "<os.loadavg()[0] when the window opened>",
+    "load_1m_end": "<os.loadavg()[0] when it closed>"
+  },
+  "machine": {
+    "host": "<os.hostname()>",
+    "platform": "<os.platform() os.release()>",
+    "logical_cpus": "<os.cpus().length>"
+  }
+}

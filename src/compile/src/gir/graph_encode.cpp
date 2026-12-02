@@ -449,7 +449,7 @@ class EncodeSession {
         for (draft_node_ref_t sourceId : prepared.liveNodes) {
             const auto *header = graph->view().header(sourceId);
             GUARD(header != nullptr, "Live compile draft node cannot have a null header.");
-            if (header->kind == GCNodeKind::Dref) {
+            if (graph->hasDrefTarget(sourceId)) {
                 throw std::runtime_error(
                     std::format(
                         "Compile graph '{}' still contains a live DREF node at draft ref {}.",

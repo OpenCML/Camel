@@ -281,9 +281,7 @@ gc_node_ref_t buildRuleTangent(
 /// tangent of the k-th value by position rather than by arithmetic on the pairs, and the halves are
 /// equal in length because `split` reads the seam at `count / 2` (`split.cpp#valuePortsOf`,
 /// `#parameterOfPort`, `#tangentArgumentsOf`). `jvp(f)(2.0, 1.0)` passes two numbers, so the graph
-/// reads two ports; handing the pair in as one tuple would need a node that takes it apart, and the
-/// only such node -- `Dref` -- belongs to graph construction and is refused outright in a runtime
-/// graph (src/runtime/graph.cpp).
+/// reads two ports; handing the pair in as one tuple would need a node that takes it apart.
 ///
 /// A `with` value keeps its place in the `with` list in every lift but one (the exception is
 /// below): the top-level one `jvp(f)` answers, and the `jvp_of_g` this transform writes for a call
@@ -2052,11 +2050,11 @@ bool liftGraph(
                     function.nodeRegion(ref) != sourceRegion) {
                     continue;
                 }
-                const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-                if (body == nullptr || body->join == rt::kInvalidNodeRef) {
+                const gc_node_ref_t joinRef = function.view().branchValueOf(ref);
+                if (joinRef == rt::kInvalidNodeRef) {
                     continue;
                 }
-                const rt::GCNode *join = nodeOf(function, body->join);
+                const rt::GCNode *join = nodeOf(function, joinRef);
                 if (join == nullptr) {
                     continue;
                 }
@@ -2083,7 +2081,7 @@ bool liftGraph(
                 }
                 auto branch              = rt::beginBranch(draft);
                 const gc_node_ref_t made = branch.join();
-                liftedJoin[body->join]   = made;
+                liftedJoin[joinRef]      = made;
                 joinTypeOfBrch[ref]      = joinType;
                 if (!branchOfBrch.contains(ref)) {
                     branchOfBrch.try_emplace(ref, std::move(branch));
@@ -2092,7 +2090,7 @@ bool liftGraph(
                     // The Join carries the pair itself: an arm writes the pair into it, so a reader
                     // of the join -- the exit among them -- already holds the pair and must not
                     // take it apart.
-                    pairIsTheCopy.insert(body->join);
+                    pairIsTheCopy.insert(joinRef);
                 }
             }
             draft.setInsertRegion(0);
@@ -2437,7 +2435,7 @@ bool liftGraph(
                 return false;
             }
         }
-        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Dref);
+        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Gate);
              ++kind) {
             bool seen = false;
             for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
@@ -3222,7 +3220,7 @@ bool liftGraph(
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
                            : (tupleFace->kind == rt::GCNodeKind::Func ||
-                                  tupleFace->kind == rt::GCNodeKind::Join) &&
+                              function.view().isBranchValue(tuple)) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =
@@ -3231,7 +3229,7 @@ bool liftGraph(
                         // A join's type is written when its branch is closed, after the walk, and
                         // from this same answer (`mixedMemberTypeOf` of the join's type), so a join
                         // of such a struct is the lifted tuple whatever its node says now.
-                        if (tupleFace->kind == rt::GCNodeKind::Join ||
+                        if (function.view().isBranchValue(tuple) ||
                             draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
                             liftedField = keyed
                                               ? static_cast<const camel::core::type::StructType *>(

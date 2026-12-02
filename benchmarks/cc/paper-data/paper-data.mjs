@@ -226,50 +226,101 @@ const GENERATORS = {
         cpp_opt: 'matrix exec_ms, back end cpp, opt 1',
         expected: 'benchmarks/rq1/matrix/expected/<id>-bench.txt, first line'
       },
+      // Two different reasons live in these cells, and neither is "the reading is missing" for a row
+      // the table never had one for (D-1202-059, the mock's own shape): the reference columns exist
+      // for the classes the paper compares them in, and nowhere else.
       unreadable: {
         name: 'programs.tsv carries an id and a size, not a display name',
         class: 'the paper groups the programs, and that grouping is in no reading here',
-        cpython: 'the reference implementations are not in this tree: benchmarks/rq1/crosslang runs them only from --refs, and does not time them',
-        node: 'as cpython',
+        cpython:
+          'the table carries a cross-language reference for the A and B rows only: the C and D rows have no CPython peer by the table\'s design, not for want of a reading. Where the column does exist, nothing in this tree times it (`benchmarks/rq1/crosslang/README.md:97`)',
+        node:
+          'as cpython, and inside A and B the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`)',
         gxx: 'as cpython',
-        tensor: 'no reading in this tree carries this column',
+        tensor:
+          'the table carries a tensor peer for the D rows only (D1 PyTorch, D2 NumPy, D3 PyTorch): the A, B and C rows have no tensor reference by the table\'s design, and the D rows\' reading is the second batch\'s',
         tensor_peer: 'as tensor'
-      }
+      },
+      crosslangTiming: CROSSLANG_TIMING
     }
   },
 
   'perf-startup': (options) => {
+    // The table's rows are the matrix's nine columns (D-1202-050): the five Camel back ends
+    // (`nvm`, `fvm`, `jit`, `prl`, `cpp`) are read at both settings; the four reference columns
+    // (`cpython`, `node`, `gxx`, `tensor`) are read once and have no optimizer setting, so their
+    // `ms_opt` is empty -- that is the contract's own shape, not a missing reading.
+    const COLUMNS = ['nvm', 'fvm', 'jit', 'prl', 'cpp', 'cpython', 'node', 'gxx', 'tensor']
+    const WITH_OPT = new Set(['nvm', 'fvm', 'jit', 'prl', 'cpp'])
     const reading = readReading(options.matrixBench)
-    const groups = new Map()
+    const values = new Map()
+    const programs = new Set()
+    const runsPerCell = new Map()
     if (reading) {
       for (const row of reading.rows) {
-        const key = `${cell(reading, row, 'backend')}|${cell(reading, row, 'opt')}`
-        if (!groups.has(key)) groups.set(key, [])
-        groups.get(key).push(cell(reading, row, 'startup_ms'))
+        const column = cell(reading, row, 'backend')
+        if (!COLUMNS.includes(column)) continue
+        // The reading spells the setting `plain`/`opt`; an earlier revision wrote `0`/`1`, and a
+        // reader that accepted only the old spelling emitted two rows per column and no `ms_opt`.
+        const setting = /^(1|opt|true|yes)$/i.test(cell(reading, row, 'opt').trim()) ? 'opt' : 'plain'
+        // `cpp`'s cell is the three segments of one run (D-1202-050): the translation process, the
+        // C++ compiler, and the built program outside its own `main`. The matrix keeps them in three
+        // columns, so the column's number is their sum -- no clock is started here.
+        const parts = column === 'cpp' ? ['startup_ms', 'translate_ms', 'compile_ms'] : ['startup_ms']
+        const numbers = parts.map((name) => Number(cell(reading, row, name)))
+        if (!numbers.every((number) => Number.isFinite(number))) continue
+        const ms = numbers.reduce((sum, number) => sum + number, 0)
+        const key = `${column}|${setting}`
+        if (!values.has(key)) values.set(key, [])
+        values.get(key).push(ms)
+        const program = cell(reading, row, 'program')
+        if (program) programs.add(program)
+        const perProgram = `${program}|${key}`
+        runsPerCell.set(perProgram, (runsPerCell.get(perProgram) || 0) + 1)
       }
     }
-    // The contract's row is `column, ms, ms_opt`: one row per column of table perf-matrix.
-    const rows = []
-    for (const [key, values] of groups) {
-      const [backend, opt] = key.split('|')
-      if (opt === '1') continue
-      const optValues = groups.get(`${backend}|1`) || []
-      rows.push({ column: backend, ms: median(values), ms_opt: median(optValues) })
-    }
+    const reps = runsPerCell.size > 0 ? Math.max(...runsPerCell.values()) : 0
+    const rows = COLUMNS.map((column) => ({
+      column,
+      ms: median(values.get(`${column}|plain`) || []),
+      ms_opt: WITH_OPT.has(column) ? median(values.get(`${column}|opt`) || []) : ''
+    }))
     return {
       rows,
       inputs: [options.matrixBench],
       columnsFrom: {
-        column: 'the matrix back end name',
+        column: 'one of the table\'s nine columns: the five Camel back ends (nvm, fvm, jit, prl, cpp) and the four reference columns (cpython, node, gxx, tensor)',
         // One definition for every row, cpp included (D-1202-008): the matrix column is the whole
         // process wall minus the interval the program spends inside its `main` body -- for the Camel
         // back ends the scheduling stage, for `cpp` the instrumented copy's `CAMEL_MAIN_BODY_NS`
         // (`main-body.mjs`, the same insertion as `cpp-three-part.mjs`). `startup-reading.mjs` reads
         // the same quantity; its rows run the check sizes while these run the bench sizes.
-        ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs (same definition for the cpp row)',
-        ms_opt: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 1, median over the programs (same definition for the cpp row)'
+        ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs; for cpp the three segments of the run (translate_ms + compile_ms + startup_ms), so the row carries the generation and the compiler run',
+        ms_opt: 'the same quantity at opt 1, for the five Camel back ends only; empty for the four reference columns, which have no optimizer setting (D-1202-050)',
+        programs: `${programs.size} matrix program(s): ${[...programs].join(', ')}`,
+        reps: `${reps} repetition(s) per program, column and setting; the row takes the median over every repetition of every program`
       },
-      unreadable: { column: 'which of the contract\'s 17 rows each back end is cannot be read here: the mock file names them' }
+      // A reader of the CSV sees empty cells and no reason, so the reason travels with the file.
+      // The four reference columns are empty in this tree for two different reasons, and each is
+      // written on the row's own name; `ms_opt` has one reason for all four.
+      unreadable: {
+        ...(reading
+          ? {}
+          : {
+              column:
+                'no matrix reading was handed in (--matrix-bench), so no column is named: the reading is the RQ1 matrix driver\'s, one line per repetition'
+            }),
+        ...Object.fromEntries(
+          COLUMNS.filter((column) => !WITH_OPT.has(column) && !values.has(`${column}|plain`)).map((column) => [
+            column,
+            'across-language reference implementations are not timed in this tree (`benchmarks/rq1/crosslang/README.md:97`), so the tree carries no reading for this column'
+          ])
+        ),
+        ...(COLUMNS.filter((column) => !WITH_OPT.has(column)).every((column) => !values.has(`${column}|plain`))
+          ? { ms_opt: 'no optimizer setting for this column: cpython, node, gxx and tensor are read once, not at two settings' }
+          : {})
+      },
+      crosslangTiming: CROSSLANG_TIMING
     }
   },
 
@@ -451,7 +502,7 @@ const GENERATORS = {
         rules: 'decl_count where decl_kind is rule'
       },
       unreadable: {
-        operators: 'the run-time operator count is per module (benchmarks/cc/perf-w/w9-module-operators.mjs) and these rows are per file group; the two key spaces differ',
+        operators: 'the run-time operator count is per module (benchmarks/cc/paper-data/w9-module-operators.mjs) and these rows are per file group; the two key spaces differ',
         contract: 'the meaning of this column is written nowhere in this tree',
         metric: 'as contract',
         value: 'as contract',
@@ -579,6 +630,41 @@ function implementationNoteOf(name) {
 
 // ---------------------------------------------------------------- writing
 
+// The second batch's timing plan for the reference columns (D-1202-056, D-1202-064): what will be
+// timed, in which language the program frames it, and how often. **No number here is a reading**: it
+// exists so a reader of the meta knows what the empty cells wait for, and so the second batch measures
+// the thing the caption says it measures. The `tensor` column has no plan: the table carries no tensor
+// reference for the A, B and C rows (D-1202-059), and nothing in this tree implements these six
+// algorithms in PyTorch or NumPy.
+const CROSSLANG_TIMING = {
+  state: 'planned, not measured: the reference columns wait for the second batch\'s window',
+  framing:
+    'each program frames its own algorithm with its own language\'s high-resolution clock, inside the process: the timed interval is the algorithm body the manifest names, and import, argument parsing and printing are outside it. It is neither a stopwatch outside the process nor the whole process',
+  interleaving:
+    'the languages run round-robin over the same programs inside one quiet window, so a load change cannot favour one of them',
+  programs:
+    'benchmarks/rq1/crosslang/manifest.toml, the entries whose source has the language the column names',
+  columns: {
+    cpython: {
+      timer: 'time.perf_counter_ns()',
+      framed: 'the benchmark\'s own algorithm body',
+      reps: '1 discarded run, then 5 timed; the column takes the median'
+    },
+    node: {
+      timer: 'process.hrtime.bigint()',
+      framed: 'the benchmark\'s own algorithm body, after V8 has warmed',
+      reps: '1 discarded run (the warm-up), then 5 timed; the column takes the median',
+      gap: 'the manifest entries with `lang = "node"` are the AWFY four only: the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`)'
+    },
+    gxx: {
+      timer: 'std::chrono::steady_clock',
+      framed: 'the benchmark\'s own algorithm body, the compile (`g++ -O2`) being before the timed segment',
+      reps: '1 discarded run, then 5 timed; the column takes the median'
+    },
+    tensor: 'no reading is planned: the table carries no tensor reference for the A, B and C rows, and the baselines under `benchmarks/baselines/` are training and inference runners, not these six algorithms'
+  }
+}
+
 function buildMeta(name, family, produced, options) {
   const tree = git(['rev-parse', 'HEAD'])
   const dirty = git(['status', '--porcelain', '-u', 'normal']).split('\n').filter(Boolean).length
@@ -594,6 +680,8 @@ function buildMeta(name, family, produced, options) {
       ? { path: options.camel, sha256: sha256Of(options.camel) }
       : { read: false, why: 'no binary was named with --camel, so no build is claimed' },
     columns_from: produced.columnsFrom,
+    // What the reference columns' empty cells wait for, when a plan exists for them (no numbers).
+    crosslang_timing: produced.crosslangTiming ?? null,
     backend_and_tier: { backends: options.backends, tier: options.tier },
     machine_and_window: {
       host: os.hostname(),
@@ -653,7 +741,7 @@ function main() {
     backends: argValue(argv, '--backends'),
     matrixBench: argValue(argv, '--matrix-bench', path.join(ROOT, 'benchmarks', 'rq1', 'matrix', 'matrix-bench.csv')),
     ablation: argValue(argv, '--ablation', path.join(ROOT, 'benchmarks', 'rq2', 'matrix.csv')),
-    w8: argValue(argv, '--w8', path.join(ROOT, 'benchmarks', 'cc', 'perf-w', 'w8-field-equality.csv')),
+    w8: argValue(argv, '--w8', path.join(ROOT, 'benchmarks', 'cc', 'paper-data', 'w8-field-equality.csv')),
     rewriteQuality: argValue(argv, '--rewrite-quality', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'B-rewrite-quality.csv')),
     libraries: argValue(argv, '--libraries', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'A-libraries.csv')),
     stageFaults: argValue(argv, '--stage-faults', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'C-stage-faults.csv')),
