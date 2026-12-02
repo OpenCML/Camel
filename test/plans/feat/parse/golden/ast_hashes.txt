@@ -355,11 +355,11 @@ a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
 9e20ce8cefc13796 ok benchmarks/cc/paper-data/rewrite-timed.cml
 fa26263eb919f791 ok benchmarks/cc/paper-data/startup-timed-main.cml
 3a26d8cfadcb9e1c ok benchmarks/cc/paper-data/train-timed.cml
-da7bd6ad41aa2d18 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
-868fe4784d8e6943 ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
-047418cc7bed4079 ok benchmarks/cc/paper-data/bounds/mandelbrot_rows-timed.cml
-fe039c7d440fae4b ok benchmarks/cc/paper-data/bounds/markov_chain-timed.cml
-e7af9dae04c7d52c ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
+4622a525083ee735 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
+caabe9d7119677ae ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
+022108c81f21870e ok benchmarks/cc/paper-data/bounds/mandelbrot_rows-timed.cml
+e94ebc7bd2c350a1 ok benchmarks/cc/paper-data/bounds/markov_chain-timed.cml
+e92e7e8a0105637a ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
 7928501dfeb550a7 ok benchmarks/cc/probes/v1_version_live.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
@@ -392,6 +392,7 @@ c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 5c403daf5a542cab ok benchmarks/parallel/cases/asian_mc.cml
 7894ff86f1170ece ok benchmarks/parallel/cases/collatz_reduce.cml
 49d468a075d73602 ok benchmarks/parallel/cases/driver_inner.cml
+6a7f9dceb65d6a8e ok benchmarks/parallel/cases/each_vs_map_timed.cml
 22aa9fc2408135fe ok benchmarks/parallel/cases/fib.cml
 29bd1fcea7b59075 ok benchmarks/parallel/cases/kfold.cml
 c35cb3daf33c6026 ok benchmarks/parallel/cases/mandelbrot_rows.cml
@@ -3797,6 +3798,7 @@ e42cebdc9bf6c4d6 ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 de0a0cce45a81301 ok test/cases/modules/pass_not_found/no_pass.cml
 3398c533bf380b25 ok test/cases/modules/pass_not_found/shadowed_rules/main.cml
 aba52c4013b5b7a6 ok test/cases/modules/pass_not_found/shadowed_rules/rules.cml
+03332efe92f73e46 ok test/cases/modules/pass_params_defaults/entry_pass.cml
 fb208806b2e2254b ok test/cases/modules/random/kernel_call.cml
 0e592ee1ddebfa1d ok test/cases/modules/random/keyed_random.cml
 f81d62fcedb25af9 ok test/cases/modules/random/keyed_scalars.cml
@@ -4883,6 +4885,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 24fd456e260c3caa ok test/cases/trans/cml_canon_name_b.cml
 4a9d2897bb837b01 ok test/cases/trans/cml_comprehension.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
+540da4debd08c0ad ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
@@ -5112,6 +5115,9 @@ eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 60397a4b1d692d1c ok test/probe/refleak/loop_nested_after.cml
 5190f74ef5d61c83 ok test/probe/refleak/loop_nested_outer_ref.cml
 9820e8d679cbf49a ok test/probe/refleak/loop_outer_ref.cml
+99f845cabddb9c7d ok test/tools/faultshapes/fixtures/arm_write_moved.cml
+97418185878a36cb ok test/tools/faultshapes/fixtures/chain_sees_writing.cml
+867e42c0e83c66ba ok test/tools/faultshapes/fixtures/plus_to_minus.cml
 e2d4aebee7321dfa ok test/tools/jitcov/workloads.cml
 2474c68b83b08371 ok test/tools/perf-ratio/mixsum.cml
 f7d50b34640369df ok test/tools/selftest/benchmark_failure.cml

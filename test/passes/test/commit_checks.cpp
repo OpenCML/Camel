@@ -21,6 +21,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/composite/func.h"
@@ -45,6 +46,14 @@
 using namespace camel::runtime;
 
 namespace {
+
+/// A check that cannot draft anything has no injection point, and says so in one form every reading
+/// can look for: the check's name, then why there is nowhere to inject. A silent return would read
+/// like a refusal that passed -- the reading of this file is "did the commit refuse the draft", and
+/// "there was no draft" is a third answer that must not be silent.
+void noInjectionPoint(std::ostream &out, const char *check, std::string_view why) {
+    out << check << ": no injection point: " << why << '\n' << std::flush;
+}
 
 /// The Camel pass the exemption is read on: `opt::cse`, the library's common-subexpression sweep
 /// (`stdlib/opt.cml`), whose only rewriting interface is the graph module's. Its native twin is
@@ -199,7 +208,7 @@ const Program *foldTypeOf(
             << "', while the body it runs is '" << pair.noisy->name() << "'\n";
         return session.commit();
     }
-    out << "fold_function_type: no call through a value to fold\n";
+    noInjectionPoint(out, "fold_function_type", "no call through a value to fold");
     return program;
 }
 
@@ -583,27 +592,51 @@ SignatureTrio findSignatureTrio(const Program &program) {
             }
         }
     }
-    for (const auto *taken : called) {
-        const GCGraph *different = nullptr;
-        const GCGraph *same      = nullptr;
-        for (const auto *other : called) {
-            if (other == taken ||
-                !sameParameterCount(taken->view(), other->view())) {
-                continue;
-            }
-            if (sameParameterTypes(taken->view(), other->view())) {
-                if (same == nullptr) {
-                    same = other;
+    auto trioOver = [](const std::vector<const GCGraph *> &candidates) {
+        for (const auto *taken : candidates) {
+            const GCGraph *different = nullptr;
+            const GCGraph *same      = nullptr;
+            for (const auto *other : candidates) {
+                if (other == taken || !sameParameterCount(taken->view(), other->view())) {
+                    continue;
                 }
-            } else if (different == nullptr) {
-                different = other;
+                if (sameParameterTypes(taken->view(), other->view())) {
+                    if (same == nullptr) {
+                        same = other;
+                    }
+                } else if (different == nullptr) {
+                    different = other;
+                }
+            }
+            if (different != nullptr && same != nullptr) {
+                return SignatureTrio{taken, different, same};
             }
         }
-        if (different != nullptr && same != nullptr) {
-            return SignatureTrio{taken, different, same};
+        return SignatureTrio{};
+    };
+    SignatureTrio found = trioOver(called);
+    if (found.taken != nullptr) {
+        return found;
+    }
+    // A rewrite that inlines its callees leaves no Func node behind, and this check's rule is not
+    // about being called: it is that a graph publishes one statement about a parameter twice -- a
+    // port node and an entry of the signature. So the second reading is every graph that holds a
+    // port node, called or not -- an injection point that exists after `std::opt`, where the pass
+    // used to find nothing and say nothing).
+    std::vector<const GCGraph *> ported;
+    for (const auto *graph : program.graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+            const GCNode *node = graph->node(ref);
+            if (node != nullptr && node->kind == GCNodeKind::Port) {
+                ported.push_back(graph);
+                break;
+            }
         }
     }
-    return {};
+    return trioOver(ported);
 }
 
 } // namespace
@@ -620,9 +653,11 @@ CommitPortTypeTestPass::apply(const camel::runtime::Program *program, std::ostre
         << std::flush;
     const SignatureTrio trio = findSignatureTrio(*program);
     if (trio.taken == nullptr) {
-        out << "commit_port_type: no three called functions whose parameter types tell the two "
-               "drafts apart\n"
-            << std::flush;
+        noInjectionPoint(
+            out,
+            "commit_port_type",
+            "no three graphs whose parameter types tell the two drafts apart, called or holding a "
+            "port node, so there is no signature to replace");
         return program;
     }
     out << "commit_port_type: graph '" << trio.taken->name() << "' declares '"
@@ -692,9 +727,11 @@ CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::o
         << std::flush;
     const LoopBodyRead found = findLoopBodyRead(*program);
     if (found.graph == nullptr) {
-        out << "commit_loop_body_read: no loop whose body computes a value with no branch around it, "
-               "so there is no read to write\n"
-            << std::flush;
+        noInjectionPoint(
+            out,
+            "commit_loop_body_read",
+            "no loop whose body computes a value with no branch around it, so there is no read to "
+            "write");
         return program;
     }
     out << "commit_loop_body_read: graph '" << found.graph->name() << "' has LOOP " << found.loop
@@ -777,7 +814,7 @@ CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ost
         << std::flush;
     const SiblingArms arms = findSiblingArms(*program);
     if (arms.graph == nullptr) {
-        out << "commit_sibling_arm: no branch of two arms that compute a value each\n";
+        noInjectionPoint(out, "commit_sibling_arm", "no branch of two arms that compute a value each");
         return program;
     }
     // The half that must be refused: a copy in the first arm reading the second arm's value. The
@@ -828,7 +865,7 @@ FoldFunctionTypeTestPass::apply(const camel::runtime::Program *program, std::ost
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
-        out << "fold_function_type: no two functions of one shape to fold\n";
+        noInjectionPoint(out, "fold_function_type", "no two functions of one shape to fold");
         return program;
     }
     return foldTypeOf(context_, program, pair, out);
@@ -890,7 +927,7 @@ CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream 
     sayWhatTheDraftAdded(out, "commit_order", "splices two writes to stdout and orders neither against the write that was already there");
     const ConsoleWrite print = findPrint(*program);
     if (print.graph == nullptr) {
-        out << "commit_order: nothing in the program prints, so nothing to conflict with\n";
+        noInjectionPoint(out, "commit_order", "nothing in the program prints, so nothing to conflict with");
         return program;
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -932,8 +969,10 @@ CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream
         }
     }
     if (quiet == nullptr) {
-        out << "commit_effect: no graph of the program declares nothing, so there is nothing to "
-               "reach past\n";
+        noInjectionPoint(
+            out,
+            "commit_effect",
+            "no graph of the program declares nothing, so there is nothing to reach past");
         return program;
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -959,7 +998,7 @@ CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostre
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
-        out << "commit_unedited: no two functions of one shape to tell apart\n";
+        noInjectionPoint(out, "commit_unedited", "no two functions of one shape to tell apart");
         return program;
     }
     // A program that holds a graph whose body writes under a type that declares nothing, made
@@ -1008,8 +1047,10 @@ CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::os
         "type declares it");
     const ConsoleWrite print = findPrint(*program);
     if (print.graph == nullptr) {
-        out << "commit_legal_splice: nothing in the program prints, so there is nothing to order "
-               "after\n";
+        noInjectionPoint(
+            out,
+            "commit_legal_splice",
+            "nothing in the program prints, so there is nothing to order after");
         return program;
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -1036,13 +1077,42 @@ CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ost
         << std::flush;
     const BranchArm arm = findBranchArm(*program);
     if (arm.graph == nullptr) {
-        out << "commit_exit_region: no branch in the program, so no region an exit could land in\n";
+        noInjectionPoint(out, "commit_exit_region", "no branch in the program, so no region an exit could land in");
         return program;
     }
     if (arm.member == kInvalidNodeRef) {
+        // `std::opt` hoists an arm's nodes into the body, so after it the arm an exit could land in
+        // holds nothing and a check that reads "the arm's own node" has nothing to read. The
+        // injection point is made rather than found: a copy of the value the graph
+        // already hands on, written in the arm, is that arm's own value and the exit at once, so the
+        // draft still lands in the body of the function and still leaves the read in the arm.
+        RuntimeGraphDraftSession session(context_, program);
+        auto &draft               = session.edit(const_cast<GCGraph *>(arm.graph)).edit();
+        const gc_node_ref_t value = draft.exitNode();
+        const gc_node_ref_t copy =
+            draft.addOperNode(draft.header(value)->dataType, nullptr, camel::core::kCopyOperatorUri);
+        draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&value, 1));
+        draft.setNodeRegion(copy, arm.region);
+        draft.setRegionResult(arm.region, copy);
+        draft.setExitNode(copy);
         out << "commit_exit_region: arm " << arm.region << " of the branch at node " << arm.owner
-            << " holds no node to read a value from\n";
-        return program;
+            << " holds no node to read a value from, so the draft writes a copy of the value the "
+               "graph hands on there and reads it at the exit\n"
+            << std::flush;
+        try {
+            const Program *committed = session.commit();
+            out << "commit_exit_region: the commit published it, which is the defect\n";
+            return committed;
+        } catch (const GraphCommitRefused &refused) {
+            out << "commit_exit_region: refused by the commit checks, check="
+                << commitCheckName(refused.violation().check) << '\n'
+                << std::flush;
+            return program;
+        } catch (const std::runtime_error &refused) {
+            out << "commit_exit_region: refused at the commit: " << refused.what() << '\n'
+                << std::flush;
+            return program;
+        }
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(const_cast<GCGraph *>(arm.graph)).edit();
@@ -1097,7 +1167,7 @@ CommitCycleTestPass::apply(const camel::runtime::Program *program, std::ostream 
         }
     }
     if (graph == nullptr) {
-        out << "commit_cycle: no node of the program reads anything\n";
+        noInjectionPoint(out, "commit_cycle", "no node of the program reads anything");
         return program;
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -1133,7 +1203,7 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
         << std::flush;
     const BranchArm arm = findBranchArm(*program);
     if (arm.graph == nullptr) {
-        out << "commit_ancestor: no branch in the program, so no region with a region under it\n";
+        noInjectionPoint(out, "commit_ancestor", "no branch in the program, so no region with a region under it");
         return program;
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -1206,7 +1276,7 @@ CommitTierTestPass::apply(const camel::runtime::Program *program, std::ostream &
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
-        out << "commit_tier: no two functions of one shape to tell apart\n";
+        noInjectionPoint(out, "commit_tier", "no two functions of one shape to tell apart");
         return program;
     }
     const bool wasAsked = camel::runtime::commitChecksEnabled();
@@ -1724,9 +1794,11 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
         }
     }
     if (caller == nullptr) {
-        out << "value_retype_twice: no data node of this program holds a function whose graph it "
-               "also holds, so there is no call site to retype\n"
-            << std::flush;
+        noInjectionPoint(
+            out,
+            "value_retype_twice",
+            "no data node of this program holds a function whose graph it also holds, so there is "
+            "no call site to retype");
         return program;
     }
     const auto *callee    = program->graph(calleeId);
@@ -2072,8 +2144,8 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
             }
         }
         if (owner == nullptr) {
-            out << "oper_selection: no operator node over two i32 values in any graph\n"
-                << std::flush;
+            noInjectionPoint(
+                out, "oper_selection", "no operator node over two i32 values in any graph");
             return program;
         }
         out << "oper_selection: graph '" << owner->name() << "' node " << chosen

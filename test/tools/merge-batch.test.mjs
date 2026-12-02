@@ -485,7 +485,7 @@ write(
     '# newest: on the records branch, not on integration yet\nplan_a\tknown_red\nplan_a\tfrom_records_branch\n',
 );
 write(readMaker, 'internal/reports/2026-01-04-promotion-5.record.json', '{"promotion": 5, "pushed_develop_sha": "5555555555555555555555555555555555555555"}\n');
-commit(readMaker, 'promotion 5: the records, on their own branch');
+commit(readMaker, 'selfcheck: the records, on their own branch');
 git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-5-abc123']);
 git(readMaker, ['checkout', '--quiet', 'lane/code']);
 git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-5-abc123:refs/remotes/origin/record/promotion-5-abc123']);
@@ -520,7 +520,7 @@ git(readMaker, ['branch', '--quiet', '-D', 'record/promotion-5-abc123']);
 fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
 git(readMaker, ['checkout', '--quiet', '-B', 'record/promotion-6-empty', readBase]);
 write(readMaker, 'internal/reports/2026-01-04-promotion-6-reds-extra.tsv', '# not a table name: the promotion names 6 and holds no table for it\nplan_a\tknown_red\n');
-commit(readMaker, 'promotion 6: a records branch with no table in it');
+commit(readMaker, 'selfcheck: a records branch with no table in it');
 git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-6-empty']);
 git(readMaker, ['checkout', '--quiet', 'lane/code']);
 git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-6-empty:refs/remotes/origin/record/promotion-6-empty']);
@@ -626,7 +626,7 @@ function laneFrom(name, file, text) {
     git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
     git(readMaker, ['checkout', '--quiet', '-B', name, 'origin/integration']);
     write(readMaker, file, text);
-    commit(readMaker, `lane ${name}`);
+    commit(readMaker, `selfcheck: ${file} arrives with its unit`);
     git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
     git(readSeat, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
 }
@@ -963,7 +963,7 @@ function sameLane(name, from) {
     git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
     git(readMaker, ['checkout', '--quiet', '-B', name, from ?? 'origin/integration']);
     write(readMaker, `src/${name.replace('/', '_')}.cpp`, 'int f() { return 1; }\n');
-    commit(readMaker, `add ${name}`);
+    commit(readMaker, 'selfcheck: one source file and the record of its reading');
     git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
     git(readSeat, ['fetch', '--quiet', 'origin', `+${name}:${name}`]);
     return git(readSeat, ['rev-parse', name]);
