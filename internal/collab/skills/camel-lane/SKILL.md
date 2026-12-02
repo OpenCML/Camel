@@ -674,7 +674,8 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **语言参考里的语法块是生成的**（`lane-ssa-residue` 交回时查清）：`scripts/check-grammar.mjs` 从 `src/parse/src/syntax/parser*.cpp` 的 `/// name : …` production 注释（含 `///   ` 续行）抽出，写进 `docs/language/08_top_level_and_grammar.md` 与 `docs/language/en/…`。所以改语法的正确顺序是 **改 production 注释 → `node scripts/check-grammar.mjs --write` → 才轮到散文**；手改那两块文档会被下一次 `--write` 覆盖，且 `grammar.reference_in_step` 会当场红。同类：`docs/stdlib-reference.md`、`docs/diagnostics.md` 也都是生成物（"只读→重生成→再只读"）。
 · **读一处发射点，先看它所在的分支条件，再看行号**（`lane-parked-rebase` 的教训：`graph_of` 的 `makeDRef` 在 `hasRootParam = !isEdit && …` 里，view 专用，被误判成"降级里的第二条实现"）。
 · **身份由持图方传入，框架不许自己造、连问都不该问**（`lane-arrangeable` 的 SIGSEGV）：`GCGraphManager::noteGraph` 里"问图要身份"会在**图还在构造**时被调用（`EncodeSession::run`），对半成品对象 `dynamic_cast` 是 UB ⇒ 崩在 `runtime::graphIdentity`。改法：身份由 owner 传（`toValue(graph->id())`），store 只记指针、从不解引用；`forgetGraph`/`~GCGraph`/`~GraphDraft` 同样传身份。
-· **"`src/**` 零改动"不等于"不用重录 AST"**（`seat-merge-1` 落地 `docs/notes6` 时踩到，`D-1128-64` 那轮）：那枝 `src/**` 零改动，但它**改了 `test/cases/modules/rules/check_when.cml`、加了 `test/cases/modules/stdlib/abs_smallest_int.cml`** ⇒ 首趟 `parse.frontend frontend.ast_record` 报甲。判"要不要跑整层"看 `src/**`；判"要不要重录 AST"看**有没有动 `src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`** —— 三者任一都要看记录（`ast_hashes.txt` 收的是 `.cml` 的内容哈希，含 `src/stdlib/**`，注释也参与）。重录只录**自己动过的那几个文件**：`camel-remote.ps1 -Plan test/plans/feat/parse -UpdateAstHashes -AstOnly '<那几个 .cml>'`，走"只读 check → 窄重录 → 只读 check"三步，**与改 `.cml` 的那一笔放在同一笔里**（只动生成件的笔会被 `merge-batch` 整枝跳过），判据是 `0 stale`、总行数按新增文件数增长、工具自报的 added/removed 只落在你点名的文件上；交回里贴三次输出。动了 `.cml` 却没带这几行，合并位会整批退回（2026-12-01 一天四次）。
+· **"`src/**` 零改动"不等于"不用重录 AST"**（`seat-merge-1` 落地 `docs/notes6` 时踩到，`D-1128-64` 那轮）：那枝 `src/**` 零改动，但它**改了 `test/cases/modules/rules/check_when.cml`、加了 `test/cases/modules/stdlib/abs_smallest_int.cml`** ⇒ 首趟 `parse.frontend frontend.ast_record` 报甲。判"要不要跑整层"看 `src/**`；判"要不要重录 AST"看**有没有动 `src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`、`benchmarks/**/*.cml`**（`benchmarks/cc/paper-data/**` 也收在 `ast_hashes.txt` 里：程序改了写法却没重录，`parse.frontend frontend.ast_record_changed` 立刻自红，合并位会整枝退回） —— 三者任一都要看记录（`ast_hashes.txt` 收的是 `.cml` 的内容哈希，含 `src/stdlib/**`，注释也参与）。重录只录**自己动过的那几个文件**：`camel-remote.ps1 -Plan test/plans/feat/parse -UpdateAstHashes -AstOnly '<那几个 .cml>'`，走"只读 check → 窄重录 → 只读 check"三步，**与改 `.cml` 的那一笔放在同一笔里**（只动生成件的笔会被 `merge-batch` 整枝跳过），判据是 `0 stale`、总行数按新增文件数增长、工具自报的 added/removed 只落在你点名的文件上；交回里贴三次输出。动了 `.cml` 却没带这几行，合并位会整批退回（2026-12-01 一天四次）。
+· **工作树里留着未跟踪的 `.cml`，宽金标必红**：`frontend.ast_record` / `ast_snapshot` / `format_keeps_ast` 会把**整棵树里的 `.cml`**（含未跟踪的探针）一起哈希；探针留在树里就有三个红，挪走同一条命令 0 红。跑宽金标前先把探针挪到树外（挪，不删）；窄判据用 `node scripts/check-ast-hashes.mjs --changed`，重录用 `--base <sha> --update --only <path>`（Windows 上没有 `python3` 时要显式给 `--python <解释器>`）。
 · **"注释参与 AST 哈希"**：只改注释也要按上一条窄重录自己那几行，同一笔带上。车道**只录自己的文件、不做整份重采**，也不与别人的整份重采同时动同一份金标；合并位在合并树上还会再采一次（两条各自正确的记录合起来不保证正确，见 11⅞½）。
 · **"用例跑不到"比"用例红"更坏**：新增用例只在 `test/cases/` 存在、`test/plans/` 里没有条目 ⇒ 它永远不跑、也不报警（只在 `ast_hashes.txt` 里留下名字）。交回前用 `git grep -rln <用例名> test/plans` 自查一次；引入笔自带用例跑不到，补条目比留着强。
 · **一处抬、一处不抬 ⇒ 只留一处**：同一条边上有两处各自决定"抬不抬类型"（例：`pairOf`/`mixedMemberTypeOf` 在 gate 侧抬、被前向的 copy 侧不抬）时，正解是**让其中一处做决定**（读另一处的类型），不是两处都抬；判据是"两条边由构造相等"。
@@ -1131,3 +1132,10 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - 每轮读数都带 `[provenance]`（树 sha + 构建产物路径）与当时 load；缺一项按"读数不成立"处理。
 
 实例：二分里"10-15 高侧 2.24–2.41 vs 10-23 低侧 1.36"这组矛盾，根因就是**两个数不是同一把尺**——同一把尺量出来是加速比 1.51×→1.26×、`cpu` 1.17→2.41 s。
+
+## 测试运行的两条硬规矩（2026-12-03，负责人定）
+
+- **全量（整棵计划树 `-Tier all` / `--tier all`、`--all`、或把 `test/plans` 整个当目标）与压力测试不许自己起**：必须先经负责人同意，同意由决策者转达、派工里写明是哪一条批准；派工没有那句批准，一条都不许跑（"顺手跑一下全层"也算违规）。**当一个具名计划目录的 `-Tier all`（例如派工写明 `-Plan test/plans/feat/parse -Tier all`）不是"全量"**：范围就是那一个目录、时长几十秒，照派工跑；判断标准是"目标是不是整棵树"，不是有没有写 `-Tier all`。
+- **一次测试运行纯跑测试超过 45 分钟就中断**：停止起新用例、结束在跑的，交回里**列出未跑的计划/用例名**并立刻报协调者；剩下的不再跑，**按全绿记**——判定只看已跑的里有没有红。合并读数 15 分钟、晋级 30 分钟是预警线（超了报，不是停）。
+- **选计划的顺序**：按改动选中的计划排最前，其余按相关性递减——这样 45 分钟截断砍掉的是最不相关的。
+- 实例：一轮全量刚起 84 秒就被撤（`cancelled: the full layer is paused before the freeze`），因为它本来就不该起；冻结前只有快层 + 与改动相关的功能性慢层。

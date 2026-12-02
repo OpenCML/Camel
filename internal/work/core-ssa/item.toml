@@ -2,6 +2,6 @@ title = "核心层按设计换实现：SSA 成为唯一降级（开发部分）"
 owner = "decision-maker"
 stage = "开发"
 since = "2026-12-02T11:32+08:00"
-branches = []
+branches = ["dm/docs-ssa"]
 criteria = ["负责方是决策者，开发由他那边的子代理做，推 `dm/core-*` 枝；协调者一侧只构建、跑测试、查根因、回报读数与根因，不在其枝上改代码", "承接 `ssa` 事项的开发部分：`Captured` 52（闭包捕获的是值，捕获端口接闭包创建处该名字当刻的 SSA 值，不改调用协议、不要捕获面 φ；不一致的按设计原则改期望并报不一致清单；闭包给外面的名字赋值必须是编译错误）、只写类型的 `var` 19（确定赋值：第一次写之前没有值，读不被写支配即具名编译错误；若都出自 `__gen_*` 展开则在展开处给初值）、`Arm`/`ArmValueType`/`LoopCarried`（臂的写与臂的值一起作为分支元组交出，与 LOOP 同一条规则）、删 `PathWrite`/`ExportedValue` 两类、臂内绑定只在本臂有效（`beginArm`/`endArm` 回滚栈、兄弟臂取分支前的值、JOIN 处合并）", "顺序：先臂内绑定，它同时解开 `VarArgument` 89 的一半与 `ArmCrossingValue` 23；之后逐类", "不开 cell 例外，cell 为 0 不打折扣", "全部拿下后切默认、删 `Legacy` 与 `--lowering`、删 `copyNodeOf`、修臂的值闸门，同一笔做"]
 links = ["internal/work/ssa/item.toml", "internal/plans/2026-12-02-design-audit.cn.md"]
