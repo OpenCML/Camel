@@ -1,8 +1,6 @@
 library,lines,rules,operators,contract,metric,value,metric2,value2
-autodiff_cpp,12530,,,,,,,
-autodiff_rulesets_cml,4329,187,43,,,,,
-quant_ruleset_cml,71,1,0,,,,,
-onnx_export,13585,,,,,,,
-rules_rewrite,6725,,,,,,,
-cxx_opt_lang,8768,,,,,,,
-opt_cml,552,0,6,,,,,
+differentiation,1509,203,"reinterp, split, transpose",—,—,—,—,—
+batching,247,27,reinterp,—,—,—,—,—
+quantization,7,1,rewrite,—,—,—,—,—
+optimizer,583,37,"edit, rewrite, saturate",—,—,—,—,—
+ONNX export,10607,154,—,—,—,—,—,—
