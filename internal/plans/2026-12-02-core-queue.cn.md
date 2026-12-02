@@ -23,5 +23,6 @@
 7. **没有单独的程序层**（核心抽象 §2；CC 03-design:21 正文陈述）：函数值 = 图 + 捕获 + 环境表，`Program`、`GraphId` 退出核心。graph-model 与 graph-store 两份设计在这一点上的冲突，以核心抽象 §2（负责人 11-22 定）为准，graph-store 订正。
 8. **派生信息移出图**（核心抽象 §1）：写掩码、切向位置、提升来历、门消解标志改由事实层推出。
 9. **`each` 轮间冲突按资源修饰词判**（设计原则第 3 节 `each` 一条、`docs/design/concurrency/`）：`roundConflictsWithItself`（`resources.cpp:2547-2551`）今天"不是纯读就冲突"，`ResourceKeys` 不带修饰词；改成 `unordered` 资源上的写、只收值的原子操作不算轮间冲突，提交检查 `eachBodyWrite` 同步认。执行侧的轮间并发归协调者（`prl-each`）。
+10. **循环里 `Ref` 盒的释放点**：`each` 降级出的 `LOOP`（`buildCollectedLoop`，`builder_control.cpp:5098`）在 `std::prl` 上提前释放仍被读的 `Ref` 盒，`-t 1` 也中止；不变式与 `box_of_a_round` 那条相同（`state/module.cpp:106`、`exec_plan.cpp` 的 `applyRefEntriesForLoopExit`）。源码注释说要在表示里给出"每一轮的值"；SSA 把循环携带的值做成 `LOOP` 状态之后再看是否同一个根，由 `dm/core-ssa` 落地后接。
 
 不属于核心层、交协调者的：`prl` 只留一条执行路径（排在 5× 判定之后）；`each` 带效应时"不定先后"的声明不起作用（审计 B7，牵涉 `prl` 验收）。
