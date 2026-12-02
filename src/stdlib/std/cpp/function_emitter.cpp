@@ -24,7 +24,6 @@
 namespace camel::passes::cpp {
 
 using camel::core::error::RuntimeDiag;
-using camel::runtime::GCBrchBody;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::kInvalidNodeRef;
@@ -523,7 +522,7 @@ Block FunctionEmitter::lowerSequenceBody(
         if (node->kind == GCNodeKind::Brch) {
             // The branch is the sequence's last word when its JOIN gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
-            const gc_node_ref_t join = frame.graph->nodeBodyAs<GCBrchBody>(ref)->join;
+            const gc_node_ref_t join = frame.graph->view().branchValueOf(ref);
             const auto at            = std::find(order.begin(), order.end(), join);
             const bool joinIsTail =
                 join == result && tail.kind != Tail::Kind::Discard && at != order.end() &&
@@ -1470,13 +1469,13 @@ bool FunctionEmitter::lowerBranch(
     Frame &frame, gc_node_ref_t brch, const std::vector<gc_node_ref_t> &order, Block &out,
     bool joinIsTail, const Tail &tail) {
     auto *g                   = frame.graph;
-    const gc_node_ref_t join  = g->nodeBodyAs<GCBrchBody>(brch)->join;
+    const gc_node_ref_t join  = g->view().branchValueOf(brch);
     const auto *joinNode      = join != kInvalidNodeRef ? g->node(join) : nullptr;
     const size_t armCount     = g->view().regionsOwnedBy(brch).size();
     const auto cases          = g->view().inputs(brch, PortGroup::Context);
     const auto selectorInputs = g->view().inputs(brch, PortGroup::Normal);
-    if (joinNode == nullptr || joinNode->kind != GCNodeKind::Join || selectorInputs.empty() ||
-        armCount < 2 || g->view().inputs(join, PortGroup::Context).size() != armCount) {
+    if (joinNode == nullptr || !g->view().isBranchValue(join) || selectorInputs.empty() ||
+        armCount < 2 || g->view().armResultsOf(brch).size() != armCount) {
         refuse(g, brch, std::format("a branch of {} is malformed", describeFunction(g)));
     }
     const std::string selector = valueOf(frame, selectorInputs.front()).text;
@@ -1510,7 +1509,9 @@ bool FunctionEmitter::lowerBranch(
     if (brchAt != order.end() && joinAt != order.end()) {
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
-            const gc_node_ref_t entry = g->execPlan().branchArmEntriesOfNode(brch)[k];
+            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOfHead(*g, brch);
+            const gc_node_ref_t entry =
+                g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
             const auto at             = std::find(brchAt, joinAt, entry);
             entries[k] = at == joinAt ? joinPos : static_cast<size_t>(at - order.begin());
         }

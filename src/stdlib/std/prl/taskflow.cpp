@@ -771,7 +771,7 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
 
     // Tail position, by the rule every back end shares (ExecPlan::tailCalls).
     plan->lastNode       = plan->shared->tailValueRef;
-    plan->lastNodeIsJoin = plan->shared->tailValueIsJoin;
+    plan->lastNodeIsBranchValue = plan->shared->tailValueIsBranch;
     plan->anchorOk       = plan->shared->tailAnchorOk;
     plan->tailCalls      = plan->shared->tailCalls;
 
@@ -1108,12 +1108,13 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             auto &items        = plan.scopes[static_cast<size_t>(scopeIdx)]->items;
             const auto itemIdx = static_cast<uint32_t>(items.size());
 
-            if (node->kind == GCNodeKind::Join) {
+            if (camel::execute::runtimeBranchOfMerge(*graph, ref) != nullptr) {
                 throw PlanMismatch{"a JOIN is reached outside its branch region"};
             }
             if (node->kind == GCNodeKind::Brch) {
-                const auto *body         = graph->nodeBodyAs<camel::runtime::GCBrchBody>(ref);
-                const gc_node_ref_t join = body ? body->join : kInvalidNodeRef;
+                const camel::runtime::ExecBranch *branch =
+                    camel::execute::runtimeBranchOfHead(*graph, ref);
+                const gc_node_ref_t join = branch ? branch->value : kInvalidNodeRef;
                 if (join >= blocks || pos[join] == kNo) {
                     throw PlanMismatch{"a BRCH has no reachable JOIN"};
                 }
@@ -1134,12 +1135,12 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 std::vector<int32_t> armScopes;
                 armScopes.reserve(armCount);
                 for (size_t arm = 0; arm < armCount; ++arm) {
-                    const gc_node_ref_t entry = graph->execPlan().branchArmEntriesOfNode(ref)[arm];
+                    const gc_node_ref_t entry = topo[graph->execPlan().armEntriesOf(*branch)[arm]];
                     if (entry == join) {
                         armScopes.push_back(-1);
                         continue;
                     }
-                    const gc_node_ref_t tail = graph->execPlan().branchArmTailsOfNode(ref)[arm];
+                    const gc_node_ref_t tail = topo[graph->execPlan().armTailsOf(*branch)[arm]];
                     if (entry >= blocks || tail >= blocks || pos[entry] == kNo ||
                         pos[tail] == kNo) {
                         throw PlanMismatch{"a branch arm is not in the linear order"};
@@ -2227,20 +2228,22 @@ void TaskflowExecSchedPass::runLinearBody(
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
 
-            const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
+            const camel::runtime::ExecBranch *branch =
+                camel::execute::runtimeBranchOfHead(*graph, nodeRef);
             GUARD(
-                jumpIdx < graph->armCountOf(nodeRef),
+                branch != nullptr && jumpIdx < branch->armCount,
                 "Taskflow linear BRCH arm index is out of range.");
             // Same arm range as NodeVM: from the arm's first executable node in the linear
             // order (nodes of an inlined arm can precede its recorded head) through its tail.
             if (skipNode != kInvalidNodeRef) {
                 enclosingArms.emplace_back(skipNode, joinNode);
             }
-            joinNode = body->join;
+            joinNode = branch->value;
             tillNode = branchArmEntryForLinear(graph, nodeRef, jumpIdx, nodes);
             skipNode = tillNode == joinNode
                            ? kInvalidNodeRef
-                           : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
+                           : graph->execPlan()
+                                 .topo[graph->execPlan().armTailsOf(*branch)[jumpIdx]];
             continue;
         }
 
@@ -2780,18 +2783,20 @@ void TaskflowExecSchedPass::runNodesInRange(
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             const auto *node     = requireNode(graph, nodeRef);
             frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
-            const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
+            const camel::runtime::ExecBranch *branch =
+                camel::execute::runtimeBranchOfHead(*graph, nodeRef);
             GUARD(
-                jumpIdx < graph->armCountOf(nodeRef),
+                branch != nullptr && jumpIdx < branch->armCount,
                 "Taskflow each BRCH arm index is out of range.");
             if (skipNode != kInvalidNodeRef) {
                 enclosingArms.emplace_back(skipNode, joinNode);
             }
-            joinNode = body->join;
+            joinNode = branch->value;
             tillNode = branchArmEntryForLinear(graph, nodeRef, jumpIdx, nodes);
             skipNode = tillNode == joinNode
                            ? kInvalidNodeRef
-                           : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
+                           : graph->execPlan()
+                                 .topo[graph->execPlan().armTailsOf(*branch)[jumpIdx]];
             break;
         }
         }
@@ -3067,31 +3072,14 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
+    if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOfMerge(*graph, nodeRef)) {
+        return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
+    }
+
     switch (node->kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Join: {
-        const auto normInputs = graph->normInputsOf(nodeRef);
-        const auto withInputs = graph->withInputsOf(nodeRef);
-        GUARD(!normInputs.empty(), "Taskflow linear JOIN must have branch-index input.");
-        const auto brIndex = frame->get<Int32>(dataIndexOf(graph, normInputs.front()));
-        GUARD(
-            brIndex >= 0 && static_cast<size_t>(brIndex) < withInputs.size(),
-            "Taskflow linear JOIN branch index is out of range.");
-        if (node->dataIndex == 0) {
-            return NullSlot;
-        }
-        if (node->dataType() == Type::Void()) {
-            frame->set(node->dataIndex, NullSlot);
-            return NullSlot;
-        }
-        const slot_t result =
-            frame->get<slot_t>(dataIndexOf(graph, withInputs[static_cast<size_t>(brIndex)]));
-        frame->set(node->dataIndex, result);
-        return result;
-    }
 
     case GCNodeKind::Gate: {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
@@ -3435,31 +3423,14 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
+    if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOfMerge(*graph, nodeRef)) {
+        return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
+    }
+
     switch (node->kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Join: {
-        const auto normInputs = graph->normInputsOf(nodeRef);
-        const auto withInputs = graph->withInputsOf(nodeRef);
-        GUARD(!normInputs.empty(), "Taskflow JOIN must have branch-index input.");
-        const auto brIndex = frame->get<Int32>(dataIndexOf(graph, normInputs.front()));
-        GUARD(
-            brIndex >= 0 && static_cast<size_t>(brIndex) < withInputs.size(),
-            "Taskflow JOIN branch index is out of range.");
-        if (node->dataIndex == 0) {
-            return NullSlot;
-        }
-        if (node->dataType() == Type::Void()) {
-            frame->set(node->dataIndex, NullSlot);
-            return NullSlot;
-        }
-        const slot_t result =
-            frame->get<slot_t>(dataIndexOf(graph, withInputs[static_cast<size_t>(brIndex)]));
-        frame->set(node->dataIndex, result);
-        return result;
-    }
 
     case GCNodeKind::Gate: {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
@@ -3563,6 +3534,8 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
             shape != camel::execute::OperShape::None) {
             task =
                 buildShapedTask(flowLike, graph, nodeRef, frame, camel::execute::shapeName(shape));
+        } else if (camel::execute::runtimeBranchOfMerge(*graph, nodeRef) != nullptr) {
+            task = flowLike.emplace([]() {}).name("JOIN");
         } else
             switch (node->kind) {
             case GCNodeKind::Data:
@@ -3592,9 +3565,6 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                            })
                            .name("GATE");
                 break;
-            case GCNodeKind::Join:
-                task = flowLike.emplace([]() {}).name("JOIN");
-                break;
             default:
                 continue;
             }
@@ -3615,7 +3585,7 @@ void TaskflowExecSchedPass::connectRuntimeDependencies(
             return;
         }
         if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-            requireNode(graph, inputRef)->kind != GCNodeKind::Join) {
+            camel::execute::runtimeBranchOfMerge(*graph, inputRef) == nullptr) {
             return;
         }
         taskMap[inputRef].precede(task);
@@ -3736,7 +3706,7 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
     auto precedeFromInputs = [&](std::span<const gc_node_ref_t> inputs, tf::Task task) {
         for (gc_node_ref_t inputRef : inputs) {
             if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-                requireNode(runtimeGraph, inputRef)->kind != GCNodeKind::Join) {
+                camel::execute::runtimeBranchOfMerge(*runtimeGraph, inputRef) == nullptr) {
                 continue;
             }
             if (inputRef < taskBuilt.size() && taskBuilt[inputRef] != 0) {
@@ -3772,10 +3742,12 @@ gc_node_ref_t TaskflowExecSchedPass::branchArmEntryForLinear(
     std::lock_guard lock(linearCacheMutex_);
     auto [it, inserted] = linearArmEntryCache_[graph].try_emplace(brchRef);
     if (inserted) {
-        const size_t armCount = graph->armCountOf(brchRef);
-        it->second.reserve(armCount);
-        for (size_t arm = 0; arm < armCount; ++arm) {
-            it->second.push_back(graph->execPlan().branchArmEntriesOfNode(brchRef)[arm]);
+        const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOfHead(*graph, brchRef);
+        GUARD(branch != nullptr, "Taskflow linear BRCH is not in the execution plan.");
+        it->second.reserve(branch->armCount);
+        for (size_t arm = 0; arm < branch->armCount; ++arm) {
+            it->second.push_back(
+                graph->execPlan().topo[graph->execPlan().armEntriesOf(*branch)[arm]]);
         }
     }
     GUARD(armIndex < it->second.size(), "Taskflow linear BRCH arm index is out of range.");

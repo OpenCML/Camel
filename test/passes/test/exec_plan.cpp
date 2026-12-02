@@ -33,11 +33,12 @@ ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             const GCNode *node      = graph->node(ref);
             os << "PLAN " << graph->name() << " " << i << " node " << ref << " kind "
                << static_cast<int>(node->kind) << " region " << graph->nodeRegion(ref);
-            if (node->kind == GCNodeKind::Brch) {
-                const auto entries = plan.branchArmEntriesOf(i);
-                const auto tails   = plan.branchArmTailsOf(i);
+            if (plan.step[i] == ExecStep::BranchHead) {
+                const ExecBranch &branch = *plan.branchAtStep(i);
+                const auto entries       = plan.armEntriesOf(branch);
+                const auto tails         = plan.armTailsOf(branch);
                 for (size_t k = 0; k < entries.size(); ++k) {
-                    os << " arm" << k << "=" << entries[k] << ".." << tails[k];
+                    os << " arm" << k << "=" << plan.topo[entries[k]] << ".." << plan.topo[tails[k]];
                 }
             }
             os << "\n";
