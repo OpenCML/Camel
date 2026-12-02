@@ -2362,8 +2362,7 @@ class Builder {
     node_handle_t createFuncDataNode(
         const compile_graph_ptr_t &graph, bool callableAsResult, bool allowParameterization);
     // The FUNC node of a direct call of `callee` in the current graph: its type is the value
-    // the call hands on (callValueTypeOf, from the mask of captured variables the callee
-    // writes), which is also what the run time packs it from (GCFuncRef::reserved).
+    // the call hands on, the callee's lowered exit.
     node_handle_t addCallNodeOf(const compile_graph_ptr_t &callee);
     // The one place a CALL node is constructed: every construction site in the builder comes
     // through here and passes, as `exitType`, the type the call hands on exactly as that site

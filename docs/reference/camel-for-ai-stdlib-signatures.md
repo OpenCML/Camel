@@ -220,22 +220,23 @@ tree_unzip: (r: R, s: S) => ?
 **`transforms`** — import { ... } from transforms — 7 name(s)
 
 ```text
-jvp: (f: F) => Jvp<F> when is_function::<F>()
+reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
 split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
 transpose: (f: F) => Transpose<F> when is_function::<F>()
-vmap: (f: F) => Vmap<F> when is_function::<F>()
 remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
-reinterp: (f: F) => F! when is_function::<F>()
+jvp: (f: F) => Jvp<F> when is_function::<F>()
+vmap: (f: F) => Vmap<F> when is_function::<F>()
 ```
 
-**`vjp`** — import { ... } from vjp — 4 name(s)
+**`vjp`** — import { ... } from vjp — 5 name(s)
 
 ```text
 vjp: (f: F) => Vjp<F> when is_function::<F>()
 grad: (f: F) => Gradient<F> when is_function::<F>()
 with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
+grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
 **`tensor`** — import { ... } from tensor — 85 name(s)
@@ -307,7 +308,7 @@ save_npy: (t: T[...], path: string) => void when is_numeric::<T>()
 sum_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
 concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
 reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
-take_stated: (t: T[...], indices: int[], extents: int[]) => T[...] when is_numeric::<T>()
+take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] when is_numeric::<T>()
 mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
 add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
 subtract_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
@@ -665,7 +666,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 70 name(s)
+**`graph`** — import { ... } from graph — 69 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -722,7 +723,6 @@ creation_id: (h: Op) => int spelling
 effects: (g: Graph) => Effects
 shape_text: (n: Node) => string?
 permissions: (n: Node) => int
-writes_captures: (n: Node) => int
 relative_cost: (n: Node) => float
 open: (f: F) => Draft<F> when is_function::<F>()
 replace: (old: Node, new: Node) => void

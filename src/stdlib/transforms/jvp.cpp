@@ -957,7 +957,6 @@ bool liftDeclaredReverse(
         tangentType,
         0,
         draft.allocateRuntimeSlot(tangentType),
-        0,
         directions);
     draft.setNormInputs(direction, ports);
     draft.addDependency(*stub);
@@ -2806,9 +2805,6 @@ std::optional<bool> JvpLift::liftFunc(
         // the walk refuses the body where it reads it, exactly as it did before.
         const GraphId calleeId   = calleeIdAt(ref);
         const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
-        if (const uint32_t writeMask = rt::funcWriteMaskOf(function, ref); writeMask != 0) {
-            draft.setFuncWriteMask(made, writeMask);
-        }
         draft.addDependency(calleeId);
         // The callee may take ordinary parameters all the same (an answer with no
         // tangent space is copied however many it takes), and it is called with what
@@ -2917,7 +2913,6 @@ std::optional<bool> JvpLift::liftFunc(
             tangentType,
             0,
             draft.allocateRuntimeSlot(tangentType),
-            0,
             directions);
         draft.addDependency(stubAt->second);
         draft.setNormInputs(direction, arguments);
@@ -3087,20 +3082,8 @@ std::optional<bool> JvpLift::liftFunc(
     // tangent half of its own. `pairOf` answers null for the second shape, and asking
     // it alone refused a call the law carries.
     //
-    // A call that writes captured variables hands on, after its value, the new version
-    // of each (`funcWriteMaskOf`): the type is the tuple `(value, versions...)`. The
-    // value lifts to its pair and the versions are resource state, not gradient, so the
-    // answer is the tuple of those -- `mixedMemberTypeOf`, the one rule for a tuple
-    // whose members are not all alike -- and the call keeps its write mask, which is
-    // what makes the run time pack the versions after the lifted value. The effect runs
-    // once, in the forward pass, and nothing flows through the version.
-    const uint32_t writeMask = isValue ? 0 : rt::funcWriteMaskOf(function, ref);
-    Type *versionedAnswer =
-        writeMask != 0 ? mixedMemberTypeOf(const_cast<Type *>(node->dataType())) : nullptr;
-    LiftedShape answer = isValue ? LiftedShape{}
-                         : versionedAnswer != nullptr
-                             ? LiftedShape{versionedAnswer, false}
-                             : liftedShapeOf(const_cast<Type *>(node->dataType()));
+    LiftedShape answer =
+        isValue ? LiftedShape{} : liftedShapeOf(const_cast<Type *>(node->dataType()));
     if (!isValue && answer.type == nullptr) {
         // A call whose answer this transform carries no lifted shape for: the lifted
         // callee would answer one, so the call cannot be copied either. Refused, not
@@ -3129,7 +3112,6 @@ std::optional<bool> JvpLift::liftFunc(
         valueType,
         0,
         draft.allocateRuntimeSlot(valueType),
-        writeMask,
         tangentMask);
     if (!isValue) {
         if (!arguments.empty()) {
@@ -3289,7 +3271,6 @@ std::optional<bool> JvpLift::liftCall(
                 answered.type,
                 0,
                 draft.allocateRuntimeSlot(answered.type),
-                0,
                 tangentMask);
             draft.addDependency(*liftedCode);
             draft.setNormInputs(made, arguments);
@@ -4178,10 +4159,8 @@ bool JvpLift::run() {
             withPortOf[originalWith[i]] = port;
         }
         // The variables the body captures and its callers hand over as `with` arguments, after
-        // the declared ones (`callValueTypeOf`: the capture ports are the with-ports past the
-        // declared ones, and a call that writes one hands on its new version after the
-        // value). They are ports of the lifted graph in the same place and at the same type,
-        // or the call's value type and the callee's own would name different versions.
+        // the declared ones (the capture ports are the with-ports past the declared ones). They
+        // are ports of the lifted graph in the same place and at the same type.
         for (size_t i = withCount; i < originalWith.size(); ++i) {
             const rt::GCNode *face               = nodeOf(function, originalWith[i]);
             camel::core::type::Type *captureType = face != nullptr ? face->dataType() : nullptr;

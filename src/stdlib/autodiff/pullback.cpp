@@ -279,23 +279,6 @@ std::vector<gc_node_ref_t> copyOf(std::span<const gc_node_ref_t> refs) {
     return {refs.begin(), refs.end()};
 }
 
-/// The types of the versions a call hands on after the callee's value: one for each captured
-/// variable whose bit the call's write mask has, in the order the mask names them
-/// (`callValueTypeOf`). A call that writes none has none, and a call that hands on the value
-/// alone has no tuple to read them from.
-std::vector<Type *> callVersionsOf(Type *callValueType, uint32_t writtenCaptures) {
-    std::vector<Type *> versions;
-    if (writtenCaptures == 0 || callValueType == nullptr ||
-        callValueType->code() != TypeCode::Tuple) {
-        return versions;
-    }
-    const auto *tuple = static_cast<const TupleType *>(callValueType);
-    for (size_t i = 1; i < tuple->size(); ++i) {
-        versions.push_back(tuple->typeAt(i));
-    }
-    return versions;
-}
-
 /// A static value the node holds, where the graph is the one the transaction owns: the owner is
 /// what a caller has, so the owner is what it passes.
 ///
@@ -947,7 +930,7 @@ class ForwardRewrite {
     // and every caller passed exactly `draft()`.
 
     /// Whether `node` reads a version a call handed on: a member read that takes a component past
-    /// the callee's value (callValueTypeOf). The read is a call of `:op/access`, whose place is a
+    /// the callee's value. The read is a call of `:op/access`, whose place is a
     /// `with` argument (a constant the builder put there, `Builder::memberReadNodeOf`).
     bool readsCallVersion(gc_node_ref_t node) const {
         const std::optional<uint32_t> place = operAccessPlaceOf(node);
@@ -1079,10 +1062,7 @@ class ForwardRewrite {
     /// so a call of it inside a differentiated graph has no OPER of this module to resolve and the
     /// pullback it hands out is a value the graph cannot name.
     ::Function *macroCallee(gc_node_ref_t callee);
-    /// Makes `node` return `plan`'s (value, pullback) and splits the pair for its users. A call
-    /// that writes captured variables hands on their new versions after its value
-    /// (callValueTypeOf): `versions` of them, which follow the pair then and stay what the users
-    /// that read one of them name (design principles 3.5, 9.9).
+    /// Makes `node` return `plan`'s (value, pullback) and splits the pair for its users.
     void split(
         gc_node_ref_t node, const PullbackPlan &plan, std::vector<gc_node_ref_t> inputs,
         size_t versions = 0);
@@ -1942,21 +1922,11 @@ void ForwardRewrite::run() {
 }
 
 size_t ForwardRewrite::retarget(gc_node_ref_t func, const PullbackPlan &plan) {
-    // The call keeps handing on the new version of each captured variable it writes: the effect
-    // runs in the forward pass only, and what it writes is resource state (design principles
-    // 3.5, 9.9). Only the value those versions follow changes, into the (value, pullback) pair.
-    const std::vector<Type *> versions =
-        callVersionsOf(typeOf(transaction_, func), draft().funcWriteMaskOf(func));
     Type *valueType = plan.forwardValueType;
-    if (!versions.empty()) {
-        std::vector<Type *> parts{valueType};
-        parts.insert(parts.end(), versions.begin(), versions.end());
-        valueType = TupleType::create(std::move(parts));
-    }
     draft().setCalleeGraph(func, plan.forward);
     draft().setNodeDataType(func, valueType);
     draft().setNodeDataIndex(func, draft().allocateRuntimeSlot(valueType));
-    return versions.size();
+    return 0;
 }
 
 void ForwardRewrite::redirectValue(gc_node_ref_t node, gc_node_ref_t value) {

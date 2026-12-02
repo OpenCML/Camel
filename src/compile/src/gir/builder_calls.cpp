@@ -194,7 +194,7 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
 node_handle_t Builder::addCallNodeOf(const compile_graph_ptr_t &callee) {
     // The value a call hands on is its callee's lowered exit: the result, and the final values of
     // the `var` parameters after it.
-    node_handle_t call = currGraph_->addFuncNode(callee, callee->funcType()->loweredExitType(), 0);
+    node_handle_t call = currGraph_->addFuncNode(callee, callee->funcType()->loweredExitType());
     return call;
 }
 

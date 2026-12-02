@@ -359,10 +359,10 @@ gc_node_ref_t GraphDraft::addCallNode(
 
 gc_node_ref_t GraphDraft::addFuncNode(
     GraphId calleeGraph, camel::core::type::Type *type, uint8_t runtimeFlags,
-    gc_slot_idx_t dataIndex, uint32_t writtenCaptures, uint16_t tangentArgs) {
+    gc_slot_idx_t dataIndex, uint16_t tangentArgs) {
     ++mutations_;
     dataIndex = ensureValueSlot(*this, type, dataIndex);
-    GCFuncRef body{.ref = payloadGraphIndexOf(calleeGraph), .reserved = writtenCaptures};
+    GCFuncRef body{.ref = payloadGraphIndexOf(calleeGraph)};
     const auto payload       = bytesForStruct(body);
     const gc_node_ref_t made = addNode(
         DraftNodeInit{
@@ -402,26 +402,6 @@ gc_node_ref_t GraphDraft::addBindNode(
         appendInput(DraftEdgeKind::Data, made, capture, PortRole::Context);
     }
     return made;
-}
-
-uint32_t GraphDraft::funcWriteMaskOf(gc_node_ref_t id) const {
-    const DraftNode *draftNode = node(id);
-    if (draftNode == nullptr || draftNode->header.kind != GCNodeKind::Func) {
-        return 0;
-    }
-    return DraftNodeView::payloadAs<GCFuncRef>(draftNode)->reserved;
-}
-
-void GraphDraft::setFuncWriteMask(gc_node_ref_t id, uint32_t writtenCaptures) {
-    requireOneWriting("setFuncWriteMask");
-    // The mask is part of the FUNC node's body (`GCFuncRef::reserved`), so the node is recorded
-    // with it.
-    noteOriginalNode(id);
-    ++mutations_;
-    DraftNode *draftNode = node(id);
-    ASSERT(draftNode != nullptr && draftNode->header.kind == GCNodeKind::Func, "Not a FUNC node.");
-    touchRefs();
-    DraftNodeView::payloadAs<GCFuncRef>(draftNode)->reserved = writtenCaptures;
 }
 
 gc_node_ref_t GraphDraft::addLoopNode(
@@ -856,12 +836,9 @@ void GraphDraft::removeWithPort(gc_node_ref_t id) {
     }
     const size_t port = static_cast<size_t>(it - withPorts_.begin());
     withPorts_.erase(it);
-    // The declared `with` parameters are the first with ports and the captures follow them
-    // (callValueTypeOf, runtimeFuncValue read them that way). A graph that loses a declared one
-    // loses its type with it: a type that keeps it makes the graph state a parameter it no longer
-    // has, and every reader places the captures one port too late. The call's value type then
-    // leaves out the new versions the callee hands on, and a scheduler that reads them runs past
-    // the end of the call's With inputs.
+    // The declared `with` parameters are the first with ports and the captures follow them. A
+    // graph that loses a declared one loses its type with it: a type that keeps it makes the graph
+    // state a parameter it no longer has, and every reader places the captures one port too late.
     if (funcType_ != nullptr && port < funcType_->withTypesCount()) {
         camel::core::type::param_vec_t withTypes;
         withTypes.reserve(funcType_->withTypesCount() - 1);

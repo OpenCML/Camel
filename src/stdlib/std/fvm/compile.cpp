@@ -529,12 +529,6 @@ static bytecode_vec_t compileRuntimeGraph(
                     {.runtimeGraph = targetRuntimeGraph},
                     BytecodeHeader::directCallExtraWordCount(),
                     directCall.types);
-                // Which captured variables the callee writes, which is what the call hands on the
-                // new version of beside the return value (GCFuncRef::reserved); 0 when none, and
-                // then the call's value is the result alone.
-                setFuncExtraWriteMask(
-                    callBc,
-                    camel::runtime::funcWriteMaskOf(*graph, runtimeNodeIndex));
                 break;
             }
 

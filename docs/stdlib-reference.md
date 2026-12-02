@@ -3055,6 +3055,8 @@ The value is that take. `rulesets.transpose`'s `take_stated_t` reads `extents` t
 array the scatter-add writes into, which is the operand's shape and therefore has to come from a
 known operand. The two lists are told apart by their parameters, not by a count written into the
 first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
+`indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
+declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
 outside the first dimension
 
 - Pure.
@@ -7034,21 +7036,6 @@ The numeric permissions the program granted the node, as a bit set (0 for none).
 
 - Example (a fragment, not compiled): `permissions(n)`
 - Why it is not compiled: n is a node of the surrounding pass
-
-#### `writes_captures`
-
-```camel
-writes_captures: (n: Node) => int
-```
-
-The captured variables the call writes, as a bit set (0 when it writes none). A call whose callee
-writes a captured variable hands on the tuple of its result and the new versions of those
-variables, so expanding it in place would leave what reads that tuple reading the result alone:
-`inline_call` refuses exactly these calls for that reason, and this is the reading it refuses on
--- the same bits, asked before the call is made rather than learned from the refusal.
-
-- Example (a fragment, not compiled): `writes_captures(n)` gives `0`
-- Why it is not compiled: n is a call node of the surrounding pass
 
 #### `relative_cost`
 

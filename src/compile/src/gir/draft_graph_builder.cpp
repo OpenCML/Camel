@@ -273,17 +273,15 @@ DraftGraphBuilder::addCallNode(camel::core::type::Type *type, const runtime::GCC
 runtime::DraftNodeRef
 DraftGraphBuilder::addFuncNode(const FuncTarget &target, runtime::gc_slot_idx_t dataIndex) {
     GUARD(target != nullptr, "DraftGraphBuilder function target cannot be null.");
-    return addFuncNode(target, target->funcType()->loweredExitType(), 0, dataIndex);
+    return addFuncNode(target, target->funcType()->loweredExitType(), dataIndex);
 }
 
 runtime::DraftNodeRef DraftGraphBuilder::addFuncNode(
-    const FuncTarget &target, camel::core::type::Type *type, uint32_t writtenCaptures,
-    runtime::gc_slot_idx_t dataIndex) {
+    const FuncTarget &target, camel::core::type::Type *type, runtime::gc_slot_idx_t dataIndex) {
     GUARD(target != nullptr, "DraftGraphBuilder function target cannot be null.");
     const uint8_t runtimeFlags = target->draft().isMacroGraph() ? runtime::kGCNodeFlagMacro : 0;
     const runtime::gc_node_ref_t id =
-        draft()
-            .addFuncNode(runtime::kInvalidGraphId, type, runtimeFlags, dataIndex, writtenCaptures);
+        draft().addFuncNode(runtime::kInvalidGraphId, type, runtimeFlags, dataIndex);
     const auto node = ref(id);
     registerFuncTarget(node, target);
     return node;

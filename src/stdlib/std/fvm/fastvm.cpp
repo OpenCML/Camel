@@ -298,8 +298,7 @@ void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
     }
     const auto *site   = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
     const slot_t raw   = takePendingFork(frame);
-    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
-    forkWriteSlot(frame, index, value);
+    forkWriteSlot(frame, index, raw);
 }
 
 void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
@@ -309,8 +308,7 @@ void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
     const data_idx_t slot = frame->pendingForkSlot();
     const auto *site      = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
     const slot_t raw      = takePendingFork(frame);
-    const slot_t value    = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
-    forkWriteSlot(frame, slot, value);
+    forkWriteSlot(frame, slot, raw);
 }
 
 void FastVMSchedPass::abandonPendingFork(ctx::Frame *frame) {

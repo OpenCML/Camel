@@ -1077,7 +1077,8 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
         }
         actuals.push_back(draft.materializeStaticValue(norm.slot(i), argType));
     }
-    camel::core::type::Type *const valueType = camel::runtime::callValueTypeOf(*calleeGraph, 0);
+    camel::core::type::Type *const valueType =
+        calleeGraph->funcType() != nullptr ? calleeGraph->funcType()->loweredExitType() : nullptr;
     if (valueType == nullptr) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,

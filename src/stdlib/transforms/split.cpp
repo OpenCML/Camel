@@ -476,33 +476,7 @@ pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_
     // The value read is the aggregate the member is read of; the place is the call's `with`
     // constant and not a value.
     const gc_node_ref_t value = read->value;
-    // A call that writes captured variables answers `(pair, versions...)`: component 1 of the call
-    // is the first version and not a tangent, and the tangent is component 1 of the pair, which is
-    // component 0 of the call.
-    if (rt::funcWriteMaskOf(graph, value) != 0) {
-        return rt::kInvalidNodeRef;
-    }
-    if (const gc_node_ref_t call = maskedPairCallOf(graph, program, value);
-        call != rt::kInvalidNodeRef) {
-        return call;
-    }
     if (!answersAPairAt(graph, program, value)) {
-        return rt::kInvalidNodeRef;
-    }
-    return value;
-}
-
-gc_node_ref_t
-maskedPairCallOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
-    if (nodeOperatorOf(graph, ref) != NodeOperator::Access) {
-        return rt::kInvalidNodeRef;
-    }
-    const std::optional<MemberRead> read = memberReadOf(graph, ref);
-    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 0) {
-        return rt::kInvalidNodeRef;
-    }
-    const gc_node_ref_t value = read->value;
-    if (rt::funcWriteMaskOf(graph, value) == 0 || !answersAPairAt(graph, program, value)) {
         return rt::kInvalidNodeRef;
     }
     return value;
@@ -3096,8 +3070,7 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
         half.withPortOf[sourceWith[i]] = port;
     }
     // The variables the body captured and its callers hand over as `with` arguments stand after the
-    // declared ones (`callValueTypeOf`), at the type the source's port has: a call of this half
-    // that writes one hands on the new version after its value, and the version is read off these.
+    // declared ones, at the type the source's port has.
     for (size_t i = withCount; i < sourceWith.size(); ++i) {
         Type *captureType = const_cast<Type *>(view.typeOf(sourceWith[i]));
         if (captureType == nullptr) {
@@ -3830,19 +3803,8 @@ SplitGraph buildSplitGraph(
                     noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                     return built;
                 }
-                // A call that writes variables answers `((value, lin), versions...)`: `lin` is
-                // component 1 of the pair, which is component 0 of the call.
-                gc_node_ref_t pair = call;
-                if (rt::funcWriteMaskOf(*function, residual.node) != 0) {
-                    const auto *answered = draft.node(call)->header.dataType;
-                    pair                 = draft.addMemberReadNode(
-                        static_cast<const TupleType *>(answered)->typeAt(0),
-                        0,
-                        0);
-                    draft.setNormInputs(pair, std::span<const gc_node_ref_t>(&call, 1));
-                }
                 const gc_node_ref_t lin = draft.addMemberReadNode(residual.type, 1, 0);
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&pair, 1));
+                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
                 residualMembers.push_back(lin);
                 continue;
             }

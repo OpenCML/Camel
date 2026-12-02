@@ -1400,7 +1400,6 @@ gc_node_ref_t expandRuleRightSide(
                     node->dataType(),
                     0,
                     draft.allocateRuntimeSlot(node->dataType()),
-                    0,
                     tangentMask);
                 if (!inputs.empty()) {
                     draft.setNormInputs(made, inputs);

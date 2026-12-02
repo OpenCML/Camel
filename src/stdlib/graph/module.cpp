@@ -246,7 +246,6 @@ class GraphModule final : public BuiltinModule {
                 {"effects", true},
                 {"shape_text", true},
                 {"permissions", true},
-                {"writes_captures", true},
                 // equality of two handles
                 {"eq", true},
                 {"ne", true},
@@ -381,10 +380,6 @@ class GraphModule final : public BuiltinModule {
                     {"effects", readsDraft},
                     {"shape_text", readsDraft},
                     {"permissions", readsDraft},
-                    // `writes_captures` asks the draft for the bits when the handle is one of its
-                    // nodes (`facts.cpp`, `writesCapturesKernel`: `funcWriteMaskOf` of the draft),
-                    // the way `permissions`, `effects` and `shape_text` do -- so it reads it too.
-                    {"writes_captures", readsDraft},
                 });
         }
         // What the operators that read the *spelling* of the program say about themselves (design
