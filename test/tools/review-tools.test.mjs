@@ -128,8 +128,14 @@ try {
                 return { error: error.message }
             }
         }
-        check('names are a list', JSON.stringify(attempt(stub("console.log('[note]'); console.log('fvm'); console.log('jit'); console.log('fvm')")).value) === '["fvm","jit"]')
-        check('"no limit" is null', attempt(stub("console.log('(no limit: every back end)')")).value === null)
+        check('names are a list', JSON.stringify(attempt(stub("console.log('[note]'); console.log('fvm'); console.log('jit'); console.log('fvm')")).value.backends) === '["fvm","jit"]')
+        check('"no limit" is null', attempt(stub("console.log('(no limit: every back end)')")).value.backends === null)
+        check(
+            'the header line on standard error is the answer\'s reason',
+            attempt(stub("console.error('backends: all (because src/stdlib/std/fvm/bytecode.cpp (fvm) changed)'); console.log('(')")).value.why ===
+                'all (because src/stdlib/std/fvm/bytecode.cpp (fvm) changed)',
+        )
+        check('a runner with no header line gives no reason rather than one made up', attempt(stub("console.log('fvm')")).value.why === null)
         check('a non-zero exit is an error and not a list', /could not be listed \(exit 3/.test(attempt(stub("console.error('boom'); process.exit(3)")).error ?? ''))
         check('an answer with no name and no limit line is an error', /printed no back end/.test(attempt(stub("console.log('[only a note]')")).error ?? ''))
         check('a tree with no selector is an error', attempt(path.join(tmp, 'elsewhere')).error !== undefined)

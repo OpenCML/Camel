@@ -51,9 +51,10 @@ export function selectedPlans(tree, base, changedFiles = null) {
 }
 
 /**
- * The back ends the change reads; null when the selection file sets no limit (every back end). The
- * reading of the selector's answer is `lib/list-backends.mjs`, shared with the promotion tool: no
- * answer is an error.
+ * The back ends the change is read on, and the line that says why: the default back end alone, or
+ * every back end when the change touches one back end's sources (`{ backends, why }`, `backends` null
+ * meaning all). The reading of the selector's answer is `lib/list-backends.mjs`, shared with the
+ * promotion tool: no answer is an error, and the reason is not invented here.
  */
 export function selectedBackends(tree, base, changedFiles = null) {
     return listBackends({ tree, args: changedFiles ? ['--changed-files', changedFiles] : [], env: { CAMEL_TEST_BASE: base } })

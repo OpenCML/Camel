@@ -1080,6 +1080,12 @@ function touchedPlans(baseSha) {
     }
 }
 
+/**
+ * The back ends a batch's change is read on, and the line that says why: `{ backends, why }`, the
+ * selection's answer (`scripts/lib/merge-selection.mjs`), which is the default back end alone or every
+ * back end when the change touches one of their sources. `backends` null means all. The answer is not
+ * widened or narrowed here: one place decides it, and the reading prints the line it came with.
+ */
 function touchedBackends(baseSha) {
     try {
         return selectedBackends(seat, baseSha)
@@ -1301,12 +1307,18 @@ function readTip(args, baseSha, tip) {
     fs.rmSync(recordFile, { force: true })
 
     const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
-    const backends = touchedBackends(baseSha)
+    const answer = touchedBackends(baseSha)
+    const backends = answer.backends
+    const backendsText = backends ? backends.join(',') : 'all'
     const baselines = readingBaselines(plans, { whole })
+    // The reading's own header: one line, fixed vocabulary, the same sentence the runner prints and
+    // the promotion records. It says which back ends this reading names and why, so "no new red" on
+    // fvm alone cannot be read as "no new red" on every back end.
+    process.stdout.write(`backends: ${answer.why}\n`)
     process.stdout.write(
         whole
-            ? `merge-batch: reading the whole fast layer (test/plans); back ends: ${backends ? backends.join(', ') : 'all'}\n`
-            : `merge-batch: reading ${plans.length} touched plan(s) on ${MERGE_TIER}: ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
+            ? `merge-batch: reading the whole fast layer (test/plans)\n`
+            : `merge-batch: reading ${plans.length} touched plan(s) on ${MERGE_TIER}: ${plans.join(', ') || '(none)'}\n`,
     )
     let rows = []
     let summary = null
@@ -1315,7 +1327,7 @@ function readTip(args, baseSha, tip) {
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '').split('{tier}').join(MERGE_TIER)
+        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backendsText).split('{tier}').join(MERGE_TIER)
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
         process.stdout.write(
@@ -1407,7 +1419,7 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     const built = path.join(common, 'camel-built', laneSha)
     if (reachesBuild(files) && !fs.existsSync(built)) return decline('no build record stands for the lane tip')
     if (needsReading) {
-        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: MERGE_TIER })
+        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha).backends, tier: MERGE_TIER })
         if (!covers.ok) return decline(covers.why)
     }
     // The lane read the same two layers this merge reads, so its reds are compared with the same two
