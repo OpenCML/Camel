@@ -7,6 +7,8 @@
  *   node scripts/work.mjs                      one line per open item, stalled ones marked `!`
  *   node scripts/work.mjs show <id>            item.toml, the computed branch states, the history
  *   node scripts/work.mjs new <id> "<title>" --owner <party> [--stage <stage>]
+ *   node scripts/work.mjs --check              asks only whether every item.toml reads, and exits 1 if one
+ *                                              does not (the gate's question; it prints no table)
  *
  * Options: `--json` prints the same content as structured data; `--no-fetch` skips refreshing
  * `gh/integration` and `gh/develop`; `--root <dir>` reads another checkout; `--ref <ref>` reads the
@@ -40,11 +42,12 @@ const LINES = { integration: 'gh/integration', develop: 'gh/develop' }
 const CHANNEL_LOG = path.join(os.homedir(), '.camel-oversight', 'log.jsonl')
 
 function parseArgs(argv) {
-    const options = { json: false, fetch: true, root: path.resolve(HERE, '..'), now: null, owner: null, stage: null, ref: null, state: null, log: null }
+    const options = { json: false, fetch: true, root: path.resolve(HERE, '..'), now: null, owner: null, stage: null, ref: null, state: null, log: null, check: false }
     const positional = []
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
         if (arg === '--json') options.json = true
+        else if (arg === '--check') options.check = true
         else if (arg === '--no-fetch') options.fetch = false
         else if (arg === '--root') options.root = path.resolve(argv[++i] ?? '')
         else if (arg === '--now') options.now = argv[++i]
@@ -140,6 +143,27 @@ async function load(options) {
     const git = async (args) => sync(args)
     const source = options.ref ? gitSource(git, options.ref) : fsSource(options.root)
     return { git, source, now: clock(options), channel: channelRows(options) }
+}
+
+// `--check` is the one question a gate asks of this directory: can every item file be read? It prints no
+// table -- a file that reads is not news -- and names each file that does not as `file:line:column`, the
+// shape the reader's error carries, so a refusal says where to look. The exit is 1 when any file cannot be
+// read and 0 otherwise. The channel's log is not read here, because a torn log is not a broken item file.
+async function runCheck(options) {
+    const sync = gitRunner(options.root)
+    if (options.fetch) refreshRemote(sync)
+    const git = async (args) => sync(args)
+    const source = options.ref ? gitSource(git, options.ref) : fsSource(options.root)
+    const { ids, broken } = await readAll(git, source, LINES, clock(options))
+    for (const one of broken) {
+        const at = one.line ? `${one.file}:${one.line}:${one.column}` : one.file
+        console.log(`${at}: ${one.problem}`)
+    }
+    if (broken.length > 0) {
+        process.exitCode = 1
+        return
+    }
+    console.log(`work: ${ids.length} item(s) read`)
 }
 
 // The `{ item, id }` dispatches whose item's history does not name them, one line each.
@@ -268,7 +292,8 @@ function runNew(options, id, title) {
 
 const { options, positional } = parseArgs(process.argv.slice(2))
 const [command, ...rest] = positional
-if (!command) await runList(options)
+if (options.check) await runCheck(options)
+else if (!command) await runList(options)
 else if (command === 'show') await runShow(options, rest[0])
 else if (command === 'new') runNew(options, rest[0], rest[1])
 else fail(`unknown command '${command}'`)

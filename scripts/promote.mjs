@@ -92,6 +92,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import {
     Children,
@@ -1223,10 +1224,28 @@ async function runWorker(flags) {
             : []
         const display = (key) => key.replace('\t', ' ')
         const verdict = newReds.length === 0 ? 'no new red' : 'new red'
-        const promotion = previous.n + 1
+        // The number is develop's, not the reports directory's: the records of a promotion land above
+        // the tip they name and reach `integration` after it, so two promotions of one tip read the
+        // same table and took the same number. develop moves only when a promotion publishes, so its
+        // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
+        // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
+        // tip is the last resort for a checkout that carries no tag.
+        const numbering = nextPromotionNumber({
+            read: (args) => git(repo, args, { allowFailure: true }) ?? '',
+            remote: config.remote,
+            develop: config.develop,
+            tables: previous.n,
+        })
+        const promotion = numbering.number
+        appendLog(
+            dir,
+            `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
+                `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
+        )
         updateJob(dir, {
             verdict,
             promotion,
+            promotionNumber: numbering.from,
             comparedWith: previous.table || 'nothing (no earlier promotion)',
             newReds: newReds.map(display),
             mergesInRange: merges,
@@ -1467,6 +1486,26 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     } else {
         appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
     }
+    // The number goes onto develop with the promotion: the tag is read by the next promotion as the
+    // last number develop took, so it cannot be derived from records that have not arrived yet. It is
+    // written after the develop push, so it can only name a commit develop carries; a tag that does not
+    // reach the remote is said, not swallowed, because the next promotion would then count from the
+    // reports directory and could take a number this one already used.
+    const tag = `promotion/${promotion}`
+    git(repo, ['tag', '-f', tag, tip])
+    const tagPush = await children.run(`git -C "${repo}" push ${config.remote} refs/tags/${tag}`, { label: 'publish-tag', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    const tagged = !tagPush.error && tagPush.code === 0
+    if (tagged) {
+        appendLog(dir, `[publish] ${tag} names ${tip.slice(0, 12)} on ${config.remote}; the next promotion counts from it`)
+    } else {
+        appendLog(dir, `[publish] develop is ${tip.slice(0, 12)}, but the tag ${tag} did not reach ${config.remote}: push it by hand, or the next promotion counts from the reports directory`)
+    }
+    // The records land on integration with the promotion, not after it. They are committed above the
+    // measured tip, so a records-only merge whose first parent is that tip is exactly the arrival the
+    // push hook asks for: one merge, on the tip it landed on, carrying `Lane-Reading: docs-only`. A push
+    // the remote refuses leaves the record branch standing, as before, and is said rather than thrown:
+    // the promotion itself has already happened by this point and cannot be undone.
+    const landed = await landRecords({ config, tree, dir, tip, recordCommit, recordBranch, promotion, publishEnv, children })
     // Forced: a job that ended before its publish (see `publishLater`) is past the phase guard.
     // `pushedDevelop` is the develop the push left behind, and it is written only here, after the
     // push succeeded: a job that did not publish carries no such field, so the field never means
@@ -1474,11 +1513,77 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     updateJob(
         dir,
         {
-            published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0, ...how },
+            published: {
+                sha: tip,
+                recordCommit,
+                recordBranch,
+                recordPushed: !recordPush.error && recordPush.code === 0,
+                promotionTag: tagged ? tag : null,
+                recordOnIntegration: landed,
+                ...how,
+            },
             ...(pushedDevelop ? { pushedDevelop } : {}),
         },
         { force: true },
     )
+}
+
+/**
+ * Lands the records of a promotion on `integration` in the same step as the promotion itself.
+ *
+ * The records are committed above the measured tip, so a records-only merge whose first parent is that
+ * tip is exactly the arrival the pre-push hook asks of `integration`: one merge, on the tip it landed
+ * on, whose message carries `Lane-Reading: docs-only`. `--no-ff` is not decoration: merging the record
+ * commit onto the tip it names would otherwise be a fast-forward, and a fast-forward is not an arrival
+ * the hook takes.
+ *
+ * Answers whether the records reached `integration`. A refusal -- the branch moved meanwhile, the remote
+ * is protected, the hook said no -- is logged with its own words and the record branch is left where it
+ * was: the promotion has already happened by this point and cannot be undone.
+ */
+async function landRecords({ config, tree, dir, tip, recordCommit, recordBranch, promotion, publishEnv, children }) {
+    git(tree, ['checkout', '--quiet', '--detach', tip])
+    const mergeRun = spawnSync(
+        'git',
+        [
+            '-C',
+            tree,
+            '-c',
+            'commit.gpgsign=false',
+            'merge',
+            '--no-ff',
+            '--no-edit',
+            '-m',
+            `Merge ${recordBranch} into integration`,
+            '-m',
+            'Lane-Reading: docs-only',
+            recordCommit,
+        ],
+        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    )
+    if (mergeRun.status !== 0) {
+        git(tree, ['merge', '--abort'], { allowFailure: true })
+        const said = (mergeRun.stderr || mergeRun.error?.message || '').trim()
+        appendLog(dir, `[publish] the records of promotion ${promotion} were not merged onto ${tip.slice(0, 12)}: ${said}`)
+        return false
+    }
+    const merged = git(tree, ['rev-parse', 'HEAD'])
+    const push = await children.run(`git -C "${tree}" push ${config.remote} ${merged}:refs/heads/integration`, {
+        label: 'publish-records',
+        cwd: tree,
+        env: publishEnv,
+        limitSeconds: config.shortTimeout,
+    })
+    if (push.error || push.code !== 0) {
+        appendLog(
+            dir,
+            `[publish] the records of promotion ${promotion} are in ${merged.slice(0, 12)} on ${recordBranch}, but that commit did not reach ` +
+                `${config.remote}'s integration: land the record branch as a records-only merge by hand`,
+        )
+        return false
+    }
+    appendLog(dir, `[publish] the records of promotion ${promotion} landed on integration as ${merged.slice(0, 12)}`)
+    return true
 }
 
 // ---------------------------------------------------------------- publish later
