@@ -30,6 +30,7 @@ class CompletionEvent {
 
 class Resources {
     std::shared_ptr<Backend> backend;
+    bool drained_ = false;
 
   public:
     Api &api;
@@ -42,6 +43,8 @@ class Resources {
     ~Resources() noexcept;
     Resources(const Resources &)            = delete;
     Resources &operator=(const Resources &) = delete;
+    // The submission observed completion of its final event on this stream.
+    void markDrained() noexcept { drained_ = true; }
     CUdeviceptr allocate(size_t size);
     void *allocateHost(size_t size);
     // Share (never move) the device lease for `handle`, so this owner and the

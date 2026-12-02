@@ -23,4 +23,6 @@ Program prepareProgram(
 size_t compilationExtractions();
 bool hasCompiledScope(Function *function, runtime::fact::FactStore &facts);
 bool canCompileRegionTemplate(const runtime::GCGraph &graph);
+void markQueuedRegion(Function *function, runtime::fact::FactStore &facts);
+bool isQueuedRegion(Function *function, runtime::fact::FactStore &facts);
 } // namespace camel::tiles

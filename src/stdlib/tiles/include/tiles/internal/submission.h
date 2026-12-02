@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Backend-native pending results. These never cross a Camel operator boundary.
+// Native pending results and the queue boundary of a compiled device region.
 
 #pragma once
 #include "tiles/device.h"
@@ -16,4 +16,8 @@ struct SubmittedProgram {
     std::shared_ptr<DeviceCompletion> completion;
 };
 SubmittedProgram submitProgram(std::shared_ptr<const Program> program);
+// Publish the retained outputs of a region. Checked language faults are observed
+// before returning to the scheduler.
+std::vector<std::shared_ptr<DeviceValue>>
+executeRegionResident(std::shared_ptr<const Program> program);
 } // namespace camel::tiles

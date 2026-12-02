@@ -19,9 +19,9 @@ struct DeviceStorage {
     virtual ~DeviceStorage()                                                  = default;
     virtual std::vector<std::byte> read(uint64_t address, size_t bytes) const = 0;
 };
-// Native submissions may expose pending leaves only inside the backend. Camel
-// operators must wait before publishing a Device value. Completion is separate
-// from allocation ownership, including for aliases and zero-byte results.
+// A resident leaf can carry unfinished work until a host reader observes it.
+// Completion is separate from allocation ownership, including for aliases
+// and zero-byte results.
 struct DeviceCompletion {
     virtual ~DeviceCompletion() = default;
     virtual void wait() const   = 0;

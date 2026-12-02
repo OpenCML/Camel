@@ -856,6 +856,8 @@ const runtime::Program *outlineRegions(
             }
             if (regionRefused)
                 break;
+            if (refuseGpuScopes && device)
+                markQueuedRegion(fn, context.facts());
             auto fnNode =
                 draft.materializeStaticValue(core::rtdata::toSlot(fn), callee->funcType());
             // The function constant just written names the callee's graph, so the graph is a

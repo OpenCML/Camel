@@ -15,6 +15,7 @@
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_submission.h"
 #include "tiles/internal/mixed_gemm.h"
+#include "tiles/internal/profile_hooks.h"
 #include "tiles/internal/submission.h"
 #include "tiles/program.h"
 #include <algorithm>
@@ -266,6 +267,90 @@ void testNativeChain() {
     require(downloadValue(*emptyResult.outputs.at(0)).empty(), "empty submission returned bytes");
     std::cout
         << "tiles async chain: distinct streams, exact bits, identities and empty outputs passed\n";
+}
+
+// This test submits on one host thread and observes real CUDA API calls.
+struct RegionWaitProbe {
+    Api &api;
+    decltype(Api::cuEventSynchronize) synchronizeEvent;
+    decltype(Api::cuStreamSynchronize) synchronizeStream;
+    decltype(profile_hooks::toDevice) upload;
+    decltype(profile_hooks::toHost) download;
+    size_t eventWaits = 0, streamWaits = 0, uploaded = 0, downloaded = 0;
+    inline static thread_local RegionWaitProbe *active = nullptr;
+
+    explicit RegionWaitProbe(Api &api)
+        : api(api), synchronizeEvent(api.cuEventSynchronize),
+          synchronizeStream(api.cuStreamSynchronize), upload(profile_hooks::toDevice),
+          download(profile_hooks::toHost) {
+        active = this;
+        api.cuEventSynchronize = waitEvent;
+        api.cuStreamSynchronize = waitStream;
+        profile_hooks::toDevice = [](uint64_t size) { active->uploaded += size; };
+        profile_hooks::toHost = [](uint64_t size) { active->downloaded += size; };
+    }
+    ~RegionWaitProbe() {
+        api.cuEventSynchronize = synchronizeEvent;
+        api.cuStreamSynchronize = synchronizeStream;
+        profile_hooks::toDevice = upload;
+        profile_hooks::toHost = download;
+        active = nullptr;
+    }
+    static CUresult CUDAAPI waitEvent(CUevent event) {
+        ++active->eventWaits;
+        return active->synchronizeEvent(event);
+    }
+    static CUresult CUDAAPI waitStream(CUstream stream) {
+        ++active->streamWaits;
+        return active->synchronizeStream(stream);
+    }
+};
+
+void testRegionHandoff() {
+    RegionWaitProbe probe(sharedBackend()->api);
+    Program input;
+    input.nodes = {
+        {.op = "input", .shape = {2}, .data = {1, -2}},
+        {.op = "add", .shape = {2}, .inputs = {0, 0}}};
+    input.outputs = {1};
+    const auto first = executeRegionResident(generated(std::move(input))).at(0);
+    const auto placed = placeOnDevice(first);
+    const auto alias = executeRegionResident(generated(identity(placed))).at(0);
+    require(
+        placed.get() == first.get() && alias->owner == first->owner &&
+            alias->address == first->address,
+        "compiled identity copied an already resident buffer");
+    const auto result = executeRegionResident(generated(twice(alias))).at(0);
+    const auto bytes = size_t{2} * sizeof(float);
+    require(
+        probe.eventWaits == 0 && probe.streamWaits == 0 && probe.uploaded == bytes &&
+            probe.downloaded == 0,
+        "resident handoff waited on the host or transferred data");
+    const DeviceValue *observe = result.get();
+    const auto host = downloadValues(std::span(&observe, 1)).front();
+    const std::array expected{4.0f, -8.0f};
+    require(host.size() == bytes && std::memcmp(host.data(), expected.data(), bytes) == 0,
+            "observing the handoff did not return the completed result");
+    require(
+        probe.eventWaits == 1 && probe.streamWaits == 1 && probe.downloaded == bytes,
+        "host observation did not settle the dependencies and read the leaf once");
+
+    Program fault;
+    fault.nodes = {
+        {.op = "input", .scalarBits = std::bit_cast<uint64_t>(1.0), .dtype = DType::F64},
+        {.op = "input", .scalarBits = std::bit_cast<uint64_t>(0.0), .dtype = DType::F64},
+        {.op = "scalar_div", .inputs = {0, 1}, .dtype = DType::F64}};
+    fault.outputs = {2};
+    bool observed = false;
+    try {
+        (void)executeRegionResident(generated(std::move(fault)));
+    } catch (const std::exception &error) {
+        observed = std::string(error.what()).find("division by zero at Tiles node") !=
+                   std::string::npos;
+    }
+    require(observed && probe.eventWaits == 2,
+            "a checked fault escaped the region without being observed");
+    std::cout << "tiles resident region: borrowed storage, deferred observation and eager faults passed\n";
 }
 
 void expectFault(const std::shared_ptr<DeviceCompletion> &completion) {
@@ -531,6 +616,7 @@ int main() {
         testNativeGemm();
         testMissingGemmLibrary();
         testNativeChain();
+        testRegionHandoff();
         testFaultChain();
         testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();

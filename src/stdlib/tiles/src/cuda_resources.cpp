@@ -55,9 +55,10 @@ Resources::~Resources() noexcept {
     // Destruction may run on a different thread with no current context. Never
     // throw from cleanup or release handles in an unrelated context.
     const bool active = api.cuCtxPushCurrent(backend->context) == CUDA_SUCCESS;
-    bool drained      = !stream;
+    bool drained      = !stream || (active && drained_);
     if (active && stream) {
-        drained = api.cuStreamSynchronize(stream) == CUDA_SUCCESS;
+        if (!drained)
+            drained = api.cuStreamSynchronize(stream) == CUDA_SUCCESS;
         api.cuStreamDestroy(stream);
     }
     // A failed context activation or drain means kernel or DMA work may still be

@@ -217,10 +217,15 @@ bool Submission::settle(bool blocking) const {
         else
             complete = event_->ready();
         if (complete) {
+            resources_->markDrained();
             for (const auto &dependency : dependencies_) {
+                // A same-device dependency is already ordered before this
+                // event. Finalize it without another host synchronization.
+                if (dependency->ready())
+                    continue;
                 if (blocking)
                     dependency->wait();
-                else if (!dependency->ready()) {
+                else {
                     complete = false;
                     break;
                 }

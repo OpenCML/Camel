@@ -31,6 +31,14 @@ rt::fact::KindId compiledScopeKind() {
          }});
     return kind;
 }
+rt::fact::KindId queuedRegionKind() {
+    static const auto kind = rt::fact::registerKind<bool>(
+        {.key   = "tiles.queued_region",
+         .owner = "tiles",
+         .cls   = rt::fact::FactClass::Target,
+         .scope = rt::fact::Scope::Graph});
+    return kind;
+}
 } // namespace
 bool canCompileRegionTemplate(const rt::GCGraph &graph) {
     const auto *type = graph.funcType();
@@ -46,6 +54,22 @@ bool hasCompiledScope(Function *function, rt::fact::FactStore &facts) {
                compiledScopeKind(),
                rt::fact::Anchor{function->program(), function->graph()},
                compiledScopeTarget) != nullptr;
+}
+void markQueuedRegion(Function *function, rt::fact::FactStore &facts) {
+    facts.put(
+        queuedRegionKind(),
+        rt::fact::Anchor{function->program(), function->graph()},
+        true,
+        compiledScopeTarget);
+}
+bool isQueuedRegion(Function *function, rt::fact::FactStore &facts) {
+    if (!function || !function->graph())
+        return false;
+    const auto queued = facts.get<bool>(
+        queuedRegionKind(),
+        rt::fact::Anchor{function->program(), function->graph()},
+        compiledScopeTarget);
+    return queued && *queued;
 }
 Program compileTypes(Function *function, rt::fact::FactStore &facts) {
     if (!function || !function->graph())

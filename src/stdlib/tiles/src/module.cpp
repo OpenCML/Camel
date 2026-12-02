@@ -33,6 +33,7 @@
 #include "tiles/internal/placement.h"
 #include "tiles/internal/profile_hooks.h"
 #include "tiles/internal/regions.h"
+#include "tiles/internal/submission.h"
 #include "tiles/internal/tree_transfer.h"
 #include "tiles/program.h"
 #include <cstdlib>
@@ -332,9 +333,11 @@ slot_t wrapDevice(std::shared_ptr<DeviceValue> resident) {
     return td::toSlot(
         td::ForeignResourceObject::create(core::mm::autoSpace(), std::move(descriptor), owner));
 }
-slot_t runResidentPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
+slot_t runResidentPrepared(
+    ArgsView &with, std::shared_ptr<const Program> program, bool queueRegion = false) {
     return checked([&] {
-        auto values = executeResident(std::move(program));
+        auto values = queueRegion ? executeRegionResident(std::move(program))
+                                  : executeResident(std::move(program));
         core::mm::NoCollectionScope noCollection;
         auto *resultType = residentType(static_cast<FunctionType *>(with.type(0))->exitType());
         size_t leaf      = 0;
@@ -590,7 +593,10 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
             }
         return slot_t{};
     });
-    return runResidentPrepared(with, std::move(program));
+    return runResidentPrepared(
+        with,
+        std::move(program),
+        isQueuedRegion(with.get<::Function *>(0), ctx.facts()));
 }
 slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
     // The declaration is `() => string!`, so what the call answers is a value of the tagged form:

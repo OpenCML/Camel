@@ -489,11 +489,10 @@ std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceVal
     const auto allocation = std::dynamic_pointer_cast<OwnedAllocation>(value->owner);
     const auto target     = sharedBackend();
     if (allocation && allocation->lease && allocation->lease->backend() == target) {
-        if (allocation->pointer() != value->address ||
+        if (!allocation->lease->valid() || allocation->pointer() != value->address ||
             bytes(Node{.shape = value->shape, .dtype = value->dtype}) > allocation->logicalBytes)
             throw std::runtime_error("resident CUDA storage metadata mismatch");
-        if (value->completion)
-            value->completion->wait();
+        // Consumers borrow this lease and join its completion on their own stream.
         return value;
     }
     return uploadValue(value->shape, value->dtype, downloadValue(*value));
@@ -560,6 +559,7 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
         if (profile_hooks::synchronise)
             profile_hooks::synchronise("resident upload");
     }
+    staging.markDrained();
     return result;
 }
 std::shared_ptr<DeviceValue>
@@ -631,6 +631,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
         offset += copy.bytes;
     }
     b->api.check(b->api.cuStreamSynchronize(staging.stream), "complete resident download");
+    staging.markDrained();
     if (profile_hooks::synchronise)
         profile_hooks::synchronise("resident download");
     offset = 0;
@@ -724,6 +725,19 @@ SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program> snapshot) {
     auto submitted = submitProgram(std::move(snapshot));
     submitted.completion->wait();
+    return std::move(submitted.outputs);
+}
+
+std::vector<std::shared_ptr<DeviceValue>>
+executeRegionResident(std::shared_ptr<const Program> snapshot) {
+    if (!snapshot)
+        throw std::invalid_argument("missing Tiles program snapshot");
+    // A checked fault must reach the scheduler at the operator even if the
+    // caller drops its value. Other regions can hand ownership to consumers.
+    const bool observe = snapshot->outputs.empty() || programMayFault(*snapshot);
+    auto submitted     = submitProgram(std::move(snapshot));
+    if (observe)
+        submitted.completion->wait();
     return std::move(submitted.outputs);
 }
 
@@ -928,6 +942,10 @@ std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceVal
     return {};
 }
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program>) {
+    (void)deviceInfo();
+    return {};
+}
+std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(std::shared_ptr<const Program>) {
     (void)deviceInfo();
     return {};
 }
