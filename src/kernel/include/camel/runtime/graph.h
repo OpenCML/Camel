@@ -322,6 +322,55 @@ struct GCGraphSyncEdge {
 };
 static_assert(std::is_trivially_copyable_v<GCGraphSyncEdge>);
 
+/// The predecessors of one node, read as the edge records the readers that have not moved to the
+/// port groups still ask for: (user, pred) pairs made from a run of the input table as they are
+/// walked. S7 of the edge work deletes it with the records.
+template <typename Edge> class PredEdgeRun {
+  public:
+    PredEdgeRun() = default;
+    PredEdgeRun(gc_node_ref_t user, std::span<const gc_node_ref_t> preds)
+        : user_(user), preds_(preds) {}
+
+    class iterator {
+      public:
+        using iterator_category = std::input_iterator_tag;
+        using value_type        = Edge;
+        using difference_type   = std::ptrdiff_t;
+        using pointer           = const Edge *;
+        using reference         = Edge;
+        iterator() = default;
+        iterator(gc_node_ref_t user, const gc_node_ref_t *at) : user_(user), at_(at) {}
+        Edge operator*() const { return Edge{user_, *at_}; }
+        iterator &operator++() {
+            ++at_;
+            return *this;
+        }
+        iterator operator++(int) {
+            iterator before = *this;
+            ++at_;
+            return before;
+        }
+        bool operator==(const iterator &other) const { return at_ == other.at_; }
+        bool operator!=(const iterator &other) const { return at_ != other.at_; }
+
+      private:
+        gc_node_ref_t user_       = kInvalidNodeRef;
+        const gc_node_ref_t *at_ = nullptr;
+    };
+
+    iterator begin() const { return iterator(user_, preds_.data()); }
+    iterator end() const { return iterator(user_, preds_.data() + preds_.size()); }
+    size_t size() const { return preds_.size(); }
+    bool empty() const { return preds_.empty(); }
+    Edge operator[](size_t i) const { return Edge{user_, preds_[i]}; }
+    Edge front() const { return Edge{user_, preds_.front()}; }
+    Edge back() const { return Edge{user_, preds_.back()}; }
+
+  private:
+    gc_node_ref_t user_                    = kInvalidNodeRef;
+    std::span<const gc_node_ref_t> preds_ = {};
+};
+
 /// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model, 4.1). Its inputs
 /// and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
 struct GCNode {
@@ -339,13 +388,23 @@ struct GCNode {
     gc_slot_idx_t dataIndex = 0;
     /// The type of the node's value (camel/core/type/intern.h); kNoTypeId when it has none.
     camel::core::type::TypeId typeId = camel::core::type::kNoTypeId;
-    /// Index in the input table of the first Norm, With and Ctrl input. The Ctrl inputs end
-    /// where the next record's Norm inputs begin.
-    gc_off_t inBegin   = 0;
-    gc_off_t withBegin = 0;
-    gc_off_t ctrlBegin = 0;
+    /// Index in the input table of the first Norm, With, Sync and Order input: the node's inputs
+    /// are one run of the table, cut into the four groups of the three edge kinds (the data edge's
+    /// two roles, the sync edges, the order edges). The Order inputs end where the next record's
+    /// Norm inputs begin, or where the chunk's table ends.
+    gc_off_t inBegin = 0;
+    /// Where the With, Sync and Order groups begin, as offsets from `inBegin`. A graph is 16-bit
+    /// addressed in what one node holds (graph-model R4), so a node has at most 65535 inputs.
+    uint16_t withOff  = 0;
+    uint16_t syncOff  = 0;
+    uint16_t orderOff = 0;
+    uint16_t reserved_ = 0; // keeps the record free of padding bytes (records are compared bytewise)
     /// Offset of the payload in the payload area, in 8-byte words; kNoPayload when none.
     gc_off_t payload = kNoPayload;
+
+    gc_off_t withBegin() const { return inBegin + withOff; }
+    gc_off_t syncBegin() const { return inBegin + syncOff; }
+    gc_off_t orderBegin() const { return inBegin + orderOff; }
 
     /// The type of the node's value, nullptr when it has none.
     camel::core::type::Type *dataType() const {
@@ -698,13 +757,9 @@ struct GCGraphNativePayload {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // The order edges of the graph, sorted by (user, pred); null when the graph has none. Not in
-    // the nodes' input runs: an order edge is not a port (GCGraph::orderPredsOf).
-    GCGraphOrderEdge *orderEdges = nullptr;
-    gc_cnt_t orderEdgeCount      = 0;
-    // The sync edges of the graph, sorted by (user, pred); null when the graph has none. Not in
-    // the nodes' input runs either (GCGraph::syncPredsOf).
-    GCGraphSyncEdge *syncEdges = nullptr;
+    // How many order edges and sync edges the nodes' input runs hold in all (GCGraph::orderPredsOf,
+    // syncPredsOf): the edges themselves are runs of the input table beside the data edges.
+    gc_cnt_t orderEdgeCount    = 0;
     gc_cnt_t syncEdgeCount     = 0;
     gc_cnt_t nodeCount         = 0;
     gc_cnt_t edgeCount         = 0;
@@ -1139,11 +1194,23 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     std::span<const gc_node_ref_t> normInputsOf(gc_node_ref_t ref) const {
         const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->inBegin, n->withBegin) : std::span<const gc_node_ref_t>();
+        return n ? inputRun(ref, n->inBegin, n->withBegin()) : std::span<const gc_node_ref_t>();
     }
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->withBegin, n->ctrlBegin) : std::span<const gc_node_ref_t>();
+        return n ? inputRun(ref, n->withBegin(), n->syncBegin()) : std::span<const gc_node_ref_t>();
+    }
+    /// The sync predecessors of `ref`, in the order they are stored (by node number): the
+    /// statements before it in its `sync` block, whose "used" reaches it.
+    std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
+        const GCNode *n = node(ref);
+        return n ? inputRun(ref, n->syncBegin(), n->orderBegin()) : std::span<const gc_node_ref_t>();
+    }
+    /// The order predecessors of `ref`, by node number: the nodes that must run before it when
+    /// both run, along an edge that carries no "used".
+    std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const {
+        const GCNode *n = node(ref);
+        return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref)) : std::span<const gc_node_ref_t>();
     }
 
     /// What makes `ref` run after another node, in the two kinds that order: the sync
@@ -1174,14 +1241,14 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     /// The ports of the one data edge kind, in port order: every normal-role port, then the
     /// context-role ones (docs/design/effects/edges.cn.md 1.5). The run is one piece of the input
-    /// table -- `inBegin .. withBegin` are the normal ports and `withBegin .. ctrlBegin` the
-    /// context ones -- so the whole list is `inBegin .. ctrlBegin`.
+    /// table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
+    /// context ones -- so the whole list is `inBegin .. syncBegin`.
     std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const {
         const GCNode *n = node(ref);
         if (!n) {
             return {};
         }
-        return inputRun(ref, n->inBegin, n->ctrlBegin);
+        return inputRun(ref, n->inBegin, n->syncBegin());
     }
     /// The role of the port at `port` of `dataPortsOf(ref)`.
     PortRole portRoleOf(gc_node_ref_t ref, size_t port) const {
@@ -1189,31 +1256,42 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         if (!n) {
             return PortRole::Normal;
         }
-        const size_t normalPorts = static_cast<size_t>(n->withBegin - n->inBegin);
+        const size_t normalPorts = static_cast<size_t>(n->withOff);
         return port < normalPorts ? PortRole::Normal : PortRole::Context;
     }
 
-    /// The order predecessors of `ref`, in the order they are stored (the source order they were
-    /// written in): the nodes that must run before it when both run, along an edge that carries no
-    /// "used" (GCGraphOrderEdge). Empty for a node with none.
-    std::span<const GCGraphOrderEdge> orderPredsOf(gc_node_ref_t ref) const {
-        return sideRunOf(nativePayload_.orderEdges, nativePayload_.orderEdgeCount, ref);
+    /// The order predecessors of `ref` as edge records (user, pred), in the order they are stored:
+    /// the nodes that must run before it when both run, along an edge that carries no "used". The
+    /// readers that still ask for edges get them from the run of the input table.
+    PredEdgeRun<GCGraphOrderEdge> orderPredsOf(gc_node_ref_t ref) const {
+        return PredEdgeRun<GCGraphOrderEdge>(ref, orderInputsOf(ref));
     }
     /// Every order edge of the graph, sorted by (user, pred).
-    std::span<const GCGraphOrderEdge> orderEdges() const {
-        return {nativePayload_.orderEdges, nativePayload_.orderEdgeCount};
+    std::vector<GCGraphOrderEdge> orderEdges() const {
+        std::vector<GCGraphOrderEdge> edges;
+        for (gc_node_ref_t user = 0; user < nativePayload_.nodeCount; ++user) {
+            for (gc_node_ref_t pred : orderInputsOf(user)) {
+                edges.push_back({user, pred});
+            }
+        }
+        return edges;
     }
     /// True when some node of the graph is ordered by an order edge.
     bool hasOrderEdges() const { return nativePayload_.orderEdgeCount != 0; }
 
-    /// The sync predecessors of `ref`, in the order they are stored (the written order of the
-    /// sync block): the statements before it, whose "used" reaches it. Empty for a node with none.
-    std::span<const GCGraphSyncEdge> syncPredsOf(gc_node_ref_t ref) const {
-        return sideRunOf(nativePayload_.syncEdges, nativePayload_.syncEdgeCount, ref);
+    /// The sync predecessors of `ref` as edge records (user, pred), in the order they are stored.
+    PredEdgeRun<GCGraphSyncEdge> syncPredsOf(gc_node_ref_t ref) const {
+        return PredEdgeRun<GCGraphSyncEdge>(ref, syncInputsOf(ref));
     }
     /// Every sync edge of the graph, sorted by (user, pred).
-    std::span<const GCGraphSyncEdge> syncEdges() const {
-        return {nativePayload_.syncEdges, nativePayload_.syncEdgeCount};
+    std::vector<GCGraphSyncEdge> syncEdges() const {
+        std::vector<GCGraphSyncEdge> edges;
+        for (gc_node_ref_t user = 0; user < nativePayload_.nodeCount; ++user) {
+            for (gc_node_ref_t pred : syncInputsOf(user)) {
+                edges.push_back({user, pred});
+            }
+        }
+        return edges;
     }
     /// True when some node of the graph is a statement of a `sync` block after the first.
     bool hasSyncEdges() const { return nativePayload_.syncEdgeCount != 0; }
@@ -1338,24 +1416,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// Gives up this graph's share of each node chunk (the graph is being freed).
     void releaseNodeChunks();
 
-    /// The entries of a side array (order edges, sync edges) whose user is `ref`: the array is
-    /// sorted by (user, pred), so they are one run of it.
-    template <typename Edge>
-    static std::span<const Edge> sideRunOf(const Edge *edges, gc_cnt_t count, gc_node_ref_t ref) {
-        if (count == 0 || edges == nullptr) {
-            return {};
-        }
-        const Edge *begin = edges;
-        const Edge *end   = begin + count;
-        const auto lower =
-            std::lower_bound(begin, end, ref, [](const Edge &edge, gc_node_ref_t user) {
-                return edge.user < user;
-            });
-        const auto upper =
-            std::lower_bound(lower, end, ref, [](const Edge &edge, gc_node_ref_t user) {
-                return edge.user <= user;
-            });
-        return {lower, static_cast<size_t>(upper - lower)};
+    /// Where the input run of `ref` ends: at the next record's first input in the chunk, or at the
+    /// end of the chunk's table for the last record of it.
+    gc_off_t inputRunEnd(gc_node_ref_t ref) const {
+        const GCNodeChunk &chunk = chunkOf(ref);
+        const size_t at          = ref & (kNodeChunkNodes - 1);
+        return at + 1 < chunk.nodeCount ? chunk.nodes()[at + 1].inBegin
+                                        : static_cast<gc_off_t>(chunk.edgeCount);
     }
 
     GCGraph(

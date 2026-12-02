@@ -539,8 +539,6 @@ struct GraphArenaLayout {
     size_t regionBytes      = 0; // the region table
     size_t regionPortBytes  = 0; // the form ports of the regions
     size_t writingBytes     = 0; // the equivalences between nodes
-    size_t orderEdgeBytes   = 0; // the order edges between nodes
-    size_t syncEdgeBytes    = 0; // the sync edges between nodes
     size_t normPortBytes    = 0;
     size_t withPortBytes    = 0;
     size_t closureBytes     = 0;
@@ -576,12 +574,6 @@ GraphArenaLayout planGraphArenaLayout(
         .writingBytes = camel::core::mm::alignUp(
             bytesForArray<WritingUnion>(payload.writingCount),
             alignof(WritingUnion)),
-        .orderEdgeBytes = camel::core::mm::alignUp(
-            bytesForArray<GCGraphOrderEdge>(payload.orderEdgeCount),
-            alignof(GCGraphOrderEdge)),
-        .syncEdgeBytes = camel::core::mm::alignUp(
-            bytesForArray<GCGraphSyncEdge>(payload.syncEdgeCount),
-            alignof(GCGraphSyncEdge)),
         .normPortBytes = camel::core::mm::alignUp(
             bytesForArray<gc_node_ref_t>(payload.normPortCount),
             alignof(gc_node_ref_t)),
@@ -595,7 +587,7 @@ GraphArenaLayout planGraphArenaLayout(
     const size_t beforeFrameLayout =
         layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.tupleBytes +
         layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes + layout.writingBytes +
-        layout.orderEdgeBytes + layout.syncEdgeBytes + layout.normPortBytes + layout.withPortBytes +
+        layout.normPortBytes + layout.withPortBytes +
         layout.closureBytes;
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
@@ -809,8 +801,9 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         const gc_off_t runsEnd   = (ref & (kNodeChunkNodes - 1)) + 1 < chunk.nodeCount
                                        ? (node + 1)->inBegin
                                        : chunk.edgeCount;
-        if (!(node->inBegin <= node->withBegin && node->withBegin <= node->ctrlBegin &&
-              node->ctrlBegin <= runsEnd && runsEnd <= chunk.edgeCount)) {
+        if (!(node->withOff <= node->syncOff && node->syncOff <= node->orderOff &&
+              node->orderBegin() <= runsEnd &&
+              runsEnd <= chunk.edgeCount)) {
             throw std::runtime_error(
                 std::format(
                     "Runtime graph '{}' has node {} with inputs outside the input table.",
@@ -1236,7 +1229,8 @@ DraftPayloadPlan planDraftPayload(
         plan.runtimeRefsByDraftId[draftId] = static_cast<gc_node_ref_t>(nodeCount);
         ++nodeCount;
         payloadWords += words;
-        edgeCount += draft.normInputsOf(draftId).size() + draft.withInputsOf(draftId).size();
+        edgeCount += draft.normInputsOf(draftId).size() + draft.withInputsOf(draftId).size() +
+                     draft.syncInputsOf(draftId).size() + keptOrderInputs;
         orderEdgeCount += keptOrderInputs;
         syncEdgeCount += draft.syncInputsOf(draftId).size();
     }
@@ -1387,8 +1381,6 @@ void emitDraftPayload(
             GCNode &record   = payload.nodes[planned.ref];
             record.kind      = GCNodeKind::Dead;
             record.inBegin   = static_cast<gc_off_t>(inputCursor);
-            record.withBegin = record.inBegin;
-            record.ctrlBegin = record.inBegin;
             continue;
         }
         const DraftNodeHeader *draftHeader = draft.header(planned.draftId);
@@ -1407,8 +1399,44 @@ void emitDraftPayload(
         record.dataIndex   = slotOf(planned.draftId);
         record.typeId      = typeIdOf(effectiveDraftNodeType(draft, *draftHeader));
         record.inBegin     = appendInputs(planned.ref, draft.normInputsOf(planned.draftId), "norm");
-        record.withBegin   = appendInputs(planned.ref, draft.withInputsOf(planned.draftId), "with");
-        record.ctrlBegin = static_cast<gc_off_t>(inputCursor);
+        const gc_off_t withAt = appendInputs(planned.ref, draft.withInputsOf(planned.draftId), "with");
+        // The sync predecessors, then the order predecessors, each by node number (what makes one
+        // graph have one table: what a dump prints and a hash mixes is the same on every build).
+        // A node that arranges itself freely takes no order edge (`dropsOrder`); a graph that is a
+        // part of the draft drops the order edge whose predecessor stayed behind.
+        const auto appendSorted = [&](std::span<const gc_node_ref_t> inputs, bool dropUnmapped) {
+            const gc_off_t begin = static_cast<gc_off_t>(inputCursor);
+            std::vector<gc_node_ref_t> preds(inputs.begin(), inputs.end());
+            std::sort(preds.begin(), preds.end());
+            for (gc_node_ref_t pred : preds) {
+                ASSERT(
+                    pred < plan.runtimeRefsByDraftId.size(),
+                    "Draft side-edge emission encountered a node outside the payload plan.");
+                const gc_node_ref_t runtimePred = plan.runtimeRefsByDraftId[pred];
+                if (runtimePred == kInvalidNodeRef && dropUnmapped) {
+                    continue;
+                }
+                ASSERT(runtimePred != kInvalidNodeRef, "Draft side-edge emission met a dead node.");
+                payload.inputs[inputCursor++] = runtimePred;
+            }
+            return begin;
+        };
+        const gc_off_t syncAt = appendSorted(draft.syncInputsOf(planned.draftId), false);
+        const gc_off_t orderAt =
+            planned.dropsOrder ? static_cast<gc_off_t>(inputCursor)
+                               : appendSorted(draft.orderInputsOf(planned.draftId), true);
+        // The groups are told apart by offsets from the first input: a node holds at most 65535
+        // inputs (graph-model R4), and a node past it is a graph the encoding cannot write.
+        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > std::numeric_limits<uint16_t>::max())) {
+            throw std::runtime_error(
+                std::format(
+                    "Node {} of this graph has {} inputs, past the 65535 a node record can address.",
+                    planned.ref,
+                    inputCursor - record.inBegin));
+        }
+        record.withOff  = static_cast<uint16_t>(withAt - record.inBegin);
+        record.syncOff  = static_cast<uint16_t>(syncAt - record.inBegin);
+        record.orderOff = static_cast<uint16_t>(orderAt - record.inBegin);
         record.payload = planned.payload;
         // Origin ids index the origin table of the source manager, a vector of records: they
         // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
@@ -1531,83 +1559,7 @@ void emitDraftPayload(
     // The sentinel record: its first input ends the last node's input run.
     payload.nodes[plan.nodes.size()] = GCNode{
         .inBegin   = static_cast<gc_off_t>(inputCursor),
-        .withBegin = static_cast<gc_off_t>(inputCursor),
-        .ctrlBegin = static_cast<gc_off_t>(inputCursor),
     };
-
-    // The order edges and the sync edges (docs/design/effects/edges.cn.md 1.5): neither is a port,
-    // so each is written to the graph's own array, in the node order the records have, and within
-    // one node by the predecessor's number (which is what makes the arrays sorted by (user, pred),
-    // the order every reader and every dump of them relies on).
-    const auto emitSideEdges = [&](auto *edges,
-                                   gc_cnt_t count,
-                                   const auto &inputsOf,
-                                   bool dropUnmapped,
-                                   bool dropOnFreeUser) {
-        if (count == 0) {
-            return;
-        }
-        size_t at = 0;
-        std::vector<gc_node_ref_t> preds;
-        for (const PlannedDraftNode &planned : plan.nodes) {
-            if (planned.dead) {
-                continue;
-            }
-            if (dropOnFreeUser && planned.dropsOrder) {
-                continue; // the plan counted none of its order inputs (nodeTakesNoOrder)
-            }
-            // The draft appends a side edge where the rewrite that wrote it happened to stand: a
-            // pass that collects what orders a node from a container of its own appends them in
-            // whatever order that container gives. The graph writes them by number instead, so
-            // that one graph has one array -- what a dump prints, and what a hash of it mixes, is
-            // then the same on every build (`std::gir` printed two orders of the same five order
-            // edges of one node, and the bytes differed).
-            preds.assign(inputsOf(planned.draftId).begin(), inputsOf(planned.draftId).end());
-            std::sort(preds.begin(), preds.end());
-            for (gc_node_ref_t pred : preds) {
-                ASSERT(
-                    pred < plan.runtimeRefsByDraftId.size(),
-                    "Draft side-edge emission encountered a node outside the payload plan.");
-                const gc_node_ref_t runtimePred = plan.runtimeRefsByDraftId[pred];
-                if (runtimePred == kInvalidNodeRef && dropUnmapped) {
-                    continue;
-                }
-                GUARD(
-                    at < count,
-                    std::format(
-                        "the side-edge counter says {} edges were planned, but the writer is "
-                        "already at "
-                        "edge {}: the graph about to be sealed does not hold what the plan emits",
-                        count,
-                        at));
-                ASSERT(
-                    runtimePred != kInvalidNodeRef,
-                    "Draft side-edge emission encountered a dead node.");
-                edges[at] = {planned.ref, runtimePred};
-                ++at;
-            }
-        }
-        GUARD(
-            at == count,
-            std::format(
-                "the side-edge counter says {} edges were emitted, but the target port list "
-                "planned "
-                "{}: the graph about to be sealed does not describe what its builder wrote",
-                at,
-                count));
-    };
-    emitSideEdges(
-        payload.orderEdges,
-        payload.orderEdgeCount,
-        [&](gc_node_ref_t id) { return draft.orderInputsOf(id); },
-        true,
-        true);
-    emitSideEdges(
-        payload.syncEdges,
-        payload.syncEdgeCount,
-        [&](gc_node_ref_t id) { return draft.syncInputsOf(id); },
-        false,
-        false);
 
     for (size_t i = 0; i < draft.normPorts().size(); ++i) {
         payload.normPorts[i] = plan.runtimeRefsByDraftId[draft.normPorts()[i]];
@@ -2505,9 +2457,7 @@ allocPayloadInArena(FixedBufferAllocator &arena, const GCGraphPayloadShape &shap
     payload.regionPortCount  = shape.regionPortCount;
     payload.writings         = arenaAllocArray<WritingUnion>(arena, shape.writingCount);
     payload.writingCount     = shape.writingCount;
-    payload.orderEdges       = arenaAllocArray<GCGraphOrderEdge>(arena, shape.orderEdgeCount);
     payload.orderEdgeCount   = shape.orderEdgeCount;
-    payload.syncEdges        = arenaAllocArray<GCGraphSyncEdge>(arena, shape.syncEdgeCount);
     payload.syncEdgeCount    = shape.syncEdgeCount;
     payload.normPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.normPortCount);
     payload.withPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.withPortCount);
@@ -2546,9 +2496,7 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
         .regionPortCount  = payload.regionPortCount,
         .writings         = payload.writings,
         .writingCount     = payload.writingCount,
-        .orderEdges       = payload.orderEdges,
         .orderEdgeCount   = payload.orderEdgeCount,
-        .syncEdges        = payload.syncEdges,
         .syncEdgeCount    = payload.syncEdgeCount,
         .inputs           = staging.inputs.data(),
         .payload          = staging.payload.data(),
@@ -2587,8 +2535,6 @@ bool chunkHolds(
     for (size_t i = 0; i < count; ++i) {
         GCNode record = staging.nodes[first + i];
         record.inBegin -= edgeBegin;
-        record.withBegin -= edgeBegin;
-        record.ctrlBegin -= edgeBegin;
         if (record.hasPayload()) {
             record.payload -= payBegin;
         }
@@ -2684,8 +2630,6 @@ void buildNodeChunks(
             for (size_t i = 0; i < count; ++i) {
                 GCNode record = staging.nodes[first + i];
                 record.inBegin -= edgeBegin;
-                record.withBegin -= edgeBegin;
-                record.ctrlBegin -= edgeBegin;
                 if (record.hasPayload()) {
                     record.payload -= payBegin;
                 }
@@ -3484,17 +3428,17 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     mixInputs(withInputsOf(ref));
     // The order predecessors: part of what the node is, so two nodes that differ only in their
     // resource order are not the same node (they live in the graph's own array, not in the run).
-    const auto orderEdges = orderPredsOf(ref);
-    mixValue(static_cast<uint64_t>(orderEdges.size()));
-    for (const GCGraphOrderEdge &edge : orderEdges) {
-        mixValue(edge.pred);
+    const auto orderPreds = orderInputsOf(ref);
+    mixValue(static_cast<uint64_t>(orderPreds.size()));
+    for (gc_node_ref_t pred : orderPreds) {
+        mixValue(pred);
     }
     // The sync predecessor: the statement this one is written after, which is part of what the
     // node is, exactly as the order predecessors are.
-    const auto syncEdges = syncPredsOf(ref);
-    mixValue(static_cast<uint64_t>(syncEdges.size()));
-    for (const GCGraphSyncEdge &edge : syncEdges) {
-        mixValue(edge.pred);
+    const auto syncPreds = syncInputsOf(ref);
+    mixValue(static_cast<uint64_t>(syncPreds.size()));
+    for (gc_node_ref_t pred : syncPreds) {
+        mixValue(pred);
     }
     // A scalar constant's value lives in the static area, outside the node's record: the node is
     // the same node only when the value it names is the same one. An object's slot holds an address
@@ -3629,9 +3573,11 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // edges.cn.md 1.5).
     const size_t count  = graph.nodeCount();
     const auto groupsOf = [&](gc_node_ref_t user) {
-        return std::array<std::span<const gc_node_ref_t>, 2>{
+        return std::array<std::span<const gc_node_ref_t>, 4>{
             graph.normInputsOf(user),
-            graph.withInputsOf(user)};
+            graph.withInputsOf(user),
+            graph.syncInputsOf(user),
+            graph.orderInputsOf(user)};
     };
     // A user reading one source twice in one group is listed once: it is skipped when the
     // previous entry placed for that (source, group) is the same user.
@@ -3639,7 +3585,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::vector<gc_node_ref_t> lastUser(count * kGroups, kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 2; ++kind) {
+        for (size_t kind = 0; kind < 4; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3649,24 +3595,6 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     }
-    // The side arrays, each edge placed under its predecessor: the sync users in the fourth group,
-    // the order users in the fifth. Both are stored sorted by (user, pred), so one walk of each
-    // places them in the same user order the input runs have, and a user is skipped once its entry
-    // for that source is placed.
-    const auto countSide = [&](const auto &edges, size_t kind) {
-        for (const auto &edge : edges) {
-            if (!graph.containsNodeRef(edge.pred) || !graph.containsNodeRef(edge.user)) {
-                continue;
-            }
-            const size_t at = static_cast<size_t>(edge.pred) * kGroups + kind;
-            if (lastUser[at] != edge.user) {
-                lastUser[at] = edge.user;
-                ++sizes[at];
-            }
-        }
-    };
-    countSide(graph.syncEdges(), 2);
-    countSide(graph.orderEdges(), 3);
     begins_.resize(count * kGroups + 1);
     uint32_t total = 0;
     for (size_t at = 0; at < count * kGroups; ++at) {
@@ -3679,7 +3607,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::fill(lastUser.begin(), lastUser.end(), kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 2; ++kind) {
+        for (size_t kind = 0; kind < 4; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3689,20 +3617,6 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     }
-    const auto placeSide = [&](const auto &edges, size_t kind) {
-        for (const auto &edge : edges) {
-            if (!graph.containsNodeRef(edge.pred) || !graph.containsNodeRef(edge.user)) {
-                continue;
-            }
-            const size_t at = static_cast<size_t>(edge.pred) * kGroups + kind;
-            if (lastUser[at] != edge.user) {
-                lastUser[at]         = edge.user;
-                users_[cursor[at]++] = edge.user;
-            }
-        }
-    };
-    placeSide(graph.syncEdges(), 2);
-    placeSide(graph.orderEdges(), 3);
 }
 
 const GCUseIndex &GCGraph::uses() const {

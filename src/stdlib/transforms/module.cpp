@@ -113,7 +113,7 @@ void printRuleUris(
                             shape.portType = node->dataType()->toString();
                         }
                     }
-                    shape.inputs += static_cast<size_t>(node->withBegin - node->inBegin);
+                    shape.inputs += static_cast<size_t>(node->withOff);
                     if (!shape.kinds.empty()) {
                         shape.kinds += ',';
                     }

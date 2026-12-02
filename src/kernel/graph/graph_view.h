@@ -192,7 +192,7 @@ struct Edge {
 };
 
 /// The role of a data port (section 1: a port carries a role; there is one data edge kind).
-/// Replaces `PortRole` unchanged, and the three runs `inBegin`/`withBegin`/`ctrlBegin` cut a node's
+/// Replaces `PortRole` unchanged, and the three runs `inBegin`/`withBegin`/`syncBegin`/`orderBegin` cut a node's
 /// input table into: `with` is a role here, and the third run is not a port at all. `Capture` is
 /// the third role a port has (interface review): the values a graph's body captured are
 /// the graph's own ports, and not a list beside them.

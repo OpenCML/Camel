@@ -200,6 +200,7 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
     GCGraphPayloadShape shape;
     shape.nodeCount      = 2;
     shape.orderEdgeCount = 1;
+    shape.edgeCount      = 1;
     std::vector<GraphId> noGraphs;
     const auto sameType = camel::core::type::Type::Float32()->typeId();
     auto *bad           = GCGraphBuildAccess::create(
@@ -224,8 +225,11 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
                 node.typeId      = sameType;
                 arena.nodes[ref] = node;
             }
-            arena.nodes[2]      = GCNode{};
-            arena.orderEdges[0] = GCGraphOrderEdge{.user = 0, .pred = 1};
+            // Node 0 is ordered after node 1: its input run holds that one predecessor, all of it
+            // in the order group (the with and sync groups are empty), and node 1 has no inputs.
+            arena.nodes[1].inBegin = 1;
+            arena.nodes[2]         = GCNode{.inBegin = 1};
+            arena.inputs[0]        = 1;
             arena.entryNode     = 0;
             arena.exitNode      = 1;
             arena.outputNode    = 0;

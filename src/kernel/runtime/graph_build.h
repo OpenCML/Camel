@@ -97,12 +97,9 @@ struct GCGraphPayloadArena {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // The order edges, sorted by (user, pred), already offset-free (NodeIds of this graph).
-    GCGraphOrderEdge *orderEdges = nullptr;
-    gc_cnt_t orderEdgeCount      = 0;
-    // The sync edges, sorted by (user, pred), already offset-free (NodeIds of this graph).
-    GCGraphSyncEdge *syncEdges = nullptr;
-    gc_cnt_t syncEdgeCount     = 0;
+    // How many order and sync edges the input table holds (stored sorted by pred within a node).
+    gc_cnt_t orderEdgeCount = 0;
+    gc_cnt_t syncEdgeCount  = 0;
 
     gc_cnt_t nodeCount        = 0;
     gc_cnt_t edgeCount        = 0;
