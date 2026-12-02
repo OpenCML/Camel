@@ -1,0 +1,30 @@
+/**
+ * A loop that appends one value per round to an array state and reads one place of the array after
+ * it. The body yields the pair of the array and its tangent, and the pair of each collected value and
+ * its tangent: a read of one place of such a construction takes the member it names and nothing of
+ * the tangent beside it, which is why the forward half runs without a tangent. The first line is the
+ * gradient of the second element, w * w at 2 (value 4, derivative 4); the second reads the first
+ * element of a loop of one round after a branch-free body (value 1, no dependence on w).
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func second(n: int) => float {
+    let (acc, j) = loop acc = [] as float[], j = 0 as int while j < n do {
+        (acc->append<w * w>, j + 1)
+    }
+    return acc[1]
+}
+
+with <w: float>
+func constant_first(n: int) => float {
+    let (acc, j) = loop acc = [] as float[], j = 0 as int while j < n do {
+        (acc->append<1.0>, j + 1)
+    }
+    return acc[0] + 0.0 * w
+}
+
+func main() sync {
+    println(with_grad(second)<2.0>(3))
+    println(with_grad(constant_first)<2.0>(1))
+}

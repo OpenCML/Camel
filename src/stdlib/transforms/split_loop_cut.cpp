@@ -60,7 +60,8 @@ namespace camel::transforms {
 using JoinReader = std::function<bool(gc_node_ref_t, std::vector<gc_node_ref_t> &)>;
 
 void regionClosure(
-    const camel::graph::GraphView &graph, uint32_t region, gc_node_ref_t root,
+    const rt::GCGraph &owner, const camel::graph::GraphView &graph, uint32_t region,
+    gc_node_ref_t root,
     std::unordered_set<gc_node_ref_t> &inside, std::vector<gc_node_ref_t> &outside,
     const JoinReader &joinReader = nullptr) {
     if (root >= graph.nodeSlotCount()) {
@@ -86,7 +87,28 @@ void regionClosure(
         std::vector<gc_node_ref_t> joinInputs;
         const bool isJoinLeaf =
             joinReader && graph.regionOf(ref) == region && joinReader(ref, joinInputs);
-        for (gc_node_ref_t input : isJoinLeaf ? joinInputs : dataInputsOf(graph, ref)) {
+        // A read of a place of a tuple construction reads the member the construction lists there and
+        // nothing else of it: the tangent beside a value is not read by the one who reads the value.
+        std::vector<gc_node_ref_t> reads;
+        if (isJoinLeaf) {
+            reads = joinInputs;
+        } else {
+            if (const auto read = memberReadOf(owner, ref);
+                read.has_value() && read->kind == rt::MemberKind::TupleIndex) {
+                if (const auto fill = fillPayloadOf(owner, read->value);
+                    fill && fill->fillKind == rt::GCFillKind::Tuple) {
+                    for (size_t i = 0; i < fill->values.size(); ++i) {
+                        if (static_cast<size_t>(fill->slotOf(i)) == read->place) {
+                            reads.push_back(fill->values[i]);
+                        }
+                    }
+                }
+            }
+            if (reads.empty()) {
+                reads = dataInputsOf(graph, ref);
+            }
+        }
+        for (gc_node_ref_t input : reads) {
             // "the graph holds a place here" is `regionOf` answering a region: the face has no
             // separate record-or-not query, and its `regionOf` is the frozen graph's own
             // `nodeRegion` for every place the graph holds (a merge and a placeholder included), so
@@ -445,12 +467,11 @@ bool readLoopCut(
             std::unordered_set<gc_node_ref_t> reached;
             std::vector<gc_node_ref_t> scratch;
             for (gc_node_ref_t collected : cut.collectedTangent) {
-                regionClosure(view, cut.bodyRegion, collected, reached, scratch, tangentReader);
+                regionClosure(*function, view, cut.bodyRegion, collected, reached, scratch, tangentReader);
             }
             for (size_t j : cut.paired) {
                 if (live[j] != 0) {
-                    regionClosure(
-                        view,
+                    regionClosure(*function, view,
                         cut.bodyRegion,
                         cut.states[j].nextTangent,
                         reached,
@@ -479,8 +500,7 @@ bool readLoopCut(
     std::unordered_set<gc_node_ref_t> valueInside;
     std::vector<gc_node_ref_t> valueOutside;
     for (const LoopState &state : cut.states) {
-        regionClosure(
-            view,
+        regionClosure(*function, view,
             cut.bodyRegion,
             state.nextValue,
             valueInside,
@@ -488,15 +508,14 @@ bool readLoopCut(
             valueReader);
     }
     for (gc_node_ref_t collected : cut.collectedValue) {
-        regionClosure(view, cut.bodyRegion, collected, valueInside, valueOutside, valueReader);
+        regionClosure(*function, view, cut.bodyRegion, collected, valueInside, valueOutside, valueReader);
     }
     std::unordered_set<gc_node_ref_t> tangentInside;
     std::vector<gc_node_ref_t> tangentOutside;
     std::vector<gc_node_ref_t> tangentRoots;
     for (size_t j : cut.paired) {
         tangentRoots.push_back(cut.states[j].nextTangent);
-        regionClosure(
-            view,
+        regionClosure(*function, view,
             cut.bodyRegion,
             cut.states[j].nextTangent,
             tangentInside,
@@ -505,8 +524,7 @@ bool readLoopCut(
     }
     for (gc_node_ref_t collected : cut.collectedTangent) {
         tangentRoots.push_back(collected);
-        regionClosure(
-            view,
+        regionClosure(*function, view,
             cut.bodyRegion,
             collected,
             tangentInside,
