@@ -551,7 +551,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     std::unordered_map<camel::runtime::GCGraph *, std::unique_ptr<GraphPlan>> plans_;
     // Tells the plans of this run apart from those of an earlier run (or another pass) in the
     // per-thread plan caches of planFor; never 0.
-    uint64_t planEpoch_ = nextPlanEpoch();
+    std::atomic<uint64_t> planEpoch_{nextPlanEpoch()};
+    /// The graphs the context freed since the plans and the heavy answers were kept: both are keyed
+    /// by the graph's address, which the space hands to the next graph it builds.
+    std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
+    /// Drops what the plans and the heavy answers hold for the graphs freed since the last call.
+    void dropFreedGraphs();
     static uint64_t nextPlanEpoch();
     /// The programs whose graphs the run executes: the one it started from, and those of the
     /// function values it meets.

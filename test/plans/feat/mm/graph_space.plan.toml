@@ -79,7 +79,7 @@ case = "../../../cases/facts/two_functions.cml"
 args = ["${case}", "test::graph_release", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["41"]
+expect_stdout_contains = ["41", "told=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {

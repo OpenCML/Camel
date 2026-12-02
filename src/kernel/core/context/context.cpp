@@ -1154,6 +1154,11 @@ camel::runtime::Program *Context::reserveProgram() {
     return program;
 }
 
+std::unique_ptr<camel::runtime::FreedGraphWatch> Context::watchFreedGraphs() {
+    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    return runtimeGraphMgr_->watchFreedGraphs();
+}
+
 void Context::settleRuntimeGraphs(const camel::runtime::Program *keep) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->settle(keep);

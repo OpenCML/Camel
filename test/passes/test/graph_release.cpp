@@ -9,8 +9,10 @@
  *
  * The pass encodes a large graph into a session's work table (what a specialization is), shows
  * that a collection during the pass keeps it (the drafts still reach it), and then, with the
- * session gone and nothing bound, that the collection after the settle frees it. Prints
- * "GRAPH_RELEASE alive=<0|1> freed=<0|1> encoded=<bytes> before=<bytes> after=<bytes>".
+ * session gone and nothing bound, that the collection after the settle frees it. A watch over the
+ * freed graphs (what the caches keyed by a graph's address hold) is told of it: `told` says the
+ * graph is among those the watch took after the collection. Prints
+ * "GRAPH_RELEASE alive=<0|1> freed=<0|1> told=<0|1> encoded=<bytes> before=<bytes> after=<bytes>".
  */
 
 #include "camel/passes/test/graph_release.h"
@@ -31,6 +33,7 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
     if (program->root() == nullptr) {
         return program;
     }
+    auto watch          = context_->watchFreedGraphs();
     const size_t before = camel::core::mm::graphSpace().usage().usedBytes;
     GCGraph *encoded   = nullptr;
     size_t afterEncode = before;
@@ -58,8 +61,12 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
     context_->settleRuntimeGraphs(program);
     context_->collectRuntimeGraphs();
     const bool freed = !camel::core::mm::graphSpace().isAllocated(encoded);
+    bool told = false;
+    for (const GCGraph *graph : watch->take()) {
+        told = told || graph == encoded;
+    }
     const size_t after = camel::core::mm::graphSpace().usage().usedBytes;
-    os << "GRAPH_RELEASE alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0)
+    os << "GRAPH_RELEASE alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0) << " told=" << (told ? 1 : 0)
        << " encoded=" << (afterEncode - before) << " before=" << before << " after=" << after
        << "\n";
     return program;
