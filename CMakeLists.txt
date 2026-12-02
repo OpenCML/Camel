@@ -199,6 +199,19 @@ add_library(camel_options INTERFACE)
 set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
 
+# The one switch that decides whether a build carries the run-time diagnostics
+# (src/kernel/include/camel/profile/build_mode.h): 1 for the profile configuration (`npm run
+# profile`, RelWithDebInfo) and 0 for Release and Debug, given to every target that links
+# `camel_options` -- libcamel, the blocks and the tools. A translation unit that sees no definition
+# compiles as Release, so a file added later cannot become a diagnostic by omission. Both
+# configurations compile every line of the guarded code: the switch is a `constexpr bool` read by
+# `if constexpr`, never `#if`, so a merge that builds one configuration still sees the other's
+# compile errors.
+target_compile_definitions(camel_options INTERFACE
+    $<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=0>
+    $<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>
+    $<$<CONFIG:Debug>:CAMEL_PROFILE_BUILD=0>)
+
 # The warning set is written once, in cmake/Warnings.cmake, and reaches a target by the interface
 # target that carries that target's list: camel_warnings_libcamel here, camel_warnings_tool for the
 # tools (src/tools/libcamel_tool.cmake), camel_warnings_module for the modules (cmake/camel_module.cmake).
@@ -207,20 +220,19 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Warnings.cmake)
 
 camel_layout_block_options(
     $<$<CONFIG:Release>:-O3>
-    $<$<CONFIG:RelWithDebInfo>:-O2>
+    # The profile configuration is the Release optimization with symbols: it differs from Release by
+    # CAMEL_PROFILE_BUILD and -g alone, so a measurement it reports is a Release measurement. Pie is
+    # left at its default here: a shared library cannot be linked from non-PIC objects, and Release
+    # links a pie, so turning it off would also make the two configurations differ by more than the
+    # switch.
+    $<$<CONFIG:RelWithDebInfo>:-O3>
     $<$<CONFIG:RelWithDebInfo>:-g3>
-    $<$<CONFIG:RelWithDebInfo>:-fno-PIE>
     $<$<CONFIG:Debug>:-O0>
     $<$<CONFIG:Debug>:-g3>
     -fcolor-diagnostics
     -fansi-escape-codes # windows only
     ${CAMEL_TARGET_ARCH_FLAGS} # cmake/Options.cmake: CAMEL_TARGET_ARCH
     # -ffast-math # Do not enable this; build-mode optimization can make results inaccurate.
-)
-
-# -no-pie is only for non-Windows (GCC/Linux); Clang on Windows will warn about it being unused.
-target_link_options(libcamel PRIVATE
-    $<$<AND:$<CONFIG:RelWithDebInfo>,$<NOT:$<PLATFORM_ID:Windows>>>:-no-pie>
 )
 
 # A call from libcamel to a function of its own is bound when it is linked, not looked up in every

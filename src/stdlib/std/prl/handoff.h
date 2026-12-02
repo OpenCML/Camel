@@ -142,17 +142,35 @@ class TaskflowBytecodeHandoff {
         forkSubmit_ = std::move(submit);
     }
     ForkStats forkStats() const;
-    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp). It only
-    /// counts when the run asked for the line that prints the counts (std::prl diag=true or
-    /// stats=true): the additions are on the path of every call an interpreter makes, and a line
-    /// every worker of a run writes is what makes those calls wait on each other (see
-    /// noteForkCall).
-    void noteForkCall(const FastVmForkCall &call) noexcept;
-    /// Whether this run wants the fork counts. Set once, before the run, from the pass parameters
-    /// that print them; the counters answer a reading and never decide anything.
-    void setForkCountsAsked(bool asked) noexcept {
-        forkCountsAsked_.store(asked, std::memory_order_relaxed);
+    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp). The
+    /// counting exists only in the profile build and adds to the calling thread's own record there
+    /// (camel/profile/counters.h): a Release build compiles the body away, the call site with it
+    /// (`if constexpr`), and the linker leaves no symbol behind -- which is why the body is here,
+    /// inline, and not in the .cpp.
+    void noteForkCall(const FastVmForkCall &call) noexcept {
+        if constexpr (!camel::profile::kProfile) {
+            return;
+        } else {
+            camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+            ++counts.forkCalls;
+            if (!call.costIsUnbounded) {
+                return;
+            }
+            ++counts.forkUnbounded;
+            // A worker can take the call when there is one that is not the caller: the caller waits
+            // for the activation and helps with it, so the last worker keeps its own work. With one
+            // worker no call is ever offered to another thread, which is why -t 1 pays for the rule
+            // and not for it.
+            const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
+            if (workers > 1) {
+                ++counts.forkIdle;
+            }
+        }
     }
+    /// Tells a run that asked for the fork counts whether this build can answer. A profile build
+    /// answers; a Release build has no counter to turn on, and says so once rather than printing
+    /// zeros -- the same rule the operator-call counts follow.
+    void setForkCountsAsked(bool asked) noexcept;
     /// Takes a call for another thread, or answers nullptr when the caller runs it.
     void *takeCallForFork(const FastVmForkCall &call) noexcept;
     /// Waits for a taken call and gives back its value (hostedCallForkJoin). A call the pool has
@@ -227,20 +245,8 @@ class TaskflowBytecodeHandoff {
     FastVMHostImage image_;
     std::mutex interpretersMutex_;
     std::vector<std::unique_ptr<Interpreter>> interpreters_;
-    // Whether a run asked for the fork counts (setForkCountsAsked): while it is false the counters
-    // below are not written at all.
-    std::atomic<bool> forkCountsAsked_{false};
-    // What the fork hook answers with, and what it has seen. The counters are on their own line:
-    // they are written at every call the interpreters make, when the run asked for them.
-    struct alignas(64) ForkCounters {
-        std::atomic<uint64_t> calls{0};
-        std::atomic<uint64_t> unbounded{0};
-        std::atomic<uint64_t> idle{0};
-        /// Calls actually taken by another thread, and calls that could not be taken because the
-        /// pool had nothing to give: the two numbers say whether the rule or the pool is the limit.
-        std::atomic<uint64_t> taken{0};
-        std::atomic<uint64_t> busy{0};
-    };
-    ForkCounters forkCounters_;
+    // What the registry held when this run started recording: forkStats() reports what the run did
+    // itself, and a process that runs several programs in a row keeps one registry.
+    camel::profile::counters::ThreadCounts forkBaseline_;
     std::atomic<size_t> forkWorkers_{1};
 };
