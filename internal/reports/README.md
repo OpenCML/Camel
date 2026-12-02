@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：482 页（`<日期>-<主题>.cn.md`）
+## 索引：483 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -27,6 +27,7 @@
 | 2026-12-02 | [`2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn`](2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn.md) — 纯 Camel 分治在 prl 默认宽度下比 fvm 慢 4 倍：281 s 花在哪（既有缺陷，不属宽判据） |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
+| 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-citable-readings.cn`](2026-12-01-citable-readings.cn.md) — 论文可复现性 · 可引读数清单 |
