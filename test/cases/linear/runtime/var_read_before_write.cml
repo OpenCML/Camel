@@ -2,7 +2,7 @@
  * A read of a `var` takes the value of the write written before it, never the one a write written
  * after it leaves there -- and that holds in a body that is not a `sync` block (docs/design/
  * effects/edges.cn.md 5.6: every read is tied to the write the source writes before it, and
- * before the first write to the cell `:var/new` made). So the write written below a read is
+ * before the first write, the declaration's value). So the write written below a read is
  * ordered after it; what being in a `sync` block adds is that the write runs whether or not the
  * variable is read afterwards (design principles 3.5, F3).
  *

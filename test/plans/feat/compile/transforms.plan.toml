@@ -2133,7 +2133,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:var/new", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_f6,:var/new", "f16 value=9.0 tangent=-6.0"]
+expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:op/set_field", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_f6,:op/set_field", "f16 value=9.0 tangent=-6.0"]
 expect_output_not_contains = ["skip=", "nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

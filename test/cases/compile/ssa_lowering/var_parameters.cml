@@ -1,0 +1,69 @@
+/**
+ * A `var` parameter is a value that goes in and a value that comes back: the callee hands the
+ * parameter's final value back with its result, and the call binds the argument's name to it. The
+ * shapes below are the ones a caller can write: the result and the write together, a write with no
+ * result, two parameters in one call, a place (`a[i]`, `s.n`) as the argument, a call in a loop and
+ * in an arm, and a parameter passed on to another call.
+ */
+type Counter = { n: int, tag: string }
+
+func bump(var x: int, by: int) => int sync {
+    x = x + by
+    return x * 2
+}
+
+func shrink(var xs: int[]) sync {
+    xs = [9]
+}
+
+func swap(var a: int, var b: int) sync {
+    let t = a
+    a = b
+    b = t
+}
+
+func pass_on(var x: int) sync {
+    bump(x, 10)
+}
+
+func main() sync {
+    var a = 1
+    let r = bump(a, 5)
+    println(r, a)
+
+    var xs = [1, 2, 3]
+    shrink(xs)
+    println(len(xs))
+
+    var p = 3
+    var q = 4
+    swap(p, q)
+    println(p, q)
+
+    var v = [10, 20, 30]
+    bump(v[1], 1)
+    println(v)
+
+    var c: Counter = { n: 1, tag: 'c' }
+    bump(c.n, 41)
+    println(c.n)
+
+    var total = 0
+    loop i = 0 while i < 4 do sync {
+        bump(total, i)
+        i + 1
+    }
+    println(total)
+
+    var w = 0
+    if total > 3 then sync {
+        bump(w, 7)
+    } else sync {
+        bump(w, 9)
+    }
+    println(w)
+
+    var z = 0
+    pass_on(z)
+    println(z)
+}

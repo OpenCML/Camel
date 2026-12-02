@@ -1168,26 +1168,26 @@ assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `un
 timeout_ms = 8000
 
 [[tests]]
-name = "pass_export_refusal_var_arm"
-desc = "onnx::export_model refuses, with a located diagnostic that states why, a variable assigned in the arms of a branch: its content would be state outside the model."
-kind = "negative"
+name = "pass_export_var_arm"
+desc = "A `var` assigned in the arms of a branch is a name for the value the branch brings out, so it exports like the branch itself: `onnx::export_model` writes the model (a select between the two arms' values). The cell lowering refused it, because a cell is state outside the model; there is no cell now."
+kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_arm.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_refusal_var_arm.onnx"', "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_arm.onnx"', "std::nop"]
+expect_exit = 0
+expect_output_contains = ["onnx::export_model: wrote"]
+expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
-name = "pass_export_refusal_var_outer"
-desc = "onnx::export_model refuses, with a located diagnostic that states why, a variable declared in the enclosing function and read by the exported lambda: its content would be state outside the model."
-kind = "negative"
+name = "pass_export_var_outer"
+desc = "A `var` declared in the enclosing function and read by the exported lambda is a value the lambda holds from where it was made (design principles 3.5, 197), so the model has it as a constant: `onnx::export_model` writes the model. The cell lowering refused it, because a cell is state outside the model; there is no cell now."
+kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_outer.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_refusal_var_outer.onnx"', "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_outer.onnx"', "std::nop"]
+expect_exit = 0
+expect_output_contains = ["onnx::export_model: wrote"]
+expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -2964,7 +2964,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "export_var_append"
-desc = "export_model of a function that grows an array variable with `acc = acc->append<v>` (the in-place `:op/assn_owned`, design principles 11.3): refused at the append with a message naming it; the program's own run before the export still prints the tensor. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the append."
+desc = "export_model of a function that grows an array with `acc = acc->append<v>` (design principles 11.3): refused at the append with a message naming it (the exporter lowers the array a collecting loop carries as an ONNX sequence, and no growing array anywhere else); the program's own run before the export still prints the tensor. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the append."
 kind = "negative"
 case = "../../../cases/modules/onnx/export_var_append.cml"
 args = ["${case}", "std::macro"]
@@ -2972,9 +2972,9 @@ envs = ["ONNX_OUT=${test_tmp}/export_var_append.onnx"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
-expect_diagnostic_line = 15
-expect_diagnostic_column = 19
-expect_output_contains = ["an array variable is appended to (`acc = acc->append<v>`)", "export_var_append.cml:15:19"]
+expect_diagnostic_line = 12
+expect_diagnostic_column = 26
+expect_output_contains = ["this exporter does not yet lower an append to an array", "export_var_append.cml:12:26"]
 expect_output_not_contains = ["internal error", "Segmentation fault"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 6000

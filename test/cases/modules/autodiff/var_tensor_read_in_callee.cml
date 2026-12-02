@@ -1,6 +1,7 @@
 /**
- * Refused: the variable is read in a function the differentiated function calls. What the
- * variable holds when the callee runs is not known there.
+ * The variable is read in a function the differentiated function calls (`peek`): what the callee
+ * reads is the value it was handed, so the callee is differentiated like any other. The value is 1
+ * and the gradient of `p0` sums to 3.
  */
 import { with_grad } from autodiff
 import { reshape, sum } from tensor

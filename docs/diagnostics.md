@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
+343 diagnostics: 321 errors, 22 warnings. 15 carry a machine-applicable edit, 328 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -289,7 +289,6 @@ prints one entry.
 | `0x0300021C` | [SemanticDiag::ReadonlyWriteModifier](#readonlywritemodifier) | Error | no |
 | `0x0300021D` | [SemanticDiag::ObservedReadonlyResource](#observedreadonlyresource) | Error | no |
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
-| `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
@@ -3077,9 +3076,10 @@ A function that calls itself, directly or through other functions, must use a va
 func main() sync {
     var count = 0
     func walk(n: int) => int sync {
-        let rest = if n > 0 then walk(n - 1) else 0
-        count += 1
-        return rest + count
+        let f = walk
+        let rest = if n > 0 then f(n - 1) else 0
+        let seen = count
+        return rest + seen
     }
     println(walk(3))
 }
@@ -9431,82 +9431,6 @@ func main() => int sync {
     let xs: float[3] = [1.0, 2.0, 3.0]
     let y = xs[[1], 0]
     return 0
-}
-```
-
-### LoweringNotImplemented
-
-`0x0300021F` · Error · `SemanticDiag::LoweringNotImplemented`
-
-**Fix**
-
-None: choice: which lowering to run is the writer's decision
-
-**Message**
-
-```text
---lowering ssa does not handle {0} yet: {1}.
-```
-
-**Help**
-
-```text
-A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
-```
-
-**Example** (`test/cases/consistency/new_values/rebinding_loop.cml`, run as `camel --lowering ssa test/cases/consistency/new_values/rebinding_loop.cml std::nvm`)
-
-```camel
-type Box = { label: string, values: int[] }
-
-func collect(n: int) => int[] sync {
-    var out: int[] = []
-    loop i = 0 while i < n do {
-        out = out->append<i * i>
-        i + 1
-    }
-    return out
-}
-
-func push_all(var xs: int[], n: int) => int sync {
-    loop i = 0 while i < n do {
-        xs = xs->append<i>
-        i + 1
-    }
-    return len(xs)
-}
-
-func snapshots(n: int) => int[][] sync {
-    var acc: int[] = []
-    var seen: int[][] = []
-    loop i = 0 while i < n do {
-        acc = acc->append<i>
-        // A read of acc: the array seen holds never changes afterwards.
-        seen = (if i % 3 == 0 then seen->append<acc> else seen)
-        i + 1
-    }
-    return seen
-}
-
-func boxes(n: int) => Box[] sync {
-    var out: Box[] = []
-    loop i = 0 while i < n do {
-        out = out->append<{ label: 'b{}'->format<i>, values: [i, i + 1] }>
-        i + 1
-    }
-    return out
-}
-
-func main() sync {
-    let squares = collect(200)
-    println(len(squares), squares[0], squares[199])
-    var xs = [100]
-    let n = push_all(xs, 50)
-    println(n, len(xs), xs[0], xs[50])
-    let seen = snapshots(10)
-    println(seen)
-    let bs = boxes(120)
-    println(len(bs), bs[119].label, bs[119].values, bs[0].values)
 }
 ```
 

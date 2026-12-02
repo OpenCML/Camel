@@ -1430,8 +1430,8 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
                 continue;
             }
             // ... and both ends are statements whose running is the reason the place exists: a pure
-            // computation needs no place, and giving one to it is what turned a `:var/get` into a
-            // node that waits on its branch (`used_arm_exit.cml`).
+            // computation needs no place, and giving one to it is what turned a read of a variable
+            // into a node that waits on its branch (`used_arm_exit.cml`).
             if (isPureOper(transaction, id) || isPureOper(transaction, next)) {
                 continue;
             }

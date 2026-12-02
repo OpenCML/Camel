@@ -190,7 +190,7 @@ FunctionEmitter::FunctionEmitter(
 
 void FunctionEmitter::collectParameters(Member &member) {
     auto *graph        = member.graph;
-    const Type *result = graph->view().funcType()->exitType();
+    const Type *result = graph->view().funcType()->loweredExitType();
     if (!program_.values.type(result)) {
         throw Refusal{
             graph,
@@ -547,7 +547,7 @@ Block FunctionEmitter::lowerSequenceBody(
     case Tail::Kind::Return:
         // A function declared to return nothing ends with `return;` whatever its last value
         // (`return println(...)` in a `void` function gives the string println gives).
-        if (isVoid(current_->graph->view().funcType()->exitType())) {
+        if (isVoid(current_->graph->view().funcType()->loweredExitType())) {
             out.push_back(Stmt::line("return;"));
             break;
         }
@@ -1031,8 +1031,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
         g->view().inputs(ref, PortGroup::Normal).end());
     const Type *firstNormType = normTypes.empty() ? nullptr : normTypes.front();
 
-    if (lowerVariable(frame, ref, uri, out) || lowerHigherOrder(frame, ref, uri, out) ||
-        lowerFail(frame, ref, uri, out)) {
+    if (lowerHigherOrder(frame, ref, uri, out) || lowerFail(frame, ref, uri, out)) {
         return;
     }
     const OperatorRule *rule = findOperatorRule(uri);
@@ -1642,7 +1641,8 @@ std::optional<std::string> FunctionEmitter::functionValue(
     bool dropResult = false;
     if (expected != nullptr && function->view().funcType() != nullptr) {
         const auto *wanted = static_cast<const camel::core::type::FunctionType *>(expected);
-        dropResult = isVoid(wanted->exitType()) && !isVoid(function->view().funcType()->exitType());
+        dropResult =
+            isVoid(wanted->exitType()) && !isVoid(function->view().funcType()->loweredExitType());
     }
     std::string params, args;
     size_t i = 0;
@@ -2108,341 +2108,6 @@ void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
         return;
     }
     frame.values[ref] = CppValue{text, false};
-}
-
-// ---- `var` variables (design note 5.3) ----
-
-namespace {
-
-/// Whether the operator `id` reads or writes a variable it is given first: :var/get,
-/// :var/peek and the assignments (:op/assn_owned among them).
-bool isVariableAccess(camel::core::OperId id) {
-    return camel::core::oper::isVariableRead(id) ||
-           camel::core::OperatorTable::instance().isAssignment(id);
-}
-
-/// Whether `text` is one C++ identifier (a name the emitter bound), not an expression.
-bool isIdentifier(std::string_view text) {
-    return !text.empty() && !std::isdigit(static_cast<unsigned char>(text.front())) &&
-           std::all_of(text.begin(), text.end(), [](char c) {
-               return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
-           });
-}
-
-/// The operator an assignment `x op= v` computes `x op v` with (":op/assn_add_l" gives
-/// ":op/add_l"); a plain assignment has none.
-std::string assignedOperator(std::string_view uri) {
-    const std::string_view rest = uri.substr(std::string_view(":op/assn").size());
-    if (rest.empty() || rest == "_i" || rest == "_l" || rest == "_f" || rest == "_d" ||
-        rest == "_s" || rest == "_b") {
-        return "";
-    }
-    if (rest == "_and") {
-        return ":op/and";
-    }
-    if (rest == "_or") {
-        return ":op/or";
-    }
-    return std::string(":op/") + std::string(rest.substr(1)); // _add_l -> add_l
-}
-
-} // namespace
-
-bool FunctionEmitter::cellEscapes(const GCGraph *graph, gc_node_ref_t cell) {
-    // A variable stays a C++ local while everything that has its cell reads or writes it, in
-    // this function or an arm lowered into it.
-    const camel::graph::GraphView &view = graph->view();
-    for (const auto users :
-         {view.users(cell, PortGroup::Normal), view.users(cell, PortGroup::Context)}) {
-        for (gc_node_ref_t user : users) {
-            const auto *node = graph->node(user);
-            if (node == nullptr) {
-                continue;
-            }
-            if (node->kind == GCNodeKind::Oper &&
-                (isVariableAccess(operatorId(graph, user)) ||
-                 operatorId(graph, user) == camel::core::oper::VarTake) &&
-                graph->view().inputs(user, PortGroup::Normal).front() == cell) {
-                // An access that gives the cell back -- an assignment's value is the cell it
-                // wrote -- hands on this same cell, so what its users do to it, they do to this
-                // one: a call that takes it as a `var` argument takes the variable out of the
-                // function, and the variable is a cell (design note 5.3). A read (`:var/get`)
-                // gives a copy of the value, and its users are not this cell's; `:var/take` is
-                // the in-place forms' own access, which keeps the cell inside the function.
-                const Type *handed = node->dataType();
-                const bool givesTheCell =
-                    operatorId(graph, user) != camel::core::oper::VarTake && handed != nullptr &&
-                    handed->code() == camel::core::type::TypeCode::Tuple &&
-                    static_cast<const camel::core::type::TupleType *>(handed)->isCell();
-                if (givesTheCell && cellEscapes(graph, user)) {
-                    return true;
-                }
-                continue;
-            }
-            if (node->kind == GCNodeKind::Gate) {
-                if (cellEscapes(graph, user)) {
-                    return true;
-                }
-                continue;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-bool FunctionEmitter::lowerVariable(
-    Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out) {
-    const auto *g                = frame.graph;
-    const camel::core::OperId id = operatorId(g, ref);
-    if (id == camel::core::oper::VarNew) {
-        const gc_node_ref_t init = g->view().inputs(ref, PortGroup::Normal).front();
-        const Type *valueType    = g->node(init)->dataType();
-        const std::string type   = cppType(g, init, valueType);
-        const std::string name   = locals_.unique(std::format("var{}", nextValue_++));
-        if (cellEscapes(g, ref)) {
-            out.push_back(
-                Stmt::line(
-                    std::format(
-                        "const rt::Cell<{}> {}{{{}}};",
-                        type,
-                        name,
-                        withoutParentheses(valueOf(frame, init).text))));
-            frame.values[ref] = CppValue{name, false, CppValue::Cell::Shared};
-        } else {
-            out.push_back(
-                Stmt::line(
-                    std::format(
-                        "{} {} = {};",
-                        type,
-                        name,
-                        withoutParentheses(valueOf(frame, init).text))));
-            frame.values[ref] = CppValue{name, false, CppValue::Cell::Local};
-        }
-        return true;
-    }
-    const auto norm = g->view().inputs(ref, PortGroup::Normal);
-    if (id == camel::core::oper::VarTake) {
-        // `:var/take` hands the variable's own array to an in-place form. The generated
-        // program moves it there (`std::move(cell)` in the form's lowering), so the take is
-        // the cell's value, not a copy of it: the node is the variable's cell, and a later
-        // read of it dereferences a shared cell the same way a read of the variable does.
-        const CppValue taken = valueOf(frame, norm.front());
-        frame.values[ref]    = CppValue{taken.text, false, taken.cell};
-        return true;
-    }
-    if (id == camel::core::oper::VarAfter) {
-        // `:var/after(cell, call)`: the variable as it stands after the call that wrote it. The
-        // call is a statement of its own here -- its effects run in the order the graph gives
-        // them -- so the version is the cell, exactly as a write leaves it; the second argument
-        // is not read (it may be `void`). The read above it dereferences the cell as it always
-        // does, after that statement.
-        const CppValue &cell = valueOf(frame, norm.front());
-        frame.values[ref]    = CppValue{cell.text, false, cell.cell};
-        return true;
-    }
-    if (uri == ":struct/append_arr_in_place") {
-        return lowerAppendInPlace(frame, ref, out);
-    }
-    if (uri == ":op/set_index_in_place") {
-        return lowerSetIndexInPlace(frame, ref, out);
-    }
-    if (uri == ":op/assn_owned") {
-        // `xs = xs->append<v>` (the in-place form of `append`) is written
-        // :op/assn_owned(xs, :struct/append_arr_in_place(v, :var/take(xs))), and `xs[i] = v` is
-        // :op/assn_owned(xs, :op/set_index_in_place(:var/take(xs), i, v)). The variable gives its
-        // array up for the call, so when nothing else holds it the form grows or changes it in
-        // place (design note 5.2), which is what the interpreter's sole-reference mark does.
-        // The other arguments are computed first: an expression that read the variable must see
-        // the array before it is given up. A form may already have been lowered as a step of the
-        // sequence before the assignment that stores it, so it is lowered once (consumed).
-        if (norm.size() == 2 && g->node(norm[1])->kind == GCNodeKind::Oper) {
-            const std::string form = operatorUri(g, norm[1]);
-            const bool lowered =
-                (form == ":struct/append_arr_in_place" &&
-                 lowerAppendInPlace(frame, norm[1], out)) ||
-                (form == ":op/set_index_in_place" && lowerSetIndexInPlace(frame, norm[1], out));
-            if (lowered) {
-                // The assignment stands for the variable's version, so it carries what the form
-                // left: the variable's cell with its marking, which is how a write leaves the
-                // variable too (`lowerVariable`'s assignment path).
-                const CppValue stored = valueOf(frame, norm[1]);
-                frame.values[ref]     = CppValue{stored.text, false, stored.cell};
-                return true;
-            }
-        }
-        refuse(
-            g,
-            ref,
-            std::format(
-                "{} binds a variable to an in-place form that std::cpp does not translate yet",
-                describeFunction(g)));
-    }
-    if (!isVariableAccess(id)) {
-        return false;
-    }
-    const CppValue &cell   = valueOf(frame, norm.front());
-    const bool local       = cell.cell == CppValue::Cell::Local;
-    const std::string read = local ? cell.text : cell.text + ".get()";
-    // A write gives the cell of this version, so the node's declared type is the cell; the value
-    // it holds is what the compound operator (if one is left) and the stored value have.
-    const Type *type = camel::core::type::valueTypeOf(g->node(ref)->dataType());
-    if (camel::core::oper::isVariableRead(id)) {
-        // Read now: a later assignment must not change what this read gave. :var/peek is the
-        // same read; what it tells the interpreter (the array may still be grown in place)
-        // the reference count tells the generated program.
-        bind(frame, ref, read, false, out, "read");
-        return true;
-    }
-    // An assignment: `x = v`, or `x = x op v` computed as the operator `op` is.
-    std::string value = valueOf(frame, norm[1]).text;
-    if (const std::string op = assignedOperator(uri); !op.empty()) {
-        const OperatorRule *rule = findOperatorRule(op);
-        if (rule == nullptr) {
-            refuse(g, ref, std::format("{} uses the assignment '{}'", describeFunction(g), uri));
-        }
-        // `x op= v` on a local: x is overwritten by the result, so the operator may take it
-        // (a string or array it holds alone is extended in place, design note 5.2).
-        NodeCall call(
-            op,
-            {CppValue{
-                 local && cppType(g, ref, type).starts_with("rt::") ? "std::move(" + cell.text + ")"
-                                                                    : read,
-                 false},
-             valueOf(frame, norm[1])},
-            {},
-            {type, g->node(norm[1])->dataType()},
-            {}, // an assignment has no `with` argument at all
-            {},
-            type,
-            [&](RuntimeDiag kind, const std::vector<std::string> &args) {
-                return program_.sites.siteFor(g, ref, kind, args);
-            },
-            [&]() { return program_.sites.placeFor(g, ref); },
-            [&]() { return bridgeOperator(g, ref, op); },
-            [&](const Type *t) { return program_.values.type(t).value_or("void"); },
-            // A compound assignment writes no field of a record: its operator takes a value and
-            // the variable's own, and the field name is not among them.
-            [&](size_t) { return std::string(); });
-        value = rule->emit(call).value_or(value);
-    }
-    if (local) {
-        out.push_back(Stmt::line(std::format("{} = {};", cell.text, withoutParentheses(value))));
-    } else {
-        out.push_back(Stmt::line(std::format("{}.set({});", cell.text, withoutParentheses(value))));
-    }
-    // What the assignment gives is the version of the variable: the cell it wrote into. The value
-    // it wrote is its second operand, and the graph takes it from there where an assignment stands
-    // where a value is wanted (Builder::visitLinkNode); a later read of the variable reads this
-    // node, so it takes the cell.
-    const std::string written = cell.text;
-    const CppValue::Cell kind = cell.cell;
-    frame.values[ref]         = CppValue{written, false, kind};
-    return true;
-}
-
-bool FunctionEmitter::lowerAppendInPlace(Frame &frame, gc_node_ref_t ref, Block &out) {
-    if (frame.consumed.contains(ref)) {
-        return true;
-    }
-    const auto *g    = frame.graph;
-    const auto taken = g->view().inputs(ref, PortGroup::Normal);
-    const auto items = g->view().inputs(ref, PortGroup::Context);
-    if (taken.size() != 1 || items.size() != 1 ||
-        g->node(taken.front())->kind != GCNodeKind::Oper ||
-        operatorUri(g, taken.front()) != ":var/take") {
-        return false;
-    }
-    const auto cellInput = g->view().inputs(taken.front(), PortGroup::Normal);
-    if (cellInput.empty()) {
-        return false;
-    }
-    const CppValue &cell = valueOf(frame, cellInput.front());
-    const bool local     = cell.cell == CppValue::Cell::Local;
-    std::string item     = valueOf(frame, items.front()).text;
-    if (!isIdentifier(item)) {
-        const std::string name = locals_.unique(std::format("item{}", nextValue_++));
-        out.push_back(
-            Stmt::line(
-                std::format(
-                    "const {} {} = {};",
-                    cppType(g, items.front(), g->node(items.front())->dataType()),
-                    name,
-                    withoutParentheses(item))));
-        item = name;
-    }
-    out.push_back(
-        Stmt::line(
-            local ? std::format("{0} = rt::append(std::move({0}), {1});", cell.text, item)
-                  : std::format("{0}.set(rt::append({0}.take(), {1}));", cell.text, item)));
-    frame.consumed.insert(ref);
-    // This node stands for the variable's own value, so it is the variable's cell with its
-    // marking, exactly as a write leaves the variable (`lowerVariable`'s assignment path): a
-    // non-escaping variable is a plain local and a later read of this node is that local, while
-    // an escaping one is an rt::Cell, and a read of this node dereferences it once.
-    frame.values[ref] = CppValue{cell.text, false, cell.cell};
-    return true;
-}
-
-bool FunctionEmitter::lowerSetIndexInPlace(Frame &frame, gc_node_ref_t ref, Block &out) {
-    if (frame.consumed.contains(ref)) {
-        return true;
-    }
-    const auto *g   = frame.graph;
-    const auto args = g->view().inputs(ref, PortGroup::Normal);
-    if (args.size() != 3 || g->node(args.front())->kind != GCNodeKind::Oper ||
-        operatorUri(g, args.front()) != ":var/take") {
-        return false;
-    }
-    const auto cellInput = g->view().inputs(args.front(), PortGroup::Normal);
-    if (cellInput.empty()) {
-        return false;
-    }
-    const CppValue &cell = valueOf(frame, cellInput.front());
-    const bool local     = cell.cell == CppValue::Cell::Local;
-    // The index and the element are computed before the array is given up, as in the append
-    // form: an expression that reads the variable must see the array as it was.
-    std::vector<std::string> operand;
-    for (std::size_t i = 1; i < args.size(); ++i) {
-        const gc_node_ref_t arg = args[i];
-        std::string text        = valueOf(frame, arg).text;
-        if (!isIdentifier(text)) {
-            const std::string name = locals_.unique(std::format("item{}", nextValue_++));
-            out.push_back(
-                Stmt::line(
-                    std::format(
-                        "const {} {} = {};",
-                        cppType(g, arg, g->node(arg)->dataType()),
-                        name,
-                        withoutParentheses(text))));
-            text = name;
-        }
-        operand.push_back(text);
-    }
-    const std::vector<std::string> marks{
-        SiteTable::valueMark(0),
-        SiteTable::valueMark(1),
-        SiteTable::valueMark(2)};
-    const std::string site = program_.sites.siteFor(g, ref, RuntimeDiag::IndexOutOfRange, marks);
-    out.push_back(
-        Stmt::line(
-            local ? std::format(
-                        "{0} = rt::setAt(std::move({0}), {1}, {2}, {3});",
-                        cell.text,
-                        operand[0],
-                        operand[1],
-                        site)
-                  : std::format(
-                        "{0}.set(rt::setAt({0}.take(), {1}, {2}, {3}));",
-                        cell.text,
-                        operand[0],
-                        operand[1],
-                        site)));
-    frame.consumed.insert(ref);
-    // As the append form: the node stands for the variable's own value, the cell with its
-    // marking, and a read of it dereferences the cell once.
-    frame.values[ref] = CppValue{cell.text, false, cell.cell};
-    return true;
 }
 
 // ---- The bottom type ----

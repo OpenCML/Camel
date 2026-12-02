@@ -1,0 +1,104 @@
+/**
+ * A loop that writes an element of a row of an array state (`b[i][k] = v`) updates the row and the
+ * array in place: the array is copied once when the loop takes it over, and each row once, the
+ * first time it is written. What may not change stays as it was: an array the loop started from
+ * and another name holds, a row a name was bound to before the write, a value a closure captured,
+ * and a row two slots share.
+ */
+func fresh() => int[][] {
+    return [[1, 2], [3, 4]]
+}
+
+/// The plain case: ten rounds, each adds to one element of one row.
+func plain() => int[][] {
+    var b = fresh()
+    loop i = 0 while i < 10 do {
+        b[i % 2][0] = b[i % 2][0] + 10
+        i + 1
+    }
+    b
+}
+
+/// The array the loop starts from is another name's too: that name keeps its value.
+func shared_start() => int[][] {
+    let start = fresh()
+    var b = start
+    loop i = 0 while i < 3 do {
+        b[0][1] = b[0][1] + 1
+        i + 1
+    }
+    println(start)
+    b
+}
+
+/// A row bound to a name before a write is not edited by it.
+func named_row() => int[][] {
+    var b = fresh()
+    let row = b[0]
+    loop i = 0 while i < 2 do {
+        b[0][0] = b[0][0] + 100
+        i + 1
+    }
+    println(row)
+    b
+}
+
+/// A closure holds the value the name had where it was made.
+func closure_holds() => int[][] {
+    var b = fresh()
+    let read = func () => int { return b[1][1] }
+    loop i = 0 while i < 2 do {
+        b[1][1] = b[1][1] * 10
+        i + 1
+    }
+    println(read())
+    b
+}
+
+/// Two slots of one array share one row: a write through one slot does not show in the other.
+func aliased_rows() => int[][] {
+    let r = [1, 2]
+    var b = [r, r]
+    loop i = 0 while i < 2 do {
+        b[0][0] = b[0][0] + 5
+        i + 1
+    }
+    println(r)
+    b
+}
+
+/// Three levels: a write into the innermost row of an array of arrays of arrays.
+func depth_three() => int[][][] {
+    var c = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+    let kept = c
+    loop i = 0 while i < 4 do {
+        c[i % 2][1][0] = c[i % 2][1][0] + 1
+        i + 1
+    }
+    println(kept)
+    c
+}
+
+type Grid = { rows: int[][], n: int }
+
+/// An array of rows held in a struct field: the write goes through the field.
+func in_field() => int[][] {
+    var g: Grid = { rows: fresh(), n: 0 }
+    let before = g.rows
+    loop i = 0 while i < 3 do {
+        g.rows[1][0] = g.rows[1][0] + 1
+        i + 1
+    }
+    println(before)
+    g.rows
+}
+
+func main() sync {
+    println(plain())
+    println(shared_start())
+    println(named_row())
+    println(closure_holds())
+    println(aliased_rows())
+    println(depth_three())
+    println(in_field())
+}

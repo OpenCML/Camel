@@ -30,7 +30,6 @@
 #include "camel/utils/str.h"
 #include "clipp/clipp.h"
 #include "config.h"
-#include "gir/lowering_mode.h"
 #include "opencmlrc.h"
 
 #include <filesystem>
@@ -782,7 +781,6 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     std::string logPresetConsumed;
     std::string logIncludeConsumed;
     std::string traceConsumed;
-    std::string loweringConsumed; // --lowering ssa|legacy
 
     auto globalOps =
         (option("-vvvv") % "log threshold: trace (shortcut)",
@@ -795,9 +793,6 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
           "scope filter preset: none|wall|extra"),
          ((option("--log-include") & value("scopes", logIncludeConsumed)) %
           "comma-separated scope prefixes (overrides preset list)"),
-         ((option("--lowering") & value("mode", loweringConsumed)) %
-          "which lowering builds a `var`: legacy (default) or ssa; exists only while the two "
-          "lowerings are compared, and goes when the old path does"),
          ((option("--trace") & value("areas", traceConsumed)) %
           "print the compiler's step-by-step readings for these areas, comma-separated: "
           "transforms|plan|effects|fold (default: none)"));
@@ -1214,22 +1209,6 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         }
     }
 
-    // Which lowering builds a `var` (`--lowering ssa`). An unknown value is refused by name rather
-    // than falling back to the default: a run that asked for one lowering and was given the other
-    // is exactly what this option must not do, and the default is the one that is easy to end up
-    // with by accident.
-    if (!loweringConsumed.empty()) {
-        if (loweringConsumed == "legacy") {
-            options.lowering = SsaLowering::Legacy;
-        } else if (loweringConsumed == "ssa") {
-            options.lowering = SsaLowering::Ssa;
-        } else {
-            std::cerr << "Invalid --lowering value: '" << loweringConsumed
-                      << "'. Expected legacy or ssa." << std::endl;
-            exitCode = 1;
-            return false;
-        }
-    }
     // Resolve input path and pass list so main does not branch on --input/--passes
     if (selectedCommand == Command::Run || selectedCommand == Command::Inspect ||
         selectedCommand == Command::Check) {

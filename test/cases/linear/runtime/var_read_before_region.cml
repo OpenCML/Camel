@@ -2,9 +2,9 @@
  * A read of a `var` made before a loop or a branch arm is the value the variable had at that
  * point, not the one the region left there (design principles 3.5: a read sees the write before
  * it -- the wrong write here was the one written after the read). A `var` read and write are
- * versions, and the version a read takes before the first write is the value `:var/new` was given,
- * so the writes the region makes after the read cannot be what it sees; a read made after the
- * region still reads what the region left in the cell.
+ * versions, and the version a read takes before the first write is the value the declaration was
+ * given, so the writes the region makes after the read cannot be what it sees; a read made after
+ * the region still reads what the region left in the variable.
  *
  * Expected output:
  *   0 2      a `while` loop's body writes the variable; the read made before the loop stays 0

@@ -1,8 +1,7 @@
 /**
- * An array variable grown with `acc = acc->append<v>` (design principles 11.3) in the exported
- * function: an ONNX model has no growing arrays, so the export is refused with a located
- * diagnostic, as other state is (export_var_parameter); it must not crash or translate the
- * appends as something else.
+ * An array grown with `acc = acc->append<v>` (design principles 11.3) in the exported function:
+ * the exporter has no growing array outside a collecting loop, so the export is refused with a
+ * located diagnostic; it must not crash or translate the appends as something else.
  */
 import { get_env } from env
 import { export_model } from onnx

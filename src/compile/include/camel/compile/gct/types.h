@@ -102,9 +102,7 @@ std::string to_string(NodeKind kind);
 ///  - Rebuilt: the whole variable's `x = ...` the graph builder rebuilds a path write into
 ///    (`v.f = e` is `v = <v with the field written>`). The compiler's own write, not the
 ///    program's: a value nobody takes is not reported for it.
-///  - Owned: `x = x->op<w...>()`, lowered to `__assn_owned__(x, op<w...>(x))`: the rebinding to
-///    the result of an in-place operator.
-enum class AssignmentForm : uint8_t { Plain, Compound, Rebuilt, Owned };
+enum class AssignmentForm : uint8_t { Plain, Compound, Rebuilt };
 
 std::string to_string(AssignmentForm form);
 
