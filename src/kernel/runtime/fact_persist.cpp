@@ -123,12 +123,7 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             h.u64(graph.withInputsOf(ref).size());
             break;
         case GCNodeKind::Brch:
-            h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->join);
             h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
-            break;
-        case GCNodeKind::Join:
-            h.u64(graph.nodeBodyAs<GCJoinBody>(ref)->brch);
-            h.u64(graph.nodeBodyAs<GCJoinBody>(ref)->armCount);
             break;
         case GCNodeKind::Call:
             h.u64(static_cast<uint64_t>(graph.nodeBodyAs<GCCallBody>(ref)->callKind));

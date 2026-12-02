@@ -123,18 +123,25 @@
           "targetIndex": 0
         },
         {
-          "kind": "control",
-          "source": "g1n6",
-          "sourceIndex": 0,
-          "target": "g1n5",
-          "targetIndex": 0
-        },
-        {
           "kind": "normal",
           "source": "g1n3",
           "sourceIndex": 0,
           "target": "g1n6",
           "targetIndex": 0
+        },
+        {
+          "kind": "normal",
+          "source": "g1n4",
+          "sourceIndex": 0,
+          "target": "g1n6",
+          "targetIndex": 1
+        },
+        {
+          "kind": "normal",
+          "source": "g1n5",
+          "sourceIndex": 0,
+          "target": "g1n6",
+          "targetIndex": 2
         },
         {
           "kind": "control",
@@ -149,24 +156,29 @@
           "target": "g1n6"
         },
         {
-          "kind": "normal",
+          "kind": "control",
           "source": "g1n6",
           "sourceIndex": 0,
           "target": "g1n7",
           "targetIndex": 0
         },
         {
-          "kind": "context",
-          "source": "g1n4",
+          "kind": "sync",
+          "source": "g1n6",
+          "target": "g1n7"
+        },
+        {
+          "kind": "normal",
+          "source": "g1n6",
           "sourceIndex": 0,
-          "target": "g1n7",
+          "target": "g1n8",
           "targetIndex": 0
         },
         {
-          "kind": "context",
-          "source": "g1n5",
+          "kind": "normal",
+          "source": "g1n7",
           "sourceIndex": 0,
-          "target": "g1n7",
+          "target": "g1n8",
           "targetIndex": 1
         },
         {
@@ -183,17 +195,10 @@
         },
         {
           "kind": "normal",
-          "source": "g1n7",
-          "sourceIndex": 0,
-          "target": "g1n9",
-          "targetIndex": 0
-        },
-        {
-          "kind": "normal",
           "source": "g1n8",
           "sourceIndex": 0,
           "target": "g1n9",
-          "targetIndex": 1
+          "targetIndex": 0
         },
         {
           "kind": "control",
@@ -206,28 +211,9 @@
           "kind": "sync",
           "source": "g1n8",
           "target": "g1n9"
-        },
-        {
-          "kind": "normal",
-          "source": "g1n9",
-          "sourceIndex": 0,
-          "target": "g1n10",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
-          "source": "g1n9",
-          "sourceIndex": 0,
-          "target": "g1n10",
-          "targetIndex": 0
-        },
-        {
-          "kind": "sync",
-          "source": "g1n9",
-          "target": "g1n10"
         }
       ],
-      "exit": "g1n10",
+      "exit": "g1n9",
       "id": "g1",
       "name": "main",
       "nodes": [
@@ -369,29 +355,8 @@
           "kind": "BRCH",
           "label": "BRCH",
           "origin": "<ORIGIN>",
-          "outputType": "int",
-          "roles": [],
-          "source": {
-            "end": {
-              "character": 26,
-              "line": 10
-            },
-            "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
-            "start": {
-              "character": 24,
-              "line": 10
-            }
-          }
-        },
-        {
-          "id": "g1n7",
-          "kind": "JOIN",
-          "label": "JOIN",
-          "origin": "<ORIGIN>",
           "outputType": "string",
-          "roles": [
-            "branch-contract"
-          ],
+          "roles": [],
           "source": {
             "end": {
               "character": 26,
@@ -412,7 +377,7 @@
               "resource": "env"
             }
           ],
-          "id": "g1n8",
+          "id": "g1n7",
           "kind": "OPER",
           "label": "process:cpu_count",
           "origin": "<ORIGIN>",
@@ -440,7 +405,7 @@
               "resource": "console"
             }
           ],
-          "id": "g1n9",
+          "id": "g1n8",
           "kind": "OPER",
           "label": ":io/println",
           "origin": "<ORIGIN>",
@@ -461,7 +426,7 @@
           }
         },
         {
-          "id": "g1n10",
+          "id": "g1n9",
           "kind": "GATE",
           "label": "GATE",
           "outputType": "string",

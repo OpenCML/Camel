@@ -43,7 +43,9 @@ enum class GCNodeKind : uint8_t {
     // `:op/access_key` (by name), the operators `lib/std/prelude.cml` declares for them, the member
     // being the call's `with` argument. The number is not reused.
     Brch = 6,
-    Join = 7,
+    // 7 was the merge node, merged into BRCH: a branch is one node that owns its arms and whose
+    // value is the value of the arm taken. The number is not reused -- an encoded kind is a byte of
+    // the graph's format -- and a graph that still holds it is the graph an older build wrote.
     Call = 8,
     // Binds the context arguments of a function: the node names its target graph in its payload (a
     // GCFuncRef, as a FUNC names its callee) and its context inputs are the values the target's

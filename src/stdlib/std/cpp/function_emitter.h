@@ -11,7 +11,7 @@
  * else-if / else statement at the place of its BRCH, its arms the statements of their nodes:
  * in the form the front end gives (each arm a graph of its own, called by a FUNC node) the arm
  * graph is lowered into the function in place of the call; in the form std::cxx::inline leaves (the
- * arm's nodes between the BRCH and the JOIN) the range of the arm is.
+ * arm's nodes between the BRCH and its merge) the range of the arm is.
  *
  * A call of the function itself whose value is the function's value, with nothing after it, is
  * a jump back to the start: the body is a loop and the call assigns the parameters. Every
@@ -141,7 +141,7 @@ class FunctionEmitter {
     struct Frame {
         GCGraph *graph = nullptr;
         std::unordered_map<gc_node_ref_t, CppValue> values;
-        /// Nodes already lowered as part of something else (the arms of a branch, its JOIN).
+        /// Nodes already lowered as part of something else (the arms of a branch, its merge).
         std::unordered_set<gc_node_ref_t> consumed;
         /// A closure node's graph and the value of each capture, kept so that a call can spell
         /// the function value the way the parameter's function type does.
@@ -183,23 +183,11 @@ class FunctionEmitter {
     void lowerCopyValue(Frame &frame, gc_node_ref_t ref);
     void lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out);
     void lowerCast(Frame &frame, gc_node_ref_t ref, Block &out);
-    /// `:var/new`, `:var/get` and the assignments; false for any other operator.
-    bool lowerVariable(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
-    /// The in-place form of `append` over `:var/take(xs)` (design principles 11.3): grows the
-    /// variable's array with `rt::append` once; false when the node is not that shape.
-    bool lowerAppendInPlace(Frame &frame, gc_node_ref_t ref, Block &out);
-    /// The in-place form of the element store over `:var/take(xs)` (design principles 11.3):
-    /// `xs[i] = v` becomes `rt::setAt` on the variable's own array, the element checked as a
-    /// read checks it; false when the node is not that shape.
-    bool lowerSetIndexInPlace(Frame &frame, gc_node_ref_t ref, Block &out);
     /// `fail('Kind', message)` (:op/fail): the value of type `never`, under the report the
     /// program's own kind names (design principles 3.9); false for any other operator.
     bool lowerFail(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
     /// `map`, `filter`, `reduce`, `foreach`, `attempt`; false for any other operator.
     bool lowerHigherOrder(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
-    /// Whether the variable whose cell is `cell` is used outside this function (design note
-    /// 5.3): then it is an rt::Cell, else a C++ local.
-    bool cellEscapes(const GCGraph *graph, gc_node_ref_t cell);
     /// The function value of `function` with `captures`, as a C++ expression. `expected` is the
     /// function type of the position the value fills, when that is known: the value then spells
     /// that type, and a `void` one drops the result the function gives (a `(x: int) => int` value

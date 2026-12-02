@@ -1,5 +1,6 @@
 /**
- * Refused: the variable is assigned in branch arms, outside the function body that declares it.
+ * A `var` assigned in branch arms is the value the branch brings out, so the function exports as the
+ * branch does (a select between the two arms' values).
  */
 import { get_env } from env
 import { export_model } from onnx

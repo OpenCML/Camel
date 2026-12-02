@@ -70,6 +70,10 @@ struct GCGraphPayloadShape {
     gc_cnt_t orderEdgeCount = 0;
     // The sync edges of the graph (GCGraph::syncInputsOf); 0 when it has none.
     gc_cnt_t syncEdgeCount = 0;
+    // The branches of the graph. A run keeps which arm each took in the frame, so the frame has one
+    // slot per branch after the slots of the values (GCGraph::branchChoiceSlots); the graph's
+    // payload names none of them.
+    gc_cnt_t branchCount = 0;
     // The graph the draft was decoded from: a chunk of the new graph that has all the content of
     // the same chunk of this one is that chunk (GCNodeChunk::shares). nullptr: none.
     const GCGraph *base = nullptr;
@@ -191,12 +195,12 @@ void collectStaticGraphRefsRecursive(
     std::vector<GraphId> &refs, slot_t slot, camel::core::type::Type *type,
     std::unordered_set<const camel::core::rtdata::Object *> &visited);
 /// Structural checks on one encoded graph, in every build mode: node, slot and edge references
-/// in range, inputs and outputs mirroring each other, BRCH/JOIN arm counts, GATE with a value
+/// in range, inputs and outputs mirroring each other, BRCH arm counts, GATE with a value
 /// and a control input, FUNC with a callee, CALL with a callee input. Throws std::runtime_error;
 /// inside a pass that becomes RuntimeDiag::PassInternalError naming the pass.
 void validateRuntimeGraphPayload(const Program &program, const GCGraph *graph);
 /// The branch-arm invariant (branch_arms.cpp; docs/technical/17_graph_rewrite_api_contracts.md,
-/// 4.1): between a BRCH and its JOIN every executed node belongs to exactly one arm. Part of
+/// 4.1): between a BRCH and its merge every executed node belongs to exactly one arm. Part of
 /// validateRuntimeGraphPayload; throws std::runtime_error naming the graph, the node and the arms.
 void validateRuntimeBranchArms(const Program &program, const GCGraph *graph);
 /// The type invariant (graph_types.cpp): no type on the graph (function type, runtime, static

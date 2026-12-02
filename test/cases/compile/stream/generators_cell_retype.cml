@@ -1,11 +1,11 @@
 /**
- * A later write of another type does not re-type a cell of a generator's own body: the cell is
- * `var int` because `var x = 1` is its first write (language reference 7.2), and design principles
+ * A later write of another type does not re-type a local of a generator's own body: the local is
+ * an `int` because `var x = 1` is its first write (language reference 7.2), and design principles
  * 3.2 converts nothing between variable types, so `x = "text"` has no `=` overload.
  *
  * The reading is the one a `var` outside a generator gets for the same two writes -- the same
  * diagnostic, at the same `=`, naming the same overloads -- so the machine neither accepts the
- * write nor invents a second cell of another type for it.
+ * write nor invents a second local of another type for it.
  */
 
 func mixed() => int.. sync {

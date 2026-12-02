@@ -132,8 +132,6 @@ inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
         return "loop";
     case rt::GCNodeKind::Brch:
         return "branch";
-    case rt::GCNodeKind::Join:
-        return "join";
     default:
         return {};
     }
@@ -730,7 +728,6 @@ struct Half {
         // (measured: jvp of a loop of two states).
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
-        case rt::GCNodeKind::Join:
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }

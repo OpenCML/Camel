@@ -47,113 +47,6 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
-std::set<node_handle_t> Builder::capturedWritesOf(DraftGraphBuilder *root) const {
-    const auto isOpen = [&](DraftGraphBuilder *graph) {
-        auto state = bodyStates_.find(graph);
-        return state != bodyStates_.end() && state->second == BodyState::Open;
-    };
-    const auto summaryOf = [&](DraftGraphBuilder *graph) -> const CaptureSummary * {
-        auto summary = captures_.find(graph);
-        return summary == captures_.end() ? nullptr : &summary->second;
-    };
-    // A graph writes only variables it captured, and a write reaches `root` only through
-    // graphs that all captured the variable: only the callees that captured one of root's
-    // variables matter. (With all modules on one root, the calls reach across the whole
-    // program; walking every callee made this quadratic in the length of a call chain.)
-    const auto *rootSummary = summaryOf(root);
-    if (rootSummary == nullptr || rootSummary->variables.empty()) {
-        return {};
-    }
-    const std::unordered_set<node_handle_t> rootVariables(
-        rootSummary->variables.begin(),
-        rootSummary->variables.end());
-    const auto sharesVariable = [&](const CaptureSummary &summary) {
-        return std::ranges::any_of(summary.variables, [&](node_handle_t variable) {
-            return rootVariables.contains(variable);
-        });
-    };
-    // The graphs reachable through direct calls and arms. An open body is not looked into:
-    // what it will write is not known yet, so all it captured stands for it.
-    std::vector<DraftGraphBuilder *> reached{root};
-    std::unordered_set<DraftGraphBuilder *> seen{root};
-    std::unordered_map<DraftGraphBuilder *, std::set<node_handle_t>> writes;
-    for (size_t i = 0; i < reached.size(); ++i) {
-        DraftGraphBuilder *graph = reached[i];
-        const auto *summary      = summaryOf(graph);
-        if (isOpen(graph)) {
-            writes[graph].insert(summary->variables.begin(), summary->variables.end());
-            continue;
-        }
-        writes[graph] = summary->written;
-        for (DraftGraphBuilder *callee : summary->callees) {
-            const auto *calleeSummary = summaryOf(callee);
-            if (calleeSummary != nullptr && sharesVariable(*calleeSummary) &&
-                seen.insert(callee).second) {
-                reached.push_back(callee);
-            }
-        }
-    }
-    // Least fixpoint of: a graph writes what its callees write, as far as it captured the
-    // variable itself (a callee's write of the graph's own local variable stops there). A
-    // recursive call adds nothing to the function's own set, so recursion needs no special
-    // case here.
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (DraftGraphBuilder *graph : reached) {
-            const auto *summary = summaryOf(graph);
-            if (isOpen(graph)) {
-                continue;
-            }
-            auto &own = writes[graph];
-            for (DraftGraphBuilder *callee : summary->callees) {
-                auto calleeWrites = writes.find(callee);
-                if (calleeWrites == writes.end()) {
-                    continue; // not reached: it captured none of root's variables
-                }
-                for (node_handle_t variable : calleeWrites->second) {
-                    if (std::ranges::find(summary->variables, variable) !=
-                            summary->variables.end() &&
-                        own.insert(variable).second) {
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
-    return writes[root];
-}
-
-std::vector<Builder::CapturedUse> Builder::capturedUsesOf(const compile_graph_ptr_t &callee) {
-    auto &callees = captures_[currGraph_.get()].callees;
-    if (std::ranges::find(callees, callee.get()) == callees.end()) {
-        callees.push_back(callee.get());
-    }
-    if (ArmBuild *arm = activeArm()) {
-        arm->callees.push_back(callee.get());
-    }
-    auto summary = captures_.find(callee.get());
-    if (summary == captures_.end() || summary->second.variables.empty()) {
-        return {};
-    }
-    // Capturing into the current graph may add to its summary: copies.
-    const std::vector<node_handle_t> variables = summary->second.variables;
-    const std::set<node_handle_t> written      = capturedWritesOf(callee.get());
-    std::vector<CapturedUse> uses;
-    for (node_handle_t origin : variables) {
-        // The callee's variable, as the current graph sees it (see captureInto) -- but only when
-        // this graph is where that variable lives or lives inside it. A callee reached through a
-        // value was made somewhere else, and the cells of its captures travel inside that value:
-        // they are not this graph's to name, and naming them here is what a capture it cannot
-        // make is. A callee of an enclosing graph is unaffected, which is every direct call.
-        if (!enclosesOrigin(origin)) {
-            continue;
-        }
-        node_handle_t variable = captureInto(currGraph_, origin, captureNameOf(origin, ""));
-        uses.push_back({variable, origin, written.contains(origin)});
-    }
-    return uses;
-}
-
 bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
     // What a call touches is in the resources of the value's type, not in a flag on it: `sync` is
     // a property of a body block, not of a type (design principles 3.3, effects plan 5). A clause
@@ -176,17 +69,6 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         // carry an effect" is answered "no" for it here, as it is for the other kind with no
         // clause to read.
         if (op == nullptr) {
-            return false;
-        }
-        // The version edge is not a statement of its own: it reads nothing of what it is given and
-        // writes nothing, it orders the call it carries (docs/design/effects/edges.cn.md 3.1, 5.6).
-        // The effect is that call's, and it is reported by its own name when it is not run; calling
-        // the reader of a version an unexecuted statement would name an operator no program can
-        // write, which is how the warning says it looked at the position and not at the thing.
-        // `:var/after` is a well-known operator (`oper::VarAfter`), so its id is taken from the
-        // table and the declaration is recognised by the id the table answers for its URI.
-        if (camel::core::OperatorTable::instance().lookup((*op)->uri()) ==
-            camel::core::oper::VarAfter) {
             return false;
         }
         // A higher-order operator's accesses are the function operand's (design principles 3.3):
@@ -269,15 +151,17 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         }
         return false;
     }
-    case runtime::GCNodeKind::Join: {
+    case runtime::GCNodeKind::Brch: {
         // The branch is an effect when what an arm gives depends on one inside the arm.
         const auto &draft           = graph->transaction().graph();
         const draft_node_ref_t join = nodeIdOf(node);
-        const auto *body =
-            reinterpret_cast<const runtime::GCJoinBody *>(draft.payloadOf(join).data());
+        // The arms' values follow the selector in the branch's normal inputs.
+        const auto armValues = draft.normInputsOf(join).empty()
+                                   ? std::span<const runtime::gc_node_ref_t>{}
+                                   : draft.normInputsOf(join).subspan(1);
         std::vector<uint32_t> arms;
-        for (size_t k = 0; k < draft.withInputsOf(join).size(); ++k) {
-            if (const uint32_t region = draft.armRegionOf(body->brch, k); region != 0) {
+        for (size_t k = 0; k < armValues.size(); ++k) {
+            if (const uint32_t region = draft.armRegionOf(join, k); region != 0) {
                 arms.push_back(region);
             }
         }
@@ -288,9 +172,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
                    });
         };
         std::unordered_set<draft_node_ref_t> seen;
-        std::vector<draft_node_ref_t> work(
-            draft.withInputsOf(join).begin(),
-            draft.withInputsOf(join).end());
+        std::vector<draft_node_ref_t> work(armValues.begin(), armValues.end());
         while (!work.empty()) {
             const draft_node_ref_t id = work.back();
             work.pop_back();
@@ -390,7 +272,6 @@ bool Builder::bodyHoldsNoChainStatement(DraftGraphBuilder *graph) {
             // freely. Its parts are nodes of this same draft and are walked as they come.
             return false;
         case runtime::GCNodeKind::Brch:
-        case runtime::GCNodeKind::Join:
             // A branch as a value: choosing an arm is nothing to keep. What the arms hold is nodes
             // of this draft, and they are walked as they come.
             break;
@@ -520,13 +401,13 @@ void Builder::layRegionWriteEdges() {
     //     through ordinary edges and derive nothing (design principles 9.7).
     //
     // What the GATE is *for* is the half no edge could carry: the value a region hands out is read
-    // by its owner (the JOIN's `with` input, the LOOP's), so a write hung on that value is live
+    // by its owner (the merge's `with` input, the LOOP's), so a write hung on that value is live
     // exactly when the owner is -- and a write inside an arm or a loop body is now live because the
     // arm or the body hands its value out through a GATE that reads it.
     //
     // The exit is `GCRegion::result` for a region, and the graph's own `exit`/`output`/`return`
     // node for the body (region 0 has no result: `setRegionResult` takes only ids above 0). A
-    // region whose GATE cannot be reached -- no result, no owner that reads it, no JOIN to wait on
+    // region whose GATE cannot be reached -- no result, no owner that reads it, no merge to wait on
     // it -- is left as it is rather than given a dead GATE: an unreachable GATE would be a write
     // carried by nothing, which is worse than the reading it replaces because it looks like a
     // carrier.
@@ -646,7 +527,7 @@ void Builder::layRegionWriteEdges() {
                 return false;
             };
             // Whether the value the region hands out is the one its reader takes. An arm is read
-            // by the JOIN that closes its branch, and the JOIN takes the arm's `with` slot: a
+            // by the merge that closes its branch, and the merge takes the arm's `with` slot: a
             // branch whose arms write one `var` puts the value that write stored in that slot
             // instead of the arm's own result (`Builder::buildBranch`, the carried write), and then
             // the arm's exit -- the statement the arm ends with, or the GATE the block hands its
@@ -663,11 +544,12 @@ void Builder::layRegionWriteEdges() {
                     nodeKindOf(draft.ref(owner)) != runtime::GCNodeKind::Brch) {
                     return true;
                 }
-                const runtime::gc_node_ref_t join = runtime::branchJoinOf(draft, owner);
-                if (join == runtime::kInvalidNodeRef || !draft.alive(join)) {
+                // The arms' values follow the selector in the branch's normal inputs.
+                const auto owned = draft.normInputsOf(owner);
+                if (owned.empty()) {
                     return true;
                 }
-                const auto slots    = draft.withInputsOf(join);
+                const auto slots    = owned.subspan(1);
                 const uint32_t slot = draft.region(region).index;
                 if (slot >= slots.size() || !draft.alive(slots[slot])) {
                     return true;
@@ -690,22 +572,20 @@ void Builder::layRegionWriteEdges() {
                 }
                 const auto ref = static_cast<runtime::gc_node_ref_t>(id);
                 // A branch written as a statement is a statement of the region it is written in,
-                // and it joins that region's chain as the JOIN that closes it: the BRCH stands
+                // and it joins that region's chain as the merge that closes it: the BRCH stands
                 // outside its arms, so an edge from it would cross the branch's cut (the branch-arm
-                // invariant refuses that), while the JOIN is a node of the region and runs once the
+                // invariant refuses that), while the merge is a node of the region and runs once the
                 // arm that is taken is done -- which is what orders the statements after the branch
                 // behind it (`region_roots.branch_statement_kinds`: the box an arm writes must hold
                 // its value by the time the next statement reads it).
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Brch) {
-                    // A branch that joins no value: the JOIN that closes it has no value type, so
+                    // A branch that joins no value: the merge that closes it has no value type, so
                     // the branch is a statement of the region it is written in (design principles
-                    // 3.1, 3.7). A branch whose JOIN joins a value nobody reads is not this shape
-                    // (`region_roots.branch_value_dropped`), which is why the test is on the JOIN.
-                    const runtime::gc_node_ref_t join = runtime::branchJoinOf(draft, ref);
-                    if (join != runtime::kInvalidNodeRef && draft.alive(join) &&
-                        isVoidGraphExitType(nodeTypeOf(draft.ref(join)))) {
-                        statement = join;
+                    // 3.1, 3.7). A branch whose merge joins a value nobody reads is not this shape
+                    // (`region_roots.branch_value_dropped`), which is why the test is on the merge.
+                    if (isVoidGraphExitType(nodeTypeOf(draft.ref(ref)))) {
+                        statement = ref;
                     }
                 } else if (writesForRegionOf(body, draft.ref(id))) {
                     statement = ref;
@@ -777,13 +657,13 @@ void Builder::layRegionWriteEdges() {
                 if (header == nullptr) {
                     return false;
                 }
-                // The JOIN and not the BRCH, for the reason the collection above names: the BRCH
+                // The merge and not the BRCH, for the reason the collection above names: the BRCH
                 // stands outside its arms and an edge that names it crosses the branch's cut, while
-                // the JOIN is a node of the region the branch is written in and runs once the arm
+                // the merge is a node of the region the branch is written in and runs once the arm
                 // that is taken is done.
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (header->kind == runtime::GCNodeKind::Brch) {
-                    statement = runtime::branchJoinOf(draft, owner);
+                    statement = owner;
                 } else if (runtime::ownsControlRegions(header->kind)) {
                     // A LOOP and an EACH are the same statement in this reading: what they own --
                     // a LOOP's condition and body, an EACH's condition and body -- are regions of
@@ -831,7 +711,7 @@ void Builder::layRegionWriteEdges() {
             // execution walk refuses a region whose result nothing the exit depends on reads, and a
             // write hanging off an unreachable GATE would be exactly the silent effect the promise
             // is about. So the value the region hands out is re-pointed at the GATE -- the owner's
-            // input where the owner reads it (the JOIN's `with`, the LOOP's), and the JOIN's place
+            // input where the owner reads it (the merge's `with`, the LOOP's), and the merge's place
             // in its block's chain where it does not (a branch written as a statement joins no
             // value). A region whose GATE can be made reachable neither way is left as it was.
             const auto gateOf =
@@ -843,14 +723,14 @@ void Builder::layRegionWriteEdges() {
                 }
                 // The value the region hands out is not always the node the region's own exit
                 // names. A branch carries a `var` its arms write as the branch's value:
-                // the arm `then sync { x = 3; x = 4; println(1); println(2) }` hands the JOIN the
+                // the arm `then sync { x = 3; x = 4; println(1); println(2) }` hands the merge the
                 // value the write stored, while its own exit is the `sync` block's GATE over the
                 // block's tail
-                // -- the second `println`, whose type is `void`. The JOIN then reads the write's
+                // -- the second `println`, whose type is `void`. The merge then reads the write's
                 // value and never the arm's exit, so the arm's statements would be hung on a node
                 // nothing reads (`test/cases/linear/runtime/order_edges_regions.cml`: the two
                 // prints did not run and the graph lost them). What the region hands out is what
-                // its reader takes from it -- for an arm, the JOIN's `with` slot of that arm -- and
+                // its reader takes from it -- for an arm, the merge's `with` slot of that arm -- and
                 // the GATE below forwards that value with the region's writes beside it, which is
                 // the very node the reader was reading.
                 runtime::gc_node_ref_t owner  = runtime::kInvalidNodeRef;
@@ -865,10 +745,7 @@ void Builder::layRegionWriteEdges() {
                     }
                     if (const runtime::DraftNodeHeader *header = draft.header(owner);
                         header != nullptr && header->kind == runtime::GCNodeKind::Brch) {
-                        join = runtime::branchJoinOf(draft, owner);
-                        if (join != runtime::kInvalidNodeRef && !draft.alive(join)) {
-                            join = runtime::kInvalidNodeRef;
-                        }
+                        join = owner;
                     }
                     reader           = join != runtime::kInvalidNodeRef ? join : owner;
                     const auto reads = [&draft](
@@ -881,9 +758,10 @@ void Builder::layRegionWriteEdges() {
                                        reads(draft.withInputsOf(reader), given);
                     if (!readerReadsGiven && join != runtime::kInvalidNodeRef &&
                         draft.region(region).kind == runtime::GCRegionKind::Arm) {
-                        // The arm's own slot: the arm reads nothing here, the JOIN does.
+                        // The arm's own slot: the arm reads nothing here, the merge does.
                         const uint32_t index = draft.region(region).index;
-                        const auto slots     = draft.withInputsOf(join);
+                        const auto joined    = draft.normInputsOf(join);
+                        const auto slots     = joined.empty() ? joined : joined.subspan(1);
                         if (index < slots.size() && slots[index] != runtime::kInvalidNodeRef &&
                             draft.alive(slots[index]) &&
                             nodeTypeOf(draft.ref(slots[index])) != nullptr) {
@@ -940,11 +818,11 @@ void Builder::layRegionWriteEdges() {
                 }
                 // Who reads what the region hands out. For an arm, the region's `owner` is the BRCH
                 // -- the node whose running is the arm's running -- while the value the arm hands
-                // out is read by the JOIN the branch closes, as that JOIN's `with` input: an arm's
+                // out is read by the merge the branch closes, as that merge's `with` input: an arm's
                 // value is nobody's norm input and the BRCH's inputs are the condition. A GATE hung
                 // on the BRCH would therefore be read by nothing, and the arm's writes would be
-                // laid on a carrier that never runs; the reader asked here is the JOIN, which is
-                // the "the JOIN's `with`" this function's own rule names. The region's value is
+                // laid on a carrier that never runs; the reader asked here is the merge, which is
+                // the "the merge's `with`" this function's own rule names. The region's value is
                 // re-pointed at the GATE in that input, so the arm runs -- and its writes run --
                 // exactly when the value it hands out is read.
                 //
@@ -987,14 +865,14 @@ void Builder::layRegionWriteEdges() {
                     draft.setSyncInputs(gate, gateSync);
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
-                    // re-point and the GATE takes the JOIN's place in the block's chain instead:
-                    // the JOIN's old sync predecessor becomes the GATE's, and the JOIN waits on the
-                    // GATE. That is one order edge on a JOIN that joins no value, which carries no
+                    // re-point and the GATE takes the merge's place in the block's chain instead:
+                    // the merge's old sync predecessor becomes the GATE's, and the merge waits on the
+                    // GATE. That is one order edge on a merge that joins no value, which carries no
                     // type and is legal there. This is the `match` arm of
-                    // `test/cases/opt/e9/rc23_seed429_sync_arm.cml`, whose JOIN joins no value at
+                    // `test/cases/opt/e9/rc23_seed429_sync_arm.cml`, whose merge joins no value at
                     // all.
                     //
-                    // Legal only when the JOIN is in the GATE's own region: a sync edge that joins
+                    // Legal only when the merge is in the GATE's own region: a sync edge that joins
                     // two blocks is what the commit refuses ("sync edge 28 -> 5 joins two blocks:
                     // 28 is in the block of region 2 and 5 in region 0"). A region whose exit
                     // nothing of its own reads is then left as it is, like any other unreachable
@@ -1301,10 +1179,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
     // written), which made the warning contradict its own text and `-Werror` refuse a legal
     // program.
     //
-    // The second is a variable that kept its cell: there the read is a `:var/get` of the cell and
-    // the edge runs from the write to that read, because the store's result is the cell's new
-    // state. `needed` cannot answer this one either -- a `sync` body chains every statement into
-    // the next one's CTRL and SYNC inputs, so the walk holds a store whose result nobody reads.
+    // The second is a `sync` body, which chains every statement into the next one's CTRL and SYNC
+    // inputs: the walk `needed` stands for holds a store whose result nobody reads.
     //
     // So the value is read when any of these holds: the node computing the stored value has a user
     // other than the write; the write has a user that takes its result as a value; or the stored
@@ -1313,7 +1189,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
     // has no user to be found). A compound assignment (`+=`, `-=`, ...) computes the value it
     // stores itself, so it has no operand to ask about and the walk is its whole answer.
     const auto storedValueIsRead = [&](draft_node_ref_t writeId, GCT::AssignmentForm form) {
-        if (form != GCT::AssignmentForm::Plain && form != GCT::AssignmentForm::Owned) {
+        if (form != GCT::AssignmentForm::Plain) {
             return false;
         }
         const auto operands = draft.normInputsOf(writeId);
@@ -1328,10 +1204,9 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
                 }
             }
         }
-        // The write's result, taken as a value: the `:var/get` of a variable that kept its cell,
-        // and every read standing after it. Another store of the same variable is not a read --
-        // `t = 1; t = 2` hands the cell's state on and reads neither value -- so a store is
-        // skipped.
+        // The write's result, taken as a value: every read standing after it. Another store of the
+        // same variable is not a read -- `t = 1; t = 2` hands the cell's state on and reads neither
+        // value -- so a store is skipped.
         for (auto users : {draft.normUsersOf(writeId), draft.withUsersOf(writeId)}) {
             for (draft_node_ref_t user : users) {
                 if (!draft.alive(user)) {
@@ -1621,7 +1496,7 @@ std::string Builder::describeEffect(
     case runtime::GCNodeKind::Func:
         subject = std::format("The call of '{}'", inside->funcTarget(effect)->name());
         break;
-    case runtime::GCNodeKind::Join:
+    case runtime::GCNodeKind::Brch:
         subject = "The branch";
         break;
     case runtime::GCNodeKind::Loop:
@@ -1967,7 +1842,7 @@ void Builder::reportUnusedFallibleValues() {
             case runtime::GCNodeKind::Oper:
             case runtime::GCNodeKind::Func:
             case runtime::GCNodeKind::Call:
-            case runtime::GCNodeKind::Join:
+            case runtime::GCNodeKind::Brch:
                 break;
             default:
                 continue; // not the result of an evaluation
@@ -1975,7 +1850,7 @@ void Builder::reportUnusedFallibleValues() {
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
             // sync edge.
             const bool ordered = !draft.syncUsersOf(id).empty();
-            // The arms of a JOIN that joins nothing that actually give a value: the written arm
+            // The arms of a merge that joins nothing that actually give a value: the written arm
             // of an `if` without `else` and the `null` the empty arm hands over are two WITH
             // inputs, so the number of inputs says nothing -- the `null` placeholder is a void
             // value no arm could have written and no error can be lost in it.
@@ -1987,15 +1862,18 @@ void Builder::reportUnusedFallibleValues() {
                 }
                 return !isVoidGraphExitType(nodeTypeOf(armValue));
             };
-            if (nodeIsKind(node, runtime::GCNodeKind::Join) &&
+            // The arms' values follow the selector in a branch's normal inputs.
+            const auto branchInputs = draft.normInputsOf(id);
+            const auto armValues    = branchInputs.empty() ? branchInputs : branchInputs.subspan(1);
+            if (nodeIsKind(node, runtime::GCNodeKind::Brch) &&
                 isVoidGraphExitType(nodeTypeOf(node)) && (ordered || isExit(id)) &&
-                std::ranges::count_if(draft.withInputsOf(id), givesAValue) == 1) {
+                std::ranges::count_if(armValues, givesAValue) == 1) {
                 // An `if` without `else`: the join takes nothing, so what an arm gives is
                 // dropped where the arm ends. A branch with two arms is answered where its arms
                 // end instead (`ExitInUnusedBranch`, `unused_arm_exit`): both arms hand a value to
-                // a JOIN that joins nothing, and the JOIN is a statement of the region when a
+                // a merge that joins nothing, and the merge is a statement of the region when a
                 // write reaches the exit, so `ordered` alone does not tell the two shapes apart.
-                for (draft_node_ref_t armId : draft.withInputsOf(id)) {
+                for (draft_node_ref_t armId : armValues) {
                     node_handle_t value = draft.ref(armId);
                     if (nodeIsKind(value, runtime::GCNodeKind::Gate) &&
                         !normInputsOf(value).empty()) {
@@ -2010,7 +1888,7 @@ void Builder::reportUnusedFallibleValues() {
             }
             if (isExit(id) || !draft.normUsersOf(id).empty() || !draft.withUsersOf(id).empty() ||
                 discardedValues_.contains(node) ||
-                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Join))) {
+                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Brch))) {
                 // A branch whose value nothing takes is answered where its arms end -- their
                 // exits are reported, and an `if` without `else` is answered above -- so what is
                 // reported here is the result of an evaluation: a call, an operator.
@@ -2072,187 +1950,6 @@ void Builder::rejectNameWithoutValue(
     }
     diags_->of(SemanticDiag::FunctionNameAsValue).atOrigin(origin->origin()).commit(name, what);
     throw BuildAbortException();
-}
-
-void Builder::markNonRetainingReads() {
-    // A read `r` of a variable becomes `:var/peek`, which leaves the proof that the variable's
-    // value has no other observer standing, when the array it reads can be referred to by
-    // nothing but the variable once the users of `r` have run, and they all run before the
-    // variable can be written again. Then the next `acc = acc->append<v>` may still change the
-    // array in place: nobody can see the difference. The conditions, every one required:
-    //
-    //  1. `r` was made in a sync block, so the sync chain orders it (syncedReads_).
-    //  2. `r` is not the value of its graph (returned, the exit): that value leaves.
-    //  3. Every user of `r` is an operator node in the sync chain, declared pure (no state, so
-    //     the result is all it leaves behind), whose result type holds no reference to an
-    //     array: a number, a bool, a string or nothing (`len`, `contains`, `==`, `<`, `[]`
-    //     of an array of numbers, `format`). A call, a branch, a closure, a literal holding
-    //     the value, a `let` used later by such a node: any of them keeps `r` a `:var/get`.
-    //     Two things are read through rather than counted, and only where `r` can hand an array
-    //     out: a pure computation that stands off the chain (5.3 leaves it off, so its place in
-    //     the chain says nothing about when it runs -- its own readers are the ones that count),
-    //     and a GATE, which forwards a value into the chain without observing it and is built at
-    //     the chain's end. A value copied by value has no array to hand out, so for it every user
-    //     is counted as before.
-    //  4. No node made between `r` and its last user may write the variable: no operator
-    //     that is neither pure nor state-only (the assignments, `:op/assn_owned` among them,
-    //     effects), no call and no branch (their bodies may write it through a capture). The
-    //     chain runs the nodes in the order they were made, so the users of `r` run before any
-    //     later writer.
-    //  5. The graph has no writer outside the chain (made in a nested block that is not a
-    //     sync block), which could run between `r` and its users.
-    //
-    // Anything not covered keeps the read a `:var/get`, which clears the mark: at worst the
-    // next append copies, as it would without this. The decision is made here, once the
-    // graph is complete; the passes treat both reads alike (oper::isVariableRead).
-    auto &table              = camel::core::OperatorTable::instance();
-    const auto referenceFree = [](Type *type) {
-        return type != nullptr && (type->code() == TypeCode::String || !isGCTraced(type->code()));
-    };
-    const auto mayWrite = [&](node_handle_t node) {
-        switch (nodeKindOf(node)) {
-        case runtime::GCNodeKind::Oper: {
-            const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-            // A call a pass wrote by URI alone records no declaration here: nobody stated what it
-            // writes, so it is read as a writer, the same answer an operator with no traits gets.
-            if (op == nullptr) {
-                return true;
-            }
-            const auto traits = table.find((*op)->uri());
-            return !traits.has_value() || (!traits->pure && !traits->stateOnly);
-        }
-        case runtime::GCNodeKind::Call:
-        case runtime::GCNodeKind::Func:
-        case runtime::GCNodeKind::Brch:
-            return true;
-        default:
-            return false;
-        }
-    };
-    // Condition 5, per graph.
-    std::unordered_map<runtime::GraphTransaction *, bool> unchainedWriter;
-    const auto hasUnchainedWriter = [&](runtime::GraphTransaction *transaction) {
-        if (auto it = unchainedWriter.find(transaction); it != unchainedWriter.end()) {
-            return it->second;
-        }
-        const auto &draft = transaction->graph();
-        bool found        = false;
-        for (draft_node_ref_t id = 0; !found && id < draft.nodeSlotCount(); ++id) {
-            if (draft.alive(id)) {
-                node_handle_t node = draft.ref(id);
-                found              = mayWrite(node) && !chainedNodes_.contains(node);
-            }
-        }
-        return unchainedWriter[transaction] = found;
-    };
-    const oper_group_ptr_t peekGroup = internalOperatorGroup(camel::core::oper::VarPeek);
-    const std::vector<StaticArg> statics(1);
-
-    for (node_handle_t read : syncedReads_) {
-        // A synced read names the graph it was made in, and that graph is handed over when its body
-        // is complete and released with its builder: `nodeTransactionOf` would then assert that the
-        // read has an owner (builder_support.h, `nodeGraphOf`). Nothing is left to mark in a graph
-        // that is gone, so such a read is skipped instead -- and it is skipped for the graph the
-        // read was made in, not for whichever graph the allocator put at its address since.
-        auto *owner = DraftGraphBuilder::fromRef(read);
-        if (owner == nullptr) {
-            continue;
-        }
-        runtime::GraphTransaction *transaction = &owner->transaction();
-        const auto &draft                      = transaction->graph();
-        const draft_node_ref_t id              = nodeIdOf(read);
-        if (!draft.alive(id) || id == draft.exitNode() || id == draft.outputNode() ||
-            id == draft.returnNode()) {
-            continue; // condition 2
-        }
-        draft_node_ref_t lastUser = id;
-        bool keeps                = false;
-        size_t users              = 0;
-        // The nodes that decide the read: the nodes reading it, and -- through a pure computation
-        // that reads it -- the nodes reading that computation, because such a node runs when its
-        // own readers need it and its result is consumed where they are (design principles 3.1;
-        // edges.cn.md 5.3 keeps a pure infallible computation off the chain, so standing off the
-        // chain says nothing about when it runs). Both are walked so that condition 4 counts the
-        // last reader of the *result*, not the last node that happens to name the read: a `len`
-        // read by a `println` written after the next append is consumed after it.
-        //
-        // What a node reached this way can do is order, not observe: a reader of a computation
-        // that hands out no reference cannot hold the array, so it decides nothing here, and a
-        // GATE forwards a value into the block's chain without observing it -- `closeChainOver`
-        // builds it at the chain's end, so counting it would place the last reader after every
-        // writer in the block. A node that reads the array itself is the one that decides it, and
-        // only a pure computation is not an observer.
-        //
-        // All of this is about a value that can hand an array out. A value copied by value has
-        // nothing to hand out, and there the read keeps the form it always had.
-        const bool handsOutReference = !referenceFree(nodeTypeOf(read));
-        std::vector<std::pair<draft_node_ref_t, bool>> pending;
-        for (auto inputs : {normUsersOf(read), withUsersOf(read)}) {
-            for (draft_node_ref_t userId : inputs) {
-                pending.emplace_back(userId, false);
-            }
-        }
-        std::vector<draft_node_ref_t> seen;
-        while (!pending.empty() && !keeps) {
-            const auto [userId, reached] = pending.back();
-            pending.pop_back();
-            if (std::ranges::find(seen, userId) != seen.end()) {
-                continue;
-            }
-            seen.push_back(userId);
-            node_handle_t user = draft.ref(userId);
-            if (handsOutReference && nodeIsKind(user, runtime::GCNodeKind::Gate)) {
-                for (auto inputs : {normUsersOf(user), withUsersOf(user)}) {
-                    for (draft_node_ref_t next : inputs) {
-                        pending.emplace_back(next, true);
-                    }
-                }
-                continue;
-            }
-            ++users;
-            lastUser               = std::max(lastUser, userId);
-            // A call a pass wrote by URI alone records no declaration here, so it is not known
-            // to be a pure computation: the value stays kept, the same answer an operator whose
-            // record states an effect gets (`nodeKeepsItsInput` reads it that way too).
-            const oper_idx_ptr_t *userOp =
-                nodeIsKind(user, runtime::GCNodeKind::Oper) ? nodeGraphOf(user)->operTarget(user)
-                                                            : nullptr;
-            const bool computation =
-                userOp != nullptr &&
-                table.effectOf((*userOp)->uri()) == camel::core::sem::Effect::Pure &&
-                referenceFree(nodeTypeOf(user));
-            if (!computation) {
-                keeps = keeps || !reached; // condition 3: a node reading the array itself
-                continue;
-            }
-            if (chainedNodes_.contains(user)) {
-                continue; // a pure computation the chain holds: it runs where it stands
-            }
-            if (!handsOutReference) {
-                keeps = true; // condition 3, as it always was for a value copied by value
-                continue;
-            }
-            for (auto inputs : {normUsersOf(user), withUsersOf(user)}) {
-                for (draft_node_ref_t next : inputs) {
-                    pending.emplace_back(next, true);
-                }
-            }
-        }
-        if (keeps || users == 0) {
-            continue;
-        }
-        for (draft_node_ref_t between = id + 1; !keeps && between < lastUser; ++between) {
-            keeps = draft.alive(between) && mayWrite(draft.ref(between)); // condition 4
-        }
-        if (keeps || hasUnchainedWriter(transaction)) {
-            continue;
-        }
-        node_handle_t cell = draft.ref(normInputsOf(read).front());
-        const auto peek    = peekGroup->resolve({}, {nodeTypeOf(cell)}, statics);
-        GUARD(peek.has_value(), "__var_peek__ rejected a variable.");
-        nodeGraphOf(read)->retargetOperNode(read, peekGroup, *peek);
-    }
-    syncedReads_.clear();
 }
 
 void Builder::rejectDiscardedValue(BodyKey body) {
@@ -2323,8 +2020,7 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     }
     // A name built as a value is assignable just as the cell was, so the advice to
     // write the result to it still holds: the same reading, with the name standing for its value.
-    if (target != nullptr &&
-        (isVariable(target) || capturePortOfAVariable(target) || nameIsSsa(call->at(1)->name()))) {
+    if (target != nullptr && nameIsSsa(call->at(1)->name())) {
         const std::string variable = call->at(1)->name();
         fix = text.empty() ? std::format(
                                  "; to change the variable '{0}', bind it to the result: "

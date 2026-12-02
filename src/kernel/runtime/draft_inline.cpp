@@ -538,12 +538,12 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
     return false;
 }
 
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
 ///
 /// Asked of the regions, which is where an arm says what is in it (docs/design/effects/edges.cn.md
 /// 5.2). This is not a reachability walk from every BRCH through the nodes its edges reach,
-/// stopped at the JOIN -- the only way into an arm such a walk has is the ctrl edge the builder
+/// stopped at the merge -- the only way into an arm such a walk has is the ctrl edge the builder
 /// draws from the BRCH to the arm's first node. That edge is a position the regions already carry,
 /// and the answer here decides something else: whether binding constants into a call may unroll a
 /// recursion (collectDirectFuncSpecializations). Reading it off the edge would mean that deleting
@@ -1575,9 +1575,9 @@ bool specializeDirectFuncInDraft(
     init.withInputs  = withInputs;
     const auto *type = specializedGraph->funcType();
     if (type != nullptr) {
-        camel::core::type::Type *value = writtenCaptures != 0
-                                             ? callValueTypeOf(*specializedGraph, writtenCaptures)
-                                             : (type->hasExitType() ? type->exitType() : nullptr);
+        camel::core::type::Type *value =
+            writtenCaptures != 0 ? callValueTypeOf(*specializedGraph, writtenCaptures)
+                                 : (type->hasExitType() ? type->loweredExitType() : nullptr);
         if (value != nullptr) {
             init.dataType = value;
         }
@@ -1811,7 +1811,7 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 /// edge the region owner must not take, and the comprehension inside an inlined function then
 /// reached the runtime unplanned (`loop_frame.h` refused the iteration space).
 bool nodeOwnsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Join || kind == GCNodeKind::Loop ||
+    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop ||
            kind == GCNodeKind::Each;
 }
 
@@ -1883,7 +1883,7 @@ gc_node_ref_t spliceChainAnchor(
 ///
 /// Only the body's nodes in the block the call itself is a statement of are ordered: what the body
 /// does inside a region of its own (the parts of a loop, the arms of a branch) is laid out by that
-/// region's rules (5.2 and the Join/Loop layout), and an ordering never leaves the region that
+/// region's rules (5.2 and the Brch/Loop layout), and an ordering never leaves the region that
 /// holds it (4.6). A BRCH or LOOP takes the incoming wait itself; no edge reaches into an arm or
 /// part from outside.
 void addSpliceOrderEdges(
@@ -1904,13 +1904,12 @@ void addSpliceOrderEdges(
             continue;
         }
         for (gc_node_ref_t pred : before) {
-            pred = chainExitOf(draft, pred);
             if (pred != id && draft.alive(pred) && controlRegionOf(draft, pred) == blockRegion) {
                 draft.appendOrderDependency(id, pred);
             }
         }
         for (gc_node_ref_t user : after) {
-            const gc_node_ref_t exit = chainExitOf(draft, id);
+            const gc_node_ref_t exit = id;
             if (exit != user && draft.alive(exit) && draft.alive(user) &&
                 splicedBodyNeedsOrder(transaction, user) &&
                 controlRegionOf(draft, user) == blockRegion) {
@@ -2042,6 +2041,12 @@ void resolvePlaceForks(GraphDraft &draft) {
     const auto inBlock     = [&](gc_node_ref_t a, gc_node_ref_t b) {
         return sameSyncBlock(draft, a, b);
     };
+    // A GATE waits for any number of nodes, so the gates that wait behind a statement are not
+    // statements that follow it: only a node that takes the place after it is a follower.
+    const auto isFollower = [&](gc_node_ref_t n) {
+        const DraftNodeHeader *h = draft.header(n);
+        return occupiesChainPlace(draft, n) && h != nullptr && h->kind != GCNodeKind::Gate;
+    };
     // Does `from` wait on `target`, directly or through any edge kind? The place is moved only
     // where the answer is no: a statement's place may not be one that waits on the statement itself
     // (the graph would lie on a cycle of inputs). An exhausted walk answers yes, because not
@@ -2127,7 +2132,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
         size_t followers = 0;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != n && isStatement(user) && inBlock(user, pred)) {
+            if (user != n && isFollower(user) && inBlock(user, pred)) {
                 ++followers;
             }
         }
@@ -2152,7 +2157,7 @@ void resolvePlaceForks(GraphDraft &draft) {
             gc_node_ref_t next = kInvalidNodeRef;
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (user == n || !isStatement(user) || !inBlock(user, pred)) {
+                if (user == n || !isFollower(user) || !inBlock(user, pred)) {
                     continue;
                 }
                 ++count;
@@ -2474,7 +2479,11 @@ DraftInlineResult inlineCallableInDraft(
             for (gc_node_ref_t pred : waitPreds) {
                 if (calleeHasSyncChain && draft.alive(pred) && draft.alive(targetId) &&
                     isChainStatement(draft, targetId) && sameSyncBlock(draft, targetId, pred) &&
-                    draft.syncInputsOf(targetId).empty() && draft.syncUsersOf(pred).empty()) {
+                    draft.syncInputsOf(targetId).empty() &&
+                    std::ranges::all_of(draft.syncUsersOf(pred), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     (void)draft.appendChainStatement(targetId, pred);
                 } else if (splicedBodyNeedsOrder(transaction, targetId)) {
                     if (controlRegionOf(draft, targetId) == controlRegionOf(draft, pred)) {
@@ -2703,7 +2712,11 @@ DraftInlineResult inlineCallableInDraft(
                     !seen.insert(current).second) {
                     continue;
                 }
-                if (isBodyStatement(current) && draft.syncUsersOf(current).empty()) {
+                if (isBodyStatement(current) &&
+                    std::ranges::all_of(draft.syncUsersOf(current), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     pred = current;
                     break;
                 }

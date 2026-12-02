@@ -4,10 +4,9 @@
 /*
  * The value of an expression: the data a literal carries (literalDataInType, visitDataNode,
  * nativeValueNode), a name read and a dereference (visitNRefNode, visitDRefNode), and a cast
- * (visitCastNode), with the reading of which written value a name gives and which write a node
- * follows (modifierOf, recordWrite, valueVersionOf, orderAfterLastWriter).
+ * (visitCastNode).
  *
- * A body's variables are in builder_variables.cpp, `with` and the access expression in
+ * A body's variable operators are in builder_variables.cpp, `with` and the access expression in
  * builder_with.cpp, and the layout of a body for direct SSA construction in builder_ssa.cpp.
  */
 
@@ -15,7 +14,6 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/trace.h"
-#include "ssa_lowering.h"
 #include <format>
 
 #include "camel/compile/gir/static_function.h"
@@ -418,11 +416,15 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     // here (design principles 5.4).
     const bool typedCell = gct->size() > 0 && gct->at(0)->type() == GCT::NodeKind::TYPE;
     node_handle_t node{};
+    // A `var` declared with only its type has no value until the first write, and no cell on the
+    // SSA lowering: the name is declared, and its first value is the first write.
+    const bool unassigned = typedCell && isVar;
+    Type *unassignedType  = nullptr;
     try {
         if (Type *declared = GCT::Tree::of(gct)->nativeValueTypeOf(gct)) {
             node = nativeValueNode(gct, declared);
-        } else if (typedCell) {
-            node = newVariableOfType(visitTypeNode(gct->at(0)));
+        } else if (unassigned) {
+            unassignedType = visitTypeNode(gct->at(0));
         } else {
             node = functionValueOf(valueNodeOf(visit(gct->at(0))), gct);
             // A `let` names a value, not the name it was read from: a state the loop head carries
@@ -485,108 +487,41 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         LEAVE("NREF");
         return node;
     }
-    // `var` x = e` binds x to a new variable holding the value of e; `let x = e` binds it to
-    // that value. A cell that was made with only its type is already the variable.
-    //
-    // A `var` whose every read and every write lies in the region that declares it is built as a
-    // value: the name is bound to the value, an assignment rebinds it, and no cell is made
-    // ( same-region local
-    // `var`s). The decision is the scan's, taken once, before this body was built, so it is the
-    // same for every build of the body and does not depend on how the body is built.
-    //
-    // A `var` whose value is a counted handle is a value in one more shape: a closure that only
-    // reads the name captures the handle itself and the cell is not there to be shared. A cell
-    // holding a handle would have no row for its hold in the plan and the run would find no handle
-    // to count, so a box behind such a cell is released while the name still holds
-    // it -- `state::get` of a disposed handle. A handle is a value and a name of one needs no cell
-    // (design principles 3.5), so the cell goes rather than being taught to hold.
-    Type *heldValue     = node != nullptr ? valueTypeOf(nodeTypeOf(node)) : nullptr;
-    const bool aHandle  = isVar && !typedCell && RefType::is(heldValue);
-    const bool ssaValue = isVar && !typedCell && ssaDeclarationIsEligible(gct, ident, aHandle);
-    // The new lowering answers for the flat class only: a `var` whose every read and every write
-    // stays in the region that declares it, which is exactly what a declaration built as a value
-    // is. Anything else stops here, by the name of the class it belongs to, before any of it is
-    // built: a cell made behind the reader's back is the default this path exists to rule out.
-    if (isVar && lowering_ == LoweringMode::Ssa && !ssaValue) {
-        LoweringClass kind = LoweringClass::Flat;
-        if (!typedCell && !aHandle) {
-            switch (ssaDeclarationRefusal(gct)) {
-            case SsaRefusal::Arm:
-                kind = LoweringClass::Arm;
-                break;
-            case SsaRefusal::LoopCarried:
-                kind = LoweringClass::LoopCarried;
-                break;
-            case SsaRefusal::Captured:
-                kind = LoweringClass::Captured;
-                break;
-            case SsaRefusal::ExportedValue:
-                kind = LoweringClass::ExportedValue;
-                break;
-            case SsaRefusal::PathWrite:
-                kind = LoweringClass::PathWrite;
-                break;
-            case SsaRefusal::VarArgument:
-                kind = LoweringClass::VarArgument;
-                break;
-            case SsaRefusal::None:
-                kind = LoweringClass::Flat;
-                break;
+    // `var x = e` binds x to the value of e, and an assignment rebinds the name: the environment
+    // is where the name's declaration lives, and a `let` is the same binding without one.
+    node_handle_t bound = node;
+    bool success        = insertNode(ident, bound);
+    if (success && unassigned) {
+        // Nothing stands for the name yet: a write gives it its first value, and a read before
+        // that is not one the program can write.
+        ssa_.declare(nodeScope_, ident, gct, unassignedType);
+        if (unassignedType != nullptr) {
+            Type *payload = unassignedType->widened();
+            Type *slot    = asNullable(payload) != nullptr ? payload : TupleType::nullable(payload);
+            generatorSlots_.push_back({ident, payload, slot});
+            // What an unwritten slot holds: `null` in the slot's type. The desugaring starts the
+            // first pull from it by this name.
+            node_handle_t zero = currGraph_->addStaticDataNode(Data::null());
+            if (node_handle_t entered = checkValue(zero, slot, gct)) {
+                zero = entered;
             }
+            insertNode("__gen_zero_" + ident, zero);
         }
-        const std::string shape = typedCell
-                                      ? "a `var` declared with only its type"
-                                      : (aHandle ? "a `var` holding a counted handle" : ident);
-        // The report says which lowering has no answer and points at the construct's own place.
-        // This is a shape a program writes -- the default lowering builds it -- so the diagnostic
-        // is about the option that was asked for, not about the compiler's state.
-        diags_->of(SemanticDiag::LoweringNotImplemented)
-            .atOrigin(gct->origin())
-            .commit(loweringClassName(kind), "the `var` " + shape);
-        throw BuildAbortException();
+        LEAVE("NREF");
+        return node;
     }
-    // The version the name stands for, and the cell the declaration would have made left to the
-    // first use that leaves the declaring context (materializeCell): a read or a write met in
-    // another epoch, another arm, another loop body or another graph, makes the cell then. A
-    // counted handle keeps the cell path (a cell over a box is released while the name still holds
-    // it, see above), and so does a cell made with only its type.
-    //
-    // Asked only in `Ssa` mode, and it is the same word as `ssaValue`'s: the two together are the
-    // new lowering. In `Ssa` mode the refusal above answers every declaration the scan does not
-    // build as a value, so this binding is not made there either -- it is not made in either mode
-    // today. It stays where the arm and the loop-carried classes will be built: their cells are
-    // made by a use leaving the arm or the body, which is the shape this binding records (a
-    // version, the epoch it was bound in, the declaration it came from, and the region a cell
-    // belongs in). The default lowering makes the cell at the declaration, as it always did.
-    const bool lazyValue = lowering_ == LoweringMode::Ssa && isVar && !typedCell && !aHandle &&
-                           !ssaValue && node != nullptr;
-    node_handle_t bound  = node;
-    if (isVar && !typedCell && !ssaValue && !lazyValue) {
-        bound = newVariable(node);
-    }
-    if (isVar && !ssaValue && !lazyValue) {
-        // The cell is created by its declaration: that is its place in the source.
-        registerNodeOrigin(context_, bound, gct, "gir.var");
-    }
-    bool success = insertNode(ident, bound);
-    if (success && ssaValue) {
+    if (success && isVar) {
         // The name stands for the value it was given: the declaration the reads take, and the entry
-        // a write replaces. The type the entry keeps is the type the cell would have held, which is
-        // `:var/new`'s value type, so a later write enters it as a store into that cell did.
+        // a write replaces. The type the entry keeps is the type the cell would have held, which a
+        // later write enters its value as.
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
-        ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
-    }
-    if (success && isVar && !ssaValue && !lazyValue) {
-        originNames_.try_emplace(bound, ident);
-    }
-    if (success && lazyValue) {
-        // The name stands for the value it was given, in the epoch it was given in, and the region
-        // this context inserts into is where the cell is made if a use ever leaves it.
-        versionBound_[bound] = VersionBinding{
-            contextEpoch_,
-            gct,
-            ident,
-            currGraph_ != nullptr ? currGraph_->transaction().edit().insertRegion() : 0u};
+        const SsaEnv::decl_key_t declared =
+            ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
+        if (const auto slot = activeSlots_.find(ident); slot != activeSlots_.end() &&
+                                                        currGraph_->name() == "__gen_step__" &&
+                                                        slot->second.slot != slot->second.payload) {
+            ssa_.markSlot(declared, slot->second.payload);
+        }
     }
     if (!success) {
         diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(ident);
@@ -621,236 +556,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     return node;
 }
 
-std::optional<node_handle_t> Builder::modifierOf(node_handle_t node) const {
-    if (node == nullptr) {
-        return std::nullopt;
-    }
-    auto *graph  = nodeGraphOf(node);
-    auto graphIt = nodeModifierMaps_.find(graph);
-    if (graphIt == nodeModifierMaps_.end()) {
-        return std::nullopt;
-    }
-    auto it = graphIt->second.find(nodeIdOf(node));
-    if (it == graphIt->second.end()) {
-        return std::nullopt;
-    }
-    return graph->view().ref(it->second);
-}
-
-void Builder::setModifier(node_handle_t input, node_handle_t modifier) {
-    GUARD(input != nullptr && modifier != nullptr, "Cannot record modifier for a null node.");
-    auto *inputGraph = nodeGraphOf(input);
-    GUARD(
-        inputGraph == nodeGraphOf(modifier),
-        "Modifier tracking must stay within a single compile graph.");
-    noteVariable(input);
-    nodeModifierMaps_[inputGraph][nodeIdOf(input)] = nodeIdOf(modifier);
-}
-
-void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throughCallee) {
-    if (!throughCallee) {
-        writesOf_[variable].push_back(exit);
-        // A write written here is the variable's new version: the value a branch carried for it
-        // stands for the write of that branch only, and stops being the version past this one.
-        carriedVersions_.erase(variable);
-    }
-    // `A(i); modify(i); B(i)` gives A -> modify -> B (design principles log 2.6). The second half
-    // follows from setModifier. The first half is the read this write meets: every read takes the
-    // version the write before it produced, and a read written before the first write reads the
-    // cell `:var/new` made (docs/design/effects/edges.cn.md 5.6). So the writes written after a
-    // read are ordered after it, and that holds whether the write is a statement of a `sync`
-    // block or not: where a read is written is what decides the value it sees, and a body that is
-    // not synchronised does not move a read past a write written below it.
-    //
-    // This is where the rule is written and it is the whole of it (docs/design/effects/edges.cn.md
-    // 5.6): for one cell, a write is ordered after every read since
-    // the write before it. A chain place is not the carrier of that order -- a read is not a
-    // statement of the chain, and the pure node a read stands beside may leave the chain -- so the
-    // order is written here, once, by the write. Rewrites and inlining keep the edge: it is an
-    // order edge of the pair, and replacing either end hands it to the replacement (4.6).
-    auto &uses = pendingUsesOf(variable);
-    {
-        // A read is not on a sync chain, so the write is ordered after it by an order edge: the
-        // read has to see the value as it was before the write changes it (docs/design/effects/
-        // edges.cn.md 5.6). An order the read's value already carries to the write over the data
-        // path is not written again: `x = x + 1` and the `x += 1` that is the same thing hand the
-        // read's value to the operator the write stores, so the write runs after the read already
-        // (design principles 2.1, 3.5).
-        //
-        // A write that is a region itself -- the JOIN a branch's arms write to, or a LOOP -- takes
-        // the read as a control input instead, the way it takes the last write of its parts
-        // (mergeArmVariables links an arm's writer to the JOIN as a control input). A region is
-        // laid out as one piece: what its regions read from outside and what the region node
-        // itself is ordered by come before its parts, and everything the region node is ordered
-        // after comes last (src/execute/graph_runtime_support.cpp, the JOIN and LOOP blocks), so
-        // an order edge into the region node would run the read after the writes it has to see the
-        // cell before. A read this write cannot be ordered against -- a read in the region around
-        // the write, with the write in an arm or a loop body -- stays pending: the write that
-        // meets it is the region's own, and the region can order it.
-        std::vector<VariableUse> pending;
-        const camel::runtime::GCNodeKind exitKind = nodeKindOf(exit);
-        const bool regionExit                     = exitKind == camel::runtime::GCNodeKind::Join ||
-                                                    exitKind == camel::runtime::GCNodeKind::Loop;
-        for (const VariableUse &use : uses) {
-            // A read of the cell is the `:var/get` and the call that read a captured variable
-            // (docs/design/effects/edges.cn.md 5.6: both are reads). The write written after
-            // either of them is ordered after it, so the read sees the cell as it was before the
-            // write changed it.
-            const bool read =
-                use.isRead || nodeKindOf(use.node) == camel::runtime::GCNodeKind::Call;
-            if (!read || !sameGraph(use.node, currGraph_)) {
-                // An operation that used the variable itself and is not a read -- the JOIN of a
-                // branch that touched it -- is not ordered by a write: it stays pending so that
-                // the next write meets it, and a region merges it around its own (pendingUsesOf,
-                // mergeArmVariables).
-                if (!synced_) {
-                    pending.push_back(use);
-                }
-                continue;
-            }
-            if (regionExit) {
-                if (!hasDirectDataDependency(use.node, exit) && !dataPathReaches(use.node, exit)) {
-                    writeOrderLink(use.node, exit);
-                    continue;
-                }
-                pending.push_back(use);
-                continue;
-            }
-            // A read that stands in the region around this write -- the write in an arm or a
-            // loop body, the read in a region that encloses it -- is one this write cannot be
-            // ordered against: an order edge from it would enter the region (4.6). It stays
-            // pending for the write the region itself is, which takes it as a control input
-            // (`regionExit` above, `mergeArmVariables`). The target's generator machine holds
-            // exactly that shape: the dispatch's `:var/get` is a control input of the JOIN, and
-            // no order edge enters a region.
-            //
-            // A write that is a statement of a `sync` block is the exception the same rule gives
-            // another carrier: the branch is a statement of the chain, so the order the read has
-            // with it belongs on the node that owns the arm (`rehomeOrderEdges` moves the edge
-            // there), and the edge is written here as it was. Moving the read to the JOIN as well
-            // would take that edge away: `order_edges_regions` shape 2 loses the one order edge
-            // it pins on the `BRCH`.
-            const uint32_t readRegion = nodeDraftOf(use.node)->nodeRegion(nodeIdOf(use.node));
-            const uint32_t exitRegion = nodeDraftOf(exit)->nodeRegion(nodeIdOf(exit));
-            if (readRegion != exitRegion && !synced_) {
-                pending.push_back(use);
-                continue;
-            }
-            if (nodeTakesAnOrder(use.node) && nodeTakesAnOrder(exit) &&
-                !hasDirectDataDependency(use.node, exit) && !dataPathReaches(use.node, exit)) {
-                linkNodes(LinkType::Order, use.node, exit);
-                continue;
-            }
-            pending.push_back(use);
-        }
-        uses = std::move(pending);
-    }
-    // A store is one of the cell's known users (collapseNonEscapingVariableReads): a user the
-    // builder did not record -- a:var/take, a call handed the `var` -- makes the cell escape.
-    knownCellUsers_.insert(exit);
-    // The write before this one is ordered before it, and it is not this write's value: every
-    // write of a variable takes the cell :var/new made as its position, never the write before it
-    // (docs/design/effects/edges.cn.md 5.6; docs/design-principles.cn.md 3.1). An order edge only
-    // orders, so a write nothing reads still does not run (design principles 3.5, F3). Both ends
-    // have to be nodes an order can sit on, which is what 4.6 asks: a branch's writes meet at its
-    // JOIN, and the arm's own write carries the order from the write before the branch.
-    if (auto previous = modifierOf(variable); previous.has_value()) {
-        if (sameGraph(*previous, currGraph_) && linkCheek(*previous, exit) &&
-            nodeTakesAnOrder(*previous) && nodeTakesAnOrder(exit) &&
-            !hasDirectDataDependency(*previous, exit)) {
-            linkNodes(LinkType::Order, *previous, exit);
-        }
-    }
-    if (throughCallee && nodeKindOf(exit) == camel::runtime::GCNodeKind::Call) {
-        // The version this write was recorded over. A call through a function value is only a
-        // possible writer of a variable (the conservative writer set), so the write written before
-        // it has to keep running, and the version a read takes after the call names it: an order
-        // edge alone does not keep a write alive (design principles 3.5, F3).
-        //
-        // Two calls in a row are two writes of the variable, and the second one's "before" is the
-        // first call's version, not the cell: what the read after the second takes is the variable
-        // as both calls left it (`:var/after(:var/after(cell, call1), call2)`). valueVersionOf
-        // answers that for a preceding call as it answers it for a write (valueVersionOf's own
-        // `:var/after` row), so the chain is made here and nowhere else.
-        if (auto previous = modifierOf(variable);
-            previous.has_value() && sameGraph(*previous, currGraph_)) {
-            if (node_handle_t version = valueVersionOf(variable); version != nullptr) {
-                writeBeforeCall_[exit][variable] = version;
-            }
-        }
-    }
-    setModifier(variable, exit);
-    // A write of a captured variable is what callers of this graph have to see.
-    if (!throughCallee) {
-        if (auto captured = captureOriginOf_.find(variable); captured != captureOriginOf_.end()) {
-            captures_[nodeGraphOf(variable)].written.insert(captured->second);
-        }
-    }
-}
-
-uint32_t Builder::captureWriteMaskOf(const compile_graph_ptr_t &callee) const {
-    const auto table = capturedValues_.find(callee.get());
-    if (table == capturedValues_.end() || table->second.empty()) {
-        return 0;
-    }
-    // In the mask, bit k is the callee's k-th capture, in the order its ports were made: that is
-    // the order a call passes them in, after the declared `with` arguments (linkCaptureSites), and
-    // what the run time reads the versions from (GCFuncRef::reserved). Only a variable is written,
-    // so a capture of anything else never has its bit set.
-    const std::set<node_handle_t> written = capturedWritesOf(callee.get());
-    uint32_t mask                         = 0;
-    for (size_t k = 0; k < table->second.size(); ++k) {
-        if (!written.contains(table->second[k].origin)) {
-            continue;
-        }
-        // One word of payload carries the mask. A function that captures more than this and
-        // writes one of the later captures cannot hand its versions on: loud, not silent.
-        GUARD(
-            k < 32,
-            "A call can carry the new version of at most 32 captured variables; this callee "
-            "captures more.");
-        mask |= uint32_t{1} << k;
-    }
-    return mask;
-}
-
-Type *Builder::callValueTypeOf(const compile_graph_ptr_t &callee, uint32_t written) const {
-    Type *exit = callee->funcType()->exitType();
-    if (written == 0) {
-        return exit;
-    }
-    // The value is a tuple: the return value first, then the new version of each written
-    // variable, in the callee's capture order. A `void` callee has no return value to put
-    // first, and one that writes exactly one variable hands that version on directly, not
-    // wrapped in a tuple of one element (the value of a captured cell is a cell, which is what
-    // a read of the variable takes).
-    const bool hasExit = !isVoidGraphExitType(exit);
-    std::vector<Type *> parts;
-    if (hasExit) {
-        parts.push_back(exit);
-    }
-    const auto table = capturedValues_.find(callee.get());
-    if (table != capturedValues_.end()) {
-        for (size_t k = 0; k < table->second.size(); ++k) {
-            if ((written & (uint32_t{1} << k)) == 0) {
-                continue;
-            }
-            parts.push_back(nodeTypeOf(table->second[k].port));
-        }
-    }
-    if (parts.size() == 1) {
-        return parts.front();
-    }
-    return TupleType::create(parts);
-}
-
 node_handle_t Builder::callValuePartOf(node_handle_t call, uint32_t part) {
-    CallValue &value = callValues_[call];
-    if (part < value.parts.size() && value.parts[part] != nullptr) {
-        return value.parts[part];
+    std::vector<node_handle_t> &parts = callParts_[call];
+    if (part < parts.size() && parts[part] != nullptr) {
+        return parts[part];
     }
-    // The part's type is the tuple's element; a call whose value is one variable's version (a
-    // `void` callee writing one) hands that version on itself and needs no access node.
+    // The part's type is the element of the call's tuple value (the pack of a function with `var`
+    // parameters).
     Type *type     = nodeTypeOf(call);
     Type *partType = type;
     if (type != nullptr && type->code() == TypeCode::Tuple) {
@@ -861,98 +573,18 @@ node_handle_t Builder::callValuePartOf(node_handle_t call, uint32_t part) {
     // to the call's region and not to the region the first reader happens to stand in. It was made
     // in the region being built, which for the first reader inside a branch arm is that arm: a
     // second reader in the other arm was then handed the same node by the cache above and read a
-    // node that runs only when the first arm is taken (defect A3, `if c then v else v` over a `var`
-    // a call wrote). Nothing leaves a region here -- the input is already outside it, and a call
-    // inside the arm keeps its node in the arm -- so a graph whose reads all stood in the region of
-    // their call is unchanged.
+    // node that runs only when the first arm is taken. Nothing leaves a region here -- the input is
+    // already outside it, and a call inside the arm keeps its node in the arm -- so a graph whose
+    // reads all stood in the region of their call is unchanged.
     const uint32_t callRegion = nodeDraftOf(call)->nodeRegion(nodeIdOf(call));
     if (nodeDraftOf(node)->nodeRegion(nodeIdOf(node)) != callRegion) {
         nodeDraftOf(node)->setNodeRegion(nodeIdOf(node), callRegion);
     }
-    if (value.parts.size() <= part) {
-        value.parts.resize(part + 1, nullptr);
+    if (parts.size() <= part) {
+        parts.resize(part + 1, nullptr);
     }
-    value.parts[part] = node;
+    parts[part] = node;
     return node;
-}
-
-node_handle_t Builder::valueVersionOf(node_handle_t variable) {
-    // A branch whose arms wrote the variable carries the write as its own value (design principles
-    // 3.5: `if c then { x = 1 } else { x = 2 }` is `x = if c then 1 else
-    // 2`). That join is recorded when the branch is built, because a JOIN that carries a value is
-    // not by itself a write of this variable -- the value of `let r = if c then ...` is a join too,
-    // and it is no version of anything. A later write of the same variable on a straight line
-    // replaces it, and `recordWrite` drops the record then.
-    if (const auto carried = carriedVersions_.find(variable); carried != carriedVersions_.end()) {
-        return carried->second;
-    }
-    const auto modifier = modifierOf(variable);
-    if (!modifier.has_value() || !sameGraph(*modifier, currGraph_)) {
-        return nullptr;
-    }
-    // A write whose value is not the cell it wrote into gives that value: the assignment of a
-    // variable, or a call whose value is one variable's version.
-    Type *type = nodeTypeOf(*modifier);
-    if (type != nullptr && valueTypeOf(type) != type) {
-        return *modifier;
-    }
-    // A call writes captured variables by writing into the cells it was given; its value is the
-    // tuple its parts are taken from (callValueTypeOf), and the part of the variable it wrote is
-    // the version of it.
-    const auto value = callValues_.find(*modifier);
-    if (value == callValues_.end()) {
-        // The call's captured writes are not in `callValues_` at all: its callee is a function
-        // value, so there is no mask to build the parts from. The writer registry recorded the call
-        // as this variable's write all the same (recordWrite, throughCallee), so the call is the
-        // variable's new version: the read takes `:var/after(cell, call)`, which is the cell as it
-        // stands after that call, and the edge from the call is what makes it run (3.1). Whatever
-        // the call returns -- nothing, or a value of its own -- is not read here.
-        if (nodeKindOf(*modifier) == camel::runtime::GCNodeKind::Call) {
-            return variableAfterCall(variable, *modifier);
-        }
-        return nullptr;
-    }
-    const bool wrapped = value->second.hasReturn || value->second.versionCount > 1;
-    for (const CallValue::Version &version : value->second.versions) {
-        if (version.variable != variable) {
-            continue;
-        }
-        if (!wrapped) {
-            return *modifier;
-        }
-        return callValuePartOf(
-            *modifier,
-            value->second.hasReturn ? 1 + version.position : version.position);
-    }
-    // The call is this variable's writer -- recordWrite recorded it through the callee -- but the
-    // parts of the call's value say nothing about it: the parts come from the callee's
-    // captured-value table, and a write recorded through a function value has no row there. The
-    // call is then the variable's version as a whole: `:var/after(cell, call)`.
-    if (nodeKindOf(*modifier) == camel::runtime::GCNodeKind::Call) {
-        return variableAfterCall(variable, *modifier);
-    }
-    return nullptr;
-}
-
-void Builder::orderAfterLastWriter(node_handle_t variable, node_handle_t node) {
-    // A control input, and it has to stay one until the read gets the data edge it is owed: for
-    // a call that reads a captured `var` this is the edge that makes the write the read uses
-    // execute (design principles 3.5, F3), and an order edge would leave the read with the value
-    // from before it. The two uses of this helper are one link today, and telling them apart
-    // needs that data edge. The read is a data edge from the nearest write and writes are
-    // ordered by order edges -- design principles 3.5 (a write through a captured variable is a
-    // write to that cell, tracked where it happens).
-    //
-    // A write that produced a version of its own has that data edge already: the read takes the
-    // version, so no control input stands in for it here (Builder::valueVersionOf).
-    if (valueVersionOf(variable) != nullptr) {
-        return;
-    }
-    if (auto modifier = modifierOf(variable); modifier.has_value()) {
-        if (sameGraph(*modifier, currGraph_) && shouldAddSyncCtrlLink(*modifier, node)) {
-            writeOrderLink(*modifier, node);
-        }
-    }
 }
 
 std::any Builder::visitDRefNode(const GCT::node_ptr_t &gct) {
@@ -1124,6 +756,11 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             return built;
         }
     }
+    bool rawSlot = false;
+    if (written.starts_with("__slot_raw__")) {
+        rawSlot = true;
+        written = written.substr(std::string_view("__slot_raw__").size());
+    }
     const string name = moduleLevelName(written);
     // The position the name is read in, kept before the flag is cleared: in the callee position
     // a call of an `#impl` function is a call of its kernel, anywhere else the name is the
@@ -1140,6 +777,10 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     auto optNode = nodeAt(name);
     if (optNode.has_value()) {
         node_handle_t node = optNode.value();
+        if (node == nullptr) {
+            LEAVE("DREF");
+            return unassignedValueOf(name);
+        }
         if (!sameGraph(node, currGraph_)) {
             // A name bound to an operator or to a set of overloads has no value that a
             // capture could hold (it was captured as a port of type void, and the call of
@@ -1174,7 +815,14 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                 valueTypeOf(nodeTypeOf(node)));
         }
         LEAVE("DREF");
-        return valueOf(node);
+        node_handle_t read = node;
+        if (!rawSlot) {
+            if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                entry != nullptr && entry->slotPayload != nullptr) {
+                read = slotValueOf(read, gct);
+            }
+        }
+        return read;
     }
     // A name a body-less `#op` declaration and a declaration with a body both write is one
     // overload set (design principles 6.4): the rules of its operator group and the functions
@@ -1855,7 +1503,6 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     if (synced_ && camel::runtime::castMayFault(targetType, sourceType)) {
         linkSyncStatement(lastSyncedNode_, castNode);
         lastSyncedNode_ = castNode;
-        chainedNodes_.insert(castNode);
     }
     LEAVE("CAST");
     return castNode;

@@ -67,9 +67,11 @@ struct ExecNode {
     }
 };
 
-/// What a position of the plan stands for. A branch is two positions: the head, where the arm to
-/// run is chosen, and the merge, where the arms meet and the branch has its value. Every other
-/// position is a node of the graph that runs there.
+/// What a position of the plan stands for. A branch is two positions of one node: the head, where
+/// the arm to run is chosen, and the merge, where the arms meet and the branch has its value. Every
+/// other position is a node of the graph that runs there. A position that is the head of a branch
+/// is not a node for the tables that follow a node's reads and writes: the branch is read and
+/// written once, at its merge.
 enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
 
 /// A branch of the graph as a back end runs it: the one place that says where its head and its
@@ -77,12 +79,12 @@ enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
 /// the head to the merge. A back end does not look at how the graph stores a branch; it reads this.
 struct ExecBranch {
     gc_node_ref_t brch  = kInvalidNodeRef; // the BRCH: its inputs are the selector and the cases
-    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's
+    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's: the BRCH
     uint32_t head       = 0;               // the position where the arm is chosen
     uint32_t merge      = 0;               // the position where the arms meet
     uint32_t armCount   = 0;
     uint32_t armBegin   = 0;      // the arms' entries and tails: branchArmEntries[armBegin + arm]
-    gc_data_idx_t choiceSlot = 0; // written by the head with the arm taken, read by the merge
+    gc_data_idx_t choiceSlot = 0; // the run's slot: the head writes the arm taken, the merge reads it
 };
 
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
@@ -223,7 +225,7 @@ enum class ExecLoopEvent : uint8_t {
 class ExecPlan {
   public:
     /// The live nodes in the order they run (every node after its inputs; an arm of a branch is
-    /// one range between the BRCH and its JOIN).
+    /// one range between the BRCH and its merge).
     std::vector<gc_node_ref_t> topo;
     /// The nodes of `topo`, in the same order: what a back end that walks the nodes while it runs
     /// reads. Built when it is asked for and handed over by value, because a plan is a value and
@@ -241,7 +243,7 @@ class ExecPlan {
     /// (Program::graph): a version shared by several programs has callees that differ.
     std::vector<GraphId> directCallTargetIds;
     /// Per topo index: the FUNC node's value is the graph's result and nothing but forwarding
-    /// follows it (a tail call), or it feeds a tail JOIN through forwarding.
+    /// follows it (a tail call), or it feeds a tail merge through forwarding.
     std::vector<uint8_t> directCallTailEligible;
     std::vector<uint8_t> directCallFeedsTailBranch;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
@@ -255,6 +257,7 @@ class ExecPlan {
     static constexpr uint32_t kNoBranch = UINT32_MAX;
     std::vector<ExecBranch> branches;
     std::vector<uint32_t> branchAt;
+    std::unordered_map<gc_node_ref_t, uint32_t> branchIndexByNode;
     /// For a branch, branchArmEntries[branch.armBegin + arm] is the position where that arm starts
     /// executing: its first position in `topo` (whatever that node does; the events of a loop that
     /// starts there run before it), or the merge when the arm has nothing to execute.
@@ -268,11 +271,11 @@ class ExecPlan {
     size_t tailValueTopoIndex  = 0;
     bool tailValueIsBranch     = false;
     /// The tail value is the last thing the graph does but forwarding GATEs: a call that is the
-    /// tail value, or feeds a tail JOIN through forwarding, replaces the rest of the graph (a
+    /// tail value, or feeds a tail merge through forwarding, replaces the rest of the graph (a
     /// tail call). This is the one rule every back end uses.
     bool tailAnchorOk = false;
     /// The FUNC nodes in tail position (by node reference, sorted): the tail value itself and the
-    /// calls that feed a tail JOIN.
+    /// calls that feed a tail merge.
     std::vector<gc_node_ref_t> tailCalls;
     /// The nodes whose value is a branch's and that are in tail position: the tail value when it is
     /// one, and every one whose value it yields through forwarding GATEs.
@@ -309,10 +312,8 @@ class ExecPlan {
     /// (docs/design/arrays-memory/README.cn.md 4.3.1) -------------------
     //
     // An update node is an OPER node that could reuse the storage of the value it is given: it
-    // names the in-place form of an operator and takes its array from `:var/take` of a variable's
-    // cell (Builder::pathAssignmentOf, Builder::inPlaceRebindingOf), or it names the *copying*
-    // form of an operator that has one (`v = v->append(x)`, `xs = xs->sort`, `xs[i] = v` on a
-    // value -- where a same-region local `var` is a value and not a cell). The plan decides, once,
+    // is the *copying* form of an operator that has an in-place one (`v = v->append(x)`,
+    // `xs = xs->sort`, `xs[i] = v` on a value), or an in-place form itself. The plan decides, once,
     // whether the update reuses the storage of the value it is given (StorageReuse), and every back
     // end follows: a node the plan marks Copy runs the plain form of the operator (operatorUriFor),
     // which copies; the two forms that reuse the storage run the in-place form, which asks the
@@ -346,9 +347,9 @@ class ExecPlan {
     // `1 + copies = giveBacks + kept`, where `kept` is 1 when the program itself keeps the value
     // (it is the graph's result): then the surviving reference is the caller's.
     //
-    // A node that only forwards a value (a JOIN hands on the arm's value, a GATE passes its input
+    // A node that only forwards a value (a merge hands on the arm's value, a GATE passes its input
     // through, a port hands on what it was given) produces nothing of its own: its uses are the
-    // uses of the values it carries, so the arm whose value the JOIN hands on is the one whose
+    // uses of the values it carries, so the arm whose value the merge hands on is the one whose
     // reference comes back, whichever arm runs.
     //
     // A node whose value is an object one of its operands already holds makes that value a *further
@@ -515,7 +516,7 @@ class ExecPlan {
     /// keyed by the node; this is that translation, filled once with the rows, so that all four
     /// back ends reach the count through the same one function. Filled for the kinds that have an
     /// instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    /// COPY, an ACCS and a JOIN -- and never for a port or a GATE: both only carry another node's
+    /// COPY, an ACCS and a merge -- and never for a port or a GATE: both only carry another node's
     /// slot, so a lookup that landed on one of them would apply a row at the wrong place.
     std::vector<uint32_t> refRowNodeBySlot;
     /// The node whose rows run where the instruction that writes `slot` runs; `kInvalidNodeRef`
@@ -560,6 +561,11 @@ class ExecPlan {
         return {
             directCallArgSlots.data() + directCallArgOffsets[topoIndex],
             directCallArgOffsets[topoIndex + 1] - directCallArgOffsets[topoIndex]};
+    }
+    /// The branch of the BRCH node `brch`; null when it is not in the plan.
+    const ExecBranch *branchOfNode(gc_node_ref_t brch) const {
+        const auto at = branchIndexByNode.find(brch);
+        return at == branchIndexByNode.end() ? nullptr : &branches[at->second];
     }
     /// The branch whose head or merge is at position `topoIndex`; null for any other position.
     const ExecBranch *branchAtStep(size_t topoIndex) const {

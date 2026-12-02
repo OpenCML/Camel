@@ -269,17 +269,16 @@ output (the only differences are three unseeded random nn cases that differ
 between plain runs too).
 
 Write rule shared by `fold` and `cse`: a node passed to a `var` parameter is not
-one value. It is a variable's cell (created by `:var/new`, read by `:var/get`,
-stored into by `:op/assn*`; see doc 18 section 8.1) or an object an operator
-changes in place (a module operator with a `var` parameter; no built-in or
-standard-library operator does that since design principles 11.3). `isWrittenInPlace`
+one value. It is an object an operator changes in place (a module operator with a
+`var` parameter; no built-in or standard-library operator does that since design
+principles 11.3). `isWrittenInPlace`
 (`kernel/include/camel/runtime/draft_writes.h`) answers this from the callee's
 signature (operator overload, FUNC target, CALL callee type), through GATEs. A
 written node is never replaced by a constant or by another node, a tuple
 projection is not forwarded out of a written FILL, a written constant has no
 static value, and `cse` merges neither a written node nor an expression that
-reads one or reads what `:var/get` returned (`len(a)` before and after
-`a = a->append<4>` are two values).
+reads one. A `var` of the program is not such a node: it is a name for
+successive values, and `cse` treats those values like any other.
 
 ### 3.5 Module-contributed passes
 
@@ -376,7 +375,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   `math:sqrt`, array indexing, element reads (`t[i]`), and full reductions,
   so conditions and shape arithmetic that depend on the input can be
   exported.
-- `BRCH`/`JOIN` with a constant condition select their arm, using the VMs'
+- `BRCH` with a constant condition select their arm, using the VMs'
   selection rule. An if-then-else on a condition computed from the input
   becomes an ONNX `If`; each arm is emitted into its own subgraph (values first
   computed inside an arm stay in that arm). Matches on input-dependent values

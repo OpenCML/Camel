@@ -33,7 +33,7 @@
 namespace camel::facts {
 
 /// The shape `core.shape` gives the value `node` produces. Nothing when no store holds the graph,
-/// when the graph's own face has no such node (a JOIN, a reference to a place that was removed --
+/// when the graph's own face has no such node (a merge, a reference to a place that was removed --
 /// a caller's mistake, which no fact answers), or when the store answers nothing there.
 std::optional<camel::runtime::fact::TensorShape> shapeOf(const graph::Graph &graph, NodeId node);
 

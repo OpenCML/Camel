@@ -337,7 +337,7 @@ class EdgeChecker {
         if (node == nullptr || funcType == nullptr || !funcType->hasExitType()) {
             return;
         }
-        camel::core::type::Type *declared = funcType->exitType();
+        camel::core::type::Type *declared = funcType->loweredExitType();
         camel::core::type::Type *actual   = node->dataType();
         if (declared == nullptr || actual == nullptr || declared->equals(actual)) {
             return;
@@ -375,14 +375,14 @@ class EdgeChecker {
     }
 
     static bool canStartSyncEdge(const GCGraph &graph, gc_node_ref_t ref) {
-        if (graph::is_chain_exit(graph, ref)) {
+        if (graph::is_chain_statement(graph, ref)) {
             return true;
         }
         const GCNode *node = graph.node(ref);
         if (node != nullptr && node->kind == GCNodeKind::Func) {
             return !graph.syncUsersOf(ref).empty() || graph.syncInputsOf(ref).empty();
         }
-        return node != nullptr && node->kind != GCNodeKind::Join && graph.syncInputsOf(ref).empty();
+        return node != nullptr && graph.syncInputsOf(ref).empty();
     }
 
     std::optional<uint32_t> ownBlockValueRegion(gc_node_ref_t ref) const {
@@ -449,9 +449,6 @@ class EdgeChecker {
         if (node->kind == GCNodeKind::Func) {
             return true;
         }
-        if (node->kind == GCNodeKind::Join) {
-            return graph::is_chain_exit(graph, ref);
-        }
         if (graph::is_chain_statement(graph, ref)) {
             return true;
         }
@@ -462,7 +459,7 @@ class EdgeChecker {
         const GCNode *node = graph.node(ref);
         return node != nullptr &&
                (!graph.syncUsersOf(ref).empty() ||
-                (node->kind != GCNodeKind::Gate && graph::is_chain_exit(graph, ref)));
+                (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));
     }
 
     void checkSyncEdges() {
@@ -508,8 +505,7 @@ class EdgeChecker {
                 }
                 if (!toGate && !canStartSyncEdge(graph_, edgePred)) {
                     bad(std::format(
-                        "starts at a node that is not a statement, a structural statement's JOIN, "
-                        "or "
+                        "starts at a node that is not a statement, a branch, or "
                         "a chain head (kind {}, data type '{}')",
                         static_cast<int>(pred->kind),
                         pred->dataType() != nullptr ? pred->dataType()->toString() : "-"));
@@ -868,16 +864,17 @@ class EdgeChecker {
                     std::format("forwards a {} as a {}", show(typeOf(norm.front())), show(type)));
             }
             break;
-        case GCNodeKind::Join:
+        case GCNodeKind::Brch:
             if (type && type != Type::Void()) {
-                for (size_t i = 0; i < with.size(); ++i) {
-                    if (typeOf(with[i]) && !compatible(typeOf(with[i]), type)) {
+                // The arms' values follow the selector.
+                for (size_t i = 1; i < norm.size(); ++i) {
+                    if (typeOf(norm[i]) && !compatible(typeOf(norm[i]), type)) {
                         report(
                             ref,
                             std::format(
-                                "arm {} yields a {}, the JOIN is a {}",
-                                i,
-                                show(typeOf(with[i])),
+                                "arm {} yields a {}, the BRCH is a {}",
+                                i - 1,
+                                show(typeOf(norm[i])),
                                 show(type)));
                     }
                 }
@@ -979,7 +976,7 @@ class EdgeChecker {
                 return;
             }
         }
-        Type *yielded  = call->exitType();
+        Type *yielded  = call->loweredExitType();
         Type *declared = node.dataType();
         if (declared == nullptr || yielded == nullptr || compatible(yielded, declared)) {
             return;
@@ -1258,62 +1255,6 @@ std::vector<std::string> checkGraphCrossReferences(const GCGraph &graph) {
         const GCNode *node = graph.node(ref);
         return node != nullptr ? node->kind : GCNodeKind::Data;
     };
-    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
-        const gc_node_ref_t ref = it.ref();
-        const GCNode &node      = **it;
-        if (node.kind == GCNodeKind::Brch) {
-            const auto *body = graph.nodeBodyAs<GCBrchBody>(ref);
-            if (body == nullptr) {
-                continue;
-            }
-            if (!inRange(body->join)) {
-                violations.push_back(
-                    std::format(
-                        "graph '{}' branch {}: its join is {} and the graph has {} nodes",
-                        graph.name(),
-                        ref,
-                        body->join,
-                        nodeCount));
-                continue;
-            }
-            if (body->join == kInvalidNodeRef) {
-                continue;
-            }
-            if (kindOf(body->join) != GCNodeKind::Join) {
-                violations.push_back(
-                    std::format(
-                        "graph '{}' branch {}: its join is node {}, which is not a join",
-                        graph.name(),
-                        ref,
-                        body->join));
-                continue;
-            }
-            const auto *joinBody = graph.nodeBodyAs<GCJoinBody>(body->join);
-            if (joinBody != nullptr && joinBody->brch != ref) {
-                violations.push_back(
-                    std::format(
-                        "graph '{}' branch {}: its join {} says its branch is {}",
-                        graph.name(),
-                        ref,
-                        body->join,
-                        joinBody->brch));
-            }
-        } else if (node.kind == GCNodeKind::Join) {
-            const auto *body = graph.nodeBodyAs<GCJoinBody>(ref);
-            if (body == nullptr || body->brch == kInvalidNodeRef) {
-                continue;
-            }
-            if (!inRange(body->brch) || kindOf(body->brch) != GCNodeKind::Brch) {
-                violations.push_back(
-                    std::format(
-                        "graph '{}' join {}: its branch is node {} of {}",
-                        graph.name(),
-                        ref,
-                        body->brch,
-                        nodeCount));
-            }
-        }
-    }
     for (uint32_t id = 1; id < graph.regionCount(); ++id) {
         const GCRegion *region = graph.region(id);
         if (region == nullptr) {

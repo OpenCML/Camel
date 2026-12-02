@@ -606,20 +606,14 @@ class Compiler {
                 if (!ins.empty())
                     out = eval(f, ins.front());
                 break;
-            case rt::GCNodeKind::Brch:
+            case rt::GCNodeKind::Brch: {
                 if (!g->withInputsOf(id).empty())
                     throw UnsupportedComputation("tiles match lowering is not implemented");
-                out = eval(f, ins.front());
-                if (!out.constant || !std::holds_alternative<bool>(*out.constant))
-                    throw UnsupportedComputation(
-                        "tiles branch condition must be a boolean known when specializing");
-                break;
-            case rt::GCNodeKind::Join: {
                 const auto condition = eval(f, ins.front());
                 if (!condition.constant || !std::holds_alternative<bool>(*condition.constant))
                     throw UnsupportedComputation(
-                        "tiles join requires a specialized boolean branch");
-                const auto arms  = g->withInputsOf(id);
+                        "tiles branch condition must be a boolean known when specializing");
+                const auto arms  = g->view().armResultsOf(id);
                 const size_t arm = std::get<bool>(*condition.constant) ? 0 : 1;
                 if (arms.size() != 2)
                     throw std::runtime_error("tiles boolean branch needs two arms");

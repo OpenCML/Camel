@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include "camel/passes/test/control.h"
+#include "camel/passes/test/anchor.h"
+#include "camel/core/operator_names.h"
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control.h"
@@ -59,14 +61,17 @@ void mandatoryDataPaths() {
     check(
         appendWait(*owner, a, call),
         "argument ordering needed by an imminent inline was skipped");
+    // The wait is written as the call's place on the chain when it has none and the statement it
+    // waits for is free to be followed, and as an order edge otherwise.
     check(
-        draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a,
-        "a wait on a call was not written as an order edge");
+        (draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a) ||
+            (draft.syncInputsOf(call).size() == 1 && draft.syncInputsOf(call).front() == a),
+        "a wait on a call was written as neither an order edge nor a chain place");
 }
 void waitsOnAGate() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
-    const auto a     = draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":io/println");
+    const auto a     = camel::passes::test::anchorNode(*owner);
     const auto value = node(*owner);
     const auto gate  = draft.addNode(
         DraftNodeInit{
@@ -79,14 +84,14 @@ void waitsOnAGate() {
         draft.syncInputsOf(gate).size() == 1 && draft.syncInputsOf(gate).front() == a &&
             draft.orderInputsOf(gate).empty(),
         "the wait of a gate is not a sync edge");
-    const auto b = draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":io/println");
+    const auto b = camel::passes::test::anchorNode(*owner);
     check(appendWait(*owner, b, gate), "a gate that ends its chain took one wait only");
     check(draft.syncInputsOf(gate).size() == 2, "a gate that ends its chain waits for several nodes");
 }
 void branchBoundaries() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
-    DraftBrchPayload body{.armCount = 1};
+    GCBrchBody body{.armCount = 1};
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
     const auto branch = draft.addNode(
@@ -171,7 +176,7 @@ void syncChainOrdering() {
         auto &draft = owner->edit();
         const auto tail  = node(*owner);
         const auto value = node(*owner);
-        const auto plain = draft.addOperNode(nullptr, nullptr, ":op/copy");
+        const auto plain = draft.addOperNode(nullptr, nullptr, camel::core::kCopyOperatorUri);
         draft.setNormInputs(plain, std::span<const gc_node_ref_t>(&value, 1));
         check(draft.setSyncPredecessor(plain, tail), "a node did not take the chain's tail");
         const auto reader = node(*owner);

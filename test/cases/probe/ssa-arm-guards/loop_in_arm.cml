@@ -1,0 +1,18 @@
+func f(c: bool) => int {
+    var x = 0
+    var y = 100
+    if c then {
+        loop i = 0 while i < 3 do {
+            x = x + i
+            i + 1
+        }
+        y = y + x
+    } else {
+        y = 7
+    }
+    x + y
+}
+func main() sync {
+    println(f(true))
+    println(f(false))
+}

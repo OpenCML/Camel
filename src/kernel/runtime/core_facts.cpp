@@ -180,7 +180,7 @@ std::optional<EffectSummary> computeNodeEffects(std::span<const Anchor> anchors)
 }
 
 /// A region is not something a fact can be anchored on, so the answer is stored at the node that
-/// owns the regions and each field is that region's own summary. A JOIN's arms and a LOOP's body
+/// owns the regions and each field is that region's own summary.  merge's arms and a LOOP's body
 /// and condition are all of the regions a node of a graph can run; the walk is the same one the
 /// graph's summary takes (`effectwalk::ofRegion` is `EffectWalk::ofNodes` at a region), so a reader
 /// here and `core.effects` cannot disagree about the nodes they both cover.
@@ -194,12 +194,8 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
     }
     RegionEffects effects;
     switch (n->kind) {
-    case GCNodeKind::Join: {
-        const auto *body = graph.nodeBodyAs<GCJoinBody>(node);
-        if (body == nullptr) {
-            return std::nullopt;
-        }
-        for (const uint32_t arm : ControlRegions(graph).armsOf(body->brch)) {
+    case GCNodeKind::Brch: {
+        for (const uint32_t arm : ControlRegions(graph).armsOf(node)) {
             if (arm != 0) {
                 effects.arms |= effectwalk::ofRegion(program, &graph, arm);
             }

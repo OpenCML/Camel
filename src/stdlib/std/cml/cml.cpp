@@ -115,11 +115,6 @@ OperId operOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// which is the one place the answer is stated.
 bool isAssignment(OperId oper) { return camel::core::OperatorTable::instance().isAssignment(oper); }
 
-/// Whether the operator is one of the core's variable operators: the cell's creation, its three
-/// readings, the in-place take and the cell a call left behind. The six are ids `operator_table.h`
-/// fixes in namespace `oper`, and that is where the list is stated; this name is the printer's.
-bool isVariableOperator(OperId oper) { return camel::core::oper::isVariableOperator(oper); }
-
 /// The compiler names a lambda's graph `__g_<graph id>__`, which is no source name: the printer
 /// writes the lambda where its value is used instead of declaring a function.
 bool isLambdaName(std::string_view name) {
@@ -1149,7 +1144,16 @@ class CmlPrinter {
             }
         }
 
-        const auto &planTopo = graph->execPlan().topo;
+        // A branch stands twice in the plan, where its arm is chosen and where the arms meet: it is
+        // one statement of the program, written where its value is made.
+        const auto &plan = graph->execPlan();
+        std::vector<gc_node_ref_t> planTopo;
+        planTopo.reserve(plan.topo.size());
+        for (size_t at = 0; at < plan.topo.size(); ++at) {
+            if (plan.step[at] != camel::runtime::ExecStep::BranchHead) {
+                planTopo.push_back(plan.topo[at]);
+            }
+        }
         buildTopo(planTopo);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
@@ -1234,8 +1238,7 @@ class CmlPrinter {
         }
     }
 
-    /// The cell a version node belongs to: the chain of writes and `:var/after` versions ends at
-    /// the `:var/new` node that made the cell.
+    /// The cell a version node belongs to: the chain of writes ends at the node that made the cell.
     gc_node_ref_t cellOf(gc_node_ref_t version) const {
         for (int guard = 0; guard < 64; ++guard) {
             const camel::runtime::GCNode *node = graph_->node(version);
@@ -1243,7 +1246,7 @@ class CmlPrinter {
                 return version;
             }
             const OperId oper = operOf(*graph_, version);
-            if (!isAssignment(oper) && oper != camel::core::oper::VarAfter) {
+            if (!isAssignment(oper)) {
                 return version;
             }
             const auto inputs = graph_->normInputsOf(version);
@@ -1368,7 +1371,7 @@ class CmlPrinter {
     }
 
     /// Whether the only thing that reads `ref` is version plumbing: a `GATE`/`COPY` chain that ends
-    /// at `:var/peek`, `:var/after` or the cell slot of a write. Those nodes print a variable name,
+    /// at the cell slot of a write. Those nodes print a variable name,
     /// never the value they carry, so an effect that reaches one has no other place to be written.
     bool feedsVersionPlumbing(gc_node_ref_t ref) {
         gc_node_ref_t current = ref;
@@ -1397,9 +1400,6 @@ class CmlPrinter {
                 return false;
             }
             const OperId oper = operOf(*graph_, user);
-            if (oper == camel::core::oper::VarPeek || oper == camel::core::oper::VarAfter) {
-                return true;
-            }
             if (isAssignment(oper)) {
                 const auto inputs = graph_->normInputsOf(user);
                 return !inputs.empty() && inputs.front() == current;
@@ -1422,7 +1422,7 @@ class CmlPrinter {
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
         }
-        case camel::runtime::GCNodeKind::Join: {
+        case camel::runtime::GCNodeKind::Brch: {
             bool anyArm = false;
             for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
@@ -1446,7 +1446,7 @@ class CmlPrinter {
     }
 
     /// Whether this node is a control region the printed text runs as a whole where it stands: the
-    /// `JOIN` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
+    /// `merge` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
     /// so its text cannot be lifted into the expression that reads its value -- `nodeEffect` has
     /// already said the region has effects, and this says the node is the region.
     bool regionRunsWhereItStands(gc_node_ref_t ref) const {
@@ -1532,19 +1532,7 @@ class CmlPrinter {
             return false;
         }
         if (node->kind == camel::runtime::GCNodeKind::Oper) {
-            // A `var` declaration writes the type of the value it starts with (`var w: f32 = 1.0`),
-            // so a literal written there needs no `let` of its own either.
-            const auto *body = graph_->nodeBodyAs<camel::runtime::GCOperBody>(user);
-            if (body == nullptr || body->oper != camel::core::oper::VarNew ||
-                node->dataType()->code() != TypeCode::Tuple) {
-                return false;
-            }
-            const auto *cell = static_cast<const TupleType *>(node->dataType());
-            if (!cell->isCell() || cell->size() != 1) {
-                return false;
-            }
-            const Type *valueType = cell->typeAt(0);
-            return valueType != nullptr && typeText(mine) == typeText(valueType);
+            return false;
         }
         if (camel::transforms::nodeOperatorOf(*graph_, user) !=
             camel::transforms::NodeOperator::Cast) {
@@ -2501,7 +2489,7 @@ class CmlPrinter {
         return text;
     }
 
-    /// Whether the value this JOIN yields is an `if` with no `else`: an arm written and an empty
+    /// Whether the value this merge yields is an `if` with no `else`: an arm written and an empty
     /// second arm, over a `void` join. Such an `if` has no value (design principles 3.7) and can
     /// only stand as a statement, so a region that ends in one says `if ... then ...` and never
     /// `return if ... then ...`: the front end answers that with `IfWithoutElseAsValue`
@@ -2540,12 +2528,12 @@ class CmlPrinter {
                  graph_->node(second->result)->dataType()->code() == TypeCode::Void));
     }
 
-    /// The cell this JOIN hands a version of, when one of its arms hands on the value the cell was
+    /// The cell this merge hands a version of, when one of its arms hands on the value the cell was
     /// *created* with (`cellOfValue_`). Such a branch had no value of its own in the source: an arm
     /// that answers "the value this `var` was made with" and wrote nothing has no spelling as an
     /// arm value (a name there is a `:var/get`, and the literal is a second `DATA`), so the source
     /// wrote the branch as a statement and read the cell after it, and the builder's version
-    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a JOIN
+    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a merge
     /// whose type is `void` (`ifWithoutElse` already says what that one is).
     ///
     /// Printing such a branch as a value is what made `arm_read` red on
@@ -2651,7 +2639,7 @@ class CmlPrinter {
     /// value, in a graph that has one to hand on. Nothing in the graph reads the tail's value (the
     /// exit gate carries it), which is why a reader count cannot tell this apart from a value
     /// nobody wants; printing it in the statement form drops what the block answers.
-    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose JOIN is the
+    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose merge is the
     /// exit, and the printed function answered nothing at all.
     bool handsBlockValue(
         gc_node_ref_t ref, gc_node_ref_t tail, const camel::runtime::GCNode *node) const {
@@ -2870,37 +2858,11 @@ class CmlPrinter {
         switch (node->kind) {
         case camel::runtime::GCNodeKind::Port:
         case camel::runtime::GCNodeKind::Gate:
-        case camel::runtime::GCNodeKind::Brch:
             return;
         case camel::runtime::GCNodeKind::Oper: {
             const auto *body           = graph_->nodeBodyAs<camel::runtime::GCOperBody>(ref);
             const OperId oper          = body->oper;
             const std::string_view uri = body->uri();
-            if (oper == camel::core::oper::VarNew) {
-                emitVariable(ref);
-                if (ref == tail) {
-                    tailPrintedAsStatement = true;
-                }
-                return;
-            }
-            if (camel::core::oper::isVariableRead(oper)) {
-                if (!materialiseRead(ref)) {
-                    return;
-                }
-                // A read the source named and the text cannot name by the variable's name: the
-                // generic statement logic below writes it as the `let` it was in the source.
-                break;
-            }
-            if (isVariableOperator(oper)) {
-                // A write through a call leaves a new version of the cell without a statement of
-                // its own (`:var/after`), so from here on the variable's name no longer means the
-                // value the cell was created with (see `cellOfValue_`).
-                const auto inputs = graph_->normInputsOf(ref);
-                if (!inputs.empty()) {
-                    writtenCells_.insert(cellOf(inputs.front()));
-                }
-                return;
-            }
             if (isAssignment(oper)) {
                 emitAssignment(ref, uri);
                 if (ref == tail) {
@@ -3057,7 +3019,7 @@ class CmlPrinter {
             // 5 vertices and 0 regions on the right, and the round trip stopped being an
             // isomorphism. The rule is the graph's own: a region in the graph is printed.
             const camel::runtime::GCNodeKind region = node->kind;
-            // An `if` statement arrives here as a JOIN and not as a BRCH: `processNode` returns on
+            // An `if` statement arrives here as a merge and not as a BRCH: `processNode` returns on
             // the BRCH at the top of this function, and the branch is written by
             // `expression(join)`. Naming only `Loop` and `Brch` therefore dropped a statement `if`
             // whose value nothing reads -- arms and all -- and the printed program was accepted,
@@ -3070,13 +3032,13 @@ class CmlPrinter {
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
                 // writes it where a value stands (`return <region>`, or the block's tail):
-                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its JOIN's value is
+                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its merge's value is
                 // what the function answers, and the printed function had no value at all.
                 if (handsBlockValue(ref, tail, node)) {
                     return;
                 }
                 // The statement form the source writes: `loop ... do ...` / `if ... then ...`.
-                // The JOIN is written here and only here: it is the branch's merge point, and
+                // The merge is written here and only here: it is the branch's merge point, and
                 // `expression(join)` is what spells `if ... then ...` -- the BRCH never reaches
                 // this function (it returns at the top) and so writes nothing of the statement.
                 branchAsStatement_     = true;
@@ -3402,8 +3364,6 @@ class CmlPrinter {
         case camel::runtime::GCNodeKind::Call:
             return callExpression(ref);
         case camel::runtime::GCNodeKind::Brch:
-            fail(ref, "a branch without its join");
-        case camel::runtime::GCNodeKind::Join:
             return branchExpression(ref);
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
@@ -3433,6 +3393,7 @@ class CmlPrinter {
         if (arms.size() < 2) {
             fail(joinRef, "a branch with fewer than two arms");
         }
+        // The selector is the first normal input; the others are the values the arms hand on.
         const auto selector = graph_->normInputsOf(brch);
         if (selector.empty()) {
             fail(joinRef, "a branch without a selector");
@@ -4095,21 +4056,6 @@ class CmlPrinter {
         const OperId oper          = body->oper;
         const std::string_view uri = body->uri();
         const auto inputs          = graph_->normInputsOf(ref);
-        if (camel::core::oper::isVariableRead(oper)) {
-            if (inputs.size() != 1) {
-                fail(ref, "a variable read without a cell");
-            }
-            // The cell the read reads, not the version node: a version is a write or a
-            // `:var/after` (what a call through a `var` parameter or a captured variable left
-            // behind), and both end at the `:var/new` that made the cell. Stopping at the write
-            // left `:var/after` nodes unnamed, and `cellName` then invented a `cml` name for a
-            // cell no declaration ever introduced (`linear/nvm/var_params` printed `println(cml6)`
-            // with nothing named `cml6`).
-            return {cellName(cellOf(inputs.front())), 100};
-        }
-        if (isVariableOperator(oper)) {
-            fail(ref, std::format("the operator '{}'", uri));
-        }
         // A member read and a conversion are the operations their operator's record states
         // (`OperShape::Access`, `OperShape::Conversion`; camel/runtime/oper_shape.h), read by the
         // operator the node names and not from the letters of its URI. Which member read it is --

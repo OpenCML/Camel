@@ -59,9 +59,14 @@ func loss(x: f32[...]) => float {
     return float(mean(y * y))
 }
 
+/// The differentiated loss, built once: `with_grad` builds the graph its call runs, so a call
+/// that writes the transform inside itself builds that graph again on every call. The transform
+/// is a value here, and the step calls it.
+let g = with_grad(loss)
+
 /// One step: the loss at the step's start and the parameters after it.
 func step(m: Mlp, x: f32[...], rate: float) => (float, Mlp) {
-    let vg = with_grad(loss)<m>(x)
+    let vg = g<m>(x)
     return (vg.0, sgd(m, vg.1, rate))
 }
 

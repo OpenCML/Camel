@@ -74,16 +74,16 @@ NodeRoleRegistry::NodeRoleRegistry() {
              }
              return std::string(camel::core::OperatorTable::instance().uri(*oper));
          }});
-    // Where branch arms meet: every arm must produce the type the JOIN carries.
+    // Where branch arms meet: every arm must produce the type the merge carries.
     entries_.push_back(
         {{"branch-contract", "branch contract (arms agree on the result type)", "#d9d2e9"},
          [](const NodeRoleSite &site, NodeRef ref) -> std::optional<std::string> {
              if (site.view.kindOf(ref) != NodeKind::Brch) {
                  return std::nullopt;
              }
-             // The JOIN and the BRCH are one kind in the view; the BRCH is the one that owns the
-             // arms, and the JOIN that closes them owns nothing. A BRCH that has lost its arms is
-             // read as a JOIN here -- that is a reading of a degraded graph, and this role is an
+             // The merge and the BRCH are one kind in the view; the BRCH is the one that owns the
+             // arms, and the merge that closes them owns nothing. A BRCH that has lost its arms is
+             // read as a merge here -- that is a reading of a degraded graph, and this role is an
              // annotation on a dump, not a fact anything runs by.
              if (!site.view.regionsOwnedBy(ref).empty()) {
                  return std::nullopt;

@@ -1208,6 +1208,8 @@ void NodeVMSchedPass::evalMarkedOperator_isolate(
     requireRecursionRoom(graph);
     const size_t depthBefore = currRecursionDepth_;
     (void)depthBefore;
+    // The frames of the call are the ones a fault inside it unwinds; the caller's are not.
+    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
     Frame *frame = framePool_.acquire(target->frameLayout());
     bindMarkedFunctionFrame(frame, func, args);
     slot_t value = NullSlot;
@@ -1226,7 +1228,7 @@ void NodeVMSchedPass::evalMarkedOperator_isolate(
         currFrame.set(resultSlot, camel::execute::isolatedFaultToError(fault));
         return;
     }
-    const Type *calleeResult = target->funcType() ? target->funcType()->exitType() : nullptr;
+    const Type *calleeResult = target->funcType() ? target->funcType()->loweredExitType() : nullptr;
     currFrame.set(
         resultSlot,
         camel::execute::wrapIsolatedResult(

@@ -524,38 +524,31 @@ GCGraph *encodeDraftGraph(
         }
     }
     TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);
-    // The branches this primitive began must be one of the two endings: the pair's join is recorded
-    // by the close (`finishBranch`) and a give-up by `discard` (`camel/runtime/branch_draft.h`),
-    // and a pair begun and in neither list -- or given up and then handed on anyway -- is refused
-    // here, naming the graph and the two nodes. The question is asked about the begun pairs and not
-    // about every `Brch` the draft holds: a graph the front end wrote carries branches of its own
-    // (that path is converted elsewhere), and asking about those would refuse a graph for a branch
-    // no pass here touched.
+    // The branches this primitive began must be one of the two endings: the close
+    // (`finishBranch`) records one and a give-up (`discard`) the other
+    // (`camel/runtime/branch_draft.h`), and a branch begun and in neither list -- or given up and
+    // then handed on anyway -- is refused here, naming the graph and the node. The question is
+    // asked about the begun branches and not about every `Brch` the draft holds: a graph the front
+    // end wrote carries branches of its own, and asking about those would refuse a graph for a
+    // branch no pass here touched.
     {
-        const auto &begunPairs     = draft.begunBranches();
-        const auto &finishedPairs  = draft.finishedBranches();
-        const auto &discardedPairs = draft.discardedBranches();
-        const auto ended = [](const std::pair<gc_node_ref_t, gc_node_ref_t> &begun,
-                              const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &pairs) {
-            for (const auto &pair : pairs) {
-                if (pair.first == begun.first && pair.second == begun.second) {
-                    return true;
-                }
-            }
-            return false;
+        const auto &begun     = draft.begunBranches();
+        const auto &finished  = draft.finishedBranches();
+        const auto &discarded = draft.discardedBranches();
+        const auto ended      = [](gc_node_ref_t brch, const std::vector<gc_node_ref_t> &list) {
+            return std::find(list.begin(), list.end(), brch) != list.end();
         };
-        for (const auto &begun : begunPairs) {
-            if (ended(begun, finishedPairs) || ended(begun, discardedPairs)) {
+        for (const gc_node_ref_t brch : begun) {
+            if (ended(brch, finished) || ended(brch, discarded)) {
                 continue;
             }
             throw std::runtime_error(
                 std::format(
-                    "graph '{}' holds a Brch {} whose join {} was not written by a branch's "
-                    "close: it is a branch begun and neither finished nor given up.",
+                    "graph '{}' holds a Brch {} that was not written by a branch's close: it is a "
+                    "branch begun and neither finished nor given up.",
                     identity.sourceGraph != nullptr ? identity.sourceGraph->name()
                                                     : std::string{"<built>"},
-                    begun.first,
-                    begun.second));
+                    brch));
         }
     }
 

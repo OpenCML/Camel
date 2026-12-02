@@ -191,7 +191,7 @@ struct InPlaceForm {
 /**
  * The operator's result is a value one of its operands already holds instead of a value it makes:
  * the element read answers the slot the array holds, the field read answers the slot the variant
- * holds. Such an operator carries the operand's value (as a JOIN, a GATE and a port carry
+ * holds. Such an operator carries the operand's value (as a merge, a GATE and a port carry
  * theirs) and makes no reference of its own.
  */
 struct HandsOnValue {

@@ -6,11 +6,11 @@
  * (docs/technical/17_graph_rewrite_api_contracts.md, section 4.1).
  *
  * Every back end runs a branch the same way: the execution order (ExecPlan::topo) lays out,
- * between a BRCH and its JOIN, one range per arm, the BRCH jumps to the range of the arm it
- * selects and the end of the range jumps to the JOIN. The nodes of an arm are those of its Arm
+ * between a BRCH and its merge, one range per arm, the BRCH jumps to the range of the arm it
+ * selects and the end of the range jumps to the merge. The nodes of an arm are those of its Arm
  * region. That is an execution of the graph when the regions say what runs when: a node reads
  * only nodes that run whenever it runs (those of its own region or of the regions around it;
- * the JOIN also reads the results of its arms), and every node that waits on the BRCH is in an
+ * the merge also reads the results of its arms), and every node that waits on the BRCH is in an
  * arm. A rewrite that breaks this leaves a graph that still looks well formed and silently
  * computes something else (code of an arm that is not taken runs, an effect or a value of the
  * taken arm is skipped). This file turns that into an error at the commit that produced the
@@ -169,43 +169,6 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
         if (!live[brch]) {
             continue;
         }
-        const auto *body         = graph->nodeBodyAs<GCBrchBody>(brch);
-        const gc_node_ref_t join = body->join;
-        const GCNode *joinNode   = join != kInvalidNodeRef ? graph->node(join) : nullptr;
-        if (!joinNode || joinNode->kind != GCNodeKind::Join || graph->normInputsOf(join).empty() ||
-            graph->normInputsOf(join).front() != brch) {
-            fail(
-                graph,
-                std::format(
-                    "BRCH {} names node {} as its JOIN, which is not a JOIN reading it",
-                    brch,
-                    join));
-        }
-        // One JOIN is the single cut between the BRCH and everything after it (design 4.1); a
-        // second live JOIN over the same BRCH would let its users run outside that cut.
-        size_t joinsReading = 0;
-        for (gc_node_ref_t user : graph->normOutputsOf(brch)) {
-            const GCNode *userNode = graph->node(user);
-            joinsReading += userNode && userNode->kind == GCNodeKind::Join && live[user] ? 1 : 0;
-        }
-        if (joinsReading > 1) {
-            fail(
-                graph,
-                std::format(
-                    "BRCH {} is read by {} JOINs; a branch has one JOIN (see "
-                    "docs/technical/17_graph_rewrite_api_contracts.md, 4.1)",
-                    brch,
-                    joinsReading));
-        }
-        if (!live[join]) {
-            fail(
-                graph,
-                std::format(
-                    "BRCH {} is run but its JOIN {} is not: nothing that runs depends on the "
-                    "branch finishing",
-                    brch,
-                    join));
-        }
         const size_t arms     = graph->armCountOf(brch);
         const auto armRegions = regions.armsOf(brch);
         for (size_t k = 0; k < arms; ++k) {
@@ -213,26 +176,45 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                 fail(graph, std::format("arm {} of BRCH {} has no region", k, brch));
             }
         }
-        // What waits on the BRCH is in one of its arms. A statement waits on it through the control
-        // edge of the transitional kind or through the sync edge that enters an arm's own chain
-        // (docs/design/effects/edges.cn.md 5.7): both name the same wait.
-        const auto checkWait = [&](gc_node_ref_t user) {
-            if (!live[user] || user == join) {
-                return;
-            }
-            if (!inArmOf(controlOf(user), brch)) {
+        // The value each arm hands the branch is the result of that arm's region, and the branch
+        // reads it as an input: the two say the same thing, so a rewrite that moves one and not
+        // the other is refused here.
+        const auto armValues = graph->normInputsOf(brch);
+        if (armValues.size() != 1 + arms) {
+            fail(
+                graph,
+                std::format(
+                    "BRCH {} owns {} arms and reads {} norm inputs: a branch reads its selector "
+                    "and one result per arm",
+                    brch,
+                    arms,
+                    armValues.size()));
+        }
+        for (size_t k = 0; k < arms; ++k) {
+            const GCRegion *arm = graph->region(armRegions[k]);
+            if (arm != nullptr && arm->result != kInvalidNodeRef && arm->result != armValues[1 + k]) {
                 fail(
                     graph,
                     std::format(
-                        "{} runs between BRCH {} and its JOIN {} and belongs to no arm: it waits "
-                        "on the BRCH and no arm's result depends on it",
-                        describe(program, graph, user),
+                        "arm {} of BRCH {} has the result {} and the branch reads {} for it",
+                        k,
                         brch,
-                        join));
+                        arm->result,
+                        armValues[1 + k]));
             }
-        };
+        }
+        // A branch waits on its arms (it reads their results), so nothing in an arm waits on the
+        // branch: the arm would wait on the node that waits on the arm.
         for (gc_node_ref_t user : graph->waitUsersOf(brch)) {
-            checkWait(user);
+            if (live[user] && inArmOf(controlOf(user), brch)) {
+                fail(
+                    graph,
+                    std::format(
+                        "{} runs in an arm of BRCH {} and waits on it: the branch waits on its "
+                        "arms",
+                        describe(program, graph, user),
+                        brch));
+            }
         }
     }
 
@@ -282,21 +264,7 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             continue;
         }
         const uint32_t here        = controlOf(ref);
-        const bool isJoin          = graph->node(ref)->kind == GCNodeKind::Join;
-        const gc_node_ref_t joinOf = isJoin && !graph->normInputsOf(ref).empty()
-                                         ? graph->normInputsOf(ref).front()
-                                         : kInvalidNodeRef;
-        if (isJoin && joinOf != kInvalidNodeRef) {
-            // One of the several JOINs over a BRCH (see above): a value DAG for a translator.
-            size_t joinsReading = 0;
-            for (gc_node_ref_t user : graph->normOutputsOf(joinOf)) {
-                const GCNode *userNode = graph->node(user);
-                joinsReading += userNode && userNode->kind == GCNodeKind::Join ? 1 : 0;
-            }
-            if (joinsReading > 1) {
-                continue;
-            }
-        }
+        const bool isBranch        = graph->node(ref)->kind == GCNodeKind::Brch;
         std::vector<gc_node_ref_t> inputs;
         appendInputsOf(ref, inputs);
         for (gc_node_ref_t input : inputs) {
@@ -306,33 +274,22 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
 
             const uint32_t there = controlOf(input);
             if (there == 0) {
-                // The JOIN of a BRCH runs after every one of its arms (the arms' results are
-                // its with inputs), so a node inside an arm cannot read it: the arm would wait
-                // on the join that waits on the arm. The arm is what makes the read ordinary
-                // looking -- reading the body is allowed -- so the JOIN is named here.
-                if (here != 0) {
-                    for (const gc_node_ref_t owner : branches) {
-                        if (!live[owner]) {
-                            continue;
-                        }
-                        const gc_node_ref_t armJoin = graph->nodeBodyAs<GCBrchBody>(owner)->join;
-                        if (input != armJoin || armJoin == kInvalidNodeRef) {
-                            continue;
-                        }
-                        const int64_t arm = regions.armOf(here, owner);
-                        if (arm < 0) {
-                            continue;
-                        }
+                // A BRCH runs its value after every one of its arms (the arms' results are its
+                // inputs), so a node inside an arm cannot read it: the arm would wait on the
+                // branch that waits on the arm. The arm is what makes the read ordinary looking --
+                // reading the body is allowed -- so the branch is named here.
+                if (here != 0 && graph->node(input)->kind == GCNodeKind::Brch) {
+                    const int64_t arm = regions.armOf(here, input);
+                    if (arm >= 0) {
                         fail(
                             graph,
                             std::format(
-                                "{} runs in arm {} of BRCH {} and reads its JOIN {}, which runs "
+                                "{} runs in arm {} of BRCH {} and reads its value, which is made "
                                 "after every arm: the arm would wait on the node that waits on "
                                 "the arm",
                                 describe(program, graph, ref),
                                 arm,
-                                owner,
-                                describe(program, graph, input)));
+                                input));
                     }
                 }
                 continue;
@@ -340,9 +297,9 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             if (within(here, there)) {
                 continue;
             }
-            // The JOIN reads the results of its arms (and what waits inside them), the LOOP
+            // The BRCH reads the results of its arms (and what waits inside them), the LOOP
             // those of its parts.
-            if (isJoin && inArmOf(there, joinOf)) {
+            if (isBranch && inArmOf(there, ref)) {
                 continue;
             }
             if (graph->node(ref)->kind == GCNodeKind::Loop) {
@@ -379,11 +336,10 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                 fail(
                     graph,
                     std::format(
-                        "{} runs between BRCH {} and its JOIN {} and belongs to two arms, {} and "
-                        "{}: it would run only when arm {} is taken, and arm {} reads it",
+                        "{} belongs to two arms of BRCH {}, {} and {}: it would run only when arm {} "
+                        "is taken, and arm {} reads it",
                         describe(program, graph, input),
                         region.owner,
-                        graph->nodeBodyAs<GCBrchBody>(region.owner)->join,
                         theirArm,
                         ownArm,
                         theirArm,

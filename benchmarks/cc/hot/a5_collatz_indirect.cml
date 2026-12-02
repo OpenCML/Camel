@@ -1,0 +1,26 @@
+// The hot-stages program with no stage anywhere: the same total(hot, lim), the function value
+// hot = steps handed to it, no chain. It separates the cost of calling a function value from the
+// effect of the chain in a5_collatz_hotstages.cml.
+//   camel a5_collatz_indirect.cml std::fvm --arg lim=30000
+func next(x: int) => int {
+    return if x % 2 == 0 then x / 2 else 3 * x + 1
+}
+
+func steps(n: int) => int {
+    let r = loop x = n, c = 0 while x != 1 do {
+        (next(x), c + 1)
+    }
+    return r.1
+}
+
+func total(f: (n: int) => int, lim: int) => int {
+    let r = loop i = 1, s = 0 while i <= lim do {
+        (i + 1, s + f(i))
+    }
+    return r.1
+}
+
+func main(lim: int) sync {
+    let hot = steps
+    println(total(hot, lim))
+}

@@ -707,6 +707,10 @@ if (Test-Path -LiteralPath $keptGeneratedListPath) {
         $keptGeneratedList = @()
     }
 }
+# Whether the merge selection came out empty, and why, decided below where the change list is at
+# hand. They say which layer the reading runs at and what the header line about it says.
+$asMergeSelectionEmpty = $false
+$asMergeSelectionWhy = ''
 if ($AsMerge) {
     # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
     # and the layer are the merge selection's own. A parameter that names another selection, another
@@ -827,13 +831,88 @@ if ($AsMerge) {
             exit 2
         }
     }
+    # What the checkout looked like before the reading, so the end of the run can say the reading gave it
+    # back (`Get-CamelCheckoutDrift`). The merge itself lives in the object database and nothing is
+    # checked out, so this is expected to be untouched; it is recorded because the guard has to compare
+    # against something, and because the refusal above is what makes a repair safe: the tree is clean
+    # here, so any path that differs afterwards is the reading's and not the lane's work.
+    $asMergeHeadBefore = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
+    $asMergeStatusBefore = @(git -C $Path status --porcelain -z -uall 2>$null) -join "`n"
     $Changed = $true
+    # What the merge selection names, asked here instead of left to the host. A selection that names no
+    # plan starts nothing, and a run that starts nothing prints no `[SUMMARY]`: it reads as a build that
+    # was handed no plan, and a gate cannot tell that from a correct selection of no branch. The change
+    # list is the same one the host is given (`git diff --name-only` against the base, which is
+    # readable here and not there), and the selector below is the runner's own, so the answer is the
+    # answer the host would give. The fast layer is the floor a merge gate stands on, so an empty
+    # selection reads that layer of the same tree rather than nothing; `$asMergeSelectionWhy` carries
+    # which of the two ways it came out empty.
+    $mergeChanged = @()
+    $mergeListProblem = ''
+    try {
+        $mergeChanged = @(git -C $Path diff --name-only $changedBaseRef 2>$null |
+            ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        if ($LASTEXITCODE -ne 0) { $mergeListProblem = "git diff --name-only against $changedBaseRef failed (exit $LASTEXITCODE)" }
+    } catch {
+        $mergeListProblem = "$($_.Exception.Message)"
+    }
+    if (-not $mergeListProblem) {
+        if ($mergeChanged.Count -eq 0) {
+            $asMergeSelectionEmpty = $true
+            $asMergeSelectionWhy = "the merge changes no file against $changedBaseRef -- git diff --name-only names none -- so there is nothing for --changed to select a plan from"
+        } else {
+            # The selector reads this checkpoint's rules and plan files; when the merge touches either,
+            # this tree's copies are not the merged tree's and an answer from here would be about
+            # another tree, so the question is left to the host rather than answered wrongly here.
+            $rulesDiffer = $false
+            if ($asMergeTree) {
+                git -C $Path diff --quiet $asMergeTree HEAD -- 'test/plan-selection.json' 'test/plans' 2>$null
+                $rulesDiffer = ($LASTEXITCODE -ne 0)
+            }
+            if (-not $rulesDiffer) {
+                $askFile = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-asmerge-changed-{0}.txt" -f [guid]::NewGuid().ToString('N'))
+                $askedPlans = @()
+                $askOk = $false
+                $askRaw = @()
+                $previousBase = $env:CAMEL_TEST_BASE
+                try {
+                    [System.IO.File]::WriteAllText($askFile, (($mergeChanged -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+                    $env:CAMEL_TEST_BASE = $asMergeBase
+                    $askRaw = @(& node (Join-Path $Path 'scripts/test.js') --changed --list --changed-files $askFile 2>&1)
+                    $askOk = ($LASTEXITCODE -eq 0)
+                } catch {
+                    $askOk = $false
+                } finally {
+                    if ($null -eq $previousBase) { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue } else { $env:CAMEL_TEST_BASE = $previousBase }
+                    Remove-Item -LiteralPath $askFile -Force -ErrorAction SilentlyContinue
+                }
+                # Both ways the selector says "nothing is selected" -- an empty listing, and the
+                # refusal `the selection is empty` -- are one answer here (`Get-CamelSelectionVerdict`);
+                # anything else it said is not an empty selection and the host's own refusal stands.
+                $verdict = Get-CamelSelectionVerdict -ExitOk $askOk -ChangedFiles $mergeChanged.Count `
+                    -Text (($askRaw | ForEach-Object { "$_" }) -join "`n")
+                if ($verdict.Empty) {
+                    $asMergeSelectionEmpty = $true
+                    $asMergeSelectionWhy = $verdict.Why
+                }
+            }
+        }
+    }
 }
 # Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
 # tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
 if ($AsMerge -and $asMergeReading) {
     $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
     Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha"
+    # The selection the merge makes, on the same header: the tree is one thing and the layer is
+    # another, and a reader comparing this transcript with a `[SUMMARY]` needs both. `selection empty
+    # → fast layer` is the one line that says the run was not the merge selection and that this is not
+    # a widened reading of it either: the fast layer is the floor a merge gate stands on, read on the
+    # same tree.
+    if ($asMergeSelectionEmpty) {
+        Write-Host "[camel-remote] selection empty → fast layer: $asMergeSelectionWhy."
+        Write-Host "[camel-remote] the layer this run reads is the fast layer of that tree, not the merge selection's own two layers: nothing would have started otherwise, and a reading of nothing is not a reading of the branch. The run is still the merge tree's; the record names the layer that ran."
+    }
 }
 
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
@@ -1064,16 +1143,6 @@ $checkers = [ordered]@{
     'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
     'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
-    # The capture census: the two numbers the closure-capture work is accepted by -- `:var/new` nodes
-    # and capture ports bound by reference -- read out of `std::jgir` (the JSON GIR; `std::stats`
-    # carries neither an operator breakdown nor a capture table) over `test/cases/**`, with the
-    # fingerprint of the file set it counted (`list_sha`, the paths and their content hashes) printed
-    # beside them. It is a reading and not a wall: the author's target is 0/0 and there is no baseline
-    # yet, so a red here would invent the threshold it claims to hold. `findings` reduces its summary
-    # line to `capture_ports`, the number that line leads with; the script's `--enforce` is the mode
-    # this entry becomes once the reading is 0/0. The script's header states the scope, the counting
-    # rule and what the repository-wide corpus would add (`--all`).
-    'capture-census'        = @{ script = 'scripts/check-capture-census.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-capture-census: ([0-9]+) reference capture port.*/\1/p' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
@@ -2798,9 +2867,17 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
-        $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        if ($AsMerge -and $asMergeSelectionEmpty) {
+            # The merge selection names no plan, so the run is the fast layer of the same tree: `all`
+            # with the layer named, which is the one form the runner does not have to guess a layer
+            # for. No `--changed-files`: the change is what selected nothing, and reading the layer
+            # through it would be the widening this fallback is not.
+            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg"
+        } else {
+            $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
+            $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
+            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -5740,6 +5817,35 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             Write-Host ("[camel-remote] could not leave the held record in the seat: {0}" -f $_)
+        }
+    }
+    # The checkout, back the way it was given. `-AsMerge` merges in the object database and pushes that
+    # commit, so this is a no-op on a correct run; it is checked because the failure it guards against
+    # is silent: a checkout whose index holds one tree and whose files hold another reads as a lane full
+    # of changes nobody made, and the lane that sees that has no way to tell its own work from the
+    # reading's. Checked before the exit code so the reader sees the repair next to the verdict, and
+    # repaired rather than only reported because the tree was refused unless clean before the merge:
+    # every path that differs now came from this run.
+    if ($AsMerge) {
+        $drift = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
+            -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+            -StatusBefore $asMergeStatusBefore `
+            -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+            -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+        if ($drift.Changed) {
+            Write-Host ("[camel-remote] the reading left this checkout changed: {0}." -f $drift.Why)
+            # Only the index can be put back without touching a file, and only when the files are
+            # already what HEAD says (`Restore-CamelCheckout`): that is the mixed-reset shape. An edited
+            # or added file is somebody's work in progress in this checkout while the run was away, and
+            # this tool does not erase work to make a transcript tidy.
+            $repair = Restore-CamelCheckout -Path $Path -Head $asMergeHeadBefore -StatusBefore $asMergeStatusBefore
+            if ($repair.Repaired -and -not $repair.Why) {
+                Write-Host ("[camel-remote] the index is back on {0}; no file was touched, so whatever was edited here during the run is still there." -f $asMergeHeadBefore)
+            } elseif ($repair.Repaired) {
+                Write-Host ("[camel-remote] the index is back on {0}, and this checkout is still not what it was: {1}." -f $asMergeHeadBefore, $repair.Why)
+            } else {
+                Write-Host ("[camel-remote] this checkout has files that differ from {0}, which the reading cannot have written -- the merge it reads is made in the object database. They are left exactly as they are: they are somebody's work in this checkout, not the run's. If that is not so, git reset --hard {0} followed by git clean -fd puts the tree back." -f $asMergeHeadBefore)
+            }
         }
     }
     exit $code

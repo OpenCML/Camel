@@ -92,7 +92,7 @@ inline bool handOverSyncWait(
         (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
     const bool exitCanPrecede =
-        camel::runtime::isChainExit(draft, pred) ||
+        camel::runtime::isChainStatement(draft, pred) ||
         (!draft.view().isBranchValue(pred) && draft.syncInputsOf(pred).empty());
     if (!entryCanFollow || !exitCanPrecede || !draft.syncInputsOf(user).empty() ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {

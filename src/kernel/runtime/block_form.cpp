@@ -358,9 +358,6 @@ class Walker {
         case GCNodeKind::Brch:
             h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
             break;
-        case GCNodeKind::Join:
-            h.u64(graph.nodeBodyAs<GCJoinBody>(ref)->armCount);
-            break;
         default:
             break;
         }

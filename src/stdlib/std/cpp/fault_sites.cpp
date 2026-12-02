@@ -50,7 +50,7 @@ uint64_t graphOriginOf(const camel::core::context::Context &context, const GCGra
         }
     }
     // The nodes, by the view's own enumeration: a slot the graph does not hold as a node (a
-    // tombstone, a JOIN's shadow) is not one to ask for a position, and the range is the one place
+    // tombstone, a merge's shadow) is not one to ask for a position, and the range is the one place
     // that says which slots those are (graph_view.h, NodeRange).
     const camel::graph::GraphView &view = graph->view();
     for (const camel::graph::NodeRef node : view.nodes()) {

@@ -482,10 +482,6 @@ void replaceNode(
     // unused node, and dropping the sum must leave it waiting on the prints themselves.
     std::vector<gc_node_ref_t> inheritedWait;
     const auto addInheritedWait = [&](gc_node_ref_t pred) {
-        const camel::runtime::DraftNodeHeader *header = draft.header(pred);
-        if (header != nullptr && header->kind == GCNodeKind::Brch) {
-            return;
-        }
         if (std::ranges::find(inheritedWait, pred) == inheritedWait.end()) {
             inheritedWait.push_back(pred);
         }

@@ -130,8 +130,6 @@ string recordLabel(
         return record.dataType() ? record.dataType()->toString() : "BIND";
     case camel::runtime::GCNodeKind::Brch:
         return "BRCH";
-    case camel::runtime::GCNodeKind::Join:
-        return "JOIN";
     case camel::runtime::GCNodeKind::Call:
         return "CALL";
     case camel::runtime::GCNodeKind::Func: {
@@ -187,8 +185,6 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
         return "BIND";
     case camel::runtime::GCNodeKind::Brch:
         return "BRCH";
-    case camel::runtime::GCNodeKind::Join:
-        return "JOIN";
     case camel::runtime::GCNodeKind::Call:
         return "CALL";
     case camel::runtime::GCNodeKind::Func:
