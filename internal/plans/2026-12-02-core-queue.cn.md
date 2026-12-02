@@ -20,7 +20,8 @@
 4. **`std::opt` 默认走 Lang 的 `opt::optimize`**（CC 05-libraries §5.1）：按优化器设计 §6、§7 的三条（同一张图、闸门全绿、编译时间同一量级）验收后切默认；C++ 遍留作对照。排在第 3 件之后（`opt.cml` 先迁到块）。
 5. **推导式只降成 `EACH`**：先由协调者把 `each` 单线程开销压到与 `map` 持平（`prl-each` 事项），再切默认、删 `--comprehension` 与 `filter`+`map` 那条降级。
 6. **规则语言补齐**（ECOOP rewriting.tex:67-76）：多根、区域、访问锚点、调用模式。
-7. **没有单独的程序层**（核心抽象 §2）：函数值 = 图 + 捕获 + 环境表，`Program`、`GraphId` 退出核心。graph-model 与 graph-store 两份设计在这一点上的冲突，以核心抽象 §2（负责人 11-22 定）为准，graph-store 订正。
+7. **没有单独的程序层**（核心抽象 §2；CC 03-design:21 正文陈述）：函数值 = 图 + 捕获 + 环境表，`Program`、`GraphId` 退出核心。graph-model 与 graph-store 两份设计在这一点上的冲突，以核心抽象 §2（负责人 11-22 定）为准，graph-store 订正。
 8. **派生信息移出图**（核心抽象 §1）：写掩码、切向位置、提升来历、门消解标志改由事实层推出。
+9. **`each` 轮间冲突按资源修饰词判**（设计原则第 3 节 `each` 一条、`docs/design/concurrency/`）：`roundConflictsWithItself`（`resources.cpp:2547-2551`）今天"不是纯读就冲突"，`ResourceKeys` 不带修饰词；改成 `unordered` 资源上的写、只收值的原子操作不算轮间冲突，提交检查 `eachBodyWrite` 同步认。执行侧的轮间并发归协调者（`prl-each`）。
 
 不属于核心层、交协调者的：`prl` 只留一条执行路径（排在 5× 判定之后）；`each` 带效应时"不定先后"的声明不起作用（审计 B7，牵涉 `prl` 验收）。

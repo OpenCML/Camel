@@ -27,7 +27,7 @@
 
 ## 三、论文陈述了、复核成立的差距
 
-来源：三组审计的原稿与复核表在 `internal/reports/2026-12-02-design-audit/`（原则与架构、库与运行时与工具两组已交，图模型与效应与重写一组在做），复核表逐行读代码。下表只列论文（CC 稿）陈述了、复核判为成立或部分成立的条目，以及它们现在的去向。图模型与效应、重写那一组的复核还在做，交上来后补进来。
+来源：三组审计的原稿与复核表在 `internal/reports/2026-12-02-design-audit/`（原则与架构、库与运行时与工具两组已交，图模型与效应与重写一组在做），复核表逐行读代码。下表只列论文（CC 稿）陈述了、复核判为成立或部分成立的条目，以及它们现在的去向。三组都已复核（复核表第三节为图模型、效应与重写）。
 
 | # | 规定与论文的说法 | 实现 | 证据 | 去向 |
 |---|---|---|---|---|
@@ -39,10 +39,14 @@
 | 6 | 静态求值"在参考执行器上运行已建好的图，按调用图强连通分量自底向上"（CC 03-design:10） | 类型函数与 `when` 条件在语法树上的独立求值器里算，不建图、不走执行器；建图期求值器另有一份 | `compile/src/gir/builder_when.cpp:203` `GctConstantEvaluator`；`literal.cpp` | **未开工**，待负责人定 |
 | 7 | 推导式降成 `EACH` 节点（CC） | 默认降成 `filter`+`map` 两次调用，`EACH` 只在 `--comprehension each` 下走；`each` 单线程仍比 `map` 慢 16–24% | `core/context/context.h:82-107`；`camel-cli/main.cpp:354-356` | **未开工**，待负责人定 |
 | 8 | `std::prl` 评估（CC 05-evaluation） | 两条执行路径：4290 行的逐节点解释器与只接串行图的字节码交接 | `std/prl/taskflow.cpp`；`std/prl/handoff.cpp:790-796` | **未开工**，待负责人定 |
-| 9 | 函数值经环境表按名字调用 | 函数值是 `{Program*, GraphId, 闭包}`，没有环境表；`GraphId` 109 个文件 678 处。论文正文没写，只在 `fig-source-graphs.tex:4` 的源注释里 | `core/rtdata/func.h:21-51` | **未开工**，待负责人定 |
+| 9 | 没有单独的程序层（CC 03-design:21）；函数值经环境表按名字调用（只在 `fig-source-graphs.tex:4` 的源注释里） | 函数值是 `{Program*, GraphId, 闭包}`，没有环境表；`GraphId` 109 个文件 678 处，`Program` 在 74 个内核文件里 | `core/rtdata/func.h:21-51`；`runtime/program.h:39` | 排队第 7 件 |
 | 10 | 显式声明的不确定性（CC 03-design:41） | `nondeterministic` 标签存在但标准库无人使用；没有常开的重复运行比对；`first_of`、流的 `merge` 不存在 | `kernel/core/tags.cpp:107` | 冻结后 |
 | 11 | `onnx::model`/`run` 是现有功能（CC 04-implementation:64） | 已实现；过期的是 `roadmap.cn.md:25` | — | 文档修正，协调者 |
 | 12 | `std::cpp` 的完整比较（CC 表） | 12 行期望经运行时桥，独立部署覆盖不全 | 见复核表 | 读数照实标注 |
+| 13 | `std::opt` 是 Lang 库（CC 05-libraries:16） | 默认仍是 C++ 流水线，`std.cml:210` 无体 | `std/cxx/opt/opt/opt.cpp:44-54` | 排队第 4 件 |
+| 14 | 编辑写成 `view`/`edit` 块，`cse` 是块形（CC 04-implementation:33、fig-cse-full）；句柄出不了块（ECOOP rewriting.tex:35-39） | 旧接口 `open`/`commit`/`graph_of` 仍导出，`opt.cml` 全用旧接口（块写法 0 处），53 个用例用旧接口；句柄类型没有块作用域标签，类型检查器接受逃逸 | `graph.cml:45-58,78,83,511,669`；`opt.cml:32,289,365,474` | 排队第 3 件 |
+| 15 | 规则两侧可带访问、以共有语句作锚点（ECOOP rewriting.tex:67-76） | 规则只能匹配算子、常量、形参组成的树，带 `with`、控制输入、同步前驱的一律拒绝 | `kernel/runtime/rules.cpp:138-146,156-157` | 排队第 6 件 |
+| 16 | 规则集作为库的单位（CC 05-libraries） | 规则集按模块名认族 | `transforms/forward.cpp:165-167` | 随 `dm/core-transforms` |
 
 复核判为不成立的两条（报告读错，论文与代码相符）：`std::run` 的默认目标可配置（`std.cml:456-460`、`opencmlrc.cpp:165`）；Perceus 的引用计数兜底已实现（`array.cpp:985,1052,1097`）。
 

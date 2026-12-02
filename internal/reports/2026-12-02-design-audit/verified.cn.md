@@ -111,3 +111,140 @@
 15. A24/A25/A26/A27/A30/A31：`LoopView` 命名空间是 `camel::runtime`、tiles 无自动调优、无新旧前端对照、`#gpu` 落点仍含 `Module` 位、Python 宿主不可调泛型导出、内核接口目录与构建强制均未做。
 
 论文陈述了、复核却不成立的：A13（`std::run` 默认 fvm 与 `passes.run` 已实现，论文正文也已陈述）、A16（Perceus 动态兜底已实现，论文"否则复制"相符）。
+
+---
+
+# 续：第三份报告 `graph-effects-rewrite.cn.md`（图模型、编辑与存储、效应、重写、变换）
+
+范围与约定同上；论文这次含 ECOOP（`Camel-Archive/ECOOP2027/paper/sections/*.tex`）。报告里已在前两份复核过的同一件事（`var`/SSA、控制边、两套求导、`Program`/`GraphId`、`println`、`protect_*`、`map/filter/reduce` 内置算子、`reinterp`）不另展开，只在行里注明并入哪条旧编号。没有二进制，凡要运行才知道的读数都没跑。
+
+**汇总**：本节复核 55 行（合并后，含点名的 5 件）。成立 52、部分成立 2（C25、C45）、未逐行核 1（C19）、不成立 0。点名五件全部成立。对本文件前一节的一处更正见末尾。
+
+## 你点名的五件事（先看）
+
+### C1. 句柄逃出 `edit`/`view` 块
+**成立。** 类型里没有块作用域标签，逃逸只在运行期被 `draftOf` 兜底。
+- `src/stdlib/graph.cml:45-58`：`Graph`、`Draft<F>`、`Node<T>`、`Region` 等是无标签类型。
+- `src/stdlib/graph/txn.cpp:193`：`draftOf(const Handle *node, site)` 在运行期检查，句柄不属于活事务时抛 `InvalidArgument`。
+- `test/cases/probe/editview_b/draft_handle_leaves.cml:1-4`：块尾提交后把节点交回普通代码，"The type checker accepts it; the only thing that knows the handle is dead is the runtime check in `draftOf`"。同目录 `escapes_accepted.cml:1-6`："it accepts all of them"。两个文件最近修改 2026-12-01。
+- `test/cases/probe/editview/sec12_escape.cml:3-8` 是设计 §12 第二例：`let n = view d = f { nodes(d)[0] }`，注释 `^ error: a graph handle cannot leave the view block it belongs to`。`test/plans/probe/editview.plan.toml:169` 的期望只是 `expect_exit = 1`，描述写"**Unverified so far**…an expectation of exit 1 is met whatever the reason"。
+- 诊断注册表 `src/kernel/diagnostics/registry.tsv` 没有"句柄逃出块"的诊断（`leave|escape` 只命中字符串转义与类型转换诊断）。
+- 一处陈旧：`escapes_accepted.cml:3-4` 写"block head … is not a production here"。已不对：`src/parse/src/syntax/parser_expr.cpp:85-93` 把 `edit d = f` / `view d = f` 读成块，`src/stdlib/analysis.cml:232` 在用。块有，标签没有。
+- 设计文档自相矛盾：`graph-editing/README.cn.md` §11 写"句柄类型带上块标签：本轮不标"，§4 写已定（沿用报告，未复读）。
+
+论文：ECOOP `rewriting.tex:35-39`："The tag in the types of graphs, nodes and drafts, named by the head of the view or edit block that gives them…keeps these values, the handles, inside their block"、"The type of the block's result cannot mention the tag, so no value that holds a handle can leave the block"，并写运行期印戳 "At run time the tag stands for a stamp, chosen fresh at each start of the block"。CC 无此句。结论：**论文陈述了，实现没有**；§12 的负例至今没有一个"因为这个原因"而失败的用例。
+补齐改动面：类型系统加块作用域标签；`gct/builder*.cpp`、`builder_type.cpp`、`graph.cml` 类型声明、`graph/txn.cpp`；不动冻结块与后端。
+
+### C2. `open/commit/graph_of` 与 `view/edit` 块并存
+**成立。**
+- 旧接口仍导出：`graph.cml:78` `graph_of`、`:83` `graphs_of`、`:511` `open`、`:653` `add_constant`、`:669` `commit`、`:674` `abort`。
+- 标准库遍仍用旧接口：`opt.cml:32` 导入 `open … commit, abort, graphs_of`，`:289`、`:365`、`:474` 使用（我读到 `let d = open(f)` 与 `return commit::<F, F>(d)`、`abort(d)`）；`opt.cml` 里 `edit x = `/`view x = ` 块写法 0 处。
+- 块写法在标准库只有 `analysis.cml:232` 一处（`return view d = f { … }`）。
+- `test/cases` 中含 `open(` 或 `commit(` 的 `.cml` 文件 53 个（与报告相同）。
+
+论文：CC `04-implementation.tex:33`："A pass such as common-subexpression elimination reads nodes in a `view` block and redirects their readers in an `edit` block. The supplement gives its full code."。`figures/fig-cse-full.tex` 画的 `cse` 是 `let found = view d = f { … }` 加 `(edit d = f { … })->cse` 的块形，LaTeX 注释写来源 `stdlib/opt.cml (origin/develop 9d01307b9)`、"written in the edit/view block form"。树里的 `opt::cse` 不是这个形状。图里还出现 `tags(a)`、`region_of(a)`，我没逐个核它们在 `graph.cml` 是否导出。我没检出 `9d01307b9`（按要求不动树），只确认该提交存在。结论：论文给的是块形，实现仍是旧接口形。
+补齐改动面：`opt.cml` 约 6 个遍（7 个导出）改块写法；删 `graph.cml` 5-6 个旧导出，同时改 53 个用例、`examples` 3 处；编译器降级仍用 `graph_of/graphs_of`（`builder_expr.cpp:426`，沿用报告）需先改。不动冻结块与后端。
+
+### C3. 规则语言只匹配算子/常量/形参的树
+**成立（保守侧：拒绝，不给错值）。**
+- `src/kernel/runtime/rules.cpp:51-60`：`read()` 要求左侧是算子，"is not an operator applied to something, so it would match every value"。
+- `:98-106`：同步语句判定 `return arguments.with.empty() && graph_.ctrlInputsOf(ref).empty() && graph_.syncPredsOf(ref).empty();`，注释"A statement of a `sync` block is written after the one before it, and that is an order the rule layer may not step over"。
+- `:138-146`：`if (!arguments.with.empty() || !graph_.ctrlInputsOf(ref).empty() || !graph_.syncPredsOf(ref).empty()) fail("has an operator with a context argument or an order dependency")`。
+- `:156-157`：`default: fail("has a term that is not an operator, a constant or a parameter")`。
+- `src/stdlib/rules.cml:322-327`：自述 "a fusion region marked by an attribute", "multi-root patterns" 等 "are gaps in the engine, not in this file"。
+- 带访问的规则用例：我只在 `test/cases` 里对 `rule (` 的头几个文件 grep 了 `uses var`，没命中，不能当全树结论。
+
+论文：ECOOP `rewriting.tex:67-76`："Both sides may access resources, and the written order of a block is its order on every resource. The left side matches statements that form one contiguous stretch of a region. A statement on both sides stays as it is, a statement only on the left is deleted…"，并说声明时检查"its right side makes only accesses that its left side makes"。CC `04-implementation.tex` 只泛说规则。结论：**ECOOP 陈述了带访问的规则与共有语句作锚点，实现一律拒绝。**
+补齐改动面：`kernel/runtime/rules.cpp`、`writings_match.cpp`、`writings_driver.cpp`；写法解析在 `parse/src/ast/builder_rule.cpp`、`compile/src/gir/rule_templates.cpp`（沿用报告）。约 5 个文件；不动冻结块与后端。
+
+### C4. 带效应的 `each` 顺序执行，`unordered` 声明无效
+**成立。**
+- 声明存了：`src/kernel/include/camel/runtime/graph.h:477-483` `GCEachBody::unordered`（"1 when the rounds are declared to have no order among them"）；写入点 `builder_control.cpp:3205`、`draft_graph_builder.cpp:289`、`draft.cpp:3007`、`draft_construct.cpp:465`。
+- 读它的只有序列化与打印：`fact_persist.cpp:120`、`std/gir/gir_metadata.cpp:174`、`std/gir/json/gir_canonical.cpp:1421`、`std/tns/topo_node_seq.cpp:187`。我 grep 了 `.unordered`、`->unordered` 的全部命中，没有任何放行或拒绝决定读它。
+- 拒绝由 `eachBodyWrite`（`kernel/runtime/resources.cpp:2431`，调用点 `:2864`）一律做：体或条件里有写就拒。
+- 建图器据此降成按序 `LOOP`：`builder_control.cpp:3135-3145` "A round that writes a resource has no order against its other rounds -- the commit refuses one inside an EACH body or condition whatever the repetition declared…so this repetition is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP…Nothing is reported for a round that writes"。
+- 体不给值：`builder_control.cpp:3128-3132` 发 `EachBodyGivesNoValue`，建议改写成 `loop for … do`（设计要求值是 `void`）。
+- `reduce` 是左折叠：见 B1。
+- 区分：**资源**上的 `unordered` 修饰词（`resource_semantics.h`）起作用；这里说的是 `each` 自己的 `unordered` 标志。
+
+论文：CC `03-design.tex:19` 只说 `EACH` 节点的区域保持嵌套。ECOOP 全文 grep `EACH`/`each`/`repetition` 没有"各轮无序"的陈述（`a-proofs.tex` 里的 "unordered" 指图里两个节点无顺序）。论文：否。但它是 prl 加速验收（报告 B7 第 21 行）的前提。
+补齐改动面：`resources.cpp` 一处（`eachBodyWrite` 读 `unordered` 并放行）+ `builder_control.cpp` 回退逻辑 + `EachBodyGivesNoValue`；各后端对带效应 `EACH` 的执行（fvm/prl 已读 `EACH`，nvm 待核）；不动冻结块（字节已在）。
+
+### C5. graph-model 与 graph-store 对 `GraphId`、`Program` 层的冲突
+**成立。冲突不只在两份文档之间：每份文档里都是 2026-11-21 新写的句子压在 2026-10-19 的旧句子上。**
+
+文档日期：
+- 页首：graph-model 首行引语 "**2026-10-19：** 本稿中尚未实施的部分（第 4、5、9、11 步，5.2 节 Camel 一侧的草案…）已由图存储与图 API（第二版）取代"；graph-store 页首 "状态：设计已与语言作者逐条确认（2026-10-19），可以按第 7 节实施。本稿取代图数据模型中尚未实施的部分"。
+- 新句子进入时间：`git log -S` 显示 graph-model 的"没有单独的程序层与快照"与 graph-store 的"没有程序快照"都是提交 `d4d8b299a0`（2026-11-21，"Principles settle the 11-21/22 design: immutable graphs and programs, operator records, panic, passes see only the graph, rewrite core, transforms, nine node kinds, tags on the graph"）加的；graph-store 的 `程序快照` 一词最早在 `f27332102e`（2026-10-19）。
+- 两份文档引的原则句：`docs/design-principles.cn.md:94` "**图与程序都是不可变的值，没有单独的"程序"层**（负责人 2026-11-22）：一个函数值 = 它的图 + 捕获的值 + 一张环境表…"；`docs/design/architecture/abstractions.cn.md:52` "**`GraphId` 不再是核心概念**：进程内的身份就是值本身"。
+
+确切句子：
+- 新（graph-model）`README.cn.md:277`，§4.3 "全程序的表与三块空间" 之下："编译结果（下列各表；程序本身就是 `main` 这个函数值，没有单独的程序层与快照，设计原则 2.3）"。
+- 新（graph-store）`README.cn.md:105`，§4.2 "函数值与版本"："**没有程序快照**：程序就是 `main` 这个函数值；函数值 = 图 + 捕获的值 + 一张环境表，环境表把按名字引用的顶层名字绑到图（设计原则 2.3）。"
+- 旧（graph-model）`:1148`，§3.1 "总览" 之后的 "快照。" 段："`Program` 是不可变的：一次提交产生一个新的快照，它与旧快照共享所有没改的冻结块与图表段，只为改了的图分配新块"；另有 `:729` "遍：把一个程序快照变成另一个…的程序"、`:1328` `Program next = tx.commit();`、`:1359`、`:1365`、`:1417` `graph::with_graph(p: Program, g: Graph): Program!`。
+- 旧（graph-store）`:272`，§9.2 "第 1 步清单里已落地的部分"："**程序快照**：`Program`（`kernel/include/camel/runtime/program.h`），`GraphId → 该图的一个版本`；快照与图版本由 GC 管（`GCGraphManager`…）"，其上一条 `:270-271`："**函数值持（快照，`GraphId`）**：`Function::program()` 与 `Function::graphId()`"。
+- 代码：`runtime/program.h:39` `class Program`；`core/rtdata/func.h:108-113` `const Program *program_; GraphId graphId_; Tuple *closure_;`，没有环境表。`Program` 一词在 `src` 命中 1146 处，`GraphId` 678 处/109 文件（报告 1145/755/107）。
+
+读法：§9.2 写实现现状，§4.2 与原则 2.3 写目标，应以原则为准；但两份文档都没有标出哪些旧段已被取代，而且 graph-model 页首只说"第 4、5、9、11 步…被取代"，§4.3 的"快照"段（`:1148`）在被取代范围里却没删。
+
+## 论文陈述了的
+
+| 编号 | 规定（原文摘一句 + 出处） | 报告的现状 | 复核判词 | 证据（亲读的 `文件:行`） | 论文原文（或"否"） | 补齐的改动面 |
+|---|---|---|---|---|---|---|
+| C6 | "控制边"这个种类不再存在；活性沿数据边与同步边（effects/edges §1、§2）；报告 GM-8/GM-10/B4-1/B4-3/B4-10/B5-5 | 有两套 | **成立**，并入 A6 | `runtime/draft.h:60-70` `DraftEdgeKind::Ctrl`；`runtime/graph_edges.cpp:63-77` `FrozenCycleEdges` 含 `CycleEdgeKind::Ctrl`；`compile/src/gir/builder_helpers.h:930-950` `writeControlLink` 注释"while it is being retired"，`writeSyncStatement` 同时写同步边与控制边；`writeControlLink` 在 `src/*.cpp` 17 处调用（报告 18，含头文件一处）；`std/exec/graph_runtime_support.cpp:211-216` `reachBack` 遍历 `ctrlInputsOf`、`normInputsOf`、`withInputsOf` 并加同步前驱；`ctrlInputsOf` 在 `src` 195 处 | CC `03-design.tex:39`"Demand follows data and sync edges…Order edges do not make a node run"；ECOOP `a-proofs.tex:652` | 60 个文件；动冻结块格式（输入表第三段）；各后端 |
+| C7 | 臂入口与 BRCH 之间没有边，只靠区域归属（edges §5.2；B4-10） | 与规定相反（有两套） | **成立** | `compile/src/gir/builder_control.cpp:988-1000` `buildArm` 直接 `addRegion(kind, outerRegion)` 建区域形态；`linkArmEntries` 的 `writeControlLink(brchNode, node)` 沿用报告 `:2767-2803`（未复读） | CC `03-design.tex:19` "The arms of `if` and `match`…remain nested graph structure" | 前端一个文件 + 执行侧读控制输入处 |
+| C8 | 节点收为九种；`JOIN` 并入 `BRCH`；`CAST/FILL/ACCS` 成算子；新 `BIND`（graph-model §3.4.1；GM-1/GM-3/GM-6） | 有两套 / 未实现 | **成立**，并入 B12 | `runtime/node_kind.h:36-70`；`runtime/graph.h:556-566` `GCBrchBody{join, armCount}`、`GCJoinBody{brch, armCount}`；`Bind=9` 保留；`GCNodeKind::Bind` 12 处；`std/cpp/function_emitter.cpp:745-750` 对 `Bind` 只会拒绝（"a function bound to its 'with' arguments"） | CC `03-design.tex` §3.1 只说 FUNC/CALL/EACH；论文：否 | 约 170 个文件；动冻结块与各后端 |
+| C9 | 没有单独的"程序"层；函数值 = 图 + 捕获 + 环境表（GM-37/GS-14/GE-17） | 与规定相反 | **成立**，并入 A5，见上面 C5 | `runtime/program.h:39`、`rtdata/func.h:108-113` | CC `03-design.tex:21` "the function value of the entry point represents the whole program without a separate program-level representation or an unbounded flattened graph"（CC 陈述了"无程序层"，正文没陈述"环境表"） | 全内核 |
+| C10 | `std::opt` 是 Camel 函数，不再是 C++ 流水线（rewrite README §4；A1/A18） | 相反+有两套 | **成立** | `std.cml:208-210` `export func opt::<F>(f: F) => F! when is_function::<F>()` 无体；内核 `std/cxx/opt/opt/opt.cpp:41-45` `PassKernel optimizeKernel("std:opt"…)`；Camel 的 `opt::optimize`（`opt.cml:723-728`）只是 `f->inline -> fold -> cse -> algebra -> dce`，无 specialize/devirtualize/defun | CC `05-libraries.tex:16` "The standard optimizer `std::opt` is a Lang library. It specializes functions and captured values, inlines calls, folds constants, simplifies algebra and removes redundant or dead computations." | `std.cml`、`opt.cml`（补 specialize/devirtualize/defun 与组合子）、`std/cxx/opt/`；不动冻结块与后端 |
+| C11 | 规则集是显式交给变换的编译期值，不按模块路径认族（program-transforms §3；T2） | 与规定相反（有两套） | **成立**，并入 B13 | `kernel/core/forward.cpp:163-167` `kForwardFamily="rulesets.jvp"`、`kTransposeFamily="rulesets.transpose"`、`kVmapFamily="rulesets.vmap"`；`compile/src/gir/program.cpp:1135-1139` 调 `indexRule`（`kernel/core/rule_index.cpp`）；另一套 `rewrite` 的 `Rule[]`（`rules.cml`） | CC `05-libraries.tex:25` "A domain library supplies local operator rules"（泛述） | `kernel/core/forward.*`、`rule_index.*`、`program.cpp`、`transforms/` |
+| C12 | 自动微分只剩一套；删 `pullback.cpp`（program-transforms §4.4/§5/§6 步 5；T9/N6） | 有两套 | **成立**，并入 A4 | 我运行 `node scripts/vjp-parity.mjs`：`236 law(s) filed under 104 key(s), 136 engine registration(s) under 119 key(s), 63 key(s) both answer (each half), 23 forward-only`（"库有引擎无 14、引擎有库无 17"在我截取的输出里没读到，未核）；`autodiff/operators.cpp:214-221` 注册 `autodiff:grad/grad_aux/with_grad/with_grad_aux` | CC `05-evaluation.tex:83` "its gradient uses a C++ engine"；ECOOP `scope.tex:32` | 同 A4 |
+| C13 | 嵌套变换 `grad(grad(f))`、Hessian、`jvp(vjp(f))`、`vmap(grad(f))` 各一条用例、四后端一致（nested-transforms §2.2；N2） | 未实现（库路线） | **成立** | `test/plans/feat/transforms/nested.plan.toml` 10 个用例中 7 个含 `known_fail`；`compositions.plan.toml` 10 个中 7 个（我按 `[[tests]]` 分段数过）；`vjp.cml:188-195` 注释 jvp 只提升"显然"的被调者 | ECOOP `scope.tex:32` "Second, reinterp does not handle function-value calls or closures, leaving the most general higher-order transformations outside the current kernel."；`motivation.tex:172` `% NESTED-GRAD: placeholder`（LaTeX 注释）；CC 只在 `03/06` 提嵌套 | `transforms/jvp.cpp`、`transpose/walk.cpp` |
+| C14 | 规则两侧可带访问，共有语句是锚点；分支、循环可整体入模式（rewrite v2 §2.2/§2.4；R8） | 未实现（点名拒绝） | **成立**，同 C3 | 同 C3 | ECOOP `rewriting.tex:67-76` | 同 C3 |
+| C15 | 资源声明承载四条等式（丢弃/复制/交换/擦除），遍不必认识具体算子（effects README 初心；B1-1） | 部分实现：只有"交换"被消费 | **成立** | `core/resource_semantics.cpp:377-396` `equalitiesOf`；同文件 `:405-407` `commute` 调它；`equalitiesOf`/`ResourceEqualities` 在 `resource_semantics.{h,cpp}` 之外 0 处 | CC `03-design.tex:37-39` 讲"冲突=至少一写"；ECOOP `a-proofs.tex:1221` 只用"交换" | kernel/core、facts、`std/cxx/opt` 约 6 文件 |
+| C16 | 建图：冲突访问间加顺序边；`observed` 访问不加边、节点带"必须保留"（effects B2-21） | 部分实现：observed 半条无 | **成立** | `compile/src/gir/builder_resources.cpp` 里 `observed` 0 处；`resource_semantics.h:177` 有 `ObservedReadonly` 修饰词；`stdlib` 无 `debug` 模块，`println` 返回 `T`（`prelude.cml:844-861`） | CC `03-design.tex:39` "The compiler adds order edges between conflicting accesses to one resource in their written order" | builder_resources + 提交检查 |
+| C17 | "会故障吗"从声明有 `panic` 或体内有故障节点得出，规则只有一条（effects/derived-properties §1；B3-9） | 部分实现（入口多） | **成立** | `runtime/graph.cpp:152`、`:401` 两个 `nodeMayFault` 重载（第三个 `:2077` 沿用报告）；`runtime/effects.cpp:32-43` `ofGraph/ofNodes` 另算一份；`std/cml/cml.cpp:1297` `isEffectful`、`:1368` `isPureOper`、`:1438` `nodeEffect` | CC `03-design.tex:41` "the graph determines whether it can fault"（沿用报告摘句） | facts 层与 `cml.cpp`；小到中 |
+| C18 | 同步链只连外部访问、句柄写、可能故障的计算，另加点名语句 `a;`（effects/edges §4；B4-17） | 部分实现：点名语句未找到 | **成立**：我也没找到（`src/parse`、`src/compile` 里 `named statement`/`NameStatement` grep 0 处；没读文法） | `runtime/graph_edges.cpp:469-480` 同步链（沿用报告） | CC `03-design.tex` §3.3 "The chain includes effects and computations that can fault or may not terminate" | 小 |
+| C19 | 规则不新造、不复制、不挪动访问，只删自己点名的访问（effects/analysis §5.5） | 部分实现：无专门强制 | **未逐行核**：只确认 `PassEffectContainment` 在注册表（`registry.tsv:496`）、`protect_*` 开关仍在（见 B5）；引擎内"不挪动"单独强制我没读到 | `kernel/diagnostics/registry.tsv:496` | CC `04-implementation.tex`（规则）；ECOOP `a-proofs.tex:1159` | 小 |
+| C20 | `outline` 交出函数值，不带草稿句柄，可带访问（graph-editing §7/§15.3；GE-24） | 与规定相反 | **成立** | `stdlib/graph.cml:620-628`：`export func outline(ns: Node[]) => Node`；注释"operations only…no access, no ordering and no place in a chain. A group that is not that is refused" | CC `05-libraries.tex:18`、`04-implementation.tex:33`（"`replace`, `inline`, `outline` and `order`"） | `graph.cml` + `draft_outline.cpp`；不动冻结块 |
+| C21 | 整函数变换先 C++ 写成骨架，再写成 Camel，C++ 版留作对照（graph-editing §10；GE-38） | 部分实现 | **成立**，并入 A22 | `src/stdlib/transforms/*.cpp` 全是 C++，`transforms.cml` 只声明 `reinterp` | CC `05-libraries.tex:25` | 大 |
+| C22 | 改写代价与改动成正比；只重编码改过的图（graph-store §2.2；GM-36/GM-51/GS-2/GS-30） | 部分实现 | **成立** | `runtime/draft.h:444` `class GraphDraft`；整张解码 `draft.cpp:938-1075`；`GraphDraftGroup` 在 `src` 46 处/20 文件（报告 52/20）；`draft_session.cpp:1809-1814,2245`、`graph.cpp:2665-2700` 沿用报告，未复读 | CC `04-implementation.tex:45` "Selective commit examines the regions touched by a draft and their ancestors"（粒度到区域，不是节点） | `draft.cpp`、`graph.cpp`；不动冻结块格式；不动后端 |
+| C23 | 图版本由 GC 管，不把每张图登记为根（graph-store §4.2、§8 第 12 条；GS-16） | 部分实现 | **成立** | `runtime/graph.h:1519-1531` `GCGraphManager`；`:1655-1663` `std::vector<Program *> programs_; std::unordered_set<GCGraph *> graphs_; unbound_` | CC `04-implementation.tex:47` "reclaimed like other values"（沿用报告） | 小 |
+| C24 | 抽取：标准库提供贪心与整数规划两种（graph-store §3.6；GS-37） | 部分实现：整数规划没有 | **成立** | `stdlib/rewrite` 与 `kernel/runtime/writings*.cpp` 无整数规划求解器（`checkreport.h:19` 的 `solver` 是"证据"字段）；`rewrite.cml:144-146` 只有可换代价的抽取 | CC `04-implementation.tex:37` "extracts by cost" | 库一份 |
+| C25 | 饱和预算按轮数与节点数、不计时间（graph-store §3.5；GS-36） | 部分实现：节点数预算缺 | **部分成立**：报告读漏 | `runtime/writings.h:308-312` `struct Budget{ size_t rounds = 8; size_t newWritings = 1u << 20; size_t unions = 1u << 22; }`，引擎有写法数与并类数上限（默认固定）；对外只开放 `rounds`：`rewrite/module.cpp:1751-1752` 只设 `budget.rounds` | CC `04-implementation.tex:37` "bounded number of rounds" | 把两个上限暴露为 `saturate` 参数，小 |
+| C26 | 默认降级下不逃出的 `var` 事后折成 SSA，逃出的保留单元；`--lowering ssa` 点名拒绝若干类（B8-2/B8-3） | 部分实现 | **成立**，并入 A1 | `builder.cpp:627-632` `collapseNonEscapingVariableReads()`、`dropCarriedVariableUnits()`；`builder_expr.cpp:516-531`、`builder_control.cpp:2333,2454` | CC `03-design.tex:28`；`05-evaluation.tex:83` | 同 A1 |
+| C27 | ONNX 导出改写为规则集上的 `reinterp`（program-transforms §6 步 7；T11） | 未实现 | **成立** | `src/stdlib/onnx/exporter.cpp` 6471 行；`src/stdlib/onnx` 内无 `reinterp` 调用（命中的是 `reinterpret_cast`） | CC `05-libraries.tex:36` 只称"A native ONNX export module translates calls and structured control flow"（与现状相符） | `src/stdlib/onnx/` 约 15 文件 |
+| C28 | `edit d = f` 的草稿是 `f` 加可达全部图，没有"程序"层（graph-editing §6.5；GE-17） | 部分实现：语言面成立，内核有程序层 | **成立** | `graph.cml:511` `open(f)`；`runtime/program.h:39` | 否 | 见 C5 |
+
+## 其余（论文未陈述）
+
+| 编号 | 规定（原文摘一句 + 出处） | 报告的现状 | 复核判词 | 证据（亲读的 `文件:行`） | 论文原文（或"否"） | 补齐的改动面 |
+|---|---|---|---|---|---|---|
+| C30 | 只有一种图：可编辑与冻结不是两种格式（graph-store §2.1、§8 第 2 条；GS-1） | 有两套 | **成立** | `runtime/draft.h:444` `class GraphDraft : public camel::graph::Graph`；`kernel/graph/graph_view.h:8-11,107` "Stage 3 replaces the two representations with one"；冻结 `GCGraph` 与可编辑并存，靠 `GraphView` 适配器 | 否 | 极大；冻结块格式、前端、改写、全部后端 |
+| C31 | 图的身份就是值本身，不另设编号（graph-store §2.3、§4.4；GS-3） | 与规定相反 | **成立**，并入 A5 | `core/rtdata/func.h:108-113`；`GraphId` 678 处/109 文件 | 否 | 极大 |
+| C32 | 节点编号在版本线上不变，删除留墓碑，显式整理才重编号（graph-store §2.3、§4.4；GS-4） | 与规定相反 | **成立** | `compile/src/gir/graph_encode.cpp:443` `prepared.liveNodes = camel::runtime::liveNodesOf(...)`；`runtime/node_kind.h:88` `Dead = 255` 只是占位；`runtime/facts.h:49-52` 自述被提交挪动或重编号的节点读作已变 | 否 | 大；动冻结块（要墓碑）与后端节点号读取 |
+| C33 | 值可有多种写法：第一种是节点，其余是附加表里的紧凑条目，输入指向值不指向节点（graph-store §3.1；GS-6） | 与规定相反 | **成立** | `runtime/graph.h:278-286` `struct WritingUnion{a, b, perms, flags, rule}`（两个节点并成一类的日志）；`GCNode` 输入是 `gc_node_ref_t` | 否 | 极大（模型） |
+| C34 | 会话之间没有提交冲突，不需要乐观并发（graph-store §4.3.1、§8 第 10 条；GS-18） | 与规定相反 | **成立** | `runtime/graph.h:1543-1547` `replaceRootIfCurrent`（"one compare-and-swap instead of a lock"）；`graph.cml:667` `@fails error value GraphConflict…`；`grep -rn GraphConflict src` 只命中该文档注释，无抛出点 | 否 | 小到中 |
+| C35 | 单步失败报错形如 `error[EditStepRefused]: replace at line 2: … (would form a cycle)`（graph-editing §12；GE-43） | 与规定相反 | **成立** | `grep -rn EditStepRefused src` 0 处；实际 `InvalidArgument`，`stdlib/graph/txn.cpp:282-285` "the replacement is the node itself or is computed from it" | 否 | 小 |
+| C36 | `outerGraph` 不进模型（graph-model §3.3；GM-18） | 与规定相反 | **成立** | `runtime/graph.h:917` `GraphId outerGraphId() const`、`:1389` `GraphId outerGraphId_`；`outerGraph` 在 `src` 33 处/14 文件（报告 39/14） | 否 | 小 |
+| C37 | `LOOP`：两张子图，`role=LoopCond/LoopBody`（graph-model §3.5 卡片；GM-27） | 与规定相反（文档自相矛盾） | **成立**（文档陈旧） | `runtime/graph.h:606-615` `GCRegionKind{Root, Arm, LoopCond=2, LoopBody=3, Inline, Block, EachBody, EachCond, Dead}`（报告写 `:609-610`，行号偏一二行）；`GCLoopRef`（`:400-409`）只有 `kind/iterableForm/collectionCount`，不名任何图 | CC `03-design.tex:19` 与代码一致 | 文档订正 |
+| C38 | 臂有两种合法形态（子图形态与区域形态）（GM-7） | 与规定相反（文档过时） | **成立** | `compile/src/gir/builder_control.cpp:988-1000` `buildArm` 直接建区域形态 | CC `03-design.tex:19` 一致 | 文档订正 |
+| C39 | `SYNC` 汇合点节点（graph-model §3.5 卡片；GM-29） | 与规定相反（文档过时） | **成立** | `runtime/node_kind.h:72-75` "12 was the SYNC node, deleted" | 否 | 文档订正 |
+| C40 | 5.2 Camel 一侧 `graph` 模块：`Program/Edit/Term/apply/with_graph`（graph-model §5.2，已被取代；GM-52） | 有两套（接口形态不同） | **成立** | `stdlib/graph.cml:40-62` 类型清单与 `:78/83/511/653/669/674` 的导出：`Graph`、`Draft<F>`、`Node<T>`、`Region`、`open/replace/erase/commit/abort`，无 `Program`、`Edit`、`Term`、`apply`、`with_graph` | 否 | 文档标注 |
+| C41 | 算子只有一份声明；C++ 一侧读这份声明，不另立纯度表或访问表（effects README；B1-1） | 有两套 | **成立** | `std/builtin/executors/builtin.cpp:548` `kAccessFree`；`kernel/ops/include/camel/ops/operator_record.h:307` `struct Record` 与 `kernel/include/camel/core/operator_semantics.h:454` `struct OperatorSemantics` 两个并行记录类型；`prelude.cml:857` `println` 只写 `panic` 不写 `uses` | 否 | kernel/core + ops + builtin 约 10 文件；`.cml` 17+ 文件 |
+| C42 | 唯一的效应分析：`effect_analysis.{h,cpp}`（effects/analysis §3.1；B3-1） | 有两套（实为多套） | **成立** | `find src -name "effect_analysis*"` 无；`runtime/resources.cpp:1132` `footprintOf`；`compile/src/gir/builder_resources.cpp` 里另一个 `footprintOf`；`kernel/include/camel/core/resource_semantics.h:474` "The second walk is not a leftover to be merged away"；`runtime/effects.cpp:32-43` `ofGraph/ofNodes`；`std/cml/cml.cpp:1297` `isEffectful`（自带不动点） | 否 | kernel/runtime、compile、`std/cml` 约 5 文件 |
+| C43 | Camel 函数的足迹由编译器从函数体推出，调用的足迹是被调函数类型里的资源集（B3-3） | 已实现（有两条路径） | **成立**（实现了，推断在两条遍历上） | 同 C42 | CC `03-design.tex:37` "The compiler infers a function's resources from its body and includes them in its type" | 合并两条遍历 |
+| C44 | 第三条凭据字段 `isWriterWithLaterRead` 不能永远是 false（effects/liveness-fills §1；B5-1） | 与规定相反 | **成立** | `runtime/effect_liveness.h:60` `bool isWriterWithLaterRead = false;`；`effects.cpp:121` 读它；`grep -rn isWriterWithLaterRead src` 只有这两处，无赋值 | 否 | 1 处填充 |
+| C45 | "被用到"这条判定落在六处（effects/liveness-fills §1；B5-5） | 有两套 | **部分成立**：多处各读各的成立（`runtime/graph.cpp:936-945` 读 `syncPredsOf`，`std/exec/graph_runtime_support.cpp:211-216` 是第七处，已核）；报告列的六处行号我没逐处重核 | `runtime/graph.cpp:936-945`；`graph_runtime_support.cpp:211-216` | 否 | 6–7 文件 |
+| C46 | `map`、`filter` 声明为 `pure`，传带效应函数时诊断；新增 `para::unordered_map`（principles 3.6；B1-30） | 与规定相反 | **成立**，并入 B2 | `prelude.cml:1335-1344`；`para.cml` 只导出 `unordered_foreach`（`:17`、`:28`）与 `unordered_reduce`（`:37`），无 `unordered_map` | 否 | 是裁定问题 |
+| C47 | `print`/`println` 交回 `void`（effects README）与 edges §3 说 `println(x)` 返回 `x`（B1-19） | 与规定相反（两份设计互相冲突） | **成立**，并入 B4 | `prelude.cml:844-861` 返回 `T` | 否 | 先裁定，再改 prelude |
+| C48 | 规则没有删除保护开关（GE-37） | 与规定相反 | **成立**，并入 B5 | `rewrite.cml:112` | 否 | 同 B5 |
+| C49 | 库里重复全部用 Camel 写；`reduce` 是平衡树；体值 `void` 时 `each` 值为 `void`（repetition README；B7-1/11/14） | 与规定相反 / 有两套 | **成立**，并入 B1 与 C4 | 同 B1 与 C4 | CC `03-design.tex:19` 仅称 `EACH` 节点 | 同 B1 |
+| C50 | `fold/cse/dce` 两套并存，C++ 保留作对照；Camel 版先做到全量用例上与 C++ 版同图、性能同量级（graph-native-optimizer §6/§7；A18） | 有两套 | **成立**（对照覆盖面只到小语料） | `opt.cml` 导出 `inline/fold/cse/algebra/dce/saturate/optimize`；C++ 对照 `std::cxx::*` 12 个遍（沿用报告 `std.cml:358-437`）；`test/plans/feat/opt/cxx_isolation.plan.toml`、`camel_passes.plan.toml` 存在（条数未核） | CC `05-evaluation.tex` 的优化器对照数字（"94% of functions"）来自小语料；"全量用例"相同图未见 | 小 |
+| C51 | `GraphDraft` 整张解码，无"基版本+覆盖层"（graph-store §3.2） | 未实现 | **成立** | `runtime/draft.h:444`；`draft.cpp:938-1075` 逐节点解码（沿用报告） | CC `04-implementation.tex:45-47` 粒度到区域 | 大 |
+
+## 本节判词统计
+
+- 全节 55 行（含点名五件）：成立 52、部分成立 2（C25、C45）、未逐行核 1（C19）、不成立 0。
+- 论文陈述了且成立（CC 或 ECOOP）：C1、C2、C3、C5（CC 陈述"无程序层"）、C6、C7、C9、C10、C11、C12、C13、C14、C15、C16、C17、C18、C20、C21、C22、C23、C24、C26、C27（相符）、C28 与 C43。论文没陈述的点名项：C4。
+- 报告需订正的：C25（引擎里有节点数与并类数上限，只是没暴露）、C37 的行号。
+- 对本文件前一节的更正：A5 写"渲染正文无此条（环境表/无程序层）"不准确。CC `03-design.tex` §3.1 陈述了"无单独的程序层"，没陈述"环境表"。A5 判词（成立）不变。
