@@ -15,6 +15,7 @@
 ## 排队（谁先空出来接下一件，按序）
 
 0. **`Ref` 的归还点按依赖边定，不按拓扑下标**（正确性，排第一）：`std::prl` 上只要 `each` 的体碰过一个 `Ref`，之后再读它就中止（`state/module.cpp:106`，`-t 1` 也中止；`nvm`/`fvm` 不中止）。`loopRepeatingOver`（`exec_plan.cpp:1635-1649`）把 `plan.topo` 当执行顺序，判"每轮都跑"就把归还挪到 `loop.position`；可同一文件 `:640-645` 写明只有图的边排序两个节点、`std::prl` 会乱序。改成按"边是否真把这次使用排在循环之后"定归还点。验收例：协调者的 `probe-b7/g_one_round_trailing.cml`。与 `box_of_a_round` 是否同根，定位后并排写。
+0b. **Debug 构建里两处核心断言**（正确性，小）：`draft_session` 在 `modules/rewrite/module.cpp` 一侧缺 `RootScope`（8 条用例，断言消息自带修法，把生命周期写清）；`func.cpp:41` 补 `code()==Function` 守卫（4 条）。
 1. **静态求值在执行器上跑图**（CC 03-design:10）。今天类型函数与 `when` 在语法树上的独立求值器（`builder_when.cpp:203`）里算，建图期另有一份求值器（`literal.cpp`）。按设计：先建图，在参考执行器上按调用图强连通分量自底向上求值；两份求值器删掉。
 2. **图的释放只有一条路**（`capacity.fold_clone_limit` 退出时 SIGSEGV）：逐图回收与 `GCGraphManager` 整块回收都经同一个释放函数，由它调 `facts::forgetGraph`。
 3. **编辑只有 `view`/`edit` 块一种写法**（CC 04-implementation:33、fig-cse-full；ECOOP rewriting.tex:35-39）：`open`/`commit`/`graph_of` 旧接口删除，`opt.cml` 与用例迁到块；句柄不得离开块，由类型检查报错（`outline` 不再交回草稿句柄）。
