@@ -1,0 +1,56 @@
+{
+  "_comment": "The second batch's cross-language reading, as `crosslang-timing.mjs --write-meta` writes it in the window. Every value here is a placeholder except the rules: the numbers come from the window, and no number in this file is a reading.",
+  "csv": "perf-matrix.csv and perf-startup.csv (the cpython, node and gxx columns)",
+  "reading": "cpython, node and gxx for the six cross-language programs",
+  "tree": {
+    "sha": "<git rev-parse HEAD of the measuring tree>",
+    "dirty_files": "<git status --porcelain -u normal | count>"
+  },
+  "pin_relation": {
+    "pin": "<the commit the reading is compared to>",
+    "ahead": "<git rev-list --count pin..HEAD>",
+    "behind": "<git rev-list --count HEAD..pin>",
+    "markers": {
+      "src/dm": "<does src/dm exist in the measuring tree>",
+      "src/core-*": "<does src/ hold a core* directory>"
+    }
+  },
+  "binary": {
+    "read": false,
+    "why": "no --camel: these readings are the reference programs' own and claim no Camel build"
+  },
+  "refs": {
+    "mounted": "<does --refs point at the pinned collection checkout>",
+    "path": "<the checkout: AWFY and CLBG at the revisions manifest.toml names>"
+  },
+  "framing": "the timed interval is the algorithm body the entry expression names, measured inside the process by the language's own monotonic clock; import, argument parsing and printing are outside it",
+  "clocks": {
+    "cpython": "time.perf_counter_ns()",
+    "node": "process.hrtime.bigint()",
+    "gxx": "std::chrono::steady_clock, read around the benchmark object's body"
+  },
+  "programs": ["awfy-queens", "awfy-permute", "awfy-sieve", "awfy-mandelbrot", "clbg-nbody", "clbg-spectralnorm"],
+  "reps": 5,
+  "warmup": 1,
+  "discard_rule": "1 discarded run per program and language before the timed runs: it is the warm-up (V8's for node), not a slow first sample to be kept",
+  "order": "round-robin: one repetition of every program and language before the next repetition, so a load change cannot land on one language alone",
+  "median_rule": "each program's timed nanoseconds are reduced to the median; the column is the median over the programs (perf-matrix) or over programs and repetitions (perf-startup)",
+  "timeout_ms": 120000,
+  "timeout_rule": "a run that does not finish in time is recorded as not measured with its reason and an empty cell: never 0, never a large sentinel, because a sentinel would be averaged",
+  "unreadable": {
+    "tensor": "no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms",
+    "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only"
+  },
+  "window": {
+    "label": "<the window's label, written when it opens>",
+    "started_at": "<ISO time the first step started>",
+    "ended_at": "<ISO time the last step finished>",
+    "load_1m_start": "<os.loadavg()[0] when the window opened>",
+    "load_1m_end": "<os.loadavg()[0] when it closed>"
+  },
+  "machine": {
+    "host": "<os.hostname()>",
+    "platform": "<os.platform() os.release()>",
+    "logical_cpus": "<os.cpus().length>"
+  }
+}
