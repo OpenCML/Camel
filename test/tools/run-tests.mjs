@@ -9,7 +9,7 @@ import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
-import { excludedFromWholeTree } from './plan-kinds.mjs'
+import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Helper, Lease, Slots } from './lease.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
@@ -810,6 +810,7 @@ function writeRunManifest(logDir, options, plans) {
                 build: options.build,
                 tier: options.tier,
                 jobs: options.jobs,
+                approved_by: options.approvedBy,
                 update_golden: options.updateGolden,
                 results_root: RESULTS_ROOT,
                 // null, not false: git unavailable means the provenance is unknown, and a manifest
@@ -876,7 +877,32 @@ export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 // nothing, which is neither a pass nor a red -- the run says so and exits 2). Every other verdict is
 // red, including any the runner adds later. The summary
 // row states the answer (`red`) so that a reader of the summary does not keep its own list.
-const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken'])
+//
+// `capped` is the case the test-time cap (`TEST_CAP_MINUTES`) kept from starting or cut short: it
+// measured nothing, so it is neither red nor a pass; the run lists it apart and decides from the cases
+// that did run.
+const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken', 'capped'])
+
+// The most pure test time one run may use. The clock starts when the first case holds a slot -- the
+// build, the merge and the queue before it do not count -- and at the cap the runner starts no new
+// case, ends the running ones and prints what it did not run. The cap is the runner's own so that it
+// holds with no wrapper around it. `CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST` shortens it for the
+// runner's self-test and is not a user option.
+export const TEST_CAP_MINUTES = 45
+export function testCapMs(env = process.env) {
+    const override = Number(env.CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST)
+    return Number.isFinite(override) && override > 0 ? override : TEST_CAP_MINUTES * 60_000
+}
+/** Whether the cap has been reached: a run whose first case has not started has used no test time. */
+export function capReached(startedAt, now, limitMs) {
+    return startedAt !== null && now - startedAt >= limitMs
+}
+/** The cap as a short phrase: minutes when it is a whole number of them, milliseconds otherwise. */
+export function capLabel(limitMs) {
+    return limitMs % 60_000 === 0 ? `${limitMs / 60_000} min` : `${limitMs} ms`
+}
+// The test processes this runner has started and not yet reaped, so the cap can end them.
+const LIVE_CHILDREN = new Set()
 
 export function isRedStatus(status) {
     return !NOT_RED_STATUSES.has(status)
@@ -1054,6 +1080,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (marks) marks.exitedAt = performance.now()
             if (timer) clearTimeout(timer)
             if (reapTimer) clearTimeout(reapTimer)
+            if (child) LIVE_CHILDREN.delete(child)
             resolve({
                 status: typeof status === 'number' ? status : null,
                 signal: signal ?? null,
@@ -1092,6 +1119,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 marks.spawnedAt = performance.now()
                 marks.spawnMs = marks.spawnedAt - started
             }
+            LIVE_CHILDREN.add(child)
         } catch (error) {
             finish(null, null, error)
             return
@@ -1174,6 +1202,40 @@ const TIERS = new Set(['fast', 'slow', 'milestone', 'all', 'debug'])
 // all-layer table). `all` and `debug` are selections of their own and do not combine with a list.
 const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
 
+// The id an approval is named by: `D-`, the four-digit date, `-`, a sequence number.
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+
+/**
+ * What in a run needs the owner's approval, as one sentence each: the full test run (the whole suite
+ * at every layer: no target, or the plans root itself, at `--tier all` or a list naming every layer),
+ * and any stress plan among the plans the run selected. A named plan or subdirectory at `--tier all`
+ * is an ordinary reading and needs none; the test-time cap still bounds it. A run that
+ * needs none returns an empty list. The full tier and the stress plans cost hours of a shared host, so
+ * the runner itself refuses them without a dispatch id (`--approved-by`); a caller that forgot the
+ * flag cannot start one by accident, and a plugin or wrapper is not what enforces it.
+ */
+export function approvalNeeds(options, plans = []) {
+    const needs = []
+    const layers = tierLayers(options.tier)
+    const everyLayer = layers.has('fast') && layers.has('slow') && layers.has('milestone')
+    const targets = options.targets || []
+    const wholeSuite =
+        targets.length === 0
+            ? options.selectionEmpty !== true && !options.selectionCases
+            : targets.some((target) => path.resolve(target) === path.resolve(PLANS_ROOT))
+    if (everyLayer && wholeSuite) needs.push('全量测试（整棵计划树，--tier all）')
+    const stress = plans.filter((plan) => planKindOf(plan.__planPath || '', PLANS_ROOT) === 'stress')
+    if (stress.length > 0) needs.push(`压力测试计划（${stress.length} 个，如 ${path.basename(stress[0].__planPath)}）`)
+    return needs
+}
+
+/** The one-line refusal for a run that needs approval and has none, or null. */
+export function approvalRefusal(options, plans = []) {
+    const needs = approvalNeeds(options, plans)
+    if (needs.length === 0 || options.approvedBy) return null
+    return `${needs.join('、')}需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`
+}
+
 /**
  * The layers a `--tier` value names, as a Set: `fast` -> {fast}, `all` -> every layer but `debug`,
  * `fast,slow` -> {fast, slow}. `debug` is its own selection, so it never combines. A name that is not
@@ -1230,6 +1292,8 @@ const KNOWN_ARGV = [
     '--print-time-sensitive',
     '--selection-cases[=<file>]',
     '--selection-empty',
+    '--relevance-order  (start plans in the order the targets are given: the plans a change names first; the test-time cap then cuts the least relevant)',
+    '--approved-by <dispatch id>  (D-1202-340; required for the full run (the whole plan tree at --tier all) and for any stress plan; a named plan or directory at --tier all needs none, and the run says so in its header)',
 ]
 
 /**
@@ -1302,10 +1366,24 @@ function parseArgs(argv) {
         // standing for any run of characters. Empty means every entry of the targets. It is what
         // keeps `--update-golden` from rewriting the snapshot of an entry nobody selected.
         entries: [],
+        // The dispatch id that approved a run the owner has to approve (see `approvalNeeds`).
+        approvedBy: null,
+        // `--relevance-order`: plans start in the order the targets are given, not by their `order`
+        // field. A selection made from changed files lists the plans those files name first, so the
+        // plans the change touches run before the test-time cap can cut anything.
+        relevanceOrder: false,
     }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
-        if (arg === '--update-golden') {
+        if (arg === '--relevance-order') {
+            options.relevanceOrder = true
+        } else if (arg === '--approved-by' || arg.startsWith('--approved-by=')) {
+            const raw = arg === '--approved-by' ? argv[++i] : arg.slice('--approved-by='.length)
+            if (!APPROVED_BY_PATTERN.test(String(raw ?? ''))) {
+                throw argvRefusal(`--approved-by needs a dispatch id such as D-1202-340, got '${raw ?? ''}'`)
+            }
+            options.approvedBy = raw
+        } else if (arg === '--update-golden') {
             options.updateGolden = true
         } else if (arg === '--entry' && i + 1 < argv.length) {
             options.entries.push(argv[++i])
@@ -1825,6 +1903,8 @@ function printStatusLine(status, name, metric = '') {
                     // Yellow, and a tag of its own: the case did not pass, and it is not red. A
                     // reader who greps `[PASS]` does not see it, which is the point.
                     ? `${COLORS.yellow}[FLAKY]${COLORS.reset}`
+                    : status === 'capped'
+                        ? `${COLORS.yellow}[CAPPED]${COLORS.reset}`
                     : status === 'notoken'
                         // Red text and a tag of its own: the case did not run, so it is not a pass, and
                         // it is not counted as a red either (`isRedStatus`).
@@ -2220,7 +2300,7 @@ function listedName(plan, test) {
  * two different sums.
  */
 function summaryTotal(summary) {
-    return summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky + summary.notoken
+    return summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky + summary.notoken + (summary.capped || 0)
 }
 
 /**
@@ -2380,6 +2460,28 @@ function printKnownRoster(summary) {
  * Such a case ran nothing, so its row is `red: false` and it is in no pass or fail count; this roster
  * is what keeps it from being read as a pass. The run exits 2 while there is one (see `main`).
  */
+/**
+ * What the test-time cap kept from running, under its own heading: counts per plan, then every case
+ * name. These cases are listed apart and never counted as passed; the run's verdict comes from the
+ * cases that ran.
+ */
+export function capRosterLines(summary) {
+    if (!summary.capReached && !(summary.capped > 0)) return []
+    const rows = summary.cappedRows || []
+    const lines = [`[CAP] ${capLabel(summary.capLimitMs)}: not run (${rows.length} case(s))`]
+    const byPlan = new Map()
+    for (const row of rows) byPlan.set(row.plan, [...(byPlan.get(row.plan) || []), row.name])
+    for (const [plan, names] of byPlan) {
+        lines.push(`  ${plan}: ${names.length} not run`)
+        for (const name of names) lines.push(`    ${name}`)
+    }
+    return lines
+}
+
+function printCapRoster(summary) {
+    for (const line of capRosterLines(summary)) console.log(line)
+}
+
 function printNoTokenRoster(summary) {
     for (const name of summary.noTokenRows || []) {
         console.log(
@@ -4571,13 +4673,28 @@ export function planLineOf(planPath, needle) {
 }
 
 /**
+ * Where a plan stands among the targets of a selection: the index of the first target that is the
+ * plan or a directory holding it. A `--changed` or `--as-merge` run lists the plans the changed files
+ * name before the plans a directory rule adds, so reading plans in this order starts the most
+ * relevant first -- which is what the test-time cap cuts last. A plan no target holds ranks last.
+ */
+function relevanceRank(planPath, targets) {
+    const plan = path.resolve(planPath)
+    const index = targets.findIndex((target) => {
+        const root = path.resolve(target)
+        return plan === root || plan.startsWith(root + path.sep)
+    })
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index
+}
+
+/**
  * The plans a selection resolves to, with every test the layer keeps from them. Exported because
  * the coverage table (`scripts/coverage-table.mjs`) must count the cases a selection selects
  * through this loader: a second definition of "which cases are in this plan" -- entries only, no
  * `[[sweeps]]` copies, no back-end expansion, no companion closure -- would agree with a run today
  * and disagree the first time a plan learned a sweep.
  */
-export function loadPlans(targets, tier, compileOnly = false, emptySelection = false, keep = null) {
+export function loadPlans(targets, tier, compileOnly = false, emptySelection = false, keep = null, relevanceOrder = false) {
     const discovered = []
     // A target that reaches no plan file named nothing: it is neither a layer question nor a plan
     // with a schema error. Kept apart so the callers can refuse with that sentence -- the layer
@@ -4619,6 +4736,10 @@ export function loadPlans(targets, tier, compileOnly = false, emptySelection = f
             }
         })
         .sort((lhs, rhs) => {
+            if (relevanceOrder) {
+                const byTarget = relevanceRank(lhs.__planPath, targets) - relevanceRank(rhs.__planPath, targets)
+                if (byTarget !== 0) return byTarget
+            }
             const lhsOrder = Number.isFinite(lhs.order) ? lhs.order : Number.MAX_SAFE_INTEGER
             const rhsOrder = Number.isFinite(rhs.order) ? rhs.order : Number.MAX_SAFE_INTEGER
             if (lhsOrder !== rhsOrder) return lhsOrder - rhsOrder
@@ -5575,6 +5696,8 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // The cases that got no token within the wait: they ran nothing, so they are neither a pass
         // nor a red, and their names are listed under the summary (`printNoTokenRoster`).
         notoken: 0, noTokenRows: [],
+        // The cases the test-time cap did not run or cut short, one row per case: neither a pass nor a red.
+        capped: 0, cappedRows: [], capReached: false, capLimitMs: testCapMs(),
         // How many cases were given a second attempt because their first attempt timed out, and
         // how many of those came back green. The green one is already in `pass`; these two say that
         // it was not green first time (see `printRunSummary`).
@@ -5595,6 +5718,22 @@ async function executePlans(plans, options, sharedVars, logDir) {
     // the first read the result of the test they compare against.
     const completed = new Map()
     const startedAt = performance.now()
+    // The test-time cap (`TEST_CAP_MINUTES`): the clock is the first slot taken, so that the build, the
+    // queue and the wait for tokens are not test time. `active` is the cases holding a slot now.
+    const cap = { startedAt: null, tripped: false, limitMs: testCapMs() }
+    const active = new Set()
+    const tripCap = () => {
+        cap.tripped = true
+        summary.capReached = true
+        console.log(`${COLORS.yellow}[CAP]${COLORS.reset} ${capLabel(cap.limitMs)} of test time reached: no new case starts, running cases are ended`)
+        for (const entry of active) entry.capCut = true
+        for (const child of [...LIVE_CHILDREN]) killProcessTree(child)
+    }
+    const capTimer = setInterval(() => {
+        if (!cap.tripped && capReached(cap.startedAt, performance.now(), cap.limitMs)) tripCap()
+    }, Math.max(20, Math.min(1000, Math.floor(cap.limitMs / 10))))
+    capTimer.unref()
+    const cappedOutcome = () => ({ status: 'capped', reason: 'not run: the test-time cap was reached' })
     // Windows in which the runner was synchronously writing a test's log files: the one section it
     // can point at when a slot's post-exit time turns out to be someone else's work.
     const logWindows = []
@@ -5649,6 +5788,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
         if (plan !== printedPlan) {
             printPlanHeader(plan)
             printedPlan = plan
+        }
+        if (outcome.status === 'capped') {
+            summary.capped++
+            summary.cappedRows.push({ plan: plan.id, name: listedName(plan, test) })
+            transcript.caseLine(printStatusLine('capped', test.name))
+            return
         }
         if (outcome.status === 'skip') {
             summary.skip++
@@ -5788,6 +5933,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 clock.releasedAt = performance.now()
             }
             try {
+                if (cap.tripped) {
+                    entry.outcome = cappedOutcome()
+                    return
+                }
                 if (wantsProbe && !serial) {
                     // The probe runs before the slot is taken: it checks the host, it does not run
                     // the test, and the two MNIST probes plus five device probes on a host that
@@ -5832,6 +5981,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 clock.tokens = taken
                 slotAcquired = true
                 clock.acquiredAt = performance.now()
+                if (cap.tripped) {
+                    entry.outcome = cappedOutcome()
+                    return
+                }
+                if (cap.startedAt === null) cap.startedAt = clock.acquiredAt
+                active.add(entry)
                 // Here, and not at the top: from this line to the `finally` below, anything that
                 // appears under the checkout is this test's doing (the `[TREE]` line says so by
                 // name). A `skip_unless` probe runs before this point and is not covered -- it asks
@@ -5887,6 +6042,11 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result = runnerErrorResult(casePath, error && error.message ? error.message : String(error))
                 }
                 clock.validatedAt = performance.now()
+                if (entry.capCut) {
+                    // The cap ended this case, so its result is the kill's, not the case's.
+                    entry.outcome = cappedOutcome()
+                    return
+                }
                 completed.set(`${entry.plan.id}/${entry.test.name}`, result)
                 completed.set(entry.test.name, result)
                 if (entry.test.__knownFail && result.status !== 'notoken') {
@@ -5954,6 +6114,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     failures: result.failures,
                 }
             } finally {
+                active.delete(entry)
                 if (flight !== null) leaveInFlight(flight)
                 if (probeHeld) probes.release(1)
                 // The test's own directory is not this run's evidence: it goes whether the
@@ -6008,9 +6169,18 @@ async function executePlans(plans, options, sharedVars, logDir) {
     // same CPU-budget and timeout-margin rules -- so the re-run decides exactly what the first
     // attempt would have decided given room. It is a run, not an excuse: a case that fails again
     // stays red, and one that dies by a signal on the second attempt is a failure too.
+    clearInterval(capTimer)
     const rerunWaiting = entries.filter((entry) => entry.rerunPending === true)
     for (const entry of rerunWaiting) {
         const { plan, test } = entry
+        if (cap.tripped) {
+            // No new attempt after the cap: the case that timed out stays red on its first attempt.
+            summary.fail += 1
+            if (entry.outcome.result.timedOut) summary.timedOut += 1
+            else if (entry.outcome.result.signal) summary.crashed += 1
+            transcript.caseLine(printStatusLine('fail', test.name))
+            continue
+        }
         const first = entry.outcome.result
         const load = hostLoadReading()
         // A plan header for a case whose plan's block is already above: the line is printed where
@@ -6181,6 +6351,14 @@ async function main() {
     }
     // An empty selection starts no plan, so no binary is consulted: refusing here for a missing
     // install would turn "nothing to run" into a red about a build, which is a different question.
+    // The full tier needs the owner's approval before anything is built or loaded; the stress plans
+    // are known only once the selection is loaded, and are judged again below.
+    const tierRefusal = approvalRefusal(options)
+    if (tierRefusal) {
+        console.error(`${COLORS.red}[拒绝]${COLORS.reset} ${tierRefusal}`)
+        process.exitCode = 2
+        return 2
+    }
     if (!options.selectionEmpty) preflightBuild(options)
     // Writing golden files from several tests at once would make the content depend on which
     // test finished last; update-golden is a deliberate, serial maintenance run.
@@ -6206,9 +6384,16 @@ async function main() {
         options.tier,
         options.compileOnly === true,
         options.selectionEmpty === true,
-        keep
+        keep,
+        options.relevanceOrder === true
     )
     const plans = selected.plans
+    const stressRefusal = approvalRefusal(options, plans)
+    if (stressRefusal) {
+        console.error(`${COLORS.red}[拒绝]${COLORS.reset} ${stressRefusal}`)
+        process.exitCode = 2
+        return 2
+    }
     // An entry pattern that names nothing is a selection error: running the rest, or an update that
     // records nothing, would read as a success.
     const unmatchedPatterns = unmatched()
@@ -6383,6 +6568,11 @@ async function main() {
     console.log(
         `${COLORS.cyan}[INFO]${COLORS.reset} tier: ${options.tier}, tests: ${testCount}, jobs: ${options.jobs}`
     )
+    if (options.approvedBy) {
+        const needs = approvalNeeds(options, plans)
+        // The line the wrapper reads to raise the alert: a run that needed approval is never silent.
+        console.log(`${COLORS.yellow}[APPROVED]${COLORS.reset} approved: ${options.approvedBy}${needs.length ? ` (${needs.join('、')})` : ''}`)
+    }
     if (testCount === 0 && options.targets.length > 0) {
         // A run that starts nothing is not a pass: every claim it could make is about tests it did
         // not run. (No target at all is not that zero: `loadPlans` reads it as the whole plan tree.
@@ -6557,6 +6747,10 @@ async function main() {
                 update_golden: options.updateGolden,
                 tier: options.tier,
                 jobs: options.jobs,
+                approved_by: options.approvedBy,
+                // Whether the test-time cap ended this run early, and how many cases it left unrun.
+                capped: outcome.summary.capReached === true,
+                capped_unrun: outcome.summary.capped || 0,
                 wall_ms: outcome.wallMs,
                 build_seconds: split.buildSeconds,
                 test_seconds: split.testSeconds,
@@ -6600,7 +6794,11 @@ async function main() {
     // The count is the summary's own five fields, the same sum `printRunSummary` prints as `total`:
     // the summary has no `total` field, and reading one would have made this condition always false
     // -- the run would have exited 0 while these words said 2.
+    // A run the test-time cap ended before any case completed started cases and measured what it
+    // could: its unrun cases count as green, so it is never the exit-2 "nothing measured" (2 stays
+    // for refusals and argument errors).
     const nothingStarted =
+        outcome.summary.capReached !== true &&
         outcome.summary.pass + outcome.summary.fail + outcome.summary.skip + outcome.summary.xfail +
             outcome.summary.flaky === 0
     if (nothingStarted) {
@@ -6622,6 +6820,7 @@ async function main() {
     printKnownRoster(outcome.summary)
     printFlakyRoster(outcome.summary)
     printNoTokenRoster(outcome.summary)
+    printCapRoster(outcome.summary)
     if (marginSkippedTests > 0) {
         // The rule's own reading, so a run on a host without a CPU figure says what it did not judge
         // and how often, instead of leaving 105 bounds looking judged.

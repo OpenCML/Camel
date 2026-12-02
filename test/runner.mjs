@@ -63,7 +63,7 @@ const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
     .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
-const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends'])
+const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by'])
 
 function resolvePlanPathFromSegments(segments) {
     if (segments.length === 0) return null
@@ -956,6 +956,13 @@ function selectChangedTargets(options = {}) {
 
 export function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv)
+    // `--all` is the whole plan tree, the full-tier reading: it needs the owner's approval, named by
+    // the dispatch id that carries it. The run-tests runner enforces the same rule for `--tier all`
+    // and stress plans; this is the one entry point that spells the whole tree as a flag.
+    if (argv.includes('--all') && !options.runnerArgs.some((arg) => arg === '--approved-by' || arg.startsWith('--approved-by='))) {
+        console.error('[拒绝] --all（整棵计划树）需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑')
+        process.exit(2)
+    }
     if (options.changedFilesList && !options.changed && !options.asMerge) {
         // The list only ever answers `--changed`; accepting it silently would be a run that reads a
         // flag and does nothing with it.
@@ -1200,7 +1207,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const proc = spawnSync(
         process.execPath,
-        [RUNNER, ...options.runnerArgs, ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
+        [RUNNER, ...options.runnerArgs, ...(options.changed || options.asMerge ? ['--relevance-order'] : []), ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
         {
             cwd: REPO_ROOT,
             stdio: 'inherit',
