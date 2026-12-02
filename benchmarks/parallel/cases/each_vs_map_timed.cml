@@ -71,7 +71,7 @@ func main(n: int, reps: int, flip: int) sync {
         each for i in 0 .. n do round_work_heavy(i)
     }
     let serial = func (u: int) => int {
-        (0 .. n)->reduce<func (acc: int, k: int) => int {
+        (0 .. n)->fold<func (acc: int, k: int) => int {
             acc + round_work(k)
         }, 0>
     }
@@ -87,7 +87,7 @@ func main(n: int, reps: int, flip: int) sync {
         0
     }
     let sum = func (a: int[]) => int {
-        a->reduce<func (acc: int, cur: int) => int {
+        a->fold<func (acc: int, cur: int) => int {
             acc + cur
         }, 0>
     }
