@@ -31,6 +31,7 @@ class Graph;
 namespace camel::runtime {
 class GCGraph;
 class GCGraphManager;
+class FreedGraphWatch;
 class Program;
 class DefinitionStore;
 } // namespace camel::runtime
@@ -382,6 +383,10 @@ class Context : public std::enable_shared_from_this<Context> {
     void releaseDetachedRuntimeGraphs();
     /// See GCGraphManager::settle / rootForRun / enterRun / release.
     void settleRuntimeGraphs(const camel::runtime::Program *keep = nullptr);
+    /// A watch over the graphs this context frees: a cache keyed by a graph's address holds one and
+    /// drops its entries for the graphs it is told ended (camel/runtime/graph.h,
+    /// `FreedGraphWatch`).
+    std::unique_ptr<camel::runtime::FreedGraphWatch> watchFreedGraphs();
     /// See GCGraphManager::collect.
     void collectRuntimeGraphs();
     void rootProgramForRun(const camel::runtime::Program *program);

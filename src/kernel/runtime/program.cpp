@@ -83,7 +83,45 @@ void Program::noteAll() {
     }
 }
 
+FreedGraphWatch::~FreedGraphWatch() {
+    if (manager_ != nullptr) {
+        manager_->unwatch(this);
+    }
+}
+
+void FreedGraphWatch::noteFreed(const GCGraph *graph) {
+    std::lock_guard lock(mutex_);
+    freed_.push_back(graph);
+    pending_.store(true, std::memory_order_release);
+}
+
+std::vector<const GCGraph *> FreedGraphWatch::take() {
+    std::lock_guard lock(mutex_);
+    return std::exchange(freed_, {});
+}
+
+void FreedGraphWatch::settled() {
+    std::lock_guard lock(mutex_);
+    pending_.store(!freed_.empty(), std::memory_order_release);
+}
+
+std::unique_ptr<FreedGraphWatch> GCGraphManager::watchFreedGraphs() {
+    std::lock_guard lock(mutex_);
+    std::unique_ptr<FreedGraphWatch> watch(new FreedGraphWatch(*this));
+    watches_.push_back(watch.get());
+    return watch;
+}
+
+void GCGraphManager::unwatch(FreedGraphWatch *watch) {
+    std::lock_guard lock(mutex_);
+    std::erase(watches_, watch);
+}
+
 void GCGraphManager::freeGraph(GCGraph *graph) {
+    // Every cache keyed by this graph's address is told before the memory can be handed on.
+    for (FreedGraphWatch *watch : watches_) {
+        watch->noteFreed(graph);
+    }
     // A graph-space block can be in the manager's books before it is a graph: an encoder binds
     // the memory a graph is built in, then builds it (graph_encode.cpp, a draft session), and a
     // run that ends while it builds -- the graph or the block space at its limit -- leaves the
@@ -93,9 +131,18 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
     // dispatches through a vtable that was never written (a segmentation fault after the
     // out-of-memory diagnostic, which is the error the run was reporting).
     if (!isValid(graph->id())) {
+        // A block that was never built has no destructor to announce its end, and the facts store
+        // was told about it when it was bound (`noteGraph`): the announcement a built graph makes
+        // in `~GCGraph` is made here for it, or the store keeps a record naming freed memory and
+        // reads it when it goes (`Store::~Store`).
+        // The identity it was bound under is what the store keyed its line by (`boundIds_`).
+        const auto bound = boundIds_.find(graph);
+        camel::facts::forgetGraph(graph, bound != boundIds_.end() ? toValue(bound->second) : 0);
+        boundIds_.erase(graph);
         mm::graphSpace().free(graph);
         return;
     }
+    boundIds_.erase(graph);
     delete graph->debug_;
     graph->releaseNodeChunks();
     graph->~GCGraph();
@@ -128,6 +175,7 @@ const Program *makeProgram(
 
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
+    boundIds_[graph] = id;
     graphs_.insert(graph);
     unbound_.erase(graph);
     mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
@@ -142,6 +190,7 @@ void GCGraphManager::forget(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
     graphs_.erase(graph);
     unbound_.erase(graph);
+    boundIds_.erase(graph);
     mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
     // The graph leaves the books without being destructed, so its own announcement (~GCGraph)
     // never comes: it is made here.
@@ -559,6 +608,11 @@ void GCGraphManager::freeDead(
 
 GCGraphManager::~GCGraphManager() {
     std::lock_guard lock(mutex_);
+    // A watch that outlives the manager has no manager to leave.
+    for (FreedGraphWatch *watch : watches_) {
+        watch->manager_ = nullptr;
+    }
+    watches_.clear();
     gcRoots_.clear();
     for (auto *graph : graphs_) {
         freeGraph(graph);
