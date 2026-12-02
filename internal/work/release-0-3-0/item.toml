@@ -16,7 +16,7 @@ criteria = [
   "release-0-3-0：函数值不再绑定 Program、不靠 GraphId 找图：函数值直接持有自己的图，另加一张按名字引用的环境表（通常一个模块一张、结构共享）；底层可以有表，但函数值不该经由整个程序的表才找到自己的图——今天是 {Program*, GraphId, 闭包}，拿编号去所属 Program 的表里查图、调用也按编号查表；GraphId 在 109 个文件 678 处、Program 在 74 个内核文件。语义层的那一半（提交发布进上下文“当前运行程序”、提交间比较并交换与合并）冻结前删、在验收清单里，不属这一行；明细见 fsh-dev 的 internal/plans/2026-12-02-core-queue.cn.md 末节",
   "release-0-3-0：`std::cpp` 发射函数值（`transforms:jvp`/`autodiff:grad`/`transforms:transpose`/`autodiff:with_grad` 这类结果类型是函数值的算子不再在翻译期拒绝）——发版后项目；冻结前只把它们在性能矩阵、启动表、`b1` 表里因此缺的 `cpp` 格逐格标 `absent: std::cpp 不发射函数值`，不估算、不填数（实测：这三张表里这一类缺格 0 格）",
   "release-0-3-0：`re:test` 的 standalone 正则方案（内联 `std::regex` 还是留桥）冻结前不做、发版后定",
-  "release-0-3-0：可重复构建——构建戳不进二进制或可由环境固定，同一份源码两次构建逐字节相同，并加一条检查钉住；冻结前不做。读数身份就此定为 `revision` + `dirty` + 构建指纹（`footprint`），`exe sha256` 只作旁注、新表 meta 写明“exe sha 随构建时刻变、不作身份”；“除构建戳外还有没有别的差异”的逐段比较等车道空闲时做、不占读数与测试，结论写进这一行",
+  "release-0-3-0：读数身份口径——`revision` + `dirty` + 构建指纹（`footprint`），`exe sha256` 只作旁注；新表 meta 写明“exe sha 随构建时刻变、不作身份”，复现脚本（`internal/reports/cc-repro/`）也按这个口径核身份。同一份源码、`dirty=false` 连续重建两次逐字节相同（已实测），因此**可重复构建不立项**；“除构建戳外还有没有别的差异”的逐段比较仍可在车道空闲时做、不占读数与测试",
   "release-0-3-0：`std::opt` 默认切到 Lang 版——特化（specialize）、去虚化、defun 等移到 Lang（`src/stdlib/opt.cml` 一侧），按优化器设计第 7 节三条门槛（同一张图、闸门持平、编译时间同一量级）达标后切默认，C++ 版留作对照；论文不强调“全部是 Lang 实现”；冻结前只做 `opt::optimize` 重复到不动点并带参数（开发一侧的子代理做），不切默认",
   "release-0-3-0：带 `with` 实参的泛型遍不能先存成值（`let p = opt::inline<growth_budget: 0>` 报“泛型函数的类型变量由调用确定”），流水线因此只能当场写成调用链；按设计原则 9.3，遍与流水线是普通函数值，定版后补上（冻结前不做）",
 ]
