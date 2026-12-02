@@ -28,17 +28,28 @@ struct BytecodeIndex {
     camel::runtime::GCGraph *runtimeGraph;
 };
 
+/// Where one loop's three events sit in the image (bytecode.h: LBEG, LTST, LEND), by the loop's
+/// position in the plan. Graph-relative when `compile()` fills it; the linker adds the base.
+struct LoopPc {
+    uint32_t loopPosition = 0; // the loop's index in ExecPlan::loops
+    size_t roundStartPc   = 0; // first instruction of a round (the pc after LBEG)
+    size_t lendPc         = 0; // the LEND itself
+    size_t afterLendPc    = 0; // the instruction after LEND: where a finished round returns
+};
+
 struct LinkedBytecodeResult {
     bytecode_vec_t codes;
     std::vector<BytecodeIndex> graphs;
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap;
+    std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs;
 };
 
 bytecode_vec_t compile(
     const ctx::context_ptr_t &ctx, const camel::runtime::Program &program,
     camel::runtime::GCGraph *graph, const CompileStrategy &opt = {},
-    std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins = nullptr,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes = nullptr);
+    std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins  = nullptr,
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes = nullptr,
+    std::vector<LoopPc> *localLoopPcs                                       = nullptr);
 
 LinkedBytecodeResult compileAndLink(
     ctx::context_ptr_t ctx, const camel::runtime::Program &program, camel::runtime::GCGraph *entry,
