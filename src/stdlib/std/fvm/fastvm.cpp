@@ -15,6 +15,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/profile/profile.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
@@ -1944,6 +1945,13 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
         return;
     }
+    // The machine code of one graph, as two readings of the same interval: a phase of the run
+    // (`--time-phases`: "jit", detail the graph, nested in the pass that made it) and the span the
+    // profile report counts (`jit:compile`, profile builds only, behind CAMEL_PROFILE). Taken
+    // after the cache check, so a graph that already has its code is not a compile.
+    const std::string codegenName(graph->name());
+    const camel::utils::phase::Scope codegenPhase("jit", codegenName);
+    const camel::profile::PhaseScope codegenSpan("jit:compile");
     GUARD(
         graph->hasFrameLayout(),
         std::format("Graph '{}' has no finalized frame layout.", graph->name()));
