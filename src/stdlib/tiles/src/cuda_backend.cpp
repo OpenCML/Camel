@@ -131,6 +131,7 @@ DriverApi::DriverApi()
         driver.symbol<decltype(&::cuDevicePrimaryCtxRelease)>(TILES_STR(cuDevicePrimaryCtxRelease));
     cuCtxPushCurrent = driver.symbol<decltype(&::cuCtxPushCurrent)>(TILES_STR(cuCtxPushCurrent));
     cuCtxPopCurrent  = driver.symbol<decltype(&::cuCtxPopCurrent)>(TILES_STR(cuCtxPopCurrent));
+    cuCtxSynchronize = driver.symbol<decltype(&::cuCtxSynchronize)>(TILES_STR(cuCtxSynchronize));
     cuGetErrorName   = driver.symbol<decltype(&::cuGetErrorName)>(TILES_STR(cuGetErrorName));
     cuGetErrorString = driver.symbol<decltype(&::cuGetErrorString)>(TILES_STR(cuGetErrorString));
     cuModuleLoadData = driver.symbol<decltype(&::cuModuleLoadData)>(TILES_STR(cuModuleLoadData));

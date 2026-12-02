@@ -51,6 +51,7 @@ struct DriverApi {
     decltype(&::cuDevicePrimaryCtxRelease) cuDevicePrimaryCtxRelease;
     decltype(&::cuCtxPushCurrent) cuCtxPushCurrent;
     decltype(&::cuCtxPopCurrent) cuCtxPopCurrent;
+    decltype(&::cuCtxSynchronize) cuCtxSynchronize;
     decltype(&::cuGetErrorName) cuGetErrorName;
     decltype(&::cuGetErrorString) cuGetErrorString;
     decltype(&::cuModuleLoadData) cuModuleLoadData;

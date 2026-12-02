@@ -56,6 +56,11 @@ export func device() => string! uses var driver
 /// @example memory_stats() !! 'no device'
 export func memory_stats() => string! uses var driver
 
+/// Wait for previously issued CUDA work in this process's primary context on the
+/// selected device. This includes work on independent streams and copies no data.
+/// A run selecting the host cannot synchronize a CUDA device.
+export func synchronize() => void panic uses var driver
+
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program
 // -----------------------------------------------------------------------------

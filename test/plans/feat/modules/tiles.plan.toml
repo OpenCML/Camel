@@ -1751,3 +1751,13 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
 timeout_ms = 30000
+
+[[tests]]
+name = "synchronize_refuses_host_only"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/synchronize.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["Tiles synchronize passed on cpu"]
+timeout_ms = 30000

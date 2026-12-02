@@ -667,6 +667,14 @@ CUdeviceptr cuda_detail::Resources::allocateUpload(const HostLeaf &leaf, size_t 
 }
 
 std::string deviceInfo() { return backend().description; }
+void synchronizeDevice() {
+    auto &b = backend();
+    Current current(b.api, b.context);
+    const auto status = b.api.cuCtxSynchronize();
+    if (profile_hooks::synchronise)
+        profile_hooks::synchronise("tiles device");
+    b.api.check(status, "synchronize selected CUDA device");
+}
 std::string memoryStats() {
     const PoolStats stats = backend().pool(PoolKind::Device).stats();
     return nlohmann::json{
@@ -1155,6 +1163,7 @@ std::string deviceInfo() {
             : "tiles was built without CUDA Toolkit headers; install CUDA and rebuild");
 }
 bool available() { return false; }
+void synchronizeDevice() { (void)deviceInfo(); }
 std::string memoryStats() { return deviceInfo(); }
 std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceValue>) {
     (void)deviceInfo();

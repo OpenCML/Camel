@@ -669,6 +669,12 @@ slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
 slot_t memoryStatsKernel(ArgsView &, ArgsView &, Context &) {
     return driverInfo(memoryStats, "<tiles::memory_stats>");
 }
+slot_t synchronizeKernel(ArgsView &, ArgsView &, Context &) {
+    return checked(Ask{"tiles:synchronize", {}}, [] {
+        synchronizeDevice();
+        return NullSlot;
+    });
+}
 
 bool supportedLeaves(Type *type) {
     return !core::type::tree::firstRejectedLeaf(type, [](Type *leaf) {
@@ -930,6 +936,7 @@ class TilesModule final : public BuiltinModule {
                     {"benchmark", &benchmarkKernel},
                     {"available", &availableKernel},
                     {"memory_stats", &memoryStatsKernel},
+                    {"synchronize", &synchronizeKernel},
                     {"device", &deviceKernel}});
         });
         core::OperatorTable::instance().set("tiles:retain_host", {.pure = false});
@@ -955,6 +962,7 @@ class TilesModule final : public BuiltinModule {
              {"benchmark", false},
              {"available", false},
              {"memory_stats", false},
+             {"synchronize", false},
              {"device", false}});
         // `regions` reads the graph of the function value it is handed and answers the region
         // analysis as a string; its own contract says it neither executes the graph nor
@@ -1050,6 +1058,7 @@ class TilesModule final : public BuiltinModule {
                     {"inspect", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"available", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     {"memory_stats", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
+                    {"synchronize", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     {"device", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     // `retain_preferred` keeps a value where the run prefers to compute it: with a
                     // device it uploads (`retainPreferredKernel` falls through to `uploadKernel`,
