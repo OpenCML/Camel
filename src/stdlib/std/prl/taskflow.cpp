@@ -1307,8 +1307,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 continue;
             }
             const camel::core::OperId oper = graph->view().operatorOf(piece);
-            if (OperatorTable::instance().isBuiltin(oper) &&
-                OperatorTable::instance().uri(oper) == ":op/slice_sub") {
+            // The core's slice node, asked as the fact it is: a call that receives a slice of a
+            // value receives a piece of it, and the piece is what makes a divide worth two tasks
+            // (see above). Which form the operator is, is stated where it is registered.
+            if (OperatorTable::instance().subscriptFormOf(oper) ==
+                camel::ops::SubscriptForm::Slice) {
                 return true;
             }
         }
