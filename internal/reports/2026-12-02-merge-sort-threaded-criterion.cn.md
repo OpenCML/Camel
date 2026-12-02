@@ -93,6 +93,11 @@ load1：默认三次 44.3→31.8 / 32.5→26.9 / 24.9→36.4；`-t 1` 三次 41.
 
 - **开毒 300 次 0 错**：`--gc-check poison test/cases/stress/handoff_prl_poison.cml std::prl`，每次比 stdout 是否
   `15729940`；300/300 正确，0 次不同数、0 次非零退出，86.7 s（单次 0.99 s）。
+  **口径补记（12-02 08:54 加）**：这批 poison 读数都在**宿主 load 20–26** 的窗口里取；同日把另一形状
+  （`keep` 形状、`-t 8`）加量到 100 次后发现**失败率随负载升高**（load 20–26 时 70 次全过，load 44.7 时 1/25，
+  load 47.6 时 **14/25**，全部是 `GC poison: a pointer to a Camel object was used after a safepoint moved the object`
+  / `MemoryExhausted`）⇒ **"开毒全过"只在静窗成立，高负载下仍有残余窗口**；本页第 7 节这 300/300 按"静窗口径"读，
+  不得写成"任何负载下都不会崩"。参见同日 `prl-leaf-waits` 页与事项 `prl-parallel`/`ssa` 的记录。
 - **合并门 0 新红**：`-AsMerge`（构建机、fast 层）`total 872 / pass 543 / fail 0 / skip 329`；
   改判据过程中曾由宽到窄收过一次，上一版的 3 条红（`scalar_recursion_inline.prl`、`fork_counts.four_threads`、
   `fork_counts.one_thread`）在收窄后全部转绿——这三条正是"标量递归仍判轻"的门。

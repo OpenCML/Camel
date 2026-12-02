@@ -19,6 +19,7 @@ import fs
 import graph
 import hash
 import io
+import jit
 import json
 // `laws` is a declaration module too (`stdlib/laws.cml`): its declarations are the mathematics a
 // derivative rule is written from, and `stop_gradient`'s kernel is the module's own.

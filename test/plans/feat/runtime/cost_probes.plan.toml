@@ -68,7 +68,15 @@ args = ["${case}", "std::profile top=0 hints=false", "std::fvm"]
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// report's phase rows, or the line that names what a non-profile build does not keep. Both
+// are the run's own output; the two fragments are quoted from the prints that write it
+// (src/kernel/profile/profile.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const out = input.normalized.stdout
+const counted = /^\s+(exec:plan|fvm:bytecode)\s+[0-9]/m.test(out)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} phase rows=${counted}: ${input.normalized.stderr}`)
+if (refused) return
 for (const name of ['exec:plan', 'fvm:bytecode']) {
   const m = new RegExp('^\\s+' + name + '\\s+([0-9]+)\\s+([0-9.]+) (ns|µs|ms|s)', 'm').exec(out)
   assert(m !== null, `no ${name} phase in: ${out}`)
@@ -86,7 +94,15 @@ args = ["${case}", "std::profile top=0 hints=false", "std::nvm"]
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// report's phase rows, or the line that names what a non-profile build does not keep. Both
+// are the run's own output; the two fragments are quoted from the prints that write it
+// (src/kernel/profile/profile.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const out = input.normalized.stdout
+const counted = /^\s+exec:plan\s+[0-9]/m.test(out)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} phase rows=${counted}: ${input.normalized.stderr}`)
+if (refused) return
 assert(/^\s+exec:plan\s+[0-9]+/m.test(out), `no exec:plan phase in: ${out}`)
 assert(!out.includes('fvm:bytecode'), 'a bytecode phase under std::nvm')
 }

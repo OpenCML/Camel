@@ -526,9 +526,30 @@ std::vector<Row> operatorRows() {
 // The session
 // ---------------------------------------------------------------------------
 
-bool enabled() noexcept { return detail::enabledFlag.load(std::memory_order_relaxed); }
+bool enabled() noexcept {
+    if constexpr (!camel::profile::kProfile) {
+        return false;
+    }
+    return detail::enabledFlag.load(std::memory_order_relaxed);
+}
 
 void enable() {
+    if constexpr (!camel::profile::kProfile) {
+        // The session's recorders -- the per-round loop count, the operator and kernel timings, the
+        // storage-reuse marks -- are compiled in only by the profile build
+        // (camel/profile/build_mode.h). A run that asked for the report is told which reading it
+        // is not getting, once, rather than being handed a report of zeros.
+        static bool said = false;
+        if (!said) {
+            said = true;
+            std::fprintf(
+                stderr,
+                "profile not recorded: the session's counts and timings (operator rows, loop "
+                "rounds, storage reuse) are kept only by a profile build (`npm run profile`), and "
+                "this build is not one; the run itself is unaffected.\n");
+        }
+        return;
+    }
     if (detail::enabledFlag.load(std::memory_order_relaxed)) {
         return;
     }

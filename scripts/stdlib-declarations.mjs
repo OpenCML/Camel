@@ -521,25 +521,34 @@ function coverageProblems(reference) {
         if (module.passes_only === true) {
             // A module of passes: the unit of this registry is the operator, and a module that
             // contributes passes has none. It is still checked, against the two things it must
-            // have -- a directory under modules/ that registers a pass, and a declaration of that
-            // pass in its own .cml (`declaration.guard_script` reads the declaration).
+            // have -- a module directory that registers a pass, and a declaration of that pass in
+            // its own .cml (`declaration.guard_script` reads the declaration). The directory is
+            // `MODULES_DIR/<name>`, which is `src/stdlib/<name>` in this tree and `modules/<name>`
+            // in one that keeps its modules out of tree; the checks below name whichever they read
+            // instead of assuming one. Its C++ lives at the top of that directory or in its `src/`
+            // -- the same two places `builtinModuleName` reads -- so both are searched, and a
+            // module whose pass lives in `src/` is not reported as registering nothing.
             const dir = path.join(MODULES_DIR, String(module.name))
             if (!fs.existsSync(dir)) {
                 problems.push(
                     `scripts/stdlib-reference.mjs: MODULES lists '${module.name}' as passes_only, but ` +
-                        `src/stdlib/${module.name} does not exist`,
+                        `${relative(dir)} does not exist`,
                 )
             } else {
-                const registers = fs
-                    .readdirSync(dir)
-                    .filter((file) => file.endsWith('.cpp'))
-                    .some((file) =>
-                        /registerModulePass\s*\(/.test(fs.readFileSync(path.join(dir, file), 'utf8')),
+                const registers = [dir, path.join(dir, 'src')]
+                    .filter((one) => fs.existsSync(one))
+                    .some((one) =>
+                        fs
+                            .readdirSync(one)
+                            .filter((file) => file.endsWith('.cpp'))
+                            .some((file) =>
+                                /registerModulePass\s*\(/.test(fs.readFileSync(path.join(one, file), 'utf8')),
+                            ),
                     )
                 if (!registers) {
                     problems.push(
                         `scripts/stdlib-reference.mjs: MODULES lists '${module.name}' as passes_only, but ` +
-                            `no source of src/stdlib/${module.name} registers a pass (registerModulePass)`,
+                            `no source under ${relative(dir)} registers a pass (registerModulePass)`,
                     )
                 }
             }
@@ -560,8 +569,8 @@ function coverageProblems(reference) {
         }
         if (!operatorNames.has(module.name)) {
             problems.push(
-                `scripts/stdlib-reference.mjs: MODULES lists '${module.name}', but no module of modules/ ` +
-                    `registers operators under that name`,
+                `scripts/stdlib-reference.mjs: MODULES lists '${module.name}', but no module under ` +
+                    `${relative(MODULES_DIR)}/ registers operators under that name`,
             )
         }
     }

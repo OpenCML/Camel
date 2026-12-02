@@ -4,7 +4,23 @@ tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
 desc = "The cost bounds (CPU time) of the entries that test/plans/feat/linear/backend_differential.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
 
-# Moved from the functional plan unchanged; the functional plan keeps the same entry without its budget.
+# Moved from the functional plan unchanged, except the one word this plan's report is named by: the
+# functional plan writes `report.json`, this one writes `report-perf.json`. Two plans naming one
+# output path is what `check-load-class` refuses (two tests that write one place pass or fail by the
+# order they run in), and a second file in the same directory separates them without moving the
+# `[report]` line a reader fetches by: the tool stamps the name before the extension, so the line
+# stays `test/results/backend-differential/report-perf-<stamp>.json`. The alternative -- a
+# subdirectory -- would rename that line, and the entry's expectation is a record of the run rather
+# than a thing to move.
+#
+# Separating the two paths is what moved here; the entry's own green is not this plan's to give.
+# The tool assumes every block has a `case`, and `test/plans/perf/merge_sort_pure.plan.toml` writes
+# its program in the arguments rather than in a case, so `selectPrograms` resolves a path against
+# `undefined` and stops with `TypeError [ERR_INVALID_ARG_TYPE]: The "paths[1]" argument must be of
+# type string` -- with this tree and with the integration tree alike (`node
+# test/tools/backend-differential.mjs --list` shows it, no build needed): the run fails in about 0.8 s,
+# before any report can be written. So with the tool or that plan as they stand, both run orders
+# cannot pass: reported rather than worked around.
 
 [[tests]]
 name = "backend_differential.tree"
@@ -12,7 +28,7 @@ desc = "Every program the plan tree declares over the cases under test/cases/ is
 kind = "behavior"
 tool = "node"
 case = "../../../tools/backend-differential.mjs"
-args = ["${case}", "--camel", "${camel}", "--self-test", "--report", "test/results/backend-differential/report.json"]
+args = ["${case}", "--camel", "${camel}", "--self-test", "--report", "test/results/backend-differential/report-perf.json"]
 expect_exit = 0
 expect_stdout_contains = ["[differential] ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-"]
 # No `pending` class: the run finishes the lifetimes its count released before the counters are read,

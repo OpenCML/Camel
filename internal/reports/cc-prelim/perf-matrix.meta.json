@@ -1,0 +1,57 @@
+{
+  "csv": "perf-matrix.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "columns_from": "internal/plans/paper-data-mock/perf-matrix.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 16,
+  "tree": "db6b366e65c2b791615ff36a9d1b97eea33e28c8",
+  "binary": "camel.exe sha256_16 6659e4992961752a, build-info revision db6b366e65c2b791615ff36a9d1b97eea33e28c8, dirty false, built 2026-12-01T21:54:47 (the same night as the sweep)",
+  "tree_gap": "the sweep CSV (matrix-v5.csv) carries a window line (start, cores, reps, back ends) but no tree line; the tree and binary above are the same night's build record (night-v4.stdout.txt: tip db6b366e65, installed binary revision db6b366e65, sha256_16 6659e4992961752a at 21:54:47, 55 s before the window). That is an inference from the runbook, not a line inside the readings file, and the flow side should treat it as such",
+  "backend_and_tier": "std::fvm, std::jit, std::prl, std::cpp, each as the plain run (no std::opt in front); Release build; nothing pinned to a tier",
+  "machine_and_window": "workstation KOGLER-WORKSTAT; window start 2026-12-01T22:49:03; cores 2,3; reps=3 per cell (median taken); no load line in the readings file, so the load at that window is not recorded here",
+  "timing": "the exec line of --time-phases (in-program execution time), seconds; compile, front end and startup are separate columns in the source and are not added to it; cpp compile is about 1.5-1.6 s per cell and is not in the cpp cell",
+  "filled": [
+    "fvm, jit, prl, cpp for the twelve programs the sweep ran (A1-A4, B1-B4, C0, C1, C2, C4), medians of 3"
+  ],
+  "empty": {
+    "nvm_s, nvm_opt": "read on another tree (0e3220272705); one file must not mix trees, so those four cells are not carried here -- they are the nvm A2/A4 readings of that window and are named as such in the lane report",
+    "fvm_opt, jit_opt, prl_opt, cpp_opt": "the sweep ran the plain run only, no opt pass in front",
+    "C3, D1, D2, D3 rows": "the sweep did not run these programs",
+    "cpython, node, gxx, tensor, tensor_peer": "no reading in this tree",
+    "expected": "a paper-side label, not a measurement"
+  },
+  "caveats": {
+    "prl": "the prl column is under a known defect (poisoned GC: 13 of 20 runs right, 4 wrong values, 1 SIGSEGV), and the RQ1 page says its prl numbers may not be used for a conclusion until the defect is fixed; two of the prl cells are also the only ones over 10 % spread",
+    "cpp": "the cpp cell is the run of the generated program; the generation and compile time sits in the source compile_ms column and is not part of this cell",
+    "opt": "every cell is an unoptimized run; this file says nothing about what std::opt is worth"
+  },
+  "spread_over_10_percent": [
+    {
+      "row": "A3",
+      "backend": "prl",
+      "median_ms": 114050,
+      "min_ms": 91182.8,
+      "max_ms": 114220.4,
+      "spread_percent": 20.2,
+      "reps": 3
+    },
+    {
+      "row": "C1",
+      "backend": "prl",
+      "median_ms": 46349.2,
+      "min_ms": 38365.3,
+      "max_ms": 50188.1,
+      "spread_percent": 25.5,
+      "reps": 3
+    }
+  ],
+  "sources": [
+    "D:\\Temp\\w1-rq1-v2\\matrix-v5.csv (144 rows, window line + 144 readings)",
+    "D:\\Temp\\w1-rq1-v2\\night-v4.stdout.txt (tree and binary of that night)"
+  ],
+  "implementation": {
+    "std::fvm": "the fast bytecode VM of that tree",
+    "std::jit": "the JIT-enabled bytecode VM of that tree",
+    "std::prl": "the parallel scheduler of that tree, under the known defect named in caveats",
+    "std::cpp": "the C++ source backend of that tree, compiled and run as its own program"
+  }
+}

@@ -319,14 +319,40 @@ def median(values: list[float]):
     return sorted(values)[len(values) // 2] if values else None
 
 
-def profile(program: Path, backend: str = "std::jit") -> dict:
-    """Run the program under `std::profile`; the session must be armed before the scheduler."""
+def not_recorded(stderr: str) -> str:
+    """The line a build that keeps no counts prints instead of the report, or ''.
+
+    Release and the profile build each give a case one reading, and exactly one: this is the other.
+    The two fragments are quoted from the prints that write it (src/kernel/profile/profile.cpp and the
+    modules' refusal sites), so nothing here restates the sentence in other words. The same helper
+    is what `profile_alloc.py` and `fusion_group_profile.py` read their other reading with.
+    """
+    if "not recorded: " not in stderr or "kept only by a profile build" not in stderr:
+        return ""
+    for line in stderr.splitlines():
+        if "not recorded: " in line:
+            return line.strip()
+    return ""
+
+
+def profile(program: Path, backend: str = "std::jit", pass_line: str = "step budget") -> dict:
+    """Run the program under `std::profile`; the session must be armed before the scheduler.
+
+    Release and the profile build each give this case one reading, and exactly one: the report, or
+    the line that names what a non-profile build does not keep. The report is what the guards below
+    read; the other reading is asserted here, and `pass_line` is the guard's own PASS line, printed
+    so a plan entry sees its sentence in either build.
+    """
     with tempfile.TemporaryDirectory() as t:
         report = Path(t) / "profile.json"
         result = run(program, ["tensor::fuse", "std::profile", "report=true",
                                f'json="{report.as_posix()}"', "top=0", backend],
                      ["--arg", "bench=true", "--arg", "init_dir=", "--arg", "final_dir="])
         if not report.exists():
+            said = not_recorded(result["stderr"])
+            if said:
+                print(f"{pass_line}: PASS -- this build keeps no counts, and the run says so: {said}")
+                raise SystemExit(0)
             raise SystemExit(f"std::profile wrote no JSON report:\n{result['stdout'][-2000:]}")
         doc = json.loads(report.read_text(encoding="utf-8"))
         doc["_bench"] = bench_ms(result["stdout"])
@@ -373,10 +399,11 @@ def row_alloc_per_step(doc: dict) -> dict[str, float]:
 # The count guard
 
 
-def profiled_step(program: Path, steps: int, phase: str = "full") -> dict:
+def profiled_step(program: Path, steps: int, phase: str = "full",
+                  pass_line: str = "step budget") -> dict:
     """One profiled run of the step at this many rounds."""
     program.write_text(generate(CELL, steps, phase=phase), encoding="utf-8")
-    return profile(program)
+    return profile(program, pass_line=pass_line)
 
 
 def one_round_rows(shorter: dict, longer: dict) -> dict[str, dict]:
@@ -410,8 +437,8 @@ def counts_mode() -> int:
     failures = []
     with tempfile.TemporaryDirectory() as t:
         program = Path(t) / "step.cml"
-        short = profiled_step(program, 3)
-        long = profiled_step(program, 4)
+        short = profiled_step(program, 3, pass_line="step operator counts")
+        long = profiled_step(program, 4, pass_line="step operator counts")
         config = config_line(long["_stdout"])
         expected = {"batch": 16, "sequence": 32, "d_model": 256, "heads": 16, "d_ff": 512,
                     "vocab": 32, "blocks": 2, "params": 1059584}
@@ -432,8 +459,8 @@ def counts_mode() -> int:
                 failures.append(f"{uri}: {actual:g} calls per step, expected {calls}")
         # The backward half is separable, and that is what makes the budget's forward/backward
         # split a measurement rather than an assignment.
-        forward_short = profiled_step(program, 3, phase="forward")
-        forward_long = profiled_step(program, 4, phase="forward")
+        forward_short = profiled_step(program, 3, phase="forward", pass_line="step operator counts")
+        forward_long = profiled_step(program, 4, phase="forward", pass_line="step operator counts")
         forward_rows = one_round_rows(forward_short, forward_long)
         for uri in ("tensor:matmul_grad_lhs", "tensor:matmul_grad_rhs", "nn:adam"):
             if forward_rows.get(uri, {}).get("calls"):
@@ -495,8 +522,8 @@ def elementwise_mode() -> int:
     failures = []
     with tempfile.TemporaryDirectory() as t:
         program = Path(t) / "step.cml"
-        short = profiled_step(program, 3)
-        long = profiled_step(program, 4)
+        short = profiled_step(program, 3, pass_line="step elementwise")
+        long = profiled_step(program, 4, pass_line="step elementwise")
         rounds = long["step"]["rounds"] - short["step"]["rounds"]
         if rounds != 1:
             failures.append(f"the two runs differ by {rounds} rounds, not the one the difference "

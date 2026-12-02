@@ -10,6 +10,8 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/pass/runtime_sched.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 
 #include <algorithm>
 #include <atomic>
@@ -459,6 +461,27 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         LinearNode, // any other node kind the walk dispatches on (a JOIN, a GATE, a conversion)
         Brch,       // the walk selects an arm here
     };
+    /// One topo index, prepared: what the walk does there and everything the call needs, read
+    /// from the graph version once when the plan is built rather than once per node per round.
+    /// A data node is `Skip` and its step is left empty; the walk still meets it in `topo` (the
+    /// arms' till/skip bookkeeping counts positions), so there is one step a topo index.
+    ///
+    /// What the operator call would otherwise re-derive per call, per round: the data slot the
+    /// result is published in (`dataIndexOf`), the two argument spans (`plan.opers`), the result
+    /// type and the node's attributes (two `GCGraph` chunk lookups), the operator's id
+    /// (`setCallOperator`), whether the operator calls graphs (a table lookup -- a fact of the
+    /// version) and whether its position has rows to apply (two plan vectors).
+    struct LinearStep {
+        camel::core::type::Type *resultType = nullptr; // setResultType, from the graph version
+        uint32_t resultSlot                 = 0;       // where the call's value is published
+        uint32_t withBegin                  = 0;       // indexes into plan.operArgs
+        uint32_t normBegin                  = 0;
+        uint32_t end                        = 0;
+        uint32_t attrs                      = 0; // the node's attributes, as read then
+        camel::core::OperId oper            = camel::core::kNoOper;
+        uint8_t action                      = static_cast<uint8_t>(LinearAction::Skip);
+        bool hasRows                        = false; // refActionsAt its position is not empty
+    };
     struct GraphPlan {
         camel::runtime::GCGraph *graph = nullptr;
         // The execution plan of the graph version, shared with the other back ends. Held here,
@@ -496,8 +519,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         /// Per topo index: what the linear walk does there. The walk meets the same nodes every
         /// round of an `each`; looking their kind and their operator's declarations up again in
         /// each round is what a repetition of tiny rounds paid for 55-60 ns a node (see
-        /// runNodesInRange). One byte a node, filled in buildGraphPlan.
-        std::vector<uint8_t> linearActions;
+        /// runNodesInRange). One step a topo index, filled in buildGraphPlan: the action, and
+        /// everything the operator's call needs read from the same graph version.
+        std::vector<LinearStep> linearSteps;
         /// The function of each operator node, by node reference, resolved the first time the node
         /// runs: null until then. A plan is a value and keeps no table a back end writes in place,
         /// so the table a run fills in is the run's, kept with the graph version it belongs to.
@@ -593,8 +617,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     bool graphIsHeavy(camel::runtime::GCGraph *graph);
     bool boundedLight(GraphPlan &plan);
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
-    // helpers (reported with CAMEL_TF_GC_STATS).
-    std::atomic<uint64_t> taskGraphsRun_{0};
+    // helpers (reported with CAMEL_TF_GC_STATS). Counted in the profile build only, one record per
+    // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
+    // counter here at all, and the run's line says so instead of printing a zero.
+    camel::profile::counters::ThreadCounts taskGraphBaseline_;
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode
@@ -725,9 +751,17 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
     /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
     /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
-    /// GraphPlan::linearActions, so a round of an `each` does not look either up again.
+    /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
     static LinearAction
     linearActionOf(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref);
+    /// The whole work of an operator node that is neither marked nor calls graphs: the function
+    /// the plan resolved it to, called with the argument spans the plan prepared, its rows
+    /// applied, and its value published in the slot the step names. Falls back to
+    /// `executePreparedOperator` the first time the node runs (the operator is looked up by URI
+    /// then). The region is the caller's: this enters none.
+    slot_t runLinearOperator(
+        const GraphPlan &plan, const LinearStep &step, camel::runtime::gc_node_ref_t nodeRef,
+        ctx::Frame *frame);
     void executeCallNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         TaskflowGcRegion &region);

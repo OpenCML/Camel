@@ -790,12 +790,38 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         oper.prepared = true;
     }
 
-    // What the walk does at each node of the linear order: its kind and, for an operator, how its
-    // function is called. Both are facts of this graph version, so they are read once here -- an
-    // `each` round used to look them up again in every round (see runNodesInRange).
-    plan->linearActions.resize(plan->topo.size());
+    // What the walk does at each node of the linear order, and -- for an operator whose function is
+    // a plain pointer -- everything its call needs. Both are facts of this graph version, so they
+    // are read once here: an `each` round used to look them up again in every round (see
+    // runNodesInRange). The `opers` table above is filled by this loop, so the steps that copy
+    // from it come after it.
+    plan->linearSteps.resize(plan->topo.size());
     for (size_t i = 0; i < plan->topo.size(); ++i) {
-        plan->linearActions[i] = static_cast<uint8_t>(linearActionOf(graph, plan->topo[i]));
+        const gc_node_ref_t ref   = plan->topo[i];
+        LinearStep &step          = plan->linearSteps[i];
+        const LinearAction action = linearActionOf(graph, ref);
+        step.action               = static_cast<uint8_t>(action);
+        if (action != LinearAction::LinearOper && action != LinearAction::CallsGraphsOper &&
+            action != LinearAction::MarkedOper) {
+            continue;
+        }
+        const size_t position = ref < plan->shared->topoIndexByRef.size()
+                                    ? plan->shared->topoIndexByRef[ref]
+                                    : camel::runtime::ExecPlan::kNotInPlan;
+        step.resultSlot       = static_cast<uint32_t>(dataIndexOf(graph, ref));
+        step.resultType       = graph->node(ref)->dataType();
+        step.attrs            = graph->nodeAttrs(ref);
+        step.oper             = graph->nodeBodyAs<GCOperBody>(ref)->oper;
+        // A row at this position is a counted handle's hold or give-back (exec_plan.cpp,
+        // applyRefEntriesAtPosition). Most positions have none, and a call with none is not one:
+        // the table is the one `applyRefEntriesForNode` would walk, so skipping the call when it is
+        // empty skips nothing that would have run.
+        step.hasRows = !plan->shared->refActionsAt(position).empty();
+        if (ref < plan->opers.size() && plan->opers[ref].prepared) {
+            step.withBegin = plan->opers[ref].withBegin;
+            step.normBegin = plan->opers[ref].normBegin;
+            step.end       = plan->opers[ref].end;
+        }
     }
 
     if (!forceLinear_) {
@@ -1556,7 +1582,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // A run whose work is the collection stress asks for its collections one for one
     // (`gc_stress=true`); every other run keeps the gate's pacing.
     TaskflowGcGate::instance().setCollectionsPaced(!options_.gcStress);
-    taskGraphsRun_.store(0, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        taskGraphBaseline_ = camel::profile::counters::totals();
+    }
     {
         std::lock_guard lock(heavyMutex_);
         heavyGraphs_.clear();
@@ -1637,35 +1665,55 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     }
     if (options_.stats) {
         // How the calls of a hosted fragment were offered, taken and inlined: one line, written
-        // only when the run asks for it, so the output of every other run stays as it was.
-        uint64_t offered = 0;
-        uint64_t taken   = 0;
-        if (handoff_) {
-            const auto forks = handoff_->forkStats();
-            offered          = forks.calls;
-            taken            = forks.taken;
+        // only when the run asks for it, so the output of every other run stays as it was. The
+        // numbers are a diagnostic and exist only in the profile build
+        // (camel/profile/build_mode.h); a Release build says which reading is missing instead of
+        // printing three zeros.
+        if constexpr (camel::profile::kProfile) {
+            uint64_t offered = 0;
+            uint64_t taken   = 0;
+            if (handoff_) {
+                const auto forks = handoff_->forkStats();
+                offered          = forks.calls;
+                taken            = forks.taken;
+            }
+            std::cerr << std::format(
+                "[prl] offered={} taken={} inlined={}\n",
+                offered,
+                taken,
+                offered - taken);
+        } else {
+            std::cerr << "[prl] counts not recorded: offered, taken and inlined are kept only by a "
+                         "profile build (`npm run profile`), and this build is not one.\n";
         }
-        std::cerr << std::format(
-            "[prl] offered={} taken={} inlined={}\n",
-            offered,
-            taken,
-            offered - taken);
     }
     if (gcStats) {
         TaskflowGcGate::instance().reportStats(std::cerr);
-        reportHandoff();
-        std::cerr << std::format(
-            "[taskflow] run: task_graphs={} workers={}\n",
-            taskGraphsRun_.load(std::memory_order_relaxed),
-            executor_.num_workers());
-        // The count above means nothing on its own: a recursion splits only to a depth the shape of
-        // the machine fixes, and the run may start only so many graphs in all. Printed beside it,
-        // so 63 against a ceiling of 6 reads as the depth the shape allows rather than as a size
-        // that stopped growing.
-        std::cerr << std::format(
-            "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
-            forkDepthCeiling_,
-            taskGraphBudget_.load(std::memory_order_relaxed));
+        if constexpr (camel::profile::kProfile) {
+            const camel::profile::counters::ThreadCounts total = camel::profile::counters::since(
+                taskGraphBaseline_,
+                camel::profile::counters::totals());
+            reportHandoff();
+            std::cerr << std::format(
+                "[taskflow] run: task_graphs={} workers={}\n",
+                total.taskGraphs,
+                executor_.num_workers());
+            // The count above means nothing on its own: a recursion splits only to a depth the
+            // shape of the machine fixes, and the run may start only so many graphs in all. Printed
+            // beside it, so 63 against a ceiling of 6 reads as the depth the shape allows rather
+            // than as a size that stopped growing.
+            std::cerr << std::format(
+                "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
+                forkDepthCeiling_,
+                taskGraphBudget_.load(std::memory_order_relaxed));
+        } else {
+            // A Release build has the numbers nowhere: saying which diagnosis is missing is what
+            // keeps the line from reading as "the run started no task graphs".
+            std::cerr
+                << "[taskflow] counts not recorded: task_graphs, fork_ceiling and the fork counts "
+                   "are kept only by a profile build (`npm run profile`), and this build is not "
+                   "one; `gc_stats` printed the allocator's statistics above and nothing else.\n";
+        }
     }
     return nullptr;
 }
@@ -1866,7 +1914,9 @@ void TaskflowExecSchedPass::runScope(
         }
     }
 
-    taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().taskGraphs;
+    }
     instance->frame           = frame;
     instance->tailNode        = &tailNode;
     instance->parentDepth     = region.thread().callDepth;
@@ -2000,6 +2050,36 @@ std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
         return "collect";
     }
 }
+
+/// Holds the region for exactly the scope that needs it, and leaves it again however the scope
+/// ends: a round's join reads the node's value out of the frame slot and appends to it, and a
+/// collection on another worker may move that value between the two while this thread sits
+/// outside every region -- which is what tells the stop-the-world handshake (`TaskflowGcGate`)
+/// that this thread needs no wait. The region is the caller's own object on purpose: the round's
+/// safepoint leaves and re-enters that same object, and a second one would count this thread as
+/// active twice and keep the collector out of the rounds. A thread that was already inside a
+/// region is left exactly as it was found, so the pair is balanced even where an outer scope
+/// holds one.
+class RegionHeld {
+  public:
+    explicit RegionHeld(TaskflowGcRegion &region)
+        : region_(region), entering_(region.thread().depth == 0) {
+        if (entering_) {
+            region_.enter();
+        }
+    }
+    ~RegionHeld() {
+        if (entering_) {
+            region_.leave();
+        }
+    }
+    RegionHeld(const RegionHeld &)            = delete;
+    RegionHeld &operator=(const RegionHeld &) = delete;
+
+  private:
+    TaskflowGcRegion &region_;
+    const bool entering_;
+};
 
 } // namespace
 
@@ -2290,18 +2370,25 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // it, and this copy looks redundant beside them and is not. A block that starts
             // without it starts with nothing to fill; with this line gone the run does not fail
             // at the fan-out, it fails later in the rounds, on the value this slot should hold.
-            if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-                child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
-            }
-            if (keep) {
-                auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
-                child->set(
-                    loop.stateSlot,
-                    ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
-            }
-            child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
             TaskflowGcRegion taskRegion;
             InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            // The block's own value is made and stored with the region held: the stop-the-world
+            // handshake may run between the array being made and its slot being set, and the array
+            // is young, so a collection in that window reaches it through no root and leaves a
+            // moved pointer in the slot.
+            {
+                const RegionHeld setupHeld(taskRegion);
+                if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
+                    child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
+                }
+                if (keep) {
+                    auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+                    child->set(
+                        loop.stateSlot,
+                        ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
+                }
+                child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
+            }
             taskRegion.enter();
             // The condition's ports name the first round of this block; the rounds after it are
             // bound by the `loopEnd` that ended the round before (the same call the linear run
@@ -2326,12 +2413,25 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 if (!skipped) {
                     runNodesInRange(plan, child, taskRegion, loop.condEnd, loop.position);
                 }
-                const bool more =
-                    camel::execute::loopEnd(*child, loop, camel::execute::loopRoundSafepoint([&] {
-                        taskRegion.leave();
-                        taskRegion.poll("taskflow each round");
-                        taskRegion.enter();
-                    }));
+                // The join of the round runs with the region held: `loopEnd` writes the round's
+                // result into the node's value, and `joinEachRound` appends it to an array it reads
+                // out of the frame slot -- a collection on another worker may move that array
+                // between the two while this thread is outside every region, which a `--gc-check
+                // poison` run reports as a pointer used after the object moved. The round's own
+                // safepoint (the lambda) still leaves this region and re-enters it, so the
+                // collector still starts between two rounds.
+                bool more = false;
+                {
+                    const RegionHeld held(taskRegion);
+                    more = camel::execute::loopEnd(
+                        *child,
+                        loop,
+                        camel::execute::loopRoundSafepoint([&] {
+                            taskRegion.leave();
+                            taskRegion.poll("taskflow each round");
+                            taskRegion.enter();
+                        }));
+                }
                 if (!more) {
                     if (oneRound) {
                         const slot_t value = child->get<slot_t>(loop.stateSlot);
@@ -2443,12 +2543,20 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame->get<::Array *>(loop.stateSlot);
         for (const Block &block : blockRecords) {
-            if (block.kept == nullptr) {
+            if (block.frame == nullptr) {
                 continue;
             }
-            const size_t kept = block.kept->size();
+            // The block's array is read from the block's own frame here, with the region held,
+            // not from `block.kept`: a worker takes that pointer outside every region and holds it
+            // across the whole flow, so a collection another worker starts meanwhile may move the
+            // array before this merge reads it.
+            ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
+            if (blockKept == nullptr) {
+                continue;
+            }
+            const size_t kept = blockKept->size();
             for (size_t i = 0; i < kept; ++i) {
-                value->appendSlot(block.kept->get<slot_t>(i), arrayType);
+                value->appendSlot(blockKept->get<slot_t>(i), arrayType);
             }
         }
     }
@@ -2456,16 +2564,78 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     return true;
 }
 
+slot_t TaskflowExecSchedPass::runLinearOperator(
+    const GraphPlan &plan, const LinearStep &step, gc_node_ref_t nodeRef, Frame *frame) {
+    auto *graph = plan.graph;
+    // The function this node ran as before. Null the first time: then the operator is looked up
+    // by its URI and recorded (executePreparedOperator), which is the same call this makes once
+    // the pointer is there.
+    const operator_t function = plan.resolvedOpers[nodeRef].load(std::memory_order_acquire);
+    if (function == nullptr) [[unlikely]] {
+        return executePreparedOperator(graph, nodeRef, frame, &plan);
+    }
+    const data_arr_t wargs{plan.operArgs.data() + step.withBegin, step.normBegin - step.withBegin};
+    const data_arr_t nargs{plan.operArgs.data() + step.normBegin, step.end - step.normBegin};
+    FrameArgsView withView(*frame, wargs);
+    FrameArgsView normView(*frame, nargs);
+    withView.setResultType(step.resultType);
+    normView.setResultType(step.resultType);
+    withView.setAttrs(step.attrs);
+    normView.setAttrs(step.attrs);
+    setCallOperator(withView, normView, step.oper);
+    if (camel::core::effect_trace::enabled()) [[unlikely]] {
+        camel::core::effect_trace::setSite(graph->nodeOrigin(nodeRef));
+    }
+    // The call, and the rows the plan has at its position. The scope is the one a caller that
+    // runs element calls installs: an operator without callsGraphs masks it with an empty one so
+    // a function invocation cannot reach it -- and with no scope around this thread at all there
+    // is nothing to mask (`invokeFunction` refuses either way: function_call.cpp).
+    const auto call = [&]() -> slot_t {
+        const bool anchorWanted = camel::core::mm::allocatorChecks().printForeignResources;
+        camel::runtime::CountedBoxesBracket boxes;
+        if (anchorWanted) {
+            boxes.begin();
+        }
+        const slot_t result = function(withView, normView, *context_);
+        if (anchorWanted) {
+            camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
+        }
+        return result;
+    };
+    slot_t result = NullSlot;
+    if (camel::execute::hasCallScope()) {
+        camel::execute::FunctionCallScope invocation(*context_, camel::execute::FunctionInvoker{});
+        result = call();
+    } else {
+        result = call();
+    }
+    // The rows run after the call and before the value is published, in this position's order --
+    // the order `callOperator` gave them when every backend ran them itself.
+    if (step.hasRows) {
+        camel::runtime::applyRefEntriesForNode(
+            plan.shared != nullptr ? *plan.shared : graph->execPlan(),
+            frame,
+            nodeRef,
+            result);
+    }
+    frame->set(step.resultSlot, result);
+    return result;
+}
+
 void TaskflowExecSchedPass::runNodesInRange(
     GraphPlan &plan, Frame *frame, TaskflowGcRegion &region, size_t from, size_t to) {
     auto *graph = plan.graph;
     const std::span<const gc_node_ref_t> nodes(plan.topo);
+    const std::span<const LinearStep> steps(plan.linearSteps);
     gc_node_ref_t tillNode = kInvalidNodeRef;
     gc_node_ref_t skipNode = kInvalidNodeRef;
     gc_node_ref_t joinNode = kInvalidNodeRef;
     // Same as the whole walk: the (tail, join) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> enclosingArms;
 
+    // The region is entered and left around each node's work, as it always was: when a node may be
+    // collected is part of the scheduler's contract with the collector, not something a hoist
+    // changes. What the plan saves here is the looking up, not the entering.
     for (size_t i = from; i < to; ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
         if (tillNode != kInvalidNodeRef) {
@@ -2485,9 +2655,11 @@ void TaskflowExecSchedPass::runNodesInRange(
             tillNode = joinNode;
         }
         // What to do at this node was decided when the plan was built: the same nodes are met in
-        // every round of an `each`, and looking the kind and the operator's two declarations up
-        // again in every round is what a repetition of tiny rounds paid a node for.
-        switch (static_cast<LinearAction>(plan.linearActions[i])) {
+        // every round of an `each`, and looking the kind, the operator's declarations and the
+        // places of its arguments up again in every round is what a repetition of tiny rounds
+        // paid a node for.
+        const LinearStep &step = steps[i];
+        switch (static_cast<LinearAction>(step.action)) {
         case LinearAction::Skip:
             // A data node's value is in its slot already; a repetition inside this one is refused
             // when the plan is built, so the only LOOP node met here is this one's own.
@@ -2504,10 +2676,10 @@ void TaskflowExecSchedPass::runNodesInRange(
             (void)executePreparedOperator(graph, nodeRef, frame, &plan);
             break;
         case LinearAction::LinearOper:
-            // Neither marked nor graph-calling: the prepared operator is the whole of the work,
-            // and going through executeLinearNode for it only re-derived that in the round.
+            // Neither marked nor graph-calling: the prepared call is the whole of the work, done
+            // with what the plan already knows (runLinearOperator).
             region.enter();
-            (void)executePreparedOperator(graph, nodeRef, frame, &plan);
+            (void)runLinearOperator(plan, step, nodeRef, frame);
             region.leave();
             break;
         case LinearAction::LinearNode:
@@ -3690,7 +3862,9 @@ void TaskflowExecSchedPass::runElements(
         for (size_t helper = 0; helper < helpers; ++helper) {
             flow.emplace([&drain]() { (void)drain(false); }).name("ELEMENTS");
         }
-        taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
+        if constexpr (camel::profile::kProfile) {
+            ++camel::profile::counters::thread().taskGraphs;
+        }
         // A fault that comes out of a task here is not the operator's answer: the answer is the
         // fault of the smallest index, and an element that faults is kept in `faults` -- but a
         // fault can also leave a task without passing through that keeper (a call that faults

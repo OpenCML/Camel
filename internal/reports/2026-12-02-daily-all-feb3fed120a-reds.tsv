@@ -1,0 +1,41 @@
+# 39 failed in this layer; 37 known and 1 killed by a signal counted apart; the last column is the first line of the judgement
+# plan	test	class	evidence
+compile.diag_catalog	catalog.coverage_zero	fail	expected exit 0, got exit 1
+compile.impl	impl.cross_module.paths	fail	verification exited 1
+consistency.runner	runner.backend_matrix	fail	expected exit 0, got exit 1
+docs.headers	docs.headers.canonical	fail	expected exit 0, got exit 1
+docs.links	docs.links.citations	fail	expected exit 0, got exit 1
+feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	fail	expected exit 0, got exit 1
+gate.case_ledger	gate.case_ledger	fail	expected exit 0, got exit 1
+gate.plan_inventory	gate.plan_inventory	fail	expected exit 0, got exit 1
+linear.var_reference	var_pipelines	fail	expected exit 0, got exit 1
+mm.capacity	capacity.fold_clone_limit	signal	expected exit 1, got signal SIGSEGV (rc=139, 181.19 ms)
+mm.gc_poison_sweep	poison_compile.impl_impl.cross_module.paths	fail	verification exited 1
+mm.gc_poison_sweep	poison_modules.fusion_group_fusion_group.mul_neg.profile	fail	verification exited 1
+mm.gc_poison_sweep	poison_modules.fusion_group_fusion_group.profile.shared	fail	verification exited 1
+mm.gc_poison_sweep	poison_modules.fusion_group_fusion_group.profile.shared.fallback	fail	verification exited 1
+modules.checkpoints	native_state_checkpoints	fail	expected exit 0, got exit 1
+modules.fusion_group	fusion_group.mul_neg.profile	fail	verification exited 1
+modules.fusion_group	fusion_group.profile.shared	fail	verification exited 1
+modules.fusion_group	fusion_group.profile.shared.fallback	fail	verification exited 1
+modules.onnx	export_loop_for	fail	expected exit 0, got exit 1
+modules.onnx	ort_core_slice	fail	expected exit 0, got exit 1
+modules.stdlib_registry	registry.docs_complete	fail	used 100830 ms of CPU against a 360000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make th
+modules.stdlib_registry	registry.migrations_stay_migrated	fail	expected exit 0, got exit 1
+para.handoff	fork_counts.handoff_off	fail	stderr does not contain '[taskflow] bytecode: off'
+para.handoff	shapes.prl_counts	fail	verification exited 1
+para.handoff	shapes.prl_off	fail	stderr does not contain '[taskflow] bytecode: off'
+reduce_layout_counts	reduce_layout.count	fail	expected exit 0, got exit 1
+runtime.cost_probes	cost_probes.timer_rows_fvm	fail	verification exited 1
+runtime.cost_probes	cost_probes.timer_rows_nvm	fail	verification exited 1
+step_counts	step.count	fail	expected exit 0, got exit 1
+step_counts	step.elementwise	fail	expected exit 0, got exit 1
+stress.mm.gc_elder_exhaustion	gc_elder_exhaustion.nested_filter_tf_stress	fail	verification exited 1
+stress.mm.gc_elder_exhaustion	gc_elder_exhaustion.nested_foreach_tf_stress	fail	verification exited 1
+stress.mm.gc_elder_exhaustion	gc_elder_exhaustion.nested_map_tf_stress	fail	verification exited 1
+stress.mm.gc_elder_exhaustion	gc_elder_exhaustion.nested_reduce_tf_stress	fail	verification exited 1
+tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	fail	expected exit 0, got exit 1
+tools.selfchecks	selfchecks.host_tokens	fail	expected exit 0, got exit 1
+tools.selfchecks	selfchecks.merge_batch	fail	expected exit 0, got exit 1
+trans.profile_alloc	profile.off_by_default	fail	expected exit 0, got exit 1
+transforms	transpose_loop_escape.two_values_of_two_kinds.nvm	fail	expected exit 0, got exit 1

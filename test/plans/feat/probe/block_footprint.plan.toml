@@ -13,7 +13,7 @@ tier = "fast"
 name = "block_footprint.keeps_its_promise"
 desc = "A function holding an edit block whose body prints keeps a `uses var console` promise, and the block still commits and hands its function back."
 kind = "behavior"
-case = "../../cases/probe/editview/block_footprint_ok.cml"
+case = "../../../cases/probe/editview/block_footprint_ok.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["body ran", "answer = 3"]
@@ -23,7 +23,7 @@ timeout_ms = 20000
 name = "block_footprint.names_the_one_resource"
 desc = "The block's body writes a file while the enclosing function promises only `console`: the check names `fs` and not 'anything'."
 kind = "behavior"
-case = "../../cases/probe/editview/block_footprint_exceeds.cml"
+case = "../../../cases/probe/editview/block_footprint_exceeds.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["UsesPromiseViolated", "does not keep its resource promise: fs"]

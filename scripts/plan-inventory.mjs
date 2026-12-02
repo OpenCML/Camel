@@ -277,6 +277,8 @@ export const SLOW_PLANS = [
     'test/plans/feat/showcase_i2.plan.toml',
     'test/plans/feat/showcase_s1.plan.toml',
     'test/plans/feat/showcase_s2.plan.toml',
+    'test/plans/feat/probe/dpack.plan.toml',
+    'test/plans/feat/probe/dpack5.plan.toml',
     'test/plans/feat/tools/argv.plan.toml',
     'test/plans/feat/tools/arrangeable.plan.toml',
     'test/plans/feat/tools/autodiff_migration_ledger.plan.toml',
@@ -331,8 +333,6 @@ export const SLOW_PLANS = [
     'test/plans/gpu/tiles.plan.toml',
     'test/plans/gpu/tiles_rows.plan.toml',
     'test/plans/gpu/tiles_transfer.plan.toml',
-    'test/plans/probe/dpack.plan.toml',
-    'test/plans/probe/dpack5.plan.toml',
     'test/plans/smoke/core.plan.toml',
 ]
 

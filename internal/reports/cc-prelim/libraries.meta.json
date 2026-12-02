@@ -1,0 +1,30 @@
+{
+  "csv": "libraries.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 libraries",
+  "columns_from": "internal/plans/paper-data-mock/libraries.csv (header only; layout reference, no number taken from the mock)",
+  "tree": "353d36e3d1 (the reading's own tip; branch lane/cc-eval-prelim-2, sources identical to fd950804d6: git diff --name-only fd950804d6 353d36e3d1 -- src is empty)",
+  "binary": null,
+  "backend_and_tier": "none: pure source counting (wc -l and declaration counts), no backend, no tier",
+  "machine_and_window": "build host (tangshan88, ssh 88zjwei); window=prelim-not-quiet; load not recorded in the source page",
+  "timing": "none in this CSV: every column is a count, so the build host is allowed",
+  "batch": "cc-prelim-b first batch (assemble existing readings, no new measurement)",
+  "cells": {
+    "library": "7 rows, the A-libraries categories",
+    "lines": "filled 7/7 from lines_wc_l",
+    "rules": "filled 3/7 where the page counts rule declarations",
+    "operators": "filled 3/7 where the page counts Camel func declarations",
+    "contract": "empty 7/7: names the cross-check target per library; no page defines it",
+    "metric": "empty 7/7: comparison metric, timing-like, not measured",
+    "value": "empty 7/7: same",
+    "metric2": "empty 7/7: same",
+    "value2": "empty 7/7: same"
+  },
+  "empty_reasons": {
+    "contract": "no reading page pins the contract name per library",
+    "metric/value/metric2/value2": "performance comparisons; require the workstation window and a pinned recipe"
+  },
+  "rows": 7,
+  "implementation": {
+    "none": "pure source counting (wc -l and declaration counts): no pass runs"
+  }
+}

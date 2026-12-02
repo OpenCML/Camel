@@ -839,8 +839,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "it)",
          (option("--gc") & value("key=value,...", gcSpec)) %
              "the run-time collector, as key=value words: kind=generational|mark-sweep, "
-             "nursery_mb=4, "
-             "promotion_age=4, large_threshold_kb=64, large_budget_mb=4, growth_percent=100, "
+             "nursery_mb=64, "
+             "promotion_age=4, large_threshold_kb=64, large_budget_mb=64, growth_percent=400, "
              "heap_limit_mb=N, graph_mb=64 (the graph space asks for a collection after this much "
              "growth)",
          (option("--spaces") & value("key=value,...", spacesSpec)) %

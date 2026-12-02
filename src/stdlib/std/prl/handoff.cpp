@@ -20,6 +20,7 @@
 #include "graph/graph_view.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <iostream>
@@ -209,7 +210,9 @@ void destroyForkHandles(std::vector<void *> &handles) {
 }
 
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
-    noteForkCall(call);
+    if constexpr (camel::profile::kProfile) {
+        noteForkCall(call);
+    }
     if (call.callerFrame == nullptr || call.site == nullptr || call.callee == nullptr ||
         !forkSubmit_ || !call.costIsUnbounded) {
         return nullptr;
@@ -228,8 +231,8 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
     const int inFlight = forksInFlight_.fetch_add(1, std::memory_order_relaxed) + 1;
     if (inFlight > static_cast<int>(workers) - 1) {
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
-        if (forkCountsAsked_.load(std::memory_order_relaxed)) [[unlikely]] {
-            forkCounters_.busy.fetch_add(1, std::memory_order_relaxed);
+        if constexpr (camel::profile::kProfile) {
+            ++camel::profile::counters::thread().forkBusy;
         }
         return nullptr;
     }
@@ -294,8 +297,8 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         handle->group = tHostedCallGroup;
         handles_.push_back(handle);
     }
-    if (forkCountsAsked_.load(std::memory_order_relaxed)) [[unlikely]] {
-        forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().forkTaken;
     }
     // One task is on the pool from here on, and it touches this handle: the handle outlives the run
     // until that task has returned (see the destructor).
@@ -489,37 +492,36 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     return value;
 }
 
-void TaskflowBytecodeHandoff::noteForkCall(const FastVmForkCall &call) noexcept {
-    // Nothing is counted unless the run asked for the line that prints these numbers: this is the
-    // first thing every call an interpreter makes reaches, and one cache line written by every
-    // worker is what makes those calls wait on each other. std::prl -t 8, a loop with one call a
-    // round: the interval came out 2.2x the single-threaded one with the additions in place, and
-    // below the single-threaded one once they are taken only when asked.
-    if (!forkCountsAsked_.load(std::memory_order_relaxed)) [[likely]] {
+void TaskflowBytecodeHandoff::setForkCountsAsked(bool asked) noexcept {
+    if constexpr (camel::profile::kProfile) {
+        if (asked) {
+            // Only what this run counts: a process that runs several programs in a row keeps
+            // one registry, and the line printed at the end of this run owes the reader only
+            // this run.'s numbers.
+            forkBaseline_ = camel::profile::counters::totals();
+        }
         return;
     }
-    forkCounters_.calls.fetch_add(1, std::memory_order_relaxed);
-    if (!call.costIsUnbounded) {
-        return;
-    }
-    forkCounters_.unbounded.fetch_add(1, std::memory_order_relaxed);
-    // A worker can take the call when there is one that is not the caller: the caller waits for
-    // the activation and helps with it, so the last worker keeps its own work. With one worker no
-    // call is ever offered to another thread, which is why -t 1 pays for the rule and not for it.
-    const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
-    if (workers > 1) {
-        forkCounters_.idle.fetch_add(1, std::memory_order_relaxed);
+    if (asked) {
+        std::fprintf(
+            stderr,
+            "COUNTS not recorded: the fork counts (offered, taken, inlined) are kept only by "
+            "a profile build (`npm run profile`), and this build is not one.\n");
     }
 }
 
 TaskflowBytecodeHandoff::ForkStats TaskflowBytecodeHandoff::forkStats() const {
     ForkStats stats;
-    stats.calls     = forkCounters_.calls.load(std::memory_order_relaxed);
-    stats.unbounded = forkCounters_.unbounded.load(std::memory_order_relaxed);
-    stats.idle      = forkCounters_.idle.load(std::memory_order_relaxed);
-    stats.taken     = forkCounters_.taken.load(std::memory_order_relaxed);
-    stats.busy      = forkCounters_.busy.load(std::memory_order_relaxed);
-    stats.workers   = forkWorkers_.load(std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        const camel::profile::counters::ThreadCounts total =
+            camel::profile::counters::since(forkBaseline_, camel::profile::counters::totals());
+        stats.calls     = total.forkCalls;
+        stats.unbounded = total.forkUnbounded;
+        stats.idle      = total.forkIdle;
+        stats.taken     = total.forkTaken;
+        stats.busy      = total.forkBusy;
+    }
+    stats.workers = forkWorkers_.load(std::memory_order_relaxed);
     return stats;
 }
 

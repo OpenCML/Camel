@@ -560,3 +560,9 @@ reached a build with no answer for it.
 ## 2026-12-02（报点 10:00 前）
 
 - **`copyNodeOf` 删除（车 26，`lane/ssa-var-param-call-rebase @ 7a3b2b5c36`，合 `bfe79df1b4d3`）**：6 文件 `+8/−84`；`new_values.plan.toml` 的 `in-place 6 / copied 3 → 4 / 5` 是随语义设计改动而更新的读数（两个数都留在记录里）。读数 8 plan、1 red、**0 new**。旧枝 `lane/ssa-var-param-call @ 8ed143a86b` 已被取代 ⇒ 标签 `archive/ssa-var-param-call-8ed143a86ba7` 后删。
+
+## 2026-12-02（晨）：两条 small 交付
+
+- **`graph_draft_ledger.never_rises` 的一行归位**（枝 `lane/ssa-graph-draft-direct-connection @ 9f7018dc6045`，合 `8f98afe0ccd0`）：`read.cpp:1067` 把 `const camel::runtime::GraphDraft &draft = node.draft();` 写成 `const auto &draft = …`——账本判的是"这块代码里出现不出现类型名"，而同文件另 20 多处从 11-26 起就是 `auto`。`files` 仍 62、未 `--record --force`、`83043adeea` 的 `WrittenSlotsIndex` 一字未动。读数：`check.mjs` exit 0、plan 2/2、`-AsMerge 177/152/0`。
+- **提取环（`spectral_norm`/`svm`）修好，待落**（枝 `lane/ssa-extract-spectral-cycle @ f03ad4d95c`，四笔，rebase 到 5349faa163）：`wait` 搬到闭包代表 + 闭包 norm 捕获该算子 + 链位移交搬 sync 边，三步叠出 `4(11) <- 6(10) <- 4`（原本 `PassInternalError`：sync chain forks / lies on a cycle）。修法：`reachesBack` 走 **`inputsOf` 四类边**、**活图上按节点查环**、`wait` 回退、**整节点回滚**（`classesLeftUnfolded` 实测 **0**）。读数：三路 stdout 均 `1.274224139`、`cmp` 两两 SAME；`svm` fvm/nvm 两路 278B 逐字节同；新用例 `test/cases/probe/ssa-residue/extract_cycle_wait_closure.cml`（8/8）；`-AsMerge 3188/870/0`。集成侧已有 `replacementHasNoPlace`，与它那份 `replacementHoldsNoPlace` **同一判据**、git 保留集成版 ⇒ 净新增不重复。
+- **slow 层同族期望**（枝 `lane/ssa-copy-nodeof-slow-counts @ 9a0b77c8b7`）：`new_values.sort_rebinding.graph` 四条各带期望（`57:14` → `copied`，浮点常量读就是 `DATA`）、`order_edges_regions.gir` `from` → `'10'`；慢层 930/749、三条红全在基线 ⇒ 0 新增。

@@ -56,4 +56,5 @@ export func exec::<F, A>(args: A) => ResultOf<F>! when is_function::<F>()
 /// `moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
 /// an outlined region, so the edges of a replacement have one implementation.
 /// @fails error value `JitExecHasNoKernel` when the program the pass hands back is run by a build whose `jit:exec` has no kernel
+/// @example (func (x: int) => int { x * x })->compile    // the pass, as a function a pipeline can name
 export func compile::<F>(f: F) => F! when is_function::<F>()

@@ -155,7 +155,7 @@ camel docs/tutorial/examples/17_fact.cml
 ```
 
 ```text
-sampled abs_of_nonnegative: proposition equality, evidence samples 100, fired 8 of 8, coverage integer scalar int: abs(x) = x
+sampled abs_of_nonnegative: proposition equality, evidence samples 100, fired 41 of 41 admitted, coverage integer scalar int: |x| = x, no premise yet
 
 9
 ```

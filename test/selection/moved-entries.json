@@ -1414,6 +1414,24 @@
       "new": "modules.autodiff_library_reverse/autodiff.or_in_stop_condition",
       "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "split": false
+        },
+    {
+      "old": "probe.t301/a_bool_result_keeps_its_zero",
+      "new": "probe.jvp_discrete_zero/jvp_discrete_zero.bool_result_keeps_its_zero",
+      "plan": "test/plans/probe/jvp_discrete_zero.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t301/an_int_result_keeps_its_zero",
+      "new": "probe.jvp_discrete_zero/jvp_discrete_zero.int_result_keeps_its_zero",
+      "plan": "test/plans/probe/jvp_discrete_zero.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t301/a_string_result_still_has_no_tangent",
+      "new": "probe.jvp_discrete_zero/jvp_discrete_zero.string_result_has_no_tangent",
+      "plan": "test/plans/probe/jvp_discrete_zero.plan.toml",
+      "split": false
     }
   ]
 }
