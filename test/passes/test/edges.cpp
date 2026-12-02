@@ -7,6 +7,7 @@
  * edit as the control.
  */
 
+#include "camel/core/operator_names.h"
 #include "camel/passes/test/edges.h"
 #include "camel/facts/arrangeable.h"
 
@@ -1181,15 +1182,19 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":op/copy");
         draft.setNormInputs(reader, std::span<const gc_node_ref_t>(&source, 1));
     }
-    // A GATE reads a value of its own and a context port of `source`; its wait is a sync edge,
-    // the kind the seal accepts on a gate.
     const gc_node_ref_t wait     = source;
     const gc_node_ref_t constant = draft.materializeStaticValue(
         camel::core::rtdata::toSlot<float>(4.0f),
         camel::core::type::Type::Float32());
-    const gc_node_ref_t contextual = draft.addGateNode(camel::core::type::Type::Float32());
-    draft.setNormInputs(contextual, std::span<const gc_node_ref_t>(&constant, 1));
-    draft.setWithInputs(contextual, std::span<const gc_node_ref_t>(&source, 1));
+    // A GATE carries a value and nothing else; the node that reads the source as its context is an
+    // operator.
+    const gc_node_ref_t contextReader = draft.addOperNode(
+        camel::core::type::Type::Float32(), nullptr, camel::core::kCopyOperatorUri);
+    draft.setNormInputs(contextReader, std::span<const gc_node_ref_t>(&constant, 1));
+    draft.setWithInputs(contextReader, std::span<const gc_node_ref_t>(&source, 1));
+    // The graph's exit stands on a GATE that waits for the statement through a sync edge: the kind
+    // the seal accepts on a gate, and a gate the commit keeps because the exit stands on it.
+    const gc_node_ref_t contextual = camel::passes::test::exitGateOf(draft);
     const gc_node_ref_t controller = anchorNode(transaction);
     (void)draft.appendOrderDependency(controller, source);
     const gc_node_ref_t follower = chainAnchorNode(transaction);
@@ -1197,7 +1202,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         os << "EDGE_USERS wrote=0\n";
         return program;
     }
-    (void)draft.appendWait(contextual, wait);
+    draft.appendInput(camel::runtime::DraftEdgeKind::Sync, contextual, wait);
     // An order edge out of `source`: it says it runs before `orderedAfter` when both run, and it
     // carries no value. Its user is an anchor (a conversion) because the seal refuses an order
     // edge on a node that takes no order.

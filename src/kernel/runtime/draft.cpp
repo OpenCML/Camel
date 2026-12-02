@@ -1594,8 +1594,13 @@ gc_node_ref_t GraphDraft::appendChainStatement(gc_node_ref_t id, gc_node_ref_t p
     const std::vector<gc_node_ref_t> preds(syncInputsOf(entry).begin(), syncInputsOf(entry).end());
     const gc_node_ref_t users[1] = {id};
     const ChainPlaceEnds place   = prepareChainPlace(*this, predecessor, preds, users);
-    if (!syncUsersOf(place.exit).empty()) {
-        return kInvalidNodeRef;
+    // A GATE waits on any number of nodes, so a GATE that follows the place does not make it a
+    // place with a successor: only a statement after it does.
+    for (gc_node_ref_t user : syncUsersOf(place.exit)) {
+        const DraftNodeHeader *userHeader = header(user);
+        if (userHeader == nullptr || userHeader->kind != GCNodeKind::Gate) {
+            return kInvalidNodeRef;
+        }
     }
     const gc_node_ref_t only[1] = {place.exit};
     setSyncInputs(id, only);

@@ -2042,6 +2042,12 @@ void resolvePlaceForks(GraphDraft &draft) {
     const auto inBlock     = [&](gc_node_ref_t a, gc_node_ref_t b) {
         return sameSyncBlock(draft, a, b);
     };
+    // A GATE waits for any number of nodes, so the gates that wait behind a statement are not
+    // statements that follow it: only a node that takes the place after it is a follower.
+    const auto isFollower = [&](gc_node_ref_t n) {
+        const DraftNodeHeader *h = draft.header(n);
+        return occupiesChainPlace(draft, n) && h != nullptr && h->kind != GCNodeKind::Gate;
+    };
     // Does `from` wait on `target`, directly or through any edge kind? The place is moved only
     // where the answer is no: a statement's place may not be one that waits on the statement itself
     // (the graph would lie on a cycle of inputs). An exhausted walk answers yes, because not
@@ -2127,7 +2133,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
         size_t followers = 0;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != n && isStatement(user) && inBlock(user, pred)) {
+            if (user != n && isFollower(user) && inBlock(user, pred)) {
                 ++followers;
             }
         }
@@ -2152,7 +2158,7 @@ void resolvePlaceForks(GraphDraft &draft) {
             gc_node_ref_t next = kInvalidNodeRef;
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (user == n || !isStatement(user) || !inBlock(user, pred)) {
+                if (user == n || !isFollower(user) || !inBlock(user, pred)) {
                     continue;
                 }
                 ++count;
@@ -2474,7 +2480,11 @@ DraftInlineResult inlineCallableInDraft(
             for (gc_node_ref_t pred : waitPreds) {
                 if (calleeHasSyncChain && draft.alive(pred) && draft.alive(targetId) &&
                     isChainStatement(draft, targetId) && sameSyncBlock(draft, targetId, pred) &&
-                    draft.syncInputsOf(targetId).empty() && draft.syncUsersOf(pred).empty()) {
+                    draft.syncInputsOf(targetId).empty() &&
+                    std::ranges::all_of(draft.syncUsersOf(pred), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     (void)draft.appendChainStatement(targetId, pred);
                 } else if (splicedBodyNeedsOrder(transaction, targetId)) {
                     if (controlRegionOf(draft, targetId) == controlRegionOf(draft, pred)) {
@@ -2703,7 +2713,11 @@ DraftInlineResult inlineCallableInDraft(
                     !seen.insert(current).second) {
                     continue;
                 }
-                if (isBodyStatement(current) && draft.syncUsersOf(current).empty()) {
+                if (isBodyStatement(current) &&
+                    std::ranges::all_of(draft.syncUsersOf(current), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     pred = current;
                     break;
                 }

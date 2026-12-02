@@ -171,8 +171,23 @@ verify_script = '''
  const held=printOf('held'),middle=printOf('middle'),last=printOf(':op/dtod');
  const result=prints.find(n=>![held,middle,last].includes(n));
  assert(prints.length===4&&held&&middle&&last&&result,'effect/value lost');
- // The prints keep the source's order; the kind that names it may be any of the three.
- const ordered=(a,b)=>g.edges.some(e=>e.source===a.id&&e.target===b.id&&(e.kind==='control'||e.kind==='sync'||e.kind==='order'));
+ // The prints keep the source's order: an edge of the chain or of order from one to the next,
+ // directly or through the gates that hand the chain's place on (a call's value gate stands on
+ // the chain between the statement before it and the one after).
+ const names=e=>e.kind==='sync'||e.kind==='order';
+ const ordered=(a,b)=>{
+  const seen=new Set([a.id]);
+  const work=[a.id];
+  while(work.length){
+   const cur=work.pop();
+   for(const e of g.edges.filter(e=>e.source===cur&&names(e))){
+    if(e.target===b.id) return true;
+    const t=node(e.target);
+    if(t&&t.kind==='GATE'&&!seen.has(t.id)){ seen.add(t.id); work.push(t.id); }
+   }
+  }
+  return false;
+ };
  assert(ordered(held,middle)&&ordered(middle,result)&&ordered(result,last)&&ordered(last,node(g.exit)),'consumer waiting order lost');
 }
 '''
@@ -280,8 +295,9 @@ verify_script = '''
  assert(brch,'runtime branch disappeared');
  const arms=g.edges.filter(e=>e.target===brch.id&&e.kind==='normal'&&e.targetIndex>=1);
  assert(arms.length===2&&arms.every(e=>g.nodes.find(n=>n.id===e.source).kind==='GATE'),'branch exit gates lost');
- const armWaits=new Set(g.edges.filter(e=>e.kind==='control'&&arms.some(a=>a.source===e.target)).map(e=>e.source));
+ // A wait of an arm is a sync edge into the gate that hands the arm's value on.
+ const armWaits=new Set(g.edges.filter(e=>e.kind==='sync'&&arms.some(a=>a.source===e.target)).map(e=>e.source));
  assert(armWaits.size>0,'the arms lost their waits');
- assert(!g.edges.some(e=>e.target===brch.id&&e.kind==='control'&&armWaits.has(e.source)),'conditional wait made unconditional');
+ assert(!g.edges.some(e=>e.target===brch.id&&(e.kind==='sync'||e.kind==='order')&&armWaits.has(e.source)),'conditional wait made unconditional');
 }
 '''
