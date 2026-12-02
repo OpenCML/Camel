@@ -1437,3 +1437,78 @@ verify_script = """
 }
 """
 timeout_ms = 20000
+
+# One more reduced program of the same campaign, and the only one of the eleven that was never
+# brought into this plan: `rc10_seed186`, five lines. Its cell was `p05_+fold` -- `std::opt::fold`
+# (the C++ fold, today `std::cxx::fold`) ended the process with a SIGSEGV, exit code -11,
+# reproduced 5 of 5, while the C++ reference implementation ran the program and answered 0. The
+# other ten reached a diagnostic or a wrong value; this one was the crash.
+#
+# What it does, in the semantics the reduction keeps: `v70` is a `var` cell that starts at 1.0 and
+# is then overwritten with `(if false then 4.75 else null) ?? (if true then 1.0 else v70)` -- the
+# first operand is a `float?` and it is null, so `??` takes the second, which is `v70` itself. So
+# the value written back is the value already there, read through a nullable join and a `??`, and
+# what a fold pass is left with is a branch whose arms are a null and a read of the very cell the
+# assignment writes: the place the crash lived.
+#
+# The reading is `0` and nothing else. The program has no `println` -- the `0` is the driver
+# writing `main`'s value out at the boundary, which is what a program's return value means now
+# (`main` is an ordinary function and the program itself produces effects only; design principles
+# 9). So the line the entries below compare is the program's own value, and a
+# crash, an internal error or a missing line is the defect returning.
+#
+# `std::cxx::fold` is the pass the old cell named (it was `std::opt::fold` before the passes were
+# separated from `std` -- `src/stdlib/std.cml#cxx::fold`); `opt::fold` is the Camel rewrite of it, which
+# is the name a pipeline writes today; `std::opt` is the integrated fixpoint the cell above this one
+# (`p10_opt`) crashed under.
+
+[[tests]]
+name = "rc10_seed186.without_the_pass"
+desc = "`rc10_seed186` without any pass: the reading every entry below is held to. Exit 0 and `0` -- the value `main` returns, written out by the driver."
+kind = "behavior"
+case = "../../../cases/opt/e9/rc10_seed186.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rc10_seed186.opt_fold"
+desc = "`rc10_seed186` under `opt::fold`, the Camel fold: it walks the branch and the `??` this program puts a `var` cell through, and the process ends as the program does -- exit 0, `0`, and no internal error in the output."
+kind = "behavior"
+case = "../../../cases/opt/e9/rc10_seed186.cml"
+args = ["${case}", "opt::fold", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n"
+expect_output_not_contains = ["PassInternalError", "internal error", "SIGSEGV", "Aborted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rc10_seed186.std_cxx_fold"
+desc = "`rc10_seed186` under `std::cxx::fold`, the C++ fold the crashed cell named (it was `std::opt::fold` before the passes were separated from `std`): this is the code that took the SIGSEGV in `p05_+fold`. Exit 0, `0`, no internal error."
+kind = "behavior"
+case = "../../../cases/opt/e9/rc10_seed186.cml"
+args = ["${case}", "std::cxx::fold", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n"
+expect_output_not_contains = ["PassInternalError", "internal error", "SIGSEGV", "Aborted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rc10_seed186.std_opt"
+desc = "`rc10_seed186` under `std::opt`, the integrated fixpoint: the pipeline the cell above it in the campaign (`p10_opt`) crashed under, over this program's branch and `??`. Exit 0, `0`, no internal error."
+kind = "behavior"
+case = "../../../cases/opt/e9/rc10_seed186.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n"
+expect_output_not_contains = ["PassInternalError", "internal error", "SIGSEGV", "Aborted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

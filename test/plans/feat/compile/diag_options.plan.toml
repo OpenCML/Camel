@@ -303,7 +303,10 @@ tier = "slow"
 desc = "-Werror=<name> leaves other warnings warnings."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
-args = ["-Werror=IgnoredSideEffect", "${case}"]
+# IgnoredSideEffect was retired with the effects rework (design page effects/analysis.cn.md),
+# so the name this test turns into an error is one that still exists and this case does not
+# produce: the warning the case does produce stays a warning.
+args = ["-Werror=UnusedFallibleValue", "${case}"]
 expect_exit = 0
 expect_stderr_contains = ["[Warn]:", "name=SemanticDiag::UnusedAssignedValue"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

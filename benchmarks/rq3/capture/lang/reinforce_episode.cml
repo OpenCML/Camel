@@ -1,0 +1,73 @@
+// Port of the episode loop of `reinforcement_learning/reinforce.py`.
+//
+// Source: https://github.com/pytorch/examples
+// Commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+// License: BSD-3-Clause (the repository's LICENSE)
+// Functions taken: `select_action`, `finish_episode`, and the episode loop of `main`
+// (`for t in range(1, 10000)` with `if terminated or truncated: break`).
+//
+// The simulator is replaced by a stand-in with the same control flow: the policy's action scores
+// are the source's two affine forms, `select_action` takes the larger one instead of sampling from
+// the categorical (sampling is the environment's, not the loop's), and `torch.roll` is written out.
+// What the table reads is kept: the loop runs as long as the episode does, so its length is a
+// fact about the run and not about this file, and the reward is accumulated inside it.
+
+func score(s0: int, s1: int, s2: int, s3: int, w0: int, w1: int, w2: int, w3: int) => int {
+    return s0 * w0 + s1 * w1 + s2 * w2 + s3 * w3
+}
+
+// `select_action`: the argmax of the two action scores the policy's last layer produces.
+func actionAt(s0: int, s1: int, s2: int, s3: int) => int {
+    let left = score(s0, s1, s2, s3, 1, 2, 3, 4)
+    let right = score(s0, s1, s2, s3, 4, 3, 2, 1)
+    return if right > left then 1 else 0
+}
+
+// `torch.roll(state, shifts=action + 1, dims=1)` on the four-state vector.
+func rolled(s0: int, s1: int, s2: int, s3: int, by: int) => (int, int, int, int) {
+    return if by == 1 then (s3, s0, s1, s2) else (s2, s3, s0, s1)
+}
+
+// One round of the episode: the action, the environment's transition, the reward it gives, and
+// the `if terminated or truncated: break` as the flag the loop's condition reads next.
+func round(
+    t: int,
+    length: int,
+    reward: int,
+    s0: int,
+    s1: int,
+    s2: int,
+    s3: int
+) => (int, int, int, int, int, int, int) {
+    let action = actionAt(s0, s1, s2, s3)
+    let (n0, n1, n2, n3) = rolled(s0, s1, s2, s3, action + 1)
+    let next = t + 1
+    return (next, if next >= length then 1 else 0, reward + n0, n0, n1, n2, n3)
+}
+
+// The episode: `t`, the reward it collected, and the number of rounds it took.
+func episode(length: int) => (int, int, int) {
+    let out: (int, int, int, int, int, int, int) = loop
+        t = 0, done = 0, reward = 0, s0 = 1, s1 = 0, s2 = 0, s3 = 0
+        while t < 10000 && done == 0 do
+        round(t, length, reward, s0, s1, s2, s3)
+    (out.0, out.2, out.0)
+}
+
+// `finish_episode`: the returns are summed from the end, `R = r + gamma * R`, over the rewards the
+// episode collected. `gamma` is the source's `0.99`, carried in hundredths so the back ends agree on
+// the bits; the recurrence is the source's, not a reformulation of it.
+func finishEpisode(rewards: int[], count: int) => int {
+    let out: (int, int) = loop r = 0, k = 0 while k < count do
+        (r * 99 / 100 + rewards[count - 1 - k], k + 1)
+    out.0
+}
+
+func main() sync {
+    let first = episode(120)
+    println(first.0)
+    println(first.1)
+    // The rewards of the episode, as `finish_episode` reads them.
+    let rewards: int[] = loop acc = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
+    println(finishEpisode(rewards, first.2))
+}

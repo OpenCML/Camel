@@ -1,0 +1,40 @@
+{
+  "about": "The language's loops are language constructs, not Python control flow, so a loop whose length the run decides is captured as written; the Lang column states that reading and the table does not compare the systems. The samples the capture table is read on: ports of public code whose loops are as long as the data asks, whose bodies carry effects, or whose shapes are the run's. Each entry names the port, the JAX twin of it as written and in the form `jit` needs, and the argument the trace is fed.",
+  "samples": [
+    {
+      "name": "reinforce",
+      "source": "https://github.com/pytorch/examples @ acc295dc7b90714f1bf47f06004fc19a7fe235c4 (BSD-3-Clause), reinforcement_learning/reinforce.py",
+      "what": "the episode loop: `for t in range(1, 10000)` with `if terminated or truncated: break`",
+      "port": "reinforce_loop.py",
+      "jax": "reinforce_episode",
+      "jax_rewritten": "reinforce_episode_scan",
+      "args": "reinforce"
+    },
+    {
+      "name": "generate",
+      "source": "https://github.com/karpathy/minGPT @ 37baab71b9abea1b76ab957409a1cc2fbfba8a26 (MIT), mingpt/model.py::generate",
+      "what": "the per-token sampling loop, with the context crop and the growing concatenation",
+      "port": "mingpt_generate.py",
+      "jax": "generate",
+      "jax_rewritten": "generate_scan",
+      "args": "generate"
+    },
+    {
+      "name": "odeint",
+      "source": "https://github.com/rtqichen/torchdiffeq @ 657943acefa826ef04c025ebeb1ff5e9d60dc268 (MIT), _impl/rk_common.py::_advance and _adaptive_step",
+      "what": "the adaptive step-size loop: `while next_t > rk_state.t1`, each round's step the previous round's answer",
+      "port": "odeint_adaptive.py",
+      "jax": "ode_advance",
+      "jax_rewritten": "ode_advance_scan",
+      "args": "odeint"
+    },
+    {
+      "name": "fairseq",
+      "source": "https://github.com/facebookresearch/fairseq @ 3d262bb25690e4eb2e7d3c1309b1e9c406ca4b99 (MIT), fairseq/sequence_generator.py",
+      "what": "the beam loop of `_generate`: `while` over steps, `finalize_hypos` when a hypothesis ends, two breaks",
+      "port": "fairseq_beam.py",
+      "jax": null,
+      "jax_rewritten": null,
+      "args": "fairseq"
+    }  ]
+}

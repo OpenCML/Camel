@@ -1,0 +1,31 @@
+/**
+ * A branch whose condition is computed from the model input (an element read compared with a
+ * threshold) exports as an ONNX If with one subgraph per arm; a scalar derived from the input
+ * (t[1] * 2.0) is used inside tensor math.
+ *
+ * `gate` reads one number out of its argument, so it is written at the type that says which
+ * numbers the argument holds: `f32[...]`, the generic spelling of `f32[...]`, and the read `t[0]`
+ * then has the element type the comparison needs.
+ *
+ * `main` is the function the pass translates -- its parameter is the model's input, its result the
+ * model's output, and the program evaluates nothing, because `std::macro std::opt onnx::export_model`
+ * consumes the graph. The door into the same function that saves it from inside the program is
+ * `export_branch_pass_save.cml`, the companion `pass_export.py` compares this model with.
+ *
+ * Why a companion instead of the old `export_branch.cml` program: `export_branch.cml` writes its
+ * model with `onnx:save` from `main`, and a program that does more than compute cannot be exported
+ * as a whole -- `onnx::export_model` refuses the impure operator by name
+ * (`TranslationRefused, 0x0400000B`), which is the rule of the pass and not a defect. That program
+ * stays what the `export_branch` entry of `modules.onnx` pins (a run of its own: `camel gate=...`
+ * printed, the model written through the operator door).
+ */
+
+import { relu } from tensor
+
+func gate(t: f32[...]) => f32[...] {
+    return if t[0] > 0.5 then relu(t) * 2.0 else t * (t[1] * 2.0) - 1.0
+}
+
+func main(input: f32[4]) => f32[...] {
+    return gate(input)
+}

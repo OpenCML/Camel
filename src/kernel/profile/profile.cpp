@@ -183,6 +183,11 @@ std::atomic<bool> gKernelTiming{false};
 /// so an atomic like the kernel timing, and set before the program runs.
 std::atomic<bool> gVariantTrace{false};
 
+/// The commit-check counts (std::profile commit_check_counts=true): read by the commit, which runs
+/// inside the program, so an atomic like the two above and set before any pass can execute the
+/// program.
+std::atomic<bool> gCommitCheckCounts{false};
+
 /// In-place updates, as the execution plan decided them and as the array answered at run time
 /// (docs/design/arrays-memory/README.cn.md 4.3.1): `gUpdatePlannedReuse` and
 /// `gUpdatePlannedByCount` are the marks of every plan built during the run, and
@@ -526,9 +531,30 @@ std::vector<Row> operatorRows() {
 // The session
 // ---------------------------------------------------------------------------
 
-bool enabled() noexcept { return detail::enabledFlag.load(std::memory_order_relaxed); }
+bool enabled() noexcept {
+    if constexpr (!camel::profile::kProfile) {
+        return false;
+    }
+    return detail::enabledFlag.load(std::memory_order_relaxed);
+}
 
 void enable() {
+    if constexpr (!camel::profile::kProfile) {
+        // The session's recorders -- the per-round loop count, the operator and kernel timings, the
+        // storage-reuse marks -- are compiled in only by the profile build
+        // (camel/profile/build_mode.h). A run that asked for the report is told which reading it
+        // is not getting, once, rather than being handed a report of zeros.
+        static bool said = false;
+        if (!said) {
+            said = true;
+            std::fprintf(
+                stderr,
+                "profile not recorded: the session's counts and timings (operator rows, loop "
+                "rounds, storage reuse) are kept only by a profile build (`npm run profile`), and "
+                "this build is not one; the run itself is unaffected.\n");
+        }
+        return;
+    }
     if (detail::enabledFlag.load(std::memory_order_relaxed)) {
         return;
     }
@@ -778,6 +804,10 @@ bool kernelTiming() noexcept { return gKernelTiming.load(std::memory_order_relax
 void setVariantTrace(bool on) { gVariantTrace.store(on, std::memory_order_relaxed); }
 
 bool variantTrace() noexcept { return gVariantTrace.load(std::memory_order_relaxed); }
+
+void setCommitCheckCounts(bool on) { gCommitCheckCounts.store(on, std::memory_order_relaxed); }
+
+bool commitCheckCounts() noexcept { return gCommitCheckCounts.load(std::memory_order_relaxed); }
 
 double measurementOverheadNs() {
     measureOverhead();

@@ -633,6 +633,14 @@ const std::vector<FateRow> &fateTable() {
             notNode,
             notNode,
             "a declaration fact: no node carries it.");
+        add("jit",
+            "*",
+            "#jit (a declaration)",
+            notNode,
+            notNode,
+            notNode,
+            notNode,
+            "a declaration fact (a function whose calls run as machine code): no node carries it.");
         add("prelude::vjp",
             "*",
             "prelude's `tag vjp::<F>(rule: F) on func when is_function::<F>()` declaration",

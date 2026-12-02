@@ -30,8 +30,9 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/array.h"
-#include "camel/core/type/enum.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
@@ -280,9 +281,7 @@ gc_node_ref_t buildRuleTangent(
 /// tangent of the k-th value by position rather than by arithmetic on the pairs, and the halves are
 /// equal in length because `split` reads the seam at `count / 2` (`split.cpp#valuePortsOf`,
 /// `#parameterOfPort`, `#tangentArgumentsOf`). `jvp(f)(2.0, 1.0)` passes two numbers, so the graph
-/// reads two ports; handing the pair in as one tuple would need a node that takes it apart, and the
-/// only such node -- `Dref` -- belongs to graph construction and is refused outright in a runtime
-/// graph (src/runtime/graph.cpp).
+/// reads two ports; handing the pair in as one tuple would need a node that takes it apart.
 ///
 /// A `with` value keeps its place in the `with` list in every lift but one (the exception is
 /// below): the top-level one `jvp(f)` answers, and the `jvp_of_g` this transform writes for a call
@@ -1000,13 +999,23 @@ bool liftGraph(
             refusal.refusedWhy       = std::format(
                 "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
                 "calls and has no loop form to walk: a tree recursion is not differentiated",
-                function.name(),
+                std::string(function.name())
+                    .substr(0, std::string(function.name()).find("__first_with_as_param")),
                 selfCalls);
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
             return false;
         }
+    }
+    // A branch holds no call to a helper function: the arithmetic of the helper stands in the arm,
+    // as the same arithmetic written there would (`inlinedHelpersOf`).
+    if (TailLoop inlined = inlinedHelpersOf(state.context, state.program, function);
+        inlined.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " helpers=inlined\n";
+        const camel::runtime::GCGraph &body = *inlined.graph;
+        state.loopForms.push_back(std::move(inlined.program));
+        return liftGraph(state, body, name, source, member, os, refusal, movingWith);
     }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;
@@ -1563,6 +1572,8 @@ bool liftGraph(
         std::vector<bool> copied(function.nodeCount(), false);
         // Why the loop lift gave up, named in the sentence the refusal carries.
         const char *loopGiveUp = nullptr;
+        // Why the branch lift gave up, named in the sentence the refusal carries.
+        std::string branchGiveUp;
         // The order a gate carries, copied as the gate it was written on: a gate hands one value on
         // and makes the rest of the graph wait for what it names, so the copy must name the copies
         // of the same nodes in the same kinds, or the order the body runs in changes.
@@ -2039,11 +2050,11 @@ bool liftGraph(
                     function.nodeRegion(ref) != sourceRegion) {
                     continue;
                 }
-                const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-                if (body == nullptr || body->join == rt::kInvalidNodeRef) {
+                const gc_node_ref_t joinRef = function.view().branchValueOf(ref);
+                if (joinRef == rt::kInvalidNodeRef) {
                     continue;
                 }
-                const rt::GCNode *join = nodeOf(function, body->join);
+                const rt::GCNode *join = nodeOf(function, joinRef);
                 if (join == nullptr) {
                     continue;
                 }
@@ -2070,7 +2081,7 @@ bool liftGraph(
                 }
                 auto branch              = rt::beginBranch(draft);
                 const gc_node_ref_t made = branch.join();
-                liftedJoin[body->join]   = made;
+                liftedJoin[joinRef]      = made;
                 joinTypeOfBrch[ref]      = joinType;
                 if (!branchOfBrch.contains(ref)) {
                     branchOfBrch.try_emplace(ref, std::move(branch));
@@ -2079,7 +2090,7 @@ bool liftGraph(
                     // The Join carries the pair itself: an arm writes the pair into it, so a reader
                     // of the join -- the exit among them -- already holds the pair and must not
                     // take it apart.
-                    pairIsTheCopy.insert(body->join);
+                    pairIsTheCopy.insert(joinRef);
                 }
             }
             draft.setInsertRegion(0);
@@ -2424,7 +2435,7 @@ bool liftGraph(
                 return false;
             }
         }
-        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Dref);
+        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Gate);
              ++kind) {
             bool seen = false;
             for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
@@ -3209,7 +3220,7 @@ bool liftGraph(
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
                            : (tupleFace->kind == rt::GCNodeKind::Func ||
-                                  tupleFace->kind == rt::GCNodeKind::Join) &&
+                              function.view().isBranchValue(tuple)) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =
@@ -3218,7 +3229,7 @@ bool liftGraph(
                         // A join's type is written when its branch is closed, after the walk, and
                         // from this same answer (`mixedMemberTypeOf` of the join's type), so a join
                         // of such a struct is the lifted tuple whatever its node says now.
-                        if (tupleFace->kind == rt::GCNodeKind::Join ||
+                        if (function.view().isBranchValue(tuple) ||
                             draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
                             liftedField = keyed
                                               ? static_cast<const camel::core::type::StructType *>(
@@ -3559,6 +3570,10 @@ bool liftGraph(
                     // the walk refuses the body where it reads it, exactly as it did before.
                     const GraphId calleeId   = calleeIdAt(ref);
                     const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
+                    if (const uint32_t writeMask = rt::funcWriteMaskOf(function, ref);
+                        writeMask != 0) {
+                        draft.setFuncWriteMask(made, writeMask);
+                    }
                     draft.addDependency(calleeId);
                     // The callee may take ordinary parameters all the same (an answer with no
                     // tangent space is copied however many it takes), and it is called with what
@@ -3760,6 +3775,27 @@ bool liftGraph(
                 if (!isValue) {
                     for (gc_node_ref_t input : function.normInputsOf(ref)) {
                         if (input >= function.nodeCount() || !copied[input]) {
+                            if (refusal.refusedConstruct.empty() && input < function.nodeCount()) {
+                                // A call the lift cannot build because an argument has no lifted
+                                // form: the argument is named, not the call that reached it.
+                                const rt::GCNode *argument = nodeOf(function, input);
+                                const auto *oper =
+                                    argument != nullptr && argument->kind == rt::GCNodeKind::Oper
+                                        ? function.nodeBodyAs<rt::GCOperBody>(input)
+                                        : nullptr;
+                                refusal.refusedOrigin = static_cast<camel::source::origin_id_t>(
+                                    function.nodeOrigin(ref));
+                                refusal.refusedConstruct =
+                                    "an argument of a call with no lifted form";
+                                refusal.refusedWhy = std::format(
+                                    "the call passes {} and the walk stopped before it was lifted",
+                                    oper != nullptr
+                                        ? std::format("the result of the operator {}", oper->uri())
+                                        : std::format(
+                                              "a node of kind {}",
+                                              argument != nullptr ? static_cast<int>(argument->kind)
+                                                                  : -1));
+                            }
                             discardBranches();
                             return fail(refusal);
                         }
@@ -3879,6 +3915,26 @@ bool liftGraph(
                     if (!carries.empty()) {
                         draft.setWithInputs(made, carries);
                     }
+                    // The call runs where it sat on the chain of statements: a write or a print
+                    // written before it is carried by the call that waits for it, or it is dropped
+                    // at run time with nobody reading it.
+                    std::vector<gc_node_ref_t> order, sync;
+                    for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
+                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                            order.push_back(copyOf[edge.pred]);
+                        }
+                    }
+                    for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
+                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                            sync.push_back(copyOf[edge.pred]);
+                        }
+                    }
+                    if (!order.empty()) {
+                        draft.setOrderInputs(made, order);
+                    }
+                    if (!sync.empty()) {
+                        draft.setSyncInputs(made, sync);
+                    }
                 }
                 copyOf[ref] = made;
                 if (!isValue) {
@@ -3967,10 +4023,17 @@ bool liftGraph(
                     return fail(refusal);
                 }
                 const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
+                const Type *faceType = calleeFace != nullptr ? calleeFace->dataType() : nullptr;
+                // A value of a stream type is its step function (StreamType::stepType): a call of
+                // a stream is one pull, and its signature is the one the stream type gives it.
+                // Every other callee is a function value already.
                 auto *calleeType =
-                    calleeFace != nullptr
-                        ? tt::as_ptr<FunctionType>(const_cast<Type *>(calleeFace->dataType()))
-                        : nullptr;
+                    faceType == nullptr
+                        ? nullptr
+                        : (faceType->code() == TypeCode::Stream
+                               ? tt::as_ptr<core::type::StreamType>(const_cast<Type *>(faceType))
+                                     ->stepType()
+                               : tt::as_ptr<FunctionType>(const_cast<Type *>(faceType)));
                 if (calleeType == nullptr) {
                     discardBranches();
                     return fail(refusal);
@@ -4740,9 +4803,29 @@ bool liftGraph(
                     camel::core::tangentSpaceOf(valueTypeOf(arm->result)).hasSpace();
                 if (arm == nullptr || arm->result == rt::kInvalidNodeRef || !copied[arm->result] ||
                     (armHasSpace && tangentOf[arm->result] == rt::kInvalidNodeRef)) {
-                    if (arm != nullptr && arm->result != rt::kInvalidNodeRef) {
+                    if (arm == nullptr) {
+                        branchGiveUp = "an arm of the branch is not a region of the graph";
+                    } else if (arm->result == rt::kInvalidNodeRef) {
+                        branchGiveUp = "an arm of the branch yields no value";
+                    } else if (!copied[arm->result]) {
                         const rt::GCNode *rn = nodeOf(function, arm->result);
+                        const auto *oper = rn != nullptr && rn->kind == rt::GCNodeKind::Oper
+                                               ? function.nodeBodyAs<rt::GCOperBody>(arm->result)
+                                               : nullptr;
+                        branchGiveUp     = std::format(
+                            "arm {} of the branch yields a value the lift did not copy ({}), so "
+                            "the "
+                            "walk stopped before the arm was built",
+                            k,
+                            oper != nullptr ? std::format("the operator {}", oper->uri())
+                                            : std::format(
+                                                  "a node of kind {}",
+                                                  rn != nullptr ? static_cast<int>(rn->kind) : -1));
                     } else {
+                        branchGiveUp = std::format(
+                            "arm {} of the branch yields a value that has a tangent space and the "
+                            "lift made no tangent for it",
+                            k);
                     }
                     complete = false;
                     break;
@@ -4770,6 +4853,18 @@ bool liftGraph(
                 condition.empty() ? rt::kInvalidNodeRef : condition.front());
         }
         if (!complete) {
+            if (refusal.refusedConstruct.empty()) {
+                // Nothing named why the lift stopped inside a branch, and an empty refusal prints
+                // as `jvp has no forward transform for this function`, which says nothing about
+                // this one. The construct is the branch; the reason is the arm the walk could not
+                // build.
+                refusal.refusedConstruct = "a branch the forward lift could not rebuild";
+                refusal.refusedWhy       = branchGiveUp.empty()
+                                               ? std::string(
+                                                     "the walk stopped before the arms of "
+                                                     "the branch were built")
+                                               : branchGiveUp;
+            }
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Branch) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Branch));
@@ -4789,6 +4884,40 @@ bool liftGraph(
             if (loopCopy == rt::kInvalidNodeRef) {
                 complete = false;
                 break;
+            }
+            // The statements the loop waits for (a write of a module variable, a print written
+            // before it): the copy waits for the copies of the same nodes in the same kinds, or the
+            // loop runs and they never do -- an effect nobody reads is dropped at run time without
+            // its place on the chain.
+            {
+                std::vector<gc_node_ref_t> order, sync, ctrl;
+                for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
+                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                        order.push_back(copyOf[edge.pred]);
+                    }
+                }
+                for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
+                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                        sync.push_back(copyOf[edge.pred]);
+                    }
+                }
+                for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {
+                    const rt::GCNode *predNode =
+                        pred < function.nodeCount() ? nodeOf(function, pred) : nullptr;
+                    if (predNode != nullptr && predNode->kind != rt::GCNodeKind::Brch &&
+                        copied[pred]) {
+                        ctrl.push_back(copyOf[pred]);
+                    }
+                }
+                if (!order.empty()) {
+                    draft.setOrderInputs(loopCopy, order);
+                }
+                if (!sync.empty()) {
+                    draft.setSyncInputs(loopCopy, sync);
+                }
+                if (!ctrl.empty()) {
+                    draft.setCtrlInputs(loopCopy, ctrl);
+                }
             }
             // How many values this loop collects into arrays each round: the shape of its value and
             // of its body's result (`LoopView::collectionCount`). Read here as well as in the walk,

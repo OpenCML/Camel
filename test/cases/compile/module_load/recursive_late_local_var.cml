@@ -1,0 +1,16 @@
+/**
+ * A recursive function that uses a captured variable only after it calls itself: the call could
+ * not pass it, because the call was ordered among the uses of the variables known at that moment
+ * (CaptureAfterRecursiveCall). The variable is a local `var` of the function that owns the
+ * recursive one, which is where a mutable cell stands now that a module's top level refuses one.
+ */
+
+func main() sync {
+    var count = 0
+    func walk(n: int) => int sync {
+        let rest = if n > 0 then walk(n - 1) else 0
+        count += 1
+        return rest + count
+    }
+    println(walk(3))
+}

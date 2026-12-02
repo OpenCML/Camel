@@ -8,6 +8,7 @@ LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_st
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
 RuntimeDiag::ConstantExpressionFaults	test/cases/opt/generic/fold_constant_fault.cml
 RuntimeDiag::ConversionOutOfRange	test/cases/consistency/faults/float_to_int_range.cml
+RuntimeDiag::DeclaredSignatureMismatch	test/cases/probe/editview/declared_signature_mismatch.cml
 RuntimeDiag::DefunctionalizationIncomplete	test/cases/opt/defun/native_map.cml
 RuntimeDiag::DeviceNotSelected	test/cases/modules/tiles/gpu_scope_benchmark.cml
 RuntimeDiag::DeviceUnavailable	test/cases/modules/tiles/gpu_fallback.cml
@@ -25,6 +26,7 @@ RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml
 RuntimeDiag::InvalidPassParameter	test/cases/opt/pass_params/plain.cml
+RuntimeDiag::JitExecHasNoKernel	test/cases/opt/jit_compile/scalar_jit.cml
 RuntimeDiag::JitWithoutCodeGenerator	test/cases/linear/jit/native_registers.cml
 RuntimeDiag::MacroEvaluationFailed	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::MaxRecursionDepthExceeded	test/cases/consistency/limits/depth_direct.cml
@@ -34,6 +36,7 @@ RuntimeDiag::OperandTypeUnsupported	test/cases/modules/tensor/dtype/f32_only.cml
 RuntimeDiag::OptimizationStoppedShort	test/cases/opt/generic/rounds_exhausted.cml
 RuntimeDiag::PassBoundaryNodes	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryPorts	test/cases/effects/declared.cml
+RuntimeDiag::PassCalledFromInsideItsOwnRun	test/cases/runtime/pass_call/fvm_in_program.cml
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
@@ -63,7 +66,7 @@ SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_eleme
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
 SemanticDiag::CallingIncompleteFunction	test/cases/compile/module_load/order_values.cml
-SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_var.cml
+SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_local_var.cml
 SemanticDiag::CapturedVarHandedToVarParameter	test/cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml
 SemanticDiag::CapturedVarWrittenAfterTheClosure	test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml
 SemanticDiag::ClosureAssignsCapturedName	test/cases/compile/var_closure/err_closure_assigns_captured.cml
@@ -93,6 +96,9 @@ SemanticDiag::DuplicateEnumVariant	test/cases/compile/enum/err_duplicate_variant
 SemanticDiag::DuplicateParameter	test/cases/compile/generics/err_tf_dup.cml
 SemanticDiag::DuplicateRuleForOperator	test/cases/compile/rulesets/rulesets.err_duplicate_head.cml
 SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type.cml
+SemanticDiag::EachBodyGivesNoValue	test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
+SemanticDiag::EachFallbackToOrderedLoop	test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
+SemanticDiag::EditBlockTypeNotAFunction	test/cases/probe/editview/block_type_not_a_function.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
@@ -107,6 +113,7 @@ SemanticDiag::EnumVariantCaseRepeated	test/cases/compile/enum/warn_duplicate_cas
 SemanticDiag::EnumVariantFieldCount	test/cases/compile/enum/err_field_count.cml
 SemanticDiag::EnumWrittenWhereATypeIsExpected	test/cases/compile/semantic/enum_where_type_expected.cml
 SemanticDiag::ExitInUnusedBranch	test/cases/compile/diag_json/warning_with_error.cml
+SemanticDiag::ExpressionNestedTooDeep	test/cases/compile/long_expression/var_chain_5000.cml
 SemanticDiag::ExtentNotADimension	test/cases/compile/extents/computed_negative.cml
 SemanticDiag::ExtentOfNeedsStatedShape	test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml
 SemanticDiag::FactArgumentNotConstant	test/cases/modules/rules/fact_arg_not_constant.cml
@@ -131,7 +138,6 @@ SemanticDiag::GenericTypeArgumentGrows	test/cases/compile/generics/err_deep.cml
 SemanticDiag::HandleTypeNotNominal	test/cases/effects/err_handle_not_nominal.cml
 SemanticDiag::IdentifierPatternNeedsNullableOrErrorType	test/cases/compile/not_supported/pattern_identifier.cml
 SemanticDiag::IfWithoutElseAsValue	test/cases/consistency/if_without_else/as_value_let.cml
-SemanticDiag::IgnoredSideEffect	test/cases/effects/callback_write_ignored.cml
 SemanticDiag::ImmutablePassedToVarParam	test/cases/linear/byref/let_to_var_param.cml
 SemanticDiag::ImplKernelForeign	test/cases/compile/native/impl_foreign.cml
 SemanticDiag::ImplKernelNotBodyless	test/cases/compile/native/impl_kernel_has_body.cml
@@ -158,7 +164,7 @@ SemanticDiag::LoopConditionNotBool	test/cases/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
 SemanticDiag::LoopSequenceNotIterable	test/cases/loops/err_not_iterable.cml
 SemanticDiag::LoopStateWithoutType	test/cases/loops/err_untyped_state.cml
-SemanticDiag::LoweringNotImplemented	test/cases/linear/toplevel_var/exported.cml
+SemanticDiag::LoweringNotImplemented	test/cases/consistency/new_values/rebinding_loop.cml
 SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard.cml
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
 SemanticDiag::MatchWildcardRedundant	test/cases/compile/enum/warn_redundant_wildcard.cml
@@ -265,6 +271,7 @@ SemanticDiag::TaggedOperandMismatch	test/cases/compile/tagged/err_wrong_form.cml
 SemanticDiag::TaggedTypeNesting	test/cases/compile/generic_explicit_nullable_error.cml
 SemanticDiag::TaggedValueNotOpened	test/cases/compile/tagged/err_member.cml
 SemanticDiag::TeeHintNotPositive	test/cases/compile/stream/tee_hint_not_positive.cml
+SemanticDiag::TopLevelVarMutable	test/cases/compile/module_root/top_level_var_refused.cml
 SemanticDiag::TupleUnpackingCountMismatch	test/cases/compile/err_lambda_tuple_arity.cml
 SemanticDiag::TypeAliasRecursionUnrepresented	test/cases/compile/semantic/type_recursion_through_map.cml
 SemanticDiag::TypeFunctionArguments	test/cases/compile/generics/err_tf_count.cml
@@ -283,6 +290,7 @@ SemanticDiag::UnusedAssignedValue	test/cases/compile/var/unused_assigned_value.c
 SemanticDiag::UnusedFallibleValue	test/cases/compile/unused_values/fallible_sync.cml
 SemanticDiag::UnusedPureResult	test/cases/compile/native/para_unordered_pure_result.cml
 SemanticDiag::UsesPromiseViolated	test/cases/effects/err_promise_through_parameter.cml
+SemanticDiag::VarArgumentSameRoot	test/cases/compile/var_writeback/duplicate_root_refused.cml
 SemanticDiag::VarArgumentTypeMismatch	test/cases/linear/byref/var_argument_shape.cml
 SemanticDiag::VarContextParameterCannotBeBound	test/cases/consistency/partial_application/err_var_context_parameter.cml
 SemanticDiag::VariableInUses	test/cases/effects/err_variable_in_clause.cml

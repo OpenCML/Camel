@@ -39,8 +39,14 @@ args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no bytecode statistics line: ${input.normalized.stderr}`)
+assert((m !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null}: ${input.normalized.stderr}`)
+if (refused) return
 assert(Number(m[1]) >= 7, `only ${m[1]} graph(s) compiled; fib, gcd, collatz, mix, churn, norm and digits are serial`)
 assert(Number(m[3]) > 0, 'no hosted call was made')
 }
@@ -54,7 +60,17 @@ case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
 expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-expect_stderr_contains = ["[taskflow] bytecode: off"]
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's off line, or the line that names what a non-profile build does not keep
+// (src/stdlib/std/prl/taskflow.cpp).
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const off = stderr.includes('[taskflow] bytecode: off')
+assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
+}
+"""
 
 [[tests]]
 name = "shapes.prl_gc_stress_generational"
@@ -91,6 +107,98 @@ expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted division by zero. / 305\nAttempted division by zero. / 305\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
+# --- the width of the pool does not choose the fault ------------------------------------------
+#
+# One program at 1, 2, 4 and 8 workers. Each entry pins the same fault -- `RuntimeDiag::IndexOutOfRange`
+# at the read in `late`, the message naming index 105 -- so four green entries are four runs that
+# reported the same fault: what a run shows is not decided by how many workers it had. `std::fvm` runs
+# beside `std::prl` in every one of them and is compared with it (`diagnostics`, `stdout`), which is
+# the serial scheduler's reading of the same program.
+
+[[tests]]
+name = "fault_after_caught.width_1"
+desc = "The fault of the smallest index at one worker: the same name, place and message as at four, and std::fvm reading the same program agrees with std::prl."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_after_caught.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 29
+expect_diagnostic_column = 36
+expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
+expect_output_contains = ["Index 105 is out of range"]
+
+[[tests]]
+name = "fault_after_caught.width_2"
+desc = "The fault of the smallest index at two workers: the same name, place and message as at four, and std::fvm reading the same program agrees with std::prl."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_after_caught.cml"
+args = ["-t", "2", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 29
+expect_diagnostic_column = 36
+expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
+expect_output_contains = ["Index 105 is out of range"]
+
+[[tests]]
+name = "fault_after_caught.width_8"
+desc = "The fault of the smallest index at eight workers: the same name, place and message as at four, and std::fvm reading the same program agrees with std::prl."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_after_caught.cml"
+args = ["-t", "8", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 29
+expect_diagnostic_column = 36
+expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
+expect_output_contains = ["Index 105 is out of range"]
+
+# --- a later fault that finishes first does not win -------------------------------------------
+#
+# `fault_slow_earliest`: element 5 of the row runs a long loop and only then reads index 105, while
+# elements 9 and 13 read their out-of-range index at once. The later elements therefore fault first,
+# and a join that reported the fault it saw first would name 109; both entries require index 105, the
+# fault of the smallest index. The mechanism is the one in handoff.h#beginHostedCall -- the forks of
+# one hosted call carry that call's submission numbers, which are program order, so the join compares
+# a number and never a clock.
+
+[[tests]]
+name = "fault_slow_earliest"
+desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The order is the one handoff.h#beginHostedCall names -- the forks of a hosted call carry its submission numbers, which are program order -- so the join compares an index and never a clock."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_slow_earliest.cml"
+args = ["-t", "8", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 23
+expect_diagnostic_column = 43
+expect_stdout_starts_with = "start\n"
+expect_output_contains = ["Index 105 is out of range"]
+
+[[tests]]
+name = "fault_slow_earliest.width_1"
+desc = "The same program at one worker reports the same fault: the width of the pool does not decide which fault is shown."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_slow_earliest.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 23
+expect_diagnostic_column = 43
+expect_stdout_starts_with = "start\n"
+expect_output_contains = ["Index 105 is out of range"]
+
 [[tests]]
 name = "fault_deep.prl_off"
 tier = "slow"
@@ -103,6 +211,26 @@ expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 31
 expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted division by zero. / 305\nAttempted division by zero. / 305\nbefore\n"
+expect_output_contains = ["Index 105 is out of range"]
+
+# A fault that an earlier map's elements raised and the program caught must not stand in for the
+# fault of this map's smallest index: the caught one waits in the handle of a fork that an earlier
+# hosted call offered, so a join that weighs every fork of the run reports that one instead (and
+# which one is reported then depends on timing). Four workers, and the same program on the other
+# back ends.
+[[tests]]
+name = "fault_after_caught"
+desc = "A caught fault of an earlier map's elements does not stand in for the fault of this map's smallest index, with four workers."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_after_caught.cml"
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 29
+expect_diagnostic_column = 36
+expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
 # --- the recursion limit across the boundary ------------------------------------------------
@@ -206,6 +334,13 @@ args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
 const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
@@ -224,6 +359,13 @@ args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
 const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
@@ -241,5 +383,15 @@ case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
 expect_exit = 0
 expect_stdout = "55\n228\n"
-expect_stderr_contains = ["[taskflow] bytecode: off"]
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's off line, or the line that names what a non-profile build does not keep
+// (src/stdlib/std/prl/taskflow.cpp).
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const off = stderr.includes('[taskflow] bytecode: off')
+assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
+}
+"""
 expect_output_not_contains = ["[taskflow] fork:"]

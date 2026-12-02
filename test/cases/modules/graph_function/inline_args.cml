@@ -24,7 +24,7 @@ func main() spelling sync {
     let d = open(subject)
     let at = sync_inputs(exitNode(d))[0]
     let made = inline(at, logBody, 1.5)
-    let edited = commit::<() => float>(d) !! subject
+    let edited = commit::<() => float, () => float>(d) !! subject
     println('edited runs:')
     edited()
 }

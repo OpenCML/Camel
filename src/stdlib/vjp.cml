@@ -173,8 +173,8 @@ func seed_of::<T>(value: T) => Tangent<T> {
 /// (`<...ws> (...xs)`) the weight has nowhere to come out of the pack into the parameter list. A
 /// function with no ordinary parameter at all is `xs` with no member, and the line is the same one:
 /// a lambda's rest pack is a value in its body whether or not it has a member.
-/// @example-fragment `f` is a function value, so the example is a fragment of a program that declares one
-/// @example let slope = grad(f)
+/// @example let slope = grad(func <w: float>(x: float) { w * x })
+///     slope<3.0>(2.0)    // 2.0: the derivative of w * x with respect to w is x
 ///
 /// **The cut is made here, once**, for the reason `vjp` above states and with
 /// the same limit: `split(jvp(first_with_as_param(f)))` is written in `grad`'s own body, so a call of
@@ -212,8 +212,8 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
 /// read at the point answers `(value, lin)` in one pass, and `transpose(lin)` read at the seed 1
 /// answers the cotangents, the first of which is the weight's. The cut is made here, once, for the
 /// reason `grad` states.
-/// @example-fragment `f` is a function value, so the example is a fragment of a program that declares one
-/// @example let step = with_grad(f)
+/// @example let step = with_grad(func <w: float>(x: float) { w * x })
+///     with_grad(func <w: float>(x: float) { w * x })<3.0>(2.0)    // (6.0, 2.0): value, then derivative
 #macro
 export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() {
     let forward = split(jvp(first_with_as_param(f)))
@@ -234,8 +234,8 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() 
 /// auxiliary value is carried and not differentiated, and `frozen(w) = (1.0, w*w)` answers a gradient of
 /// 0.0 with an auxiliary value of 9.0. The seed's zero is a `float` zero, so the auxiliary member is a
 /// `float` today: a zero of an arbitrary auxiliary type is not something the language writes.
-/// @example-fragment `f` is a function value, so the example is a fragment of a program that declares one
-/// @example let step = has_aux(f)
+/// @example let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
+///     has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)    // ((6.0, 3.0), 2.0)
 #macro
 export func has_aux::<F>(f: F) => ValueAndGradientAndAux<F> when is_function::<F>() {
     let forward = split(jvp(first_with_as_param(f)))

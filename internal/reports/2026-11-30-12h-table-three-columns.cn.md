@@ -75,7 +75,7 @@
 | 项 | 列 | 状态 |
 |---|---|---|
 | W1 RQ1 矩阵的 Camel 列 | ③ | 没读数。`dm/rq1-timing` 在尖上；测量线已开、未出初步版 |
-| W2 E8 `heldGraph` 前后对照 | ③ | 没读数（在跑，与 `gc_soak`/`graph_space_grad` 同一窗口）。**一条已交的反向读数**：`lane/commit-walk` 的收窄在 E8（`grow.stage8_causal_attn`，200 步）上改前 3.54–3.65 s、改后 3.56–3.80 s（7.39 s 为负载尖峰），两次都 `[load] WARNING 1m load 32–46 > 8` ⇒ **该判据没有正读数**，按"不劣化"记，另附机制读数（13,367 张被跳过的图里 0 张会变） |
+| W2 E8 `heldGraph` 前后对照 | ③ | 没读数（在跑，与 `gc_soak`/`graph_space_grad` 同一窗口）。**一条已交的反向读数**：`lane/commit-walk` 的收窄在 E8（`grow.stage8_causal_attn`，200 步）上改前 3.54–3.65 s、改后 3.56–3.80 s（7.39 s 为负载尖峰），两次都 `[load] WARNING 1m load 32–46 > 8`（树：改前 `81d06b2a59`、改后 `248bcdc728`）⇒ **该判据没有正读数**，按"不劣化"记，另附机制读数（13,367 张被跳过的图里 0 张会变） |
 | W3 运行时代价（P1、`fvm:bytecode`、调用阶段开销） | ③ | 没读数 |
 | W4 `prl` C 类 `T_S/T_1/T_P` | ③ | 没读数；格 4 的前提（drain 条件化）本来已成立，可直接量今天的尖 |
 

@@ -43,4 +43,13 @@ TailLoop tailLoopOf(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     const camel::runtime::GCGraph &function);
 
+/// `function` with the calls to plain helper functions of the program copied as the helpers' bodies
+/// (a helper that does not call itself, runs no statement and holds no loop), when it has any: a
+/// derivative of a branch or a loop round cuts the arithmetic that stands in it, and a call to a
+/// helper is a graph of its own with a cut of its own that the arm or the round cannot hold.
+/// `graph` is null, with `why` empty, when no call was copied. `function` is read, never changed.
+TailLoop inlinedHelpersOf(
+    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &function);
+
 } // namespace camel::transforms

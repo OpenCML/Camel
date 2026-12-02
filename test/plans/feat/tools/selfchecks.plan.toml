@@ -91,6 +91,22 @@ expect_stdout_contains = ["built-sources: ", "0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# It carries its own tier: it is a second long at `-Jobs 4`, and the defect it guards against -- a
+# case program started from the checkout root leaving its files there -- was invisible to every
+# judgement the case makes, so the layer that reads it has to be the merge gate and not the slow one.
+[[tests]]
+name = "selfchecks.case_writes_stay_out_of_the_checkout"
+tier = "fast"
+desc = "A case program that names its output file (`onnx::export_model` refuses a path that is a value, so `ort_const_under_as.cml` writes `affine.onnx` beside the process's directory) leaves the checkout's `git status --porcelain -uall` unchanged when the host gives it a directory of its own, and the run names the three models it wrote there."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/case-writes-stay-out-of-the-checkout.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["case-writes-stay-out-of-the-checkout: 8 checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # The one slow entry: it copies `test/tools` and starts the engine and the runner several times,
 # which is 5.6 s of the host's wall clock at `-Jobs 8` (18 s on the workstation). It carries its own
 # tier line rather than the plan's, because the nine above it are seconds long and this one is not.
@@ -149,7 +165,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.process_traces"
 tier = "slow"
-desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, and a run that read nothing is red rather than green."
+desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, a run that read nothing is red rather than green, and the commits a range carries are read by the same rule: a dated ruling in a message body is refused while the page a reading is recorded on and the tree it was measured at are not, and a merge subject may name the lane it merged."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-process-traces.test.mjs"
@@ -250,7 +266,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.camel_remote_targets"
 tier = "slow"
-desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- and the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for."
+desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for, and the refusal of a path that names nothing in this tree, which used to travel to the host and leave a run directory there before the runner refused it."
 kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-targets.test.ps1"
@@ -479,7 +495,9 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["merge-batch: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+# 150 s: the work is about 32 s of CPU (measured: "used 32140 ms of CPU against a 120000 ms
+# timeout"), and the bound the runner wants is 4x the work, so 120 s fell under the margin.
+timeout_ms = 150000
 
 # Slow: about 70 s. The promotion job over a throwaway repository with stubbed layer, re-run, cleanup and
 # publish commands: the stubs sleep a few seconds and the stub layer starts a grandchild process whose pid is
@@ -575,6 +593,39 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
+# test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
+# selection for a .cml added under benchmarks/ and one under internal/.
+[[tests]]
+name = "selfchecks.selection_ast_scope"
+tier = "slow"
+desc = "`test/tools/selection-ast-scope.test.mjs`: every tracked `.cml` and a list of edge paths are taken or left by the `alsoEverywhere` rule of the selection file exactly as `inAstScope` takes or leaves them, and a `.cml` added under benchmarks/rq2 selects the smoke plan and the AST record's plan through `--changed`, `--as-merge` and the merge seat's selection, while one under internal/ selects neither."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-ast-scope.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-ast-scope: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# It carries its own tier, and the fast one: it is a second long, and it reads the shape every
+# selection reason has to have for `scripts/coverage-table.mjs` to draw a row from it -- a reason
+# that names only the kind of rule that fired leaves the coverage table without a pattern, and the
+# table cannot be regenerated at all.
+[[tests]]
+name = "selfchecks.selection_rule_reason"
+tier = "fast"
+desc = "`test/tools/selection-rule-reason.test.mjs`: every reason a selection writes names the rule that reached the file -- a `.cml` under benchmarks/rq2 is taken by the every-file rule and its reason carries that rule's pattern, and a selection of mixed files leaves no hit without a rule, which is what `scripts/coverage-table.mjs` reads a row's pattern out of."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-rule-reason.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-rule-reason: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
 # the stage limits, the branches no item claims, the other side's helper rows, and the rules that
 # read the item table.
@@ -665,6 +716,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "selfchecks.lease"
+tier = "slow"
+desc = "`test/tools/lease.test.mjs`: the run's lease on the host's token pool against a pool made up in the test -- the first token is waited for and the rest taken at once up to the target (the run's width, the cases left, the fair share), growth when tokens come free, shrinking to the share only after somebody has been queued for two seconds and not at every reading, the idle tokens given back first, the tail of the run given back at once, a case that asks for four cores waiting for four permits, a request above the share satisfied with the share, a serial case holding every permit with no growth under it, a run without a first token, and a run without a pool unchanged."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/lease.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selfchecks.backend_arg"
 tier = "slow"
 desc = "`test/tools/backend-arg.test.mjs`: an entry with `backends` whose own `args` leave out `${backend}` is refused at load, naming the plan and the entry, and an entry that keeps the default args or writes `${backend}` loads one test per back end."
@@ -716,3 +780,254 @@ expect_exit = 0
 expect_stdout_contains = ["review-tools: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_refs"
+tier = "slow"
+desc = "`internal/tools/camel-oversight-refs.test.mjs`: the refresh of the two references the watch reads, on a real repository pair in a scratch directory -- a push reaches the watched checkout's references and moves nothing else, an unreachable remote leaves them as they were and reports `stale`, a second fetch while one runs is skipped, a fetch past its limit is killed and reported, and a beat that already fetched is not fetched again."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-oversight-refs.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.architecture_guards"
+tier = "slow"
+desc = "`test/tools/architecture-guards.test.mjs`: every section-7 guard of the architecture counts a sample it must count and leaves one it must not -- operator URIs, effect facts, edge kinds, layer includes -- so a pattern that stopped matching, or started matching a header path, is noticed here rather than by a gate that reads zero."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/architecture-guards.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.pre_push_conflict_markers"
+tier = "slow"
+desc = "`test/tools/pre-push-conflict-markers.test.mjs`: the pre-push hook refuses a push that sends a conflict marker, names the file and the line, says how many whitespace problems it did not count, lets the same push through once the conflict is resolved, and leaves nothing on the throw-away bare remote; a sentence quoting a marker, or an indented one, is not a marker."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-conflict-markers.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["pre-push-markers: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.probe_environment"
+tier = "fast"
+desc = "`test/tools/probe-environment.test.mjs`: a `skip_unless` probe is told which build the run measures (`CAMEL_HOME`, including an install named outside the tree) and keeps the scratch directory and the runner's environment, and a case whose probe has answered takes the front of the slot queue."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/probe-environment.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["probe-environment: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.selection_plans_exist"
+tier = "fast"
+desc = "`test/tools/selection-plans-exist.test.mjs`: every plan a selection rule names exists and a directory rule names a directory -- plan names read relative to `test/plans`, with or without the `.plan.toml` suffix -- because a rule pointing at a plan nobody can run selects nothing for the change it was written for, and the change is then read as covered."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-plans-exist.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-plans-exist: ", "0 missing"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.multi_backend_records"
+tier = "fast"
+desc = "`test/tools/multi-backend-records.test.mjs`: the record carries `backends_read=` and `backends_covered=` beside a `backends=` line whose old meaning (absent = every back end) is unchanged, an old record still parses, and `--as-merge` forwards the `--backends` list the caller gave instead of replacing it with the merge selection's own answer. Text and fixed arguments only: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/multi-backend-records.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_items_enforce"
+tier = "slow"
+desc = "`test/tools/oversight-items-enforce.test.mjs`: a dispatch the channel files must name the item it is for, that item must be on the pushed line, and a title that carries another item's number is refused -- read from the same functions the say route calls, so the status (400, 404, 202) and the line are what a client gets; the hands on an item are the binding log's rows, one row per agent, a row without an item read from its lane name; a dispatch an item's history does not record is named by the command-line reader, and is quiet once recorded; an item in development with no hand fires the watch's own rule; and an item file that does not parse is named while the rest of the table still reads."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-items-enforce.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.work_check"
+tier = "slow"
+desc = "`test/tools/work-check.test.mjs`: `scripts/work.mjs --check` answers the gate's question about internal/work -- every item.toml must read, read by the one reader in internal/tools/camel-oversight/items.js -- and an item file whose array is spread over lines (legal TOML, outside the reader's subset, the shape that took four items out of the channel table) exits 1 with the file, the line and the column, while the same item written in the subset exits 0 with its one line. Both fixtures are throw-away repositories read through `--root`, so the check touches nothing in the checkout."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/work-check.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["work-check: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.backend_differential_selection"
+tier = "slow"
+desc = "`test/tools/backend-differential-selection.test.mjs`: `test/tools/backend-differential.mjs` reads a block's program from `case` or from the first word of `args`, and a block that names neither is left out as one `[EXCLUDED]` line naming the block and what it lacks instead of ending the run in a crash -- `--list` prints both spellings by their repository-relative path without running anything, the real run's report names both, and a `camel` that cannot start is a reading of `no-answer` rather than a crash. The fixture is a stub tree under `test/results/`: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backend-differential-selection.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backend-differential selection: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_revert"
+tier = "slow"
+desc = "`test/tools/merge-batch-revert.test.mjs`: `scripts/merge-batch.mjs` says when landing a lane would revert a file and does not call that `changes nothing` -- a lane whose version of a page is superseded on the tip (a true merge keeps the tip's whole newer version) prints a `would revert:` line naming the file, is skipped by default with a reason naming the file and `--allow-revert`, and lands only under `--allow-revert`, as a merge commit whose second parent is the lane's while its page keeps the tip's version; a lane whose content the tip already has still reads `changes nothing`. The judgement is the merge result and the file's line counts, never the committer time: the fixture's commits can share a second and the answer must not change. Both lanes change `internal/work/` records only, so the fixture is one bare remote and scratch clones: no build and no plan run, and the stub build it is passed must not be reached."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-revert.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+# The self-checks the merge gate's own work landed with (`scripts/merge-batch.mjs`, its configuration
+# and its two stubbed-batch shapes, `internal/tools/camel-remote.ps1`'s host-checkout refusal, the
+# generated-file step, and the `-AsMerge` parameter gate). Each entry starts its file with `node` and
+# asserts the file's own summary line: the count is the file's business and a pinned number goes red
+# for a reason that says nothing about the tool. Two of them name a host they need and skip with the
+# reason on the line elsewhere: the build-configuration entry (its stub `pwsh` is a `.cmd`) and the
+# checkout-update entry (the git failure it reads is reported differently by each platform).
+
+# The checkout this file makes fail is a bare remote whose `HEAD` names no branch, cloned on the
+# seat; git reports that differently on Windows and on Linux (the Linux clone prints its own warning
+# and exits 0, so the failure the fixture stands on never happens, and four of its checks read the
+# text of the host it was written on). The entry skips with the platform on the line there.
+[[tests]]
+name = "selfchecks.camel_remote_checkout_update"
+tier = "slow"
+desc = "`internal/tools/camel-remote-checkout-update.test.mjs`: a host checkout that cannot be updated says so as itself, over real git checkouts made to fail the way the host's did."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-checkout-update.test.mjs"
+args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote-checkout-update: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.host_generate"
+tier = "slow"
+desc = "`test/tools/host-generate.test.mjs`: what the generated-file step asks the build host with `-NoBuild`, and what it does with a guard refusal (`__CAMEL_REMOTE_STALE_BINARY__`) or a checkout another run holds."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/host-generate.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["host-generate: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+# The stub `pwsh` this file puts first on PATH is a `.cmd`, which is an argv recorder on Windows and
+# an unreadable file elsewhere: the entry skips with the platform on the line rather than failing on
+# a host the stub cannot stand in for.
+[[tests]]
+name = "selfchecks.merge_batch_build_config"
+tier = "slow"
+desc = "`test/tools/merge-batch-build-config.test.mjs`: the configuration the merge builds is named and it is the profile one, read off the argv the tool hands (the stub `pwsh`)."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-build-config.test.mjs"
+args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-build-config: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_docs_only"
+tier = "slow"
+desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge (`Lane-Reading: docs-only`), builds nothing and reads no plan."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-docs-only.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-docs-only: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_slow_reds"
+tier = "slow"
+desc = "`test/tools/merge-batch-slow-reds.test.mjs`: a merge reads the fast and the slow entries of the plans its change selects, and the two layers are compared by their own tables."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-slow-reds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-slow-reds: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.as_merge_args"
+tier = "slow"
+desc = "`test/tools/as-merge-args.test.mjs`: what `-AsMerge` refuses beside it -- another selection, another layer, a recording, another file to fetch, a maintenance mode -- and what it lets through, including the layer the merge selection names."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/as-merge-args.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["as-merge-args: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.promotion_number_develop_history"
+tier = "slow"
+desc = "`test/tools/promotion-number.test.mjs positive`: the number a promotion takes is read from develop's history -- the `promotion/<n>` tag every publish writes -- so promotion 120 named on the tip develop is at gives the next promotion 121; a tag develop does not carry (a `promotion/130` on another line) is not counted, the two readings are reported, and `tagNumber` reads a tag ref and refuses anything else."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promotion-number.test.mjs"
+args = ["${case}", "positive"]
+expect_exit = 0
+expect_stdout_contains = ["promotion-number: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.promotion_number_previous_record_not_landed"
+tier = "slow"
+desc = "`test/tools/promotion-number.test.mjs not-landed`: the defect -- the previous promotion's records are committed above the tip they name, so they reach `integration` after the promotion and the reports directory of the measured tip still stops at 119. The reports directory alone answers 120 again (the number already taken); the tag on develop still answers 121, a `record/promotion-<n>-<tip>` branch on the remote is not a source, and a checkout that carries no tag falls back to the reports directory as the named last resort."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promotion-number.test.mjs"
+args = ["${case}", "not-landed"]
+expect_exit = 0
+expect_stdout_contains = ["promotion-number: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

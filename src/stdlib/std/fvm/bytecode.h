@@ -112,6 +112,8 @@ enum class OpCode : uint8_t {
     LGE,
     FGE,
     DGE,
+
+    LEN,
 };
 
 /// The instructions that jump to the pc in their operands (getJumpTargetPc).

@@ -95,6 +95,7 @@ enum class SemanticDiag : uint32_t {
     EmptyArrayWithoutType      = 0x0000B2,
     PartialApplicationRefused  = 0x0000B3,
     ComprehensionSourceRefused = 0x0000B4,
+    EachBodyGivesNoValue       = 0x0000B5,
     // Design principles log 2.11: 0xC0 and up.
     LogicalOperandNotBool = 0x0000C0,
     // Modules and namespaces (design principles 10.1, 10.2): 0xD0 and up.
@@ -504,14 +505,17 @@ enum class SemanticDiag : uint32_t {
     LoweringNotImplemented                         = 0x00021F,
     /// A `return` written in the body of an `edit` or `view` block.
     BlockBodyExitSkipsTheCommit = 0x000221,
+    EditBlockTypeNotAFunction   = 0x000225,
     VarArgumentSameRoot         = 0x000222,
+    TopLevelVarMutable          = 0x000224,
+    ExpressionNestedTooDeep     = 0x000226,
 
     // Warnings
-    IgnoredSideEffect = 0x100002,
     // 0x90 and up, clear of the warnings above.
     ExitInUnusedBranch = 0x100090,
     // Design principles log 2.11: 0xC0 and up.
-    UnusedFallibleValue = 0x1000C0,
+    EachFallbackToOrderedLoop = 0x1000C1,
+    UnusedFallibleValue       = 0x1000C0,
     // Design principles log 2.13: 0x110 and up.
     NullTestNeverNull = 0x100110,
     KnownNotNull      = 0x100111,

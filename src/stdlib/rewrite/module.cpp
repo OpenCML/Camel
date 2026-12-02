@@ -1633,6 +1633,10 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 camel::runtime::RuntimeGraphDraftSession session(
                     ctx.shared_from_this(),
                     programNow());
+                // A condition is Camel code, and so is a safepoint (see saturate): the draft
+                // this session opens must keep its static values relocatable until the commit reads
+                // it, and whyNot asks the condition while it is open.
+                camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
                 auto &transaction = session.edit(
                     const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
                 camel::runtime::DraftWritings writings(
@@ -1697,6 +1701,10 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return answer(std::format("`{}` compiles to no rule", ruleNow()->name()));
         }
         camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), programNow());
+        // A condition is Camel code, and so is a safepoint (see saturate): the draft this
+        // session opens must keep its static values relocatable until the commit reads it, and
+        // whyNot asks the condition while it is open.
+        camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
         auto &transaction =
             session.edit(const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
         camel::runtime::DraftWritings writings(
@@ -4227,6 +4235,10 @@ void checkOneRule(
                 ctx.shared_from_this(),
                 program,
                 const_cast<camel::runtime::GCGraph *>(lhsGraph));
+            // A condition is Camel code, and so is a safepoint (see `saturate`): the draft this
+            // session opens must keep its static values relocatable until the commit reads it, and
+            // the condition below runs while it is open.
+            camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
             auto &transaction = session.edit(const_cast<camel::runtime::GCGraph *>(lhsGraph));
             auto &draft       = transaction.edit();
             const std::vector<camel::runtime::gc_node_ref_t> ports(

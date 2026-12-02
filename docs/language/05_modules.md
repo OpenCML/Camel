@@ -103,17 +103,18 @@ func main() sync {
 10.0
 ```
 
-- `export` 写在 `func`、`type`、`let`/`var` 声明之前，或写成 `export { a, b }` 列出已声明的名字。
+- `export` 写在 `func`、`type`、`let` 声明之前，或写成 `export { a, b }` 列出已声明的名字。
 - 泛型函数可以导出（[7.5](07_statements.md#75-泛型函数)）。一个名字既是被标注的函数（`@d<a> func f`）又有同名的其他函数时也能导出：导出的名字两者都带，导入方按重载规则选，与声明它们的模块里一样。
 
-**导出的函数可以使用它所在模块顶层的 `let` 与 `var`**，直接用到或经它调用的本模块函数用到都一样（设计原则 10.1）：
+**导出的函数可以使用它所在模块顶层的 `let`**，直接用到或经它调用的本模块函数用到都一样（设计原则 10.1）。**顶层的 `var` 是编译错误**（`SemanticDiag::TopLevelVarMutable`）：模块顶层只求值一次，没有可以重新绑定名字的地方；要改的值写在函数体里的块中。
 
 ```cml
 // counter.cml
-var cnt = 0
+let start = 0
 let step = 2
-export func bump() => int sync { cnt += step; return cnt }
-export func current() => int { return cnt }
+func next(n: int) => int { return n + step }
+export func bump(n: int) => int { return next(n) }
+export func current() => int { return start }
 ```
 
 ```cml
@@ -122,12 +123,12 @@ import counter
 let step = 1000                 // 与 counter 的 step 无关
 
 func main() sync {
-    println(counter::bump(), counter::bump(), counter::current())
+    println(counter::bump(0), counter::bump(1), counter::current())
 }
 ```
 
 ```text
-2 4 4
+2 3 0
 ```
 
 程序的所有模块建在同一张 `__root__` 图上：每个模块顶层的值是这张图上的一个节点，函数经捕获端口取得它，捕获绑定在这个值上（"模块 + 名字"），不在调用处按名字再找一遍。所以导入方自己有同名的值（上例的 `step`）、调用处有同名的局部量，都不会顶替它。顶层的值与入口模块的一样，在 `main` 开始之前按静态依赖求值，被几个模块用到也只求值一次。

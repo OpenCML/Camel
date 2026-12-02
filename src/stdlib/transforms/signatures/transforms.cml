@@ -163,7 +163,7 @@ export type FirstWithAsParam<F> = match type WithOf<F> { case (W, ...Rest) => <.
 /// fixed ones, so it has no first member), a `var` `with` parameter (a variable is read and written
 /// by name, not handed in by a call), and a `constas` one (part of the signature's identity rather
 /// than a value).
-/// @example-fragment `weighted` is a function the program declares, because the example needs a `with` parameter
-/// @example let reinterpreted = first_with_as_param(weighted)
+/// @example let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
+///     reinterpreted(3.0, 2.0)    // 9.0: w is the first parameter now, and 3 * 2 + 3 is 9
 #macro
 export func first_with_as_param::<F>(f: F) => FirstWithAsParam<F> when is_function::<F>()

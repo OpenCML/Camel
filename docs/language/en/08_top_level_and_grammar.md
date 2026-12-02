@@ -220,9 +220,13 @@ fieldPattern       : identRef | '_'
 enumTuplePattern   : '(' (fieldPattern (',' fieldPattern)*)? ','? ')'
 enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'
 loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
+                     | 'loop' loopFor 'do' blockExpr
 loopState          : identDef '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
+eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+eachFor            : 'for'? identDef 'in' logicalOrExpr
+eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
 typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..')*

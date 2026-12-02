@@ -202,6 +202,19 @@ type::Type *inferenceTypeOf(const Value &value) {
     }
     if (value.isSymbolic() || constantTensor(value)) {
         const TensorFacts facts = factsOf(value);
+        // An array whose elements are arrays has no tensor element type at all: ONNX holds
+        // numbers, and a column of arrays (a collecting loop's tape collects one array per
+        // round) is a shape the exporter does not write. Said here, as a refusal that names the
+        // shape, rather than left to `tensorOf`: that asks the language whether it has the
+        // element, and answers with an `invalid_argument` the pass layer reports as an internal
+        // error -- a defect of the compiler rather than what the program says. A shape a lowering
+        // does not handle is a diagnostic, not an internal error.
+        if (facts.dtype.has_value() && *facts.dtype == type::TypeCode::Array) {
+            throw ExportError(
+                "an array whose elements are arrays has no tensor element type: ONNX holds "
+                "numbers, and the export does not write a column of arrays (a collecting loop's "
+                "reverse collects one array per round)");
+        }
         return tensor::ops::tensorOf(facts.dtype, facts.shape);
     }
     return value.ty;

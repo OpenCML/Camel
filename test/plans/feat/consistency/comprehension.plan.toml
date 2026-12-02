@@ -203,3 +203,286 @@ expect_exit = 0
 expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"unnamed\"", "REGION-FX done"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "each.forms"
+desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, over two spaces paired by position, and with a block body. It lowers to one EACH whatever --comprehension says, so no switch is given here."
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+golden = "golden/each_forms.txt"
+
+[[tests]]
+name = "each.forms.fvm"
+desc = "The same program with the bytecode back end running it: the output is the one of nvm."
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+golden = "golden/each_forms.txt"
+
+[[tests]]
+name = "each.names_stay_names"
+desc = "`each` and `race` as names and `find` as the library function: the words open a repetition only before `for`."
+case = "../../../cases/consistency/comprehension/each_names_stay_names.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+golden = "golden/each_names_stay_names.txt"
+
+[[tests]]
+name = "each.zip_unequal"
+desc = "Spaces of different lengths are a fault, as for `zip`: the report is the one `zip([1, 2], [10])` gives."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/each_zip_unequal.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core"]
+expect_output_contains = ["InvalidArgument"]
+
+[[tests]]
+name = "each.find_gives_one_or_none"
+desc = "`find for` is one EACH whose join stops at the first round whose condition holds: the value is that round's element, and null when no round's condition holds."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_output_contains = ["9", "null"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.find_gives_one_or_none.fvm"
+desc = "The same `find for` with the bytecode back end running it: the round it stops at and the null of the one it does not are the ones nvm answers."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+expect_output_contains = ["9", "null"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_is_one_each_with_the_fastest_join"
+desc = "`race for` is one EACH whose join is the fastest round, and its value is one round's result or null. Which round wins is the run's, so the case reads the node: its join and its value type."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_for_fastest_node.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_output_contains = ['EACH[fastest]!', 'value_type="int?"']
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_reports_the_earlier_round"
+desc = "`race for` reports the fault of the round earlier in program order, not the one that raised first: round 0 burns and then fails, rounds 1 and 2 fail at once, and the report is round 0's kind and message."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["the earlier round in program order"]
+expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_reports_the_earlier_round.fvm"
+desc = "The same `race for` with the bytecode back end running it: the report is the earlier round's kind and message, as it is on nvm."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["the earlier round in program order"]
+expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.err_without_for"
+desc = "`each` not followed by `for` is an ordinary name, so `each x in xs` is a syntax error and not a repetition."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_without_for.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_without_for.cml:4"]
+
+[[tests]]
+name = "each.err_do_omitted_two_names"
+desc = "`do` left out with two loop variables: the value would be one of two names, so the head is refused where `do` is expected."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_do_omitted_two.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_do_omitted_two.cml:3", "'do'"]
+
+[[tests]]
+name = "each.err_body_gives_no_value"
+desc = "A body that gives no value has nothing for an `each` to collect: it is reported by name where the body stands, and the report says that the walk for its effect is a `loop for ... do`."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_body_gives_no_value.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "loop for x in xs do println(x)"]
+expect_diagnostic_name = "SemanticDiag::EachBodyGivesNoValue"
+
+[[tests]]
+name = "each.a_zero_is_a_value"
+desc = "`find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the round itself -- a condition that did not hold, or a body whose own type is `T?` that answered null -- and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_zero_is_a_value.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n20\nfalse\n1\n0\nnull\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+# The join a repetition is written under, for the rounds that write the console: a round that writes a
+# resource keeps the repetition off the unordered EACH and onto the LOOP that walks the rounds in
+# order, and the word alone decides what the rounds' results become. The three back ends that walk the
+# same ordered LOOP print the same lines.
+[[tests]]
+name = "each.effect_joins_follow_the_word"
+desc = "The four words with a round that prints: find stops at the first round whose condition holds and answers the element of that round, race answers the round it meets first, each with a condition keeps the rounds that hold, and each collects every round. The prints are in round order, so the file states the join as well as the value."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_effect_joins.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "hit 1\n1\nnote 1\n10\nhit 1\nnote 1\nhit 2\nhit 3\nnote 3\nhit 4\n[10, 30]\nnote 1\nnote 2\nnote 3\nnote 4\n[10, 20, 30, 40]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# A range walked by a LOOP, and by an EACH. The LOOP that walks the rounds in order takes the array
+# the range's to_array names, so an effectful run over a range is not refused for being a Range; the
+# EACH takes a round's element from the two bounds and never builds it. Both shapes give the integers
+# the range spells, on all three back ends.
+[[tests]]
+name = "each.range_rounds_are_walked"
+desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either walks the range's array and keeps its rounds in order; a pure find over an interval stops at the lowest round whose condition holds. Every one of them is accepted -- no round is refused with it iterates over a Range -- and the three back ends print the same lines."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/range_rounds.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\n4\nnote 0\nnote 2\nnote 4\n[0, 4, 8]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+# `race`'s join is `fastest`, and the first two readings below are the same program at two thread
+# counts: the arm written first spins for tens of milliseconds in a plain (non-recursive) function and
+# answers its sum, the arm written second answers 987 at once, and the race runs five times so a winner
+# that is only sometimes the fast arm shows as a mixed column. The arm is plain on purpose: one that
+# calls a function *value* has no named resources and the repetition falls back to an ordered loop --
+# the `race_with_a_function_value_arm_*` entries below are that other shape.
+[[tests]]
+name = "each.race_fastest_takes_the_fast_arm"
+desc = "`race` takes the arm that finishes first, not the arm written first: at `-t 8` the rounds have workers, so the arm that answers at once (987) wins every one of the five repetitions while the arm written first spins for tens of milliseconds and answers 1124999250000. The other half of the same program is `each.race_fastest_falls_back_to_first_on_one_thread`: at `-t 1` there is no fastest to have and the join falls back to `first`, the arm written first -- so the thread count, not the text, is what the winner answers to."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "987\n987\n987\n987\n987\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "each.race_fastest_falls_back_to_first_on_one_thread"
+desc = "At `-t 1` the same program has one thread, so no round can finish before one started earlier is done: `fastest` falls back to `first` and the arm written first (the slow one, answering the sum 1124999250000) wins all five repetitions. The `-t 8` half of this pair is `each.race_fastest_takes_the_fast_arm`: one text, two thread counts, and the winner says which half ran."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+# A recursive arm is not an unnameable one: `fib` closes a cycle whose least fixed point is the empty
+# set, so the `race` that calls it keeps its `EACH[fastest]` and nothing is reported. The graph is
+# also one the scheduler keeps: a repetition whose rounds may run in blocks is not a single
+# sequential run, so the rounds are given blocks and the winner answers to the thread count.
+[[tests]]
+name = "each.race_with_a_recursive_arm_is_an_each"
+desc = "A `race` whose arm calls a recursive function keeps its `EACH[fastest]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[fastest]`, no `LOOP for-while`, no `fallback.reason` -- and no EachFallbackToOrderedLoop warning is printed."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["EACH[fastest]!"]
+expect_output_not_contains = ["LOOP for-while", "fallback.reason", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# The same program run: eight threads let the arm that answers at once win, one thread cannot. This
+# is the winner half of the shape above, and the pair the case's own comment describes.
+[[tests]]
+name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
+desc = "The same `race` of recursive arms run with workers: the arm that answers at once (`fib(16)` = 987) is the winner, so the repetition's rounds were given blocks on the pool rather than run one after another. A graph that held an `EACH` and was still judged one sequential run would answer the arm written first (`fib(26)` = 121393) here."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "987\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
+desc = "The same program at `-t 1`: one thread, so no round can finish before one started earlier is done and `fastest` falls back to `first` -- the arm written first, `fib(26)` = 121393. One text, two thread counts: the winner says which half of the pair ran."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "121393\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+# The shape a `race` does still fall back on: an arm that calls a function value. It cannot be told
+# apart round by round, so the repetition is an ordered loop -- and that one is reported.
+[[tests]]
+name = "each.race_with_a_function_value_arm_is_lowered_to_an_ordered_loop"
+desc = "A `race` whose arm calls a function *value* has no named resources: the round's footprint cannot be shown to be a read, so the build gives the EACH up and lowers an ordered `LOOP for-while` carrying `fallback.reason=\"unnamed\"`. This entry reads that shape off the graph."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ['LOOP for-while', 'fallback.reason=\"unnamed\"']
+expect_output_not_contains = ["EACH[fastest]", "[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.race_with_a_function_value_arm_says_so"
+desc = "The same fallback is reported: the program is told that its `race` runs the rounds in the program's order because the resources its arms reach cannot be named (EachFallbackToOrderedLoop), instead of the shape changing silently. A fallback the arm's *writes* cause is not reported -- that one is the ordered execution the word already allows."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
+args = ["${case}", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["EachFallbackToOrderedLoop", "runs its rounds in the program's order"]
+expect_diagnostic_name = "SemanticDiag::EachFallbackToOrderedLoop"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.race_with_a_function_value_arm_gives_the_first_round"
+desc = "The same lowered program run at `-t 8`: the value is the arm written first (1124999250000) five times out of five, because an ordered loop gives the first round's result and the eight threads have no rounds to reorder."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

@@ -108,3 +108,20 @@ C4 是"并行递归 fib"，粒度小，这一层在它身上有约 **15%** 的�
 
 **给"定版那晚要停什么"的建议（只列事实，不停）**：`node`（DSH 自身，累计 CPU 最高的"我们的"进程）、`Everything`（索引扫描）、
 `msedge`、`LightingService`/`AsusFanControlService`（厂商服务，停不停由负责人定）、`MsMpEng` 的实时扫描（安全策略，通常不建议停）。
+
+---
+
+## 更正（2026-12-01 22:30，协调者）：§三 那张表里的 **C0–C3 四行不是程序耗时，是报错耗时**
+
+**逐格核过原始 csv（`internal/reports/w4-take-and-run-raw-2026-11-30/w4.csv`，从 `D:\Temp\rq2-w5\w4\w4.csv` 原样复制进仓）**：列头 `rep,program,config,wall_ms,load_before,load_after,exit,digest,taken`，150 行 = 5 程序 × 3 配置 × 10 轮。
+
+- **C0 / C1 / C2 / C3 全部 `exit=1`、`digest=E3B0C44298FC`（SHA-256 空串）**，30 轮无一例外；**只有 C4 是 `exit=0`、`digest=93A9B2B38D0F`**。
+- 报错首行（`w4/err-C0-T1-1.txt`，8627 字节）：`Pass <states=64 steps=200> not found, available passes are:` —— 即**入口参数被当裸词传给了 pass**（`--arg` 那个坑），camel 在解析阶段退出。C1/C2/C3 分别是 `Pass <seeds=8 m=20000>` / `Pass <n=200>` / `Pass <n=2000 epochs=5> not found`；C4 的 err 文件 0 行。
+- ⇒ **`wall_ms≈57–61` 是"报错后退出"的耗时**。因此 §三 那句 **"C0–C3 都在 1.1 内、四个程序都过"不成立**——它比的是**四个报错时长**；而唯一真跑出来的 **C4 `fib` 恰好是"不过（1.151）"那一格**。
+- 我按 csv 重算每格中位/min–max，与 §三 表中数值**逐格对得上**（C0 61(55–142)、C2 58(55–183)、C4 142/161/166 对 139/160/165）⇒ **§三 的表确实是这份数据，问题不在抄录，在数据本身**。
+
+**处置**：
+1. **§三 的结论作废**（"四程序都过 1.1" 不成立）；C4 那一格有效，且它是"不过"的一格 ⇒ **这一节目前**没有任何**支持"取走激活代价 ≤1.1"的证据**。
+2. **重测**：把调用改成 `--arg states=64 --arg steps=200`（及 C1/C2/C3 各自的参数）后重跑 C0–C3；**必须在净窗里跑**（工作站测量线、绑核、静窗四条件成立），并留下 `settings.txt` 同款记录。
+3. **原始数据已进仓**：`internal/reports/w4-take-and-run-raw-2026-11-30/`（`w4.csv` 5187 B、`w4-quiet.csv` 719 B、`settings.txt` 167 B、`c2-devices.csv` 364 B），照 `internal/reports/w8-saturation-raw-2026-11-30.csv` 的先例；`C0–C3` 各行**作废**，`C4` 有效。
+4. `D:\Temp\rq2-w5` 这棵临时树**继续不动**（`??` 未跟踪产物，`git diff` 为空；它同时含 `window/` 探针与 `w4/` 原始读数），清树前先做完上面第 2 条。

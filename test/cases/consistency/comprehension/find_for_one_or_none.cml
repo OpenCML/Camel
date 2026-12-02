@@ -1,0 +1,6 @@
+// `find for` is one EACH that stops at the first round whose condition holds: the value is that
+// round's element, and null when no round's condition holds.
+func main() sync {
+    println(find for x in [3, 9, 2, 12] if x > 4)
+    println(find for x in [3, 9, 2, 12] if x > 100)
+}

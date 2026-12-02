@@ -19,7 +19,6 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/parse/ast.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
@@ -663,42 +662,6 @@ uint64_t entryFunctionOrigin(const core::context::Context &context) {
         return source->debugMap().entryOrigin();
     }
     return camel::source::kInvalidOriginId;
-}
-
-namespace {
-
-/// The walk behind entryDeclaresReturnType: the declaration of `main` is at the top level of the
-/// entry module, so a few levels down is enough to find it and to stop if the tree holds none.
-std::optional<bool> declaredReturnTypeIn(const AST::Node *node, int depth = 0) {
-    if (!node || depth > 3) {
-        return std::nullopt;
-    }
-    if (auto decl = std::dynamic_pointer_cast<AST::FuncDeclLoad>(node->load());
-        decl && decl->ref().plain() && decl->ref().ident() == "main") {
-        for (const auto &child : *node) {
-            if (!child || !std::dynamic_pointer_cast<AST::FuncDataLoad>(child->load())) {
-                continue;
-            }
-            // FuncData(FuncType(with params, params, optional return type), body)
-            if (child->size() == 0 || child->at(0)->size() < 3) {
-                return std::nullopt;
-            }
-            return !child->at(0)->at(2)->empty();
-        }
-        return std::nullopt;
-    }
-    for (const auto &child : *node) {
-        if (auto found = declaredReturnTypeIn(child.get(), depth + 1)) {
-            return found;
-        }
-    }
-    return std::nullopt;
-}
-
-} // namespace
-
-std::optional<bool> entryDeclaresReturnType(const parse::ast::Node *entryModule) {
-    return declaredReturnTypeIn(entryModule);
 }
 
 std::vector<std::string> unboundEntryParameters(const GCGraph *root) {

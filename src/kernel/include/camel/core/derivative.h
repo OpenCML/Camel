@@ -128,6 +128,18 @@ class VjpBuilder {
     virtual std::optional<vjp_node_t> gradientOf(vjp_node_t primal) const = 0;
     /// Adds `gradient` to the gradient of `primal`. Ignored for values without a tangent space.
     virtual void accumulateGradient(vjp_node_t primal, vjp_node_t gradient) = 0;
+    /// Adds `gradient` to the gradient of member `index` of the aggregate `primal`, without
+    /// forming the aggregate's whole gradient: the members nobody wrote stay the zero the
+    /// accumulator produces when the whole gradient is read. A rule that knows which member of an
+    /// aggregate it contributes to asks for this first, so that reading one member does not build
+    /// the gradient of every other one; `false` says the builder keeps no member-wise gradient,
+    /// and the caller then hands the whole aggregate over -- the same sum, written out.
+    virtual bool accumulateMemberGradient(vjp_node_t primal, size_t index, vjp_node_t gradient) {
+        (void)primal;
+        (void)index;
+        (void)gradient;
+        return false;
+    }
     /// True when a differentiated input flows into `node`, so a gradient reaching it must be
     /// carried back. False for a compile-time constant and for anything computed from data
     /// alone. A rule uses it to tell an input whose contribution has to be returned from one

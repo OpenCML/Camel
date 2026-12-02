@@ -439,6 +439,8 @@ std::optional<UndoClass> undoMismatch(const GraphDraft &draft, const UndoSnapsho
 // identity of its own (`id()`), it is the version the session is building, so it is the other of
 // the two representations that derive from it. The base adds no member and is not a way to read the
 // draft -- that is `GraphView` and its adapter (`kernel/graph/draft_view.h`).
+class WrittenSlotsIndex;
+
 class GraphDraft : public camel::graph::Graph {
   public:
     /// The face this draft is read through (`camel/graph/graph.h`): the draft adapter, made on the
@@ -551,6 +553,10 @@ class GraphDraft : public camel::graph::Graph {
     gc_cnt_t nodeCount() const { return liveNodeCount_; }
     size_t nodeSlotCount() const { return nodesById_.size(); }
     bool empty() const { return liveNodeCount_ == 0; }
+    /// The values of this draft that a write may land in, kept as the draft changes: a lookup per
+    /// question instead of a walk of the graph per question (`draft_writes.h`). The draft tells the
+    /// index what it wrote (`noteUser`) and what it dropped (`noteErased`); nothing else may.
+    WrittenSlotsIndex &writtenSlots() const;
     /// Changes whenever the graphs this draft refers to may have changed: a node was added,
     /// erased or rewritten, a payload was handed out for writing, a constant or a dependency
     /// was added. Equal revisions of one draft mean the same references.
@@ -907,7 +913,6 @@ class GraphDraft : public camel::graph::Graph {
         gc_slot_idx_t dataIndex             = 0,
         camel::core::type::TypeId signature = camel::core::type::kNoTypeId);
     gc_node_ref_t addGateNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t addDrefNode(camel::core::type::Type *type = nullptr, gc_slot_idx_t dataIndex = 0);
 
     void eraseNode(gc_node_ref_t id);
     /// Erases a set of nodes that nothing outside the set reads -- a unit of the graph with no
@@ -1229,6 +1234,15 @@ class GraphDraft : public camel::graph::Graph {
     /// Asking for it fails (`GUARD`), so "which region" has an answer or none, never a wrong one.
     uint32_t nodeRegion(gc_node_ref_t id) const;
     void setNodeRegion(gc_node_ref_t id, uint32_t region);
+    /// Brings a node the draft does not hold yet into it and returns its draft id.
+    ///
+    /// A draft is written copy on write: a node an edit does not touch has no draft record, and
+    /// `node()` answers null for it. This asks for such a node: a draft id if it is already here, a
+    /// fresh copy of it when the graph the draft was made over holds it, and a named error when
+    /// neither does -- a ref that belongs to no graph this draft knows is the caller's mistake, not
+    /// an empty answer. A node whose payload refers to another node or graph is refused by name: it
+    /// cannot be brought in on its own (`cloneRuntimeGraphIntoDraft` brings the whole graph in).
+    gc_node_ref_t ensureDraftNode(gc_node_ref_t sourceRef);
     /// A new region in `parent`; for a control region the node that owns it and its index.
     uint32_t addRegion(
         GCRegionKind kind, uint32_t parent, gc_node_ref_t owner = kInvalidNodeRef,
@@ -1431,6 +1445,10 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<GraphId> payloadGraphs_;
     std::unordered_map<GraphId, uint32_t> payloadGraphIndex_;
     std::vector<DraftNode *> nodesById_;
+    /// The written-slot index (`writtenSlots` above), built on the first question and kept in step
+    /// with the writes this draft makes. A shared_ptr to an incomplete type: the index is defined
+    /// where the write judgement lives (draft_writes.h), and a draft does not include that header.
+    mutable std::shared_ptr<WrittenSlotsIndex> writtenSlots_;
     std::vector<std::unique_ptr<DraftUserLists>> users_; // by node id; null: no users
     std::vector<GCRegion> regions_; // region 0 (the body), made with the draft, then the others
     uint32_t insertRegion_ = 0;

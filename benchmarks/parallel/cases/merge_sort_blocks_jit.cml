@@ -1,0 +1,74 @@
+// test/cases/para/core/merge_sort_blocks_jit.cml: the shape of `merge_sort_blocks.cml` with the
+// leaf swapped for one written in Camel. The leaf is an in-block merge sort, not an insertion sort:
+// a block is 10,000 values, and the insertion sort `merge_sort_pure.cml` uses writes as the square
+// of the block, so at this size it would cost more than the whole run. The recursion is the
+// language's, the two halves of every split share no path, and `#jit` is on the leaf so the pass
+// `jit::compile` can turn its calls into `jit:exec`.
+
+import { seed, shuffle, next_key } from random
+
+/** The two halves in ascending order, in one pass: the merge is the loop. Carried as loop state
+ * rather than as a `var` beside it: a state nothing else holds appends in place
+ * (docs/design-principles.cn.md 10.5), while the `var` form copies the whole array on every append
+ * and turns the merge into O(n^2). */
+func merge_pair(lhs: int[], rhs: int[]) => int[] {
+    let na = len(lhs)
+    let nb = len(rhs)
+    let none: int[] = []
+    let (i, j, out) = loop i = 0, j = 0, acc = none while i < na || j < nb do {
+        if j >= nb || (i < na && lhs[i] <= rhs[j]) then {
+            (i + 1, j, acc->append<lhs[i]>)
+        } else {
+            (i, j + 1, acc->append<rhs[j]>)
+        }
+    }
+    return out
+}
+
+/** One block in ascending order, written in the language and tagged `#jit`: the machine code holds
+ * the in-block machinery, and a call of it is `jit:exec`. The block is 10,000 values by
+ * construction, so the leaves below it are 16-value insertion sorts and the levels above are this
+ * function's own merge. */
+#jit
+func sort_block(block: int[]) => int[] {
+    return if len(block) <= 16 then insertion_sort(block) else {
+        let mid = len(block) / 2
+        let lhs = block[0..mid]->sort_block
+        let rhs = block[mid..len(block)]->sort_block
+        return merge_pair(lhs, rhs)
+    }
+}
+
+func insertion_sort(block: int[]) => int[] {
+    var out = block[0..len(block)]
+    let n = len(out)
+    loop i = 1 while i < n do {
+        let v = out[i]
+        let j = loop j = i while j > 0 && out[j - 1] > v do {
+            out[j] = out[j - 1]
+            j - 1
+        }
+        out[j] = v
+        i + 1
+    }
+    return out
+}
+
+/** The split: two independent calls. It stays a plain function -- the tag is on the leaf only, so a
+ * change to how the scheduler expresses the parallel part does not touch the leaf's shape. */
+func mergesort(arr: int[], leaf: int) => int[] {
+    return if len(arr) <= leaf then sort_block(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort(leaf)
+        let rhs = arr[mid..len(arr)]->mergesort(leaf)
+        return merge_pair(lhs, rhs)
+    }
+}
+
+func main(n: int, leaf: int) sync {
+    seed(1)
+    let arr = (0 .. n)->shuffle<next_key()>
+    let res = mergesort(arr, leaf)
+    res[0..16]->println
+    res[len(res) - 4..len(res)]->println
+}

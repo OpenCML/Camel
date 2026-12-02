@@ -82,9 +82,25 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
 - 三份产物写在任务目录 `<stateDir>/promotion/<任务号>/reports/`：`<日期>-promotion-<n>-reds.tsv`、`-durations.tsv`、
   `.record.json`（记录里 `comparison.against` 写明比的是哪张表；上一次晋级有记录而没有红表时报错而不是去比更早的表）。
   **只有真正发布了的晋级，才把这三份提交进仓库的 `internal/reports/`** —— 带新红的红表进了仓库，下一次就会拿它当基线。
+- **编号从 `develop` 自己的历史取**：每次发布在推上去的那一笔上写 `refs/tags/promotion/<n>` 并推这个 tag，下一次读
+  `for-each-ref --merged <remote>/<develop> refs/tags/promotion/` 取最大号 +1；`develop` 不带的分支上的 tag 不算。
+  **不要从 `internal/reports/` 里"编号最大"的表推下一号**：记录提交在被测提交之**上**，到 `integration` 比晋级晚，
+  同一尖连晋两次会读同一张表、拿同一个号（`record/promotion-120-<尖 A>` 与 `record/promotion-120-<尖 B>` 就是这么来的）。
+  被测尖上 `internal/reports/` 的表号只是最后一层退路（读不到 tag 时的兜底，例如没取到 tag 的 clone），
+  日志里 `[number] promotion N: develop's tags …, reports of the measured tip … (taken from tags|tables)` 那行写明这一号取自哪一路。
+  判据在 `scripts/lib/promotion-number.mjs`；`record/promotion-<n>-<尖>` 枝**不是**编号来源。
 - `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把三份产物提交在被测提交之上
   （钩子读的是推送所在树的 HEAD，记录写不进它自己所记的提交），再推**被测提交本身**，不是记录提交；推完读回远端核对。
-  记录提交留在分支 `record/promotion-<n>-<被测提交>`：同号的两次晋级各有自己的分支，推到远端也不必覆盖别的分支。`develop` 已经指着被测提交时，`--publish` 直接拒绝，不占号、不留记录。
+- **记录页与晋级是同一步**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到被测尖上（第一父 = 被测尖，消息带
+  `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），推 `refs/heads/integration`；成功行是
+  `[publish] the records of promotion N landed on integration as <sha>`。**这一步是工具自己做的，合并席不用再去落晋级记录枝。**
+- 记录提交仍留在分支 `record/promotion-<n>-<被测提交>`（同号的两次晋级各有自己的分支，推到远端也不必覆盖别的分支），
+  它是**记录落后的退路**。落地那一推被拒（`integration` 在中间动过、远端拒、钩子不放）时，日志写
+  `[publish] the records of promotion N are in <sha> on record/promotion-<n>-<尖>, but that commit did not reach <remote>'s integration: …`，
+  记录枝照旧留在远端，**晋级本身已经发生：不丢 promotion、不改判词**，合并席再按这条退路把它以 records-only 合并落一次。
+  成功与否同时落在 `job.json` 的 `published.recordOnIntegration`（布尔）。tag 被拒则是
+  `[publish] develop is <sha>, but the tag promotion/<n> did not reach <remote>: push it by hand, or the next promotion counts from the reports directory`，
+  落到 `published.promotionTag: null`，下一号退回表号兜底。`develop` 已经指着被测提交时，`--publish` 直接拒绝，不占号、不留记录。
 - 命令都可换：`--layer`、`--cleanup`、`--publish-command`（`{worktree}` `{sha}` `{jobs}` 会被替换；
   命令行按空格分词、双引号成组，**直接起程序、不经 shell**）。整层命令必须在 `{worktree}/test/results/fetched/<运行名>/summary.json` 留下运行器的汇总文件（默认命令用 `-FetchFile summary.json -FromThisRun` 把本次运行在构建机上自己名下的那份取回到以运行名命名的目录；晋级读的是整层命令开始之后取回的那一份）。
 
@@ -545,3 +561,11 @@ capacity 同二进制连跑 3 次：18/18 → 17/18(tf) → 16/18(fvm+tf)
 - **`editview-commit` 暂不进批**：枝底 `1007403717` 不是 integration 的祖先 ⇒ `feat/modules` 81 红中 **39 条不在 66 表里的是这条枝自己的新红**；`lane-editview-a` 正在逐笔二分 → 换底（`ahead 13 / behind 58`）→ 换底后复判。表到之前整层报的 39 条甲照旧拦。
 - **promotion-67**：06:56:31 起跑，`tip 3f968c32aa`，约 07:15 出数；`editview-commit` 以 `merge-base --is-ancestor` 回读判断覆盖与否。
 - **工具版本**：新版 `merge-batch`（`fsh-dev 9b5e234f70` → `2f9f9a60c2`）已在 integration；合并位下一批起跑前要把 `scripts/merge-batch.mjs` + `test/tools/run-tests.mjs` 对齐到尖端，才会出现 `flaky=` 行。
+
+## Reading a car that is already on the tip
+
+`-AsMerge` selects plans from the difference between the branch and the tip, so a car that has already landed -- branch and tip identical -- selects nothing and exits 2 with `this branch selects no plan; nothing is started`. To record a reading for such a car, name the plan or run the build alone; do not expect `-AsMerge` to produce one.
+
+## `camel-remote.ps1` has no copy on the build host
+
+Each run sends the patch, the tar and the shell script that drives the host in one transfer, and the host takes `host-tokens.sh` from that transferred tree. So the host keeps no separate copy of the tooling: a seat whose checkout carries the new `camel-remote.ps1` runs the new rules from its next run on, and no install step is needed. This differs from `camel-run.sh` and `host-tokens.sh`, which do exist on the host and must be installed after a car that changes them lands.

@@ -177,7 +177,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             auto gctBuilder    = GCT::Builder(module.context(), asModule(module));
             frontEnd->tree     = gctBuilder.build(ast, diagnostics);
         }
-        if (camel::utils::phase::enabled()) {
+        if (camel::utils::phase::counting()) {
             // Counting walks both trees: a phase of its own, so that the cost of measuring is not
             // read as a cost of compiling.
             camel::utils::phase::Scope phaseScope("(counting)");

@@ -154,37 +154,6 @@ std::vector<Builder::CapturedUse> Builder::capturedUsesOf(const compile_graph_pt
     return uses;
 }
 
-void Builder::reportIgnoredCapturedWrites() {
-    for (const PendingIgnoredWrite &pending : unit_->pendingIgnoredWrites) {
-        // A write to a variable the callee captured and did not hand back at the call. A `var`
-        // write is not an effect (design principles 3.1), so `pending.variables` names a variable
-        // only when one of the bodies this statement runs writes it.
-        std::set<node_handle_t> written;
-        for (DraftGraphBuilder *graph : pending.graphs) {
-            written.merge(capturedWritesOf(graph));
-        }
-        std::vector<std::string> names;
-        for (node_handle_t variable : pending.variables) {
-            if (written.contains(variable)) {
-                names.push_back("'" + captureNameOf(variable, originNames_[variable]) + "'");
-            }
-        }
-        if (names.empty()) {
-            continue;
-        }
-        diags_->of(SemanticDiag::IgnoredSideEffect)
-            .atOrigin(pending.origin)
-            .commit(
-                pending.subject,
-                std::format(
-                    "{} the captured variable{} {}",
-                    pending.verb,
-                    names.size() > 1 ? "s" : "",
-                    strutil::join(names, ", ", [](const std::string &name) { return name; })));
-    }
-    unit_->pendingIgnoredWrites.clear();
-}
-
 bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
     // What a call touches is in the resources of the value's type, not in a flag on it: `sync` is
     // a property of a body block, not of a type (design principles 3.3, effects plan 5). A clause
@@ -2068,7 +2037,7 @@ void Builder::reportUnusedFallibleValues() {
 
 void Builder::rejectNameWithoutValue(
     node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    if (!isDrefNode(node)) {
         return;
     }
     rejectUnappliedBinding(node, origin);
@@ -2581,7 +2550,7 @@ void Builder::rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &
     std::string why;
     if (genericDrefs_.contains(node)) {
         why = "it is a generic function, whose type variables are fixed by a call";
-    } else if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    } else if (isDrefNode(node)) {
         const auto &target = nodeGraphOf(node)->drefTarget(node);
         if (std::holds_alternative<graph_vec_ptr_t>(target)) {
             auto graphs = asCompileGraphVec(target);
@@ -2827,7 +2796,12 @@ namespace {
 /// type", which names neither the length nor the side that wrote it, for a literal whose elements
 /// all fit.
 std::string arrayLengthReason(const data_ptr_t &data, Type *type) {
-    const auto *stated = type != nullptr ? tt::as_ptr<ArrayType>(type) : nullptr;
+    // A type that is not an array states no length: this question is only ever about the array
+    // case, and the caller reads an empty answer as "not this case" and asks its next question.
+    if (type == nullptr || type->code() != TypeCode::Array) {
+        return {};
+    }
+    const auto *stated = tt::as_ptr<ArrayType>(type);
     const auto written = data != nullptr ? std::dynamic_pointer_cast<ArrayData>(data) : nullptr;
     if (stated == nullptr || written == nullptr) {
         return {};

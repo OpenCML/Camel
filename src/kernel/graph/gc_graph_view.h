@@ -25,7 +25,7 @@
  *   GCNodeKind::Bind                         NodeKind::Bind      (reserved: nothing makes one)
  *   GCNodeKind::Oper                         NodeKind::Oper
  *   GCNodeKind::Fill / Accs                  NodeKind::Oper      -- see the two kinds below
- *   GCNodeKind::Join / Dref / Dead           no node: `contains` is false, and the NodeRef is a gap
+ *   GCNodeKind::Join / Dead           no node: `contains` is false, and the NodeRef is a gap
  *
  *   GCNode::kind                             kindOf
  *   GCNode::dataType                         typeOf
@@ -148,13 +148,17 @@ class FrozenGraphAdapter final : public GraphView {
     bool isAncestorOf(RegionId ancestor, RegionId region) const override;
     std::vector<RegionId> regionsOwnedBy(NodeRef ref) const override;
 
+    NodeRef branchValueOf(NodeRef brch) const override;
+    NodeRef branchOf(NodeRef ref) const override;
+    bool isBranchValue(NodeRef ref) const override;
+
     CalleeRef calleeOf(NodeRef ref) const override;
     camel::core::OperId operatorOf(NodeRef ref) const override;
     camel::ops::OperShape shapeOf(NodeRef ref) const override;
     LoopForm loopFormOf(NodeRef ref) const override;
 
   private:
-    /// The view's kind for a stored kind, by the table above. `Join`, `Dref` and `Dead` never reach
+    /// The view's kind for a stored kind, by the table above. `Join` and `Dead` never reach
     /// it: `contains` refuses them first, so this function's answer for them would be a kind the
     /// view does not have and is not asked for.
     static NodeKind viewKind(camel::runtime::GCNodeKind stored);

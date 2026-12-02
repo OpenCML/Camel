@@ -350,3 +350,308 @@ CC 补充材料的探针（`dm/cc-supplements`，换底后在容器里重跑）�
 W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化阶段 15（`fold` 7／`cse` 5／`inline` 3）、macro 展开 1、归因不了 1。`vjp_cross_module` 是**口径**造成的假分歧（两侧都要 `std::macro`）；`check_program_parameter` 五步 GIR 逐字节相同却差 18 行 ⇒ 现象在 pass 运行时对候选类型集的副作用，不在改写形状。`#7` 是 f32 尾数差（相对 ~1.3e-7），不当实现缺陷记。
 
 方法更正已落页（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md`，tip `f12b32deec`）。归因表与四条最小复现的"触发构造"待落页。
+
+## 2026-12-01T03:05+08:00 `#jit`（C8）的两页记录从枝上移出，内容摘要留在这里（`lane/jit-exec-onto-invoke`）
+两页原在 `lane/jit-exec-onto-invoke` 的枝上（`internal/plans/2026-11-30-jit-compile.cn.md` 62 行、`internal/reports/2026-11-29-jit-compile-first-cut.cn.md` 90 行），按铁律 31 已用单独一笔 `6afe75fa54` 移出；**原文由车道整段回贴、内容不丢**，要点如下。
+**规格（`#jit` 与 `jit::compile`）**：`#jit` 标在函数上、`read_by = {"jit::compile"}`；`jit::compile::<F>(f: F) => F!` 是**重写遍**，对每个带 `#jit` 的函数把调用节点换成 `OPER jit:exec`（`with` 0 = 被调函数常量，数据/同步/顺序边原样转接），**交回图、不执行**；`jit:exec` 的**效应就是被调函数的效应**（与 `onnx:run` 同一条规则）；JIT 编不了的**不静默退回解释执行**。验收：`std::fvm` 与 `jit::compile std::fvm` 逐值相同、`std::gir` 见 `jit:exec` 无调用残留、计数证明走机器码、负例三档、RQ2 替身（C1）与 C0 逐值相同。
+**第一刀（11-29）量出的三处墙**：① 警告的遍名列表印成 `()`——`pass.cpp` 用 `tag::isReader` 过滤后连声明里写明的 reader 也被滤掉（修法 a/b 两条，都要同笔改 `#gpu` 的既有负例断言）；② "同一个编译入口"要求 fvm 侧开公开入口（`jitEntryFor` + `invokeJitFrame`），否则只能自建第二个 VM（与"一处不另起"相悖），诊断要能回答原因；③ "调用换成 `OPER`"的替换原语不在公开面上（`outlineRegions` 私有），要读 `graph_edit.h` 的公开面再接边。
+**已交的两半（本枝）**：标签事实（`tags.cpp` 的 `tag::markJit`，与 `#macro` 同一条路；`node_attrs` fate 表要分类，漏了 `inspect_attribute_fates` 会红）、模块与算子（`jit` 独立模块，`ResourceSpec::functionOperand` 指 `with` 0）、遍（`compile_pass.cpp` BFS + `moveStatementPlaceOnto`/`replaceValueUsesOnto`）、内核半（`jitExecKernel` 请**跑着这段程序的后端**跑被调图：`FastVMSchedPass::invoke`，按**图版本**缓存、`invokeReuseCount` 证明一次编译两次调用；**没有第二条执行路径**）。**拒绝四档同一条带名诊断 `JitExecHasNoKernel`**（无代码生成器 / 非快 VM / 版本被拒）——**`#jit` 函数绝不在解释器上重放**。
+**还差（不是这一枝的活）**：`std::fvm` 那一档的"编前再问一次"（`ensureJitCodeFor`）、带 `with` 实参的调用、闭包捕获、以及**判据 ④ 要落在有机器码的后端上读**（`std::jit hot_threshold=0`）。
+**读数（旧底 `f23b4cbd` 系）**：`opt.jit_compile 6/6`（`run.exec` 49、`run.exec.reuses` 的 "reused its prepared version"、`run.exec.jit` 的 `<JIT>` 转储、`run.no.fastvm` 被拒）、`feat.opt 1503/1503`、`feat.modules 2094/2/4`（两红是既有的 `rename.*_graph_identity`）、`runtime.block_body 2/2`、`feat.docs_links 27/27`；`gpu-plans` 本轮 `0 red, 0 recorded, 0 new`。
+
+## 2026-12-01T05:00+08:00 H2 C1：`jit` 的 `invoke` 复用，探针通了；真读数等窗口
+**枝与提交**：`lane/cc-eval-readings-c1` @ `8e306e8782af`，`3bffd3abe1`，`2 files changed, 393 insertions(+)`（`benchmarks/rq2/c1_jit_invoke.py` +250、`test/plans/perf/rq2_c1.plan.toml` +143）；**枝上只有脚本与计划，读数页不进枝**；`check-doc-links --citations` exit 0（用 `four_stage.cml#section_scalar` 这种符号引用——`:96-101` 的行号引用会被这个检查挡下）。
+**`#jit` 落点（按 `D-1201-022` ① 的写法：标量特征，不是 `forward`）**：`benchmarks/rq2/four_stage.cml:101` 的 `section_scalar`。
+ · 依据：`internal/plans/2026-11-30-cc-data-gaps.cn.md:7`（§6.3/6.4 四段 + C1 加 `#jit` 经 `jit::compile`）、`:16`（jit 合入后补 C1）、`four_stage.cml:64-65`（`#gpu` 只写在 `logits` 上，"by the C2 variant and by nothing else"）；
+ · 机制上也对：`section_scalar(dir, out)` 在 `all` 里是**平凡调用**，而 `logits<m>` 的调用带 `with` 实参、`jit::compile` 现在跳过。
+**探针（两次，窗口外，`-Jobs 1`，不是读数）**：`C1_INVOKE reuse=1 refused=0 jit_exec=yes`（`std::jgir` dump 里 `jit:exec` 在）、8 段全 `exit 0`；`params_vs_C0=same max_abs_diff=0.0`、`logits_vs_C0=same max_abs_diff=0.0`，四段值一一对上（`x_sum=2215.0764`、`loss_last=0.29990962848831626`、`logits_sum=-192.71596`）。`reuse=1` 是对的：`section_scalar` 全程序只调一次。
+**为什么这不能当读数**：两次探针之间宿主 load 21.2 → 17.4–28.8，同一段 C1 标量段 **86.7 → 137.2 ms**、`train_ms 30.2 → 52.4` —— load 一动数就动；C1 比 C0 慢的那 26 ms（编译开销）分不清真假。
+**窗口申请（已报决策者）**：**5 分钟**、`-Jobs 1`、三条 round（一次完整跑 0.88–1.46 s，三条 < 5 s）、窗口起止各记一行 `/proc/loadavg`、核号绑定进读数；**不给窗口 ⇒ 记"不可比"**（铁律 22），C1 那格在论文里只写探针级证据。
+**判据清单**：`D:\Temp\cc1-prep\c1-criteria.md`（v2：§0 引用四段、§3 五条硬判据、窗口计划、第二支要点、合并前"读不到"旧证据）。
+**前提已落**：`cc-eval-readings/item.toml` 的 criteria 已改"C1 改做：`jit` 编译后落在 `invoke` 上的那格"、`branches=` 已加 `lane/cc-eval-readings-c1`、新增 `w5-rq2-ablation` 判据。
+**第二支**：事项 `pass-as-function`、枝 `lane/pass-as-function-jit-with-arguments`（`D-1201-022` ③）：把 `with` 实参作为 `jit:exec` 的 `with` 输入传过去；判据五条（`with` 进 `jgir` 的 `with` 列表、被标函数真被编译、逐值一致、`feat/opt/jit_compile` 7/7、`--changed` 0 新红），**这一支不需要窗口**。
+
+## 2026-12-01T01:10+08:00 两格补满后的实况：W7 与 RQ2 覆盖面表
+**W7 外部参照（`lane/w7-crosslang`，工作树 `mm-capacity`）**：换底到 `c06817d296` 后 `HEAD c7830c96cc`。枝上原有两笔**只加了** `benchmarks/rq1/crosslang/{README.md,manifest.toml}`（+202 行），而 **manifest 引用的六条 Camel 程序在树里 0 命中**；现有六条是 Sieve/Storage/NBody×2/Fannkuch/SpectralNorm，**与要的 Queens/Permute/Sieve/Mandelbrot/NBody/spectral-norm 不一致**。口径：六个按点名的来，Storage/Fannkuch 写"未入列+原因"；Mandelbrot 先复用 `benchmarks/rq1/mandelbrot/` 与 `matrix/b1_mandelbrot.cml`；**manifest 不许出现"引用了但文件不存在"的条目**；**expected 不许自造**（官方没印 check value 就写"无 check value，只比 stdout 形状/退出码"）；3 小时收口，跑不通如实列"未跑通+原因"。
+**RQ2 "不捕获"覆盖面表（`lane/cc-coverage-table`，新枝，从 `c06817d296` 起）**：材料在邻近枝 `lane/cc-capture-table` 的 `benchmarks/rq3/capture/`（9 文件，**4 个样本**：reinforce / mingpt generate / odeint / fairseq，各带仓库 URL + 提交号 + 许可证 + 函数名），但**一个 `.cml` 都没有**，`capture_table.py` 的 Lang 列自述"does not compare the three systems"⇒ 没有可跑的 Lang 程序。**走 (甲)**：先做 **2 个样本的 `.cml` 移植**（`reinforce` 的 episode 循环 + `odeint` 的自适应步长——运行时决定长度的循环），比较脚本跑 `std::fvm`/`std::cpp`（能跑加 `std::jit`）**比 stdout 不比时间**，计划钉住脚本行为，构建机取"至少 2/4"读数；**(乙) 不收**（交不出读数就是半成品）、**(丙) 不批**（改判据：页上第 24 行明写 `rq1/matrix` 的手写静态形状程序不进这张表）。
+## 2026-12-01T03:30+08:00 W 读数五条与两条"前提不成立"
+**W9（模块算子面）**：27 个有声明文件的模块逐模块 `camel inspect --ops`（程序体 `import <module>` + `println(1)`；**文件名不能叫 `<module>.cml`**，否则模块解析到程序自身、只出 338 条 builtin），列 `run_time_operators / builtin_operators / declared_op / declared_func`；合计运行时 **454**，`math 96=96`、`json 37 vs 3`、`tensor 110 vs 0`、`graph 69 vs 10`、`rewrite 18 vs 13`；`verify` 按 `D-1130-338 ③` 记 n/a（`ModuleNotFound`，它是 C++ 源目录）。脚本 `benchmarks/cc/perf-w/w9-module-operators.mjs` + `.csv`。
+**W8（两路重写逐字段相等）**：比的是**整条 `GRAPH_STATS`**，不是节点数；p1 45/17、p2 55/25、p3 36/13 **逐字段相同**；`svm`（115/51）与 `spectral_norm`（415/208/601，用 `benchmarks/rq1/spectral-norm/model.cml`；经典版 `main.cml` 是 736 节点、另一个程序）仍抛 `rewrite::extract` 的 `PassInternalError`（`sync chain forks at node 5/6 (kind 11)`）⇒ **65 个提交没修掉**，页面 §2 结论照旧。脚本 `w8-field-equality.mjs` + `.csv`。
+**W10（gt10k 档）**：**取不到**，CSV 就是这条记录——数组字面量 10 000 元素 `std::stats` 只报 **5** 个节点（构建期折叠）；5 000 条加法链是 **10 004 节点**（`unit=5000 nodes=10004 opers=5001`），`opt::fold`、`opt::cse` 在 120 s 预算内**都没返回**（600 s / 20 min 手动 kill），`std::cxx::inline` 是唯一返回的：`10004 → 10004`、opers `5001 → 5001`、**Δ0**。这两条"不返回"本身是缺陷候选（记 backlog）。
+**W11**：**前提不成立**，本项不做——`graph:inline` **拒绝带捕获闭包**，`inline_call(at)` 变体写不出来；**论文不得引用 W11 数字**。
+**W7（外部参照）**：枝上只加了 `benchmarks/rq1/crosslang/{README.md,manifest.toml}`（+202 行），**manifest 引用的六条 Camel 程序在树里 0 命中**；六个按点名来（Queens/Permute/Sieve/Mandelbrot/NBody/spectral-norm），Storage/Fannkuch 写"未入列+原因"，**manifest 不许引用不存在的文件**，**expected 不自造**。
+**RQ2 覆盖面表**：邻枝 `benchmarks/rq3/capture/` 有 9 文件、4 个样本（reinforce / mingpt generate / odeint / fairseq，各带仓库 URL + 提交号 + 许可证 + 函数名），但**一个 `.cml` 都没有**、`capture_table.py` 自述"does not compare the three systems" ⇒ **走 (甲)**：先移植 2 个样本（`reinforce` 的 episode 循环、`odeint` 的自适应步长——运行时决定长度的循环），比较脚本比 stdout、不比时间，构建机取"至少 2/4"读数。
+## 2026-12-01T02:31:36+08:00 W7 就位；W11 判词；四项"缺窗口"的读数面
+
+**find/race 降级（一度被误记为 "W7"，已改名；W7 是 RQ1 外部参照，见下条）**：落点 `lane/find-race-lowering @ 9913d54682`（1 提交、48 文件 `+850/−47`）；三轮换底零冲突；trace 预检 0 痕迹；`-AsMerge` `total 4857 / pass 4837 / fail 1 / skip 19`；唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`，**有控制实验**（尖 `a160d8b60e` 上单跑同一 plan 也红）⇒ `newReds=0`。已进合并队列（第 9 位）。**免读不成立**（`.lane base=9c5839bf52`，现尖 `7ee2fcbae3`）⇒ 合并位换底重读一次。
+
+**W11 判词（原话，同时是论文禁令）**：**"W11 前提不成立（`graph:inline` 拒绝带捕获闭包），本项不做；论文不得引用 W11 数字。"** —— 截稿前核论文数字清单时要查这一条。
+
+**W10 "取不到"的口径**：字面量 10 000 元素只 5 节点；链式 10 004 节点上 `opt::fold` / `opt::cse` 120 s 不返回；`std::cxx::inline` 返回但 Δ0。⇒ **不为它换更小的输入去凑一个数**（那是改判据）。
+
+**"缺窗口"的四项（要的是窗口，不是活）**：**W1**（RQ1 的 Camel 列）、**W2**（E8 `heldGraph` 前后对照）、**W3**（运行时代价 P1 / `fvm:bytecode` / 调用阶段）、**W4**（`prl` 的 `T_S/T_1/T_P`）。
+
+**已出读数**：W8（两路重写逐字段比：3 个程序 IDENTICAL，`svm`/`spectral_norm` 的 `rewrite::extract` 内部错在尖上照旧）、W9（27 模块运行时 vs 声明面，合计 454）。
+**W5/W6 的"收尾合入"没有单一读数**（计划面在 `lane/find-race-lowering`，逐项读数在 `lane/ssa-residue` 的页里）；**W7 进主干后，它才从"在枝上"变"已合入"**。
+## 2026-12-01T02:47:00+08:00 更正与追加（`D-1201-051`）：W7 是 RQ1 外部参照；W10 是规模缺陷；W11 留能力缺口
+
+**① 编号更正**：**W7 = RQ1 的外部参照**（`std::fvm` 对 CPython、`std::jit` 对 Node、`std::cpp` 对 g++，程序取 AWFY/CLBG 官方实现，`D-1201-029` 派给 lane-witness 的 `lane/w7-crosslang`）。**"`find`/`race` 降级"不再占 W7**，记录里改称 `find/race 降级`。
+**`lane/w7-crosslang` 实况**：`eab6c8f77b`（12-01 00:12），ahead 6 / behind 115；6 笔建 `benchmarks/rq1/crosslang/`（`README.md` 99、`compare.mjs` 134、`manifest.toml` 132、`versions.mjs` 36，共 4 文件 `+401`）。**清单**：6 个基准（AWFY 3 + CLBG 3）；AWFY 三条四语言，CLBG 三条三语言（**CLBG 不发布 Node 版**：`-javascript-*`/`-node-*`/`-javascriptcore-*` 均 404，读于 11-30 ⇒ 那三格 `#pending` 且写明理由）。**出处**：每实现写明集合/revision/许可（AWFY `23a67e76d3…`、CLBG `40296663ed…`）；`expected` **只写官方页面写着的值**，AWFY 一律 `"none"`（比输出形状与退出码）。**脚本**：`compare.mjs` 比"numeric check value 那一个 token"，浮点按清单位数舍入；`versions.mjs` 记版本。**核对到哪**：清单层面"能不能比"已核完（含用实跑发布版确认 `Pfannkuchen(12)=65`）；**三个外部语言的实跑对照读数还没做**（枝上无读数文件）——要**窗口**（三外部列 + Camel 列同窗）。处置：先让它换底 + 交"三外部列能否在本机跑起来"的**干跑读数**（不计量时间），窗口排在 H2/W1 之后。
+
+**② W10 改判**：不是"取不到数"，是 **Lang 优化器的规模缺陷**（RQ3 "用 Lang 写变换要付出什么"要回答的）。**不换小输入凑数**（同意）。已派一格诊断：**同一条链的 1k/2k/4k/8k 前缀**各跑 `opt::fold` / `opt::cse`，**构建机只判"是否返回 + 轮数"**、计时只在工作站（做不到记 `不可比`），给增长阶并指到**超线性那一步的 `file:line`**；若判"可修"（如每轮全图重扫），修复要等分支闸放行（现在 `lane/` 未合远超 20，铁律 6 对决策者的派工同样有效）。
+
+**③ W11 之后**：禁令照旧（论文不得引用 W11 数字）。**但"`graph:inline` 拒绝带捕获的闭包"本身是能力缺口**——设计里内联把捕获随函数值带进来（`src/stdlib/opt.cml` inline 的文档就这么写）⇒ 记进 `commit-check`/`opt` 待办，**冻结后补**。
+## 2026-12-01T02:48:00+08:00 论文数字审计：24 行，`齐 7 / 缺定义 5 / 缺脚本或不可重跑 12`
+
+页面 `internal/reports/2026-12-01-paper-numbers-audit.cn.md`（92 行；`docsgen/paper-numbers` 一笔 `9eae06a5ad`）。四列 = 程序/用例路径、脚本或命令原文、定义（算什么、单位、窗口）、可重跑（是/否/只在工作站）。
+
+**两条"读数在、程序没了"（最要紧）**：
+1. **W10 吞吐只有产物、没有生成器**：`benchmarks/w10/gen_w10.mjs` 仅存在于提交 `70fbbaa9d9`，而它**不是** `origin/integration` 的祖先（`merge-base --is-ancestor` rc=1）；页面与 4 个 CSV 却已在尖上 ⇒ 读数随分支消失。
+2. **W1 RQ1 全表的实际驱动不在仓库**：树里只有口径来源 `benchmarks/rq1/matrix/run_cell.sh`；真正跑的是工作站 `D:\Temp\w1-rq1\run_cell.ps1`；36 格数字只能靠 `D:\Temp` 的 CSV 追溯。
+
+**其余缺项分类**：`缺定义`（W2 只写段名 `grow.stage8_causal_attn`，`git grep stage8 -- benchmarks/rq2 benchmarks/rq3` 在尖上无命中，命令也没有）；`根本没数字`（W3/W5/W6/W7/W11，各有正式理由）；`缺窗口`（W1 绝对时间列、W4、启动开销采样）——与 W1–W4 的"缺窗口"是同一件事，页里单列 E 类。
+
+**判**：补这两支脚本要两支小枝、只碰 `benchmarks/`，但**分支闸关着**（`lane/` 未合 30 > 20，铁律 6 对"补脚本"同样有效）⇒ **不开口**，挂待办并在截稿前的数字清单上标"这两格目前不可重跑"；已把选择权交决策者（他若定"可重跑性压过闸"，才开 `lane/cc-readings-repro`）。
+## 2026-12-01T02:59:00+08:00 W10 规模诊断：`fold`/`cse` 都是 Θ(n²)，缺陷在骨架不在语言
+
+同一条加法链前缀（1k = 1000 条 `let vN = v(N-1) + 1`，节点数 ≈ 2n+4），**构建机只判"返回/不返回"，不算时间**：
+
+| 档位（let 数 / 节点≈） | `opt::fold` | `opt::cse` |
+|---|---|---|
+| 1k / ~2004 | **返回**（CPU 8597 ms；被 harness 的 4× 余量规则判 FAIL，不是不返回） | **60 s 未返回** |
+| 2k / ~4004 | 60 s 未返回（CPU 已 35601 ms） | 60 s 未返回 |
+| 4k / ~8004 | 60 s 未返回 | 60 s 未返回 |
+| 8k / ~16004 | 60 s 未返回 | 60 s 未返回 |
+
+**增长阶**（只作"是否返回"的推论，不当计时）：fold 1k→2k，规模 ×2、CPU 至少 ×4.1 ⇒ **至少 Θ(n²)**；cse 在 1k 就压线不过 ⇒ 比 fold 更差。
+
+**超线性那一步**：
+1. **`src/stdlib/opt.cml:369-373` `fold_rounds`**：每轮 `open(f)` → `all_nodes(graphs(d))->filter<evaluated>` **整图重扫** → 递归 `committed(d)->fold_rounds(budget)`；加法链每轮只折动最内一层 ⇒ **轮数 Θ(n) × 每轮 Θ(n)**，且**每轮一次 `commit`（`:356-358`）把整个程序重编一份**（常数含"每次复制 1 万节点 draft 的提交校验"）。
+2. **`src/stdlib/opt.cml:197-199` `cse`**：先 `graphs_of(f)->any<graph_has_hit>` **为问一句"有没有 hit"扫全图**，再 `merge_hits(f)->cse` 递归 ⇒ 同形且多一层整图遍。
+3. **不是 Camel 独有**：C++ 对照 `src/stdlib/std/cxx/opt/generic/generic.cpp#foldDraft`（`:109` 起、`:161 while (budget)`、`:195` 顺 `withInputsOf(id)`）是**同一骨架** ⇒ **缺陷在骨架，不在语言**。这就是 RQ3 的诚实答案：变换本身几行 Camel，骨架把它变成平方级。
+
+**判**：可修、不属"被替换的机制"（opt 仍是现役 generic 重写面）。改法 = **一轮内不动点 + 工作列**，工作列空才 `commit` 一次；cse 同理。代价 `opt.cml` 约 50–80 行 + `generic.cpp` 约 80–120 行（两份须逐字段相等，`feat/opt` 有比对计划）；大图 Θ(n²)→Θ(n log n) 量级，小图不变。**真正的工作量是"一轮一提交"原本承担的效应保持**（`committed`/`abandoned` 拆两份正是因为 `match`/`if` 臂里的 effect 不跑），要重述清楚。
+**处置**：建议**冻结后修**（动两份等价实现、150–200 行、要重述效应保持）；论文这一格写"已定位到骨架、代价已量化、修法已给出"，**不写"已修"**。闸开（`lane/` 未合回到 ≤20）后开 `lane/opt-fixpoint`。
+## 2026-12-01T03:01:00+08:00 `lane/opt-fixpoint` 的设计先钉死（等闸开再动手）
+
+**① 工作列**：初值 = `all_nodes(graphs(d))->filter<evaluated>`（"当前可折的那批"），**全图只扫这一次**；折掉/合并掉一个节点后**只压回它的读者**（`withInputsOf` 的反向），**不压输入**；`cse` 合并时把**被合并者的读者 + 幸存者的读者**都压回。一句话：**"工作列=当前可折的节点；折一个就压回它的读者；全图只扫一次用来起步。"**
+
+**② 提交点与效应保持**：提交点**不动**——循环体只做 draft 编辑并返回 `bool changed`，结束后仍是 `if changed then committed(d) else abandoned(d, f)`（`opt.cml:356-363` / `:369-373` 两个函数**原样保留**）；"`match`/`if` 臂里的 effect 不跑"作用在**"同一函数体只能执行一个臂"**上，循环只是**搬进循环体**，唯一的 `commit`/`abort` 仍留在这对臂里、每臂仍一个效应，"两个臂不会都跑"的不变量一字未变。**真正的重述在 `budget` 记账**：`fold_one` 的 `budget` 必须按**这一轮累计**而不是单次——开枝第一件核实这条。
+
+**③ 两份实现逐字段相等怎么核**：用 `test/plans/feat/opt/` 下**成对**的"Camel 版 vs `std::cxx::` 版"条目比**整条 `GRAPH_STATS`**（W8 那次 `p1 45/17`、`p2 55/25`、`p3 36/13` 逐字段相同即为证）；**确切文件名不编**，开枝第一步 `grep -rn 'std::cxx' test/plans/feat/opt` 列成对清单再逐条跑。**新增 4k 一档规模判据**：只判"返回与否"（构建机口径、**不写时间断言**）——1k 今天就压线，4k 是"修好了才可能过"的最小规模。
+
+**状态**：设计已钉死，**等闸开**（`lane/` 未合回到 ≤20）再开 `lane/opt-fixpoint`；决定权在决策者（我的建议是冻结后修、论文不写"已修"）。
+## 2026-12-01T03:20:00+08:00 W10 判"不做"：探针把最小改法否掉了，真修法是一次重设计
+
+**探针（车道实测，新事实）**：把 `fold_rounds` 临时改成"同一个 draft 连跑 4 轮、只提交一次"，跑
+`let a = 1 + 2  let b = a + 3  println(b)` ⇒ `GRAPH_STATS {… "nodes":7,"edges":4,"opers":1 …}`。
+若"同一 draft 内可见"，`a` 折掉后 `b` 第二轮就该折、4 轮足够 ⇒ `opers` 应为 **0**；实测 **1** ⇒
+**`replaced()`/`foldable()`/`evaluated`/`constant_bytes` 在连续替换之后读到的是旧值**，4 轮只折掉一层。
+⇒ **"一轮内不动点 + 工作列"不成立**（它依赖"能读到本轮刚写下的值"）。
+
+**三条候选**：**(甲)** 每层之间重新 open = 等于没改（今天本来每轮一 open，救不了"每轮全图重扫"那部分 Θ(n²)）；**(乙)** 一轮内按**源图**一次性拓扑序折、pass 自己记 `folded`（不依赖 draft 可见性）：`opt.cml` 60–90 行 + `generic.cpp` 80–120 行，**真工作量是拓扑序与 `regions`（分支/循环体内不能跨区域折）对齐**；**(丙)** 不做。
+
+**判：走 (丙)**。`D-1201-051` 的授权前提是"**可修**"；现在的事实是"**不是可修，是要重设计**"，前提变了 ⇒ 回到"冻结后做"。论文这一格写：**缺陷在骨架不在语言、代价已量化（Θ(n²)、1k→2k ×4.1）、修法两条候选与各自代价**，**不写"已修"**。
+**另一条要写进页的语义**：`budget` 是**逐值**阈值（`opt.cml:325-326` 的 `constant_bytes(value) < budget`，文档 `:378-381`）——不是累计记账，省得后人再判错一次。
+**处置**：零提交的 `lane/opt-fixpoint` 已删（不留零提交的车）；探针结论写成一页 `2026-12-01-opt-quadratic-and-draft-visibility.cn.md`（`docsgen/opt-finding`）。
+## 2026-12-01T03:52:00+08:00 `D-1201-053`：(丙) 确认 + 一条更要紧的新事实（草稿可见性违背原则 9.12）
+
+**W10 定性（决策者）**：论文写"**Θ(n²)、1k→2k 代价 ×4.1、缺陷在一轮一提交的骨架、两份实现同形**"，**不写已修**。
+**新事实更要紧**：同一份草稿里替换之后，`replaced`/`foldable`/`evaluated`/`constant_bytes` **读到旧值**——原则 9.12 写的是"**会话里的事实读的是改过的样子**"，**这是对原则的违背**（不只是 W10 的性能问题）。
+**派一格只读审计**：哪些**现役阶段**在同一草稿里"先改、再按改后样子读、再改"（`inline_rounds`、`dead_values`、规则饱和、`cse`、`fold_rounds`；C++ 侧 `generic.cpp` 同查）。两级：**A 级**＝只是少折一层、语义不变 ⇒ 记缺陷、冻结后修；**B 级**＝据旧值做出错误改写（静默错）⇒ 立刻单独报决策者。
+**其余裁定（同批）**：⑥ W7 外部集合改在**工作站**取（先核出站网络；构建机只做 stdout 一致干跑）；`manifest` 的 `in_collection` **现在加**（只写来源语义、不改口径）；`mandelbrot` cpp 格按工作站编译器版本定，不符就写"工具链版本差"。⑦ W4 三条默认认可（整进程墙钟一口径、opstats 另表；5 次中位/3 次注明/离散 >10% 标注；不报超订），**窗口 04:40–05:10 工作站**。⑧ `cc-readings-repro` 认可（最终 `41cd70503c`）；`job.json` 的 `pushedDevelop` 空要补（与晋级 `--backends all` 同笔：**晋级读数要能自证"后端与发布点"**）。⑨ 开发位补到 6：闭包窄修 / 晋级后端 / `dm/each-syntax` 换底 / refactor 两个纯新增头文件（`isOperRecord`、`shapeOf(ref)`，判据＝前后 `[SUMMARY]` 完全同）/ 草稿可见性审计；`dm/access-atomic` 冻结后换底。
+## 2026-12-01T04:22:00+08:00 草稿可见性审计：**B 级 0 处**，A 级 2 处；W10 那个形状只有 W10 一处
+
+**问题**（`D-1201-053` ⑤）：原则 9.12 写"会话里的事实读的是改过的样子"，而 W10 探针发现同一草稿里替换后 `replaced`/`foldable`/`evaluated`/`constant_bytes` 读到旧值。查现役阶段有没有同样的形状。
+**结论**：
+- **同一草稿"先改再读再改"存在 2 处**：`opt::fold`（`opt.cml:369-373`、`:344-350`）、`opt::inline`（`:567-571`、`:553-555`），都判 **A 级**（少做一步、语义不变）；
+- **W10 那个形状（问一个自己刚替换掉的节点）在现役阶段 0 处** ⇒ "只有 W10 一处"，且是探针自己造的；
+- **C++ 侧读的都是 `transaction.graph()`（同一份活草稿）**：fold `generic.cpp:1468`、cse `:1643`、dce `:1801`、inline `inline/engine.cpp:1150-1255`、规则重写驱动 `writings_driver.cpp:90-200`；**注意 `generic.cpp` 里没有 `deadDraft`/`inlineDraft`**（别按名字找）。
+- **为什么没有 B**：fold 判旧值也判不成"可删/可换"（`n` 自身本轮没被动过）；dce 的 hits 开轮算完且 `last_read_of_a_fault`（`:225-230`）挡住"删掉最后一个读"；inline 旧值只更保守；cse 的 `keep_of` 不变量成立（`same[0]` 先命中自己 ⇒ keep 永不是 hit）。
+**两处附带发现（记缺陷，冻结后修）**：
+1. `opt.cml:529` 的 `len(nodes(g)) + copy_cost(c) <= 4096` 与 `engine.cpp:1170` 的 `overOwner` 同形：**一轮内不重算 ⇒ 可越过 `maxOwnerNodes`**（原则 2.4：单图无容量上限 ⇒ 只是启发式，语义不变）；
+2. `opt.cml:570` 用 `left < remaining` 判"这一轮改没改"，而 `do_expand` 按 `remaining - cost` 记账 ⇒ **`copy_cost == 0` 的合法展开**让 `left == remaining` ⇒ **整轮 `abandoned`、白丢**；改法只有一种（"改过"另记一个布尔）。
+
+## 2026-12-01T04:22:00+08:00 `tangent-arr` 的冲突定法：能力取并、同名者取尖上那版
+
+**冲突**：`src/stdlib/onnx/lowering.cpp` 的 `:tangent/init_arr`/`:tangent/last_arr`，尖上 `Slice`+`squeeze`（`opset 13`）vs 枝上 `Slice`+`Gather -1`（`opset 10`）。
+**证据**：尖上 `:tangent` 四个注册（`init_arr`13/`last_arr`13/`scatter_slice_arr`13/`zeros_arr`9），枝上五个（+**`scatter_add_arr` 16**）；枝上那笔 `8551455e77` 是 **11-30 20:24:57**，尖上 `3fa1af8d88`「lower the two halves an append's reverse reads off the cotangent」是 **21:16:14**、`+97` 行**纯新增** ⇒ 同一对算子的**后来版本**。
+**定法**：`init_arr`/`last_arr` **取尖上那版**（删枝上那版），**保留枝上的 `scatter_add_arr`**（尖上没有，是这枝的真正贡献）；两侧 opset 都不降级；接缝处若 `scatter_add_arr` 复用了旧写法，按尖上写法改写输入来源。**先落前 4 笔，第 5 笔（计划）等落完再加**（`D-1201-052` ④）。
+> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
+
+## 2026-12-01T03:52:00+08:00 `D-1201-055` ④：W10 的修法前提**恢复了**
+
+**决策者的推理**：既然 W10 探针那个"读到旧值"是**探针自己造的**、且两份实现读的都是**同一份活草稿**（见同日审计：`fold`/`cse`/`dce`/`inline` 与 `generic.cpp` 都读 `transaction.graph()`/`draft`），那么**"一轮内跑到不动点 + 工作列"这条修法前提又成立了** ⇒ **冻结后按它修 W10**，论文这一格**仍写"已定位、未修"**。
+**冻结前后的活（记在这里，别丢）**：
+- 冻结后：W10 骨架按"一轮内不动点 + 工作列"重写；A 级 2 处（`opt::fold`、`opt::inline` 的"同一草稿先改再读"）同批修；
+- `opt.cml:570` 的"一轮改没改另记一个布尔"**并入 `D-1201-033` 改写 `inline_rounds` 时一起做**，不单独一笔；
+- `opt.cml:529` / `engine.cpp:1170` 的上限一轮内不重算（可越 `maxOwnerNodes`）同属这一批。
+**另**：`inline` 拒绝带捕获闭包那条用例**保留**，`desc` 要写"能力缺口，补上后此条翻转"（`D-1201-055` ⑤）。
+## 2026-12-01T05:45:00+08:00 paper-numbers-scripts 落地；复制表白 30 行里 4 条翻成"可重跑"
+**落地**：lane/paper-numbers-scripts @ 29f633be28 与 	angent-arr 同车进尖；两件量具 q1-cell-reps.ps1（中位/极差/prl÷fvm 比值）与 	est-time-breakdown.ps1（槽位占用、
+o-child、pre-spawn）都在尖上，ssa-residue-recount.ps1 也在尖上（车道补了 -SelfTest）。
+**翻格**：§3-4 → 可重跑·对过（真跑 ssa-residue-recount.ps1 -Rev 8e76dad555 ⇒ 64 / 1295 / 0，与页上逐字相同）；§4-4 → 可重跑·不可比（构建机真跑一次 16 槽：
+o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → 可重跑·不可比（真 CSV 是工作站产物、仓库里没有，只跑合成表自测）。
+**两个分母要写清**：复制表白 **26 行**（对过 10 / 不可比 9 / 缺脚本 3 / 不做 4 / 缺定义 0）与审计页 **24 行**（齐 11 / 缺定义 0 / 缺脚本或不可重跑 13）——审计页把"缺脚本"与"不可比"合成一格、且不抄晋级/闸门两行。
+**W6 的判定依据过期**（已批更正）：缺的不是"读数页"（cc-eval-w6/2026-11-30/SUMMARY.cn.md 在仓库里），是**驱动脚本 + 定版读数**（git grep '4433' 在 *.mjs/*.js/*.ps1 0 命中）；判定格不动。
+
+## 2026-12-01T07:0x W6 全量驱动修好：语料 4603（`lane/paper-numbers-scripts-b1-tool @ e7addbc141`，`79+/38−`）
+
+**修的因**：`find … | while read` 那条循环**继承了标准输入**，读 stdin 的用例吃掉了后面的路径 ⇒ 少枚举。改成"清单落文件 + `done < "$list"` + 两次 `timeout … </dev/null`"，并加自检"**清单数 ≠ 记录数就 exit 2**"。
+
+**语料实数**：`find test/cases benchmarks examples -name '*.cml' -type f | wc -l` ⇒ **4603**（`test/cases` 4468 + `benchmarks` 100 + `examples` 35）。**之前引用的 4572 是错的**（继承 stdin 少算 31）。
+
+**修后桶（`D:\Temp\w6-records3.tsv`，4603 行）**：`identical 2458`、`different 19`、`refused-same-diagnostic 1953`、`timeout 14`、`other 159`；`no time was read, printed or compared`。与修前差：`2438→2458 (+20)`、`1945→1953 (+8)`、`156→159 (+3)`、`19` 与 `14` 不变，合计 `4572→4603`。`-Records` 复算旧记录仍是 4572 ⇒ **分类器没改**，变的是被枚举到的程序数。
+
+**稳定性初判（两轮对照）**：**稳定复现 5 条** —— `modules/dup_protocol`（134/134）、`modules/autodiff/library_vjp_rule_constant`（139/0）、`library_loop_branch_in_machine`（0/139）、`compile/transforms/jvp_range_loop_is_lifted`（0/139）、`transpose_loop_escape_int`（0/139）。**不稳两条** —— `modules/io/roundtrip`、`para/core/block_sort_merge` 两轮翻面；`para/core/bootstrap_medians` 两轮都不同但有线程/时钟嫌疑 ⇒ **"19 条不同"是这一轮的 19 条，不是"恰好 19 个程序会分歧"**，页里必须这么写。
+
+**记录不入库**：300 KB 生成物、随时可重算、且下一次全量就跑作废 ⇒ 只在页里写"如何重算"，不提交记录文件。
+
+## 2026-12-01T07:5x 决策者 `D-1201-066`：三条红的判词与处置
+
+- **`edges.*.gir`（真缺陷被折进 xfail）**：从"安心区"移出单列，**冻结后第一条车道接**——按 `docs/design/effects/edges.cn.md` §1/§5.3 删 `control edge` 这个 kind、GATE 不带 control 输入（今天仍是 **6 条 CTRL 边**、`N04` 有 1 条 CTRL 输入，登记笔 `8213df8a67` 自己写 "pin it red"，等的是批 9 后半、那个 owner 车道已不存在）。
+- **`second_order_refused_vjp`（墓碑）**：**删**。理由：它等的是 vjp 去掉 `#macro` 那次**设计回滚**、不会发生；另一支措辞已由 `second_order_refused_vjp_func` 钉住且是绿的 ⇒ 删它不改变任何现在的行为。交 `lane-witness` 执行，`autodiff.plan.toml` 里只删这一条与它的标记。
+- **`grad_captured_var_written.macro.opt`（SIGABRT）**：bisect 到一笔后，**若在 autodiff/edit 块这一带**（CC 求导组会用到），**冻结前修**；**修之前保持红、不标 `known_fail`**。
+- **`step_counts` 两半**：`step.count` = 守卫落后于 `eb20efab7b`（2026-11-23 格式化：`loop` 头一行、循环体缩进 12→8），**按程序改守卫字面**、语义断言不动；`step.elementwise` **不是格式化能解释的**（格式化不改张量形状；每调用字节 `495676 → 251199`，还不是 4 的整数倍）⇒ **先查是哪一笔、为什么**（原地更新 / 融合 / 记账口径），**查清原因再按原因改表，不许照实测直接抄成期望**。
+- **新规矩（冻结后）**：`known_fail` 必须指向一个**还活着**的事项，指向无主事项的要报出来（做进 `check-plan-fields`）。
+
+## 2026-12-01T07:5x 记录：被拒的批 = 一辆都没进
+
+合并位（`seat-merge-2`）纠正我一处认知错误：我曾以为"4 辆车已经在 `126f9065f2` 上合过"，实际上一批被 `non-fast-forward` 拒 ⇒ **拒了就是一辆都没进**，它们是下一批（`ebdaf7e4f0`）才进的。以后：**只认逐枝 `git merge-base --is-ancestor` 的结果**，并让合并位报"批落"时带"这些枝现在都是尖的祖先（N/7 rc=0）"。
+
+## 2026-12-01T08:0x W6 的驱动找到了：它不在仓里，在一条未合车道上
+
+`git grep 4433` 在集成的 `*.mjs/*.js/*.ps1/*.py` 里 0 命中——原因是驱动**已提交但未合**：`internal/tools/w6-bucket-count.ps1`（228 行，11840 B）在 `lane/paper-numbers-scripts-b1-tool @ e7addbc141`（`acc3d386fb` 建脚本、`e7addbc141` 补"每个程序一条记录"）。
+
+**用法（脚本头注释的口径）**：`-SelfTest`（算术自检）｜`-Limit 20`（本地小样本）｜`-Remote <user@host> -RemoteTree <tree> -RemoteCamel <tree>/out/latest/bin/camel`（语料在构建机上跑、分类在本地、一次 ssh）｜`-Records <tsv> [-RecordsOut <tsv>]`（只重算不重跑）。记录形状 `path / rc1 / rc2 / same-bytes / same-diagnostic`，桶 = `identical / different / refused-same-diagnostic / timeout(124) / other`，`-TimeoutSeconds 20`，脚本里就写着 `no time was read, printed or compared`；两侧流水线写死在文件头（`opt::fold … std::nvm` vs `std::cxx::fold … std::nvm`）。
+
+**验证读数**（`lane-kinds-oper` 在别人树上只读跑）：`-SelfTest` ⇒ `SELFTEST PASS: 6 records -- 1 identical, 1 different, 1 refused the same way, 1 timeout, 2 other`，exit 0；`-Limit 20` 真跑（宿主 load 1m=52）⇒ `corpus: 20 program(s)`、`13/1/2/4`、exit 0；与 `w6-lang-vs-cxx.csv` 20 行对 **17/20 一致**（运行里 4 个 `124` 就是 CSV 的 `T`，记号不同事实相同）；**3 行 `bytes_equal` 不一致**（`smoke/core/fib10_pipeline.cml`、`para/core/unordered_foreach_timing.cml`、`para/core/bootstrap_medians.cml`），大概是不同 tip 下 para 类输出本身不同，**不是脚本错**。
+
+**仍缺的一半**：该脚本**不算** `lang_nodes / cxx_nodes / lang_code_lines / cxx_code_lines` ⇒ 论文里 `360,597 / 412,341` 与 `233,807 / 222,644` **仍无驱动**；`git grep GRAPH_STATS|code_lines|lang_nodes` 在所有车道树的工具目录里无命中。已派原枝主人（有现成构建）在**同一脚本**上加 `-Nodes`（`GRAPH_STATS` 的 nodes）与 `-CodeLines`（`std::cpp` 行数），拿 CSV 已有 20 行逐行验。**全量只在冻结夜静机窗口跑**：静机估 15–20 分钟，load 50+ 时按 20% 超时会到小时级。
+
+**队列位置**：这条枝**插到最前**——它决定论文数能不能重跑，比其余工具车都急。
+
+## 2026-12-01T07:2x 论文数命令的干跑预演：21 条里 9 条被接受、4 条要改、8 条在构建机上跑不了
+
+清单（37 行）是**读页面读出来的**，没有一条命令被真跑过。干跑预演（只解析/只列，不跑、不构建、不读时间）结果：
+
+**9 条被接受并报出条数**：`budget_bound` 3 条、`onnx` 123 条、`nested_loop_stale_read` 7 条、`feat/linear` 321 条、`feat/consistency` 415 条；`w8-field-equality.mjs` rc=0（**今天在这棵尖上不是 `IDENTICAL`，输出 `spectral_norm … not identical`、`p1_matmul_chain … not identical`**）；`w9-module-operators.mjs` rc=0（表头 + 27 行模块）；`git ls-files` 类静态计数无风险。
+
+**4 条要改（确定项）**
+- `benchmarks/w10/gen_w10.mjs --nodes 4000` ⇒ `gen_w10: unknown argument --nodes`（`:40`，rc=1）——**参数名写错**，按脚本自己的解析器定名；
+- `w10-gt10k.mjs --shape literal --target 10000 --budget 120` ⇒ 参数被接受但**真去跑 camel**（`camel failed with no GRAPH_STATS`，`:93`）——不是干跑形态，要最小参数；
+- `test.js test/plans --selection-cases` ⇒ `[PLAN ERROR] --selection-cases: … test/plans is not JSON (EISDIR)`（这是干跑用法本身的问题；原命令要真跑约 5,000 条）；建议干跑形态 `--list-cases`；
+- 清单里同一条晋级命令出现两次（晋级 104 与闸门那次）当两个读数 ⇒ 并一行。
+
+**两处清单要补**：`Measure-Command { & $camel $case … }` 是**片段**（`$camel`/`$case` 未定义）；`§4-2` 说 `gc_soak` 要两个 `--arg` 但**值没写出来**。
+
+**结构性问题（比任何一条命令都重要）**：**构建机上没有 `pwsh`**（`command -v pwsh` → none）。清单里 8 条 `pwsh -File …` 在构建机上一条都不能直接执行——冻结夜照抄会在 8 条上全部"命令不存在"，那不是数不对，是**跑不起来**。⇒ 已派一条车道给每条写**宿主侧等价命令**（`camel-run.sh` / `node` 入口）并干跑验证，跑不了的逐条写"只能在 Windows 侧 + 谁怎么跑"。
+
+## 2026-12-01 W6 第 4 步证完（协调者摘要）
+
+`-Records` 重算这条路能用，且不启动 camel。小样 3 程序（`-Limit 3`）：
+
+- 跑的模式 `identical 3 / total 3`、rc=0、wall 1.97 s；`-Records` 重算同表、rc=0、wall 0.51 s，`Compare-Object` line for line 相同；另加一组三桶样本（identical / refused-same-diagnostic / other）也一字不差；5 行合成 records 能让五个桶同时出现。
+- 真在算：把 `rc1` 由 `0` 改 `1` ⇒ `identical 3` 变 `identical 2 + other 1`；把 `rc2 139→0` ⇒ `different` 桶出现。
+- 不启动 camel：`-Camel` 指向不存在的文件、`-Remote` 指向不可达宿主，输出一字不差；无 `out/` 的目录也能跑。
+- 它不会说的坏消息：删掉 records 一行 ⇒ 只是 `corpus:` 3→2、`total` 3→2，rc 仍 0、它自己不点名（`-Records` 不枚举语料，那条"记录数 ≠ 枚举数就 `exit 2`"的守卫只在跑的模式里生效）。⇒ 冻结夜第 4 步的判据已改成"逐桶相同且 `corpus:`/`total` 相同"，并写进 `internal/reports/2026-12-01-w6-freeze-night-commands.cn.md`。
+
+## 2026-12-01T19:10:00+08:00 协调者：批 A 真跑已派；四条"缺脚本"的数一律不进论文
+
+**派工**：`task-657`（`lane-stdlib-reds`）正在把冻结页 §6.1 的 **A1–A10 十条真跑**，给出"页面期望值 vs 当尖实跑值"的表 + "哪些数能写、哪些还不能写"。这一格是论文里不依赖计时窗口那批数的**唯一来源**；今天彩排只做过静态核对（"24/25 行未取读数"）。
+
+**一条裁定（协调者，按 `D-1201-078` 与铁律 22/23 推）**：下面四条**没有可重跑的命令**，因此**论文里不得出现它们对应的数**，直到有脚本：
+- §3-4 的词边界 **64** 与 `residue=0`；
+- §4-1 的秒数（**缺脚本**）；
+- **W3**（**缺脚本、无命令**）；
+- **W6**（**缺脚本、无命令**）。
+⇒ 补脚本是**冻结后**的活（`benchmarks/cc/perf-w/` 或 `test/tools/` 下，与同族命名一致，脚本要自己打印判定词）；在那之前页面里这几行只能写"不可复现 = 不写"。**计时类数一律只在工作站测量线量**（铁律 22），构建机上的秒数不作数。
+
+**盘点（为什么没有另开卡）**：任务板已满 256（每开一卡须先删一卡），而这条活的价值要等"脚本写完 + 工作站窗口"才兑现；今天把它开成卡只会挤掉别人的卡。记在这里，冻结后第一件事补。
+## 2026-12-01（下午）
+
+- **D-1201-004 交回（区间口径，工作站）**：同参数夹具 `1e8 / 叶 1e6`：`prl` 2.022 s 对 `nvm -t 1` 6.614 s = **3.27×**（对 `fvm -t 1` 3.28×），`--spaces block_mb=8192`（默认 2048 MB 三腿都 MemoryExhausted，运行期参数、三腿一致），15 份输出非计时行只有 1 种内容；本夹具 `8e6 / 叶 1e4` = **0.319×**（比现尖 0.377× 还低）。两段诊断：叶子 0.2435 对 0.2449（1.006×，等于串行）、合并 0.1904 对 1.1191（0.17×）⇒ **这版粒度改动没把叶子切成 task**。`-t` 阶梯 cpu/wall 0.99/1.87/3.07/4.07、区间 18→33 s ⇒ 加宽只加开销。`diag` 实测 `mergesort: 1 run as task graphs (5 tasks)`（**5 是实测、15 是上限**）。三棵树对照：v0.2.0 1.01× / 10-14 4.30× / 今天-同参数 3.27×。**验收 ≥5× 未达。**
+- **R2（`D-1201-107 ②`）口径落页**：两 CSV 的 meta 逐列定义；`run_cell.sh` 已能在同一次运行内给出 `wall_ms` 与 `exec_ms` 并相减（`L30/L53/L55/L56/L82`）；参照程序现状：CPython 有 `matrix/reference.py` 但**没插 `perf_counter`**、g++ 只 `benchmarks/classic/` 5 个且**没插 `chrono`**、Node **一个实现都没有**。
+- **`std::cpp` 一列（`D-1201-108`）**：`time::now()` 在产物里翻成 `rt::now()`（`library.h:25-28`，**`system_clock`，非单调**）⇒ meta 记"取中位、短区间多重复、跨区间绝对秒数不作比较依据"；`cpp` 列实测 **8/12**（`a2` 保留字缺陷、`b1`/`b2` 无 `main` 形状、`c2` 链接失败），`cpp_opt` **0/12 整列不可用**（`std::opt` 之后 `std::cpp` 一律 `no call of 'main'`，`program_emitter.cpp:188/197/212`）；`perf-startup` 的 cpp 行 = 翻译进程整进程墙钟 + g++ 编译墙钟 + 可执行文件"整进程墙钟 − main 体区间"。
+- **⑤ 五条重核**：`3.1e-9` 成立；`2.5e-14` 归档无出处（当尖 7.2e-15）；E9 是历史计数（今天 35 个 pinned 用例 / 68 通过 / 0 红，`rc10_seed186` 未迁移）；求导库 5269 行 / 230 rule / 54 func；**热函数 86%/101% 撤回**（见 `internal/reports/2026-12-01-hot-function-retraction.cn.md`）。
+- **`std::jit` 那句纠错**：`stats=` 的 `executed` 是**字节码条数**不是调用次数；扫档实测 `steps` 第 10,000 次、`next` 第 849,666 次调用才够门槛（分别与 `lim`、与程序输出 `849666` 互证），`main` 只被调 1 次永远不够；**含循环区域的图在阈值 ≤1 下第一次调用就编**（`tier_policy.cpp:8-18`）。
+- **全量层（`--tier all`，尖 `96db47a27a`）**：`total 16511 / pass 16263 / fail 45 / skip 166 / known 37 / killed 2`；增量红 22 条，其中 **11 条同一处**：`opt.cml:266` 的 `apply_plan` 把锚定整张图的 exit 节点也 `replace`（同文件 `:382` 注释自己写着这条限制）⇒ 派 `opt` 车道修（12-03 18:00 不绿单件回退）；`frontend.ast_record`/`ast_snapshot` 已随 `ast-record-tip` 落 `30b6aa861f92` 自愈；页在 `internal/reports/2026-12-01-daily-all-tier.cn.md`。
+- **尖上快层 2 条红**：`opt.loop_collect_copy.{fvm_and_full_pipeline,two_loops_lang_cse}`，`GraphInvalid: Draft payload planning found dead node ref 7/29 in region-port list of node 20/43`（`<graph::commit>` 抛出）；`-Jobs 1` 与两棵树都复现，失败产物备份在宿主 `/tmp/reweigh-20261201/red-loop-collect-copy/`。
+- **④ RQ3 计数（构建机）**：类 1 **13 个形状**，tiered 13/13、all 13/13 拦下、3 条对照无误拒；类 2 构造 2 个（提交校验拦不住、只有前缀差分发现）；前缀差分 100×33 格 = OK 3182 / REFUSED 12 / REFUSED_UNLOCATED 40 / RUN_ERROR 66，6 程序有坏格且**在 `default`/`none` 档就有**（生成器或前端差异）；饱和对贪心 **3/5 逐字段相同**（45/17/57、55/25/80、36/13/39），2/5 在 `rewrite::extract` 上自毁（`svm_train` "lies on a cycle of inputs"）。
+- **版本存活（`D-1201-109 ⑥`）**：`with_grad` 是**函数不是遍**（`autodiff.cml:69`、`vjp.cml:218`，模块不注册 pass）⇒ 形状只能是"`opt::cse` 作遍 + 程序内每轮真跑梯度"；读数 `graph_versions_max 51 / final 51 / collections 19`（3 次一致，`graph_mb=1`，10⁴ 轮）⇒ **同时上不抬高上限**。
+
+## 2026-12-01 夜：论文计数补两件、撤回一个我自己的数、`#7` fold 判死为 O(N²)
+
+**① `stage-faults-*` 转录完成**（只读，7 页全在）：四后端 × 6 前缀 = **2,400 格 / 2,344 OK / 56 红**（`RUN_ERROR` 48 + `REFUSED_UNLOCATED` 8）；逐 stage 拆 `none 2 / macro 2 / inline 2 / fold 4 / cse 2 / dce 2`（每后端）。**`algebra` 那 400 格没跑是量具缺项**（`test/tools/progen/runner.py` 的 `REWRITES` 里没有 `algebra`），不是跑红。注入静默值 14 条 **13 过 1 红**，唯一红是 `commit_loop_body_read`（期望 exit 60 实得 0，且拒绝正文里节点号漂移 `OPER 25 (:op/copy)` vs 断言 `COPY 24`）⇒ **判据成立、断言要改**。另：`20261128_150654_…_csem2` 这个 run id 在页上就是省略号，引用时写"页上省略"或去 `test/results/log/` 取全；`load` 与 `binary built` 是两页拼合，引用要写明各自来自哪页。
+
+**② `rewrite-native.lines_*`**：尖 `53c94b0a49` 上 `opt.cml` **632**（1 文件）vs `cxx/opt/**` **8,996**（27 文件，`wc -l`）；实现面 7 文件 **5,675**；三口径并列（`wc -l` 8,996 / `(Get-Content).Count` 8,999 / 非空 8,530）。记录树 `353d36e3d1` 的 **552 / 8,768 / 5,504 全部复核成立**（可作"旧树 vs 当尖"的增量引用）。
+
+**③ 撤回一条我自己的数**：先前引的「C++ **7,520 行 / 11 文件**」**复不出**（27 文件 8,996、7 文件 5,675、13 个 `.cpp` 7,954、`generic/*` 7 文件 4,236 都不是它）⇒ **永久撤掉，不再引用**。
+
+**④ 两条口径更正**：契约引的「13 组根因 / 11 个约简程序」**出处不在本树、但有清单指针**（`benchmarks/cc/paper-data/reread-manifest.json:69` → `records/e3-summary-29ea0a011.md` 的 E9 节）⇒ 写法应是"需取归档原件"，不是"查无此数"。同页 `:402` 给出 `47/57/26` 对 `423/102/81`（fold 47/423、cse 57/102、dce 26/81）与 `87.7/95.2/99.8`，而它们是**逐 stage 行数、不是按文件**——树里 `opt.cml` 一个文件装四个重写、`generic.cpp` 2,304 行被多个 stage 共用 ⇒ **按文件切永远得不到 47/57/26**；文件级比值（1:8.98 / 1:14.23）**不能冒充** `lines_lang/lines_cxx`，要引那两列只能取归档原件或在冻结尖上重做逐 stage 归属。
+
+**⑤ `#7` fold：判死为 O(N²)**（构建机、标"不可比、只作相对形状"）。`opt::fold` **397 ms → 204.94 s（×515）**而规模只 ×20。`graph:is_written_slot` 单次 **52.6 µs → 1.55 ms（×29.5）**、调用次数 ×19.97 ⇒ 单次近似线性于图规模 × N 个节点 ⇒ **O(N²)**；`:mark/map_arr` 占比 51.5%→50.2% **没升**（它是容器，行里装的就是 `is_written_slot` 的时间，报告 `operator time 198.6%` 的嵌套重复计入即证据）；`graph:replace` 只占 2.6%→3.7% ⇒ **旧口径"墙在逐次 `replace`"作废**（那来自单独的 `replace` 微基准，不能与真实 fold 分布互引）。归因链：`opt.cml:361 fold_round` 的 `visited->map` → `evaluated/foldable(n)`（`:81/:291/:320`）→ `isWrittenSlotKernel`（`src/stdlib/graph/read.cpp:1234`，主体 `:960-1000`）。**修法方向 = 让该查询在一轮 fold 内可缓存**（同一草稿版本内逐节点重复问同一个问题），属设计改动、排冻结后。
+
+## 2026-12-01 22:40–23:40 窗口四段（三段到手）与论文计数重数
+- **窗口开不了的真因是判据错**：`sweep-clean.ps1` 的 `builds -eq 0` 把 **agent 宿主的 `node` 进程**也算作别人的构建 ⇒ 会话活着时永不成立。v4 三次 `builds 5/5/8` 里 `clang/ninja/cmake` 全为 0；改判据后同机同段 **`builds 0` → ACCEPT**（`cpu avg 5.7% / max 12.0% / free 18.3 GB`）。v4 attempt 原文保留为证据。
+- **读数**（工作站、绑核、高性能电源、`sha256(16) 6659e4992961752a`、revision `db6b366e65`）：`mcpi` **4.20x**（18.157→4.323 s，hits 两腿一致 3926996777）；timed **0.27x / 0.28x**（`prl-default` 两格 `|span−own|` 5.4%/9.4% 标 `待查`、不入比值 ⇒ 该对照今次不可用）；**144 格矩阵全取到**（每后端 36×4，`NA` 是 `fvm/jit/prl` 无 `translate_ms/compile_ms`）。**宽度块如实未跑**（`stopped before running … (MaxMinutes 40, Deadline 23:00)`）。
+- **论文的数在当尖重数**：`#op` **162**（没漂）、`export func` **334**（**漂 +1**，`graph` 的 `bit_pattern`）、运行时算子 **457**（论文写 456，**少记 1**：tiles +1 已记、**graph 70→71 未记**）、`OperatorGroup::create` **153 只算"算子组"不得当算子数**。出处 `7b059ae1c0`/`53c94b0a49` 均在。
+- **W4 那张表作废**：`C0–C3` 全是 `exit=1` + 空 digest（参数没写 `--arg`，被当裸词塞进 pass 位），`wall_ms` 是报错耗时；`C4` 是唯一有效格。改正后五条全 `exit=0`，`C4` digest 与原表逐位相同。原始数据已进仓 `internal/reports/w4-take-and-run-raw-2026-11-30/`。
+
+
+## 2026-12-02（夜）
+
+- **E3 逐遍数在当尖可复算**（方法 = 归档自己的 `e3_loc.py`：`code_lines` 只数代码行；阶段靠硬编码的 `(name, begin, end)` 区间与文件里的 `# ---- stage` 头，`order` 由区间起点排序；原生侧的区间是**锚定**的，文件搬走就"loudly fails"）。尖 `a7dfddbdc9` 上：`cse 57→131` Camel / `102→120` 原生；`dce 26→28` / `81→79`；`fold 47→52` / `423→323`。
+- **两条使用限制**：① fold 的 **323 与归档的 423 不可直接相减**（归档区间绑在旧路径 `src/passes/opt/generic/generic.cpp`，当尖在 `src/stdlib/std/cxx/opt/generic/generic.cpp` 且重排）⇒ 必须先按 `e3_loc.py:18-19/:32-39` 的锚点逐 part 重新锚定，`algebraic`/`inlining` 两个新段**单列**；② `cse 57→131` 不是"长出来的"——当尖 cse 段本身是 57–307 = 251 行的区段。规模：`opt.cml` 729 行、`generic.cpp` 2304 行、stages 合计 1310 / 全文 1706 行代码、另有 396 行未归入阶段的 helper。
+- **`perf-bounds` 落尖**（`lane/cc-eval-perf-bounds-v2 @ d0464951 9a`，合 `25fca1f619`）：`bound = T₁ ÷ T_serial`，两个数都取程序自己用 `time::timed` 量的 span（`total_ns` 在 `std::prl -t 1` 下、串行部分取"声明的串行 span 之和"）。五程序：`monte_carlo` 一个流、`kfold` 一个 fold、`mandelbrot_rows` **最长一行**（≈67 vs n=200，**不用第 0 行**——第 0 行几乎全在集合外，会把 bound 抬到 ~200）、`markov_chain` 与 `fib` **按构造就是串行**（bound = 1，页里明说）。mean/min 也留在 `perf-bounds-spans.csv`。
+- **`runtime-cost-kit` 落尖**（`-v2 @ 5b5fe935aa`，合 `9394d2717f`）：五件量具都在 `benchmarks/cc/paper-data/`，按三种合规口径取数——**跑之前的流水线**、**程序内的 `time::timed`**、**profile 构建的相位文件**。三条口径记档：② 编辑成本 = `add_constant` + `replace(nodes(g)[len/2], added)`；③ `opt::cse` **不能写在程序里**（`F!` 喂不进 `with_grad`）⇒ 只能做流水线；⑤ eqsat 需要 `rewrite::extract cost=rules::nodes`、`time_saturation` 取自 profile 相位文件里的 `name=pass / detail=std::cxx::saturate`。构建机 smoke 4/4。
+- **`startup-threepart` 量具**（`lane/cc-eval-startup-threepart @ e0a0ae518a`，3 文件 `+671`）：启动段 = `--time-phases` 除 `teardown` 外逐相位求和（12 程序 × 2 档 × 4 后端 = **96 行 0 失败**）；`cpp` 拆三段——**翻译**（同一次调用 `--time-phases` 求和）、**g++ 编译**（树自己的链接行跑 `g++` 的墙钟，**唯一**外部进程口径、逐行标注）、**体外**（生成程序进程墙钟 − 注入 `steady_clock` 量的 `main` 体；副本在 `out/`，生成源不动）。⇒ **`cpp` 的启动是 ~2.97 s（plain）/ ~3.42 s（opt）**（编译 2.9–3.9 s、翻译 34–390 ms、体外 5–8.7 ms），**旧页把它当 4–6 ms 是误读**。
+- **`perf-e-size` 的量具落尖**（`-v2 @ b12101ab49`，合 `1ba775edbc`）：一个 MLP 训练程序、六个宽度、一次计时的 8000 步窗口；`nvm`/`fvm`/`jit` 全 rc=0 且 loss 逐位相同；**`cpp` 列按设计留空并引用拒绝原文**（`std::cpp` 还没有张量）；pytorch 同形状同 dtype、单线程。窗口读数（D1 = `n=1024`、D3 = `n=64`）本班被外来负载中止一次，重排只保这两档，**尚未落数**。
+
+## 2026-12-02：paper-data 清单回读四查（纪律，由 `lane-backend-speed` 在车 16 上提出）
+
+`benchmarks/cc/paper-data/` 的三件东西互为说明书：`columns.json`（契约）、`reread-manifest.json`（每一族现在有什么、缺什么、用什么命令取）、`reread-plan.cn.md`（夜场怎么跑）。**代码一改，这三件里就会出现"写着还不存在""写着用做不到的方法取数"的句子——这种记录比代码 bug 更伤人**，因为后来的人照错的说明书干活，还会以为自己照做了。所以：**改完代码要回读清单**。四条，任何一条不成立就算没交付。
+
+**① `must_be_written` 里每一项，路径是否真实存在。**
+比：数组里每一项的 `file` 字段与工作树里是否真有这个路径。做法：逐项 `git ls-files --error-unmatch <path>`（只认已提交的，未跟踪的不算"写了"）。反过来也要查：已经存在的驱动不该留在 `must_be_written` 里。
+实例：`size-sweep.ps1` 已在树里却仍列在 `must_be_written`；`eqsat-timer` 这个路径**从来不存在**（能力一直在 `rewrite-eqsat.mjs` 里）——两个方向的假记录各一条。
+
+**② `entries[].status` 与实际驱动是否一致。**
+比：`status` 与 `reread.commands[].run` 指名的那条命令/那个文件。做法：对 `written` 的族，把 `run` 里的可执行路径抽出来（`node <x>`/`pwsh <x>`/`benchmarks/…`）逐个 `git ls-files --error-unmatch`；对 `needs-driver` 的，确认它指名的东西确实还不存在。**`written` 底下不许出现"还不存在"。**
+实例：`perf-b1-size`、`rewrite-eqsat` 在驱动落地后仍写 `needs-driver`，`gaps` 里还写着"is to be written / need a timer this plan cannot name"。
+
+**③ `notes`/`commands` 是否还在描述旧方法。**
+比：句子描述的取数方法与现在的代码。判据不是"读起来对不对"，而是"**这个方法在物理/口径上能不能产出那个数**"。逐句问三件：(a) 命令说的那个东西还存在于命令行/驱动里吗；(b) 它测的量是否落在它声称的位置（例：`main` 之前跑的阶段，程序内 `time::timed` 段**框不住**——不是风格问题而是不可能）；(c) 是否违反读数纪律（时间只能来自程序内 `time::timed`/`--time-phases`/`std::profile`，不是包着子进程的墙钟）。命中任一条就改句子或改方法，二者选一，不能留着。
+实例：`rewrite-eqsat` 的 `commands` 原写 `camel … --time-phases=<f> (with the stage's own time::timed span around it)`；`notes` 写"the driver does not exist yet"。
+
+**④ 列与契约是否对得上。**
+比：产出的 CSV 与 `columns.json`（以及 `internal/plans/paper-data-mock/<族>.csv` 的 mock 形状）。做法：`node benchmarks/cc/paper-data/paper-data.mjs <族> [--<驱动选项> <reading>] --out <dir>` 之后跑 `check-headers.mjs --dir <dir>`，该族必须出现在 ok 里；再对一眼 mock 的列序与单位（秒/比例），以及空 cell 的数量——**空 cell 必须能在 meta 的 unreadable 里找到理由，找不到理由的空 cell 也是缺陷**。
+实例：`perf-b1-size` 从"空表 + 无驱动"变成 `n,nvm,fvm,jit,cpp` 5 列、`empty_cells=0`，`check-headers` 该族全绿；此前 cpp 列恒空是驱动三处 bug（缺 `-I`、链接库名不分平台、size 没在运行期传），**不是后端不支持**。
+
+**收口**：四条全过，才允许说"这一族的读数有说明书"；有一条不过，就把那句假记录的成本算在本次交付里——它会让下一个人按错的说明书干活。
+## 2026-12-02（报点 10:00 前）
+
+- **MLP 那一格的前提改判**：不是"只用一个核"，是**并行效率低**（`-t 16` 用 3.22 核只换 1.38×）。拆成"单线程引擎开销 × 并行收益不足"可行，但**必须同一轮同一二进制**——上一轮 torch `OMP=1` 的 15.473 s 与另一条车道测到的 26.74 s 差 42%，且那轮 runner 没记 `threads=` ⇒ **那组数作废**。
+- **`cpu/wall 0.94–0.99` 曾指向 MLP，是误读**：那是 E8 提交段与 train 的 span，不是 MLP。MLP 实测（n=1024, nvm）：无 `-t` 41.679 s / cpu 173.95 / 每段 4.17 核；`-t 16` 36.560 s / 3.22 核；`-t 1` 50.287 s / 0.99 核；torch 16 线程 5.695 s、1 线程 15.473 s。
+- **页与计划**：`mlp-e-size.md` 现在每条命令显式线程数、`:76-77` 写成数字、shakedown 六行标"不可引"（车 31）；新增 `mlp-e-size.plan.toml`（12 条 = 2 宽 × 2 侧 × 3 次，`kind=behavior`、`parallel=false`、`cores=1`，Camel `-t 1` 进 argv 与 name，torch `envs=[OMP_NUM_THREADS=1, MKL_NUM_THREADS=1]` + `expect_stdout_contains=["threads=1"]`）。
+- **结构性事实**：**Windows 上 runner 读不到 `cpu_ms`**（`[CPU] 0/12 … absent: this platform reports no per-process CPU time`）⇒ CPU 时间只能从外面量；`child_ms` 有。`--camel` 必须给**可执行文件**（runner 由 `dirname(dirname())` 反推 `CAMEL_HOME`），给安装目录会 ENOENT。
+- **段 4（E8 提交代价）**：`tiered` 与 `all` 在 10²–10⁵ **无分离**（−0.7% ~ −2.8%、无单调趋势），`cost = A − B` 是 0.299–0.313 ms 平线而 `b_median` 37 → 76–83 µs ⇒ 两侧共同开销被减掉、留常数；**"`all` 是否真生效"仍未核**（要"每次提交实际检查几张图"的计数，程序内 `commit` 也核）⇒ 这 8 行是**原始数不是结论**。10⁶ 档：`tiered` 4 次中位 **598.15 µs**、离散 22.3%、`cpu/wall 0.99`、RSS 本机未测。
+- **段 7（rewrite-eqsat）**：三列时间可测（`time_greedy 3.812 ms` / `time_eqsat 3.566 ms` / `time_saturation 95.0 ms`，**单次无离散**）；`time_saturation` 是 `--time-phases` 的相位桶（depth-0，Release 快照即可，**不需要 profile 构建**），不是进程墙钟。**计数两列 `cost_greedy/cost_eqsat` 未测**：它们读 `GRAPH_STATS` 的 `greedy_nodes/saturate_nodes`，两个驱动都不产、`B-rewrite-quality.csv` 也没有那两列。
+- **量具统一（车 29）**：四处驱动（`e8-commit-cost.mjs`、`rewrite-eqsat.mjs`、`run_e8_commit.ps1`、`run_w10.ps1`）不再边跑边测机器负载——**问负载本身就扰动被量的运行**；列保留、值为空，页写明"窗口自己的 gate 读数是负载"。`load_pct` 旧 CSV 仍带观测者效应，不可信。
+- **E8 绿灯 2/2（12-02 08:51）**：`[SUMMARY] total: 2, pass: 2, fail: 0`、`wall 557.9 s`、`jobs 1`、`tier fast`、`RUN_EXIT=0`；`probe.e8_cost_100`（`--sizes 100 --reps 5`）= `E8-COST 100,tiered,ok,` + `100,all,ok,` 234.90 ms；`probe.e8_cost_1e6`（`--sizes 1000000 --reps 5`）= `E8-COST 1000000,tiered,ok,` + `all,ok,` **557.60 s**（比预期 32 min 快）。判据断言 **`,ok,` 段**（驱动把被拒记 `refused` 仍 exit 0，不能用退出码代替）；二进制 `36de3ae926b0`、`tip 9bb277bb8f`、Release 30.0 s。
+- **门的退出码 5 来自 GPU 观察层，不是 E8**：`check=gpu-plans total=118 pass=18 fail=4 skip=96`，四条 `host_loop.nvm/fvm/jit`、`json.nvm` 因 Release 不记计数而红 ⇒ **`profile-switch` 带出的门禁外新红**。已按同形补（"二者恰一"：有计数读分节、无计数断言 `profile.cpp:547` 那句点名拒绝），枝 `lane/cc-profile-gpu-expectations @ 5986c4ee33`（1 计划文件 `+50/−4`），修后 `fail 4 → 0`、pass 18→22；落尖合并 `7665286b31`（合并树与车道树逐字节相同 ⇒ 采用车道读数）。`device_region.nvm`/`off.nvm` 未改（Release 上本就成立）；**Debug 也是 `kProfile=false`**（`build_mode.h:9`）⇒ 不把 Debug 当计数侧。
+- **`CAMEL_COMMIT_CHECK_COUNT` 落枝（12-02）**：`draft_session.cpp:2217` 的 env 开关改为 `if constexpr (camel::profile::kProfile)`，`std::getenv`/`#if !defined(NDEBUG)`/`<cstdlib>` 一并删；枝 `lane/cc-eval-readings-commit-check-count-nowrite @ 24438a53a9`（1 文件 `+6/−7`）；`git grep` 0 命中、`[PASS] registry.no_env_switches`、`--commit-check all` 仍可用（探针 Release/Debug 各 2/2、且无计数行）、`-AsMerge 3083/787/0`。旧枝 `lane/cc-eval-readings-commit-check-count @ 2c5c5ee464`（5 文件，`std::profile commit_check_counts` 参数 + 原子计数）判**已被取代**（编译期门口径下 profile 构建本就有计数），归档删；它会让 `std.cml` 改、`frontend.ast_record_changed` 连带红。
+- **`perf.linear.backend_differential` 自己的输出路径**：`--report` → `test/results/backend-differential/report-perf.json`（`reportPath()` 把 stamp 插在扩展名前 ⇒ 断言行仍含原期望子串）。枝 `lane/perf-differential-own-path @ afb6a2e1d0`（1 文件 `+9/−2`）；`check-load-class.mjs` **exit 0**、旧红那行 FAIL 消失。**"两种跑序都 PASS"不可达**：`backend-differential.mjs` 假定每条 test 有 `test.case`，而 `test/plans/perf/merge_sort_pure.plan.toml` 两条把程序放 `args[0]`、无 `case` ⇒ `path.resolve(dir, undefined)` 抛 `TypeError [ERR_INVALID_ARG_TYPE]`，`[report]` 永远写不出；`--list` 在尖 `c086f55dbb`/`0f80fdc1ba` 与枝上**同样崩** ⇒ 确定性崩溃、归元层工具。
+
+## 2026-12-02 14:34（协调者，摘要：读数批交回）
+
+- **`lane/cc-eval-readings @ b873f49f48`**（16 文件、`internal/reports/cc-prelim/` 下 `libraries`/`perf-b1-size`/`runtime-cost` 三表 + 13 份 meta 的 `machine_facts`/`reps`/`take`）：已合入 integration（`620235eb48`），b1 标 `prelim-not-quiet` 并给两个对照点（`nvm` n=50 `0.292` vs `0.170`、n=1600 `65.4` vs `89.5`，两向都偏 ⇒ 形状可用、绝对值不可比）。它作为读数枝 `--changed` 只命中一个 slow 层计划、fast 层 0 条被判红（选择面缺口，非测试失败）；该计划自身层 `-Plan test/plans/feat/docs_links -Tier all` = 27/27。
+- **`lane/cc-eval-rewrite-rows @ e7ee093293a0`**（6 文件）：`rewrite-native` 计数 `fold 52/323`、`cse 131/120`、`dce 28/79`、`inline 87/1328`（Lang/C++）；`same_graph_pct` 取 `16983cd4dc` 函数级集（与契约页 `29ea0a011` 不是同一棵树、不可逐格比）；`rewrite-eqsat` 成本 `spectral_norm 2.085`（分母由 208 改 199，旧页 1.995 作废）、`p2 1.100`、`svm 0.975`、`p3 0.947`、`p1 0.978`。28 个计时格 `absent: 待静窗`，配方见新增 `internal/reports/cc-prelim/rewrite-native-timing-recipe.cn.md`（`--time-phases` 的 `name=pass, depth=0` 桶、每侧调两次取第二条、分母为 `test/cases/opt` 里基础返回 0 的 209 个、`taskset -c 3` + reps=7 两轮）。顺带读数：`spectral_norm`/`svm` 饱和路不再报 `rewrite::extract` 内部错误，但两路仍非逐项相同（edges/bytes 差 2/8、1/4）⇒ 仍算边界外。
+- **`lane/cc-eval-stage-faults @ 1cc769df20`**（4 文件）：`stage-faults-injected` 的 10 个非法图形状 `injected=1`（口径 = 该形状被提交的非法 draft 数，取自 `test/passes/test/commit_checks.cpp` 的注入点，不是计划条数；16 条 entry 两层运行 fast 11/11 + slow 5/5 全 PASS 作证）；3 个改义形状树里无注入器 ⇒ `injected=absent`（靠 E9 差分）；`caught_difftest` 10 格 `absent: freeze night (E9 run)`；第 5/10 行是同一 draft 的两种说法、按行求和只算一次（meta 已注明）。`perf-bounds` 5 格 `absent: 计时类，工作站 night-2 窗`。
+- **`lane/cc-eval-readings-commit-check-count @ af0c388726`**（6 文件 +41/−7）：重录 `std.cml` 那行（`95f0d7e85b506337 → 7d7e7a98db4e7341`），另一行是工具按序重写造成的纯换位；重跑 `-AsMerge` 零新红、唯一红为老红；已进合并队列（本地枝、不推）。
+- **表头校验**：`check-headers.mjs --dir internal/reports/cc-prelim` = 12/13 ok，唯一失败是 `perf-startup.csv` 少 4 个行标签（`cpython`/`node`/`gxx`/`tensor`），已转 `cap-probe` 补。
+
+## 2026-12-02 15:20（协调者）perf-startup 表与 perf-bounds 量具
+\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\eps=3\）：\
+vm 26.05/144.0\、\vm 25.9/141.55\、\jit 26.1/140.7\、\prl 31.9/160.8\、\cpp 2397.3/2331.4\（\g++ 13.1.0\，12 个程序里 10 个可链；\1\/\c2\ 因 \libcamel.lib\ 是 MSVC 修饰名、与 MinGW 的 Itanium 名对不上而不计入中位——修法是给 \std::cpp\ 缺的算子补独立翻译，不做 ABI 迁就）。\cpython\/\
+ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。

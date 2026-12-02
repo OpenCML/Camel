@@ -285,6 +285,27 @@ function debugTierRequested(runnerArgs) {
     return false
 }
 
+/** The `--backends` value the forwarded arguments carry (`--backends a,b` or `--backends=a,b`), or null. */
+export function backendsAskedIn(runnerArgs) {
+    for (let i = 0; i < runnerArgs.length; i++) {
+        if (runnerArgs[i] === '--backends' && i + 1 < runnerArgs.length) return runnerArgs[i + 1]
+        if (runnerArgs[i].startsWith('--backends=')) return runnerArgs[i].slice('--backends='.length)
+    }
+    return null
+}
+
+/**
+ * The `--backends` value a `--as-merge` run forwards. A list the caller gave stands: it is what the run
+ * reads, and replacing it here is the one thing the caller cannot see (`-AsMerge -Backends nvm,fvm,jit,prl`
+ * used to reach the cases as `fvm`, and neither the printed line nor the record said so). The merge
+ * selection's own answer stands in only when no list was given. Exported so a test can decide it with
+ * fixed arguments, without a host and without a build.
+ */
+export function asMergeBackends({ askedBackends = null, wantedBackends = null } = {}) {
+    if (askedBackends !== null && String(askedBackends).trim() !== '') return String(askedBackends)
+    return wantedBackends && wantedBackends.length > 0 ? wantedBackends.join(',') : 'all'
+}
+
 /**
  * Why the last `changedFiles()` answered null, as the sentence the caller must print. The fast
  * selection used to answer this question with one word -- "cannot read" -- and then widen to the
@@ -384,6 +405,50 @@ export function loadSelectionRules() {
         }
     })
     return selectionRulesCache
+}
+
+let everywhereRulesCache = null
+
+/**
+ * The rules that apply to every file of a kind, beside whatever the first matching file rule selects
+ * (`alsoEverywhere` in the selection file): a suffix, the path prefixes and directory names it leaves
+ * out, and the plans it adds. The front-end AST record hashes every `.cml` of the repository, so a `.cml`
+ * changed anywhere reads it, whichever rule or directory the file falls under.
+ */
+export function loadEverywhereRules() {
+    if (everywhereRulesCache) return everywhereRulesCache
+    const doc = JSON.parse(fs.readFileSync(SELECTION_PATH, 'utf8'))
+    everywhereRulesCache = (doc.alsoEverywhere || []).map((rule) => ({
+        suffix: String(rule.suffix || ''),
+        except: (rule.except || []).map((entry) => String(entry).replace(/\\/g, '/')),
+        exceptSegments: (rule.exceptSegments || []).map(String),
+        exceptSegmentPrefix: rule.exceptSegmentPrefix ? String(rule.exceptSegmentPrefix) : null,
+        plans: (rule.plans || []).map((entry) => selectionPlan(entry)).filter((plan) => plan.name),
+    }))
+    return everywhereRulesCache
+}
+
+/**
+ * The plans an `alsoEverywhere` rule adds for one changed file, each with the pattern that identifies
+ * the rule (its suffix). The reason for a file has to name the rule the way the reasons of path rules
+ * do: `scripts/coverage-table.mjs` reads a row's pattern out of `rule <path> -> <plan>`, and a reason
+ * that only says which kind of rule fired leaves it nothing to read.
+ */
+export function everywhereMatches(file) {
+    const found = []
+    for (const rule of loadEverywhereRules()) {
+        if (!rule.suffix || !file.endsWith(rule.suffix)) continue
+        if (rule.except.some((entry) => file === entry || file.startsWith(entry))) continue
+        const segments = file.split('/')
+        if (segments.some((part) => rule.exceptSegments.includes(part) || (rule.exceptSegmentPrefix !== null && part.startsWith(rule.exceptSegmentPrefix)))) continue
+        for (const plan of rule.plans) found.push({ plan: plan.name, pattern: rule.suffix })
+    }
+    return found
+}
+
+/** The plans an `alsoEverywhere` rule adds for one changed file (empty when none applies). */
+export function everywherePlans(file) {
+    return everywhereMatches(file).map((match) => match.plan)
 }
 
 /**
@@ -685,6 +750,19 @@ export function plansForChanges(files) {
                 hits.push(`directory rule ${byDirectory.prefix} -> also ${plan.name}`)
             }
         }
+        // The rules for every file of a kind (`alsoEverywhere`): a path a file rule excludes keeps its
+        // exclusion here too, as it does for `also`.
+        if (!excluded) {
+            for (const match of everywhereMatches(file)) {
+                names.add(match.plan)
+                added = true
+                causes.push({ target: absoluteSelectionTarget(match.plan), kind: 'plan', file })
+                // The rule has no path prefix; what identifies it is the suffix it takes, and the
+                // reason names it the way a path rule's reason names its path -- the pattern first,
+                // so a reader (and `scripts/coverage-table.mjs`) reads the rule, then the plan.
+                hits.push(`rule ${match.pattern} -> ${match.plan} (every file of that kind)`)
+            }
+        }
         // A file the self rule deliberately excludes (a perf/GC/progen plan) is not a hole: the
     // policy is that an ordinary change does not run it. Everything else is named.
         if (added) matched = true
@@ -947,18 +1025,36 @@ export function main(argv = process.argv.slice(2)) {
             console.log(`backends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
             return
         }
+        // A `--tier` the caller gave is read only when it names the layer this run is about to take
+        // (the merge selection's own). Any other value is replaced below, and a caller who wrote
+        // `--tier fast` while the reading covered `fast,slow` read a transcript that said nothing
+        // about the widening -- the same silent replacement `--backends` was fixed for.
+        const askedTier = tierRequested(options.runnerArgs)
+        if (askedTier !== null && layerKeyOf(askedTier) !== layerKeyOf(wanted.tier)) {
+            console.error(
+                `[ERROR] --as-merge reads the layer the merge selection names (${wanted.tier}); ` +
+                    `--tier '${askedTier}' names another one and would be replaced in silence`,
+            )
+            process.exit(2)
+        }
         if (wanted.plans.length === 0) {
             console.log('[INFO] --as-merge: this branch selects no plan; nothing is started')
             process.exit(0)
         }
         console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
         options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
+        // A `--backends` the caller gave is kept: the parameter is what the run reads, and a list that
+        // is quietly replaced here is the one thing a caller cannot see. The merge's own answer stands
+        // in only when no list was given. A `--tier` gets the other treatment above, because the merge's
+        // layer is authoritative: a caller's `--tier` is accepted only when it *is* that layer, and
+        // refused otherwise instead of being replaced.
+        const askedBackends = backendsAskedIn(options.runnerArgs)
         const rest = []
         for (let i = 0; i < options.runnerArgs.length; i += 1) {
             if (options.runnerArgs[i] === '--tier' || options.runnerArgs[i] === '--backends') i += 1
             else if (!/^--(tier|backends)=/.test(options.runnerArgs[i])) rest.push(options.runnerArgs[i])
         }
-        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', wanted.backends ? wanted.backends.join(',') : 'all']
+        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', asMergeBackends({ askedBackends, wantedBackends: wanted.backends })]
         process.env.CAMEL_READING_MODE = 'merge'
         process.env.CAMEL_READING_BASE = base
     }

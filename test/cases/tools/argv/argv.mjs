@@ -265,6 +265,11 @@ function scratchTree(kind) {
     for (const rel of ['test/runner.mjs', 'test/plan-selection.json', 'scripts/old-tree-probe.mjs']) {
         fs.copyFileSync(path.join(REPO_ROOT, rel), path.join(dir, rel))
     }
+    // The files above are not self-contained: `test/runner.mjs` and the consumer written below both
+    // import `scripts/lib/changed-base.mjs`, and `scripts/old-tree-probe.mjs` copies that library
+    // into the tree it builds. A scratch tree without it fails to load rather than answering, and
+    // the reading that comes back is empty instead of the sentence under test.
+    fs.cpSync(path.join(REPO_ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true })
     const always = kind === 'always-refuses'
     fs.writeFileSync(
         path.join(dir, 'scripts', 'selection-cases.mjs'),

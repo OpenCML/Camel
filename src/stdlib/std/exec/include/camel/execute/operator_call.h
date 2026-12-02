@@ -28,6 +28,8 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 
@@ -42,33 +44,55 @@ namespace camel::execute {
 /// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
 /// variable: a run's behaviour is decided by the program, the command line and the build options
 /// (design principles 9.3), so a normal run prints nothing new and nothing outside the command line
-/// turns the print on. The back end that reads the parameter sets this before it runs.
-inline bool &execPlanCountsAsked() {
-    static bool asked = false;
-    return asked;
+/// turns the print on.
+///
+/// The counting is compiled in only by the profile build (`camel/profile/build_mode.h`): every
+/// addition stands in `if constexpr (camel::profile::kProfile)`, and a Release build discards the
+/// branch and, with it, every reference to the per-thread records -- so a normal build carries no
+/// counter and no instruction for one. Asking a build that has none for the counts says so, on the
+/// line the numbers would have been printed on, instead of printing zeros.
+///
+/// Each thread adds to its own record and the print sums the records once, after the last call
+/// returned: nothing here writes a cache line another thread reads, which is what the counts used
+/// to cost when each was one atomic. `std::prl -t 8` against a loop with one branch a round
+/// (`monte_carlo`) ran at 1.01x the single-threaded interval while those atomics were written on
+/// every call, and at 6.1x once the writes were gone.
+namespace exec_counts {
+inline bool &asked() {
+    static bool flag = false;
+    return flag;
 }
-inline unsigned long long &execPlanAskCount() {
-    static unsigned long long count = 0;
-    return count;
-}
-inline unsigned long long &planOwnerSwitchCount() {
-    static unsigned long long count = 0;
-    return count;
-}
-inline unsigned long long &execPlanCacheHitCount() {
-    static unsigned long long count = 0;
-    return count;
-}
-inline void printExecPlanCountsIfWanted() {
-    if (!execPlanCountsAsked()) {
+} // namespace exec_counts
+
+/// Turns the counts on for this run (`std::fvm counts=true`), when this build has them.
+inline void askExecPlanCounts(bool asked) {
+    if constexpr (camel::profile::kProfile) {
+        exec_counts::asked() = asked;
         return;
     }
-    std::fprintf(
-        stderr,
-        "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
-        execPlanAskCount(),
-        execPlanCacheHitCount(),
-        planOwnerSwitchCount());
+    if (asked) {
+        std::fprintf(
+            stderr,
+            "COUNTS not recorded: the operator-call counts (planOf, cache hits, owner switches) "
+            "are kept only by a profile build (`npm run profile`), and this build is not one.\n");
+    }
+}
+
+/// Prints the counts when the run asked for them. A build without them prints nothing here: the
+/// ask already answered, on the same line, when the pass parameter was read.
+inline void printExecPlanCountsIfWanted() {
+    if constexpr (camel::profile::kProfile) {
+        if (!exec_counts::asked()) {
+            return;
+        }
+        const camel::profile::counters::ThreadCounts total = camel::profile::counters::totals();
+        std::fprintf(
+            stderr,
+            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
+            static_cast<unsigned long long>(total.execPlanOf),
+            static_cast<unsigned long long>(total.execPlanCacheHits),
+            static_cast<unsigned long long>(total.planOwnerSwitches));
+    }
 }
 
 /// Where one operator call stands in the plan it runs in: `node` is the operator node the plan laid
@@ -101,16 +125,26 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     // the record was reused for another version, and the count below is what makes such a run say
     // so instead of leaving a number nobody reads. With the share on the version's record it stays
     // 0.
-    const bool heldOwner = layout->execPlanOwner != nullptr;
+    //
+    // The question is asked of the borrow, not of the share: `execPlanOwner` is a `shared_ptr` the
+    // filling thread assigns under `execPlanAtVersion`'s lock, so a reader outside that lock would
+    // be reading an object another thread writes -- and a run on several threads (std::prl) does
+    // exactly that. `execPlan` is published once with a release store after the share is taken and
+    // is only ever read, so it answers the same question with no lock: non-null means this record
+    // already had its share before this ask.
+    const bool heldOwner = layout->execPlan.load(std::memory_order_acquire) != nullptr;
     bool asked           = false;
     const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if (asked) {
-        ++execPlanAskCount();
-        if (heldOwner) {
-            ++planOwnerSwitchCount();
+    if constexpr (camel::profile::kProfile) {
+        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+        if (asked) {
+            ++counts.execPlanOf;
+            if (heldOwner) {
+                ++counts.planOwnerSwitches;
+            }
+        } else {
+            ++counts.execPlanCacheHits;
         }
-    } else {
-        ++execPlanCacheHitCount();
     }
     return plan;
 }
@@ -141,10 +175,13 @@ inline OperatorCallSite siteOfNode(
     GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
     bool asked       = false;
     const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if (asked) {
-        ++execPlanAskCount();
-    } else {
-        ++execPlanCacheHitCount();
+    if constexpr (camel::profile::kProfile) {
+        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+        if (asked) {
+            ++counts.execPlanOf;
+        } else {
+            ++counts.execPlanCacheHits;
+        }
     }
     return OperatorCallSite{plan, frame, node};
 }

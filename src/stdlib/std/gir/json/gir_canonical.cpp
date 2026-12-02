@@ -59,6 +59,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <bit>
@@ -339,8 +340,30 @@ class CanonicalDocument {
         }
     }
 
+    /// A fixed-size digest of a key: what a graph's key carries about its callees' keys. The keys
+    /// are refined by feeding each round's keys back into this one (`orderGraphs`), and a graph
+    /// that calls itself -- every recursive program, `benchmarks/rq1/binary-trees` among them --
+    /// puts the key of the round before into the key of this round, so a key written out whole
+    /// doubles its length every round: sixteen rounds of a program whose graph's shape is already
+    /// kilobytes is an unbounded string and a process that never comes back. The digest keeps the
+    /// fact the rounds exist for -- a callee's content reaches the key of the graph that calls it,
+    /// however deep the chain is -- in a length that does not grow. It is a fold, not a reading:
+    /// the order it gives two graphs of different content is still decided by their content, and
+    /// the order it gives two graphs of one content was never decided at all (the comment on
+    /// `orderGraphs` says so).
+    static std::string keyDigest(std::string_view key) {
+        // FNV-1a, 64 bits: no dependency, the same digest on every platform, and enough of them for
+        // the number of graphs one program holds.
+        std::uint64_t hash = 1469598103934665603ull;
+        for (const unsigned char byte : key) {
+            hash ^= static_cast<std::uint64_t>(byte);
+            hash *= 1099511628211ull;
+        }
+        return std::format("{:016x}", hash);
+    }
+
     /// A graph's key at this round: its shape and, after each callee, the key that callee had in
-    /// the round before.
+    /// the round before, folded to a digest (see `keyDigest`).
     std::string
     graphKeyOf(GCGraph *graph, const std::unordered_map<const GCGraph *, std::string> &previous) {
         const GraphShape &shape = graphShapes_.at(graph);
@@ -350,7 +373,7 @@ class CanonicalDocument {
             if (callee == nullptr)
                 key += "-";
             else if (const auto at = previous.find(callee); at != previous.end())
-                key += at->second;
+                key += keyDigest(at->second);
             else
                 key += "?";
         }
@@ -1335,7 +1358,7 @@ class CanonicalDocument {
             const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *join = nodeIdOf(graph, body->join);
+            const std::string *join = nodeIdOf(graph, graph->view().branchValueOf(ref));
             return json{
                 {"arms", body->armCount},
                 {"pair", join == nullptr ? json(nullptr) : json(*join)}};
@@ -1344,7 +1367,7 @@ class CanonicalDocument {
             const auto *body = graph->nodeBodyAs<GCJoinBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *brch = nodeIdOf(graph, body->brch);
+            const std::string *brch = nodeIdOf(graph, graph->view().branchOf(ref));
             return json{
                 {"arms", body->armCount},
                 {"pair", brch == nullptr ? json(nullptr) : json(*brch)}};

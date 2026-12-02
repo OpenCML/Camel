@@ -39,6 +39,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cstring>
@@ -873,6 +874,11 @@ bool buildTransposeMember(
         // value is written, because the other arm reads it too. The map is filled while a branch is
         // reversed (source region -> new region).
         std::unordered_map<uint32_t, uint32_t> forwardRegionOf;
+        // What the arms of a reversed branch landed on a value that stands in the region the branch
+        // stands in (or outside it) and that is no stop: the branch answers it beside the stops'
+        // cotangents, and its caller -- the walk of that region -- takes it as a cotangent of the
+        // value, right after the call. (value, cotangent), in the order the branch answered them.
+        std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> pendingHome;
         forward = [&](gc_node_ref_t ref) -> gc_node_ref_t {
             if (ref >= nodeCount) {
                 return rt::kInvalidNodeRef;
@@ -1946,7 +1952,7 @@ bool buildTransposeMember(
                     // is reversed. A branch read as a value has nothing to hand back.
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Join) {
+                if (function->view().isBranchValue(ref)) {
                     // A control node inside the region: the cotangent of a join is the cotangent of
                     // the chain downstream of it, and which arm produced the value decides which
                     // arm's chain receives it. The reversal the top of the graph uses is called
@@ -2002,6 +2008,10 @@ bool buildTransposeMember(
                             }
                             const gc_node_ref_t partCotangent =
                                 transposeBranchInRegion(ref, part, stops);
+                            for (const auto &landed : pendingHome) {
+                                deliver(landed.first, landed.second, ref);
+                            }
+                            pendingHome.clear();
                             if (!armsOk || partCotangent == rt::kInvalidNodeRef) {
                                 return {};
                             }
@@ -2010,6 +2020,10 @@ bool buildTransposeMember(
                     }
                     const gc_node_ref_t branchCotangent =
                         transposeBranchInRegion(ref, local[ref], stops);
+                    for (const auto &landed : pendingHome) {
+                        deliver(landed.first, landed.second, ref);
+                    }
+                    pendingHome.clear();
                     if (!armsOk || branchCotangent == rt::kInvalidNodeRef) {
                         return {};
                     }
@@ -2420,7 +2434,14 @@ bool buildTransposeMember(
             // cotangent leaves the loop through the escapes, and a node of an arm is not a node the
             // rest of the round can read. So each arm keeps its own escapes, and the branch answers
             // them beside the stops' cotangents: an arm that did not reach a value answers its zero.
-            const bool carryEscapes = allowEscapes;
+            const bool inLoop       = allowEscapes;
+            const bool carryEscapes = true;
+            struct RestoreAllow {
+                bool &flag;
+                bool previous;
+                ~RestoreAllow() { flag = previous; }
+            } restoreAllow{allowEscapes, allowEscapes};
+            allowEscapes = true;
             std::vector<std::vector<std::pair<gc_node_ref_t, Escape>>> armEscapes(arms.size());
             std::vector<uint32_t> builtRegions;
             std::vector<gc_node_ref_t> answers;
@@ -2510,6 +2531,10 @@ bool buildTransposeMember(
             for (size_t u = 0; u < escaped.size(); ++u) {
                 const gc_node_ref_t member = componentReadOf(
                     walkCtx, readTypes, closed, static_cast<uint32_t>(1 + u));
+                if (!inLoop || executingRegionOf(*function, escaped[u]) == joinRegion) {
+                    pendingHome.emplace_back(escaped[u], member);
+                    continue;
+                }
                 auto &slot = escapes[escaped[u]];
                 if (slot.cotangent == rt::kInvalidNodeRef) {
                     gc_node_ref_t from = rt::kInvalidNodeRef;
@@ -2940,9 +2965,9 @@ bool buildTransposeMember(
                     }
                 }
                 const gc_node_ref_t ctJoin = cotangent[ref];
-                const auto arms            = function->withInputsOf(ref);
-                const auto normBranch      = function->normInputsOf(ref);
-                if (arms.size() < 2 || normBranch.empty()) {
+                const auto arms            = function->view().armResultsOf(ref);
+                const gc_node_ref_t branch = function->view().branchOf(ref);
+                if (arms.size() < 2 || branch == rt::kInvalidNodeRef) {
                     refuse(TransposeRefusalCause::Join);
                     os << " arms=" << arms.size() << '\n';
                     return false;
@@ -3016,6 +3041,10 @@ bool buildTransposeMember(
                     if (placed == rt::kInvalidNodeRef) {
                         return false;
                     }
+                    for (const auto &landed : pendingHome) {
+                        addCotangent(landed.first, landed.second);
+                    }
+                    pendingHome.clear();
                     addCotangent(stopPorts.front(), placed);
                     break;
                 }
@@ -3023,6 +3052,10 @@ bool buildTransposeMember(
                 if (join == rt::kInvalidNodeRef) {
                     return false;
                 }
+                for (const auto &landed : pendingHome) {
+                    addCotangent(landed.first, landed.second);
+                }
+                pendingHome.clear();
                 // The arms answer one cotangent each, and the join is theirs to merge. The
                 // transposed function's answer is one cotangent per parameter the transposition
                 // answers for, so the join's single value is wrapped in the one-slot tuple the
@@ -4496,7 +4529,10 @@ bool buildTransposeMember(
                     // add into the same sum when they are delivered (the collection above). The sum
                     // is the type's own: `:tangent/add_arr` for an array, the scalar's own addition
                     // for a number.
-                    regionParts.push_back(accumulate(accType, accPort, entry.second.cotangent));
+                    regionParts.push_back(accumulate(
+                        accType,
+                        accPort,
+                        enterStateType(entry.second.cotangent, accType)));
                     componentTypes.push_back(accType);
                 }
                 // The reverse loop counts its rounds in its own state, first, because that is the

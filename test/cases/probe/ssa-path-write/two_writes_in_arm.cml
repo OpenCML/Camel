@@ -1,0 +1,37 @@
+/**
+ * The shape the join carries when one branch writes two `var`s: the join has one value slot, so the
+ * two declarations reach it as a tuple of them -- each arm fills the tuple, and after the join each
+ * name reads its own member of it. The arm taken writes 1 and 2, so the answer is `3`.
+ *
+ * `half` is the same shape with an arm that writes nothing: a declaration an arm leaves alone hands
+ * the join the value it entered the branch with, so the arm taken gives `7 + 200` and the other
+ * gives `1 + 100`.
+ */
+func pick(n: int) => int {
+    var x = 0
+    var y = 0
+    if n > 2 then {
+        x = 1
+        y = 2
+    } else {
+        x = 3
+        y = 4
+    }
+    x + y
+}
+
+func half(n: int) => int {
+    var x = 7
+    var y = 100
+    if n > 2 then {
+        x = 1
+    } else {
+        y = 200
+    }
+    x + y
+}
+
+func main() sync {
+    'pick(1) = {} pick(3) = {}'->format<pick(1), pick(3)>->println
+    'half(1) = {} half(3) = {}'->format<half(1), half(3)>->println
+}

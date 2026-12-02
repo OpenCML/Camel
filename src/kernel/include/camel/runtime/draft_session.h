@@ -154,6 +154,21 @@ class RuntimeGraphDraftSession {
     void noteMadeGraph(GCGraph *graph);
     /// The graphs this transaction made, in the order they were made.
     const std::vector<GCGraph *> &madeGraphs() const { return madeGraphs_; }
+    /// Records what a graph that was made by copying another one copied: the source graph, and for
+    /// each node of the copy the source node it came from (`kInvalidNodeRef` for a node the copy
+    /// added). The caller reads that off the draft it copied with -- the draft dies at the encode,
+    /// and this record outlives it -- and the commit reads it to answer for the pairs of accesses
+    /// the source already left unordered, which a graph this commit made whole has no version to be
+    /// compared against (`commitViolation`, `derivedFrom`). A record that names no node, or whose
+    /// source is the graph itself, is not kept: the copy is then a graph with no derivation, and
+    /// every pair it carries is judged as new.
+    void noteDerivation(
+        const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources);
+    /// What `graph` was copied from, or null when this session copied nothing into it.
+    const GCGraph *derivationSourceOf(GraphId graph) const;
+    /// The source node of `node` of `graph`, for a graph with a derivation. Empty when there is
+    /// none: every node of it is judged as new.
+    std::span<const gc_node_ref_t> derivationNodesOf(GraphId graph) const;
     /// The ids of the graphs this session made itself (`adoptGraph`, `noteMadeGraph`), and of the
     /// graphs it adopted from a program that declared them made (`adoptProgram`, see
     /// `Program::madeGraphs`) and that the work table then holds: what a commit records on the
@@ -242,10 +257,15 @@ class RuntimeGraphDraftSession {
     size_t recordedEdits() const;
     /// Encodes the edited closure into a new program and returns it. The program is the commit's
     /// own: nothing replaces a program the context or any other holder has, so a holder of the
-    /// program the session started from is not affected by it. The new program lives as long as something
-    /// reaches it: the session that made it (ProgramHold), a function value over it, or the
-    /// pipeline's own hold until the next settle.
-    const Program *commit();
+    /// program the session started from is not affected by it. The new program lives as long as
+    /// something reaches it: the session that made it (ProgramHold), a function value over it, or
+    /// the pipeline's own hold until the next settle.
+    /// `declaration` is the type this commit answers the effect question against, when the caller
+    /// states one (a block answers for the type its position declares); left null the graph's own
+    /// type is the declaration. It is the one place the question is decided: no second path judges
+    /// a published body against the type it happens to carry.
+    const Program *commit(
+        const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false);
     /// The program the drafts of this session would publish as they stand, encoded but not judged
     /// and not delivered: the graphs `commit` judges, before any of its checks. A pass whose edit
     /// gives a body an access its type does not name (`tiles`: a device submission writes the
@@ -278,7 +298,9 @@ class RuntimeGraphDraftSession {
     GraphTransaction &ensureDraft(GCGraph *graph);
     /// `commit` and `prepared` are the same run of the encoder, and `staged` is the one thing that
     /// tells them apart: true stops it after the encode, before the checks and the delivery.
-    const Program *runCommit(bool staged);
+    const Program *runCommit(
+        bool staged, const camel::core::type::FunctionType *declaration = nullptr,
+        bool declarationStated = false);
     /// Refuses a draft whose operator port names a node the draft does not have: a graph version
     /// cannot be written around a reference to nothing, and the guard that judges a pass's program
     /// promises to refuse exactly this shape. Throws, so the pipeline names the pass that made it.
@@ -318,6 +340,13 @@ class RuntimeGraphDraftSession {
     /// order they were made: they are delivered by every commit of the session, the closure being
     /// the graphs the root reaches and these.
     std::vector<GCGraph *> madeGraphs_;
+    /// The derivations this session recorded (`noteDerivation`), by the id of the graph it made:
+    /// the source graph, and for each node of the copy the source node it was copied from.
+    struct Derivation {
+        const GCGraph *source = nullptr;
+        std::vector<gc_node_ref_t> nodeSources;
+    };
+    std::unordered_map<uint32_t, Derivation> derivations_;
     /// The ids of the graphs this session encoded for itself (`adoptGraph`): the record a commit
     /// carries to the program it hands back. Mutable because `adoptGraph` is a const operation on
     /// the work table and this is the book it keeps of it.

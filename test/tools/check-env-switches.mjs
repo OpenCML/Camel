@@ -42,6 +42,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
 import { isRunnerOutput } from './runner-output.mjs'
+import { scanDirs, ENGINE_PARTS } from '../../scripts/lib/source-roots.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -52,7 +53,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 // as much as a source file is, and the environment does not care which of them a read sits in. The
 // tool and the scripts are not: a tool's own switches are its command line. The spellings of both
 // layouts are listed so a checkout of either is read; a root the tree does not have is skipped.
-const ROOTS = ['src/kernel', 'src/parse', 'src/compile', 'src/stdlib', 'kernel', 'parse', 'compile', 'lib']
+const ROOTS = scanDirs(ENGINE_PARTS, REPO_ROOT)
 const SKIP_DIRS = new Set(['.git', 'out', 'node_modules', 'third_party', 'build', 'sdks'])
 const SOURCE_EXTENSIONS = new Set(['.c', '.cc', '.cpp', '.h', '.hpp', '.hh'])
 

@@ -10,6 +10,8 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/pass/runtime_sched.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 
 #include <algorithm>
 #include <atomic>
@@ -121,8 +123,9 @@ namespace ctx = camel::core::context;
 // refusal repeats, it is reported as what it is (`consecutiveGiveUps_`: the heap is not being
 // collected). After a collection the next one starts no sooner than twice the time it took.
 //
-// Not covered (as before graphs ran as tasks): the collection the allocator runs inside an
-// allocation that finds the heap full; it does not go through a poll.
+// A full birth space only asks for a collection and lets the object be born old, so one runs only
+// where a thread polls a safepoint -- and graph work polls through this handshake, not straight
+// into the allocator, or the world is not stopped while it collects.
 // The part of a run that one fault ends (docs/technical/33_fault_isolation.md, 3.6). The run has
 // a root domain; every fault-isolation node opens one for the call it makes. Tasks belong to
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried
@@ -143,6 +146,10 @@ class TaskflowGcGate {
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
         // recursion that is too deep).
         uint32_t callDepth = 0;
+        // Forked scopes this activation runs below (see forkDepthCeiling). A scope deeper than the
+        // ceiling runs inline on the thread that reached it: a recursion stops splitting where a
+        // task per level would cost more than the level's own work.
+        uint32_t forkLevel = 0;
         // Bounds of this thread's native stack (0: unknown).
         uintptr_t stackLow  = 0;
         uintptr_t stackHigh = 0;
@@ -407,6 +414,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::atomic<bool> failed{false};
         // Calls open on the thread that runs the scope; its tasks continue from there.
         uint32_t parentDepth = 0;
+        // Forked scopes this scope is below, plus its own split: its tasks continue from there.
+        uint32_t parentForkLevel = 0;
         // The fault domain of the thread that runs the scope.
         TaskflowFaultDomain *parentDomain = nullptr;
     };
@@ -414,7 +423,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<PlanItem> items; // linear order
         // Runs inline on the calling thread, in linear order: its items are totally ordered,
         // or it has no two unordered items worth a task each (see the granularity rule at
-        // graphIsHeavy).
+        // graphIsHeavy), the halves of a divide-and-conquer recursion included.
         bool sequential = true;
         std::vector<std::vector<PlanItem>> chains;             // parallel scopes only
         std::vector<std::pair<uint32_t, uint32_t>> chainEdges; // chain -> chain
@@ -436,8 +445,50 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t normBegin = 0;
         uint32_t end       = 0;
         bool prepared      = false;
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`). A fact of the graph version, read once
+        // here like the two declarations above so the call itself asks nobody.
+        bool outsideRegionKernel = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
+    /// What the linear walk does at a node, worked out once when the plan is built: the node's kind
+    /// and, for an operator, the two declarations that decide how it is run (`isMarked`,
+    /// `callsGraphs`) are facts of the graph version, not of the round. Filled beside `opers` in
+    /// buildGraphPlan, from the same `ExecPlan` snapshot, and rebuilt with the plan when a graph
+    /// version changes.
+    enum class LinearAction : uint8_t {
+        Skip,            // Data, Port, Loop: the value is in its slot already
+        Call,            // Func, Call
+        MarkedOper,      // the scheduler runs the element calls itself (`:mark/...`)
+        CallsGraphsOper, // the operator calls graphs: it owns the region around the call
+        LinearOper,      // an operator whose function is a plain pointer: executePreparedOperator
+        LinearNode, // any other node kind the walk dispatches on (a JOIN, a GATE, a conversion)
+        Brch,       // the walk selects an arm here
+    };
+    /// One topo index, prepared: what the walk does there and everything the call needs, read
+    /// from the graph version once when the plan is built rather than once per node per round.
+    /// A data node is `Skip` and its step is left empty; the walk still meets it in `topo` (the
+    /// arms' till/skip bookkeeping counts positions), so there is one step a topo index.
+    ///
+    /// What the operator call would otherwise re-derive per call, per round: the data slot the
+    /// result is published in (`dataIndexOf`), the two argument spans (`plan.opers`), the result
+    /// type and the node's attributes (two `GCGraph` chunk lookups), the operator's id
+    /// (`setCallOperator`), whether the operator calls graphs (a table lookup -- a fact of the
+    /// version) and whether its position has rows to apply (two plan vectors).
+    struct LinearStep {
+        camel::core::type::Type *resultType = nullptr; // setResultType, from the graph version
+        uint32_t resultSlot                 = 0;       // where the call's value is published
+        uint32_t withBegin                  = 0;       // indexes into plan.operArgs
+        uint32_t normBegin                  = 0;
+        uint32_t end                        = 0;
+        uint32_t attrs                      = 0; // the node's attributes, as read then
+        camel::core::OperId oper            = camel::core::kNoOper;
+        uint8_t action                      = static_cast<uint8_t>(LinearAction::Skip);
+        bool hasRows                        = false; // refActionsAt its position is not empty
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`), read once with the rest of the facts.
+        bool outsideRegionKernel = false;
+    };
     struct GraphPlan {
         camel::runtime::GCGraph *graph = nullptr;
         // The execution plan of the graph version, shared with the other back ends. Held here,
@@ -456,8 +507,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::unique_ptr<PlanScope>> scopes; // [0]: top level
         std::vector<PlanBranch> branches;
         std::vector<camel::runtime::gc_node_ref_t> topo;
+        /// Per repetition of the execution plan: 1 when its rounds may run in blocks on the pool
+        /// (an EACH whose regions hold no other repetition and no tail call), 0 when it must run
+        /// the linear way. Filled when the plan is built, read by the linear walk without a lock.
+        std::vector<uint8_t> eachInBlocks;
         camel::runtime::gc_node_ref_t lastNode = camel::runtime::kInvalidNodeRef;
-        bool lastNodeIsJoin                    = false;
+        bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
         // The FUNC nodes in tail position (sorted): the tail value itself, or a call whose
         // result reaches the tail JOIN only through forwarding GATEs and nested JOINs, with
@@ -468,6 +523,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // once the node has run.
         std::vector<PreparedOper> opers;
         std::vector<camel::runtime::gc_data_idx_t> operArgs;
+        /// Per topo index: what the linear walk does there. The walk meets the same nodes every
+        /// round of an `each`; looking their kind and their operator's declarations up again in
+        /// each round is what a repetition of tiny rounds paid for 55-60 ns a node (see
+        /// runNodesInRange). One step a topo index, filled in buildGraphPlan: the action, and
+        /// everything the operator's call needs read from the same graph version.
+        std::vector<LinearStep> linearSteps;
         /// The function of each operator node, by node reference, resolved the first time the node
         /// runs: null until then. A plan is a value and keeps no table a back end writes in place,
         /// so the table a run fills in is the run's, kept with the graph version it belongs to.
@@ -536,8 +597,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // ---- Granularity ----------------------------------------------------------------------
     //
     // A scope runs as a task graph only when it has at least two items with no path between
-    // them that are each worth a task: a higher-order operator, a call of a heavy graph, or a
-    // branch one of whose arms contains such an item. Every other scope runs inline.
+    // them that are each worth a task: a higher-order operator, a call of a heavy graph, a
+    // self call of a graph that has two such self calls, or a branch one of whose arms contains
+    // such an item. Every other scope runs inline.
     //
     // A graph is heavy when its body, or the body of a graph it calls directly or indirectly,
     // contains a higher-order operator (`:mark/...`), an operator of a module (a URI with a
@@ -545,7 +607,13 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // a call of a function value (the callee is not known when the plan is built). A graph
     // that only does built-in arithmetic, comparisons and calls of such graphs (the body of
     // `fib`) is light: a task per call costs more than the call. A recursive graph is
-    // therefore heavy exactly when its body is heavy apart from the recursive calls.
+    // therefore heavy exactly when its body is heavy apart from the recursive calls -- except
+    // for the two halves of a divide-and-conquer recursion: they are siblings whose values do
+    // not feed each other and each receives a piece of a value (a `slice` of the argument), and
+    // the language says such halves run concurrently, so a graph whose scope holds two such self
+    // calls is worth a split even when its body is otherwise light. A recursion that passes
+    // scalars divides nothing and keeps the old judgement. Granularity above that split is the
+    // depth ceiling's business.
     //
     // Decided once per graph when its plan is built; nothing is measured at run time.
     // CAMEL_TF_FANOUT_ALL=1 switches the rule off (every scope that is not totally ordered
@@ -556,8 +624,35 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     bool graphIsHeavy(camel::runtime::GCGraph *graph);
     bool boundedLight(GraphPlan &plan);
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
-    // helpers (reported with CAMEL_TF_GC_STATS).
-    std::atomic<uint64_t> taskGraphsRun_{0};
+    // helpers (reported with CAMEL_TF_GC_STATS). Counted in the profile build only, one record per
+    // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
+    // counter here at all, and the run's line says so instead of printing a zero.
+    camel::profile::counters::ThreadCounts taskGraphBaseline_;
+    // The same records one per thread, and the run's own clock: what `reportThreads` needs to print
+    // each thread's busy time for this run and what is left of the run's wall after it.
+    std::vector<camel::profile::counters::ThreadCounts> threadBaseline_;
+    int64_t threadReportStartNs_ = 0;
+    // What each thread did with its time and where a run can wait: one line per reading group the
+    // profile build keeps (per-thread busy time against the run's wall, the frame pool's traffic,
+    // the GC gate's waits). A Release build prints the line that says these are not recorded
+    // instead of a zero.
+    void reportThreads();
+    // How deep a recursion may still split into task graphs: a scope whose activation is below more
+    // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
+    // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode
+    // side -- and set once per run, never from a measured time (design principles 3.6: the
+    // granularity of parallel scheduling is not atomic; a task for every small call costs more
+    // than it saves).
+    uint32_t forkDepthCeiling_ = 0;
+    // Task graphs this run may still start. The ceiling above bounds the shape of one recursion;
+    // this bounds the total, so that no program can turn its work into an unbounded number of tasks
+    // (a scope per level of a recursion is one way, a loop of parallel regions is another). When it
+    // runs out, the scopes it would have split run inline on the thread that reached them. Read
+    // from the shape of the machine like the ceiling above, not from a measurement.
+    std::atomic<uint64_t> taskGraphBudget_{0};
+    // Reserves one task graph of the run's budget; false when it is spent (the scope then runs
+    // inline).
+    bool takeTaskGraphBudget();
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //
@@ -603,9 +698,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the interpreter of the calling thread instead of evalGraph. What the two sides agree on
     // at that boundary is written at TaskflowBytecodeHandoff::call.
     //
-    // CAMEL_TF_BYTECODE=0 switches the hand-off off (every graph is evaluated by the
-    // scheduler, as before); it is also off under CAMEL_TF_LINEAR and while an execution
-    // observer or the inspection mode is active. CAMEL_TF_DIAG=1 prints the decision per graph.
+    // The pass parameters switch it: `std::prl bytecode=false` turns the hand-off off (every
+    // graph is evaluated by the scheduler, as before 4.3.3), `linear=true` asks for the
+    // node-by-node evaluator, and `diag=true` prints the decision per graph. It is also off while
+    // an execution observer or the inspection mode is active. (The environment variables these
+    // three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are gone:
+    // pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
     /// Classifies the graphs reachable from `root`, compiles the serial ones -- and the graphs of
     /// a loop with nothing to fork, which run as one sequential call of the same image -- and
@@ -655,6 +753,31 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void runLinearBody(
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region);
+    /// Runs the repeating chain of `plan` that starts at `loop.begin` on the pool: the rounds are
+    /// given out in blocks, each block runs in a frame of its own, and the join the loop's payload
+    /// names decides what the rounds' results become (exec_plan.h, ExecLoop::Join). `false` when
+    /// this repetition must run the linear way after all.
+    bool runEachInBlocks(
+        GraphPlan &plan, const camel::runtime::ExecLoop &loop, ctx::Frame *frame,
+        TaskflowGcRegion &region);
+    /// The nodes of the linear order in [from, to), run in `frame` on the calling thread: one
+    /// region of a graph whose whole order is not walked. A branch inside the range takes its arm
+    /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
+    void runNodesInRange(
+        GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
+    /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
+    /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
+    /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
+    static LinearAction
+    linearActionOf(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref);
+    /// The whole work of an operator node that is neither marked nor calls graphs: the function
+    /// the plan resolved it to, called with the argument spans the plan prepared, its rows
+    /// applied, and its value published in the slot the step names. Falls back to
+    /// `executePreparedOperator` the first time the node runs (the operator is looked up by URI
+    /// then). The region is the caller's: this enters none.
+    slot_t runLinearOperator(
+        const GraphPlan &plan, const LinearStep &step, camel::runtime::gc_node_ref_t nodeRef,
+        ctx::Frame *frame);
     void executeCallNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         TaskflowGcRegion &region);
@@ -701,14 +824,21 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::span<const camel::runtime::gc_node_ref_t> topoNodes);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
+    // The answer is the node's value for a caller that runs the node on its own thread: a copy of
+    // what the node left in its own slot. A node whose body waits for a flow it put on the executor
+    // answers NullSlot instead -- its value is only in the slot, because nothing may cross that
+    // wait on the waiting thread's stack (executeLinearNodeBody, the default branch).
+    // `region`: the region the caller holds, when it holds one. A node that waits for a flow leaves
+    // it for the wait and enters again after it: a thread never waits for another task while it
+    // holds a region (taskflow.h, "Regions and the gate"), so the wait is made with none.
     slot_t executeLinearNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
     /// The node itself, with no count around it: `executeLinearNode` runs its position's rows after
     /// it, the way `executePreparedNode` does for the task path.
     slot_t executeLinearNodeBody(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
     /// Runs a marked operator by the way its declaration says it calls its function; the value of
     /// `attempt` (which the scheduler runs itself), nullopt for the others (their result is in
     /// the node's slot).

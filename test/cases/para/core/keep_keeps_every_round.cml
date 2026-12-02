@@ -1,0 +1,24 @@
+/**
+ * A kept repetition: `each for i in 0 .. n if c do i` runs its rounds with no order between them and
+ * keeps, in round order, the result of every round whose condition holds -- so the kept results of
+ * neighbouring rounds must not overwrite each other. Forty repetitions over 3000 rounds, most of them
+ * kept; the count and the sum of what was kept are both checked.
+ */
+
+func kept(n: int, k: int) => int[] {
+    return each for i in 0 .. n if (i + k) % 3 != 0 do i
+}
+
+func weigh(xs: int[]) => int {
+    return len(xs) * 1000000 + xs->reduce<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>
+}
+
+func repeat(n: int, left: int, total: int) => int {
+    return if left == 0 then total else repeat(n, left - 1, total + weigh(kept(n, left)))
+}
+
+func main() sync {
+    println('keep_keeps_every_round total={}'->format<repeat(3000, 40, 0)>)
+}

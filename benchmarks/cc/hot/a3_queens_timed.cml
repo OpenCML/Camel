@@ -1,0 +1,43 @@
+// Queens (A)/(B), D-1201-107 ①: the search is one `time::timed` call (whole nanoseconds, design
+// principles 3.4); start-up, parse and -- in the `whole` run -- the `std::opt` pass are outside it.
+//   camel a3_queens_timed.cml std::fvm --arg n=8              // (A)
+//   camel a3_queens_timed.cml std::opt std::fvm --arg n=8     // (B)
+//
+// The three board arrays are made inside `load`, so their construction is inside the span: a `var`
+// parameter has to be given a variable, and a variable made in `main` cannot be handed on through
+// the one-argument function `timed` takes (a closure captures a value, not the name). That is 3n
+// writes of zero (n is 8 at most) against a search of milliseconds, and it is the one part of the
+// frame that is not the search itself.
+import { timed } from time
+
+func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int sync {
+    return if c == n then 1 else {
+        let r = loop r = 0, total = 0 while r < n do {
+            let free = rows[r] == 0 && up[c + r] == 0 && down[c - r + n - 1] == 0
+            if free then {
+                rows[r] = 1
+                up[c + r] = 1
+                down[c - r + n - 1] = 1
+                let below = place(c + 1, n, rows, up, down)
+                rows[r] = 0
+                up[c + r] = 0
+                down[c - r + n - 1] = 0
+                (r + 1, total + below)
+            } else (r + 1, total)
+        }
+        r.1
+    }
+}
+
+func load(n: int) => int sync {
+    var rows: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    var up: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    var down: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    return place(0, n, rows, up, down)
+}
+
+func main(n: int) sync {
+    let (r, nanoseconds) = timed(load, n)
+    println(r)
+    'BENCH load_ns={}'->format<nanoseconds>->println
+}

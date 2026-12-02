@@ -1,0 +1,40 @@
+// `monte_carlo.cml` with the simulation timed inside the program: the comprehension that runs the
+// streams is one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
+// reading is the simulation and no clock is read by hand around a stretch of the graph. The sum over
+// the per-stream hits and the print are outside the call; the streams are a comprehension (nothing
+// orders one against another), so the call is the part a scheduler is answerable for.
+//
+// The first line is the case's own data line, so a leg that simulates wrongly cannot pass by
+// printing a plausible duration: only the last line, the reading, differs between legs.
+//
+// `seeds` is the unit count, and is what a window sweeps: eight and sixteen are the sizes the
+// readings used first, and sixteen is all a machine with more than sixteen cores can split, so
+// `seeds=112` is the same work per stream with four streams for each of twenty-eight threads. `m` is
+// the work of one stream and does not change with the size.
+
+import { timed } from time
+
+func stream_hits(seed: int, m: int) => int sync {
+    var a = seed * 7919 + 1
+    var b = seed * 104729 + 3
+    var hits = 0
+    loop k = 0 while k < m do {
+        let x = (a * 48271 + 12345) % 2147483647
+        let y = (b * 48271 + 7) % 2147483647
+        let u = x % 1048576
+        let v = y % 1048576
+        hits = hits + (if u * u + v * v <= 1099511627776 then 1 else 0)
+        a = x
+        b = y
+        k + 1
+    }
+    return hits
+}
+
+func main(seeds: int, m: int) sync {
+    let simulate = func (u: int) => int[] { [ stream_hits(s, m) for s in 0 .. seeds ] }
+    let (per_seed, nanoseconds) = timed(simulate, 0)
+    let total = loop acc = 0 for v in per_seed do acc + v
+    println(total)
+    println(format<nanoseconds>('mc_ns={}'))
+}

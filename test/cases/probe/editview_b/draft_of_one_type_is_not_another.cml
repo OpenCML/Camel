@@ -16,7 +16,7 @@ func inc(x: float) => float {
 
 func wrong(f: (x: float) => float) => ((x: int) => int)! {
     let d = open(f)
-    return commit::<(x: int) => int>(d)
+    return commit::<(x: int) => int, (x: int) => int>(d)
 }
 
 func main() => int {

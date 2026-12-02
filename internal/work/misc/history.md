@@ -182,3 +182,317 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 两辆小车交回：①lane/misc-tensor-when-import@455cab34e0（	ensor.cml:25 加 is_function）已落尖 6d9f3f8ecc；②lane/module-ref@3827a1325d——模块把自己的 pass 当值，按模块名 + pass 名解析，只 3 个文件（	ake_module_pass.cml 23+、pass_as_value.plan.toml 15+1−、st_hashes.txt 1+），计划 eat.modules.pass_as_value 13/13、-AsMerge 119/119、.lane 337 B、新增红 0。交回自报了一处**期望错**：xpect_stdout_exact = "taken: f" 漏尾部换行（程序输出是 	aken: f\n），改成 "taken: f\n" 并入同一笔未推的提交，程序输出逐字节未变、不是放宽判据。
 
 同一天同一形状的另一例：CustomRule 的 ExitTypeMismatch 与 opt::inline 的 PassInternalError 都要按"正常工作"修，不用具名拒绝收场。
+## 2026-11-30T23:05+08:00 协调者：
+module-ref 车换底重读，E8 车换底只留基准笔
+- `lane/module-ref@48c771fa1d`（基 `6c973be4d8`）：三件套 `A take_module_pass.cml` / `M pass_as_value.plan.toml` / `M ast_hashes.txt`，+38/−1；`.lane` 337 B、`commit` 与枝尖一致、`119/119`、新增红 0；`[INFO] --as-merge: 3 plan(s) read whole against 6c973be4d83a` 与基一致。`ast_hashes` 那一行是**新用例必须有的记录**，不是"改了 `.cml` 没重录"那类缺口的重复。
+- `lane/e8-heldgraph` 换底撞两处冲突，根因不是"别人改了我改的文件"而是**实现已整批在 integration 上且更新**（`36d7ce2f7f` 与 `d4ad815798` 同题；36 文件里 27 个逐字节相同、9 个是 integration 多 27 行含 `carriesSeveralWritings()` 守卫）。按 `rebase --onto` 只保留 `benchmarks/e8-commit/` 一笔（`36a3aa5c4f`，2 文件 +235）。它的 `-AsMerge` 构建绿、doc-links 绿，但**计划选择面为空（exit 2）**：`test/plan-selection.json` 没有规则覆盖 `benchmarks/**`；按决策者口径认这个读数、判"免读车"，不生 reading。
+- 建枝上游隐患：`git checkout -b X origin/integration` 会把上游设成 integration，一条裸 `git push` 就直推集成 ⇒ 建枝给裸 sha 或立刻 `--unset-upstream`，交回前 `@{upstream}` 应报 `no upstream configured`。（`camel-lane` 里已有这条，是派工没写"先读 skill"。）
+
+## 2026-12-01T01:20+08:00 枝审计交回、陈旧名清理、主检出产物按决策者指令删除
+**① 枝审计**（`lane-misc`，页在 `D:\Temp\branch-audit.md`，755 行，命令可复跑；取数时 `origin/integration @ c06817d29626`）：90 个名字来自 `internal/work/**` 的 `branches=` ——**48 陈旧名**（`git rev-parse --verify <名>^{commit}` 不通过）、**23 在办**、**15 已落地**（枝尖是线的祖先或 `git cherry` 全 `-`）、**4 合后笔被改写**（线上有以该枝名为**完整词**的 merge）。四个信号都要看：`+` 不等于"在办"（`dm/test-kinds` 的 `+` 两笔线上有命名 merge）；`git cherry` 只比补丁、看不出"合后改写"。**假阳性**：`lane/block-identity` 曾被 `Merge lane/block-identity-case` 误判落地 ⇒ 信号 4 要求名字是完整词。
+**② 清理**：`branches=` 里 **49 个陈旧名已删**（11 个 `item.toml` 各改 1 行，`git diff --check` 干净）；**已落地枝删 6 条**（`commit-walk`、`docs-examples-self-contained`、`iv-block-commit`、`pass-as-function-jit-with-arguments`、`rq2-four-stage`、`struct-keyed-access`、`tools-work-items-merged-state`）+ **带命名 merge 的旧枝 3 条**（`dm/autodiff-a7`、`dm/autodiff-a7-fwd`、`dm/test-kinds`）；**11 条被工作树占着删不掉**（`autodiff-else-if-chain`、`case-threads`、`function-value-signature`、`jit-exec-onto-invoke`、`onnx-append-reverse`、`pass-as-function-3b`、`pass-as-function-step4`、`perf-w-readings`、`w11-ptq`、`editview-commit` 等）——**树不空就不删**（铁律 12）。
+**③ 主检出 17 个未跟踪产物按决策者指令删除**（`D-1201-031`：负责人原话"我的主检出随时保持干净即可，有东西可以删"）：15 个 `*.onnx` + `子 目录/嵌套 文件.txt` + `数据 文件 🐪.txt`，连空的 `子 目录` 一并删；删前核过**全是未跟踪、无已跟踪改动**，删后 `git -C D:\Projects\Camel status --porcelain -uall` = **0 行**。**常规检查已加**：每轮报告批看一次该检出的 `status --porcelain -uall`，未跟踪产物直接删；**已跟踪文件被改动则先列改动与来源，不直接 `checkout` 掉**。
+**④ 产生它们的测试要修，不只删**（`D-1201-030`+`D-1201-031`）：找出写进当前目录的那几条 ONNX 导出与路径用例，**改成写各自的临时目录并在结束时清掉**；读数三条——点名（计划名+用例名+`file:line` 写文件那句）、**改后跑完当前目录清单与跑前一字不差**、**构建机同核**不再往检出根写。
+## 2026-12-01T03:30+08:00 CWD 产物修好并配上"防再犯"自测（`D-1201-030/031/035`）
+**17 个产物的三处来源点名完毕**：12 个 `.onnx` = `test/cases/modules/onnx/ort_*.cml` 的 `export_model<out: '名字.onnx'>`（`ort_const_under_as.cml:68-70`、`ort_duplicate_outputs.cml:68/71/74/77`、`ort_struct_casts.cml:92…104`）；2 个路径文件 = `env_paths.cml:18/25`（`cwd + '/...'`，`cwd = get_cwd()`）；3 个 cc 模型 = `trained_mlp.cml:67`、`cc/save_matches_export.cml:21` 的 `get_env('MODEL_DIR') ?? '.'`——**这两份 `.cml` 在当前基线上编译不过**、且两个宿主都给了目录，属**残留**。
+**为什么 12 个 `.onnx` 不能改成相对的 `format<dir>`**：翻译趟原文拒绝——`translation pass 'onnx::export_model' refused the graph: the output path … is a value computed by ':str/format', not a constant of the graph; name the model file` ⇒ **只能由宿主给每个用例单独目录**（python 驱动 `cwd=tmp`；sweep 每用例一目录，`scripts/check-plan-refs.mjs#worker`）。**`D-1201-035` ②：导出路径必须是图里的常量这条不改。**
+**修法与读数**：`env_paths.cml` 写文件的基目录改成 `get_env('CAMEL_TEST_TMPDIR') ?? cwd`（打印的 `cwd=` 与读回仍同一条路径）；构建机修前从检出根启动 ⇒ `0 → 14` 条，修后 ⇒ **0**；真跑 4,436 用例时 `[TREE] clean … 0 before, 0 after, 1050 directories watched`。
+**防再犯（`D-1201-035` ②）**：`test/tools/case-writes-stay-out-of-the-checkout.test.mjs`——**自测进程的 CWD 就是检出**，把 ONNX 用例起在**自己的 `mkdtemp` 目录**里，断言 8 条：camel 在/用例在/**用例 exit 0**/**三个模型确实写进那个目录**（否则"检出里没有"对"没跑的用例"也成立）/检出里没这三个名字/检出 `git status --porcelain -uall` **跑前跑后一字不差**；**反向验证**（把宿主目录那层去掉）⇒ 8 checks / 3 failed（`+ ?? affine.onnx` 等原文）⇒ 它不是空断言。注册进 `test/plans/feat/tools/selfchecks.plan.toml` 一条、`tier = "fast"`（`plan-inventory` 的账本要求：每个 `*.test.mjs` 都要由 `feat/tools/selfchecks` 起；**不跑的自测不算测试**，且这个缺陷对用例自己的判据隐形，只有合并门读得到）。
+**两处红都是按门给的路径修的、判据一次没动**：`frontend.ast_record_changed`（改 `env_paths.cml` ⇒ AST 快照变，只重录 `83679309b7a972ef → 3379bdaac64cc643` 一行）；`check-doc-links`（引用要 `文件#符号`，不能写行号 ⇒ 改成 `check-plan-refs.mjs#worker`、`ort_const_under_as.py#main`）。
+**`plan_refs_sweep` 的 CPU 预算（`D-1201-035` ①）**：`cpu_ms 359520` vs `cpu_limit_ms 350000`（= `timeout/4`）、`meta.json exit_code: 0`、判据三项全绿 ⇒ **跑完但超预算 2.7%**；**不改计划、不改 runner**，记读数；真要动归决策者。
+## 2026-12-01T02:45+08:00 闭包读盒那条用例：四路显式复读全绿；并查出一条**量具口径**——门的默认只读 `fvm` 一路
+
+**① 用例本身（结论：不改任何东西）**：`test/cases/effects/value_made_after_a_call_captures_its_version.cml` 显式点名四路（`-Backends 'nvm,fvm,jit,prl'`）跑 `feat/compile/effects_syntax`：
+```
+[PASS] callback.value_made_after_a_call_captures_its_version.nvm 44.17 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.fvm 38.21 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.jit 50.28 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.prl 44.77 ms
+[SUMMARY] total: 103, pass: 103, fail: 0   RUN_EXIT=0
+[provenance] tip a106fa02d6d2… | binary built 2026-12-01T01:07:50+08:00
+```
+它的断言是**字符串精确**的（`assert(out === '5')`）+ `backends_agree = ["exit_code","stdout_normalized"]` ⇒ 四路每一路打出的都是 `5`。**程序、期望、`backends_agree` 一律没动**；树 0 行、未提交。
+
+**② 这条查出来的量具口径（重要，报决策者）**：`test/tools/run-tests.mjs:1315` 的 `--backends` **默认是 `fvm`**——
+```
+--backends <list>|all  (comma-separated; default fvm: of the cases that expand over back ends,
+only these back ends run, and `all` runs every one)
+```
+⇒ **多后端条目在默认门里只跑 `fvm` 一路**（`nvm/jit/prl` 根本没启动）。所以：
+- `.lane` 里 `callback.value_made_after_a_call_captures_its_version` 只有一行 `.fvm`，这**不是"另外三路也绿"，是"另外三路没跑"**；
+- 任何"四路一致"的说法，**只有在显式 `-Backends nvm,fvm,jit,prl` 或 `--backends all` 的读数下才成立**；
+- 这与"读不到 ≠ 没变化"（铁律 13）同族：**默认过滤导致"没跑"看起来像"通过"**。
+**处置**：不改门的默认（改判据归决策者，铁律 18）；凡是需要在多后端上成立的结论，读数里必须写明 `-Backends` 用了什么。
+## 2026-12-01T03:00+08:00 b 类两件的核对结果：b-6 的对象**已被删掉**；树上还有 **77 处顶层 `var`**
+
+**b 类 6（`0,2,2,2,2` 那条断言）**：**没有可改的对象**——那条断言读的是图文档的 `flags` 备忘字，而**备忘位与读它的机制**由 `72da642438`（2026-11-28 18:17，已在 `origin/integration`）一起删掉：`graph.h` 4 行（`kGraphFlagGatesDissolved`）、`draft_session.cpp` 8 行、`gir_canonical.cpp` 1 行、两个测试脚本各 1 行，并从 `cxx_isolation.plan.toml` 删 70 行、`camel_passes.plan.toml` 删 4 行（`git show --stat` = 7 files, 13+/77−）。现在全仓 grep `0,2,2,2,2` / `0,0,2,2,2` / `2,2,2,2,2` **无输出**；`cse.by_cpp` / `.by_camel`（`fold` 同）**断言文字已逐字一致**，唯一差别是报错前缀 `std::cxx::cse: ` / `opt::cse: `——那是**指名哪份实现**，不是两种期望。现状读数：`cxx_isolation + camel_inline`、`-Tier all` ⇒ `37/37/0`、`RUN_EXIT=0`。
+**判**：**什么都不加、不提交**（车道建议 (b)，我采纳）——注释里指一个已删的机制会变成幽灵引用；"11-28 删了什么"属于历史，历史在提交信息里。
+
+**b 类 1（顶层 `var`）**：全量扫描 `test/cases/**` + `benchmarks/**` 的全部 `.cml`（行首 `^(export\s+)?var\s+[A-Za-z_]`）⇒ **77 处、65 个文件**：`test/cases` 70（`linear` 23、`modules` 16、`effects` 15、`compile` 10、`opt` 4、`consistency` 1、`tools` 1）+ `benchmarks` 7（`rq3/autodiff` 6、`parallel/cases` 1）。
+⇒ `D-1201-023` 的转换**在树上还没落地**（这是事实记录，不是缺陷）；**谁都不许顺手改**，含 `var-paths` 正在改的那 16 条。
+
+**连着决策者 `D-1201-049①` 的判词**：`effects/value_made_after_a_call_captures_its_version.cml` 的盒是**模块顶层 `var counter = 1`** ⇒ 按他的口径，这是"正在删的'顶层 var = 模块资源'残留，`var-paths` 落地后程序本身就被拒" ⇒ **这条不改形状、不标 `known_fail`、不动期望**（四路显式读已全绿）；真正要修的是另一条 `effects/handle_read_after_a_call_in_a_closure.cml`（盒是 `state::Ref`，已在修）。
+## 2026-12-01T03:20+08:00 闭包读盒（`state::Ref`）静默错：根因落在一处**只对 `var` 有的规则、对 `Ref` 盒缺一维**
+
+**同源读数（当尖 `a160d8b60eb7` 重建后，与决策者的读数逐字一致）**：
+```
+原程序 handle_read_after_a_call_in_a_closure.cml
+  std::nvm [5 | 1]   std::fvm [5 | 1]   std::jit [5 | 1]   std::prl [5 | 5]
+判别实验（闭包造在 call 之前）probe_order.cml
+  std::nvm [1]       std::fvm [1]       std::jit [1]       std::prl [5]
+```
+⇒ 上一版"prl 也是 1"是**旧二进制**，记账消掉；**判别实验把"创建时快照盒内容"这个假设排除**：造在写之前也读 `1`（这次是对的）⇒ 真正的问题是**读被排到写之前**（无冲突边）。
+
+**根因（`src/compile/src/gir/builder_call.cpp`）**：
+```
+:3258-3263  "A function called directly brings its captured variables with it: the call uses each of
+             them, and writes those the function writes, exactly as if they were `var` arguments."
+            captured = capturedUsesOf(targetGraph)
+:3264-3269  "…a read written before the call was not ordered before it, and a read written after it
+             did not take the version the call made."      ← 这段注释已经描述过同一类缺陷
+:3271-3300  addArgumentCaptures(...)   把"实参函数值所捕获的名字"并进本次调用的 captured 集
+:3288-3290  captures_.find(value.get()); if (end) return;     ← 只并登记过的
+:3292       for (origin : summary->second.variables)          ← 只遍历 variables
+```
+⇒ **`Ref` 盒的捕获既不在 `variables` 里、也没有"读了/写了哪个盒"这一维**：`through_a_closure` 里 `read()` 这次调用**不被记为读 `second`** ⇒ 与 `f()` 那次写之间没有冲突边 ⇒ 读排在写之前 ⇒ 印 `1`；而 `straight` 里的 `state::get` 直接写在函数体里，走普通节点依赖 ⇒ 印 `5`。**同一个程序两种写法、两个答案，正是"值/形状不该决定答案"的又一例。**
+
+**窄版改法（已派）**：`captures.cpp` 的 `capSummary` 为**盒捕获**加一维（这个闭包读/写了哪些 `Ref` 根），在 `:3292` 与 `variables` **并列**并入；**只在 `state::get`/`state::set` 这类盒操作上生效**。验收四条：原程序四路全 `5`、判别实验四路全 `5`、`effects_syntax` 全绿、`-AsMerge` 对最新红表逐名 `newReds=0`；**期望与实现同车**改成 `5\n5`、`backends` 补 `prl`、去掉 "A defect record" 措辞。通用版（所有捕获名都进足迹）影响调度面广，**冻结前不许升**，要决策者裁。
+## 2026-12-01T02:34:00+08:00 口径：事项记录里的时刻一律取"提交时刻"，不再手写
+
+**发现**：`internal/work/*/history.md` 里 12-01 之前那些手写的时刻**不可靠**——今天这一轮我连写了五个 `T03:55 / T04:05 / T04:15 / T04:20 / T04:40`，而对应提交的真实时刻是 `02:28:46 / 02:29:33 / 02:31:14 / 02:31:36 / 02:32:48`（相差约一个半小时）。已把这五处改回**提交时刻**。更早的条目里还有 `T04:45`、`T08:45`、`T09:10` 这类晚于当前时刻的值，来源已不可考，**不逐个改**（没有依据的判断不如留原样）。
+**规矩**：写事项记录时，标题里的时刻取**这笔提交的 `git log` 时刻**，不凭记忆手写；手写时刻只有在"那一刻有别的证据"（读数文件、`.lane` 的 `created`、宿主日志）时才用。
+**另**：`0d90ce5191` 的提交标题写"the round from 01:30 to 03:40"，那个区间也是手写的、不准（实际这一轮约 `02:20–02:35`）；它已推上 integration，**不重写已推提交**，记在这里更正。
+## 2026-12-01T02:42:00+08:00 `dm/` 四辆：一辆落尖、一辆已在尖上、两辆撞冲突退给决策者
+
+尖 `4265ebebe0 → 356b08e9a9`。逐辆：
+- **`dm/startup-2` 已装**（`merged 1` / `pushed yes`；免读 `31 plan(s), 1 red, 0 new`；换底 `2cb5798b60` 7 笔零冲突；trace `scanned 25 files, 102 comment lines, no trace`；`.lane` `mode=merge` / `base=4265ebebe0` / `dirty=0` / `total=4951 pass=4930 fail=1`）；
+- **`dm/cc-supplements @67982547f3` 已在 integration 上**（`merge-base == 枝尖`、own=0）⇒ 无内容可装，跳过；
+- **`dm/access-atomic @879873f857`（8 笔、behind 192）装不了**：换底后 `--diff-filter=U` 有 10 个文件，直并 `merge-tree --write-tree` 也 `exit 1` ⇒ 不是手法问题。冲突面：`docs/reference/camel-for-ai-diagnostics.md`、`gct/builder_expr.cpp`、`gir/builder.h`、`runtime/error/diagnostics/messages/runtime.cpp/.h`、`runtime/resources.h`、`runtime/resources.cpp`、`test/passes/test/atomic.cpp/.h`、`parse/golden/ast_hashes.txt`（最后一个是生成物）；
+- **`dm/each-syntax @e76313c803`（7 笔）只差一个文档页**：唯一冲突 `docs/diagnostics.md`（另一条同题枝 `varpaths-m1` 也撞它）。
+**处置**：合并位不碰 `dm/` 内容；已退给决策者重基——`each-syntax` 那页**取上游 + 重生成**（`docs/diagnostics.md` 是生成物，手工挑两段代码块必红）；`access-atomic` 的 `ast_hashes.txt` 同样换底后重生成。
+**教训**：`docs/diagnostics.md` 一条生成物在同一天里撞了**两条枝**（`dm/each-syntax` 与 `lane/varpaths-m1`）⇒ 凡是枝上带这一页的，交回前都要按"落地前那一刻重生成"的口径走（口径已在 `docsgen/` 绿有保质期那条里，这次是它在普通枝上的同一形状）。
+## 2026-12-01T02:57:00+08:00 一次差点丢文档的操作（记下来当规矩）
+
+**发生了什么**：我把两个 `docsgen/` 页（论文数字审计、未合枝清点表）并进文档枝时，**HEAD 还停在 `tmp` 上**（上一轮推完忘了切回 `docs/notes6`），两笔合并与一次重生成全落在了 `tmp`；下一轮我又用 `git checkout -B tmp origin/integration` 把 `tmp` **重置**回当尖 ⇒ 那三笔（`64e6c5c11f` 合并、`38dc21a9be` 合并、`d804e3f3c6` 重出索引）**从所有引用上掉下来**，只在 reflog 里。
+**怎么救回来的**：`git reflog show tmp` 找到 `d804e3f3c6`，确认对象还在（`git cat-file -t` = commit）；然后在 `docs/notes6` 上**重新做**那两笔 `merge --no-ff docsgen/…` + `node scripts/reports-index.mjs --write`，再把被落在 `tmp` 上的那条事项记录 `cherry-pick` 回来；最后从 `origin/integration` 重建 `tmp`、合并 `docs/notes6`、推。**结果核过**：尖 `cfe907a613` 上两页都在（`git ls-tree --name-only origin/integration internal/reports/`），`pending=0`。
+**规矩（三条）**：
+1. **提交前先看 `git rev-parse --abbrev-ref HEAD`**：文档提交只允许落在 `docs/notes6`；`tmp` 只用于"推之前那一刻"的合并，**推完立刻切回**。
+2. **`git checkout -B <同名>` 会吞掉该引用上不在别处的提交**——`tmp` 这种短命枝上永远不要攒东西，攒了就要先 `merge` 进 `docs/notes6` 再重置。
+3. 掉下来的提交**先 `git reflog` + `git cat-file -t` 确认对象还在**，再决定"重做"还是"捡回来"；这次重做比捡回来干净（捡回来会把 integration 的合并带进文档枝）。
+## 2026-12-01T03:12:00+08:00 闸开了：未合 26 → 19，删枝 6 条（含一次"活已落地"的判重）
+
+**降下来的路**：批二 4 辆 + `module-ref` 落尖（未合 26 → 22），再按清点判据**存档删枝**到 19。
+
+**删枝 6 条（都先打 `archive/<名字>` 标签再删）**：
+| 枝 | 判据 |
+|---|---|
+| `lane/editview-commit`、`lane/pass-as-function-step4`、`lane/prl-map-fault-order` | `git cherry` **+0**（内容全在尖上，标题逐字对上游的 `*-m1` 合并） |
+| `lane/e8-heldgraph` | `ahead=0`，已被批二吃掉 |
+| `lane/cc-capture-table` | 9 个文件**逐字**都在 `lane/cc-coverage-table` 的 14 个里，超集已落尖 |
+| `lane/edit-block-g` | **活 12-01 02:00 已整体落地**：src 在 `689d7e6fec`、四个 probe 名在 `68b4a5601e`；枝上 3 笔是旧版；红的归属——`editview.sec2_log` 早于枝基（晋级红表 99/102/103 连续有），`sec2_log_effect_exceeds_declared` 是枝自带的新名字没绿 |
+
+**一条判重的方法（这次真正管用的）**：**先问"它的活是不是已经以更完整的形式落地"**——`git log -S'<新符号>' --oneline origin/integration -- <目录>` 指到的提交若改的是同一批文件且更全，就判重/判弃；`git cherry` 只能判"同一 patch 已合"，**判不出"旧版被新版取代"**。
+**一条合并位的教训**：`merge-tree` 测到 clean **不等于能并**——测完之后尖又动了（`module-ref` 刚落），3-way 就撞 ⇒ **测完立刻装，装前重新 fetch**；否则让 `merge-batch` 自己重做 3-way。
+
+## 2026-12-01T03:12:00+08:00 闸开后开的两条枝（按 `D-1201-051` ② 的授权）
+
+1. **`lane/opt-fixpoint`**（W10 修法）：`fold_rounds`/`cse` 改"一轮内不动点 + 工作列"，提交点不动，两份实现同步改，`budget` 按轮累计；判据含**新增 4k 档必须返回**。硬边界：**"效应保持说不清就停、报我"**——这一条比绿更重要。
+2. **`lane/cc-readings-repro`**（"读数在、程序没了"）：只碰 `benchmarks/`；`benchmarks/w10/` 三个文件**逐字**从 `70fbbaa9d9` 取回并重跑、与尖上 `w10-counts.csv` **逐列比**（不一致即停）；W1 只核 `run_cell.sh` 缺什么、试跑一格，**不发明新驱动**。
+## 2026-12-01T05:45:00+08:00 主检出 16 项未跟踪残留：派了判定（未删）
+主检出 git status --porcelain -uall 长期显示 16 项未跟踪（ffine.onnx、walk.onnx、子 目录/、数据 文件 🐪.txt 等），车道们"未动它们"但没人判过来源。已派一条车道做只读判定（列清单 + git log -S/grep 判来源 + 三分类建议：删 / 入库 / 加 .gitignore），**不删任何东西**；.gitignore 的改动要先经协调者批。
+**风险（判据）**：若测试把产物掉在仓库根 ⇒ 某个测试没在临时目录里跑（缺陷）；若用例输入没入库 ⇒ 别人跑不出来。"未动"不等于"没问题"。
+
+## 2026-12-01T05:35:00+08:00 16 项测试残留判完并删除；🐫/🐪 名字错误改正
+**残留位置更正**：那 16 项**不在主检出**（主检出 status -uall 0 行），在池子槽 Camel-wt\console-res；全部 mtime **11-30 23:12**，早于修复提交 3c56fa89bb（11-30 23:49:42）37 分钟 ⇒ **修前遗留债**。判：**删 16/16**（已 git clean -f -- <16 个名字>，删后 status -uall 0 行，未碰那行已跟踪改动 internal/tools/prl-width.ps1）；**入库 0 项**（git grep 证明这些名字只出现在 <out: 写侧）；**.gitignore 不加**（?? 行本身就是警报，因已修且有防再犯自测）。
+**名字错误（一字符）**：文档与内部记录把文件名写成 🐫（双峰），而 nv_paths.cml:21 写的是 🐪（单峰）⇒ 按 🐫 grep 现场一无所获。已改：docs/test-plans.md:2396、internal/archive/pending-work.cn.md:449、internal/work/misc/history.md:194（协调者）+ scripts/check-plan-refs.mjs:44、	est/tools/tree-guard.mjs:12-13、	est/cases/tools/tree_guard.mjs:146（车道，lane/misc-emoji-name-mismatch @ e0eb659883，4 处）。自测 	ree_guard 改前改后 rc=0（那条自测在 **slow** 层，-Tier fast 选不中）。
+**一个自己踩的坑**：用 PowerShell [char]0x1F42B 做替换时把三个文件写成**空文件**（ConvertFromUtf32 的长度与 WriteAllText 的承接没核），已 git checkout -- 恢复并改用 node 重做，逐个核「替换 1 处、字节数不变」。
+
+## 2026-12-01T06:10:00+08:00 诊断覆盖两条红：补 3 条名钉、删 2 条假码，两门转绿
+枝 `lane/diag-coverage-pins @ 0a4985ded9`，只改 3 个**计划文件**（`scripts/` 一个没动，`PINNED_COVERAGE_RECORDED` 仍 16），`+8/−5`。
+**两门**：`diagnostics-catalog --coverage-check` rc=1（`4 problem(s)`：2 条"声明了没有用例提及" + 2 条"钉了不存在的码"）→ **rc=0**；`--pinned-coverage-check` `318 of 340 (3 named exception(s), 19 with no assertion)` → **`321 of 340 (… 16 …)` rc=0**。
+**19→16 是哪三个**（按引入笔查，不是随手挑）：`689d7e6fec` 带进的 `DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，与 `a6d4f48234`/`96792bbb7f` 的 `JitExecHasNoKernel`；三条都用 `expect_diagnostic_name` 钉在已有用例上（`probe/editview.plan.toml` 两条、`feat/opt/jit_compile.plan.toml` 一条）。**没有调门槛**。
+**两条假码**：`RuntimeDiag::First`/`Late` 全仓只出现在那四行计划里，`registry.tsv` 从没有过、也不是改名（用例里是用户 kind `fail('First', …)`）⇒ 删掉"钉不存在码"那半句，保留消息断言与"不出现 a later round"。
+**唯一剩红是先在的**：`catalog.doc_is_generated` ⇒ `--verify-doc` rc=1（`docs/diagnostics.md` 落后于 `registry.tsv`，命令只读 registry 与 doc、不读计划），跟着 `17059b116b` 来；处置归合并位：每批装完跑 `--write` 再核 `--verify-doc`，变了随批提交。
+
+## 2026-12-01T08:0x 两条整层红暂时没有车道（按 owner 记在基线页，冻结后第一条）
+
+`internal/reports/red-baseline.tsv` 里 `modules.checkpoints/native_state_checkpoints` 与 `mm.capacity/capacity.fold_clone_limit` 两行写的是"unassigned (first item after the freeze)"：盘上**没有**这两片的在办车道，而按铁律 6（`lane/` 未合 22 > 20）现在**不开新车道**，所以它们**只记归属、不派人**。冻结后第一条活按这两片开。
+
+## 2026-12-01T08:1x 三条真缺陷记在案（两条慢层、一条 SIGABRT），冻结前不修的两条写清理由
+
+**一、`grad_captured_var_written.macro.opt` SIGABRT（`module.cpp:106` `!handle->disposed()`）**
+· 二分（`--first-parent`，7 步）：第一个坏的合并是 `65ca2583a8`，它只带进一笔 `b59dcd8fea`（var-paths：顶层 `var` 被拒 + 把 handle 访问键并进资源记账）。
+· 一次修复尝试（只改 `placeCalleeCapture` 的判类：`nodeGraphOf(at) == graph`）**无害但不治病**：`.macro.opt` 照崩，而 `handle.read_after_a_call_through_a_closure` 四后端 × 3 次仍全绿（12/12）⇒ 该收窄与崩点无关，已撤销。
+· 根因（交回原话）：give-back 的行被摆在**调用点**，而"这个盒子要活到闭包的**最后一次调用**"计划看不见；`loopRepeatingAlong`… 准确说 `loopRepeatingOver`（`exec_plan.cpp:1559`）只回答"位置在循环里重复、值在循环外卖"，回答不了"最后一次读包在一个**被反复调用的闭包**里"。释放点本体在 `applyRefEntriesForLoopExit`（`exec_plan.cpp:2089-2103`），触发在 `applyRefEntriesOfOpenLoops`（`:2126`）。
+· 判定：**冻结前不修**（无证据的改动在资源记账上风险大于收益），**留红、不挂 `known_fail`**；论文"求导正确性"一段必须如实写这一条；**冻结后第一条**修。
+
+**二、`trans.cpp/agree_with_fvm` 两侧印两种文本（真缺陷）**
+· 178 个程序里 4 个不一致：解释器印签名 `(x: int) => int pure`，生成的 C++ 印 identity `Function(graph=inc, tupleSlots=0)`。
+· 候选笔 `4741f73119`（11-30 13:44）把解释器侧 `print.cpp` 改成签名口径，并同笔加了三个 `function_value_text_*.cml` 用例，但**没碰生成侧**：`function_emitter.cpp:1663` 仍硬写 identity，`standalone/format.h:201` 照抄 `f.text()`。
+· 只在 `tier = "slow"` 检查（`cpp.plan.toml:53`）⇒ **快层从未看见**。已派生成侧的修复。
+
+**三、`trans.print_determinism/gir_prints_one_hash` 指向已删程序（真缺陷，改用例即可）**
+· 74 ms 就红：`Cannot open file test/cases/linear/byref/captured_write_graph.cml`，一个进程都没起来。
+· 根因：`b59dcd8fea`（今天 06:30）删了该程序（连 `captured_write_order`/`captured_write_value` 三个、308 行，无改名），而用例脚本第 27 行仍指向它（那一行最近一次改动是 11-19 的 `41977e25de`）。
+· 修法在**测试用例**（换一个仍在的 byref 程序，或整条删），属元层，已报决策者等一句。
+
+**三条的共同教训**：两条慢层红的"唯一检查在慢层"，而合并门只读快层 ⇒ **快层全绿不等于这些事是对的**（`D-1201-065` ③ 的又一次例证）。
+
+## 2026-12-01 `rules.every_exported_rule_enters_the_check` 的 4 倍余量（`task-640`，`D-1201-074 ⑦`）
+
+- 红的是它的**毒化副本**：`test/plans/feat/mm/gc_poison_sweep.plan.toml` 的 `[[sweeps]]` `timeout_scale = 20`，副本超时 = 20 × 源条目 `timeout_ms`。
+- 判据原文：`run-tests.mjs#timeoutMarginVerdict`，`cpuMs * TIMEOUT_MARGIN > timeoutMs` 即红，`TIMEOUT_MARGIN = 4`。
+- 算式：实测 `312,687 ms` ⇒ ×4 = `1,250,748` > 旧副本超时 `1,200,000`（3.84×，差 50,748 ms）；源需 ≥ 62,537.4 ⇒ 取 **75,000** ⇒ 副本 **1,500,000 = 4.80×**（cpuMs 长到 375,000 仍守 4×）。
+- 改动：**只**把该条目 `timeout_ms` 60000 → 75000（`expect_*`/`case`/`args` 未动），注释写同一段算式；`git diff --stat` 1 文件 +6/−1。
+- 读数：源条目 `[PASS] 2.81 s`（⇒ 75 s 是真界不是放水）；`[SUMMARY] total: 60, pass: 44, fail: 0, skip: 16`；毒化副本 `[PASS] poison:modules.rules:rules.every_exported_rule_enters_the_check 364.95 s`，`total: 165, pass: 149, fail: 0` ⇒ 整个 `rules` 计划在毒化下全绿，没有第二条撞 4× 线。`RUN_EXIT=0` 两次；`check-plan-fields` `findings=0`。
+- 一支为读**单条**毒化副本而做的**选择性收窄**（临时把 sweep 的 `plans` 收成 `["../modules/rules.plan.toml"]`，跑完 `git checkout --`、`status=0`、提交里没有它）：改的是**选择**不是输入，副本仍由 sweep 自己生成（`timeout_scale` 照旧）。**以后同类做法必须写清、不许默认发生。**
+- 枝 `lane/rules-timeout-margin`（内容 `2503d7ca59`）；**待补 `-AsMerge` 枝面读数后排车**。
+
+## 2026-12-01 整层命令里 `-Backends` 的全面审计（`task-642`，只读）
+
+机制（都可自查）：`test/tools/run-tests.mjs:1242` 默认 `backends: ['fvm']`；`internal/tools/camel-remote.ps1:2532` 不给 `-Backends` 就一个字都不传，`:2540` 只在给了才打印 ⇒ **整层漏写时工具不吭声**，唯一线索是 `[SUMMARY]` 里的 `back end not selected: N`。两个参数都是 **2026-11-29 `95054b67a7`** 一起落地的 ⇒ 11-29 之前的报告缺它**不等于当年漏跑**（当年默认全后端），但今天照抄会无声退化成 fvm。
+
+审计结果（`git grep` 命中 43 行）：
+- **要照抄的命令 10 处：7 缺 3 有**。缺的七处已由协调者改（加 `-Backends all` / `--backends all`）：`2026-12-01-paper-submission-checklist.cn.md:29/63`、`2026-12-01-paper-numbers-copyable.cn.md:38/99/125`、`2026-12-02-paper-number-provenance.cn.md:84/108`，并在三页各加一段"口径更正"说明**旧读数（`5053 / 5048 / 8520` 那一族）是 fvm-only 层**、与基线 `16276` 不可直接比。有的是 `2026-12-01-w6-freeze-night-commands.cn.md:118`、`internal/tools/w6-freeze-night-dry-run.ps1:110`、`2026-12-01-daily-all-126f9065f2.cn.md:17`。
+- **历史读数 28 行全缺**（11-29 前 25 行当年无此参数，读数有效、命令今天照抄才退化）；其中 `2026-11-29-the-whole-tree-in-one-reading.cn.md:3`（`-Tier all`、`total: 16336`）与 `2026-11-02-a-lambdas-rest-parameter.cn.md:580` 最像整层。唯一合格的历史引用是 `internal/work/prl-parallel/history.md:73`。
+- `internal/tools/*.ps1` 里**没有任何一处**用 `-Plan test/plans`/`all` 真跑整层（`gpu`、`--changed` 的 `smoke+feat` 兜底不算）。
+- 一条结构性问题：冻结页 `:43/:60` 的判据句是**对的**，但它 `:41-42` 让人"照 copyable 页的命令逐条跑"，而 copyable 页那 3 条正是缺的 ⇒ **判据对、被它指过去的命令错**。这类"判据页指着命令页、命令页与判据不一致"的接缝，改写时要把命令**内联在判据旁边**。
+
+## 2026-12-01T11:00:00+08:00 本地 Debug 构建今天不可用（缺 Debug 版 CPython 导入库），用 `-Config Debug` 绕
+
+**现象**（车道树 `Camel-wt\editview-block-type`，`npm run debug`）：
+```
+FAILED: python/Debug/_camel.pyd
+lld-link: error: could not open 'python312_d.lib': no such file or directory
+clang++: error: linker command failed with exit code 1
+ninja: build stopped: subcommand failed.
+```
+**根因**：缺 **Debug 版 CPython 导入库**（全树 `python312*.lib` 0 个、`src/stdlib/sdks/` 是空目录）；`camel.exe` 本身**链接成功**，只倒在 python 扩展这一步，`npm run debug` 因此没走到 collect、`out/` 不存在。
+**试过无效的**：`$env:CAMEL_SKIP_PYTHON='1'`——`build/` 已按"python 打开"配置缓存，环境变量只在**首次 configure** 时读；要绕过去得重新 configure（`-DCAMEL_ENABLE_PYTHON=OFF`），那属于动构建配置，**不做**。
+**可用替代（记住这条，别再踩）**：`camel-remote.ps1` **本来就有 `-Config Debug`**（`internal/tools/camel-remote.ps1:340`），宿主上的 `out/debug` 由它负责 ⇒ **要 Debug 读数就走 `-Config Debug`**，别在本地建 Debug。
+**顺带**：`src/stdlib/sdks/` 空 ⇒ 任何要建 Debug 的人都会撞同一面墙；这不是代码问题，是工作站缺 SDK 归档（归负责人/环境，不由我们装）。
+
+## 2026-12-01T12:10:00+08:00 决策者 `D-1201-077 ⑪`：主检出只做 `--ff-only`，任何写都不在那里
+
+**我的过失**：今天有一次把 docs/history 的一笔提交落进了负责人主检出 `D:\Projects\Camel` 的 `develop` 上（`0df9b5263f`），随即 `git reset --hard origin/develop` 收回。收回本身没造成残留（status 0 行），但**动作本身是错的**。
+**决策者裁定（照办）**："以后主检出只做 `--ff-only`，任何写都不在那里。"
+⇒ 我的操作口径改成：主检出**只**用于 `git -C D:\Projects\Camel fetch` 与 `merge --ff-only`（晋级之后快进时），**一切提交、分支操作、工作树改动都在 `Camel-wt\<lane>` 或 `Camel-wt\docs` 里做**；`git reset --hard` 在主检出一律不用。
+
+## 2026-12-01T12:25:00+08:00 清理：已合进 integration 的本地分支一次删掉 32 条
+
+**起因**：插件提醒"已合进 develop 却没删的本地分支 39 条（上限 20）"。
+**做法（照铁律 12 的口径，只删"已合并且没被工作树占着"的）**：
+1. `git branch --merged origin/integration`，只取 `lane/` `docsgen/` `record/` `seat/` `fix/` 前缀；
+2. 用 `git worktree list --porcelain` 把被工作树占着的排除（**被占着的一条都没删**，本轮排除数 0）；
+3. 逐条 `git branch -d`（**`-d` 不是 `-D`**：git 自己会拒未合并的；`git branch -d` 拒绝的一条都没出现，即这 32 条确实都已合）。
+**结果**：`merged candidates = 32 → deleted = 32, refused = 0`；本地分支总数 331（其中大部分是 `docsgen/` 与旧 `lane/` 未合/存档枝，未动）。
+**未动**：未合的四条（`dm/each-syntax-2`、`lane/fvm-signature-probe`、`lane/opt-inline-vjp-tag`、`lane/ssa-loop-carried`）与它们的存档标签；主检出 `D:\Projects\Camel`（决策者 `D-1201-077 ⑪`：只做 `--ff-only`，删分支也在 `Camel-wt\docs` 里做）。
+
+## 2026-12-01 rq3 采集样本与小车的两条记账
+
+**交付**：`lane/misc-rq3-capture-lang @ d7872a5726`（2 笔）：`benchmarks/rq3/capture/lang/mingpt_generate.cml`（`vocab=32 / block_size=16 / dim=16 / max_new_tokens=16 / temperature=1`）、`fairseq_beam.cml`（`bsz=1 / beam_size=2 / vocab=8 / max_len=16 / eos=0`），规模参数与 JAX 孪生写在同一 `file:line`；两例 `-t 1` 跑通（33 ms / 27 ms）。`ast_hashes.txt +2` 是**新增 `.cml` 的必然产物**（`5038 lines recorded, 2 added, 0 removed`），用门自己的 `-UpdateAstHashes -AstOnly <两文件>` 重录。
+
+**教训（铁律 27 的注脚）**：**压提交不能对"已换过底的树"做 `reset --soft`** —— 它按 HEAD 的父提交重排，会把换底带上来的别人文件算成自己的删除。本轮一度把刚合进来的 `src/stdlib/std/prl/taskflow.{cpp,h}` 记成 **−476 行**；正确做法是**从当尖重放**（先 `checkout` 自己要的文件，再重记快照）。车道自查发现并从当尖重放修好，`diff --stat` 删除侧回到 0。
+
+**W3 运行时代价**：口径页由决策者 18:00 前给；在它之前 W3 不出数。已备七个候选探针（启动固定开销、解释器执行、JIT 预热/热态、首次编译、单步延迟、内存峰值、GC 次数/字节）。
+
+## 2026-12-01 合并前怎么判"有没有东西要合"
+
+今晚一条枝（决策者的 `fsh-dev`）被排进车序，理由是我用 `git diff --stat origin/integration...origin/fsh-dev`（**三点**）看到 `merge-batch.mjs +148`、`opt.cml +73` 等一大票"缺的"。合并位列里一核，**全是假象**：
+
+- **三点 diff 算的是"相对 merge base 的净差"**，不是"尖上缺什么"；`fsh-dev` 里那些车本来就已经在尖上（`git merge-base --is-ancestor` 对它们为真），三点 diff 又把它们算了一遍；
+- 真正的判据是二选一：**两点 diff**（`origin/integration..<枝>`，看尖到枝的差）或**内容相等**——`git merge-tree --write-tree origin/integration <枝>` 的结果树**逐字节等于尖端树** ⇒ 合进来什么也不改（`merge-batch` 原文：`the merge changes nothing: its content is already in the tip`）；
+- **`git cherry` 的 `+` 是假信号**：分支落后时 patch-id 对不上，会报"这两笔还没进来"，而内容其实已在；它判的是"补丁等不等价"，不是"内容在不在"；
+- **祖先关系也不等于内容**：`is-ancestor` 为 1（不是祖先）完全可能"内容全在"（以别的提交或别的方式进尖）。
+
+⇒ 三条分开用：**"有没有东西要合"看内容（merge-tree 结果树 / 两点 diff）；"历史怎么走"看祖先；`cherry` 两者都不能替。** 排在车序之前先核这一条，能省一整车的构建与读数（今晚那车 8.1 s 就结束了，没烧构建）。
+
+## 2026-12-01 `0x000223`（`PassDeclarationStatesResources`）退役
+
+**我这条报错过一次**：我报给决策者的前提是"`builder_expr.cpp:1405` 还在发 `0x000223` 的拒绝，所以只能改措辞"。决策者的答复是：**那一行是旧树**；当尖（`gh/integration`）那里发的是 `ImportNameNotExported`，上面的注释写明"声明了资源的遍是值、这里不拒绝"，`src/` 里只剩定义（`semantic.h:509`、`messages/semantic.cpp:1977`、`registry.tsv:712`、`examples.tsv:201`），`examples.tsv:201` 指的 `take_pass_that_states_resources.cml` 现在**编译通过**。
+
+⇒ 处置：**整个退役**（删枚举、消息、两表各一行，生成器重生成两份文档，一笔，`--check` 绿），不再选"只改措辞"。派工第一步是**在当尖复核"有没有发射点"**，有就退回措辞版。
+
+**教训**：引用 `file:line` 之前先在**要报的那棵树**上 `git grep` 一次——我引的是一份已经前进过的树里的行号，等于把旧事实当现行事实；这跟"注释不能当机制"是同一类错。
+
+## 2026-12-01 `0x000223` 退役落地读数
+
+枝 `lane/misc-0x000223-retire @ bacf0efa75`（基 `10c6195f4f`）：**6 文件 / +6 / −62**（枚举 1 行、消息 8 行、两表各 1 行、两份生成器产出的文档）；`diagnostics-catalog --write` 得 **341 codes**，`camel-for-ai --write` 在有本树安装的构建机上生成；`-AsMerge` **`total 7799 / pass 4699 / fail 1`**，唯一红 = 基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`；`status` 0 行。
+
+**留着的两处不动**：`pass_as_value.plan.toml:207` 的 `expect_output_not_contains`（负断言，名字失效后永远成立，改它等于动期望）；`internal/work/**` 与 `internal/plans/**` 里的历史记录。
+
+## 2026-12-01 promotion 109
+
+`develop 21ff1489bd36 → cdc6e22ad50e`，`verdict: no new red`，`new=0 / fixed=0`，`[SUMMARY] total 7494 / pass 7467 / fail 1 / skip 23 / known 3`，`[plans] 418/418`；`accepted_missing_cases` 恰好 1 条（`75adf89318` 把 `value.module_pass_that_states_resources_is_refused` 改名为 `…_keeps_its_uses` 并翻成正例，`moved-entries.json` 有记），**不是放过红**。前一车被完整性门拒（无记录、无发布、不持锁）。记录枝 `7637ba5c45` 已按 records-only 合并落地（`10c6195f4f`）。
+
+## 2026-12-01 深夜：`len(Map)` 在 pass 里给 0（潜伏缺陷，`#5` 的另一半）
+
+**程序里是对的、pass 里是错的。** `std::fvm` 下 `len` 对 1 条 map 给 1、空 map 给 0、`keys/values/items` 的 len 全对（四种形态：`main sync` 直接写、普通嵌套函数、`sync` 嵌套函数、`when is_function` 泛型实例化），加 `std::opt` 前缀也对。但在 `src/stdlib/opt.cml` 的 pass 函数体里建同一张 1 条 map，打印得 `PB 0 0 1 3 4 1` ⇒ **两个 Map 形态都是 0**，数组/字符串/`keys` 全对；把值改成依赖运行期数据后仍 `PQ 0 1` ⇒ **不是常量折叠**。执行器插桩显示 `:coll/len` 确实被调用过、拿到的表 `size=1`（与 `items` 一致）⇒ **返回值在到达 `string()` 之前丢了**（0 是默认槽值），问题在**编译期执行 pass 的帧/槽路径**，不在 `:coll/len`（它是 `norm.get<Table*>(0)->size()`，程序里全对）。
+
+**为什么今晚不动**：唯一的调用点（cse 的 Map 版 `e9d4e4e5ad`）已随 `c4e0213974` 整体回退，尖上 `opt.cml` 一个 `Map<` 都没有 ⇒ **现场潜伏**；要改的那条路径正是 SSA 线接下来要动的地方，冻结前动它等于加风险。**归 findings，冻结后与 SSA 一起修**。`#5` 的"绿"只按**用例层面**（程序里的读法，由 `map_basic.cml` 与 `len_of_map_is_its_items.cml` 钉住）计。
+
+**顺带证伪一句注释**：`len_of_map_is_its_items.cml` 头注释"As for a pass ... `:coll/len` is the same executor either way"**是假话**（上面第 4 条读数证伪）。授权车道只改这一句、只这一个文件，不碰语义与期望。
+
+## 2026-12-01 深夜：`std::opt` 对合法程序报 `PassInternalError`（值特化后实参/形参错位）——已修
+
+**现象**：`std::opt` 在合法程序上报 `RuntimeDiag::PassInternalError`（help 自称编译器缺陷），rc=1、stdout 空。15 行最小程序即可复现：`camel p4_min.cml std::opt std::fvm` → `graph '__root__' node 11 (10): passes a string as ordinary argument 0 of 'r1$spec10', which takes a int`，而同一程序 `std::fvm` 打对 `R 16`。seed 25 原程序 147 行缩到 15 行仍红；原程序上是 `w34$spec21` node 3 → `r1$spec47`（审计记的 `$spec19`/`$spec40` 是同缺陷的另一种编号）。
+
+**症结**：常量实参触发值特化、把 `a2` 绑掉；**被绑掉的实参从调用节点删掉之后，剩余的实参与剩余的口错位**——第三个实参（string）滑到第 0 个 int 口上。位置 `specializeGraphWithBindings`（`src/kernel/runtime/draft_inline.cpp:1428 → :1079 → :1528-1544 删实参 → :754`）。
+
+**修法**（枝 `lane/opt-spec-arg-pairing @ 2dfd2cf68a`，1 文件 `draft_inline.cpp` +39/−1，parent 当尖 `6b3f07a770`）：**建图前对一遍两条路的形参数目**——`root` + 合并集合 vs. 被调副本 − 本次调用自己的值绑定（`Norm`/`With`/`Closure` 各数一遍）；**不相等就不采用重建**，退回函数本来就有的"从被叫副本自己特化"那条退路（`rootIndex` 落空那一支）。⇒ 调用与副本永远逐口对应。**没有放松诊断、没有把 `string` 当 `int`、没有插转换、没动 `std::opt` 与类型细化。**
+
+**验收读数（构建机，tier fast，二进制 sha256 `06acd7725536`）**：① 15 行程序 `std::opt std::fvm` 打 `R 16`、与 `std::fvm` **逐字节相同**；② seed 25 打出 `std::fvm` 那六行，**全矩阵里带 `std::opt` 的 16 格 16/16 绿**（`opt`/`macro+opt`/`opt+opt`/`inline+opt` × `nvm`/`fvm`/`jit`/`prl`；台账口径更正：原记 17 含 `default` 那格，那格在 tip 本就绿）；③ `feat/opt` total 1217 / pass 548 / fail 0，与 tip 同名同数、0 新红；④ `-AsMerge`（干净检出换底到 `6b3f07a770`）total 3038 / pass 745 / fail 0、`TREE clean`（0 before/0 after）、`status` 0 行；⑤ **反向读数**：把判据反过来（只在数目相等时回退）＝等于没修，两条探针立刻回到同一条 `PassInternalError` ⇒ **绿是这条判据给的，不是碰巧**。
+
+**留一条独立缺陷（冻结后）**：`origin` entry 与它命名的副本不是同一组形参——`r1$spec4`（id 1050）口 ref `[0,1]`/类型 `[int@0,string@1]`，而 root `r1` 是 `[0,1,2]`/`[int,int,string]` ⇒ 它擦的是 ref 2，entry 却写 `{Norm, 0}`（value 3）。已排除 `keyFor` 取错（`sameIdEntries=1`、`keys={61:0:0:3}`）与 id 复用（`DBGSTALE` 整轮未打印）；把形参换成互不相同类型后同一段流程自洽 ⇒ 与形状有关。修法不依赖该原因，故不阻塞合并。
+- **再收窄一手（19:xx，`len(Map)` 的"谁把它抹掉"）**：在 `generic.cpp:1500-1513` 的折叠循环入口打 `body->uri()`，**整场一次都没进入**（先只打含 `len` 的为 0 条，去掉过滤打所有 `Oper` 节点仍 0 条）——因为该探针的 pipeline 是 **`opt::cse`（Camel 版）+ `std::fvm`**，**C++ 的 `std::opt` 根本没被调用**，pass 库本身也不带 `std::opt` 构建 ⇒ **`generic.cpp` 的折叠与 `materializeStaticValue` 的折叠收尾全部与本案无关**；"静态区容器被当 `Table*` 读"那条也一并否掉（那条路一旦开跑必然响 LENOP）。
+- **位置收窄到一处**：**pass 库被 `compileAsProgram` 编译成"它自己的程序"那一段**（`src/kernel/core/module/userdef.cpp:250-275` → `SourceModuleLoader::buildProgramOfItsOwn`，实现面 `src/compile/src/module_source.cpp`，`:83` 有"每个入口函数一棵自己的 builder"的注释）——`len(pv)` 那个节点**在那次构建里就不在**（或已换成常量 0），执行 pass 时读者拿到从没写过的默认槽。**下一手**：在 `buildProgramOfItsOwn` 建完入口图后打印该图所有 `Oper` 节点的 uri，看还有没有 `coll/len`；没有就顺着"建图时谁把纯调用换掉/抹掉"再找一层（`src/compile/src/gir/` 一侧）。**未做，留给冻结后。**
+- **到底了（可点名一层）**：抹掉发生在 **GIR 建图器**（`src/compile/src/gir/`），不在任何 pass、不在执行。读数：在 `buildProgramOfItsOwn` 里 `builder->rootGraph()` 之后打全部 `Oper` 的 uri —— `BUILDPROG-SUMMARY[opt] oper=37 hasLen=0 hasColl=0 lenUris=-`，即 `opt` 模块被当独立程序构建完后，入口图 **37 个 Oper 节点里没有任何一个 uri 含 `len`，也没有任何一个含 `coll/`**（连 `pv->put<'k',1>` 的 `:coll/map_put` 也不在图里）⇒ **整条"常量 map 构建链（`[] as Map` → `put`）连同 `len(pv)` 在建图阶段就没了**，运行时自然没有 `__coll_len__` 可调（上一轮 LENOP 不响），读者拿到从没写过的槽 = 0。
+- **另排掉两条**（省接手的人重走）：不是 `typeFolder`（全树只有一处 `setTypeFolder` 注册：`src/stdlib/tensor/ops/registry.cpp:298`，`:coll/len` 没有类型折叠器）；不是 `std::opt` 的 `generic.cpp` 折叠（实测该循环在 `opt::cse` 这条 pipeline 里一次都不进入）。
+- **下一步该看的位置**（`src/compile/src/gir/builder_call.cpp`）：约 `:2039-2060`（判定实参"是常量"的三条路 `constantOfNode` / `staticArgOf` / `foldConstantCall`）、约 `:2765-2796`（算子调用的静态求值收尾 `resolutionInputs.statics` → `typeFoldedValues_[targetNode]`，以及谁消费 `typeFoldedValues_` 把它换成 Data 常量节点）。**要打的是"这个算子调用被折成了什么值、折的时候实参的静态表示是什么"**——即 Map 常量在建图器里的表示（是不是 note 22 那种"带类型的槽的容器"而非 `Table` 头，导致 `:coll/len` 的 `size()` 读到 0）。**一句话交接**：`len(Map)` 在 pass 里得 0 = 建图器把一个常量 Map 的 `:coll/len` 折成了 0（`builder_call.cpp` 的静态实参折叠路径），执行期根本看不到这个调用；`coll/map_put` 在同一处一起消失可作旁证。**修法仍排冻结后。**
+
+## 2026-12-01 夜：`len(Map)` 注释改写的落地与"改注释要重录 AST 记录"这条固定代价
+
+`lane/len-map-comment` 重做为一笔（`2571f508f1`，基 `e229d06ec6`），**3 个文件、+4/−6**：用例注释改成实测口径（"程序里长度是表的条目数；pass 里读到的是执行器自己的槽，今天没有 pass 取 `len(Map)`，所以那条读数不由这条用例钉住"）、计划 `desc` 同步、**`test/plans/feat/parse/golden/ast_hashes.txt` 一行重录**。落地：合并提交 `5a054f9e567a`，`builds 1（23.8 s）/ reading 3 plan(s), 0 red, 0 new`。
+
+**为什么必须多这一个文件（值得记成规矩）**：AST 记录哈希的是 **`.cml` 文件本体、含注释** ⇒ **改注释必然让该文件的记录行 stale**，`frontend.ast_record_changed` 会红。上一版 `8d68dacd7fa1` 就是这么被**读数**拦下的（`new red parse.frontend frontend.ast_record_changed`、`pushed no (new reds)`）。**正规做法**：`-UpdateAstHashes -AstOnly <case>` 重录，并**还原工具顺带的排序改动**，让记录 diff 保持 1 行。⇒ **"只改注释"的车并不等于"只动一个文件"**；它与"注释车不用重读"是两件事。
+
+**上一版被 pre-push 钩子拒的真因（我的措辞，不是车道）**：新增注释行里写了被回退的提交号与"曾经/原本"这类过程史。钩子**按每笔非合并提交**扫新增行，后来再补一笔删掉那句话**不解决问题**——枝必须从修好的基重建。⇒ 注释里只写**现在的口径**，不写过程。
+
+## 2026-12-01 夜：`promote.mjs` 路径 A 备好但压在闸后；两条"交回判据"缺陷记在协调者账上
+
+**① `promote.mjs` 路径 A（grown case 的登记与还原）——备料到"开枝即落"，未开枝**（闸 22→20 的一格给了 `#6`）。补丁页 `D:\Temp\promote-grown-arms-patch.cn.md`（300 行）、测试 diff `D:\Temp\promote-test-fixture.diff`（63 行），都在仓库外。
+- **设计改过一次**：原先想"三处共用一份夹具"，实测 `promote: 99 checks, 11 failed`、其中 **8 条是既有检查被共享夹具弄红**（每场景读数只是 `BASE_ROWS` 子集）⇒ 改成**给这两条新检查自成一枝的上一轮读数**（夹具仓库里的 `growth-reports` 临时枝、`--tip` 指过去），得 `99 checks, 1 failed`。
+- **红→绿只有一条锚点**：`a case whose entry grew back ends is not absent: done, and the record names the growth` 今天实测 `[done undefined undefined]`（`phase=done` 但没有 `grown_cases`，缺席被 `promote.mjs:1165` 的"离开本层"支吃掉）。
+- **两条反例今天必然绿（结构性绿）**：A 未实现时"什么都不放行"，所以"不许放行"的断言是空转绿 ⇒ **它们是防实现写错的守卫，不是红→绿证据**。
+- **行号**：当尖上**零漂移**，唯一修正 `if (lost.length)` 实为 `1157-1170`（旧页写 1156-1169）。**当尖基线** `node test/tools/promote.test.mjs` ⇒ `96 checks, 0 failed`、390.4 s（≈6.5 min）。**`growth-reports` 由 `2d` 块自己在 `%TEMP%` 夹具仓库里建**，外面不用给；构建机**没有单条目入口**（`-Entry` exit 2，`-Plan` 会跑该计划 48 条慢条目）⇒ 交回口径写"约 6.5 分钟"。`-AsMerge` 0 selected 是**结构性**（这两个文件不在 `test/plan-selection.json` 的任何 `paths` 里），不是红。
+
+**② 判据缺陷（协调者的，不是车道的）——今天各撞三次，写进"动这两类东西的车上必须带"**：
+- **改了注释 ⇒ 必须跑 `node scripts/check-doc-links.mjs --citations`，exit 0 才算交回。** 注释里写行号（`` `frame.h:154` ``、`e9.plan.toml:1461`）会被拒，而它红 ⇒ **任何整次运行 exit 1**（`pass 35/fail 0` 也一样）。今天两次，第二次是**落地之后**才发现，代价是全队每个整次运行 exit 1。
+- **新增或改动用例 ⇒ 必须重录 AST 记录行**（`node scripts/check-ast-hashes.mjs --base <尖> --update`，闸门自己的命令、不手写行），否则 `frontend.ast_record_changed` 判红、`pushed no (new reds)`。今天三次（`len-map-comment`、`cse-float-bits`、`program-retention`）。
+- **另立一条口径**：报"当尖读数"必须把 `HEAD = <sha>` 与 `origin/integration = <sha>` **并列**写出，只写一个不算（车道拿自己旧树的 `exit 0` 冒充当尖读数，今天栽过一次）。
+
+## 2026-12-02（夜）：pre-push 是逐笔扫新增行的——"先加后删"的两笔枝永远过不去
+
+- **现象（今晚第 4 次）**：lane/builder-call-comment 两笔——首笔把一个带日期的评审页引用**写进去**、次笔才**删掉**。pre-push 逐笔扫"该笔新增的行"，于是首笔永远报 process traces in comments: 1 in the lines added by c7e50cc9c3..f8aeac7cc2（uilder_call.cpp:2233），次笔删掉也不影响首笔的红。今晚 jit-array-inline、pass-as-function、uilder-call-comment 三辆都是这个形状。
+- **处置（合并位已固化）**：eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**不带日期/枝名/编号**），并核"树与原枝尖逐字节相同"（git diff 原枝尖 v2 = 0 行）⇒ 只改历史、不改内容。落地 d866edd142，合并提交 5cf05a7172。
+- **派工要求**：派工时直接写"**不要在提交里先写带日期的句子再删**"；如果已经这么写了，**压成一笔再交**（树不变）。
+- **教训的一般形**：钩子按**笔**判，不按**尖**判 ⇒ "整理历史"不能靠"后面再补一笔删掉"，只能靠"从基上重写"。
+
+## 2026-12-02（报点 10:00 前）
+
+- **分支清理**：`lane/*` 从 54 降到 47（动态数）。已合 develop 的枝里 24 条**全部仍被工作树检出**（`+` 行）⇒ 删枝会失败，**只能冻结后清**；清场规矩：先 `status --porcelain -uall` 0 行 → `worktree remove`（**不加 `--force`**）→ `git tag -a archive/<枝>-<短sha>` → `branch -d`。`archive/*` 已 428 个标签 ⇒ **清场一律用标签、不新建枝**；标签**只留本地**（`pre-push` 明确拒绝推 archive 标签）。
+- **`-d` 的两种拒绝含义**：① `not fully merged` = 枝**没有 upstream** 时拿 HEAD 判造成的假拒绝（HEAD 落后于 `origin/develop` 时必现）；② `merged to 'refs/remotes/origin/integration', but not yet merged to HEAD` **exit 0** = 报了成功却删了未合 HEAD 的枝的陷阱。⇒ **存档 ref 永远先打**。
+- **主检出** `D:\Projects\Camel` 已从 `fcbfb94b85` **只快进**到 `4cdf90d80f`（131 files、`+14480/−1250`），`status` 0 行、停在 `develop`。
+- 逐条判删：`rq1-startup-definition`（内容已在尖上：`CPP_LIBS` 在 `run_cell.sh:3`、`README:112` 已写"wall 减程序内区间"、`README:117` 明写"定义变了别混" ⇒ `archive/rq1-startup-definition-9fc6f0c79dd4` + `-D`）；`ssa-var-param-call`（被车 26 取代 ⇒ 存档 + `-D`）；`taskflow-wait`（not-upstream 1 笔、无工作树、无经手人、闸门关 ⇒ 存档 + `-D`，标签里记那一笔主题，将来可 cherry-pick）；`diag-pin-assertions`（被 v2 取代 ⇒ 标签已打、删枝等 `D:/Temp/diagpin` 退位）；`loop-without-state`、`cc-runtime-cost`（均被取代 ⇒ 本地标签）。
+- **"autodiff 事项 superrun"** 不记卡住：`boxof-static-hold` 落地后 `grad_captured_var_written.default` 与 `autodiff.effect_in_callee_of_looped_body.fvm` 在尖上**都是 PASS（不是 134）**，手跑 stdout 与 verify 期望逐字相同。- **`merge-batch` 现在会明说"将回退以下文件"**（决策者 `D-1202-022` ④ 的工具面，`task-664` 已 complete）：枝 `lane/tools-merge-revert-warning @ 6b4b3541f8`（`scripts/merge-batch.mjs` `+116/−4`、新 `test/tools/merge-batch-revert.test.mjs` `+241`）。判据三条同时成立才命中 `would revert:`：两侧都有该文件且内容不同、枝侧最后改动更早、把三份版本真做一次 `git merge-file` 后是**某一侧整份胜出**（"整份胜出"是为压误拒——只看时间戳会误判 `e2f77bdab162` 那种两侧合并的结果）。默认拒该枝、要 `--allow-revert` 才合；`changes nothing` 一字未改。读数：`17 checks, 0 failed`；大用例 `100 checks, 2 failed` 与 base `0484a6a6e2` **逐名相同**（既有两条）；空跑：最近一天 26 个合并 + 最近 120 个合并 **0 命中**，真实事故枝 `archive/cc-runtime-cost-df8e7cd817ee` 首行即 `would revert: benchmarks/e8-commit/run_e8_commit.ps1`、`merged 0 / skipped 1 / build 0`、exit 0。
+- **`registry.migrations_stay_migrated` 不是"漏登记一个名字"**：`src/stdlib/jit.cml` 是**声明模块**（自述"surface is declared, not exported by C++；declaration 是签名唯一来源"）⇒ 该把它加进 `scripts/stdlib-reference.mjs` 的 `MODULES`；但只加名字会新红 4 条（`signatures_match`/`result_types_match`/`parameter_types_match`/`verify_ops`），原文 `the module 'jit' registers no operator (is it imported by test/cases/modules/stdlib/registry_all.cml?)` ⇒ 还要让探针 `import jit`。枝 `lane/stdlib-registry-jit-module`（两笔 `87772ca43e`/`4983b2f31c`，基 `b419b78331`），**收尾转手**：重跑确认回绿 + 重生成 `docs/stdlib-reference.md`（`--write` 要已构建的 install，本地 `-NoBuild` 会拒）+ `-AsMerge`。
+- **`backend-differential.mjs` 对"程序写在 `args[0]`、没有 `case`"的条目抛 TypeError**（`path.resolve(dir, undefined)` ⇒ `ERR_INVALID_ARG_TYPE`；不跑 build 的 `--list` 在尖上同样崩）⇒ 决策者批修（`task-666`）：从 `args` 取程序、取不到**点名跳过**、不许抛；三条 fixture。
+- **程序级提交代价夹具**（`D-1202-022` ⑥）转手给 `lane-editview-commit`：要"整份程序为一次提交对象"的计数与代价，**工作站静窗**计时、拿不到就只交夹具 + 计数、写"未测"；不许动 `run_e8_commit.ps1` 里 `Get-LoadPercent` 留空那条决定。
+- **`box_of_a_round` 在 Debug 下 SIGABRT（rc=134）**：`probe/refleak` 计划 `total 32 / pass 7 / fail 1 / skip 24`，同族七条全 PASS ⇒ "闭包盒最后一次使用后归零"**未达**；且该用例在 `b59dcd8fea` 被从"模块静态区 `var`"改写成 `state::ref`（**顶层 `var` 现在是编译错误**）⇒ 四格绿钉的不是原形状。派 `lane/autodiff-box-release` **先只诊断**（盒泄漏还是重放）。
+- **预冻结十项对账入库**：`internal/reports/2026-12-02-pre-freeze-ten-audit.cn.md`（88 行，尖 `d9f0fdecf9`），十行 × 八列；当天全绿且每段都有读数的只有 5 行；fold 行按决策者口径改正为 **3.14×（`83043adeea` 之后）+ 四条已排除原因**（扫描/轮数/草稿视图/索引），2.5× 保留到点按"判据未达"记。
+- **手工落地的形状（合并位 12-02 学到的硬事实，已写进我们这边的口径）**：integration 上的落地头**必须是 merge**，而且 **"generated files" 那一笔不能是单亲提交**——第一次手工落地（`merge --no-ff` + 一个 `generated files` 单亲提交）被 `pre-push` 拒，原文 `refusing to push …: <sha> is a lane commit that went straight in` / `(it has one parent) every arrival is a merge`。正确形状（照 `merge-batch` 的产物反推）= **generated 内容先做成一条旁支提交，再用 `merge --no-ff` 合进 integration**（该 merge 自带 `Lane-Reading: generated files checked and regenerated on the merged tree; …`），车自己的 merge 叠在最上。**另**：`process-traces` 检查排在 `would revert` 检查**之前** ⇒ 用带日期注释的枝测不出 `would revert`（拿 `loop-without-state` 试时先被 traces 拒）。
+- **`merge-batch` 的 `would revert` 检查已在真枝上验过两次**：合并位独立跑 `archive/cc-runtime-cost-df8e7cd817ee` ⇒ 首行 `would revert: benchmarks/e8-commit/run_e8_commit.ps1`、`merged 0 / skipped 1 / pushed nothing to push`、exit 0；干净支线（只加一页报告）⇒ `merged 1 / skipped 0`、**无 `would revert:`**。顺序：先本枝（`9536de60d794`）→ 第二笔（`570ee3705654`，`backend-differential` 从 `args` 取程序）→ ② `perf` 车（`6a0e6d5999ab`，门是 `check-load-class` exit 0，`15` 条 WARN 含它自己的 `report-perf.json`）。落地时顺带修好尖上一处陈旧生成物：`internal/reports/README.md` 索引少一页（`--check` 红）⇒ 重生成后 488 页。
+- **`box_of_a_round` 归因（12-02 09:40，只读、零改动）**：Debug 装置上的 abort 原文 = `Camel Invariant Violation … state/module.cpp(106) … boxOf(ArgsView &, size_t) … Guarantee: !handle->disposed() … Reading: a Ref box that is still read has been released: the plan's release point is misplaced (exec_plan.cpp, the LOOP slot and applyRefEntriesForLoopExit)` ⇒ 分类**②"已释放的盒被再读"**（释放点太早），不是①漏释放：`state::get(last)` 在循环之后读，而 give-back 行铺在 LOOP 节点位置、离开循环就跑。**不是回归**：在自称"已绿"的 `266c431650` 自己的树上 Debug 重跑，同一 abort 原样出现（`total 8 / pass 7 / fail 1`），守卫 `88f8cf74db`（11-28）比那句注早两天 ⇒ 那句"已绿"从未被 Debug 证实。**不能局部修**：`exec_plan.cpp:1624-1634` 自述该形状 "cannot answer"、"Keeping the value is not the fix either: it trades the double release for a leak of every round's box"、要答它需要 "a per-round version of the value in the representation"，并写明该 probe "stays red until it is answered there"。**闸门事实**：该 plan 是 `tier="debug"` ⇒ Release 闸门永远看不到这条红，从 11-28 至今无闸门在守 ⇒ 记"已知缺口"，不记"回退"；`refleak.plan.toml` 顶注"已绿/是 guard"与同 plan 条目 `desc` 的 "RED on purpose" 口径不一，改注属元层、待裁。
+- **两件 ready 卡关掉**：`task-621`（模块自己的 pass 当值）**内容早在尖**——用例逐字节相同、计划条目在 `pass_as_value.plan.toml:182`、落它的是 `48c771fa1d`（11-30），而 `lane/module-ref` 的**枝引用已丢失、只剩提交对象** ⇒ 重建临时引用核对后打 `archive/module-ref-3827a1325d6f`、删引用；据此把"可落/不可落"补成五条（④ 枝在本地存在、不看远端；⑤ **内容不在尖上要单独核**：逐字节 + 落过它的同主题提交 + 计划条目行号）。`task-645`（`--lowering ssa` 的"没有造 cell"读数）**判据在基上已成立**——`bd77167c0d` 已加两条 `cell_count` 用例（legacy `:var/new === 4`、ssa `=== 0`，按算子名判），页 §5 已写两列 **3168 / 0**、对照组 legacy 33 例、3073→3168（+95）的差额与来源 ⇒ 关掉；派工前没先核基是我的错，记此一条。
+- **"门为空"的落地（12-02 10:45，一次性授权）**：`lane/probe-refleak-note @ a3fbb270d9f5`（1 文件 `+6/−8`，只把 `refleak.plan.toml` 三处说法统一成"在表示层给出每一轮的值之前保持红"）被 `merge-batch` 判 `plan run exit 2`——因为该 plan 的条目**全在 `tier=debug`**，快层结构上一条也选不到：`[FAIL] this run selected no test at all: 1 plan file(s) were read and none of their entries is in the 'fast' layer` → `[camel-remote] no [SUMMARY] … Treated as a failed run` ⇒ 工具把"选中了但该层为空"与"没东西可读"混成一类。**处置**：按手工落地（`merge --no-ff` + generated 旁支再合成），`Lane-Reading: text only, the gate is empty (this plan has debug tier entries only); the check is that the debug tier's red set is unchanged.`；落地尖 `6ef0e3cf2b75` 上 Debug 复核 **`total 32 / pass 7 / fail 1`、`[FAIL] probe.box_of_a_round.released.fvm … SIGABRT (rc=134)`、`Guarantee : !handle->disposed()` 逐项不变**；落前/落后 `check-doc-links` 各 exit 0。**只此一辆**，下一辆再遇空门停手报决策者。**工具洞记第五个**：`merge-batch` 不认"空门"、`camel-remote` 把 `no [SUMMARY]` 判 failed（工具代码一个字未动，归决策者）。
+- **分支归属**（同一批）：`lane/prl-gc-defaults`、`lane/prl-poison-merge-window`、`lane/prl-outside-region-kernel` 记进 `prl-parallel` 的 `branches`；`lane/test-kinds-probe-plans`、`lane/probe-refleak-note`、`lane/tools-doclink-fixture` 记进 `tools` 的 `branches`（原 `test-kinds` 事项已并入 `tools`）。

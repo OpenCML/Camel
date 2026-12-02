@@ -1,0 +1,53 @@
+# Two `var` parameters of one graph are two cells (design principles 3.5).
+#
+# A call that hands one name to two `var` parameters is refused at compile time
+# (`SemanticDiag::VarArgumentSameRoot`): the write-back would have one target with two final values.
+# What the refusal leaves behind is a fact the resource query can use -- inside the callee the two
+# cells are two cells, whatever a caller reaches them with, so two uses on them need no order
+# between them. `resources.cpp#mayAlias` answered the conservative "two received values may be one"
+# for every pair of ports; this plan pins the narrowing and the refusal it rests on.
+#
+# The reading is `test::resources`, the test-only pass that prints one line per node that touches a
+# resource, the footprint of each graph, and every pair of nodes that must keep its order
+# (`resources.h`). `RESOURCES order both 2 3 resource ordered by control` was the line the
+# conservative answer produced for two independent writes; the first entry asserts its absence, so
+# it was red before the change and is the thing that would go back red if the conservative answer
+# came back.
+
+id = "compile.var_param_alias"
+order = 1016
+tier = "fast"
+tags = ["feat", "compile", "var", "resources", "alias"]
+desc = "Two `var` parameters of one graph cannot be one cell -- a call that hands one name to both is refused (`VarArgumentSameRoot`, design principles 3.5) -- so the resource query answers that two uses on them are unordered. The refusal itself is the premise and is pinned beside it."
+
+[[tests]]
+name = "var_param_alias.two_cells_two_writes_unordered"
+desc = "Inside `both(var a: int, var b: int)` the two calls of `bump` write two cells, and the resource reading has no order between them: the cells cannot be one cell, because the caller that handed one name to both would have been refused. The writes themselves happen (the two names are 2 and 3 after the call), so the silence is about the order, not about the effect. Read on the tree before the change, the same entry failed with `the two var parameters are still ordered against each other: RESOURCES order both 2 3 resource ordered by control`."
+kind = "behavior"
+case = "../../../cases/compile/var_writeback/two_var_ports.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const calls = lines.filter((l) => l.startsWith('RESOURCES node both '))
+assert(calls.length === 2, `both: expected two calls of bump, got ${calls.join(' | ')}`)
+const orders = lines.filter((l) => l.startsWith('RESOURCES order both '))
+assert(orders.length === 0, `the two var parameters are still ordered against each other: ${orders.join(' | ')}`)
+const printed = lines.filter((l) => l.length > 0 && !l.startsWith('RESOURCES'))
+assert(printed.join(' ') === '2 3', `the two names after the call are not 2 and 3: ${printed.join(' | ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var_param_alias.same_root_refused"
+desc = "The premise of the entry above: a call that gives one name to two `var` parameters is refused at compile time, so the two cells are provably two. Written as its own entry because it is the fact the narrowing rests on -- if the front end stopped refusing it, the cell pair would become a real race."
+kind = "negative"
+case = "../../../cases/compile/var_writeback/two_var_ports_same_root.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

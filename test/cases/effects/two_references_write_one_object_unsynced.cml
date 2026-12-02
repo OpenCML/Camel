@@ -1,20 +1,21 @@
 /**
- * The same two writes, with the call outside a `sync` block: the function value `f` writes
- * `counter`, which this level cannot see, and nothing in the block orders an unknown call after the
- * write of the body. What the read after the call takes, and whether the call runs at all, is the
- * question the conservative writer set answers.
+ * The same two writes, with the call outside a `sync` block: the function value `f` writes the box
+ * its handle points at, which this level cannot see, and nothing in the block orders an unknown
+ * call after the write of the body. What the read after the call takes, and whether the call runs
+ * at all, is the question the conservative writer set answers.
  */
 
-var counter = 0
+import state
 
-func twice(f: (x: int) => void, v: int) => int {
-    counter = 1
+func twice(f: (x: int) => void, v: int, counter: state::Ref<int>) => int {
+    state::set(counter, 1)
     f(v)
-    return counter
+    return state::get(counter)
 }
 
 func main() sync {
+    let counter = state::ref::<int>(0)
     println(twice(func (y: int) {
-        counter = y
-    }, 3))
+        state::set(counter, y)
+    }, 3, counter))
 }

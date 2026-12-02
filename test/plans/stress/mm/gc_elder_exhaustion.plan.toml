@@ -241,9 +241,16 @@ expect_stdout_contains = ["gc_nested_map total=2792448"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// scheduler's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
+assert((m !== null && workers !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null && workers !== null}: ${input.normalized.stderr}`)
+if (refused) return
+assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(workers !== null, `no worker count in the statistics of the scheduler: ${input.normalized.stderr}`)
 assert(Number(workers[1]) === 1 || Number(m[1]) >= 20, `only ${m[1]} collection(s) ran while a flow was running, expected at least 20`)
 }
@@ -265,9 +272,16 @@ expect_stdout_contains = ["gc_nested_filter total=541440"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// scheduler's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
+assert((m !== null && workers !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null && workers !== null}: ${input.normalized.stderr}`)
+if (refused) return
+assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(workers !== null, `no worker count in the statistics of the scheduler: ${input.normalized.stderr}`)
 assert(Number(workers[1]) === 1 || Number(m[1]) >= 25, `only ${m[1]} collection(s) ran while a flow was running, expected at least 25`)
 }
@@ -289,9 +303,16 @@ expect_stdout_contains = ["gc_nested_reduce total=40107264"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// scheduler's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
+assert((m !== null && workers !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null && workers !== null}: ${input.normalized.stderr}`)
+if (refused) return
+assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(workers !== null, `no worker count in the statistics of the scheduler: ${input.normalized.stderr}`)
 assert(Number(workers[1]) === 1 || Number(m[1]) >= 115, `only ${m[1]} collection(s) ran while a flow was running, expected at least 115`)
 }
@@ -313,9 +334,16 @@ expect_stdout_contains = ["gc_nested_foreach total=1221888"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// scheduler's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
+assert((m !== null && workers !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null && workers !== null}: ${input.normalized.stderr}`)
+if (refused) return
+assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(workers !== null, `no worker count in the statistics of the scheduler: ${input.normalized.stderr}`)
 assert(Number(workers[1]) === 1 || Number(m[1]) >= 25, `only ${m[1]} collection(s) ran while a flow was running, expected at least 25`)
 }

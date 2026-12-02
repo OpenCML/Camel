@@ -124,7 +124,7 @@ the last node closes the last run. Before step 3 every edge was stored twice
 ```cpp
 struct GCNode {               // 28 bytes
     GCNodeKind kind;
-    uint8_t flags;            // constant / macro
+    uint8_t flags;            // constant / macro / static-hold (a module's top-level value)
     uint16_t reserved;
     gc_slot_idx_t dataIndex;  // frame slot (> 0) or static slot (< 0) of the value
     TypeId typeId;            // type of the value (camel/core/type/intern.h); 0: none

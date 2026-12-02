@@ -63,6 +63,14 @@ struct GraphSpaceLedger {
     std::atomic<uint64_t> programsFinal{0};
     std::atomic<uint64_t> versionsMax{0};
     std::atomic<uint64_t> versionsFinal{0};
+    // The live set a graph space holds, counted where a version is bound or freed rather than only
+    // at a collection: a run whose space never collects still has a reading. `versionsMax` stays
+    // the largest set a collection saw (the criterion the plans read); these two are the set as it
+    // stands, and the flag says whether the reading was taken at all -- a zero would claim no
+    // version was ever alive.
+    std::atomic<uint64_t> liveVersionsMax{0};
+    std::atomic<uint64_t> liveVersionsFinal{0};
+    std::atomic<bool> versionsRecorded{false};
 };
 GraphSpaceLedger graphLedger;
 
@@ -87,16 +95,23 @@ void installStatsAtExit() {
     });
 }
 
+// The floor under the volume-paced large-object budget and under the block bytes promoted to the
+// elder space (--gc large_budget_mb). It is a floor: a program whose live volume is large already
+// collects on `growth_percent` of it. On a program that allocates hundreds of megabytes a second
+// into arrays the birth space never holds, the floor is the trigger by itself, and at 4 MB it asks
+// for a world stop every handful of milliseconds.
 size_t largeObjectBudget() {
     const size_t megabytes = selectedSizing.largeBudgetMb;
-    return (megabytes != 0 ? megabytes : 4) * 1024 * 1024;
+    return (megabytes != 0 ? megabytes : 64) * 1024 * 1024;
 }
 
-// Growth of the large-object space between two collections, in percent of what the last sweep
-// left (--gc growth_percent).
+// Growth of a paced space between two collections, in percent of what the last sweep left alive
+// (--gc growth_percent): the budget above its floor is this share of the live volume, so a program
+// is collected once per that share of what it allocates and holds at most that share more than it
+// holds alive.
 size_t largeObjectGrowthPercent() {
     const size_t percent = selectedSizing.growthPercent;
-    return percent != 0 ? percent : 100;
+    return percent != 0 ? percent : 400;
 }
 
 /// The collection a stress point performs, as `--gc-stress kind=...` names it.
@@ -246,11 +261,14 @@ GenerationalAllocatorWithGC &autoSpace() {
         // Safepoint poisoning is a mode of the moving collector, so it turns it on.
         const bool youngCopying = collectorMode() == CollectorMode::Generational;
         autoSpaceCreated.store(true, std::memory_order_release);
-        // The birth space (--gc nursery_mb, default 4). Untouched pages cost nothing, so the
-        // mark-sweep collector, which does not use it, does not pay for it.
+        // The birth space (--gc nursery_mb, default 64). Untouched pages cost nothing, so the
+        // mark-sweep collector, which does not use it, does not pay for it. The minor trigger fires
+        // at `minorGCTriggerRatio` of this size, so the birth space is also the floor under how
+        // often a minor collection happens: a few megabytes of it is a world stop every few
+        // milliseconds on a program that allocates a gigabyte a second.
         const size_t nurseryMb = selectedSizing.nurseryMb;
         const size_t nurseryBytes =
-            std::clamp<size_t>(nurseryMb != 0 ? nurseryMb : 4, 1, 1024) * MB;
+            std::clamp<size_t>(nurseryMb != 0 ? nurseryMb : 64, 1, 1024) * MB;
         // What counts as a large object (--gc large_threshold_kb). Large objects get a
         // block of their own and never move. With mark-sweep the threshold is 4 KB. With the
         // generational collector it is 64 KB: an object born outside the birth space is old
@@ -415,15 +433,28 @@ void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanosec
     graphLedger.versionsFinal.store(versions, std::memory_order_relaxed);
 }
 
+void noteGraphVersionCount(size_t versions) {
+    raiseTo(graphLedger.liveVersionsMax, versions);
+    graphLedger.liveVersionsFinal.store(versions, std::memory_order_relaxed);
+    graphLedger.versionsRecorded.store(true, std::memory_order_relaxed);
+}
+
 void reportSpaceUsage(std::ostream &os) {
     os << "[camel] spaces:";
     printSpaceUsage(os, "graph", graphSpace().usage());
     os << " graph_collections=" << graphLedger.collections.load()
        << " graph_sweep_ms=" << graphLedger.nanoseconds.load() / 1000000.0
        << " graph_programs_max=" << graphLedger.programsMax.load()
-       << " graph_programs_final=" << graphLedger.programsFinal.load()
-       << " graph_versions_max=" << graphLedger.versionsMax.load()
-       << " graph_versions_final=" << graphLedger.versionsFinal.load();
+       << " graph_programs_final=" << graphLedger.programsFinal.load();
+    // A reading that was never taken says so: printing zero would claim no version was alive.
+    if (graphLedger.versionsRecorded.load(std::memory_order_relaxed)) {
+        os << " graph_versions_max=" << graphLedger.versionsMax.load()
+           << " graph_versions_final=" << graphLedger.versionsFinal.load()
+           << " graph_versions_live_max=" << graphLedger.liveVersionsMax.load()
+           << " graph_versions_live_final=" << graphLedger.liveVersionsFinal.load();
+    } else {
+        os << " graph_versions: not recorded (no counter built)";
+    }
     printSpaceUsage(os, "perm", permSpace().usage());
     printSpaceUsage(os, "meta", metaSpace().usage());
     os << '\n';

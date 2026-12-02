@@ -1,0 +1,19 @@
+/**
+ * The loop-carried `var` and nothing else: `acc` is written in the loop body and read there, and
+ * read again after the loop, so the loop head is what has to carry it. There is no branch between
+ * the write and the read -- that is the one thing `rebinding_loop.cml` keeps in a value-position
+ * branch (`seen = (if i % 3 == 0 then seen->append<acc> else seen)`), whose arm now carries `acc`
+ * like any other region and no longer refuses it. The reading: this program runs on the SSA lowering and answers 10 -- the loop crossing alone is not what `rebinding_loop.cml` was refused for, so the refusal it gave first belonged to the branch arm.
+ */
+func snapshots(n: int) => int[] sync {
+    var acc: int[] = []
+    loop i = 0 while i < n do {
+        acc = acc->append<i>
+        i + 1
+    }
+    return acc
+}
+
+func main() sync {
+    println(len(snapshots(10)))
+}

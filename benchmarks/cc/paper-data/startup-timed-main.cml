@@ -1,0 +1,44 @@
+// The shape of the in-program interval `perf-startup`'s third `cpp` part needs: the clock is read
+// once when `main` starts and once when the work is about to start, and the difference is printed on
+// a line of its own, so the reading is the start-up and not the process.
+//
+// Why a variant and not the original: the matrix programs are readings in their own right
+// (`benchmarks/rq1/matrix/*.cml`) and neither their output nor their timing may move to carry an
+// instrument. So a program that needs this interval gets a timed twin beside it -- the pattern
+// `benchmarks/parallel/cases/mc_pi_timed.cml` already follows for the sampling: the same data lines,
+// the same work, two `now()` reads and one extra printed line.
+//
+// Why not two `now()` reads around the work as well: that interval is the work, and the matrix
+// already reads it. This file is only about the part before it -- entering `main`, taking the
+// parameters and setting up -- which is what the `cpp` row's third part is: everything outside the
+// body's work.
+//
+// Using it: copy the twin of one matrix program, put the two reads where its work starts, and read
+// the last two lines. `time::timed` (`src/stdlib/time.cml`) frames a single call and is preferred
+// wherever the interval is one call; the start-up is a run of statements, so it is two `now()` reads
+// here, exactly as `mc_pi_timed.cml` does for its sampling.
+
+// The `work` below is the placeholder a copy replaces: a counted loop whose total the body prints,
+// written the way the matrix programs write one (`benchmarks/rq1/matrix/a4_permute.cml`: `loop` with
+// its state, the tuple in the body being the next state). It is here so this template is a program
+// the front end accepts and the instrument's interval can be read off a run of it; the files that
+// use it keep their own work.
+
+import { now } from time
+
+func work(n: int) => int {
+    let r = loop i = 0, total = 0 while i < n do {
+        (i + 1, total + i)
+    }
+    return r.1
+}
+
+func main(n: int) sync {
+    let started = now()
+    let scale = n
+    let ended = now()
+    let total = work(scale)
+    println(format<total>('total = {}'))
+    println("startup_seconds")
+    println(ended - started)
+}

@@ -1,0 +1,50 @@
+/**
+ * The fault of the smallest index among the elements of a map, when an earlier operator's
+ * elements faulted too (design principles 3.6, 9.10).
+ *
+ * The first part lets elements 3, 7, 11 and 15 fault by dividing by zero and catches the fault:
+ * the operator reports the smallest index it saw and the run goes on. The second part maps
+ * `late`, whose elements 5, 9 and 13 read `[1, 2, 3][100 + i]` and fault with index 105, 109 and
+ * 113: the fault of element 5 -- index 105 -- ends the program.
+ *
+ * The caught fault is what makes this a scheduler test. `std::prl` hands the serial graphs of
+ * the map's elements to bytecode interpreters, and a fork an interpreter offered keeps the fault
+ * it ended on. A join that weighs its own fork against every fork of the run -- rather than only
+ * against the forks of the element it is in -- finds the earlier operator's caught
+ * `DivisionByZero` (its handle carries the smaller submission number) and reports that in place
+ * of the fault of this operator's smallest index.
+ */
+
+func down(n: int, d: int) => int {
+    return if n == 0 then 1000 / d else 1 + down(n - 1, d)
+}
+
+// Elements 3, 7, 11 and 15 divide by zero at depth i + 2.
+func risky(i: int) => int {
+    return down(i + 2, (i + 1) % 4)
+}
+
+// Reads [1, 2, 3][k] after n levels: out of range for k >= 3, and the message names k.
+func pick(n: int, k: int) => int {
+    return if n == 0 then [1, 2, 3][k] else 1 + pick(n - 1, k)
+}
+
+// Elements 5, 9 and 13 fault at depth 3 * i, reading index 100 + i.
+func late(i: int) => int {
+    return pick(i * 3, if i % 4 == 1 && i > 4 then 100 + i else 2)
+}
+
+func row() => int[] {
+    return (0 .. 16)->map<risky>
+}
+
+func main() sync {
+    let r = attempt(row)()
+    let line = match r {
+        case error e => e.message
+        case v => 'no fault'
+    }
+    println(line)
+    println('before')
+    println((0 .. 16)->map<late>)
+}

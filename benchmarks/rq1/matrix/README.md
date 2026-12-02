@@ -60,6 +60,44 @@ camel-cpp benchmarks/rq1/matrix/a1_fib.cml -o a1 std::opt && ./a1 --arg n=42   #
 Parameters are in `programs.tsv` (`check_args` for the quick size, `bench_args` for the timing
 size). The whole matrix: `matrix.sh check|bench > matrix-<size>.csv`.
 
+### What one cell needs
+
+Taken from a cell actually run on the build host with the installation at `out/latest` (the tree
+at `221add1707`, 2026-12-01), from a copy of this directory:
+
+```
+CAMEL_HOME=<build>/out/latest bash benchmarks/rq1/matrix/run_cell.sh a1 nvm 0 check
+```
+
+- `CAMEL_HOME` is the only variable the cell needs: the binary is `$CAMEL_HOME/bin/camel`, and an
+  installation whose entry point sets its own library path needs nothing else (running with
+  `LD_LIBRARY_PATH` unset is fine). `CAMEL=<binary>` stands in for it; with neither set the cell
+  stops at `CAMEL_HOME: unbound variable`.
+- `awk`, `node` (`phases.mjs` on every cell, `main-body.mjs` on the `cpp` ones), `mktemp` and
+  `timeout` are used. `python3` is used only when `expected/<id>-<size>.txt` is missing, and then
+  `reference.py` writes that file into `expected/` -- inside the tree. Everything is in `expected/`,
+  so a cell for an existing id writes nothing; run from a copy when you are adding a size.
+- A `cpp` cell also needs a C++20 compiler (`clang++`, or `CXX`) and the include directory
+  (`CPP_INCLUDES`, default `$CAMEL_HOME/include`); it adds `-lcamel` from `$CAMEL_HOME/libs` only
+  when the build log says `TranslationLinksRuntime`, and `CPP_LIBS` (library directories plus an
+  explicit `-lstdc++`) when the host's own libstdc++ is older than the one `libcamel.so` wants.
+- `CELL_TIMEOUT` (600 s) bounds every cell, `OPT_CHECK_TIMEOUT` (60 s) the `opt=1 size=check`
+  cells.
+- The four time columns are read from the `--time-phases=<file>` timeline the cell passes on every
+  run. A build that did not accept the flag still prints the status, with `exec_ms`,
+  `frontend_ms`, `passes_ms` and `startup_ms` as `NA`; on the build above the flag is accepted even
+  though `--help` does not list it.
+
+The six columns of `matrix-check.csv` are a cell's first four fields plus `status` and `detail`;
+`matrix.sh bench` prints the full thirteen-column line at the bench size, which is where that
+table's times would come from. `matrix-bench.csv` is named below and is not in the tree: the bench
+size has no recorded matrix, only this driver that makes one.
+
+The measuring machine has no bash, so a timing run uses the PowerShell `run_cell.ps1` beside this
+file (one line per repetition, not one per cell), while the build host uses `run_cell.sh`.
+`matrix-bench.csv` comes from that Windows driver inside a workstation window: the `bench` columns
+of a run on the build host are not readings.
+
 ## Time columns
 
 A cell's line is `program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms,translate_ms,compile_ms,detail`
@@ -71,16 +109,21 @@ time measured inside the process, with start-up and compilation in columns of th
 | `exec_ms` | the program's own execution. `nvm`/`fvm`/`jit`/`prl`: the `pass` row of the scheduling stage in the `camel --time-phases` timeline (the program runs in that stage, so no timer is added to a program). `cpp`: the `camel-time exec_ns=<n>` line the built program writes at exit when `CAMEL_TIME` is set, the wall time of its own `main` |
 | `frontend_ms` | parse, GCT, declare, GIR and encode of the entry module and the modules it loads (the depth-0 `parse`, `compile` and `encode` rows) |
 | `passes_ms` | the passes before the scheduling stage, e.g. `std::opt` (0.0 without it) |
-| `startup_ms` | the rest of the process wall: process and standard-library start-up, memory-manager setup, teardown. It is computed as `wall_ms - exec_ms - frontend_ms - passes_ms` (for `cpp`: `wall_ms - exec_ms`) |
+| `startup_ms` | **the whole process's wall clock minus the interval the program spends inside its own `main` body** (整进程墙钟 − 程序内 main 体区间, D-1202-008) — the loader, the runtime's start-up, everything the pipeline does before `main` runs (parse, the front end, `std::opt` included) and the exit path. That is the paper's start-up, and the two sides are measured differently: the wall comes from the script, the body interval from the program. `nvm`/`fvm`/`jit`/`prl`: the body is the scheduling stage, so the cell subtracts `exec_ms` from `wall_ms`. `cpp`: the built program is a copy of the generated source instrumented by `main-body.mjs` (two `steady_clock` reads framing `main`'s body); it prints `CAMEL_MAIN_BODY_NS=<n>` at exit and the cell subtracts that. Same insertion as `cpp-three-part.mjs`, so the paper's cpp row and this cell agree by construction |
 | `wall_ms` | wall clock of the process the cell runs: `camel` for the Camel back ends, the built program for `cpp` |
 | `translate_ms` | `cpp` only: the `std::cpp` pass |
 | `compile_ms` | `cpp` only: the C++ compiler run |
 
+**The `startup_ms` definition changed; do not mix the two.** An earlier revision computed
+`wall_ms - exec_ms - frontend_ms - passes_ms` (for `cpp`, `wall_ms - exec_ms`) — the process's loader,
+standard-library start-up, memory-manager setup and teardown remainder, with the front end and the
+passes excluded. On `b1`/`fvm`/`opt`/`bench` that is **17 ms**; the definition above is **127 ms**,
+because the pipeline runs before `main` and belongs to start-up. Pages and CSVs written before the
+change keep their numbers under their old definition and have to be re-read, not compared.
+
 For `cpp`, `frontend_ms` and `passes_ms` belong to the translation (`camel f.cml [std::opt] std::cpp`),
-which is not part of `wall_ms`; so `exec_ms + startup_ms = wall_ms` there, and the translation and
-the compile are the four columns `frontend_ms`, `passes_ms`, `translate_ms`, `compile_ms`. For the
-Camel back ends `exec_ms + frontend_ms + passes_ms + startup_ms = wall_ms`. `exec_ms` and
-`startup_ms` are `NA` unless the status is `same`. `phases.mjs` reads the timeline (node). The
+which is not part of `wall_ms`. `exec_ms` and `startup_ms` are `NA` unless the status is `same`.
+`phases.mjs` reads the timeline (node); `main-body.mjs` writes the instrumented cpp copy (node). The
 repeat count and the median over repeats are the timing run's, not the cell's: one call is one run.
 
 ## Sizes

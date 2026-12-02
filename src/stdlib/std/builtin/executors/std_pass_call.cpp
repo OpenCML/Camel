@@ -15,26 +15,26 @@ using namespace camel::core::context;
 
 namespace {
 
-slot_t __pass_inline__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_inline__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_fold__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_fold__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_algebra__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_algebra__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_saturate__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_saturate__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_cse__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_cse__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_dce__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_dce__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_order__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
 
 // The core's own passes, beside the `cxx::` ones: a pipeline word a program may write as a call
@@ -42,14 +42,14 @@ slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
 // executor a call looks up is keyed by the operator and not by the pass; what runs is still the
 // pass of the URI's name, through `applyRegisteredPass` -- so a call and the command line's word
 // are one entry, and nothing here decides how a pass is applied.
-slot_t __pass_std_opt__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_std_opt__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_std_nvm__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_std_nvm__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
-slot_t __pass_std_macro__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return camel::execute::applyPassToFunctionValue(norm, ctx);
+slot_t __pass_std_macro__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return camel::execute::applyPassToFunctionValue(with, norm, ctx);
 }
 
 /// The operators `getStdProtocolOpsMap` names, written once so this file can say which operators

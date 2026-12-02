@@ -92,7 +92,7 @@ func replaceHits::<F>(d: Draft<F>, hits: Node[]) => F! sync {
     independent(hits)->foreach<func (n: Node) {
         replace(n, kept(n))
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 // The round that found nothing commits nothing: the draft is dropped and the function it started

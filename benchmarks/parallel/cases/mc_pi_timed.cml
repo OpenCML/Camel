@@ -1,0 +1,31 @@
+// `mc_pi.cml` with the sampling timed inside the program: the sampling and the reduce that sums it
+// are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the reading
+// is the sampling and not the process, and no clock is read by hand around a stretch of the graph.
+// The parameters are constants, so there is nothing else to keep outside the call; the print is
+// outside it too.
+//
+// The first line is the case's own data line, so a leg that samples wrongly cannot pass by printing
+// a plausible duration: only the last line, the reading, differs between legs.
+// Why the sampling alone and not a wall clock: the units are the part a scheduler can split, and a
+// wall clock that includes the process's start-up cannot say what the scheduler did with them.
+//
+// `repeat` is the unit count, and is what a window sweeps: sixteen units (the size the readings used
+// first) is all a machine with more than sixteen cores can split, so `repeat=112` is the same work
+// per unit with four units for each of twenty-eight threads. Both sizes are runs of this one
+// program, and neither is a different workload.
+
+import { pi_hits } from sim
+import { timed } from time
+
+func main(repeat: int) sync {
+    let samples_per_worker = 2000000
+    let sample = func (u: int) => int {
+        let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, i * 7919)
+        hits->reduce<func (acc: int, cur: int) => int {
+            acc + cur
+        }, 0>
+    }
+    let (total_hits, nanoseconds) = timed(sample, 0)
+    println(format<total_hits>('Total hits = {}'))
+    println(format<nanoseconds>('mpi_ns={}'))
+}

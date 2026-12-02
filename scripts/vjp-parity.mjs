@@ -120,6 +120,7 @@ import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { spawn } from 'node:child_process'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const SELF = url.fileURLToPath(import.meta.url)
 const REPO_ROOT = path.resolve(path.dirname(SELF), '..')
@@ -510,7 +511,6 @@ function readLibrary() {
 // exists makes every law look unanswered, which is how this comparison reported a whole table as
 // missing. The names from before the move stay in the list, so a checkout of that layout is read
 // too; a root the tree does not have is skipped, which `readEngine` checks by name.
-const ENGINE_ROOTS = ['src/kernel', 'src/compile', 'src/parse', 'src/stdlib', 'kernel', 'compile', 'parse', 'lib']
 const SKIP_DIRS = new Set(['.git', 'out', 'node_modules', 'third_party', 'build', 'sdks', 'test'])
 
 function* cppFiles(dir) {
@@ -597,7 +597,7 @@ function readEngine() {
     }
     const registrations = []
     let transportsRead = 0
-    for (const root of ENGINE_ROOTS) {
+    for (const root of scanDirs(ENGINE_PARTS, ROOT)) {
         for (const file of cppFiles(path.join(ROOT, root))) {
             const relative = path.relative(ROOT, file).replaceAll(path.sep, '/')
             const raw = fs.readFileSync(file, 'utf8')

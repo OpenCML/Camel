@@ -897,6 +897,38 @@ expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "i
 # the misplaced arguments and gives the call as it should be written.
 
 [[tests]]
+name = "map_len"
+desc = "`len` of a `Map` is how many entries it holds: 0 for the empty map, 1 for a map of one entry, 10 for a map of ten, and the same answers for one filled by `put` and emptied by `remove`, on the four back ends. The pinned form of the answer a `Map` gives to a size question, beside the reading `map_basic` makes of a three-entry map."
+kind = "snapshot"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+case = "../../../cases/compile/collections/map_len.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+golden = "golden/collections/map_len.txt"
+expect_exit = 0
+expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "invalid"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "map_len.tiny2x4"
+tier = "slow"
+desc = "The same entry counts as `map_len` under trees of tiny tables (2 entries to a leaf, 4 children to a branch): the shape the table is built in is not part of the answer a `Map` gives to a size question, on the four back ends."
+kind = "snapshot"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+case = "../../../cases/compile/collections/map_len.cml"
+args = ["--coll", "validate=on,leaf=2,fanout=4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+golden = "golden/collections/map_len.txt"
+expect_exit = 0
+expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "invalid"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+[[tests]]
 name = "callform_kept"
 desc = "The kept forms of every Map/Set operator, before the parentheses and after an arrow, chained; merge/union/intersect/difference/is_subset keep two ordinary arguments."
 kind = "snapshot"
@@ -1246,3 +1278,17 @@ expect_output_contains = ["The type 'Boxed' cannot be a key of 'Set<Boxed>'", "[
 expect_output_not_contains = ["never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
+
+[[tests]]
+name = "len_of_map_is_its_items"
+desc = "`len` of a `Map` is the number of entries it holds, and the same Map read through `items()` answers the same number at every step of a build and a removal; the array and the string beside them are the two other answers `len` gives. The length inside a pass is the executor's own slot value, and no pass takes len(Map) today, so it is not part of this entry."
+kind = "behavior"
+case = "../../../cases/compile/collections/len_of_map_is_its_items.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 0\n1 1\n3 3\n1 1\n3 4\n"
+expect_output_not_contains = ["[Error]", "invalid"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

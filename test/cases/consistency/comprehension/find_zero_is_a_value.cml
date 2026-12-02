@@ -1,0 +1,25 @@
+// `find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept
+// something, so the search stops there instead of running on to a round after it. What says a round
+// kept nothing is the round itself -- a condition that did not hold, or a body whose own type is
+// `T?` that answered null -- never a zero in the slot, which an ordinary value of type `T` also
+// holds.
+
+func main() sync {
+    // The first round's value is the answer, and that value is 0.
+    println(find for x in [0, 1, 2] if x >= 0)
+    // A 0 the condition drops is not a hit: the round after it is.
+    println(find for x in [0, 1, 2] if x > 0)
+    // A hit that is not 0 answers the round it came from, as before.
+    println(find for x in [10, 20, 30] if x > 15)
+    // `false` is a value for the same reason: a body of type bool answers its first round, not its
+    // second one.
+    println(find for x in [false, true] do x)
+    // A body whose own type is `T?` gives null for the round it keeps nothing: that round is not a
+    // hit, and the next one is.
+    println(find for x in [0, 1, 2] do if x > 0 then x else null)
+    // `race` stops at the round that gives a value, and 0 is one: the round that answers null does
+    // not win.
+    println(race for x in [0, 1] do if x == 0 then x else null)
+    // Nothing found is null, not 0.
+    println(find for x in [0, 1, 2] if x > 99)
+}

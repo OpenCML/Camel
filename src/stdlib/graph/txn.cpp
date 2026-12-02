@@ -28,6 +28,7 @@
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
@@ -47,6 +48,7 @@
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"
 #include "graph/draft_view.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
 #include <algorithm>
@@ -329,6 +331,38 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
         draft.nodeOrigin(fromRef));
     camel::passes::generic::replaceNode(transaction, fromRef, toRef);
     return NullSlot;
+}
+
+/// Merges the attributes of two nodes a rewrite is about to make one: `kept` keeps
+/// `attr::merge(attrs(kept), attrs(other))`, the answer says whether the two could become one, and
+/// false leaves `kept` as it was -- an attribute whose key refuses says the nodes must not be
+/// merged. It is the step the C++ cse takes before it replaces a node with an equal one
+/// (`std/cxx/opt/generic/generic.cpp`: the attributes are not part of the key).
+slot_t mergeAttributesKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *kept            = norm.get<Handle *>(0);
+    const auto *other           = norm.get<Handle *>(1);
+    auto [transaction, keptRef] = draftOf(kept, "graph.merge_attributes");
+    if (other->transaction() != kept->transaction() || other->graph() != kept->graph()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.merge_attributes",
+            "the two nodes are not of one draft");
+    }
+    const auto otherRef = other->index();
+    if (!transaction.graph().alive(otherRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.merge_attributes",
+            "the node was removed");
+    }
+    auto &draft = transaction.edit();
+    const auto merged =
+        camel::core::attr::merge(draft.nodeAttrs(keptRef), draft.nodeAttrs(otherRef));
+    if (!merged.has_value()) {
+        return toSlot<Bool>(false);
+    }
+    draft.setNodeAttrs(keptRef, *merged);
+    return toSlot<Bool>(true);
 }
 
 /// Removes a node nothing reads the value of.
@@ -779,7 +813,7 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
         // list and this rule carry the same nodes today. The rule is here for the change that makes
         // a comprehension lower to an EACH, whose copies a splice then brings into the region.
         if (!draft.alive(id) || header == nullptr || header->kind == GCNodeKind::Dead ||
-            header->kind == GCNodeKind::Gate || header->kind == GCNodeKind::Join ||
+            header->kind == GCNodeKind::Gate || draft.view().isBranchValue(id) ||
             camel::runtime::ownsControlRegions(header->kind)) {
             continue;
         }
@@ -1268,10 +1302,46 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         auto *state                 = wrapper->resourceAs<TxnState>();
         const TupleType *resultType = asFallible(norm.resultType());
         ASSERT(resultType != nullptr, "commit answers an F!");
+        // The declaration this commit answers for: `G`, the type the call states for it. An `edit`
+        // block states the type its position wrote (design `graph-editing` 2: the expectation is
+        // the declaration the commit answers for); a program's `commit(d)` states none, and then
+        // the declaration is the function the draft holds -- the one that was opened -- which is
+        // what `commit` has always answered for. One entry, one judge: the kernel below passes the
+        // declaration it was given and no path judges a published body against a type it was not
+        // asked about.
+        const Type *payload     = resultType->payloadType();
+        const auto *declaration = payload != nullptr && payload->code() == TypeCode::Function
+                                      ? static_cast<const FunctionType *>(payload)
+                                      : static_cast<const FunctionType *>(state->functionType);
+        // A declaration is stated when the call asked for a type other than the one the draft was
+        // opened on -- asking for the same type adds no question the commit does not already ask.
+        // The whole type is compared, the resources it names included: a block whose position
+        // writes the same parameters and another clause is stating the effect question, and that is
+        // the question its clause decides.
+        const bool declarationStated = payload != nullptr && state->functionType != nullptr &&
+                                       !payload->equals(state->functionType);
         slot_t result;
         try {
-            const Program *committed = state->session.commit();
-            result                   = functionOf(*state, committed, resultType);
+            const Program *committed = state->session.commit(declaration, declarationStated);
+            const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
+            if (declaration != nullptr && published != nullptr &&
+                !camel::core::type::typeEqualsIgnoringResources(declaration, published)) {
+                // The second of the declaration's questions: the graph the commit published is
+                // not the signature the block declared. Reported here, at the same entry, so no
+                // commit answer is asked twice and none is asked elsewhere.
+                camel::runtime::reportCommitViolation(
+                    ctx.shared_from_this(),
+                    "graph::commit",
+                    camel::runtime::CommitViolation{
+                        .check = camel::runtime::CommitCheck::DeclaredSignature,
+                        .text  = camel::core::type::typeToString(published)});
+                result = makeError(
+                    "GraphInvalid",
+                    "the published graph is not the function the block's declaration states",
+                    "<graph::commit>");
+            } else {
+                result = functionOf(*state, committed, resultType);
+            }
         } catch (const mm::MemoryExhausted &) {
             throw;
         } catch (const camel::runtime::GraphCommitRefused &refused) {
@@ -1369,6 +1439,7 @@ const std::vector<TxnOp> &txnOps() {
         {"open", openKernel},
         {"replace", replaceKernel},
         {"erase", eraseKernel},
+        {"merge_attributes", mergeAttributesKernel},
         {"commit", commitKernel},
         {"abort", abortKernel},
         {"eval", evalKernel},

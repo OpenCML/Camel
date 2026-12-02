@@ -304,6 +304,20 @@ bool declaresMacro(const camel::runtime::GCGraph &graph);
 /// function after its body is built, beside markIndependentElements.
 void markMacro(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
+/// Whether the graph's exit node carries the `jit` fact of the declaration it was built from: the
+/// calls of that function are the ones `jit::compile` replaces with `jit:exec`. `jit` takes the
+/// shape `macro` does -- the fact lives on the declaration *and*, marked by the compiler, on the
+/// graph's exit node -- so a pass reads it from the graph it is handed, without the module that
+/// declared the function (design principles 6.2). False for a graph whose exit node is not set.
+bool declaresJit(const camel::runtime::GraphDraft &draft);
+bool declaresJit(const camel::runtime::GCGraph &graph);
+
+/// Puts the `jit` fact of a function's declaration on the graph's exit node, the node that stands
+/// for what the function gives. `declaration` is the set tagFactsOfList built for the declaration;
+/// without the `jit` key this does nothing. The compiler calls it once per function after its body
+/// is built, beside markMacro.
+void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
+
 /// The facts attached to the declaration `name` of `module` (`on func`, `on type`).
 attr::AttrSetId ofDeclaration(const module::Module &module, const Reference &name);
 /// The facts attached to the overload `signature` of the declaration `name`.

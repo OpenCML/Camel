@@ -57,6 +57,15 @@
 # refusal is about the target and is printed before anything is pushed; see
 # `camel-remote-targets.ps1`, which also says why it is not a `--changed` refusal).
 #
+# 8 means **the host checkout could not be updated**: the `git fetch` or the forced checkout that
+# brings the host's copy to the commit this run pushes failed there (typically `cannot lock ref` from
+# a renamed lane branch, whose stale `refs/remotes/origin/tmp` file is in the way of `origin/tmp/<leaf>`).
+# Nothing was built and nothing was planned, so this is not a verdict about the lane's change either
+# way; it is a host-checkout problem, it is printed with git's own first line first, and `-Clean` then
+# a re-run is the next step. It had been `exit 2`, the class of "the worktree, the push or the transfer
+# failed", whose summary (`state=read buildJobs=not built planJobs=no plan`) reads like a build that
+# gave no verdict -- the misreading this code exists to end.
+#
 # 7 means **the reading is complete and the exit code was not obtained**, which is neither a pass nor
 # a failure. It is the run that printed every line it had -- [provenance], [SUMMARY], [SPLIT] -- and
 # then did not close: the closing session outlived its own work (`exit` ends the remote shell, not
@@ -119,6 +128,21 @@
 # `-Tier debug` makes the plan runner read out/debug, so the guard checks out/debug; every other run
 # checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
+#
+# --- the build configuration is the profile build unless a caller says otherwise -------
+# `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
+# `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
+# (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
+# two different configurations is exit 2 before anything runs. With neither named this builds
+# **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
+# Release build, so a gate that only ever built Release read the diagnostic promises in their
+# refusal branch alone and never in their accepting one -- the merge gate now reads the profile
+# build, and `-Build release` is how a caller that wants the faster Release build says so. The
+# profile build is the slow one (about 290 s on the host plus a 28.9 s cache layer), and that
+# slowness is a cost of the reading, not a reason to quietly build Release instead.
+#
+# The run prints its configuration on its second line (`build configuration: RelWithDebInfo
+# (-Build profile)`), so a log never has to be told from another configuration's by its speed.
 #
 # A checkout that predates the guard has no scripts/build-info.js: the run prints a warning that it
 # cannot be verified and continues. That is the one honest hole: an old branch cannot be guarded, and
@@ -214,8 +238,8 @@
 # `gpu/**` is under neither, so the red cases of test/plans/gpu/tiles.plan.toml -- bit-exactness
 # assertions that move with the driver and with whoever else is on the card, plus cases that have
 # been red long enough that nobody remembers them being green -- were read by no gate at all. They
-# ran only when a -Changed directory rule named that plan file and "a plan file named as a target
-# runs in full" skipped the layer, which is why they stayed red. A red nobody reads is not one that
+# ran only when a -Changed directory rule named that plan file, and a plan file named as a target
+# was read at the layer too, so nothing skipped the layer for them. A red nobody reads is not one that
 # was decided; it is one that was never looked at.
 #
 # So the gate reads them, and decides only what is news. `gpu-plans` reuses the `reportOnly` shape of
@@ -337,7 +361,20 @@ param(
     # The directory holding build-state.json, test-state.json and run-registry.jsonl. Empty means
     # the local settings file decides.
     [string]$StateDir = '',
-    [ValidateSet('Release', 'Debug')][string]$Config = 'Release',
+    # The build configuration. It follows `-Build` when `-Config` is not named (`release` ->
+    # Release, `debug` -> Debug, `profile` -> RelWithDebInfo), and the caller may name either one;
+    # naming both and meaning two different configurations is refused rather than guessed. The
+    # default is the profile build: a merge gate that only ever built Release measured the diagnostic
+    # paths compiled out (`if constexpr`), so the "two readings" promises about diagnostics were
+    # only ever read in their refusal branch.
+    [ValidateSet('', 'Release', 'Debug', 'RelWithDebInfo')][string]$Config = '',
+    # The build the plan reads, handed to the runner as `--build <value>` (`release` = out/latest,
+    # `debug` = out/debug). `-Config Debug` builds that install; it does not make a plan read it,
+    # because the runner chooses by layer (`--tier debug` -> out/debug) and a fast-layer run would
+    # read out/latest. `profile` (the default) builds RelWithDebInfo into out/latest, and no
+    # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
+    # own choice reaches the same install (see "another configuration" above).
+    [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 16,
@@ -393,14 +430,16 @@ param(
     # layer without printing a symptom. A base that cannot be read here is exit 2 before the push,
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
     [Alias('Changed')][switch]$ChangedArg,
-    [string]$ChangedBase = 'origin/develop',
+    [string]$ChangedBase = '',
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
-    # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
-    # the upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
+    # names, at the layer `merge-selection.mjs` names for a merge (the tier below is that layer's, not
+    # the fast one), against the integration tip the branch was rebased on (-ChangedBase, default the
+    # upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
     # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
     # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
-    # one way to name a run, so it excludes -Plan and -Changed.
+    # one way to name a run, so it excludes -Plan and -Changed, and every other parameter that cannot
+    # change what the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
     # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
@@ -473,6 +512,21 @@ param(
     # given and a plan was selected, and the run's own narration is printed unchanged either way.
     # The rows are what a reader compares case by case; nothing in this script reads them.
     [switch]$ListKnown,
+    # Run the repository's generated-file step on the host and send each file back. The step is
+    # `scripts/generated-files.json`'s own: every entry marked `host` names a file whose generator
+    # needs the built compiler (`docs/stdlib-reference.md` compiles the examples it documents), so a
+    # merge seat -- which does not build -- can only get it from here. For each entry the `check` runs
+    # first: a file whose check passes is current and is not rewritten. A file whose check fails is
+    # regenerated by its own `regenerate` command and checked again; a check that still fails names
+    # the file and makes this run fail (exit 4), so a caller can use "rc=0" as its own exit
+    # condition. The files travel back the way `-UpdateAstHashes`' record does -- base64 between two
+    # markers on this run's stream -- and are written into `-Path` once the run has ended, so a
+    # truncated stream writes nothing rather than half a page.
+    #
+    # It is a stage, not a selection: it excludes `-Plan`, `-Changed`, `-AsMerge`, `-Check` and the
+    # two recording modes. `-NoBuild` is the expected companion: the tree it reads is one another run
+    # (the merge batch's) has just built, and rebuilding would measure a different tree.
+    [switch]$Generate,
     # Which dirty tracked files a run may carry from the MAIN checkout. The patch this script sends
     # is `git diff HEAD`, i.e. the working tree, not the commit: a file somebody edited and did not
     # commit is built and measured as part of the change. In a lane's own worktree that is the point
@@ -553,6 +607,30 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# --- the build configuration ---------------------------------------------------
+# `-Build` names the configuration by the name the build commands use (release | debug | profile)
+# and `-Config` by the CMake name (Release | Debug | RelWithDebInfo). One is derived from the other:
+# the caller may name either, naming both and meaning two configurations is refused instead of
+# guessed, and naming neither builds the profile (RelWithDebInfo) -- the merge gate reads the
+# diagnostics, and a Release-only gate read every one of them compiled out.
+$script:ConfigForBuild = @{ release = 'Release'; debug = 'Debug'; profile = 'RelWithDebInfo' }
+$script:BuildForConfig = @{ Release = 'release'; Debug = 'debug'; RelWithDebInfo = 'profile' }
+$script:namedBuild = $PSBoundParameters.ContainsKey('Build')
+$script:namedConfig = $PSBoundParameters.ContainsKey('Config') -and -not [string]::IsNullOrWhiteSpace($Config)
+if ($script:namedBuild -and $script:namedConfig -and $script:ConfigForBuild[$Build] -ne $Config) {
+    Write-Host ("[camel-remote] -Build '{0}' is configuration '{1}', but -Config named '{2}': one build, two names for it -- name one of them" -f `
+        $Build, $script:ConfigForBuild[$Build], $Config)
+    exit 2
+}
+# A parameter may normalise itself and may not otherwise be rewritten at script scope (the rule
+# `camel-remote-args.test.ps1` enforces, and the reason is in that check: a script-scope assignment
+# silently replaces the caller's word). Both lines below are that one allowed form.
+$Config = if ([string]::IsNullOrWhiteSpace($Config)) { $script:ConfigForBuild[$Build] } else { $Config }
+$Build = if ($script:namedConfig -and -not $script:namedBuild) { $script:BuildForConfig[$Config] } else { $Build }
+# One line, early, so every reading below says which configuration it measured (a build log that does
+# not name its configuration cannot be told from another one's).
+Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+
 # --- the machine-local settings --------------------------------------------
 # Nothing below names a host or a path on this workstation: those come from
 # camel-gate.local.json beside this script (git-ignored), and a run that needs a setting the file
@@ -572,13 +650,100 @@ $ErrorActionPreference = 'Stop'
 $Changed = [bool]$ChangedArg
 $FetchFile = $FetchFileArg
 $FromThisRun = [bool]$FromThisRunArg
+# `-Generate`: the entries of `scripts/generated-files.json` whose generator needs a build, read here
+# once so the host script and the write-back below both use the same list. The file is this tree's
+# own record of what it generates, so the mode needs no list of its own and cannot drift from it.
+$generatedHostEntries = @()
+if ($Generate) {
+    if ($Plan.Count -gt 0 -or $Changed -or $AsMerge -or $UpdateGolden -or $UpdateAstHashes -or $Check.Count -gt 0) {
+        Write-Host '[camel-remote] -Generate runs the generated-file step by itself; it excludes -Plan, -Changed, -AsMerge, -Check and the two recording modes, which name other work for this run.'
+        exit 2
+    }
+    $generatedListPath = Join-Path $Path 'scripts/generated-files.json'
+    if (-not (Test-Path -LiteralPath $generatedListPath)) {
+        Write-Host '[camel-remote] -Generate: this tree has no scripts/generated-files.json, so there is no step to run'
+        exit 2
+    }
+    try {
+        $generatedParsed = Get-Content -LiteralPath $generatedListPath -Raw | ConvertFrom-Json
+    } catch {
+        Write-Host ("[camel-remote] -Generate: scripts/generated-files.json does not parse: {0}" -f $_.Exception.Message)
+        exit 2
+    }
+    $generatedHostEntries = @($generatedParsed.generated | Where-Object { $null -ne $_ -and $_.host })
+    if ($generatedHostEntries.Count -eq 0) {
+        Write-Host '[camel-remote] -Generate: no entry in scripts/generated-files.json is marked host, so this mode has nothing to produce'
+        exit 2
+    }
+    foreach ($generatedEntry in $generatedHostEntries) {
+        foreach ($generatedField in @('file', 'regenerate', 'check')) {
+            if ([string]::IsNullOrWhiteSpace($generatedEntry.$generatedField)) {
+                Write-Host ("[camel-remote] -Generate: an entry marked host has no '{0}': {1}" -f $generatedField, ($generatedEntry.file -as [string]))
+                exit 2
+            }
+        }
+    }
+}
+# The generated files a host run may produce: the entries of `scripts/generated-files.json` marked
+# `host`. Read for every run and not only for `-Generate`, because the trouble they can be in is not
+# this mode's: the forced checkout at the start of a run replaces what is in the host worktree with
+# the branch, so a copy one run made and did not carry back would be lost -- and the next run would
+# read a tree whose generated files are older than the sources they were made from. The host sends
+# such a file back before it resets anything (the sync stage below) and this tree writes it.
+$keptGeneratedList = @()
+$keptGeneratedListPath = Join-Path $Path 'scripts/generated-files.json'
+if (Test-Path -LiteralPath $keptGeneratedListPath) {
+    try {
+        $keptGeneratedParsed = Get-Content -LiteralPath $keptGeneratedListPath -Raw | ConvertFrom-Json
+        $keptGeneratedList = @($keptGeneratedParsed.generated |
+            Where-Object { $null -ne $_ -and $_.host -and -not [string]::IsNullOrWhiteSpace($_.file) } |
+            ForEach-Object { ($_.file -replace '\\', '/') })
+    } catch {
+        # An unreadable list is the caller's own failure to compile, and `-Generate` reports it; every
+        # other mode keeps going without a guard rather than refusing a run over a comment.
+        $keptGeneratedList = @()
+    }
+}
 if ($AsMerge) {
-    if ($Plan.Count -gt 0 -or $Changed) {
-        Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+    # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
+    # and the layer are the merge selection's own. A parameter that names another selection, another
+    # layer, a recording, another file to fetch or a maintenance mode cannot change this run, so it is
+    # refused here -- before the push -- instead of being dropped in silence. `Get-CamelAsMergeArgRefusal`
+    # holds the sentences and why each parameter is on that list; `-Backends`, `-ChangedBase` and `-Env`
+    # are honoured and are not on it.
+    $asMergeLayer = Get-CamelAsMergeLayer -Path $Path
+    $asMergeRefusal = Get-CamelAsMergeArgRefusal -Plan $Plan -Changed $Changed `
+        -TierNamed ($PSBoundParameters.ContainsKey('Tier')) -Tier $Tier -MergeLayer $asMergeLayer `
+        -UpdateGolden $UpdateGolden -Entry $Entry `
+        -UpdateAstHashes $UpdateAstHashes -AstOnly $AstOnly -AstDrop $AstDrop `
+        -FetchFileNamed ($FetchFileArg -ne '') -FromThisRun ([bool]$FromThisRunArg) `
+        -Clean $Clean -Cancel $Cancel -CancelCheckout $CancelCheckout
+    if ($asMergeRefusal) {
+        Write-Host "[camel-remote] $asMergeRefusal"
         exit 2
     }
     $FetchFile = 'summary.json'
     $FromThisRun = $true
+}
+# Parameters of a test run, given to a run with no test in it -- no -Plan, no -Changed and no
+# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env`
+# reaches that run's environment on the host, and `-CancelCheckout` names the checkout `-Cancel`
+# ends. A request nobody carries out must not look like one that ran, so each is refused here, before
+# the machine settings are read and before anything is pushed.
+$planRunNamed = (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) -or $Changed -or $AsMerge
+if (-not $planRunNamed) {
+    if ($Backends) {
+        Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan, -Changed or -AsMerge this run starts no plan. Give one, or drop -Backends.'
+        exit 2
+    }
+    if ($Env.Count -gt 0) {
+        Write-Host '[camel-remote] -Env sets the environment of the test run; with no -Plan, -Changed or -AsMerge this run starts no test. Give one, or drop -Env.'
+        exit 2
+    }
+}
+if ($CancelCheckout -ne '' -and -not $Cancel) {
+    Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
+    exit 2
 }
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
@@ -613,19 +778,25 @@ if ($FromThisRun) {
 # once (`internal/tools/run-registry.ps1`).
 . (Join-Path $PSScriptRoot 'run-registry.ps1')
 
-# The develop a change is read against is the repository's own, whatever this checkout calls the
-# remote that holds it: a lane's worktree names it `origin`, while a long-lived tree on the build
-# host keeps `origin` for the staging repository the transfer fetches from and names the upstream
-# `gh`. So an unstated -ChangedBase is the develop of the remote whose fetch URL is the upstream
-# repository; a checkout with no such remote keeps `origin/develop`, and a base that does not resolve
-# is still refused, by name, before anything is pushed.
-$changedBaseRef = $ChangedBase
+# The base a change is read against is not decided here: `Get-CamelChangedBase` asks the runner's own
+# resolver (`scripts/lib/changed-base.mjs`), a checkout it cannot answer for passes none on, and a base
+# given with -ChangedBase that does not resolve is refused by name before anything is pushed.
+# `$upstreamRemote` is only the remote that holds the upstream repository, for -AsMerge's integration tip.
+$upstreamRemote = ''
 if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
     $upstreamRemote = @(git -C $Path remote -v 2>$null) |
         Where-Object { $_ -match '^(\S+)\s+\S*github\.com[:/]OpenCML/Camel(\.git)?\s+\(fetch\)$' } |
         ForEach-Object { ($_ -split '\s+')[0] } |
         Select-Object -First 1
-    if ($upstreamRemote) { $changedBaseRef = "$upstreamRemote/develop" }
+}
+$changedBaseRef = ''
+if (-not $AsMerge) {
+    $changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs')
+    if ($changedBaseResult.Problem) {
+        Write-Host "[camel-remote] $($changedBaseResult.Problem)"
+        exit 2
+    }
+    $changedBaseRef = $changedBaseResult.Ref
 }
 $asMergeBase = ''
 if ($AsMerge) {
@@ -633,6 +804,8 @@ if ($AsMerge) {
     # no branch of that name: the base travels as the commit.
     if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
         $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
+    } else {
+        $changedBaseRef = $ChangedBase
     }
     $asMergeResult = Get-CamelAsMergeBase -Path $Path -Ref $changedBaseRef
     if ($asMergeResult.Problem) {
@@ -1210,9 +1383,11 @@ if ($null -ne $loadStart) {
 }
 
 
-# The install the plan will actually use: `--tier debug` makes the plan runner read out/debug;
-# every other run reads out/latest. The -NoBuild guard checks that directory (H149).
-$verifyTag = if ($Tier -eq 'debug') { 'debug' } else { 'latest' }
+# The install the plan will actually use: `--tier debug` makes the plan runner read out/debug and
+# every other run reads out/latest, unless `-Build` names the install. The -NoBuild guard checks that
+# directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
+# and a guard still checking out/latest would accept a Debug install nobody verified.
+$verifyTag = if ($Tier -eq 'debug' -or $Build -eq 'debug') { 'debug' } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
@@ -1227,6 +1402,30 @@ if (-not (Test-Path (Join-Path $Path 'package.json'))) {
     exit 2
 }
 $name = Split-Path -Leaf $Path
+
+# The promotion's publish tree is not a lane's tree. It sits in the directory the slot pool hands out,
+# beside the seats' own worktrees, and "detached and clean" is what the pool calls a free slot, so a
+# lane that takes "a free slot" can take it. A reading taken there leaves work in the tree the publish
+# checks the measured commit out in and commits the records in, and the publish then refuses -- after
+# the whole layer has been measured. The trees a publish runs in are the settings' `mergeWorktree` --
+# the same list the pre-push hook reads as "the one worktree allowed to push develop" -- and this
+# refuses a run in one of them here, before any transfer or build, instead of letting the tree be
+# dirtied and the refusal come from the publish.
+#
+# `-Clean` and `-Cancel` are not refused: the first drops the checkout on the host and the second ends
+# a run holding the host lock, and neither reads a plan, so both are recovery the publish may need.
+if (-not $Clean -and -not $Cancel) {
+    $publishTrees = @(($cfg.mergeWorktree -split ';') | Where-Object { "$_".Trim() } | ForEach-Object {
+        try { [System.IO.Path]::GetFullPath("$_".Trim()).TrimEnd('\', '/') } catch { '' }
+    })
+    $mine = $Path.TrimEnd('\', '/')
+    if (@($publishTrees | Where-Object { $_ -and ($_ -ieq $mine) }).Count -gt 0) {
+        Write-Host "[camel-remote] $Path is the promotion's publish tree (settings key mergeWorktree): it is reserved for publish, so no build, plan run, generate or golden rewrite runs here"
+        Write-Host "[camel-remote] take a pool slot instead -- pwsh -NoProfile -File internal/tools/new-worktree.ps1 -Pool (the directory holding it) -- and leave this tree detached and clean for scripts/promote.mjs"
+        Write-Host "[camel-remote] the pool listing marks this tree 'reserved' and never hands it out"
+        exit 2
+    }
+}
 # A `-FetchFile` that names a file inside a run directory is asking for a reading, and a cancelled run
 # has none: its result directory carries the marker the cancel wrote (who cancelled, when, which run),
 # and reading the file anyway would turn "this run was stopped" into a reading that looks finished.
@@ -1381,10 +1580,21 @@ orphan_watch() {
     # lock held and keeps the CPU time it was given, which is why the sweep does not lean on the
     # parent links alone.
     orphan_remember() {
-        local one
+        local one pgid
         for one in $(orphan_descendants "$run" "$me"); do
             case " $seen " in *" $one "*) ;; *) seen="$seen$one ";; esac
         done
+        # The same list on disk, with the group each pid leads. The run's own exit sweeps from this
+        # file: by then a process the run started may have been adopted by init, and the parent links
+        # no longer name it. Rewritten every poll rather than appended to, because it is a reading of
+        # what was alive, and the sweep below is the one place that decides what to do about it.
+        if [ -n "${orphan_seen:-}" ]; then
+            : > "$orphan_seen" 2>/dev/null || return 0
+            for one in $seen; do
+                pgid=$(orphan_pgrp "$one" 2>/dev/null)
+                [ -n "$pgid" ] && echo "$one $pgid" >> "$orphan_seen" 2>/dev/null
+            done
+        fi
     }
     # The same list, ended -- and then the groups it leads. A build runs under `setsid`, so ending
     # its leader leaves the compilers under it running; the group is the only handle on them. This
@@ -1429,6 +1639,9 @@ orphan_begin() {
     # (and for anyone reading the host afterwards): the copy is the only place a `[SUMMARY]` survives
     # the workstation side going away, so the path is said rather than hunted for afterwards.
     orphan_copy="$base.out"
+    # What the watchdog has seen under the run, with the group each pid leads: the reading the run's
+    # own exit sweeps from. Beside the output for the same reason the output is kept.
+    orphan_seen="$base.pids"
     # The script itself, kept beside the output for the same reason and with the same stamp. A run
     # that fails on a line of this script leaves nothing readable behind: the scratch the caller
     # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
@@ -1453,15 +1666,63 @@ orphan_begin() {
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh" "${f%.out}.pids"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
     trap orphan_end EXIT
 }
-# The watchdog ends with the run. A later `trap ... EXIT` replaces this one, so it calls this itself.
+# The command line of $1 as one word, for telling the run's own copies of its streams from the
+# processes it started: `tee` writes those copies, so `tee` is what the sweep below must leave alone.
+orphan_comm() {
+    sed -n '1p' "/proc/$1/comm" 2>/dev/null
+}
+# The watchdog ends with the run, and so does whatever the run still has under it. A case is started
+# as its own process group and a build under `setsid`, so ending the run's own shell leaves them
+# running on a host nobody is watching: that is how four cases of one plan were still alive 21 hours
+# after the run they belonged to had ended. The groups are ended first (the group is the only handle
+# on what a `setsid` build started), then the pids, and the copies of the two streams are skipped:
+# killing a `tee` here would cut the run's own last lines out of the file kept for it. A later
+# `trap ... EXIT` replaces this one, so it calls this itself.
 orphan_end() {
-    [ -n "${orphan_watch_pid:-}" ] && kill "$orphan_watch_pid" 2>/dev/null
+    local grace="${CAMEL_ORPHAN_GRACE_S:-10}" pass one pgid comm my_pg reader_pg found
+    # The watchdog ends the run by `exit`ing, and that runs this too: there `orphan_watch_pid` is not
+    # set (it is assigned after the watchdog is started), and the pass already ended what it found.
+    [ -n "${orphan_watch_pid:-}" ] || return 0
+    kill "$orphan_watch_pid" 2>/dev/null
+    orphan_watch_pid=
+    my_pg=$(orphan_pgrp "$BASHPID" 2>/dev/null)
+    # The group of whatever started this run is not ended: it is the session's, and the sweep is
+    # here to end what the run started, not the run's own caller.
+    reader_pg=$(orphan_pgrp "$(orphan_ppid "$BASHPID" 2>/dev/null)" 2>/dev/null)
+    for pass in TERM KILL; do
+        found=" "
+        if [ -n "${orphan_seen:-}" ] && [ -s "$orphan_seen" ]; then
+            while read -r one pgid; do
+                [ -n "$one" ] || continue
+                case $found in *" $one "*) continue ;; esac
+                kill -0 "$one" 2>/dev/null || continue
+                found="$found$one "
+                [ -n "$pgid" ] && [ "$pgid" != 0 ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                    && kill "-$pass" -- "-$pgid" 2>/dev/null
+                comm=$(orphan_comm "$one")
+                [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+            done < "$orphan_seen"
+        fi
+        for one in $(orphan_descendants "$$" "" 2>/dev/null); do
+            case $found in *" $one "*) continue ;; esac
+            found="$found$one "
+            comm=$(orphan_comm "$one")
+            pgid=$(orphan_pgrp "$one" 2>/dev/null)
+            [ -n "$pgid" ] && [ "$pgid" != "$my_pg" ] && [ "$pgid" != "$reader_pg" ] \
+                && kill "-$pass" -- "-$pgid" 2>/dev/null
+            [ "$comm" = tee ] || kill "-$pass" "$one" 2>/dev/null
+        done
+        # A run that ends with nothing under it ends as it did before this sweep existed.
+        [ -n "${found// /}" ] || break
+        [ "$pass" = TERM ] && sleep "$grace"
+    done
+    [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
     return 0
 }
 orphan_begin "$PPID"
@@ -1929,6 +2190,15 @@ $fetchCapture = $null
 $fetchPayloadText = $null
 # Set when the host says the run did not write the file (or the host has none): nothing is fetched.
 $fetchRefused = $false
+# The generated files `-Generate` sends back (`__CAMEL_REMOTE_GENERATED_FILE__`), and the ones the
+# sync found on the host before replacing it (`__CAMEL_REMOTE_KEPT_GENERATED__`): one base64 payload
+# per file between two markers. Both are written into the tree after the run; the names a failing
+# check reported are kept apart so the reason can be printed once.
+$generatedCapture = $null
+$generatedPath = ''
+$generatedFiles = @()
+$generatedKept = @()
+$generatedFailed = @()
 # The goldens a `-UpdateGolden` run rewrote (`-UpdateGolden` only): one payload per file, the count
 # the host announced after the last one, and whether the host could read its own list at all. They
 # are written together or not at all -- a set that arrived in part is the tree-keeps-old-goldens
@@ -2126,13 +2396,16 @@ try {
     if ($Changed -and -not $UpdateGolden) {
         $changedList = @()
         $listProblem = $null
+        if (-not $changedBaseRef) { $listProblem = 'cannot read a base: this checkout has no integration line to measure the change against (fetch origin/integration, or name one with -ChangedBase)' }
         try {
             # Three different refusals used to read as one: a ref that does not resolve, a ref with
             # no merge-base (a shallow clone, another root's history -- `git diff` answers across
             # that and reports every file), and a diff that failed. Each names itself here.
-            git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                $listProblem = "cannot read $changedBaseRef`: it does not resolve to a commit here"
+            if ($changedBaseRef) {
+                git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    $listProblem = "cannot read $changedBaseRef`: it does not resolve to a commit here"
+                }
             }
             if (-not $listProblem) {
                 $common = @(git -C $Path merge-base $changedBaseRef HEAD 2>$null)
@@ -2341,6 +2614,13 @@ try {
     $patchText = Get-Content $patchFile -Raw
     if ($null -eq $patchText) { $patchText = '' }
     $changedCount = ([regex]::Matches($patchText, '(?m)^diff --git ')).Count
+    # The change by content, not by count. The run's record says `dirty=<n>` and, when this run carried a
+    # patch, `patch=<sha256>`; the host computes none of it because the patch is built here. An empty patch
+    # gets no hash: a clean tree has no change to name.
+    $patchHash = ''
+    if ($changedCount -gt 0) {
+        $patchHash = (Get-FileHash -LiteralPath $patchFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
     Write-Host ("[camel-remote] {0}: pushed {1}, {2} changed file(s), {3} untracked ({4:N1} s)" -f `
         $name, $branch, $changedCount, $untracked.Count, $sw.Elapsed.TotalSeconds)
     if ($changedCount -gt 0) {
@@ -2414,6 +2694,16 @@ try {
         Write-Host ("[camel-remote] not removing staging refs this run: {0}; 'could not read which branches exist' is not 'there are no branches'" -f $stagingKeepWhy)
     }
 
+    # A reading is a plan's result. With no `-Plan` and no `-Changed` the plan stage below is `:`,
+    # so the run prints a build and no `[SUMMARY]` -- and used to exit 0, which reads as "measured,
+    # green". `-Tier` is the layer *a plan* runs at, not a build option: asked alone it is a question
+    # about a selection nobody made. Refused here, before the host is touched, and not turned into a
+    # build-only run.
+    if (-not $Plan -and -not $Changed -and -not $AsMerge -and $PSBoundParameters.ContainsKey('Tier')) {
+        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed, no -AsMerge) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, give -AsMerge, or drop -Tier.'
+        exit 2
+    }
+
     Set-BuildPhase 'starting' "[camel-remote] syncing $name on $sshHost"
 
     # --- run it there -------------------------------------------------------
@@ -2424,6 +2714,28 @@ try {
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
+    # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
+    # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
+    # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
+    # nothing: the RelWithDebInfo build collects into out/latest (scripts/collect-out.js), which is
+    # the install the runner's own choice names, so `--build profile` would name a directory the
+    # runner does not know -- and it does not need to.
+    $buildArg = if ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
+    # The back ends this run asks the runner to keep, said on this side, because two of the three ways
+    # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
+    # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
+    # replaces the list with the one the merge's own selection names (`test/runner.mjs`, the `--as-merge`
+    # branch), so an ask that is not what ran has to be visible here and countable in the record. What
+    # actually ran is in the fetched `summary.json`'s `reading_record` and in the `.lane` record's
+    # `backends_read=` / `backends_covered=`; this line is the ask, not the answer.
+    if ($Backends) {
+        $askedBackEnds = @($Backends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if ($askedBackEnds.Count -eq 1 -and $askedBackEnds[0] -eq 'all') {
+            Write-Host '[camel-remote] back ends this reading asks for: all (the record names the ones that ran)'
+        } else {
+            Write-Host ("[camel-remote] back ends this reading asks for: {0} ({1} name(s))" -f ($askedBackEnds -join ','), $askedBackEnds.Count)
+        }
+    }
     # The row channel, in all three ways a plan can be selected: `--list-known` is the runner's own
     # word for "one line per case", and it travels in the same argument list as the targets so the
     # three branches cannot drift into recording in one and not in another. Empty when the channel
@@ -2439,7 +2751,7 @@ try {
     # resolved the line below says so: the fallback is then visible in the transcript instead of
     # being silent.
     $planBaseSha = ''
-    if ($planArgs) {
+    if ($planArgs -and $changedBaseRef) {
         $planBaseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
     }
     $planBaseArg = if ($planBaseSha) { "CAMEL_TEST_BASE='$planBaseSha' " } else { '' }
@@ -2450,7 +2762,7 @@ try {
 # adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
 # a diagnostic build is a different build.
 $stackTraceArg = if ($StackTrace) { ' -- --stack-trace' } else { '' }
-$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "npm run build$stackTraceArg" }
+$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$stackTraceArg" } else { "npm run build$stackTraceArg" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
     # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide
@@ -2465,7 +2777,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # -- the list is the one taken against that base -- but the list is what it reads.
         $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
         $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -2475,7 +2787,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
     } else {
         ':'
     }
@@ -2550,19 +2862,33 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
     # dead run kept a whole checkout unavailable (see the note beside the token reporter below). A
     # subshell changes nothing else: `code=${PIPESTATUS[0]}` is the subshell's status, which is the
     # plan's, because it is the subshell's last command.
+    # The plan's output is kept on the host as it streams, so the check after it can ask whether the
+    # runner printed a `[SUMMARY]` at all. A plan stage that ends without one measured nothing -- a
+    # mistyped target, a selection that came back empty, a runner that died before its first case --
+    # and `RUN_EXIT=0` over an empty output is the "no reading reads as a pass" this gate removes.
+    $summaryCheck = if ($runPlan -ne ':') {
+        @'
+if ! grep -q '\[SUMMARY\]' 'TEETMP'; then
+    echo "[camel-remote] no [SUMMARY] in this run's plan output: the plan stage is what makes a run a reading, and a build alone is not one. Treated as a failed run, not a green." >&2
+    if [ "$code" -eq 0 ]; then code=1; fi
+fi
+'@.Replace('TEETMP', "$remoteScratch/plan.out")
+    } else { '' }
     $planRunStage = if ($rowsChannel) {
         @'
 ( RUNPLAN 2>&1 ) 6>&- | tee 'TEETMP'
 code=${PIPESTATUS[0]}
+SUMMARYCHECK
 echo '__CAMEL_REMOTE_ROWS_START__'
 grep '^{' 'TEETMP' || true
 echo '__CAMEL_REMOTE_ROWS_END__'
-'@.Replace('RUNPLAN', $runPlanExec).Replace('TEETMP', "$remoteScratch/rows.txt")
+'@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     } else {
         @'
-( RUNPLAN 2>&1 ) 6>&-
+( RUNPLAN 2>&1 ) 6>&- | tee 'TEETMP'
 code=${PIPESTATUS[0]}
-'@.Replace('RUNPLAN', $runPlanExec)
+SUMMARYCHECK
+'@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
     # The width the plan asks for: 16 processes, narrowed by -Jobs and never widened. It is a ceiling,
@@ -2652,6 +2978,80 @@ echo '__CAMEL_REMOTE_AST_FILE_END__'
 '@.Replace('TAG', $verifyTag).Replace('NOTE', $astBuiltNote).Replace('ONLY', $astOnlyArgs).Replace('DROP', $astDropArgs)
     } else { ':' }
 
+    # The generated-file step (`-Generate`). A file whose own `check` passes is current and is not
+    # rewritten, which is what makes this a step a merge batch can run on every batch: the usual case
+    # costs one check. A file whose check fails is regenerated by its own command and checked again;
+    # a check that still fails names the file and fails the run, so the caller can use rc=0 as its
+    # own exit condition. The files travel back on this stream (base64 between two markers), never
+    # a second connection, and the caller writes them after the run.
+    #
+    # `run-quiet` hands each command a token: `stdlib-reference --write` compiles the examples it
+    # documents, and a generation that skipped the pool would quietly be the heaviest thing on the
+    # host. Standard input is /dev/null for the same reason the checkers use it.
+    $generateStage = if ($Generate) {
+        $generatedBlocks = New-Object System.Collections.Generic.List[string]
+        $generatedBlocks.Add('genfail=0')
+        $generatedBlocks.Add("echo '[camel-remote] --- generated files: the host build produces the ones marked host ---'")
+        foreach ($generatedEntry in $generatedHostEntries) {
+            $generatedRel = ($generatedEntry.file -replace '\\', '/')
+            $generatedCheck = [string]$generatedEntry.check
+            $generatedRegenerate = [string]$generatedEntry.regenerate
+            $generatedBlock = @'
+echo '[camel-remote] --- generated REL: CHECK ---'
+if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+    echo '[camel-remote] generated REL is current'
+else
+    echo '[camel-remote] generated REL is stale: REGEN'
+    if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- REGEN < /dev/null && timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+        echo '[camel-remote] generated REL regenerated and current'
+    else
+        echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
+        genfail=1
+    fi
+fi
+if [ ! -f "$R/REL" ]; then
+    echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL (the host has no such file after the step)'
+    genfail=1
+elif [ "$genfail" -eq 0 ]; then
+    echo '__CAMEL_REMOTE_GENERATED_FILE_BEGIN__ REL'
+    base64 "$R/REL"
+    echo ''
+    echo '__CAMEL_REMOTE_GENERATED_FILE_END__ REL'
+fi
+'@
+            $generatedBlocks.Add($generatedBlock.Replace('REL', $generatedRel).Replace('CHECK', $generatedCheck).Replace('REGEN', $generatedRegenerate))
+        }
+        $generatedBlocks.Add(@'
+if [ "$genfail" -ne 0 ]; then
+    echo '__CAMEL_REMOTE_GENERATED_STOPPED__'
+    if [ "$code" -eq 0 ]; then code=4; fi
+fi
+'@)
+        $generatedBlocks -join "`n"
+    } else { ':' }
+
+    # The guard the sync needs more than this mode does: a generated file one run made here and that
+    # never came home is still the newest copy of itself, while the branch below is about to replace
+    # it with an older one. It travels back before the reset, so the order two runs happen in never
+    # has to be remembered -- the caller writes it into its tree, and a batch that owns the file
+    # commits it. Only a file that differs from the branch is sent: the normal case is silence.
+    $keptGeneratedStage = if ($keptGeneratedList.Count -gt 0) {
+        $keptQuoted = ($keptGeneratedList | ForEach-Object { "'$_'" }) -join ' '
+        @"
+if [ -d "`$R/.git" ]; then
+    for gf in $keptQuoted; do
+        if [ -f "`$R/`$gf" ] && [ -n "`$(git -C "`$R" status --porcelain -- "`$gf" 2>/dev/null)" ]; then
+            echo "[camel-remote] keeping the host's `$gf: a run made it and the sync would replace it"
+            echo "__CAMEL_REMOTE_KEPT_GENERATED__ `$gf"
+            base64 "`$R/`$gf"
+            echo ''
+            echo "__CAMEL_REMOTE_KEPT_GENERATED_END__ `$gf"
+        fi
+    done
+fi
+"@
+    } else { ':' }
+
     # Every golden `--update-golden` rewrote, sent back the way the AST record is: base64 between two
     # markers, on the same stream, after the plan.
     #
@@ -2737,7 +3137,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # gate exists to remove. The base the host sees is useless for the question (the host's base
         # ref is the commit this run just pushed), so the question is asked here, on the caller's
         # checkout, before anything is transferred.
-        if ($checkerSpec.changed) {
+        if ($checkerSpec.changed -and $changedBaseRef) {
             $headSha = "$(& git -C $Path rev-parse HEAD 2>$null)".Trim()
             $baseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
             if ($headSha -and $baseSha -and $headSha -eq $baseSha) {
@@ -3359,9 +3759,31 @@ phase_mark fastpath
 if [ "`$cur" = '$headSha' ] && [ -z "`$dirty" ] && [ ! -s '$remoteScratch/changes.patch' ] && [ ! -f '$remoteScratch/untracked.tar' ]; then
     echo '[camel-remote] checkout already at this commit, clean, with nothing to apply'
 else
-    git fetch -q origin || exit 2
+    $keptGeneratedStage
+    # Updating the host checkout is not a measurement, and its failures must not read like one. A
+    # git fetch here writes every branch of the staging bare into refs/remotes/origin/*; when this
+    # checkout still holds refs/remotes/origin/tmp as a file (a lane branch named tmp/... was
+    # renamed after it was fetched) and the bare now has refs/heads/tmp/<leaf>, git refuses with
+    # "cannot lock ref refs/remotes/origin/tmp/<leaf>: refs/remotes/origin/tmp exists" and exits 1.
+    # That used to arrive as a bare "|| exit 2" with git's message buried among the run's lines:
+    # the summary then read state=read buildJobs=not built planJobs=no plan exit 2, which is the
+    # shape of a build that gave no verdict, and readers went looking at the build and at the lane.
+    # It is neither: nothing was built and nothing was planned. Git's own first line goes out first,
+    # then one line saying what failed and that it is the checkout update, then git's rest verbatim;
+    # the exit is 8, its own class (2 stays "the worktree, the push or the transfer failed").
+    if ! fetch_out=`$(git fetch -q origin 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$fetch_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: git fetch failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. A stale refs/remotes/origin entry (a branch renamed from tmp/<leaf> to tmp-<leaf>) is the usual cause: run -Clean and re-run"
+        printf '%s\n' "`$fetch_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     phase_mark fetch
-    git checkout -q -f -B '$branch' 'origin/$branch' || exit 2
+    if ! checkout_out=`$(git checkout -q -f -B '$branch' 'origin/$branch' 2>&1); then
+        echo "[camel-remote] `$(printf '%s\n' "`$checkout_out" | head -n 1)"
+        echo "[camel-remote] the host checkout could not be updated: the forced checkout of '$branch' failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. Run -Clean and re-run"
+        printf '%s\n' "`$checkout_out" | sed 's/^/[camel-remote]   /'
+        exit 8
+    fi
     git reset -q --hard || true
     phase_mark checkout
     git clean -qfd -e build -e out || true
@@ -3517,6 +3939,9 @@ export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
 export CAMEL_TOKENS="`${CAMEL_TOKENS:-24}"
 export CAMEL_LANE='$name'
 export CAMEL_BRANCH='$branch'
+# The patch this run carries, by content (empty for a clean tree): the run's record writes it as
+# `patch=<sha256>` beside `dirty=<n>`, so a reading of HEAD plus a change says which change.
+export CAMEL_PATCH_SHA256='$patchHash'
 # How long a build waits for its tokens, and a test case for its one token, before giving up
 # (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
 export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
@@ -3571,6 +3996,89 @@ echo '__CAMEL_REMOTE_SYNCED__'
 ) 6>&- &
 tokens_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
+    # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
+    # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
+    # the install the first one produced. The stamp agrees with the tree in that case -- it was written
+    # from the same commit -- while the binary below it is another build's, and the reading that comes
+    # out belongs to a tree that is not this run's. So the products are read: their own mtime and hash,
+    # and whether any source this run sent is newer than them.
+    art_bin="out/$verifyTag/bin/camel"
+    art_lib="out/$verifyTag/libs/libcamel.so"
+    art_note=''
+    for art in "`$art_bin" "`$art_lib"; do
+        if [ -f "`$art" ]; then
+            art_note="`$art_note`$(basename "`$art") mtime=`$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) sha256=`$(sha256sum "`$art" | cut -c1-12); "
+        else
+            art_note="`$art_note`$(basename "`$art") missing; "
+        fi
+    done
+    echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
+    # The bytes, against the bytes this install's own build recorded. A product can be replaced (a
+    # half-copied collect, another tree's build landed on top) or merely touched, and either way its
+    # mtime stops answering "is this the product that build made". The record beside the install is
+    # what answers that, so it is read before anything below trusts the numbers.
+    art_rec="out/$verifyTag/.camel-artefacts"
+    art_replaced=''
+    art_touched=''
+    if [ -f "`$art_rec" ]; then
+        while read -r rec_name rec_mtime rec_sha; do
+            case "`$rec_name" in
+                camel) art="`$art_bin" ;;
+                libcamel.so) art="`$art_lib" ;;
+                *) continue ;;
+            esac
+            if [ ! -f "`$art" ]; then
+                art_replaced="`$art_replaced`$rec_name missing; "
+                continue
+            fi
+            if [ -n "`$rec_sha" ]; then
+                now_sha=`$(sha256sum "`$art" | cut -d' ' -f1)
+                now_mtime=`$(date -r "`$art" +%s)
+                if [ "`$now_sha" != "`$rec_sha" ]; then
+                    art_replaced="`$art_replaced`$rec_name sha256 now=`$(printf %.12s "`$now_sha") recorded=`$(printf %.12s "`$rec_sha"); "
+                elif [ -n "`$rec_mtime" ] && [ "`$now_mtime" != "`$rec_mtime" ]; then
+                    art_touched="`$art_touched`$rec_name mtime `$(date -d @`$rec_mtime +%Y-%m-%dT%H:%M:%S) -> `$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) with sha256 unchanged (`$(printf %.12s "`$now_sha")); "
+                fi
+            fi
+        done < "`$art_rec"
+    else
+        echo "[camel-remote] out/$verifyTag has no product record (.camel-artefacts is absent): this install was built before that record, so its mtime against these sources is all this run can read"
+    fi
+    if [ -n "`$art_replaced" ]; then
+        echo "[camel-remote] -NoBuild refused: the products are not the ones this install's own build recorded: `$art_replaced"
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the products named above'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-replaced]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
+    if [ -n "`$art_touched" ]; then
+        echo "[camel-remote] -NoBuild refused: a product's mtime moved after the build while its bytes did not, so which build it belongs to can no longer be read from the product: `$art_touched"
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the product above no longer tells which build it is'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-touched]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
+    art_newer=''
+    if [ -f "`$art_bin" ]; then
+        art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
+    fi
+    if [ -n "`$art_newer" ]; then
+        echo "[camel-remote] -NoBuild refused: this run sent sources that are newer than out/$verifyTag/bin/camel (`$art_note); the install below it was built before them"
+        printf '%s\n' "`$art_newer" | sed 's/^/[camel-remote]   newer: /'
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the install named above, not to this tree'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED artifacts-newer-than-sources=`$(printf '%s' "`$art_newer" | head -1)]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
     if [ -f scripts/build-info.js ]; then
         # Captured rather than piped so the marker the guard prints past -AllowStale can be handed
         # to the plan run: a reading that replayed a refused install has to carry that fact on its
@@ -3642,10 +4150,17 @@ if [ '$NoBuild' != 'True' ]; then
     done
     wait "`$build_pid"
     code=`$?
-    rm -f "`$build_progress"
     if [ -n "`$build_stopped" ]; then
         echo "[camel-remote] build stopped: `$build_stopped"
         code=124
+    fi
+    # A build that did not exit zero, OR that printed a compiler error and still exited zero, fails the
+    # whole run here: nothing below this line may read an install this build did not produce. The log
+    # the build was tee'd into is kept until this gate has read it, so the failure arrives with its own
+    # last lines rather than with a run that looks like it built.
+    build_errors=''
+    if [ -f "`$build_progress" ]; then
+        build_errors=`$(grep -nE '(^|: )(error|fatal error): |^\[FAIL\]|^Error: ' "`$build_progress" | head -5)
     fi
     build_ms=`$(( (`$(date +%s%N) - build_started_ns) / 1000000 ))
     # The plan runner folds this into its [SPLIT] line; it is the build's own clock, not this
@@ -3654,7 +4169,35 @@ if [ '$NoBuild' != 'True' ]; then
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
     node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true
-    if [ `$code -ne 0 ]; then echo '__CAMEL_REMOTE_BUILD_FAILED__'; exit `$code; fi
+    if [ `$code -ne 0 ] || [ -n "`$build_errors" ]; then
+        if [ -n "`$build_errors" ]; then
+            echo "[camel-remote] the build printed a compile error while exiting `$code:"
+            printf '%s\n' "`$build_errors"
+            if [ "`$code" -eq 0 ]; then code=5; fi
+        fi
+        if [ -f "`$build_progress" ]; then
+            echo '[camel-remote] build log tail:'
+            tail -n 25 "`$build_progress"
+        fi
+        rm -f "`$build_progress"
+        echo '__CAMEL_REMOTE_BUILD_FAILED__'
+        exit `$code
+    fi
+    rm -f "`$build_progress"
+    # What this build produced, recorded beside the install: a later -NoBuild run has to be able to
+    # tell "the bytes this build made" from "some other build's bytes", and a product's mtime alone
+    # stops answering that the moment anything touches or replaces it. The hash is what survives a
+    # touch and what changes on a replacement, so both are written here, by the run that made them.
+    art_record=''
+    for art in "out/$verifyTag/bin/camel" "out/$verifyTag/libs/libcamel.so"; do
+        if [ -f "`$art" ]; then
+            art_record="`$art_record`$(basename "`$art") `$(date -r "`$art" +%s) `$(sha256sum "`$art" | cut -d' ' -f1)
+"
+        fi
+    done
+    if [ -n "`$art_record" ]; then
+        printf '%s' "`$art_record" > "out/$verifyTag/.camel-artefacts" 2>/dev/null || true
+    fi
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from
     # bytes that are not in the commit. This is the reading that says so, before the plan runs against
@@ -3731,6 +4274,11 @@ $checkBlocks
         if [ `$code -eq 0 ]; then code=`$checkfail; fi
     fi
 fi
+# --- the generated-file step (only with -Generate) ---------------------------
+# After the checkers and before the exit code: a file whose own check still fails after being
+# regenerated makes this run fail, and the caller's `rc=0` is then its exit condition. It touches
+# `code` and not `checkfail`: it is not one of the -Check rows and must not be counted as one.
+$generateStage
 # --- the gpu observation ----------------------------------------------------
 # After the checkers and outside their `if`: it is not one of the checks, so it does not need -Check
 # to be asked for, and it is not counted by `N run`. Its own block explains what it reads; the one
@@ -3854,6 +4402,45 @@ exit `$code
             }
             if ($null -ne $fetchCapture) {
                 [void]$fetchCapture.Append($cleanLine)
+                return
+            }
+            # -Generate sends each generated file back the way the AST record travels, and names the
+            # files whose own check still failed; the sync guard sends back a file the host had and
+            # the reset would have replaced. All of them are collected here and written after the
+            # run: a truncated stream must write nothing rather than half a page.
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_FAILED__\s+(.+)$') {
+                $generatedFailed += $Matches[1].Trim()
+                return
+            }
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_FILE_BEGIN__\s+(.+)$') {
+                $generatedPath = $Matches[1].Trim()
+                $generatedCapture = New-Object System.Text.StringBuilder
+                return
+            }
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_FILE_END__') {
+                if ($null -ne $generatedCapture) {
+                    $generatedFiles += [pscustomobject]@{ path = $generatedPath; payload = $generatedCapture.ToString(); kept = $false }
+                }
+                $generatedCapture = $null
+                $generatedPath = ''
+                return
+            }
+            if ($line -match '^__CAMEL_REMOTE_KEPT_GENERATED__\s+(.+)$') {
+                $generatedPath = $Matches[1].Trim()
+                $generatedCapture = New-Object System.Text.StringBuilder
+                $generatedKept += $generatedPath
+                return
+            }
+            if ($line -match '^__CAMEL_REMOTE_KEPT_GENERATED_END__') {
+                if ($null -ne $generatedCapture) {
+                    $generatedFiles += [pscustomobject]@{ path = $generatedPath; payload = $generatedCapture.ToString(); kept = $true }
+                }
+                $generatedCapture = $null
+                $generatedPath = ''
+                return
+            }
+            if ($null -ne $generatedCapture) {
+                [void]$generatedCapture.Append($cleanLine)
                 return
             }
             # The goldens a `-UpdateGolden` run rewrote: one block, a path line and a base64 payload
@@ -4459,6 +5046,73 @@ exit `$code
         }
     }
 
+    # The generated files `-Generate` produced on the host, and any the sync guard kept from a run
+    # before this one: written into this tree here, for the same reason the goldens are written after
+    # the run. Written only when this run's code is 0 and no file's own check failed, so a failed
+    # step leaves every page as it was instead of half-regenerated. The bytes are the host's build's
+    # own output; a merge seat does not build, so this is where its generated pages come from.
+    if ($generatedFiles.Count -gt 0) {
+        $generatedWanted = @{}
+        foreach ($generatedEntry in $generatedHostEntries) { $generatedWanted[($generatedEntry.file -replace '\\', '/')] = $true }
+        $generatedProblems = @()
+        $generatedWritten = 0
+        $generatedSame = 0
+        $generatedWrittenList = @()
+        foreach ($generatedOne in $generatedFiles) {
+            $generatedRel = ($generatedOne.path -replace '\\', '/')
+            if ($generatedRel -eq '' -or $generatedRel.StartsWith('/') -or $generatedRel -match '(^|/)\.\.(/|$)') {
+                $generatedProblems += "the host named a path this write may not take: '$generatedRel'"
+                continue
+            }
+            if (-not $generatedOne.kept -and -not $generatedWanted.ContainsKey($generatedRel)) {
+                $generatedProblems += "the host sent back '$generatedRel', which scripts/generated-files.json does not mark host"
+                continue
+            }
+            $generatedPayload = ($generatedOne.payload -replace '\s', '')
+            if ($generatedPayload.Length -eq 0 -or $generatedPayload.Length % 4 -ne 0 -or $generatedPayload -notmatch '^[A-Za-z0-9+/]*={0,2}$') {
+                $generatedProblems += ("'{0}': the payload did not arrive intact ({1} characters)" -f $generatedRel, $generatedPayload.Length)
+                continue
+            }
+            $generatedBytes = [System.Convert]::FromBase64String($generatedPayload)
+            $generatedTarget = Join-Path $Path $generatedRel
+            $generatedBefore = if (Test-Path -LiteralPath $generatedTarget) { [System.IO.File]::ReadAllBytes($generatedTarget) } else { $null }
+            $generatedIdentical = $null -ne $generatedBefore -and $generatedBefore.Length -eq $generatedBytes.Length
+            if ($generatedIdentical) {
+                for ($generatedIndex = 0; $generatedIndex -lt $generatedBefore.Length; $generatedIndex++) {
+                    if ($generatedBefore[$generatedIndex] -ne $generatedBytes[$generatedIndex]) { $generatedIdentical = $false; break }
+                }
+            }
+            if ($generatedIdentical) {
+                $generatedSame++
+                Write-Host ("[camel-remote]   generated {0} ({1} bytes) already identical" -f $generatedRel, $generatedBytes.Length)
+                continue
+            }
+            $generatedDir = Split-Path -Parent $generatedTarget
+            if ($generatedDir -and -not (Test-Path -LiteralPath $generatedDir)) { New-Item -ItemType Directory -Path $generatedDir -Force | Out-Null }
+            [System.IO.File]::WriteAllBytes($generatedTarget, $generatedBytes)
+            $generatedWritten++
+            $generatedWrittenList += $generatedRel
+            $generatedWhat = if ($generatedOne.kept) { 'kept from the host (the sync would have replaced it)' } else { 'written from the host build' }
+            Write-Host ("[camel-remote]   generated {0} ({1} bytes) {2}" -f $generatedRel, $generatedBytes.Length, $generatedWhat)
+        }
+        foreach ($generatedName in $generatedFailed) {
+            Write-Host ("[camel-remote] generated {0}: its own check does not pass on the host's build" -f $generatedName)
+        }
+        if ($generatedFailed.Count -gt 0 -and $code -eq 0) { $code = 4 }
+        if ($Generate -and $generatedFailed.Count -eq 0) {
+            foreach ($generatedRel in $generatedWanted.Keys) {
+                $generatedArrived = @($generatedFiles | Where-Object { ($_.path -replace '\\', '/') -eq $generatedRel })
+                if ($generatedArrived.Count -eq 0) { $generatedProblems += "'$generatedRel' was asked for and did not come back from the host" }
+            }
+        }
+        if ($generatedProblems.Count -gt 0) {
+            foreach ($generatedProblem in $generatedProblems) { Write-Host ("[camel-remote] generated: {0}" -f $generatedProblem) }
+            if ($code -eq 0) { $code = 2 }
+        } else {
+            Write-Host ("[camel-remote] generated: {0} file(s) read from the host, {1} written here, {2} already identical" -f $generatedFiles.Count, $generatedWritten, $generatedSame)
+        }
+    }
+
     # The AST snapshot record (`-UpdateAstHashes`): the host sent back the file it recorded, and this is
     # where it lands in this tree. All three conditions must hold -- the stage said it recorded, the
     # stream carried the payload to its end marker, and the run did not fail -- so a failed or truncated
@@ -5002,7 +5656,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # The third state, stated once and in the place the reader looks for the verdict: the code
         # was not obtained, the readings above are the run's, and this is neither a pass nor a fail.
         # Exit 7 is the code for it -- 0/1 are the two verdicts, 2 is "no reading", 3 file system,
-        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe.
+        # 4 a stale or wrong install, 5 a gpu reading, 6 the tree probe, 8 a host checkout that could
+        # not be updated.
         Write-Host ("[camel-remote] {0} exit unknown ({1}; total {2} s)" -f `
             $name, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
         $unknownWhy = 'the exit code was not obtained: the run printed its summary and the session did not ' +
@@ -5017,9 +5672,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # 1 needs no tag (its `[SUMMARY]` is the criterion) and 7 says `exit unknown` for itself.
         # The reason goes *inside* the one parenthesis the line already has: it is half of the same
         # verdict, not a second remark -- two brackets in a row read as two statements.
-        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' } else { '' }
+        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' }
+            elseif ($code -eq 8) { 'the host checkout could not be updated; ' }
+            else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
+        # 8 is not a verdict, and the summary above (state=read, buildJobs=not built, planJobs=no plan)
+        # is exactly the shape of one -- a build that gave no conclusion. Say what it is in the place the
+        # reader looks for the verdict, and say that nothing about the lane's change was decided.
+        if ($code -eq 8) {
+            Write-Host '[camel-remote] exit 8: the host checkout could not be updated (see the first line of the failure above, quoted from git). Nothing was built and no plan was run, so this is not a build that gave no verdict and not a red: the lane''s change was never measured. Run internal/tools/camel-remote-cleanup.ps1 -Branch <name> -Apply (or -Clean), then re-run.'
+        }
     }
     # `exit 4` is a message a program reads, not lines a person scrolls back through: the merge seat
     # runs this tool and its exit code is what decides its next step, so the facts a caller needs to

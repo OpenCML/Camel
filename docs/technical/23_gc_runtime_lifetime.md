@@ -143,8 +143,7 @@ The graph space holds the `Program`s of a context and the graph versions they ho
 of the graph space (`kernel/include/camel/runtime/program.h`, `GCGraphManager` in `graph.h`). A graph
 version lives as long as a live `Program` holds it, a `Program` as long as something reaches it:
 
-- **Roots** (the `Program`s in `GCGraphManager::gcRoots()`): the installed program, the detached
-  programs a back end runs (`trackDetached`), the pinned programs of the operator definitions,
+- **Roots** (the `Program`s in `GCGraphManager::gcRoots()`): the entry program the load made, the pinned programs of the operator definitions,
   the programs the pipeline made since the last `settle()` (`reserve`; the pass driver settles
   after each pass, keeping the program the pass handed on), and the program of a running back end
   (`RunPrograms::begin`).
@@ -301,7 +300,7 @@ Large-object pacing: objects above the generational threshold (4 KB) bypass the 
 spaces, so they never exhaust a space and never trigger a collection on their own. The allocator
 therefore counts large-object bytes since the last sweep and requests a major collection at the
 next safepoint once they exceed a budget. After every sweep the budget is the larger of a floor
-(`--gc large_budget_mb=`, default 4 MB) and `--gc growth_percent=` percent (default 100) of
+(`--gc large_budget_mb=`, default 64 MB) and `--gc growth_percent=` percent (default 400) of
 the large-object volume the sweep left alive. This is the usual heap-growth rule: with a live
 volume `L` and a growth of `g` percent, a program is collected once per `L * g / 100` bytes it
 allocates and the space holds at most `L * (1 + g / 100)`, plus whatever is allocated between the
@@ -336,7 +335,7 @@ takeover; the collector counts the block there when the owner is already in the 
 as if the block had been promoted with the value. The allocator asks for a major collection at
 the next safepoint once the bytes promoted or adopted since the last sweep exceed a budget. After
 every sweep the budget is the larger of the large-object floor (`--gc large_budget_mb=`,
-default 4 MB) and `--gc growth_percent=` percent (default 100) of the block bytes the sweep
+default 64 MB) and `--gc growth_percent=` percent (default 400) of the block bytes the sweep
 left in promoted values; the rule and the floor are the same as for the large-object space,
 because these are the same kind of bytes: pure data outside the collected heap that only a full
 mark-sweep can reclaim. The live base is summed with `Block::claimSweepGeneration()` for the same
@@ -434,3 +433,5 @@ Runtime passes expose the same infrastructure:
   graph available for later passes.
 - `std::gc::foreign_resource` runs a targeted FFI resource and handle lifetime self-test and leaves
   the graph available for later passes.
+
+

@@ -1,0 +1,26 @@
+/**
+ * The device a run may use is written by its ordinal, `--devices 0`, and never by a name: `cuda` is
+ * not a device a run can name, and a name that is not one is refused rather than guessed into an
+ * ordinal. A run that writes no `--devices` prefers device 0 (`configuredCudaOrdinal` in
+ * `src/stdlib/tiles/src/capability.cpp`), and `--devices cpu` is the explicit host-only selection.
+ *
+ * `choose` is the same program without the tag: the tagged scope computes what the untagged one
+ * computes, so the two numbers below are one number printed twice.
+ */
+
+import { reshape, sum } from tensor
+
+#gpu
+func choose(x: f32[3]) => f32[3] {
+    x * 2.0
+}
+
+func choose_host(x: f32[3]) => f32[3] {
+    x * 2.0
+}
+
+func main() sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    println(sum(choose(x)))
+    println(sum(choose_host(x)))
+}

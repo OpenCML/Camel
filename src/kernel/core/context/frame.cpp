@@ -24,9 +24,9 @@ const std::string &Frame::graphName() const {
     return layout_->name;
 }
 
-/// The frame's slots as the JIT's fault dump prints them: no instruction reaches this, and the
-/// build says so in units -- an edit to this body cost 349 rebuilt C++ units inside the class
-/// definition and 3 here (this unit plus the two build stamps), measured with the same instrument.
+/// The frame's slots as the JIT's fault dump prints them: no instruction reaches this body, so it
+/// is defined here rather than in the class -- an edit to it then rebuilds this unit, not every
+/// unit that includes the class definition.
 void Frame::printSlotsTo(std::ostream &os) const {
     os << "frame <" << (graph() != nullptr ? graphName() : "(null)") << "> at "
        << mm::formatAddress(this, true) << ":\n";

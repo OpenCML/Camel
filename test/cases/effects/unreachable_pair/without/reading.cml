@@ -4,11 +4,13 @@
  * what its own body was measured to reach (the rule).
  */
 
-var counter = 0
+resource counter
 
-func apply(x: int) => int sync {
+let counter_value = 0
+
+func apply(x: int) => int uses counter sync {
     var local = x
-    local = local + counter
+    local = local + counter_value
     return local
 }
 

@@ -1,0 +1,109 @@
+id = "opt.inline_rule_tag"
+order = 490
+tier = "fast"
+tags = ["feat", "opt", "inline", "autodiff", "rule-tag", "cxx", "differential"]
+
+# A call of a function that declares a derivative rule is left as a call by **both** inliners.
+#
+# `#vjp(rule)` (and `#jvp(rule)`, `#transpose(rule)`) is a declaration fact of the function's graph:
+# the rule is the derivative *of that function*, and the mode that reads it (`autodiff`) reads it
+# through the function, where the function is called. Inlining the body into a caller takes the call
+# away: the caller is then differentiated as a body -- `grad(use)` on `use = scale(x) + 1.0` answers
+# 2.0, the derivative of `x * 2.0`, where the rule says 5.0 -- and a caller whose declared type is not
+# the rule's answer is refused at run time (`grad(use_mix)` hands on the rule's `(float, float)` where
+# the graph declares `float`). A caller that calls the decorated function twice answers the rule
+# once (10.0 where 20.0 is the rule's reading of two calls).
+#
+# The fact is one fact and both sides read it: `declaration_tags` in Camel (stdlib/graph.cml, the
+# facts of the declaration a graph carries) and `GCGraph::declaresRule` in the engine (the same
+# facts, recorded as `kGraphRefRule` in the reference table -- no tag name is written down in either
+# inliner). `opt::inline` asks it in `expandable` (stdlib/opt.cml); `std::cxx::inline` asks it in
+# `engine.cpp`'s candidate scan, and reports a call it leaves for that reason as
+# `InlineDecline::RuleTag`.
+#
+# The corpus puts the call in front of both inliners. `scale` is called from `main` **directly** --
+# the C++ inliner walks the graphs the entry reaches through calls, and a graph that only a `grad`
+# holds is not one of them -- and from `use`, whose gradient `main` takes. Without the criterion the
+# C++ inliner splices `scale` into `main` (23 nodes, no FUNC); with it, `main` keeps the call (22
+# nodes and a FUNC naming `scale`), which is also what `opt::inline` leaves. The two runs are
+# compared byte for byte (`std::jgir` then `std::nvm`), so "the two implementations agree" is a
+# reading of the same document, not a count of two graphs. The document is the plain one and not
+# `canonical=true` because it is read by name: the canonical form drops the graph names, and the
+# two runs print the same bytes either way (the plan's earlier reading compared the canonical
+# documents of both sides and they were identical).
+#
+# Each entry asserts three things: the graphs still hold the call, `grad(use)` answers the rule's
+# 5.0 (not the body's 2.0), and the tag is still on the function -- `declaration_tags(graph_of(scale))`
+# names `vjp`, so a stage that reads the tag still finds it after the pass.
+
+[[tests]]
+name = "inline_rule_tag.by_cpp"
+desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (22 nodes, one FUNC) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."
+kind = "behavior"
+case = "../../../cases/opt/inline/rule_tag_kept.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nvm"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+const nl = String.fromCharCode(10)
+const text = input.normalized.stdout.trim()
+const cut = text.lastIndexOf(nl)
+const doc = JSON.parse(text.slice(0, cut))
+const last = text.slice(cut + 1)
+if (doc.format !== 'camel.gir') {
+    throw new Error('std::cxx::inline: the run did not print the graph document: ' + text.slice(0, 200))
+}
+const byName = {}
+for (const g of doc.graphs || []) byName[g.name] = g
+const main = byName['main']
+if (!main) throw new Error('std::cxx::inline: there is no main graph in the document: ' + Object.keys(byName).join(','))
+const funcs = (main.nodes || []).filter((n) => n.kind === 'FUNC')
+if (funcs.length !== 1) {
+    throw new Error('std::cxx::inline: main holds ' + funcs.length + ' FUNC node(s), not the one call of scale it wrote')
+}
+if (main.nodes.length !== 22) {
+    throw new Error('std::cxx::inline: main holds ' + main.nodes.length + ' nodes, not the 22 of the program with the call left as a call -- the decorated callee body was spliced in')
+}
+const want = 'rule_tag_kept value=6.0 grad=5.0 tags=vjp'
+if (last !== want) {
+    throw new Error('std::cxx::inline: the run printed ' + last + ' , not ' + want)
+}
+"""
+
+[[tests]]
+name = "inline_rule_tag.by_camel"
+desc = "The Camel inliner (`opt::inline`) on the same program: the same graphs and the same reading, byte for byte -- `expandable` asks `declaration_tags` before it expands a call, so the call of `scale` is left as written."
+kind = "differential"
+case = "../../../cases/opt/inline/rule_tag_kept.cml"
+args = ["${case}", "opt::inline", "std::jgir", "std::nvm"]
+expect_exit = 0
+timeout_ms = 20000
+compare_to = "inline_rule_tag.by_cpp"
+compare_fields = ["exit_code", "stdout_normalized"]
+verify_script = """
+const nl = String.fromCharCode(10)
+const text = input.normalized.stdout.trim()
+const cut = text.lastIndexOf(nl)
+const doc = JSON.parse(text.slice(0, cut))
+const last = text.slice(cut + 1)
+if (doc.format !== 'camel.gir') {
+    throw new Error('opt::inline: the run did not print the graph document: ' + text.slice(0, 200))
+}
+const byName = {}
+for (const g of doc.graphs || []) byName[g.name] = g
+for (const [name, nodes, funcs] of [['main', 22, 1], ['use', 4, 1]]) {
+    const g = byName[name]
+    if (!g) throw new Error('opt::inline: there is no ' + name + ' graph in the document: ' + Object.keys(byName).join(','))
+    const got = (g.nodes || []).filter((n) => n.kind === 'FUNC').length
+    if (got !== funcs) {
+        throw new Error('opt::inline: ' + name + ' holds ' + got + ' FUNC node(s), not ' + funcs + ' -- the decorated callee body was spliced in')
+    }
+    if (g.nodes.length !== nodes) {
+        throw new Error('opt::inline: ' + name + ' holds ' + g.nodes.length + ' nodes, not ' + nodes)
+    }
+}
+const want = 'rule_tag_kept value=6.0 grad=5.0 tags=vjp'
+if (last !== want) {
+    throw new Error('opt::inline: the run printed ' + last + ' , not ' + want)
+}
+"""

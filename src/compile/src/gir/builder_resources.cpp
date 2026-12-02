@@ -348,9 +348,17 @@ bool Builder::placeCalleeCapture(
     // inputs, and the value was made in the graph that captured them, so the origin is read from
     // there. The origin then answers the same question a direct use of a capture answers
     // (placeCapturedUse), except that a cell of an enclosing graph is this body's capture of it.
-    const auto classify = [&](node_handle_t at) -> bool {
+    const auto classify = [&](node_handle_t at, std::string_view name) -> bool {
         if (at == nullptr) {
             return false;
+        }
+        // A capture that holds a handle is a box this body reads through, whichever way the callee
+        // got it: the read crosses the closure boundary as a key, the way a use of the same handle
+        // written in this body would (the `ResourceClass::Handle` branch of `reachOfOper` below). A
+        // signature names a capture by position and says nothing about what it holds, so the class
+        // is read off the origin value itself.
+        if (sem::isHandleType(nodeTypeOf(at))) {
+            handleAccessKey(walk, graph, transaction, nodeIdOf(at), name);
         }
         if (const auto cell = moduleVariableResources_.find(at);
             cell != moduleVariableResources_.end()) {
@@ -382,13 +390,13 @@ bool Builder::placeCalleeCapture(
         return true;
     };
     if (value != 0 && transaction.graph().alive(value)) {
-        return classify(transaction.graph().ref(value));
+        return classify(transaction.graph().ref(value), {});
     }
     const auto table = capturedValues_.find(callee.get());
     if (table == capturedValues_.end() || position >= table->second.size()) {
         return false;
     }
-    return classify(table->second[position].origin);
+    return classify(table->second[position].origin, table->second[position].name);
 }
 
 bool Builder::readCalleeSignature(
@@ -525,6 +533,33 @@ Builder::OperandReach Builder::readFunctionOperandReach(
         if (at.has_value() && at->site.clause.has_value() && at->site.clause->pure()) {
             return OperandReach::Placed;
         }
+        // A function the program writes where the operator takes it: its body is in hand, so what
+        // the operator runs is what that body reaches, and the reach is measured rather than
+        // guessed -- the signature a body publishes is the one its own statements were measured to
+        // reach (`footprintOf`). Reading it here is what keeps a set a set: without this the value
+        // an `edit`/`view` block's fault boundary holds reads as reaching every resource, because
+        // the marked call inside it takes the block's closure as an ordinary operand and no clause
+        // of the operator says what that closure reaches.
+        //
+        // The boundary is the closure's own parameters, and it is the scope of this round rather
+        // than the shape of the rule: a closure with no parameters is measured as its body reaches,
+        // and one that takes any keeps the conservative answer because its footprint is said by the
+        // arguments at each call site and this walk has no operand to place them on. Reading that
+        // instantiation is a later item; the rule -- a call of a known closure reaches what the
+        // closure reaches -- is not narrowed to closures without parameters.
+        // Its captures are not placed either -- this path merges a reach, it does not put the
+        // closure's resources at anyone's position -- so a closure that captures keeps its capture
+        // slots out of the merged set, which is what a reach is.
+        if (at.has_value() && at->body != nullptr && at->body->funcType() != nullptr &&
+            at->body->funcType()->normTypesCount() == 0 &&
+            at->body->funcType()->withTypesCount() == 0) {
+            std::vector<std::string> bodyKeys;
+            if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
+                measured.has_value()) {
+                mergeKnownClosureReach(walk, *measured, bodyKeys);
+                return OperandReach::Placed;
+            }
+        }
         return OperandReach::CannotPlace;
     }
     if (shape == sem::ElementShape::Fold) {
@@ -560,6 +595,39 @@ Builder::OperandReach Builder::readFunctionOperandReach(
         return OperandReach::Unreadable;
     }
     return OperandReach::Placed;
+}
+
+void Builder::mergeKnownClosureReach(
+    BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
+    const std::vector<std::string> &handleKeys) const {
+    // The closure's own body was measured, so these are the resources it reaches: merged, not
+    // placed. Its parameters and captures stay out -- a closure with parameters is not read here
+    // (its footprint is said by the arguments at its call site), and a capture is a slot of the
+    // closure's own body rather than a position among this node's operands.
+    //
+    // The boxes the body reaches through a handle go on over the boundary (design principles 158:
+    // "握着什么，类型就提到什么 ... 握着句柄在闭包的类型里记为读 ... 经闭包夹带句柄也逃不过足迹").
+    // A call of the closure is a read of the box the closure holds, so it has to be ordered with
+    // the writes to that box made before it -- which is what a key in this walk is for. Only keys
+    // travel: `measured` carries the named resources, and a name reached inside a body is that
+    // body's, while a handle is a box the program made and both sides can name (the walk records
+    // no key for anything else, `keyed` in `footprintOf`).
+    for (const std::string &key : handleKeys) {
+        if (!key.empty()) {
+            walk.valueKeys.push_back(key);
+        }
+    }
+    for (const auto &use : measured.ambient) {
+        addAmbientUse(walk, use.name, use.mode, use.modifiers);
+    }
+    for (sem::ResourceClass cls : measured.anyOf) {
+        walk.reach.anyOf.push_back(cls);
+    }
+    if (measured.allocates) {
+        walk.reach.allocates = measured.allocates;
+    }
+    walk.reach.external = walk.reach.external || measured.external;
+    walk.reach.spelling = walk.reach.spelling || measured.spelling;
 }
 
 void Builder::readUnknownValue(BodyReach &walk) const {
@@ -902,6 +970,46 @@ bool Builder::reachOfFunc(
     if (calleeType == nullptr) {
         return false;
     }
+    // A call to a body that is still being written is a call inside the cycle that body closes: the
+    // reach it should read is the least fixed point's current value, which starts at the empty set
+    // and grows with what the body itself writes, not the unknown a call with no measurement reads
+    // (design principles 3.3: the reach of the bodies of one strongly connected component is the
+    // least fixed point of the component's walk). Reading it as unknown made a pure recursive
+    // function's footprint unnameable -- `anyOf`, which `eachRoundsConflict` names `unnamed` -- and
+    // that is a fact about the cycle, not about a resource.
+    if (const auto inProgress = inProgressReach_.find(callee.get());
+        inProgress != inProgressReach_.end()) {
+        measuredThroughOpenCallee_ = true;
+        return readCalleeSignature(
+            walk,
+            graph,
+            transaction,
+            inProgress->second,
+            calleeType->withTypesCount(),
+            false,
+            /*withArgBase=*/0,
+            id,
+            callee);
+    }
+    if (const auto state = bodyStates_.find(callee.get());
+        state != bodyStates_.end() && state->second == BodyState::Open) {
+        // The first call of the cycle: the fixed point starts at bottom, so the body contributes
+        // nothing yet. The entry stays for the rest of this build, which is what a later caller in
+        // the same component -- and this body's own settled walk -- reads; the settle replaces it
+        // with the value the whole component converges to.
+        measuredThroughOpenCallee_ = true;
+        const auto seeded          = inProgressReach_.try_emplace(callee.get(), emptyReach());
+        return readCalleeSignature(
+            walk,
+            graph,
+            transaction,
+            seeded.first->second,
+            calleeType->withTypesCount(),
+            false,
+            /*withArgBase=*/0,
+            id,
+            callee);
+    }
     // A call reads the signature of the function it calls -- the clause it wrote, or, when it wrote
     // none, the set its body was measured to reach (design principles 3.3). A call through a value
     // reads the same signature below, so a function's resources have one reading and both paths
@@ -958,6 +1066,22 @@ bool Builder::reachOfCall(
         return false;
     }
     if (!at->site.clause.has_value()) {
+        // A value whose body is in hand is measured from that body, the same rule an operator's
+        // function operand takes in `readFunctionOperandReach`: what a call of a closure the
+        // program writes here reaches is what the closure's own statements reach. It is the
+        // general rule about a known closure (a body measured, not a signature guessed), and the
+        // two places read it because a closure reaches a call by both roads -- as a call's callee
+        // and as a higher-order operator's operand.
+        if (at->body != nullptr && at->body->funcType() != nullptr &&
+            at->body->funcType()->normTypesCount() == 0 &&
+            at->body->funcType()->withTypesCount() == 0) {
+            std::vector<std::string> bodyKeys;
+            if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
+                measured.has_value()) {
+                mergeKnownClosureReach(walk, *measured, bodyKeys);
+                return true;
+            }
+        }
         readUnknownValue(walk);
         return true;
     }
@@ -1003,6 +1127,17 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     FunctionType *type = graph->funcType();
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
+    }
+    // A value of the fault transform (`attempt(f)`, which an `edit` block's fault boundary is) is a
+    // closure over `f`: its own body is the marked call of `f`, and `f` reaches that call through a
+    // capture port the walk cannot follow back to a function. What such a graph reaches is the
+    // closure's reach, measured here from `f`'s body -- the signature is still a measurement of a
+    // body, which is why this is read and not written onto the type (writing it first made the
+    // graph's promise disagree with the same body's measurement).
+    if (const auto wrapped = faultIsolationBodies_.find(graph);
+        wrapped != faultIsolationBodies_.end() && wrapped->second != nullptr &&
+        wrapped->second.get() != graph) {
+        return footprintOf(wrapped->second.get());
     }
     const runtime::GraphTransaction &transaction = graph->transaction();
     const auto &draft                            = transaction.graph();
@@ -1145,6 +1280,11 @@ void Builder::measureInferredResources() {
     // process may give the same id to another body, so this compile's measurements replace the
     // earlier ones (resource_transition.h).
     clearMeasuredReaches();
+    // The provisional values a build read from a body that was still open are replaced by this
+    // settle's own reading of every body: from here on a call reads `inferredResources_`, which
+    // starts at bottom for every body and grows to the least fixed point.
+    inProgressReach_.clear();
+    measuredThroughOpenCallee_ = false;
     for (const ModuleUnit *unit : unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             bodies.push_back(graph);

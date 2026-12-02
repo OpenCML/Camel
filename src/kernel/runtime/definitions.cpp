@@ -242,9 +242,13 @@ DefinitionStore::library(const std::string &name, std::string &problem) {
     if (!module->compileAsLibrary()) {
         problem = std::format("its library '{}' does not compile: {}", name, firstError(*module));
         // Remembered as refused: the module is not compiled again (as before), and a pass that
-        // names it gets the reason rather than "not found".
+        // names it gets the reason rather than "not found". The first error's position is kept
+        // with it: whoever reports the refusal has to be able to name the line, otherwise the
+        // reader is told a library is broken and not where.
         libraries_.erase(name);
-        libraries_.emplace(name, LibraryEntry{nullptr, problem, false});
+        libraries_.emplace(
+            name,
+            LibraryEntry{nullptr, problem, false, firstErrorLocation(*module)});
         return nullptr;
     }
     return module;
@@ -288,7 +292,9 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         LibraryLookup what;
         what.moduleFound = !library.absent;
         what.absent      = library.absent;
-        return remember(std::nullopt, library.absent, std::nullopt, what);
+        // A library that is there and does not compile has a line behind its refusal; passing it
+        // on is what turns "the pass is not applicable" into a place the reader can open.
+        return remember(std::nullopt, library.absent, library.errorLocation, what);
     }
     const auto &module = library.module;
     // The tool program is the library module as a program whose entry is the function: its root

@@ -35,6 +35,10 @@
  *  10  check-generated                  every file a generator writes is byte for byte what that
  *                                       generator produces now, and the artifacts it could not
  *                                       regenerate are named rather than counted as green
+ *  11  guards                           the section-7 guards of the architecture (edge kinds, effects,
+ *                                       operator URIs, layer includes), each count printed beside its
+ *                                       baseline in scripts/guards-baseline.json; a count above it is
+ *                                       reported as a new finding, and the gate does not fail on it yet
  *
  * Exit status is 1 when any gate fails, and the summary says which ones: the first line of a failing
  * gate's block carries its number, its exit code and the exact command line, because "one of the
@@ -127,6 +131,10 @@ let GATES = [
         args: ['scripts/check-generated.mjs'],
         // Runs every generator in a copy of the tree, each with its own ten-minute limit.
         timeoutSeconds: 900,
+    },
+    {
+        name: 'architecture guards: each section-7 count against its baseline (report-only)',
+        args: ['scripts/guards.mjs'],
     },
 ]
 

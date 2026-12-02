@@ -92,6 +92,11 @@ void ParserImpl::parseExpr() {
     if (atWord(0, "view") && peek(1) == TK::Identifier && peek(2) == TK::Assign) {
         return parseViewExpr();
     }
+    // `each`, `find` and `race` are contextual keywords too: the word opens a repetition only when
+    // `for` follows it, so `find(xs)`, `xs->find<p>` and `each = 5` keep their ordinary readings.
+    if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {
+        return parseEachExpr();
+    }
     switch (cur_) {
     case TK::KwIf:
         return parseIf();
@@ -1578,6 +1583,7 @@ void ParserImpl::parseEnumStructPattern() {
 }
 
 /// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
+///          | 'loop' loopFor 'do' blockExpr
 /// loopState : identDef '=' logicalOrExpr
 /// loopFor : 'for' identDef 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1587,30 +1593,38 @@ void ParserImpl::parseEnumStructPattern() {
 /// the next round (a tuple when the state has several names); the value of the loop is the last
 /// state. `for` takes the elements of a sequence one per round, `while` goes on as long as its
 /// condition holds, and with both the loop ends when either does.
+/// The state may be left out when the loop only walks a sequence for its effects -- `loop for x in
+/// xs do println(x)`: nothing is carried from one round to the next, so there is no first value to
+/// write either, and the loop's value is void. `while` alone is still refused (a loop with no state
+/// and no sequence would have nothing to end it; 3.10).
 /// The first values, the sequence and the condition are operator expressions, not `if`, `match`
 /// or an assignment (write those in parentheses), so each ends at the comma or keyword that
 /// follows. A comma after a first value starts another name of the state only when a name and
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
-/// A loop needs `for` or `while` (one that has neither could not end; a question to the
-/// language author, the narrow reading meanwhile).
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();
-    for (;;) {
-        const size_t sm = mark();
-        parseIdentDef();
-        if (panic_ || !expect(TK::Assign)) {
+    // `loop for x in xs do ...`: the head opens with the sequence, so there is no state to read.
+    // Only `for` may open that way; `loop while c do ...` keeps the reading below (a state, or the
+    // complaint that the head has nothing to carry).
+    if (cur_ != TK::KwFor || panic_) {
+        for (;;) {
+            const size_t sm = mark();
+            parseIdentDef();
+            if (panic_ || !expect(TK::Assign)) {
+                close(sm, NK::LoopState);
+                return close(m, NK::LoopExpr);
+            }
+            parseLogicalOr();
             close(sm, NK::LoopState);
-            return close(m, NK::LoopExpr);
+            if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign &&
+                !panic_) {
+                bump();
+                continue;
+            }
+            break;
         }
-        parseLogicalOr();
-        close(sm, NK::LoopState);
-        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign && !panic_) {
-            bump();
-            continue;
-        }
-        break;
     }
     bool clause = false;
     if (cur_ == TK::KwFor && !panic_) {
@@ -1637,6 +1651,64 @@ void ParserImpl::parseLoop() {
         parseBlockExpr();
     }
     close(m, NK::LoopExpr);
+}
+
+/// eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+/// eachFor : 'for'? identDef 'in' logicalOrExpr
+/// eachIf : 'if' logicalOrExpr
+/// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
+/// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`. Several
+/// iteration spaces are written `for x in xs, y in ys`: the `for` stands once, and a comma
+/// continues the list only when a name and `in` follow, so the comma of an argument list that
+/// holds the expression is not taken. The body after `do` is read as what follows `then` is; it may
+/// be left out when there is exactly one loop variable, and then the body is that variable (the
+/// check that there is one is this function's: with several the missing `do` is a syntax error).
+/// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
+/// `for` follows it.
+void ParserImpl::parseEachExpr() {
+    const size_t m = mark();
+    bump(); // 'each' / 'find' / 'race'
+    bool first    = true;
+    size_t spaces = 0;
+    for (;;) {
+        const size_t fm = mark();
+        if (first) {
+            if (!expect(TK::KwFor)) {
+                close(fm, NK::EachFor);
+                return close(m, NK::EachExpr);
+            }
+        }
+        parseIdentDef();
+        if (!panic_ && expect(TK::KwIn)) {
+            parseLogicalOr();
+        }
+        close(fm, NK::EachFor);
+        ++spaces;
+        if (panic_) {
+            return close(m, NK::EachExpr);
+        }
+        first = false;
+        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::KwIn) {
+            bump();
+            continue;
+        }
+        break;
+    }
+    if (cur_ == TK::KwIf) {
+        const size_t im = mark();
+        bump();
+        parseLogicalOr();
+        close(im, NK::EachIf);
+    }
+    if (cur_ == TK::KwDo && !panic_) {
+        bump();
+        parseBlockExpr();
+    } else if (spaces > 1 && !panic_) {
+        // Without `do` the value is the loop variable, which names one thing only when there is
+        // one variable.
+        unexpected({e(TK::KwDo)});
+    }
+    close(m, NK::EachExpr);
 }
 
 /// editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock

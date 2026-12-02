@@ -1,0 +1,15 @@
+// Control for q_e_pass: the same pass, the same product, the weight written as a literal in the body.
+import { rewrite } from rewrite
+import { matmul } from tensor
+import { is_function } from types
+import { matmul_int8 } from rulesets.int8
+
+export func quantize::<F>(f: F) => F! when is_function::<F>() {
+    return f->rewrite<[matmul_int8]>
+}
+
+#[change_precision]
+func main() sync {
+    let x = [[1.0, 0.5], [0.25, 2.0]] as float[2, 2]
+    println(matmul(x, [[1.27, 2.63], [3.07, 4.76]] as float[2, 2]))
+}

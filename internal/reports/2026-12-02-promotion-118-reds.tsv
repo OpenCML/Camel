@@ -1,0 +1,6 @@
+# 4 failed in this layer; 3 taken in as known, 0 as flaky; 1 left in this table
+# plan	test	class	evidence
+transforms	transpose_loop_escape.two_values_of_two_kinds.nvm	assertion	verify_ms=58.5, status=fail
+# 2 more reds were found on the same develop tip after this table was written; they are red without any lane (A/B on cd0021fd6089, fast layer, same machine):
+runtime.cost_probes	cost_probes.timer_rows_fvm	assertion	A/B on cd0021fd6089 with no lane: total 6, pass 4, fail 2; the profile timing rows are absent in this build
+runtime.cost_probes	cost_probes.timer_rows_nvm	assertion	A/B on cd0021fd6089 with no lane: total 6, pass 4, fail 2; the profile timing rows are absent in this build

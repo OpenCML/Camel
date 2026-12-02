@@ -86,19 +86,6 @@ inline uint64_t nextBranchOrdinal() {
 /// The ports of a region already made: one `Port` node per type, in that order, and the region's
 /// port list. The caller writes what the region's condition is and what it yields.
 ///
-/// This is the other half of the editing primitive the kernel owes the libraries: the transpose of
-/// a loop and the reverse pass of autodiff both state the condition region of a counting loop, and
-/// today one of them reaches into the other's header for it.
-template <class Draft, class Types>
-std::vector<gc_node_ref_t> addRegionPorts(Draft &draft, uint32_t region, const Types &stateTypes) {
-    std::vector<gc_node_ref_t> ports;
-    ports.reserve(static_cast<size_t>(std::distance(std::begin(stateTypes), std::end(stateTypes))));
-    for (camel::core::type::Type *type : stateTypes) {
-        ports.push_back(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
-    }
-    draft.setRegionPorts(region, ports);
-    return ports;
-}
 
 enum class BranchState : uint8_t { Open, Finished, Discarded };
 

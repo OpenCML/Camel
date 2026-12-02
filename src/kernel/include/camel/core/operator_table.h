@@ -68,6 +68,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <shared_mutex>
@@ -308,6 +309,16 @@ struct OperatorTraits {
     /// language, where the graph keeps a with-argument on its own edge. `reshape<shape>(x)` is
     /// the kernel's `(x, shape)`.
     bool withAfterNorm = false;
+    /// Its result is a value it creates, and that value is its holder's alone: the operator's
+    /// contract is that the storage it hands back may be written (a loop state's private copy,
+    /// which the rounds append to in place). A pass may therefore not put a constant in the place
+    /// of a call of it: a constant is one value every run of the graph shares, so the writes that
+    /// follow would carry one run's state into the next (design principles 11.3). This is not
+    /// "the result allocates": a value that is allocated and never written in place may be folded
+    /// like any other, and `:struct/append_arr` is one of those. The fact is the write the
+    /// operator promises to its holder, declared with it and read by both folds (`opt.cml` and
+    /// `std/cxx/opt/generic`), so the two answer it by one declaration rather than two names.
+    bool freshResult = false;
 };
 
 /// The traits as the bits a hash writes, in one place: both `blockFormHash` and the portable graph
@@ -418,6 +429,17 @@ class OperatorTable {
         return declared && declared->elementCalls ? &*declared->elementCalls : nullptr;
     }
 
+    /// The operator's kernel may run outside the caller's GC region
+    /// (`sem::OperatorSemantics::outsideRegionKernel`): it is one long native computation that
+    /// reads and writes only block-backed pure data and allocates nothing, so a scheduler that
+    /// holds the thread inside a region may let it out (mm/native_kernel.h). Lock-free. False
+    /// when nobody declared it, and false for a record that only carries effect facts: a fact
+    /// nobody stated keeps the call inside the region, as it was before this fact existed.
+    bool outsideRegionKernel(OperId id) const {
+        const sem::OperatorSemantics *facts = semantics(id);
+        return facts != nullptr && facts->outsideRegionKernel;
+    }
+
     /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_add_i`, ...): `=` or a compound
     /// assignment, storing its second operand (or the result of the operation) into the
     /// variable cell that is its first. Lock-free.
@@ -491,6 +513,17 @@ class OperatorTable {
     /// (camel/facts/arrangeable.h), the one question every pass asks.
     bool mayBeRecomputed(OperId id) const;
     bool mayBeRecomputed(std::string_view uri) const;
+
+    /// True when the operator's result is a value it creates and hands to its holder alone, whose
+    /// storage the program may write (OperatorTraits::freshResult). A pass that puts a constant in
+    /// the place of a call of it would give every run of the graph the one value, so the fold asks
+    /// this before it evaluates: `:struct/copy_arr` answers true, every operator that allocates a
+    /// value nothing writes in place answers false. Lock-free.
+    bool freshResult(OperId id) const {
+        const sem::OperatorSemantics *facts = record(id);
+        return facts != nullptr && facts->freshResult;
+    }
+    bool freshResult(std::string_view uri) const;
 
     /// True when execution can invoke function inputs. Lock-free.
     bool callsGraphs(OperId id) const {
@@ -857,6 +890,19 @@ class OperatorTable {
     /// is first asked for (camel/runtime/definitions.h).
     void declareDefinition(std::string_view uri, sem::Definition definition);
 
+    /// Declares that the kernel of the operator `uri` may run outside the caller's GC region
+    /// (`sem::OperatorSemantics::outsideRegionKernel`): one long native computation over
+    /// block-backed pure data that allocates nothing. Its semantics record gets the fact, as
+    /// declareResources gives resources (a record of its own, or the existing one a minor version
+    /// up: a fact added). It is a promise about the kernel, not something the table can check, so
+    /// a kernel whose arrays are not block-backed must still keep the call inside the region --
+    /// the fact only lets the kernel ask (mm/native_kernel.h).
+    void declareOutsideRegionKernel(std::string_view uri, bool outside = true);
+
+    /// declareOutsideRegionKernel for `protocol:name`, one name each (a module's load).
+    void declareOutsideRegionKernel(
+        std::string_view protocol, std::initializer_list<std::string_view> operators);
+
     /// declareResources for `protocol:name`, one `{name, resources}` each (a module's load).
     void declareResources(
         std::string_view protocol,
@@ -947,15 +993,11 @@ class OperatorTable {
         // belongs to the context whose declarations wrote it (`Context::resolverOf`), and this
         // entry keeps what an operator is -- its URI, its record, its traits, its effects.
         std::unique_ptr<TypeFolder> folder;
-        /// Which parameters of the rule registered for this operator are `var` (its with
-        /// parameters, then the ordinary ones), and the rule's signature as text. Not the rule: a
-        /// rule is the context's. These three are what the agreement between the rule and the
-        /// resources declared for the operator is checked from, in either order the two arrive
-        /// (checkVarAgainstResources), and the check is the table's business -- what a call may
-        /// write is declared to the table.
-        std::vector<bool> varWith;
-        std::vector<bool> varNorm;
-        std::string ruleText;
+        /// The rule registered for this operator, held weakly: a rule is the context's, and the
+        /// table only reads it to check the agreement between the rule and the resources declared
+        /// for the operator, in either order the two arrive (checkVarAgainstResources). The check
+        /// is the table's business -- what a call may write is declared to the table.
+        std::weak_ptr<const type::FuncTypeResolver> rule;
         /// The in-place form (setInPlaceForm); kEmptySym when there is none.
         SymId inPlace = kEmptySym;
         /// What this operator is the in-place form of (setInPlaceForm, written on the form's own

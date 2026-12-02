@@ -109,6 +109,34 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "3\n2\n7\n3\n2\n7\n3\n2\n7\n"
 
+[[tests]]
+name = "camel_passes.cse_keeps_the_exit_node"
+desc = "The node a graph hands out is an anchor: the sweep merges the equal expression written before it into that value and leaves the exit where it is. The plan is not allowed to name the exit as a node to replace -- `graph.replace` refuses it, and the round would stop instead of merging the rest, which is what the first version of the map-keyed sweep did."
+case = "../../../cases/opt/camel_passes/cse_exit_node.cml"
+args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+const fail = (why) => {
+    throw new Error("opt::cse on a graph whose exit is one of two equal expressions: " + why)
+}
+if (doc.format !== "camel.gir" || doc.canonical !== true) {
+    fail("the run did not print the canonical document: " + input.normalized.stdout.slice(0, 200))
+}
+const graphs = doc.graphs || []
+if (graphs.length < 2) {
+    fail("the document holds " + graphs.length + " graph(s), not the two the program has")
+}
+for (const g of graphs) {
+    const nodes = g.nodes || []
+    if (!g.exit) {
+        fail("the graph " + g.id + " hands out no node")
+    }
+    if (!nodes.some((n) => n.id === g.exit)) {
+        fail("the graph " + g.id + " hands out " + g.exit + ", which is not one of its nodes")
+    }
+}
+"""
+
 # ---- dead values ----
 
 # The dead values are not in the compiled graph by themselves: a `let` of the source that no
@@ -425,3 +453,40 @@ args = ["${case}", "std::cxx::inline", "opt::cse", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "21\n"
+[[tests]]
+name = "camel_passes.float_signed_zero"
+tier = "slow"
+desc = "The two zeros are two values and the two ones are two numbers: `opt::cse` must leave the four constants of `float_signed_zero.cml` apart (`+0.0` = 0x0000000000000000, `-0.0` = 0x8000000000000000, `+1.0` = 0x3ff0000000000000, `-1.0` = 0xbff0000000000000). This is the safety pin for merging only constants whose spelling is identical: a merge that compares the numbers would fold these four into two. It pins the conservative design of `opt.cml`'s `same_constant` (`case _ => false`), not a smaller merge."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/float_signed_zero.cml"
+args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+const fail = (why) => {
+    throw new Error("opt::cse: " + why)
+}
+if (doc.format !== "camel.gir" || doc.canonical !== true) {
+    fail("the run did not print the canonical document: " + input.normalized.stdout.slice(0, 200))
+}
+const want = ["0x0000000000000000", "0x8000000000000000", "0x3ff0000000000000", "0xbff0000000000000"]
+const seen = new Map()
+for (const g of doc.graphs || []) {
+    for (const n of g.nodes || []) {
+        if (n.kind !== "DATA" || !n.value || n.value.k !== "f64") continue
+        const bits = n.value.bits
+        seen.set(bits, (seen.get(bits) || 0) + 1)
+    }
+}
+for (const bits of want) {
+    if (!seen.has(bits)) {
+        fail("the constant " + bits + " is gone: the sweep merged two values that are not one, or the case does not use it: " + JSON.stringify([...seen]))
+    }
+}
+for (const [bits, count] of seen) {
+    if (count > 1) {
+        fail("the constant " + bits + " is written " + count + " times, so the sweep did not merge one spelling")
+    }
+}
+"""

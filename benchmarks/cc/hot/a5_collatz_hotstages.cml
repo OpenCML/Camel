@@ -1,0 +1,27 @@
+// The program calls the stages on its own hot function: `steps->opt::fold->opt::cse->opt::inline->
+// opt::dce` is applied once, in `main`, and the sum runs through the result. No std::opt.
+//   camel a5_collatz_hotstages.cml std::fvm --arg lim=30000
+import opt
+
+func next(x: int) => int {
+    return if x % 2 == 0 then x / 2 else 3 * x + 1
+}
+
+func steps(n: int) => int {
+    let r = loop x = n, c = 0 while x != 1 do {
+        (next(x), c + 1)
+    }
+    return r.1
+}
+
+func total(f: (n: int) => int, lim: int) => int {
+    let r = loop i = 1, s = 0 while i <= lim do {
+        (i + 1, s + f(i))
+    }
+    return r.1
+}
+
+func main(lim: int) sync {
+    let hot = steps->opt::fold->opt::cse->opt::inline->opt::dce !! steps
+    println(total(hot, lim))
+}

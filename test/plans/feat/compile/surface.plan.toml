@@ -164,7 +164,7 @@ kind = "behavior"
 case = "../../../cases/compile/surface/composition.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
-expect_stdout_contains = ["8"]
+expect_stdout_matches = ["^8$"]
 expect_output_not_contains = ["Error", "Segmentation fault", "internal error"]
 
 [[tests]]

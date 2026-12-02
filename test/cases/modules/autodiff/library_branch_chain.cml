@@ -1,0 +1,24 @@
+/**
+ * A branch whose arms read the tangent of a branch computed before it, differentiated in reverse under
+ * the library against the engine. The backward half builds the first branch (from its enum) before it opens
+ * the second, and an arm of the second hands a cotangent to the first branch's answer, which the branch
+ * answers beside the stop's cotangent and the walk of the region takes up.
+ *
+ *   k = if x > 0 then 2x else 1 + x,  m = if k > 3 then k x else k + x^2,  f = m k
+ *   x = 3: k = 6, m = 18, f' = 108;  x = 1: k = 2, m = 3, f' = 14;  x = -2: k = -1, m = 3, f' = 6
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func chained() => float {
+    let k = if x > 0.0 then 2.0 * x else 1.0 + x
+    let m = if k > 3.0 then k * x else k + x * x
+    return m * k
+}
+
+func main() sync {
+    println(`chain at 3 engine={} library={}`->format<engine_grad(chained)<3.0>(), grad(chained)<3.0>()>)
+    println(`chain at 1 engine={} library={}`->format<engine_grad(chained)<1.0>(), grad(chained)<1.0>()>)
+    println(`chain at -2 engine={} library={}`->format<engine_grad(chained)<-2.0>(), grad(chained)<-2.0>()>)
+}

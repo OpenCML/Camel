@@ -83,7 +83,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/plain_result_as.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["6"]
+expect_stdout_contains = ["6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -108,7 +108,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/loaded_struct_as.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["6"]
+expect_stdout_contains = ["6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -183,7 +183,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/tuple_return_as.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -208,7 +208,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/branch_join_as.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -233,7 +233,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/var_argument_plain.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["6"]
+expect_stdout_contains = ["6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 

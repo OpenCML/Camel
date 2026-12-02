@@ -100,6 +100,25 @@ std::vector<std::byte> clonePayloadBytes(
     return bytes;
 }
 
+/// Whether a node's payload refers to something outside the node: a node (`Brch`'s join, `Join`'s
+/// branch) or a graph (`Func`'s callee, `Loop`'s parts, `Call`'s target).
+///
+/// This is the one place that answers it. The branches of `clonePayloadBytes` here and of its
+/// draft-to-draft overload below are where the answer is used -- each of them rewrites exactly
+/// those references, so a copy that skips one would leave the reference pointing into the graph
+/// the node came from.
+static bool payloadCarriesReferences(GCNodeKind kind) {
+    switch (kind) {
+    case GCNodeKind::Brch:
+    case GCNodeKind::Join:
+    case GCNodeKind::Func:
+    case GCNodeKind::Loop:
+    case GCNodeKind::Call:
+        return true;
+    default:
+        return false;
+    }
+}
 camel::core::type::Type *resolveRuntimeNodeDataType(const GCGraph *graph, const GCNode *node) {
     ASSERT(graph != nullptr, "Runtime draft clone type resolution requires a non-null graph.");
     ASSERT(node != nullptr, "Runtime draft clone type resolution requires a non-null node.");
@@ -610,4 +629,97 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     return result;
 }
 
+gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
+    // Already a draft id: the node is here.
+    const gc_node_ref_t present = draftIdOfSourceRef(sourceRef);
+    if (present != kInvalidNodeRef) {
+        return present;
+    }
+    // Already a node of this draft, though not yet recorded as the copy of a source ref.
+    if (node(sourceRef) != nullptr) {
+        return sourceRef;
+    }
+    const GCGraph *source = baseGraph();
+    const std::string graphName =
+        source != nullptr ? std::string(source->name()) : std::string("(no source graph)");
+    const GCNode *sourceNode = nullptr;
+    if (source != nullptr && sourceRef < source->nodeCount()) {
+        sourceNode = source->node(sourceRef);
+    }
+    if (sourceNode != nullptr) {
+        GUARD(
+            !payloadCarriesReferences(sourceNode->kind),
+            "ensureDraftNode: the payload of node " + std::to_string(sourceRef) + " of '" +
+                graphName +
+                "' refers to another node or graph, so it cannot be brought in on its own; bring "
+                "the "
+                "whole graph in with cloneRuntimeGraphIntoDraft.");
+        // Its inputs have to be in the draft already: an edge remapped to `kInvalidNodeRef` would
+        // be the same defect in another place.
+        const std::array<std::span<const gc_node_ref_t>, 3> inputGroups{
+            source->normInputsOf(sourceRef),
+            source->withInputsOf(sourceRef),
+            source->ctrlInputsOf(sourceRef)};
+        for (const std::span<const gc_node_ref_t> &inputs : inputGroups) {
+            for (const gc_node_ref_t input : inputs) {
+                GUARD(
+                    draftIdOfSourceRef(input) != kInvalidNodeRef,
+                    "ensureDraftNode: node " + std::to_string(sourceRef) + " of '" + graphName +
+                        "' reads a node that is not in the draft; bring the whole graph in with "
+                        "cloneRuntimeGraphIntoDraft.");
+            }
+        }
+        const auto body = source->nodePayloadBytes(sourceRef);
+        std::vector<std::byte> payload(body.begin(), body.end());
+        camel::core::type::Type *sourceType = resolveRuntimeNodeDataType(source, sourceNode);
+        gc_slot_idx_t dataIndex             = sourceNode->dataIndex;
+        if (dataIndex > 0) {
+            dataIndex = allocateRuntimeSlot(sourceType);
+        } else if (dataIndex < 0) {
+            const size_t staticIndex = static_cast<size_t>(-dataIndex);
+            const auto staticSlots   = source->staticSlots();
+            const auto *staticTypes  = source->staticDataType();
+            GUARD(
+                staticTypes != nullptr && staticIndex < staticSlots.size() &&
+                    staticIndex < staticTypes->size(),
+                "ensureDraftNode: node " + std::to_string(sourceRef) + " of '" + graphName +
+                    "' stands in a static slot that is not there.");
+            const size_t ownerStaticIndex =
+                appendStaticSlot(staticSlots[staticIndex], staticTypes->typeAt(staticIndex));
+            dataIndex = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(ownerStaticIndex));
+        }
+        DraftNodeInit init{
+            .dataIndex    = dataIndex,
+            .dataType     = sourceType,
+            .kind         = sourceNode->kind,
+            .runtimeFlags = sourceNode->flags,
+            .origin       = source->nodeOrigin(sourceRef),
+            .permissions  = source->nodePermissions(sourceRef),
+            .attrs        = source->nodeAttrs(sourceRef),
+            .payload      = payload,
+        };
+        const gc_node_ref_t made = addNode(init);
+        std::vector<gc_node_ref_t> norm, with, ctrl;
+        for (const gc_node_ref_t input : source->normInputsOf(sourceRef)) {
+            norm.push_back(draftIdOfSourceRef(input));
+        }
+        for (const gc_node_ref_t input : source->withInputsOf(sourceRef)) {
+            with.push_back(draftIdOfSourceRef(input));
+        }
+        for (const gc_node_ref_t input : source->ctrlInputsOf(sourceRef)) {
+            ctrl.push_back(draftIdOfSourceRef(input));
+        }
+        setNormInputs(made, norm);
+        setWithInputs(made, with);
+        setCtrlInputs(made, ctrl);
+        return made;
+    }
+    // Neither here nor in the graph: the ref belongs to no graph this draft knows, so there is
+    // nothing to bring in. That is the caller's mistake and it is reported, not answered empty.
+    GUARD(
+        false,
+        "ensureDraftNode: node " + std::to_string(sourceRef) +
+            " is neither in this draft nor in the graph it was made over ('" + graphName + "').");
+    return kInvalidNodeRef;
+}
 } // namespace camel::runtime

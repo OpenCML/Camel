@@ -1,0 +1,26 @@
+/**
+ * The four words, with a round that writes the console. A round that writes a resource cannot stay an
+ * unordered EACH -- no edge orders two of its rounds against each other -- so the repetition is
+ * lowered as the LOOP that walks the rounds in order. The join is the word's and not the body's
+ * shape: `find` stops at the first round whose condition holds, `race` answers the round it meets
+ * first, `each ... if` keeps the rounds that hold, and `each` collects every round. The prints are in
+ * round order, so the file states the join as well as the value; the three back ends print the same
+ * lines.
+ */
+func hit(x: int) => bool sync {
+    println("hit " + string(x))
+    return x % 2 == 1
+}
+
+func note(x: int) => int sync {
+    println("note " + string(x))
+    return x * 10
+}
+
+func main() sync {
+    let xs = [1, 2, 3, 4]
+    println(find for x in xs if hit(x))
+    println(race for x in xs do note(x))
+    println(each for x in xs if hit(x) do note(x))
+    println(each for x in xs do note(x))
+}

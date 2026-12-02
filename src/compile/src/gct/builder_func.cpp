@@ -315,8 +315,14 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     const ValueUseScope valueUseScope(*this);
     valueUse_                      = {};
     const AST::node_ptr_t &bodyAst = ast->atAs<AST::StmtBlockLoad>(1);
+    // The result this body's `return`s hand their values to (visitValueExpecting): a block-headed
+    // value written in a `return` takes the declared result as its own type (design
+    // `graph-editing` 2, 15.1). Saved and restored around the body so a function written inside
+    // this one does not inherit it.
+    returnTypes_.push_back(funcType->exitType());
     node_ptr_t stmtsNode =
         writesOwnYield(bodyAst) ? visitGeneratorBody(ast, funcType) : visitStmtBlock(bodyAst);
+    returnTypes_.pop_back();
     reportUnusedHead(stmtsNode, whenNode);
     node_ptr_t funcNode = tree_->makeFunc(funcData->ref().toString());
     tree_->setHeadTypeParams(

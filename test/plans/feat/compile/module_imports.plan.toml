@@ -54,7 +54,7 @@ expect_stdout_exact = "21\n"
 
 [[tests]]
 name = "imports.d1_var"
-desc = "A top-level `var` of the declaring module, read by the exported function."
+desc = "A top-level `let` of the declaring module, read by the exported function (`cnt` was a `var` until a module's top level had no `var`: the count is never written, so the value is a `let`)."
 kind = "behavior"
 case = "../../../cases/compile/module_imports/d1_var.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -72,7 +72,7 @@ expect_stdout_exact = "11\n"
 
 [[tests]]
 name = "imports.d1_ok"
-desc = "Imported functions that use no top-level value (one takes the value as a parameter, one calls a function without parameters), from a module that also has functions which do; and the entry module's own functions using its own top-level `let` and `var`."
+desc = "Imported functions that use no top-level value (one takes the value as a parameter, one calls a function without parameters), from a module that also has functions which do; and the entry module's own functions using its own top-level `let` and a `var` of `main` handed to a `var` parameter."
 kind = "behavior"
 case = "../../../cases/compile/module_imports/d1_ok.cml"
 args = ["--diag-format", "short", "${case}"]

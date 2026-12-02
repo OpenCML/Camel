@@ -29,3 +29,37 @@ case = "../../../cases/compile/pass_call/cse_on_a_function.cml"
 expect_stdout_exact = "42\n"
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
+# A call's `with` parameters are the pass's parameters, and they now reach the pass: the call writes
+# them into the word the pipeline reads, so `f->std::jgir<canonical: true>` and `std::jgir
+# canonical=true` are one document, byte for byte. Before that, the call's view was dropped on the way
+# in and the pass ran with the declaration's defaults -- the display form printed where the canonical
+# one was asked for, and no count or shape of the output would have said so as plainly as the same
+# text twice.
+#
+# The two entries below are that claim pinned as one golden file: the same program (`std::nvm`, the
+# call) and the same program (`std::jgir canonical=true std::nop`, the word) held against one text.
+# A parameter that reaches one route and not the other fails here by one byte, and the reading says
+# which route it came from.
+[[tests]]
+name = "jgir_canonical_from_a_call"
+desc = "`f->std::jgir<canonical: true>` written in a program prints the canonical document -- the call's `with` parameter is written into the pipeline word that runs, so it reaches the pass's own reader instead of being dropped with the call's view. The next entry reads the same program through the word; both are this golden file."
+kind = "snapshot"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+case = "../../../cases/compile/pass_call/jgir_canonical_from_a_call.cml"
+args = ["${case}", "std::nvm"]
+golden = "golden/pass_call/jgir_canonical_from_a_call.txt"
+expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core"]
+
+# The same program, read through the word a command line writes. The golden is the one above: one file
+# compared by both routes is the byte-for-byte equality of the two routes.
+[[tests]]
+name = "jgir_canonical_from_the_word"
+desc = "The same program read through the word: `std::jgir canonical=true` prints the text the call's route is held against, so the two routes are one document and a parameter that means one thing in a program means the same thing on a command line."
+kind = "snapshot"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+case = "../../../cases/compile/pass_call/jgir_canonical_from_a_call.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
+golden = "golden/pass_call/jgir_canonical_from_a_call.txt"
+expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core"]

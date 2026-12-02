@@ -1,0 +1,20 @@
+// A pass whose declaration states what it touches is a value, and the value carries that clause.
+//
+// `stdlib/tiles.cml` declares `compile` with the clause `uses var driver`. A pass is a value through
+// the operator its module registered for a call of it: that entry is the general pass call, and what
+// it touches is what the pass's own declaration says, so the operator's record and the value's type
+// are two readings of that one clause (design principles 9.3) and neither stands without the other.
+// Taking the name as a value is therefore accepted -- `subject ->tiles::compile` is the composition
+// the design page writes (9.3) -- and the node the composition places says what the value reaches:
+// `accesses="rmw ambient tiles:driver"`.
+import tiles
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() spelling sync {
+    let g = subject ->tiles::compile
+    let _ = g
+    println("took the pass")
+}

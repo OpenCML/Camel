@@ -50,6 +50,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
 import { isRunnerOutput } from './runner-output.mjs'
+import { scanDirs, withoutNested, PARTS } from '../../scripts/lib/source-roots.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const SELF = url.fileURLToPath(import.meta.url)
@@ -62,18 +63,8 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 // `src/tools/` and the host binding `src/bindings/` -- that last one was named by no root before, so
 // the scan covered every C++ directory of the tree but one. The old names stay listed so a checkout of
 // either layout is walked.
-const REQUIRED_ROOTS = [
-    'src/kernel',
-    'src/parse',
-    'src/compile',
-    'src/stdlib',
-    'src/tools',
-    'src/bindings',
-    'scripts',
-    'examples',
-    'benchmarks',
-    'test'
-]
+// The C++ roots are scripts/lib/source-roots.mjs; `test/passes` lies inside `test`, so it is walked once.
+const REQUIRED_ROOTS = withoutNested([...scanDirs(PARTS, REPO_ROOT), 'scripts', 'examples', 'benchmarks', 'test'])
 const LEGACY_ROOTS = ['kernel', 'parse', 'compile', 'lib', 'tools', 'include', 'modules', 'stdlib']
 // Paths that must not exist. `src/stdlib/algo/` is where a module lives after the two moves,
 // `stdlib/algo.cml`, `modules/algo/` and `lib/algo/` where it lived before them; the file is named as

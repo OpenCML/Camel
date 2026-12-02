@@ -1,0 +1,19 @@
+// `len` of a `Map` is how many entries it holds: no entry answers 0, one entry answers 1, ten entries
+// answer 10. The table the runtime builds behind the map is not part of that answer, so the three
+// numbers are the same under a tree of tiny tables (`--coll leaf=2,fanout=4`), which is the shape
+// `map_basic.tiny2x4` reads the same output under.
+
+func main() sync {
+    let none = [] as Map<string, int>
+    let one = [('a', 1)] as Map<string, int>
+    let ten = [('a', 1), ('b', 2), ('c', 3), ('d', 4), ('e', 5), ('f', 6), ('g', 7), ('h', 8), ('i', 9), ('j', 10)] as Map<string, int>
+    println(len(none), len(one), len(ten))
+    // Filling and emptying the map one entry at a time answers the count of entries it holds now.
+    var grown: Map<string, int> = [] as Map<string, int>
+    grown = grown->put<'a', 1>
+    println(len(grown))
+    grown = grown->put<'b', 2>->put<'c', 3>->put<'d', 4>->put<'e', 5>
+    println(len(grown))
+    let emptied = grown->remove<'a'>->remove<'b'>->remove<'c'>->remove<'d'>->remove<'e'>
+    println(len(emptied))
+}

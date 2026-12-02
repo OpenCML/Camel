@@ -1,0 +1,5 @@
+func main() => int sync {
+    var v70 = 1.0
+    v70 = (if false then 4.75 else null) ?? (if true then 1.0 else v70)
+    return 0
+}

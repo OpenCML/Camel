@@ -70,11 +70,27 @@ std::array<std::span<const gc_node_ref_t>, 5> userListsOf(const GraphDraft &draf
     };
 }
 
+/// The node class, as the contract `rollbackTo` states it (draft.h): the ids are not given back, so
+/// a rollback takes the bodies away and leaves the slots standing. What the mark can ask of the
+/// slots it never had is therefore not "the same body" -- it has none to compare -- but "empty"; of
+/// the slots it did have, the body and the five reader lists it recorded. Comparing the two tables
+/// slot by slot, which is what this function did, asked the draft for the ids back: `addNode` never
+/// returns one, so a segment that appended a node could only fail that comparison, and a rollback
+/// that left a live node past the mark could only pass it by accident.
 bool sameNodes(const GraphDraft &draft, const UndoSnapshot &snapshot) {
-    if (draft.nodeSlotCount() != snapshot.nodes.size()) {
+    const size_t markSlots = snapshot.nodes.size();
+    // A slot the mark did not have, holding a body: a node the segment appended is still alive. The
+    // body is what is asked -- an emptied slot is the normal state of a node that went.
+    for (size_t at = markSlots; at < draft.nodeSlotCount(); ++at) {
+        if (draft.header(static_cast<gc_node_ref_t>(at)) != nullptr) {
+            return false;
+        }
+    }
+    // An erase takes the body, never the slot, so the table may not have lost any either.
+    if (draft.nodeSlotCount() < markSlots) {
         return false;
     }
-    for (gc_node_ref_t id = 0; id < static_cast<gc_node_ref_t>(snapshot.nodes.size()); ++id) {
+    for (gc_node_ref_t id = 0; id < static_cast<gc_node_ref_t>(markSlots); ++id) {
         const UndoSnapshotNode &found  = snapshot.nodes[id];
         const DraftNodeHeader *header = draft.header(id);
         if ((header != nullptr) != found.present) {

@@ -4,11 +4,13 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import crypto from 'crypto'
 import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree } from './plan-kinds.mjs'
+import { Helper, Lease, Slots } from './lease.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -25,6 +27,7 @@ import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, start
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
 import { writeLaneRecord } from '../../scripts/lib/own-reading.mjs'
+import { isKnownRed, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
@@ -63,102 +66,23 @@ const LOG_ROOT = path.join(RESULTS_ROOT, 'log')
 const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
-// The host's token pool. One worker process, one token: a case takes one from `internal/tools/host-tokens.sh
-// serve`, the single helper process this run starts, and gives it back when the case's process has
-// ended. The helper holds the locks, so the kernel returns every token when it or this runner dies --
-// a case that hangs and is killed cannot carry a token away. A case that arrives when the pool is
-// empty *queues*; it does not fail, and the time it queues is not part of its timeout: the case's
-// clock starts when the helper has answered. A case that waited out `CAMEL_TOKEN_WAIT_S` without a
-// token ran nothing and is `notoken`, not a red reading. The case itself starts directly, under
-// `CAMEL_TOKENS_COVERED=1`, so whatever it starts takes nothing more. When no pool is configured
-// (`CAMEL_TOKEN_DIR` unset) nothing here changes: the clock starts at spawn and a lane runs as it
-// always did.
+// The host's token pool. A run holds one lease on it for its whole length (`test/tools/lease.mjs`): it
+// takes one token, waiting its turn, then as many more as it can without waiting up to the parallelism it
+// can use and the share of the pool it is owed, and grows and shrinks that holding as the pool changes.
+// The runner's parallel slots are the tokens in hand; a case takes no token of its own. The helper
+// `internal/tools/host-tokens.sh serve` holds the locks, so the kernel returns every token when it or
+// this runner dies -- a case that hangs and is killed cannot carry a token away. A run that waited out
+// `CAMEL_TOKEN_WAIT_S` for its first token ran nothing: each of its cases is `notoken`, not a red
+// reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
+// nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
+// `--jobs` and a lane runs as it always did.
 const HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
 const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_TOKENS)
 
-/**
- * The runner's end of `host-tokens.sh serve`: one process for the whole run, asked for a token per case
- * over its standard input and answering on its standard output (the protocol is in that script's
- * header). Nothing here takes a lock; the script owns that, and a runner that dies ends the pipe, which
- * ends the script and returns the tokens.
- */
-class TokenHelper {
-    constructor() {
-        this.waiting = new Map()
-        this.serial = 0
-        this.buffer = ''
-        this.ready = null
-        this.gone = false
-        this.child = spawn('bash', [HOST_TOKENS, 'serve'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, CAMEL_TOKEN_QUIET: '1' } })
-        this.child.stdin.on('error', () => {})
-        this.child.stdout.setEncoding('utf8')
-        this.child.stdout.on('data', (chunk) => this.onData(chunk))
-        this.child.on('close', () => this.onGone())
-        this.started = new Promise((resolve) => {
-            this.ready = resolve
-        })
-    }
-
-    onData(chunk) {
-        this.buffer += chunk
-        let at
-        while ((at = this.buffer.indexOf('\n')) >= 0) {
-            const line = this.buffer.slice(0, at).trim()
-            this.buffer = this.buffer.slice(at + 1)
-            const words = line.split(' ')
-            if (words[0] === 'ready') {
-                this.ready()
-            } else if (words[0] === 'ok' || words[0] === 'none') {
-                const settle = this.waiting.get(words[1])
-                this.waiting.delete(words[1])
-                if (settle) settle({ got: words[0] === 'ok', waitMs: Number(words[2]) || 0, token: words[3] ?? null, nice: Number(words[4]) || 0 })
-            }
-        }
-    }
-
-    onGone() {
-        this.gone = true
-        this.ready()
-        for (const settle of this.waiting.values()) settle({ got: false, waitMs: 0, token: null, nice: 0, helperGone: true })
-        this.waiting.clear()
-    }
-
-    /** One token: resolves when the helper holds it for this case, or says the wait ran out. */
-    async take() {
-        await this.started
-        if (this.gone) return { got: false, waitMs: 0, token: null, nice: 0, helperGone: true }
-        this.serial += 1
-        const id = String(this.serial)
-        return new Promise((resolve) => {
-            this.waiting.set(id, resolve)
-            this.child.stdin.write(`take ${id}\n`)
-        })
-    }
-
-    give(token) {
-        if (!this.gone && token) this.child.stdin.write(`give ${token}\n`)
-    }
-
-    /** Ends the helper; the tokens it still holds go back with it. */
-    close() {
-        if (this.gone) return
-        this.child.stdin.end('quit\n')
-    }
-}
-
-let tokenHelper = null
-function tokenHelperOfRun() {
-    if (!tokenHelper) {
-        tokenHelper = new TokenHelper()
-        tokenHelper.child.unref()
-        process.once('exit', () => tokenHelper?.child.kill())
-    }
-    return tokenHelper
-}
-// What the run will report as `tokenWaitSeconds`: how many cases took a token, how long they queued in
-// all, how many of them queued at all, and how many gave up waiting (`noToken`). A pool that is never contended reports a wait of 0.0 s,
-// which is a reading; a report that is absent would be a pool nobody can tell from an unused one.
-const tokenTaking = { cases: 0, waitMs: 0, queued: 0, noToken: 0 }
+// The run's lease on the pool (`test/tools/lease.mjs`): set by `executePlans` when a pool is configured,
+// read by the case that starts a child (the priority it runs at, whether it got a token at all) and by
+// the summary.
+let leaseOfRun = null
 
 // The build a run addresses. A Release build lands in out/latest; a Debug build has its own tree
 // at out/debug (scripts/collect-out.js), so `--build debug` cannot silently read a Release binary
@@ -1074,48 +998,6 @@ function costRecord({ cpuMs, timeoutMs, cpuBudgetMs }) {
 }
 
 /**
- * A counting semaphore with FIFO order. A normal test holds one slot; a test marked
- * `parallel = false` asks for every slot, so it starts only when no other test is running and
- * no other test starts while it runs. FIFO keeps a queued serial test ahead of tests queued
- * after it, and no holder ever waits for a slot another holder needs, so the queue cannot
- * deadlock. A test waiting for another test's result (`priority`) goes to the front: it must
- * follow its reference, not the whole run.
- */
-class Slots {
-    constructor(count) {
-        this.free = count
-        this.queue = []
-    }
-
-    /**
-     * `priority` puts a test in front of the queue. A test that waits for another test's result
-     * (a comparison against a reference test, a back-end agreement check) must not queue behind
-     * every other test of the run: it would run last, and the in-order printer would hold back
-     * the whole run's output until then. It queues as soon as its reference is done, which is
-     * after the plan's earlier tests have already taken their slots.
-     */
-    acquire(count, priority = false) {
-        if (count <= this.free && this.queue.length === 0) {
-            this.free -= count
-            return Promise.resolve()
-        }
-        return new Promise((resolve) => {
-            if (priority) this.queue.unshift({ count, resolve })
-            else this.queue.push({ count, resolve })
-        })
-    }
-
-    release(count) {
-        this.free += count
-        while (this.queue.length > 0 && this.queue[0].count <= this.free) {
-            const next = this.queue.shift()
-            this.free -= next.count
-            next.resolve()
-        }
-    }
-}
-
-/**
  * A test is run alone (`parallel = false`, on the test or on its plan) when it shares something
  * outside its own scratch directory: a fixed path another test writes, a compiler cache, the
  * wall clock. A benchmark is run alone as well unless it says otherwise: its numbers mean
@@ -1287,6 +1169,33 @@ const DEFAULT_JOBS = (() => {
 // blocks and the executor on a Debug build, where the view-escape assertion exists at all.
 const TIERS = new Set(['fast', 'slow', 'milestone', 'all', 'debug'])
 
+// The layers a single `--tier` value may name, alone or as a comma-separated list (`fast,slow` is
+// what a merge reads: the fast entries against the promotion's table, the slow ones against the
+// all-layer table). `all` and `debug` are selections of their own and do not combine with a list.
+const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
+
+/**
+ * The layers a `--tier` value names, as a Set: `fast` -> {fast}, `all` -> every layer but `debug`,
+ * `fast,slow` -> {fast, slow}. `debug` is its own selection, so it never combines. A name that is not
+ * a layer, or a list that mixes a selection of its own with a layer, is an error.
+ */
+function tierLayers(tier) {
+    if (tier === 'all') return new Set(['fast', 'slow', 'milestone'])
+    if (tier === 'debug') return new Set(['debug'])
+    const layers = String(tier).split(',').map((one) => one.trim()).filter(Boolean)
+    for (const layer of layers) {
+        if (!LAYER_NAMES.includes(layer)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+    }
+    return new Set(layers)
+}
+
+/** The same value, written one way: layers in the order above, a selection of its own as it is. */
+function canonicalTier(tier) {
+    if (tier === 'all' || tier === 'debug') return tier
+    const layers = tierLayers(tier)
+    return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
+}
+
 function positiveInteger(value, what) {
     const parsed = Number(value)
     if (!Number.isInteger(parsed) || parsed < 1) {
@@ -1421,13 +1330,13 @@ function parseArgs(argv) {
             options.listKnown = true
         } else if (arg === '--tier' && i + 1 < argv.length) {
             const tier = argv[++i]
-            if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
-            options.tier = tier
+            if (!TIERS.has(tier) && !tier.includes(',')) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+            options.tier = canonicalTier(tier)
             options.tierExplicit = true
         } else if (arg.startsWith('--tier=')) {
             const tier = arg.slice('--tier='.length)
-            if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
-            options.tier = tier
+            if (!TIERS.has(tier) && !tier.includes(',')) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+            options.tier = canonicalTier(tier)
             options.tierExplicit = true
         } else if (arg === '--build' && i + 1 < argv.length) {
             const build = argv[++i]
@@ -2095,8 +2004,18 @@ function readProvenance(options) {
     const porcelain = gitOutput(['status', '--porcelain'])
     const dirty = porcelain === null ? 0 : porcelain.split('\n').filter((line) => line.trim() !== '').length
     let binaryBuilt = 'unknown'
+    let binaryArtefact = null
     try {
-        binaryBuilt = formatIsoTime(fs.statSync(camelBinary(options)).mtime)
+        const binary = camelBinary(options)
+        binaryBuilt = formatIsoTime(fs.statSync(binary).mtime)
+        // The artefact itself, beside the time it was made: a stamp and an mtime can both agree with
+        // this tree while the file is another build's (two runs share one checkout), and the hash is
+        // what a reader can compare between two lines without trusting either.
+        binaryArtefact = {
+            name: path.basename(binary),
+            mtime: binaryBuilt,
+            hash: crypto.createHash('sha256').update(fs.readFileSync(binary)).digest('hex').slice(0, 12)
+        }
     } catch {
         // A run that never started a camel program may have no binary (a plan of `tool = "node"`
         // cases, a tree that was never built): the field says `unknown` rather than inventing one.
@@ -2105,6 +2024,7 @@ function readProvenance(options) {
         sha: sha || null,
         dirty,
         binaryBuilt,
+        binaryArtefact,
         tree: REPO_ROOT,
         tier: options.tier,
         jobs: options.jobs,
@@ -2125,8 +2045,13 @@ function laneReadingRecord(options, outcome, start) {
     const changed = options.selectionCases !== null
     const planRoot = path.relative(REPO_ROOT, PLANS_ROOT)
     const targets = options.targets.length > 0 ? options.targets.map((one) => path.relative(REPO_ROOT, one)) : [planRoot]
+    // Every red the run found, of every layer it read: a record that kept only the fast ones would
+    // hide the slow reds the merge is about to compare (`scripts/merge-batch.mjs` splits the record's
+    // rows by their `tier` and compares each with its own table). A row whose tier says nothing is
+    // kept, because a red that cannot be placed must not be dropped.
+    const redLayers = tierLayers(options.tier)
     const reds = outcome.timings
-        .filter((row) => row.red !== false && (row.tier === undefined || row.tier === 'fast'))
+        .filter((row) => row.red !== false && (row.tier === undefined || redLayers.has(row.tier)))
         .map((row) => ({ plan: row.plan, test: row.test, plan_path: row.plan_path, flaky: row.flaky }))
     const summary = outcome.summary
     return {
@@ -2137,8 +2062,22 @@ function laneReadingRecord(options, outcome, start) {
         cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
         plans: targets,
         backends: options.backends,
+          // The names that actually ran, and how many: `backends=` above keeps its old meaning (absent =
+          // every back end) and these two say the same thing in a form a reader can count, so a reading
+          // that covered every declared copy and one the limit shortened do not read alike.
+          backendsRead: summary.backendsRead ?? null,
+          backendsCovered: summary.backendsCovered ?? null,
+          // Which declared copies this reading did not read, and how many: `backends=` above names the
+          // back ends that ran, and without these two a reader cannot tell a reading that covered every
+          // declared copy from one that covered the ones the limit chose.
+          backEndsNotSelected: summary.notSelected ?? 0,
+          backEndsNotSelectedNames: summary.notSelectedNames ?? [],
         tier: options.tier,
         dirty,
+        // The patch the run carried, when the checkout was not clean: what was measured is `commit` plus
+        // this change, and the hash is what names the change. `camel-remote.ps1` sets it -- that side builds
+        // the patch -- and it is absent for a run of a clean checkout, which is every run that has a tree.
+        patch: process.env.CAMEL_PATCH_SHA256 || null,
         total: summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky,
         pass: summary.pass,
         fail: summary.fail,
@@ -2309,11 +2248,60 @@ async function flushOutput() {
     await Promise.all([flushStream(process.stdout), flushStream(process.stderr)])
 }
 
-function printRunSummary(summary, transcript) {
+/**
+ * How many of a merge reading's reds the tables that measure their layer list, and how many they do
+ * not: `fail: 10 (known: 10, new: 0)`. A merge reads two layers, and the number `fail:` folds
+ * together is two facts: a known red of the slow layer was there before the branch and is not this
+ * branch's, and a red outside the table is new. The criterion is `new: 0`, and the tables are named
+ * beside the counts, because "known" is only as good as the table it was read from.
+ *
+ * Only a merge reading (`CAMEL_READING_MODE=merge`, which `test/runner.mjs` sets for `--as-merge`)
+ * prints it: a single-layer run's summary keeps exactly the shape it had.
+ */
+function mergeReadingKnownCounts(options, outcome) {
+    if (process.env.CAMEL_READING_MODE !== 'merge') return null
+    const reds = outcome.timings.filter((row) => row.red !== false)
+    const promotion = newestPromotionTable(REPO_ROOT)
+    const fastKnown = promotion ? parseRedTable(promotion.text) : new Set()
+    const plans = options.targets.map((one) => path.relative(REPO_ROOT, one))
+    const table = slowRedTable(REPO_ROOT, { planIds: planIdsOf(REPO_ROOT, plans) })
+    const slowKnown = table.keys ?? new Set()
+    let known = 0
+    let fresh = 0
+    for (const row of reds) {
+        if (isKnownRed(row, row.tier === 'slow' ? slowKnown : fastKnown)) known += 1
+        else fresh += 1
+    }
+    return {
+        known,
+        new: fresh,
+        fast: promotion ? promotion.name : null,
+        slow: table.name ?? null,
+        slowMissing: table.missing ?? null,
+    }
+}
+
+function printRunSummary(summary, transcript, knownCounts = null) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // The back end copies this run did not read because the limit did not choose them: their own
+    // number, beside `skip` and never inside `pass`. `skip` counts cases that ran and were skipped;
+    // these never ran at all, and a reader who saw neither number would take a short reading for a
+    // complete one.
+    const notSelected =
+        summary.notSelected > 0
+            ? `, back end not selected: ${summary.notSelected}${summary.notSelectedNames?.length ? ` (${summary.notSelectedNames.join(',')})` : ''}`
+            : ''
     // Cases that never started for want of a token. Printed only when there are some, and never inside
     // `pass` or `fail`: the reading of these cases is absent, and the run exits 2 for it.
+    // The entries that declare back ends and were asked for a set that names none of them: they ran
+    // as written (`expandBackends`), so they are neither a pass of the asked-for back end nor a
+    // `back end not selected`. Its own number, printed only when there are some, so a green run's
+    // summary keeps exactly the shape it had.
+    const ranAsWritten =
+        summary.ranAsWrittenOutsideAsked > 0
+            ? `, ran as written, outside the back ends asked for: ${summary.ranAsWrittenOutsideAsked}${summary.ranAsWrittenOutsideAskedNames?.length ? ` (${summary.ranAsWrittenOutsideAskedNames.join(',')})` : ''}`
+            : ''
     const noToken = summary.notoken > 0 ? `, no token: ${summary.notoken}` : ''
     const known = summary.xfail > 0 ? `, known failures: ${summary.xfail}` : ''
     // The cases that were green only on the second attempt: counted here and never folded into
@@ -2337,9 +2325,15 @@ function printRunSummary(summary, transcript) {
         ? `, re-run: ${summary.rerun}, re-run passed: ${summary.rerunPassed}`
         : ''
     console.log('')
+    // A merge reading says which of its reds are known, and against which tables: the criterion is
+    // `new: 0`, not `fail: 0` (a known red of a layer this branch never touched is not this branch's).
+    const against = knownCounts
+        ? ` (known: ${knownCounts.known}, new: ${knownCounts.new}; ` +
+          `tables: ${knownCounts.fast ?? 'no promotion table'} + ${knownCounts.slow ?? `no all-layer table (${knownCounts.slowMissing})`})`
+        : ''
     const line =
-        `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}` +
-        `${skipped}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
+        `${skipped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -3566,37 +3560,18 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The case's token is taken before the case starts and given back when its process has ended; it
     // covers whatever the case starts, which is what `CAMEL_TOKENS_COVERED` tells it. The clock of the
     // case starts after the helper's answer, so a case that queued is not charged for the queue.
-    let tokenWaitMs = null
-    let token = null
-    let tokenAnswer = null
     let niceValue = 0
     const spawned = launch
-    if (TOKEN_POOL) {
-        if (marks) marks.takeAt = performance.now()
-        tokenAnswer = await tokenHelperOfRun().take()
-        if (tokenAnswer.got) {
-            token = tokenAnswer.token
-            tokenWaitMs = tokenAnswer.waitMs
-            env.CAMEL_TOKENS_COVERED = '1'
-            env.CAMEL_TOKENS_HELD = '1'
-            niceValue = tokenAnswer.nice
-            if (marks) {
-                marks.readyAt = performance.now()
-                marks.tokenServeMs = tokenWaitMs
-            }
-        }
-    }
-    const noToken = TOKEN_POOL && !tokenAnswer.got
-    if (noToken) tokenTaking.noToken += 1
-    else if (TOKEN_POOL) {
-        tokenTaking.cases += 1
-        tokenTaking.waitMs += tokenWaitMs
-        // A take that costs a few milliseconds is the pool's own overhead, not a queue: a case counts as
-        // queued only when it waited long enough to be a wait (100 ms).
-        if (tokenWaitMs >= 100) tokenTaking.queued += 1
+    // The run holds the token (`leaseOfRun`); this case only has to say so to whatever it starts. A run
+    // that never got its first token has no case that ran.
+    const noToken = leaseOfRun !== null && leaseOfRun.failed
+    if (leaseOfRun !== null && !noToken && !leaseOfRun.covered) {
+        env.CAMEL_TOKENS_COVERED = '1'
+        env.CAMEL_TOKENS_HELD = '1'
+        niceValue = leaseOfRun.nice
     }
     const proc = noToken
-        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: tokenAnswer.waitMs, stdout: '', stderr: '', cpuReport: '' }
+        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: leaseOfRun.firstWaitMs, stdout: '', stderr: '', cpuReport: '' }
         : await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
@@ -3618,7 +3593,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         cpuReport: wrapForCpu || reportsItself,
         nice: niceValue,
     })
-    if (token) tokenHelper.give(token)
     // The test program is gone, so the slot has done its job. Everything left -- resuming from the
     // child's `close` event, normalizing and asserting on what it printed, the verification script,
     // removing the scratch directory -- is the runner's own work. Measured over eight runs of the
@@ -3636,7 +3610,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
-        tokenWaitMs: noToken ? Math.round(proc.wallMs) : tokenWaitMs,
+        tokenWaitMs: noToken ? Math.round(proc.wallMs) : null,
         noToken,
         exitCode: proc.status,
         signal: proc.signal,
@@ -3938,7 +3912,11 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
  */
 function expandBackends(test) {
     const expanded = expandAllBackends(test)
-    if (backendFilter === null) return expanded
+    if (backendFilter === null) {
+        // No limit: every copy this case declared runs, so every name it carries is a back end read.
+        for (const one of expanded) if (one.__backend) backEndsRead.add(one.__backend)
+        return expanded
+    }
     // Keep the listed back ends, in the entry's own order. The first one kept is the reference the
     // others agree with, so a list that leaves out the entry's first back end moves the reference
     // to the first one that stays. An entry that was not expanded carries no `__backend` and stays.
@@ -3946,15 +3924,60 @@ function expandBackends(test) {
     // name) runs as written: the list chooses among copies, and does not delete a case.
     const chosen = expanded.filter((one) => !one.__backend || backendListed(one.__backend))
     const kept = chosen.length > 0 ? chosen : expanded
+    // The copies this limit leaves out do not run at all. They are recorded here, by plan and name,
+    // so the run can say how many there were and which back ends they were: a total that quietly
+    // leaves them out reads like a complete one, and "the case is green" and "the case never ran" are
+    // the two readings this runner must never let look alike.
+    if (chosen.length > 0) {
+        for (const one of expanded) {
+            if (one.__backend && !backendListed(one.__backend)) backEndsNotSelected.set(`${one.__planId}/${one.name}`, one)
+        }
+    } else {
+        // Nothing the list names is declared here, so the entry runs as written (`kept` above). The
+        // summary still owes the reader this: `back end not selected` stays 0, and a line that said
+        // only that would read as "the back end that was asked for carried this case".
+        for (const one of expanded) {
+            if (one.__backend && Array.isArray(one.backends) && one.backends.length > 0) {
+                backEndsRanAsWritten.set(`${one.__planId}/${one.name}`, one)
+            }
+        }
+    }
     const [first] = kept
     if (first?.__backend && first.__backendReference) first.__backendReference = null
     for (const one of kept.slice(1)) {
         if (one.__backend && first.__backend) one.__backendReference = first.name
     }
+    // The copies that stay are the back ends this run reads: named here, at the one place that decides.
+    for (const one of kept) if (one.__backend) backEndsRead.add(one.__backend)
     return kept
 }
 
 let backendFilter = null
+
+/**
+ * The back end copies `limitBackends` left out of this run, by `<plan id>/<case name>`. They are not
+ * run, and they are not silently dropped either: the summary counts them as skipped and names the back
+ * ends, and the `.lane` record carries the same two numbers, so a reader of either can tell a short
+ * reading from a complete one. Filled by `expandBackends`, which is the one place that decides.
+ */
+const backEndsNotSelected = new Map()
+
+/**
+ * The back ends this run actually read, by name, in the form the cases carried them (`fvm`, `inline_jit`
+ * and so on). Filled by `expandBackends`, which is the one place that decides what runs, and recorded in
+ * the summary as `backendsRead` / `backendsCovered`: `--backends all` is not a name a reader can count,
+ * so the record says the names instead, and a limit that chose two of four says two.
+ */
+const backEndsRead = new Set()
+
+/**
+ * The copies that declare back ends and were asked for a set that names none of them: the limit
+ * leaves every copy out, and `expandBackends` runs the entry as written. Recorded apart from
+ * `backEndsNotSelected`, because the two readings differ: one is a copy the list chose away from,
+ * the other is a case the list never reached. Folding them together would let "ran as written on
+ * nvm" read as "the asked-for fvm carried this case".
+ */
+const backEndsRanAsWritten = new Map()
 
 /** A back end is listed by its own name or by one of the `_`-separated words of it (`inline_jit` by `jit`). */
 function backendListed(name) {
@@ -4376,9 +4399,7 @@ export function testTier(plan, test) {
 // non-fast entries wherever they live, so no plan is "expected empty" in that mode.
 function coveredTiers(tier, compileOnly = false) {
     if (compileOnly) return new Set(['fast', 'slow', 'milestone', 'debug'])
-    if (tier === 'all') return new Set(['fast', 'slow', 'milestone'])
-    if (tier === 'debug') return new Set(['debug'])
-    return new Set([tier])
+    return tierLayers(tier)
 }
 
 // A plan path as a reader names it: relative to the repository root, forward slashes.
@@ -4387,6 +4408,7 @@ function relPath(abs) {
 }
 function selectTier(plans, tier, compileOnly = false, keep = null) {
     const order = []
+    const layers = tierLayers(tier)
     for (const plan of plans) {
         for (const test of plan.tests) order.push({ plan, test })
     }
@@ -4403,9 +4425,8 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
         // fast layer runs is compiled there already, and compiling it a second time is paying twice
         // for the same answer. What this sweep buys is the part nobody looks at.
         if (compileOnly) return testTier(plan, test) !== 'fast'
-        if (tier === 'all') return testTier(plan, test) !== 'debug'
         if (tier === 'debug') return plan.debug_tier === true || testTier(plan, test) === 'debug'
-        return testTier(plan, test) === tier
+        return layers.has(testTier(plan, test))
     }
     const indexOfName = new Map()
     const indexOfPlanName = new Map()
@@ -5076,15 +5097,7 @@ function slotTiming(entry, clock, marks, windows) {
     const scratchMs = hasSlot ? beforeSlot(clock.scratchAt) : 0
     const probeInSlotMs = hasSlot ? beforeSlot(clock.preconditionAt) : 0
     const spawnMs = marks.spawnMs ?? 0
-    // The token's take, from the request to the answer: the helper's own wait (`tokenServeMs`, the
-    // time it spent on the pool) and the rest, which is the helper being busy with another request or
-    // the pipe, so a slow pool and a slow helper read apart.
-    const takeMs =
-        hasSlot && marks.takeAt !== undefined && marks.readyAt !== undefined
-            ? clamp(Math.min(marks.readyAt, spawnedAt ?? releasedAt) - Math.max(marks.takeAt, acquiredAt))
-            : 0
-    const takeServeMs = Math.min(takeMs, marks.tokenServeMs ?? 0)
-    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs - takeMs) : 0
+    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs) : 0
     const afterExit = walk(exitedAt ?? releasedAt)
     const settleInSlotMs = hasSlot ? afterExit(clock.normalizedAt) : 0
     const validateInSlotMs = hasSlot ? afterExit(clock.validationAt) : 0
@@ -5152,8 +5165,6 @@ function slotTiming(entry, clock, marks, windows) {
             ? roundMs(acquiredAt - (clock.dependenciesDoneAt ?? clock.enqueuedAt ?? acquiredAt))
             : 0,
         // `_ms` is the step whole wherever it ran; `_in_slot_ms` is the part of it that held a slot.
-        take_ms: roundMs(takeMs),
-        take_serve_ms: roundMs(takeServeMs),
         probe_ms: roundMs(probeMs),
         probe_in_slot_ms: roundMs(probeInSlotMs),
         settle_ms: roundMs(settleMs),
@@ -5169,7 +5180,6 @@ function slotTiming(entry, clock, marks, windows) {
             scratch: roundMs(scratchMs),
             probe: roundMs(probeInSlotMs),
             prep: roundMs(prepMs),
-            take: roundMs(takeMs),
             spawn: roundMs(spawnMs),
             settle: roundMs(settleInSlotMs),
             validate: roundMs(validateInSlotMs),
@@ -5344,7 +5354,7 @@ function summarizeCpuReadings(records) {
 function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, runStartMs) {
     const sum = (field) => records.reduce((total, record) => total + (record[field] || 0), 0)
     const childTotal = sum('child_ms')
-    const componentNames = ['scratch', 'probe', 'prep', 'take', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
+    const componentNames = ['scratch', 'probe', 'prep', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
     const componentTotals = {}
     for (const name of componentNames) {
         componentTotals[name] = Math.round(
@@ -5397,10 +5407,6 @@ function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, run
         // work is the sum of these; moving one out of the slot changes `_in_slot_ms`, not `_ms`.
         scratch_ms_total: Math.round(componentTotals.scratch),
         prep_ms_total: Math.round(componentTotals.prep),
-        take_ms_total: Math.round(componentTotals.take),
-        take_serve_ms_total: Math.round(sum('take_serve_ms')),
-        take_ms: distribution(records.map((record) => record.take_ms)),
-        takes: records.filter((record) => record.take_ms > 0).length,
         // How many cases each phase of the line `[PHASES]` counts: the ones that took a slot, that
         // validated, that ran a probe.
         slot_cases: records.filter((record) => record.slot_ms > 0).length,
@@ -5548,7 +5554,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
             .filter((dependency) => dependency && dependency !== entry)
     }
 
-    const slots = new Slots(options.jobs)
+    // With a pool the slots are the tokens the run holds, and start empty: the lease fills them. Without
+    // one they are `--jobs`.
+    const slots = new Slots(TOKEN_POOL ? 0 : options.jobs)
     // Two things around a test are processes of their own but are not the test program, and neither
     // needs the test slot: a `skip_unless` precondition is the runner asking the host a question,
     // and a verification script reads the result after the child is gone. Each gets its own width,
@@ -5717,6 +5725,24 @@ async function executePlans(plans, options, sharedVars, logDir) {
         }
     }
 
+    // The permits the cases that have not finished still need: the lease sizes itself to this, so a run
+    // whose tail has fewer cases than tokens gives the rest back.
+    const permitsOf = (entry) => (isSerial(entry.plan, entry.test) ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1))
+    let remainingPermits = 0
+    for (const entry of entries) remainingPermits += permitsOf(entry)
+    if (TOKEN_POOL) {
+        leaseOfRun = new Lease({
+            helper: new Helper(HOST_TOKENS),
+            slots,
+            jobs: options.jobs,
+            demand: () => remainingPermits,
+        })
+        slots.onRelease = () => leaseOfRun.kick()
+        process.once('exit', () => leaseOfRun?.helper.child.kill())
+        // Not awaited: the cases queue for permits until the first token arrives.
+        leaseOfRun.start().catch(() => {})
+    }
+
     for (const entry of entries) {
         // When the slot was taken, when the child existed and when the slot went back: the
         // scheduler's own accounting, recorded for every test whether it passes, fails or skips.
@@ -5735,6 +5761,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const tokens = serial ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1)
             clock.serial = serial
             clock.tokens = tokens
+            let taken = 0
             const wantsProbe = Array.isArray(entry.test.skip_unless) && entry.test.skip_unless.length > 0
             // A test that needs another test's result queues at the front: it starts right after
             // its reference instead of behind every test of the run, which would also delay the
@@ -5756,7 +5783,8 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const releaseSlot = () => {
                 if (slotReleased) return
                 slotReleased = true
-                if (slotAcquired) slots.release(tokens)
+                remainingPermits -= permitsOf(entry)
+                if (slotAcquired) slots.release(taken, serial)
                 clock.releasedAt = performance.now()
             }
             try {
@@ -5798,7 +5826,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         return
                     }
                 }
-                await slots.acquire(tokens, priority)
+                // The permits taken are the tokens the case holds: what it asked for, or what the run is
+                // allowed when that is less (a serial case holds every permit the run has).
+                taken = await slots.acquire(tokens, priority, serial)
+                clock.tokens = taken
                 slotAcquired = true
                 clock.acquiredAt = performance.now()
                 // Here, and not at the top: from this line to the `finally` below, anything that
@@ -6091,6 +6122,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
         completed.set(`${plan.id}/${test.name}`, result)
         completed.set(test.name, result)
         fs.rmSync(scratch, { recursive: true, force: true })
+    }
+    // The back end copies the limit left out: cases this reading did not run, so each gets its own
+    // `[SKIP]` line here with the reason in the line's own words, and is counted in `skip`. It has to
+    // be a case line in this record rather than a note beside the summary: `judgeTranscript` compares
+    // the file's case lines with the summary's total, so a count the record does not carry makes the
+    // run unreadable (exit 2) -- which is what folding these into `skip` without a line here did.
+    for (const one of backEndsNotSelected.values()) {
+        transcript.caseLine(printStatusLine('skip', one.name, `back end not selected (${one.__backend})`))
+        summary.skip += 1
+    }
+    // The other reading, and not a skip: these cases ran. One line each, so the number in the
+    // summary can be followed to the case that produced it.
+    for (const one of backEndsRanAsWritten.values()) {
+        console.log(`    ${COLORS.cyan}[INFO]${COLORS.reset} ${one.name} ran as written, outside the back ends asked for (${one.__backend})`)
     }
     settlePassesConditions(entries, completed, summary)
     const stalls = stopLoopMonitor()
@@ -6464,7 +6509,34 @@ async function main() {
         fs.rmSync(TEST_SCRATCH_RUN, { recursive: true, force: true })
     }
 
-    const readingRecord = laneReadingRecord(options, outcome, laneStart)
+    // The back end copies this run was told to leave out. They are already cases in this run: each got a
+      // `[SKIP]` line in the transcript and is counted in `skip` where it was printed, so nothing here
+      // adds to a count. What is kept is the number by back end, for the summary line and for `.lane`.
+      // The entries that ran as written because the asked-for set named none of their back ends
+      // (`expandBackends`). Kept with their names for the summary line and for `.lane`, and never
+      // added to `skip` -- they ran.
+      const ranAsWritten = [...backEndsRanAsWritten.values()]
+      if (ranAsWritten.length > 0) {
+          outcome.summary.ranAsWrittenOutsideAsked = ranAsWritten.length
+          outcome.summary.ranAsWrittenOutsideAskedNames = [...new Set(ranAsWritten.map((one) => one.__backend))].sort()
+          outcome.summary.ranAsWrittenOutsideAskedRows = ranAsWritten.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
+      }
+      const notSelected = [...backEndsNotSelected.values()]
+      if (notSelected.length > 0) {
+          outcome.summary.notSelected = notSelected.length
+          outcome.summary.notSelectedNames = [...new Set(notSelected.map((one) => one.__backend))].sort()
+          outcome.summary.notSelectedRows = notSelected.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
+      }
+      // The back ends this run actually read, by name, and how many. `.lane` writes them as
+      // `backends_read=` / `backends_covered=`: `--backends all` says nothing a reader can count, and a
+      // run that expanded no case over back ends says nothing at all rather than an empty list.
+      const readNames = [...backEndsRead].sort()
+      if (readNames.length > 0) {
+          outcome.summary.backendsRead = readNames
+          outcome.summary.backendsCovered = readNames.length
+      }
+
+      const readingRecord = laneReadingRecord(options, outcome, laneStart)
     const split = gateSplit(outcome.wallMs)
     const cpuReadings = summarizeCpuReadings(outcome.timings)
     const slotTiming = summarizeSlotTimings(
@@ -6541,7 +6613,7 @@ async function main() {
         )
     }
     printProvenance(options)
-    printRunSummary(outcome.summary, outcome.transcript)
+    printRunSummary(outcome.summary, outcome.transcript, mergeReadingKnownCounts(options, outcome))
     // After the numbers, and not between them and the line that states what they belong to: a
     // `[provenance]` line sits immediately before `[SUMMARY]` by its own rule
     // (test/cases/tools/provenance.mjs pins it), and this is the one line that says whether the
@@ -6589,17 +6661,24 @@ async function main() {
         + `, loop stalls ${(slotTiming.loop_lag.stall_ms_total / 1000).toFixed(1)} s`
     )
     // The same slot time, one phase to a figure and the cases it counts, for whoever asks where the time
-    // before a child went: the part of the pre-spawn window before the token (scratch, probe), the
-    // token's take (and the part of it the helper spent on the pool), the runner's own preparation
-    // and the spawn; then the validation and the serial cases.
-    console.log(
-        `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
-        + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, token take ${(slotTiming.take_ms_total / 1000).toFixed(1)} s over ${slotTiming.takes}`
-        + `, of it on the pool ${(slotTiming.take_serve_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
-        + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
-        + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
-        + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
-    )
+    // before a child went: the part of the pre-spawn window spent on the scratch directory, the runner's own
+    // preparation and the spawn; then the validation, the probes and the serial cases. A case takes no token
+    // of its own any more (the run holds a lease), so the token has no phase of a case's: what the lease
+    // cost is in the next segment, as the time the run spent talking to the helper.
+    {
+        const lease = leaseOfRun !== null ? leaseOfRun.summary() : null
+        console.log(
+            `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
+            + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
+            + `, token take 0 per case`
+            + (lease !== null
+                ? ` (lease: ${(lease.firstWaitMs / 1000).toFixed(1)} s for the first token, ${(lease.helperMs / 1000).toFixed(1)} s in ${lease.calls} helper calls)`
+                : '')
+            + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
+            + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
+            + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
+        )
+    }
     // The per-case CPU record, in one line: how many cases carry a figure of their own and what
     // the rest say. A run where the second number is everything is not a run whose costs are
     // unknown by accident -- it is a run on a host that cannot report them, and the line quotes
@@ -6617,7 +6696,7 @@ async function main() {
     // The pool's own reading, beside the wall clock it is paid out of: how many cases took a token, the
     // high-water mark the pool recorded for itself, and the time the run spent queuing rather than
     // running. `peak` is the number a person checks against "two runs and a build must stay under 24".
-    tokenHelper?.close()
+    leaseOfRun?.close()
     if (TOKEN_POOL) {
         let peak = 0
         try {
@@ -6631,10 +6710,15 @@ async function main() {
         }
         console.log(
             `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
-            + `, cases with a token ${tokenTaking.cases}`
-            + `, queued ${tokenTaking.queued}`
-            + (tokenTaking.noToken > 0 ? `, no token within the wait ${tokenTaking.noToken}` : '')
-            + `, tokenWaitSeconds=${(tokenTaking.waitMs / 1000).toFixed(1)}`
+            + (leaseOfRun !== null && !leaseOfRun.covered
+                ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
+                  + `, grew ${leaseOfRun.stats.grows}x (+${leaseOfRun.stats.grown})`
+                  + `, shrank for the share ${leaseOfRun.stats.shrinks}x (-${leaseOfRun.stats.shrunk})`
+                  + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
+                  + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
+                  + (leaseOfRun.failed ? ', no token within the wait' : '')
+                  + `, tokenWaitSeconds=${(leaseOfRun.firstWaitMs / 1000).toFixed(1)}`
+                : '')
         )
     }
     console.log(formatGateSplit(split))

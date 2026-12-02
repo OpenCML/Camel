@@ -37,6 +37,10 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 · **派工里的前提若查不到，先核再开工**：一条活的名字、路径、数字、标识符，先各查一次
   （`git branch`/`git worktree`/`git grep`/`git log -S`/backlog）；查不到就停手报，
   **不要为了让命令跑起来自己编一个靶子**。
+· **不许先改测试的输入，再以"处理不了"为由缩小覆盖面**（2026-12-01，`export-model-one-road`）：
+  那枝先把 20 个用例程序改成 `main` 里自己 `save`，导出遍按规矩拒绝不纯程序，再据此把它们移出
+  等价测试的程序表、删掉"已知失败"标记——拒绝是枝自己造出来的。要移出覆盖面，先在**尖上原样的
+  程序**上实测它确实被拒（贴原文），不能拿自己改过的输入作证据。
 ```
 
 ## 1½. 接到卡就做，不以上下文余量为由停手
@@ -592,6 +596,11 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 
 ```
 · 「读不到 ≠ 没变化」。读不到就报读不到。
+· **否定一条缺陷的读数，必须在它原来失败的条件下读**（2026-12-01，`prl` 错数）：并发或 GC 的正确性读数
+  写明开没开 `--gc-check poison`、线程宽度、用的哪个程序。不开 poison 的 4380 次全对，否定不了开 poison
+  才露出的跨安全点裸指针——按原条件复跑，默认宽度 26/120 错或崩。条件不同的读数只能写"在条件 X 下没复现"。
+· **读数对着冻结的产物、整层串行读**：从别人正在重建的产物目录读会得到假红；高负载下并发跑整层也会。
+  读数页写明产物 revision、`dirty`、`-Jobs` 与起止负载。
 · **量具的三态里，「不知道」不许归到「通过」**：前置探针能答「有」、能答「没有」，还会答第三种——**读不到**
   （命令没跑起来、样例没走到被测路径、标志的措辞变了）。第三态必须 exit 非零、让用例**跳过**，并把读到的原文写进理由；
   把「没读到那条标志」当成「就是有」，整片用例就带着坏量具跑成红，而红表上只看得出用例红了、看不出量具坏了。
@@ -665,8 +674,8 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **语言参考里的语法块是生成的**（`lane-ssa-residue` 交回时查清）：`scripts/check-grammar.mjs` 从 `src/parse/src/syntax/parser*.cpp` 的 `/// name : …` production 注释（含 `///   ` 续行）抽出，写进 `docs/language/08_top_level_and_grammar.md` 与 `docs/language/en/…`。所以改语法的正确顺序是 **改 production 注释 → `node scripts/check-grammar.mjs --write` → 才轮到散文**；手改那两块文档会被下一次 `--write` 覆盖，且 `grammar.reference_in_step` 会当场红。同类：`docs/stdlib-reference.md`、`docs/diagnostics.md` 也都是生成物（"只读→重生成→再只读"）。
 · **读一处发射点，先看它所在的分支条件，再看行号**（`lane-parked-rebase` 的教训：`graph_of` 的 `makeDRef` 在 `hasRootParam = !isEdit && …` 里，view 专用，被误判成"降级里的第二条实现"）。
 · **身份由持图方传入，框架不许自己造、连问都不该问**（`lane-arrangeable` 的 SIGSEGV）：`GCGraphManager::noteGraph` 里"问图要身份"会在**图还在构造**时被调用（`EncodeSession::run`），对半成品对象 `dynamic_cast` 是 UB ⇒ 崩在 `runtime::graphIdentity`。改法：身份由 owner 传（`toValue(graph->id())`），store 只记指针、从不解引用；`forgetGraph`/`~GCGraph`/`~GraphDraft` 同样传身份。
-· **"`src/**` 零改动"不等于"不用重录 AST"**（`seat-merge-1` 落地 `docs/notes6` 时踩到，`D-1128-64` 那轮）：那枝 `src/**` 零改动，但它**改了 `test/cases/modules/rules/check_when.cml`、加了 `test/cases/modules/stdlib/abs_smallest_int.cml`** ⇒ 首趟 `parse.frontend frontend.ast_record` 报甲。判"要不要跑整层"看 `src/**`；判"要不要重录 AST"看**有没有动 `src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`** —— 三者任一都要看记录（`ast_hashes.txt` 收的是 `.cml` 的内容哈希，含 `src/stdlib/**`，注释也参与）。重录走"只读 check → `-UpdateAstHashes` → 只读 check"三步，**单列一笔只动 `ast_hashes.txt`**，交回里贴三次输出（`N lines recorded, a added and b removed` + `N file(s) checked, 0 stale`）。
-· **"注释参与 AST 哈希"**：只改注释的车道会带 7～N 条 `ast stale` —— 那不是红，是**合并后在合并树上重采一次**的活（铁律 14 顺序）；车道不许去改 `ast_hashes.txt`，也不许与别人的整份重采同时动同一份金标。
+· **"`src/**` 零改动"不等于"不用重录 AST"**（`seat-merge-1` 落地 `docs/notes6` 时踩到，`D-1128-64` 那轮）：那枝 `src/**` 零改动，但它**改了 `test/cases/modules/rules/check_when.cml`、加了 `test/cases/modules/stdlib/abs_smallest_int.cml`** ⇒ 首趟 `parse.frontend frontend.ast_record` 报甲。判"要不要跑整层"看 `src/**`；判"要不要重录 AST"看**有没有动 `src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`** —— 三者任一都要看记录（`ast_hashes.txt` 收的是 `.cml` 的内容哈希，含 `src/stdlib/**`，注释也参与）。重录只录**自己动过的那几个文件**：`camel-remote.ps1 -Plan test/plans/feat/parse -UpdateAstHashes -AstOnly '<那几个 .cml>'`，走"只读 check → 窄重录 → 只读 check"三步，**与改 `.cml` 的那一笔放在同一笔里**（只动生成件的笔会被 `merge-batch` 整枝跳过），判据是 `0 stale`、总行数按新增文件数增长、工具自报的 added/removed 只落在你点名的文件上；交回里贴三次输出。动了 `.cml` 却没带这几行，合并位会整批退回（2026-12-01 一天四次）。
+· **"注释参与 AST 哈希"**：只改注释也要按上一条窄重录自己那几行，同一笔带上。车道**只录自己的文件、不做整份重采**，也不与别人的整份重采同时动同一份金标；合并位在合并树上还会再采一次（两条各自正确的记录合起来不保证正确，见 11⅞½）。
 · **"用例跑不到"比"用例红"更坏**：新增用例只在 `test/cases/` 存在、`test/plans/` 里没有条目 ⇒ 它永远不跑、也不报警（只在 `ast_hashes.txt` 里留下名字）。交回前用 `git grep -rln <用例名> test/plans` 自查一次；引入笔自带用例跑不到，补条目比留着强。
 · **一处抬、一处不抬 ⇒ 只留一处**：同一条边上有两处各自决定"抬不抬类型"（例：`pairOf`/`mixedMemberTypeOf` 在 gate 侧抬、被前向的 copy 侧不抬）时，正解是**让其中一处做决定**（读另一处的类型），不是两处都抬；判据是"两条边由构造相等"。
 · **重建签名要带上原属性**：`DeclaredFuncTypeResolver` 的 `closedSignature()`/`withoutPacks()` 只写 `name/type/isVar`，会把 `with <constas …>` 标记与 `withNeedsValueAt` 一起**重写丢掉**（不是"丢在 graft 之前"，是"根本没有被抄过去"）。凡见到"某个属性在构造/重写/包装后不见了"，先找**产生端**：`git grep 'addWithArg'`/`addWithConstasArg` 这类重建调用，而不是去补调用点的保护。
@@ -1094,4 +1103,31 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
   条件是你交回的提交已经换底到当时的 integration 尖，并在那棵干净的树上跑了 `pwsh -NoProfile -File <树>internal	oolscamel-remote.ps1 -Path <树> -AsMerge -Jobs 8`（宿主上执行 `node scripts/test.js --as-merge`，取回 summary 并在本机写读数记录；不与 `-Plan`、`-Changed` 同用。它用与合并位同一个函数选出计划与后端，整份读、fast 层，记录里 `mode=merge`；
   `--changed` 只读点名改动文件的案例，范围比合并窄，快路径不采用）。检出开跑时不干净的读数标 `dirty`，同样不采用。
   换底之后 integration 又动了，树就不同，合并位会照旧构建与读数；所以换底、读数、交回尽量连着做。
+- **新增或改动基准程序的车道，同一笔里在 smoke 计划里加上或更新它那一条。** 论文里的数出自 `benchmarks/rq1`、`rq2`、`rq3`（及它们跑的 `benchmarks/parallel`）的程序，它们算得对不对由 `test/plans/feat/benchmarks/smoke.plan.toml` 逐条核：每个程序一条，最小规模，结果行整行锚定。改了程序的输出而不改这一条，计划就红；加了程序而没有这一条，没有任何闸门在读它。计时仍是手动的性能层，不在这里。
 - **交回前整理历史。** 在固定的起枝点上 `git rebase -i` 不可用（没有交互），用 `git rebase --onto` 加 `git commit --fixup` 与 `git rebase --autosquash` 的非交互写法，或在起枝点上重新按件提交：同一件事的中间态合成一两笔，每笔的信息写清做了什么、为什么。不 `reset --soft` 到会移动的引用。比 integration 多出 8 笔以上时，插件会提醒负责方退回整理。
+
+## 引用与注释的两条（2026-12-01 加，各有实例）
+
+- **符号引用写 `file#Class::member`，不写 `file#Class.member`**：`scripts/check-doc-links.mjs:755-760` 的 `names()` 按 `::` 切分、取最后一段按词匹配，点号会被整体当成一个 token ⇒ 写成点号会以 "the file exists but does not name …" 判红。这条会把**任何新树的 `-AsMerge`** 弄成 exit 1，所以样本程序里的引用也一样要能验证。
+- **注释不是机制**：`taskflow.h:124-125` 那句"分配里触发的回收不经过 poll"是过时注释，照它修会去动 GC 内核；实际是 `runForkBody` 少装一个 `FastVmSafepointScope`。**引用注释前先在代码里找到那个行为**；找不到就当它不存在。
+
+## 注释里不写过程痕迹（2026-12-01，钩子按"整车跳过"级别执行）
+
+钩子 `process traces in comments` 会**逐行扫你新增的注释**，见到下列任何一种就点名并**把这辆车整辆跳过**（不是冲突、不是语义问题，重交前先改注释）：
+- **日期**（`on 2026-12-01`、`2026-11-30` 这类）；
+- **车道名**（`lane/ssa-var-param-call`）；
+- **晋级号**（`promotion 108`）；
+- **提交哈希**、**主机名**、**角色**、**交接路径**、**重构步骤号**。
+
+写法：**把"为什么"用现在时/一般事实讲**——"a lane that checks this tree out makes the next promotion measure a whole layer and then refuse to publish"，而不是"on 2026-12-01 a lane did so"。**出处（日期、晋级号、枝名）写进提交信息与交回**，不写进注释。
+实例：`lane/misc-publish-tree-guard @ 4adb4106a1bb` 三处注释（`camel-remote.ps1:1317`、`promote.mjs:225`、`promote.mjs:579`）被点名，整车 skipped。
+
+## 量具：`cpu/wall` 不能跨时段比（2026-12-01）
+
+构建机是共享机，**同一棵树的 `cpu/wall` 会随当时负载剧烈漂移**（实测：同一夹具在 load 79 时 0.88、load 52 时 1.59）。所以：
+
+- 可比的只有**同一次运行内**的**加速比**（`串行腿 wall ÷ 并行腿 wall`）与 **`cpu`**；
+- 引用别人的 `cpu/wall` 时**必须同时给当时的 1m load**；没有 load 的 `cpu/wall` **不进交回、不进论文**；
+- 每轮读数都带 `[provenance]`（树 sha + 构建产物路径）与当时 load；缺一项按"读数不成立"处理。
+
+实例：二分里"10-15 高侧 2.24–2.41 vs 10-23 低侧 1.36"这组矛盾，根因就是**两个数不是同一把尺**——同一把尺量出来是加速比 1.51×→1.26×、`cpu` 1.17→2.41 s。

@@ -129,7 +129,7 @@ export func order_add::<F>(p: F) => F! spelling sync {
     let print = printOf(g)
     let gate = gateOf(g)
     order(print, gate)
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// Orders an addition that reads another addition *before* the one it reads: the graph would have
@@ -142,5 +142,5 @@ export func order_cycle::<F>(p: F) => F! spelling sync {
     let ins = inputs(outer)
     let adds = ins->filter<isAdd>
     order(outer, adds[0])
-    return commit(d)
+    return commit::<F, F>(d)
 }

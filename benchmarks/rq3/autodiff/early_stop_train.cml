@@ -20,10 +20,9 @@ import { with_grad as engine_with_grad } from autodiff
 import { with_grad } from vjp
 import { timed } from time
 import { reshape, sum, transpose } from tensor
+import state
 
 type P = { w: f64[...], lr: f64[...] }
-
-var writes: int = 0
 
 func unpack(pa: float[]) => P {
     let p = pa as f64[]
@@ -45,8 +44,8 @@ func core(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...]) => float {
 }
 
 with <p: P>
-func loss(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...]) => float sync {
-    writes = writes + 1
+func loss(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...], writes: state::Ref<int>) => float sync {
+    state::set(writes, state::get(writes) + 1)
     println('training body')
     return core<p>(X, y, Xv, yv)
 }
@@ -63,11 +62,12 @@ func check() => int sync {
     let Xv = reshape<[4, 2]>([0.5, 0.5, -0.4, 0.9, 1.0, -0.3, 0.2, -0.7] as f64[])
     let yv = [0.8, 0.4, 0.5, -0.1] as f64[]
     let p = unpack(pa)
-    let w0 = writes
-    let l = with_grad(loss)<p>(X, y, Xv, yv)
-    let w1 = writes
-    let e = engine_with_grad(loss)<p>(X, y, Xv, yv)
-    let w2 = writes
+    let writes = state::ref::<int>(0)
+    let w0 = state::get(writes)
+    let l = with_grad(loss)<p>(X, y, Xv, yv, writes)
+    let w1 = state::get(writes)
+    let e = engine_with_grad(loss)<p>(X, y, Xv, yv, writes)
+    let w2 = state::get(writes)
     let h = 0.000001
     let empty: float[] = []
     let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(X, y, Xv, yv) - core<unpack(bump(pa, k, -h))>(X, y, Xv, yv)) / (2.0 * h)>

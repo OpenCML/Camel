@@ -10,6 +10,8 @@ class InlineRewritePass : public RuntimeGraphRewritePass {
   public:
     InlineRewritePass(
         const camel::core::context::context_ptr_t &ctx, const InlineRewriteConfig &config = {},
+        // `GrowthBudget{}` spends nothing: a pass built without the pass arguments has no
+        // declaration behind it, so it has no budget either (config.h, GrowthBudget::nodes).
         const GrowthBudget &growthBudget = {})
         : RuntimeGraphRewritePass(ctx), config_(config), growthBudget_(growthBudget) {};
     virtual ~InlineRewritePass() = default;

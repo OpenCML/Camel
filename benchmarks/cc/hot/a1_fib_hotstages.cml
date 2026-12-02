@@ -1,0 +1,13 @@
+// Refused (recursive hot function): `camel a1_fib_hotstages.cml std::fvm --arg n=20` ends in
+// "internal error: the value the graph 'opt::cse<(n: int) => int>' hands on has type '((n: int) => int)!',
+// and the graph declares '((n: int) => int pure)!'". The same call on a function that is not self-recursive works.
+import opt
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main(n: int) sync {
+    let hot = fib->opt::cse !! fib
+    println(hot(n))
+}

@@ -2341,6 +2341,24 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(RelationalExpr)
         CAMEL_FORMAT(AdditiveExpr)
         CAMEL_FORMAT(MultiplicativeExpr)
+    case NK::EachExpr: {
+        // (each | find | race) for x in xs, y in ys (if c)? (do body)?
+        string text = context.firstToken().text();
+        bool first  = true;
+        for (const auto clause : context.all<cst::EachFor>()) {
+            text += first ? " for " : ", ";
+            text += any_cast<string>(visitIdentDef(clause.get<cst::IdentDef>())) + " in " +
+                    any_cast<string>(visit(clause.expr()));
+            first = false;
+        }
+        if (const auto clause = context.get<cst::EachIf>()) {
+            text += " if " + any_cast<string>(visit(clause.expr()));
+        }
+        if (context.tok(TK::KwDo)) {
+            text += " do " + any_cast<string>(visitBlockExpr(context.lastChild().node()));
+        }
+        return text;
+    }
     case NK::LoopExpr: {
         // loop s = init, t = init (for x in xs)? (while c)? do body
         string text = "loop ";

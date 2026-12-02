@@ -42,6 +42,6 @@ export func move::<F>(p: F) => F! spelling sync {
     let inside = pickNodes(d)->filter<isArmMul>
     println(len(outside), len(inside))
     replace(outside[0], inside[0])
-    return commit(d)
+    return commit::<F, F>(d)
 }
 

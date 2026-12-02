@@ -20,6 +20,7 @@
 #include "camel/runtime/draft.h"
 
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace camel::runtime {
@@ -70,6 +71,40 @@ class WrittenSlots {
 
   private:
     std::vector<bool> written_;
+};
+
+/**
+ * The same answer, kept as a draft changes: a write is an edge from the user that writes an
+ * argument to the value the argument names, so the index counts those edges per value and a
+ * query is a lookup. `WrittenSlots` above answers the whole graph in one walk, which is right
+ * for a frozen graph (asked once per revision) and wrong for an open draft: a pass that asks
+ * `is_written_slot` once per node per round pays a whole-graph walk for every question.
+ *
+ * The draft tells the index what it changed (`noteUser` for a node whose body or inputs were
+ * written, `noteErased` for a node that went). A GATE names no value of its own -- it forwards
+ * its first normal input's -- so the value a write lands in is found by following the gate chain
+ * at both ends: when a contribution is recorded and when the question is asked.
+ */
+class WrittenSlotsIndex {
+  public:
+    /// Whether the value `id` holds may be written in place: the answer `isWrittenInPlace` gives.
+    bool isWritten(const GraphDraft &draft, gc_node_ref_t id);
+
+    /// The contributions of `user` are dropped and written again from its current inputs.
+    void noteUser(const GraphDraft &draft, gc_node_ref_t user);
+    /// `id` is gone: what it wrote is no longer written, and nothing is written through it.
+    void noteErased(gc_node_ref_t id);
+    /// A gate appeared or went: which value a write lands in is not known without a walk.
+    void noteGateChanged() { stale_ = true; }
+
+    /// The whole graph, once: the first question, and the first one after a gate changed.
+    void rebuild(const GraphDraft &draft);
+
+  private:
+    void forget(gc_node_ref_t user);
+    std::unordered_map<gc_node_ref_t, uint32_t> writtenBy_;
+    std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> writes_;
+    bool stale_ = true;
 };
 
 } // namespace camel::runtime

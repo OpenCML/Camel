@@ -9,13 +9,34 @@ desc = "std::profile reports the device and time of operators, the numbers of a 
 # its numbers (they differ per machine). The numbers of a run are what a person reads; the shape
 # is what a test can hold still.
 
+# These four entries read the report's sections out of stdout, and a profile build prints them. A
+# build that keeps no counts prints, instead of the report, the line that names what it did not keep
+# (src/kernel/profile/profile.cpp, "profile not recorded"); the counts are folded out of Release by
+# `if constexpr (kProfile)` (src/kernel/profile/build_mode.h), so on Release the report is not there
+# and the refusal is. Each entry reads exactly one of the two and fails if it finds both or neither --
+# the shape the diagnostic-count entries of feat/** use. The two fragments are quoted from the prints
+# that write them, not restated.
 [[tests]]
 name = "host_loop.nvm"
 kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "backend              std::nvm", "operators per step", "compilation - self time by phase", "parse", "hints - loops that run on the host element by element"]
+verify_script = """
+async ({ input, assert }) => {
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    // The report's sections, unchanged from where these were declarative: the profiler's own words.
+    assert(printed.includes('backend              std::nvm'), `the report has "backend              std::nvm": ${printed}`)
+    assert(printed.includes('operators per step'), `the report has "operators per step": ${printed}`)
+    assert(printed.includes('compilation - self time by phase'), `the report has "compilation - self time by phase": ${printed}`)
+    assert(printed.includes('parse'), `the report has "parse": ${printed}`)
+    assert(printed.includes('hints - loops that run on the host element by element'), `the report has "hints - loops that run on the host element by element": ${printed}`)
+}
+"""
 timeout_ms = 60000
 
 [[tests]]
@@ -24,7 +45,18 @@ kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "backend              std::fvm", "operators per step"]
+verify_script = """
+async ({ input, assert }) => {
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    // The report's sections, unchanged from where these were declarative: the profiler's own words.
+    assert(printed.includes('backend              std::fvm'), `the report has "backend              std::fvm": ${printed}`)
+    assert(printed.includes('operators per step'), `the report has "operators per step": ${printed}`)
+}
+"""
 timeout_ms = 60000
 
 # The premise of this entry is a back end of its own: `std::jit` reports itself as one only in a
@@ -44,7 +76,17 @@ kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::jit"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "backend              std::jit"]
+verify_script = """
+async ({ input, assert }) => {
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    // The report's sections, unchanged from where these were declarative: the profiler's own words.
+    assert(printed.includes('backend              std::jit'), `the report has "backend              std::jit": ${printed}`)
+}
+"""
 timeout_ms = 120000
 
 # The report as JSON, into the test's own directory: the pass writes it when the run ends.
@@ -54,11 +96,15 @@ kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel"]
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
     const file = input.test_tmp + '/profile.json'
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const counted = fs.existsSync(file)
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    assert(input.normalized.stdout.includes('PROFILE camel'), input.normalized.stdout)
     const report = JSON.parse(fs.readFileSync(file, 'utf8'))
     assert(report.schema === 1, 'the JSON report has a schema')
     assert(report.backend === 'std::nvm', 'the JSON report names the back end')

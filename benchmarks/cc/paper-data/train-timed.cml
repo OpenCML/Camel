@@ -1,0 +1,83 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The training step, timed inside the program: three spans, three field names. It is the timed
+// variant of the chain `benchmarks/cc/probes/v1_version_live.cml` walks -- `with_grad` over a loss,
+// with `opt::cse` standing in front of the programme in the pipeline (the same way that probe runs
+// it: `camel v1_version_live.cml opt::cse std::fvm`) -- the way
+// `benchmarks/parallel/cases/mc_pi_timed.cml` is the timed variant of `mc_pi.cml`. The reading is a
+// `time::timed` span, never a difference of two `now()` readings (`docs/design-principles.cn.md`
+// 3.4; this directory's README says why).
+//
+// The three spans are three questions, and each has its own line:
+//
+//   - `TRAIN-CHAIN seconds=`  -- `loss -> with_grad` on the cse'd graph and nothing else: one
+//     differentiated evaluation of the loss after the rewrite in front of the run;
+//   - `TRAIN-STEP seconds=`   -- one training step: the gradient of the loss at the weight and the
+//     update `w - lr * g`;
+//   - `TRAIN-MAIN seconds=`   -- the whole work of `main`: three steps and one chain run over them.
+//
+// and two ratios of those spans, which are the two cells the runtime-cost table reads here:
+//
+//   - `TRAIN-CHAIN-PER-STEP ratio=` -- the chain over one training step (contract ⑤);
+//   - `TRAIN-CHAIN-PER-MAIN ratio=` -- the chain over the whole `main` body (contract ⑥, whose
+//     denominator is the framed `main` body and not the process wall clock -- compilation is not
+//     inside it).
+//
+// The prints are outside every span. Each phase is called once untimed before the spans begin (the
+// first call pays for its plan and bytecode), and nothing is subtracted from the spans themselves:
+// each span is one call of a warmed function, and a driver that wants repetitions runs the
+// programme again.
+//
+//   camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::nvm
+
+import { with_grad } from vjp
+import { timed } from time
+
+// The loss is a function of the weight with one ordinary parameter: `with <w>` is the value
+// `with_grad` differentiates, and `x` is the point it is read at.
+with <w: float>
+func loss(x: float) => float {
+    return (w * x - 4.0) * (w * x - 4.0) + 0.5 * w * w
+}
+
+// loss -> with_grad, one run of the chain, on the graph `opt::cse` rewrote in front of the run.
+func chain() => float sync {
+    let (value, gradient) = with_grad(loss)<1.5>(2.0)
+    return value + gradient
+}
+
+// One training step: the gradient at `w`, then the update.
+func step(w: float) => float {
+    let (_, gradient) = with_grad(loss)<w>(2.0)
+    return w - 0.1 * gradient
+}
+
+func main() sync {
+    // One untimed call of each phase first: the first call of a function pays for its plan and its
+    // bytecode, and a span that always runs first would charge that to the chain and to nothing
+    // else -- the ⑤ ratio read 3.0× that way. The warm-up is not subtracted from anything: it
+    // simply runs before the spans, so each span measures a call of a warmed function.
+    let _warm_chain = chain()
+    let _warm_step = step(1.5)
+
+    let (_, chain_ns) = timed(func (u: int) => float { chain() }, 0)
+    let (_, step_ns) = timed(func (u: int) => float { step(1.5) }, 0)
+    let (_, main_ns) = timed(func (u: int) => float {
+        let w1 = step(1.5)
+        let w2 = step(w1)
+        let w3 = step(w2)
+        return chain() + w3
+    }, 0)
+
+    'TRAIN-CHAIN seconds={:.9f}'->format<float(chain_ns) / 1000000000.0>->println
+    'TRAIN-STEP seconds={:.9f}'->format<float(step_ns) / 1000000000.0>->println
+    'TRAIN-MAIN seconds={:.9f}'->format<float(main_ns) / 1000000000.0>->println
+
+    // The two shares the contract page reads off this programme (⑤ and ⑥ of
+    // `internal/plans/2026-12-01-paper-data-contract.cn.md`): the chain over one step, and the chain
+    // over the whole `main` body. They are ratios of two spans measured in this same run, never of a
+    // span and a wall clock.
+    'TRAIN-CHAIN-PER-STEP ratio={:.6f}'->format<float(chain_ns) / float(step_ns)>->println
+    'TRAIN-CHAIN-PER-MAIN ratio={:.6f}'->format<float(chain_ns) / float(main_ns)>->println
+}

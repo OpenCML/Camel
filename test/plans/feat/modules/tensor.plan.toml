@@ -818,19 +818,18 @@ timeout_ms = 20000
 # is skipped where it does not hold; the generic entry keeps the reading on those hosts.
 [[tests]]
 name = "gelu_grad.bits"
-skip_unless = ["node", "test/tools/have-vector-tensor-unit.mjs"]
-desc = "The fused GELU gradient's storage bits at three shapes: the step's own width ([16, 32, 512], the FFN of the d=256 cell), a length that is not a whole number of vectors (1155 = 144 vectors of 8 and a scalar tail of 3), and one element. The digests are the three-pass chain's, shape for shape, in this unit: the kernel rounds the polynomial and the slope as the chain did and takes its tangent from the same vmath::tanh, so one loop in place of three passes moves no bit. They are the vector unit's; the portable entry below carries the portable unit's, which differs in the large shape alone, through the tangent's contraction (0.062% of elements, at most 1.2e-7 — gradient_loops.inl)."
+desc = "The fused GELU gradient's storage bits at three shapes: the step's own width ([16, 32, 512], the FFN of the d=256 cell), a length that is not a whole number of vectors (1155 = 144 vectors of 8 and a scalar tail of 3), and one element. The digests are the three-pass chain's, shape for shape, in this unit: the kernel rounds the polynomial and the slope as the chain did and takes its tangent from the same vmath::tanh, so one loop in place of three passes moves no bit. No unit of the tensor module opts into contraction (`modules/tensor/CMakeLists.txt`), so these digests are the portable unit's too, digit for digit, and the entry below pins the same three lines through `--tensor-isa generic`: together they say that the reading is the same in both units, in both build configurations, and on a processor without AVX2/FMA (design principles 11.5). That is also why this entry has no `skip_unless`: it used to need one, because the default unit was the vector one only where the processor had it and the portable unit's bits differed there."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_bits.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "gelu_grad_bits ffn=ce7b689a14c0dfd421b3404828f822374de5995455ca5b211886f9a86f81788b\ngelu_grad_bits tail=2b3a19567f1959ed7608f8a67243c01b9782e0fdd22dd2b452e3eebc4387cb52\ngelu_grad_bits single=cddf8a6de1c1396d8be68b1c2638a1a2df081d7cb5e6611946552a1eded1fb27\n"
+expect_stdout_exact = "gelu_grad_bits ffn=7d29df4309e84b58ddea304f7cbf89c8389f99b103beb9975ae8c23d1d3f1199\ngelu_grad_bits tail=294f48ede40d6baef3432e1e4df86fe997657b7b9862e8eb2c4493709a521b2e\ngelu_grad_bits single=cddf8a6de1c1396d8be68b1c2638a1a2df081d7cb5e6611946552a1eded1fb27\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "gelu_grad.bits.generic_unit"
-desc = "The same bit guard in the portable unit (--tensor-isa generic), which is the one whose bits do not depend on the processor: that unit has no fused multiply-add, so the tangent's expansion cannot contract there and a machine without FMA gives these digests too. The polynomial and the slope are the vector unit's bits as well; the large shape's tangent is where the two part, inside vmath::tanh's declared error (modules/tensor/CMakeLists.txt is the unary units' same setting)."
+desc = "The same bit guard in the portable unit (--tensor-isa generic), which is the one whose bits do not depend on the processor: that unit has no fused multiply-add, so nothing in it can contract and a machine without FMA gives these digests too. Since the vector unit no longer opts into contraction either (`modules/tensor/CMakeLists.txt`), it now gives exactly these three lines as well, and the entry above pins them too: the two entries together say that this reading is the same in both units and in both build configurations."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_bits.cml"
 args = ["--tensor-isa", "generic", "${case}"]
@@ -1313,7 +1312,7 @@ case = "../../../cases/modules/tensor/op_stats.cml"
 args = ["${case}", "std::profile", "report=false", "hints=false", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-expect_stdout_contains = ["8"]
+expect_stdout_contains = ["8.0"]
 expect_output_not_contains = ["tensor op stats:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000

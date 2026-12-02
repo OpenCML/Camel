@@ -346,3 +346,17 @@ snapshot_compare = "text_exact"
 golden = "./golden/wrap_wide_func.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "format.each_family_snapshot"
+desc = "Formats `each`, `find` and `race` heads: the condition, `do` left out, several spaces, and a body that is an `if`."
+kind = "snapshot"
+tool = "camel-format"
+case = "../../../cases/format/each_family.cml"
+args = ["${case}"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/each_family.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

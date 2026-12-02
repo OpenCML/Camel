@@ -1,0 +1,162 @@
+id = "opt.jit_compile"
+order = 1016
+tier = "fast"
+tags = ["feat", "opt", "jit", "tags"]
+desc = "The tag `#jit` is a standard tag of `on func` and its `read_by` names `jit::compile`; a pipeline that does not hold that pass warns that the label has no reader (design principles 9.4) at the place the tag is written, and the program runs anyway -- the warning is the finding, not a failure. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones -- and, for a call that binds its callee's `with` parameter, the bound value follows the function on the operator's `with` list, so a tagged function that takes weights is compiled like one that does not. Running the machine code is not asserted here."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "tag_without_reader"
+desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The message names the pass the declaration writes in `read_by` -- `pass.cpp` prints the declared names unfiltered, because they answer \"which pass should I add\", and only the passes a module registers as readers decide whether the tag was read -- and while no module in the build registers itself the reader it adds a note saying so."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
+expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline."]
+
+[[tests]]
+name = "rewrite.jgir"
+desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph the pass hands on holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only -- `std::jgir` prints the rewritten graph and `std::nop` drops it, so nothing runs and the machine code the operator would run is not what this test is about."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
+expect_exit = 0
+# The node the call became, the function as its `with` value (`kind: context`, the graph text the
+# constant names), the argument still feeding it, and nothing of the call left: the graph holds no
+# FUNC node for `square`, so the reading is the rewritten graph and not a call plus a note.
+expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"function\": {", "\"tupleSlots\": 0", "\"source\": \"g1n0\""]
+expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec"
+desc = "The operator hands back the callee's value on the pass that has machine code: `jit::compile std::jit hot_threshold=0` prints what the program printed before the rewrite (49), so the value the operator hands back is the callee's. The number is a value reading -- it says the call reached the callee's graph -- and the reading that says machine code ran is the `<JIT>` dump in `run.exec.jit`."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_stdout_not_contains = ["JitExecHasNoKernel"]
+
+[[tests]]
+name = "run.exec.reuses"
+desc = "The second call of a `#jit` function finds the graph version's prepared state instead of compiling it again: the fast VM's own count for the entry the operator calls (`invoke`, `invokeReuseCount`) says the graph version's prepared state was read rather than made again -- one compilation, two calls, and no second execution path opened by this module."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/twice_jit.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49", "81"]
+expect_output_contains = ["reused its prepared version"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec.jit"
+desc = "The same program on the pass whose VM has the code generator switched on (`std::jit`, `hot_threshold=0` so the first call is the hot one): the value is the same 49, and the run carries the code generator's own dump under its `<JIT>` scope -- the instructions it emitted, not a sentence about them -- so the callee was compiled to machine code rather than handed to the interpreter. That the graph version is the one `invoke` prepared is the previous test's line; together they are the count this half is read by."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_output_contains = ["<JIT>"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.interpreter.refused"
+desc = "The bytecode interpreter is not a backend `#jit` may use: `jit::compile std::fvm` is refused with `JitExecHasNoKernel` and the function's value is never printed, because `std::fvm` has no code generator and a `#jit` function is never replayed on the interpreter. A quiet 49 here would be the interpreter doing the work while the tag promised machine code. The refusal names the function, and the operator when the backend named one."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::fvm"]
+expect_exit = 1
+expect_stdout_not_contains = ["49"]
+expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
+expect_diagnostic_name = "RuntimeDiag::JitExecHasNoKernel"
+
+[[tests]]
+name = "run.no.fastvm"
+desc = "A backend that is not the fast VM has no machine code for this call: `jit::compile std::nvm` is refused with `JitExecHasNoKernel` and prints nothing the function would have printed. The refusal names what could not be compiled -- the function `square`, and the operator when the backend named one, which this one does not -- so a refusal is a finding about a function and not a bare 'this failed'. A `#jit` function is never replayed on the interpreter: a refusal is the promise, and silence would be a lie about which machine ran."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::nvm"]
+expect_exit = 1
+expect_stdout_not_contains = ["49"]
+expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
+
+[[tests]]
+name = "rewrite.with.jgir"
+desc = "A call that binds its callee's `with` parameter -- the shape a weighted function has -- is compiled like any other call of a `#jit` function: the operator stands where the call stood, the function value is its `with` 0 and the value the call bound is its `with` 1, and no FUNC node is left. The graph is read as JSON (`std::jgir` is the JSON GIR), so the two `with` inputs are read as the two context edges of each operator and the second one must come from the value the call bound -- `with` values reaching the callee, not a place for them."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scale_with.cml"
+args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"targetIndex\": 1"]
+expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
+timeout_ms = 60000
+verify_script = """
+({ input, assert }) => {
+  const doc = JSON.parse(input.normalized.stdout)
+  const main = doc.graphs.filter((graph) => graph.name === 'main')[0]
+  assert(main !== undefined, 'the dump holds no main graph')
+  const nodes = new Map(main.nodes.map((node) => [node.id, node]))
+  const execs = main.nodes.filter((node) => node.kind === 'OPER' && node.label === 'jit:exec')
+  assert(execs.length === 2, 'expected the two calls to be two operators, got ' + execs.length)
+  assert(!main.nodes.some((node) => node.kind === 'FUNC'), 'a FUNC node is left in the graph')
+  for (const exec of execs) {
+    const withs = main.edges.filter((edge) => edge.kind === 'context' && edge.target === exec.id)
+    assert(withs.length === 2, exec.id + ': ' + withs.length + ' with input(s), expected 2')
+    const fn = withs.filter((edge) => edge.targetIndex === 0)[0]
+    assert(fn !== undefined, exec.id + ': no function value at with 0')
+    const callee = nodes.get(fn.source)
+    assert(callee !== undefined && callee.kind === 'DATA' && callee.callee !== undefined,
+      exec.id + ': with 0 is not a function value')
+    const bound = withs.filter((edge) => edge.targetIndex === 1)[0]
+    assert(bound !== undefined, exec.id + ': no bound value at with 1')
+    const value = nodes.get(bound.source)
+    assert(value !== undefined && value.kind === 'DATA' && value.callee === undefined,
+      exec.id + ': with 1 is not a plain value')
+    assert(value.label === '3' || value.label === '5',
+      exec.id + ': the bound value is ' + value.label + ', not one of the factors the calls bind')
+  }
+  const factors = main.nodes
+    .filter((node) => node.kind === 'DATA' && (node.label === '3' || node.label === '5'))
+    .map((node) => node.label)
+    .sort()
+  assert(JSON.stringify(factors) === JSON.stringify(['3', '5']),
+    'the factors the calls bind are ' + JSON.stringify(factors) + ', expected [3, 5]')
+}
+"""
+
+[[tests]]
+name = "run.exec.with"
+desc = "The operator hands back the callee's value on the pass that has machine code, with the `with` value the call bound: 21 and 35 are `scale<3>(7)` and `scale<5>(7)`, so the value the callee read at its `with` port is the one the call bound and not a default or a stale one. A run that reached the graph with the wrong `with` value would print a different number; a run that never reached it would refuse."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scale_with.cml"
+args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["21", "35"]
+expect_stdout_not_contains = ["JitExecHasNoKernel"]
+
+[[tests]]
+name = "run.exec.with.reuses"
+desc = "Two calls of the same tagged function, both binding a `with` port, are one graph version: the second call finds the prepared state instead of compiling it again, the same reading `run.exec.reuses` takes for a call that binds nothing. A with-binding call that compiled but never reused would be a call running a second time through the compiler."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scale_with.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["21", "35"]
+expect_output_contains = ["reused its prepared version"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.interpreter.refused.with"
+desc = "The promise holds for the with-binding call too: `jit::compile std::fvm` refuses it with `JitExecHasNoKernel` and prints neither 21 nor 35, because the interpreter has no machine code and a `#jit` function is never replayed on it. Passing the `with` values through the operator is not a second execution path -- the refusal is the same one, naming the same function."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scale_with.cml"
+args = ["${case}", "jit::compile", "std::fvm"]
+expect_exit = 1
+expect_stdout_not_contains = ["21", "35"]
+expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'scale'"]

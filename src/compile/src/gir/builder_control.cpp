@@ -8,6 +8,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/tuple.h"
@@ -265,59 +266,6 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     return node;
 }
 
-node_handle_t Builder::copyNodeOf(node_handle_t value, Type *type) {
-    // `copy::<T>(x: T): T` says a copy is a call of the operator rather than a node kind (plan 2.3,
-    // step 1): the type copied is the call's one written type argument and the value is its one
-    // ordinary operand, and nothing else about a copy configures the call, so the resolution needs
-    // nothing beside them. The kind answered two questions of the value -- whether its type is one
-    // the collector traces, and what its static type is -- and the operator answers them from the
-    // same rule (`lib/std/builtin/operators/copy.cpp`), so the call keeps what the kind did.
-    //
-    // The group is the built-in one for the reason conversionNodeOf says: a `var` binding's copy
-    // is the language's call, and a program that binds the name `copy` changes nothing about it.
-    Type *copied = type != nullptr
-                       ? type
-                       : (nodeTypeOf(value) != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr);
-    if (copied != nullptr) {
-        const oper_group_ptr_t group = builtinOperatorGroupNamed("copy");
-        if (group != nullptr) {
-            const std::vector<StaticArg> statics(1);
-            const auto op = group->resolveForCall({copied}, copied, {}, {copied}, statics);
-            if (op.has_value()) {
-                node_handle_t node = currGraph_->addOperNode(*op, 0);
-                stampPermissions(node);
-                linkNodes(LinkType::Norm, value, node);
-                return node;
-            }
-        }
-    }
-    // No declaration answered -- a program that shadows the name `copy`, say -- and the call is
-    // still the copy the language means: the node names the operator by its URI, which no name in
-    // scope can shadow.
-    //
-    // The three failures conversionNodeOf tells apart apply here too. A copy the built-in rule
-    // refuses is not a conversation the language has: `copy::<T>(x: T): T` takes every type, so a
-    // refusal is the rule's own defect and not the program's to write differently -- which is why
-    // this one reports the compiler's state and not `DynamicCastForbidden`.
-    const oper_group_ptr_t group = builtinOperatorGroupNamed("copy");
-    if (group == nullptr) {
-        diags_->of(InternalDiag::UnknownInternalError)
-            .commit(
-                "the built-in operator 'copy' has no group: the prelude's #op declaration of "
-                "':op/copy' did not load");
-        throw BuildAbortException();
-    }
-    if (copied == nullptr) {
-        diags_->of(SemanticDiag::OperatorSignatureUnresolved)
-            .commit(":op/copy", std::string("the type of the value it copies"));
-        throw BuildAbortException();
-    }
-    diags_->of(InternalDiag::UnknownInternalError)
-        .commit(
-            "the built-in operator 'copy' refused '" + copied->toString() +
-            "', which every type is meant to take");
-    throw BuildAbortException();
-}
 
 node_handle_t
 Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
@@ -847,6 +795,27 @@ void Builder::coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_
     arm->type   = target;
 }
 
+node_handle_t Builder::branchArmTuple(
+    const arm_ptr_t &arm, Type *tupleType, const std::vector<node_handle_t> &components,
+    const GCT::node_ptr_t &origin) {
+    // The arm hands the join one value: the tuple of the declarations the branch carries, in the
+    // join's order. It is made in the arm's own region, because it is the arm's result; the values
+    // it fills come from the arm itself or from before the branch, and neither is outside it.
+    auto &draft                = currGraph_->transaction().edit();
+    const uint32_t outerRegion = draft.insertRegion();
+    draft.setInsertRegion(arm->region);
+    const size_t count = components.size();
+    std::vector<size_t> slots(count);
+    std::iota(slots.begin(), slots.end(), size_t{0});
+    const slot_t empty =
+        camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+    node_handle_t source = draft.ref(draft.materializeStaticValue(empty, tupleType));
+    node_handle_t filled = fillNodeOf(source, tupleType, components);
+    draft.setInsertRegion(outerRegion);
+    registerNodeOrigin(context_, filled, origin, "gir.brch.case");
+    return filled;
+}
+
 bool Builder::branchTakesNoValue(const GCT::node_ptr_t &gct) const {
     // A `return` in a function declared `: void`, and the tail of such a body, stand in a
     // position whose type is `void`: nothing takes what the branch gives there (design
@@ -1042,6 +1011,10 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
+    // What this arm writes is its own until it ends: `SsaEnv` puts the value a branch was entered
+    // with back where the arm replaced it, so a sibling arm reads that value and the JOIN reads
+    // what the arm recorded, not the binding.
+    ssa_.beginArm();
     // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
     // write of such a name here makes the cell the declaration would have made.
     ++contextEpoch_;
@@ -1073,6 +1046,9 @@ Builder::arm_ptr_t Builder::buildArm(
         }
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
+        // The arm is over before its scope is left: what it wrote goes back into the bindings it
+        // replaced, and the JOIN reads the record it kept rather than the binding.
+        ssa_.endArm();
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
         leaveBlockScope();
@@ -2354,12 +2330,60 @@ node_handle_t Builder::buildBranch(
     // records are the ones the joins above read, and the depth is what says whether a branch is
     // open at all.
     ssa_.endBranch();
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join has one
-    // value slot, so the scan lets a branch write one declaration and no more; an arm that writes
-    // nothing hands out the value the declaration had before the branch, which is why the
-    // pre-branch value is taken while the arms are built (SsaEnv::rebind). What the arms wrote is
-    // theirs; the question the join asks of it is the environment's.
-    std::string ssaCarried;
+    // A node belongs to the arm whose region it was built in, and runs only while that arm is
+    // taken; an arm that reads it reads a value the other arm built, so the node would run only
+    // when the other arm is taken while this one reads it whenever it runs. That graph breaks the
+    // branch-arm invariant (branch_arms.cpp), and the shape is one a program can write: both arms
+    // write one `var`, and the second writes back the value it read, which is the node the first
+    // arm left. The refusal names the shape here, at the branch's own place, before the graph is
+    // written.
+    if (lowering_ == LoweringMode::Ssa && armList.size() > 1) {
+        auto &draft                = currGraph_->transaction().edit();
+        const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
+        for (const arm_ptr_t &arm : armList) {
+            for (draft_node_ref_t id = arm->firstNode; id < end; ++id) {
+                if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
+                    continue;
+                }
+                for (auto inputs :
+                     {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+                    for (draft_node_ref_t input : inputs) {
+                        if (!draft.alive(input)) {
+                            continue;
+                        }
+                        const uint32_t region  = draft.nodeRegion(input);
+                        const arm_ptr_t *owner = nullptr;
+                        for (const arm_ptr_t &other : armList) {
+                            if (draft.regionWithin(region, other->region)) {
+                                owner = &other;
+                                break;
+                            }
+                        }
+                        if (owner == nullptr || *owner == arm) {
+                            continue;
+                        }
+                        diags_->of(SemanticDiag::LoweringNotImplemented)
+                            .atOrigin(gct->origin())
+                            .commit(
+                                loweringClassName(LoweringClass::ArmCrossingValue),
+                                "the `if` written here");
+                        throw BuildAbortException();
+                    }
+                }
+            }
+        }
+    }
+    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // slot: what the branch brings out is one thing -- its own value when one is used, followed by
+    // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
+    // things are a tuple of them, the way a loop with several states hands its round on. An arm
+    // that writes nothing hands out the value the declaration had before the branch, which is why
+    // the pre-branch value is taken while the arms are built (SsaEnv::rebind). What the arms wrote
+    // is theirs; the question the join asks of it is the environment's.
+    std::vector<std::string> ssaCarried;
+    std::vector<Type *> ssaCarriedTypes;
+    bool ssaBranchValue = false;
+    Type *ssaBranchType = nullptr;
     {
         std::vector<const SsaEnv::ArmWrites *> writes;
         writes.reserve(armList.size());
@@ -2370,15 +2394,48 @@ node_handle_t Builder::buildBranch(
             return value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
         };
         if (const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf)) {
-            // The arm that wrote hands the join its value, and the arm that wrote nothing hands the
-            // value the declaration had before the branch: that is the arm's result, so a read
-            // after the branch that takes the join reads what the branch gave the name.
-            auto &carryDraft = currGraph_->transaction().edit();
-            for (size_t a = 0; a < armList.size(); ++a) {
-                carryDraft.setRegionResult(armList[a]->region, nodeIdOf(carry->values[a]));
+            // The branch's value is the tuple's first member when the branch has one: the arms of a
+            // branch whose value is used carry under the same rule as a statement branch's, and the
+            // value they produce travels with the names instead of taking the join's slot for
+            // itself.
+            const std::vector<Type *> &carried = carry->types;
+            const bool branchValue = joinType != nullptr && !absentElse && !joinsNoValue;
+            std::vector<Type *> members;
+            members.reserve(carried.size() + (branchValue ? 1 : 0));
+            if (branchValue) {
+                members.push_back(joinType);
             }
-            joinType   = carry->type;
-            ssaCarried = carry->name;
+            members.insert(members.end(), carried.begin(), carried.end());
+            Type *carriedType = members.size() == 1
+                                    ? members.front()
+                                    : static_cast<Type *>(TupleType::create(members));
+            ssaBranchValue    = branchValue;
+            ssaBranchType     = branchValue ? joinType : nullptr;
+            auto &carryDraft  = currGraph_->transaction().edit();
+            for (size_t a = 0; a < armList.size(); ++a) {
+                // Every arm hands the join the same shape (rule 2): what it produced, then one
+                // value per carried declaration -- the one it wrote, or the one the name entered
+                // with.
+                std::vector<node_handle_t> components;
+                if (branchValue) {
+                    components.push_back(armList[a]->output);
+                }
+                components.insert(
+                    components.end(),
+                    carry->values[a].begin(),
+                    carry->values[a].end());
+                node_handle_t result = components.front();
+                if (members.size() > 1) {
+                    result             = branchArmTuple(armList[a], carriedType, components, gct);
+                    armList[a]->output = result;
+                    armList[a]->value  = result;
+                    armList[a]->type   = carriedType;
+                }
+                carryDraft.setRegionResult(armList[a]->region, nodeIdOf(result));
+            }
+            joinType        = carriedType;
+            ssaCarried      = carry->names;
+            ssaCarriedTypes = carried;
         }
     }
     if (joinType != nullptr && !absentElse && !joinsNoValue) {
@@ -2388,6 +2445,31 @@ node_handle_t Builder::buildBranch(
                 entersImplicitly(joinType, exitType)) {
                 coerceArmExit(arm, joinType, gct);
             }
+        }
+    }
+    // The SSA lowering hands each arm's value to the JOIN's single slot, and the graph it builds
+    // carries the type the slot declares: an arm whose value does not fit that type builds a graph
+    // that breaks its own edge invariants, which is a defect of the compiler and not a report a
+    // reader can act on. The shape is a program a reader can write -- the default lowering builds
+    // it -- so it is refused by name before the graph is written, at the branch's own place.
+    // The JOIN's type is settled from the arms, and every arm's value has to fit it: an arm that
+    // hands the slot a value of another type builds a graph that breaks its own edge invariants,
+    // which is a defect of the compiler and not a report a reader can act on. The shape is one a
+    // program can write -- a statement-position `if` whose arms hand the JOIN values of different
+    // types, where the slot is declared from the arm that writes a `var` and the other arm hands
+    // it a value of another type -- so it is refused by name before the graph is written.
+    if (lowering_ == LoweringMode::Ssa && joinType != nullptr && !absentElse &&
+        joinType->code() != TypeCode::Void) {
+        for (const arm_ptr_t &arm : armList) {
+            Type *exitType = arm->exitType();
+            if (exitType == nullptr || exitType->code() == TypeCode::Void ||
+                joinType->assignableFrom(exitType)) {
+                continue;
+            }
+            diags_->of(SemanticDiag::LoweringNotImplemented)
+                .atOrigin(gct->origin())
+                .commit(loweringClassName(LoweringClass::ArmValueType), "the `if` written here");
+            throw BuildAbortException();
         }
     }
     // The JOIN takes what each arm gives; each arm is the region it was built in, which the
@@ -2643,12 +2725,30 @@ node_handle_t Builder::buildBranch(
 
     linkNodes(LinkType::Norm, brchNode, joinNode);
     if (!ssaCarried.empty()) {
-        // The join is the name's value from here on: an arm that wrote it hands that value out, and
-        // the arm that wrote nothing hands out the value the name had before the branch. A loop
-        // head around this branch carries the name as a value too, and the value it
+        // The join is what the branch brings out from here on: an arm that wrote a name hands that
+        // value out, and the arm that wrote nothing hands out the value the name had before the
+        // branch. A loop head around this branch carries the name as a value too, and the value it
         // carries is the join -- not the value of the arm that happened to be built last.
-        ssa_.rebind(nodeScope_, ssaCarried, joinNode, armWritesHere());
-        noteLoopStateWrite(ssaCarried, joinNode);
+        //
+        // One thing is the join itself, or the member it was placed in when the branch also brings
+        // out its own value. Several arrive as a tuple in the join's one slot, so each name reads
+        // its own member of it; the member reads stand where the join's readers do and are the
+        // value the name is bound to from here on -- an access, which is a node like any other, so
+        // the rules that fold `(a, b).0` to `a` fold these too.
+        const size_t first = ssaBranchValue ? 1 : 0;
+        for (size_t i = 0; i < ssaCarried.size(); ++i) {
+            node_handle_t value = joinNode;
+            if (first + ssaCarried.size() > 1) {
+                value = memberReadNodeOf(
+                    joinNode,
+                    ssaCarriedTypes[i],
+                    static_cast<uint32_t>(first + i),
+                    gct);
+                registerNodeOrigin(context_, value, gct, "gir.brch.join");
+            }
+            ssa_.rebind(nodeScope_, ssaCarried[i], value, armWritesHere());
+            noteLoopStateWrite(ssaCarried[i], value);
+        }
     }
     linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
@@ -2664,10 +2764,16 @@ node_handle_t Builder::buildBranch(
         gct,
         brchNode,
         joinNode,
-        "The branch",
-        "an arm writes",
         mergeVariable);
 
+    if (ssaBranchValue) {
+        // The branch's own value travelled as the tuple's first member: what the branch is worth to
+        // whoever asked for it is that member, read through the ordinary access node -- so a branch
+        // and a loop bring several values out the same way.
+        node_handle_t branchValue = memberReadNodeOf(joinNode, ssaBranchType, 0, gct);
+        registerNodeOrigin(context_, branchValue, gct, "gir.brch.join");
+        return branchValue;
+    }
     return joinNode;
 }
 
@@ -2687,7 +2793,6 @@ void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t b
             switch (draft.header(id)->kind) {
             case runtime::GCNodeKind::Data:
             case runtime::GCNodeKind::Port:
-            case runtime::GCNodeKind::Dref:
                 continue;
             default:
                 break;
@@ -2740,8 +2845,7 @@ void Builder::mergeArmVariables(
 
 void Builder::attachRegionStatement(
     node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-    node_handle_t chainEntry, node_handle_t chainExit, const std::string &subject, const char *verb,
-    node_handle_t versionOf) {
+    node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf) {
     std::vector<node_handle_t> capturedWrites;
     mergeArmVariables(parts, node, capturedWrites);
     if (versionOf != nullptr) {
@@ -2762,10 +2866,6 @@ void Builder::attachRegionStatement(
     }
     // The name the program wrote, for a variable a closure captured: the port stands for the
     // value the name had where the closure was made, and what the report names is the variable.
-    const auto originOf = [&](node_handle_t variable) {
-        const auto origin = captureOriginOf_.find(variable);
-        return origin != captureOriginOf_.end() ? origin->second : variable;
-    };
     std::vector<DraftGraphBuilder *> callees;
     for (const arm_ptr_t &part : parts) {
         callees.insert(callees.end(), part->callees.begin(), part->callees.end());
@@ -2773,19 +2873,6 @@ void Builder::attachRegionStatement(
     if (ArmBuild *outer = activeArm()) {
         // The parts of this statement are part of the arm it is in.
         outer->callees.insert(outer->callees.end(), callees.begin(), callees.end());
-    }
-    // What the parts write is not an effect: a write to a `var` is a value (design principles
-    // 3.1) -- the branch's value, or the states a loop hands to its next round -- so no part
-    // reports one. What is reported here is a write by a callee a part calls to a variable that
-    // callee captured: that write is not handed back where the call stands
-    // (reportIgnoredCapturedWrites).
-    if (!capturedWrites.empty() && !synced_) {
-        std::vector<node_handle_t> origins;
-        for (node_handle_t variable : capturedWrites) {
-            origins.push_back(originOf(variable));
-        }
-        unit_->pendingIgnoredWrites.push_back(
-            {std::move(callees), origins, gct->origin(), subject, verb});
     }
     if (synced_) {
         // The statement is one statement of the block: the chain enters it and continues from the
@@ -2819,7 +2906,7 @@ void Builder::attachLoopParts(
     }
 
     // Running the loop is like entering an arm, and the LOOP is one statement of the block.
-    attachRegionStatement(loopNode, parts, gct, loopNode, loopNode, "The loop", "its body writes");
+    attachRegionStatement(loopNode, parts, gct, loopNode, loopNode);
 }
 
 node_handle_t Builder::attachVisibleLoopState(
@@ -2895,8 +2982,52 @@ void Builder::handCarriedStatesOut(
     }
 }
 
+Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
+    // The rounds are declared unordered by the three words a program writes, and by nothing else:
+    // a comprehension is the sugar for `each` without that declaration.
+    const camel::core::RepetitionForm form = gct->eachForm();
+    const bool written                     = form != camel::core::RepetitionForm::Comprehension;
+    EachCombiner combiner{runtime::EachJoin::Collect, written};
+    switch (form) {
+    case camel::core::RepetitionForm::Each:
+    case camel::core::RepetitionForm::Comprehension:
+        combiner.join = gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect;
+        return combiner;
+    case camel::core::RepetitionForm::Find:
+        combiner.join = runtime::EachJoin::First;
+        break;
+    case camel::core::RepetitionForm::Race:
+        combiner.join = runtime::EachJoin::Fastest;
+        break;
+    }
+    return combiner;
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
+    const EachCombiner combiner = eachJoinOf(gct);
+    // The names the rounds are given. Several of them pair several spaces: the space is the array
+    // of their tuples and each name is a field of the round's tuple (the front end wrote the space
+    // as `zip`).
+    const size_t nameCount = gct->eachNameCount();
+    {
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < nameCount; ++i) {
+            if (!seen.insert(gct->eachElementName(i)).second) {
+                diags_->of(SemanticDiag::LoopNameRepeated)
+                    .atOrigin(gct->origin())
+                    .commit(gct->eachElementName(i));
+                throw BuildAbortException();
+            }
+        }
+    }
+    // The port of a round is named for the one name there is; with several the port is the tuple,
+    // under a name no program writes.
+    const std::string portName = nameCount == 1 ? gct->eachElementName() : std::string("$round");
+    std::string shownNames;
+    for (size_t i = 0; i < nameCount; ++i) {
+        shownNames += (i == 0 ? "" : ", ") + gct->eachElementName(i);
+    }
     // The iteration space is an array, and the rounds are its elements. It is not the EACH's value,
     // so the position the EACH stands in does not reach it (design principles 5.1), exactly as for
     // a loop's sequence.
@@ -2942,13 +3073,26 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // The body (and, when the rounds are told apart, the condition) is a region of this graph, and
     // the round's element is its port: the name the comprehension binds reads it, and the region
     // declares it so the graph says what the round is given.
+    if (nameCount > 1 && (elementType->code() != TypeCode::Tuple ||
+                          tt::as_ptr<TupleType>(elementType)->size() != nameCount)) {
+        diags_->of(SemanticDiag::TupleUnpackingCountMismatch).atOrigin(gct->origin()).commit();
+        throw BuildAbortException();
+    }
     const auto declarePorts = [&](ArmBuild &part) {
-        node_handle_t port = currGraph_->addRegionPortNode(elementType, gct->eachElementName());
+        node_handle_t port = currGraph_->addRegionPortNode(elementType, portName);
         part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
-        insertNode(gct->eachElementName(), port);
+        insertNode(portName, port);
         part.ports.push_back(port);
+        if (nameCount > 1) {
+            const auto *tuple = tt::as_ptr<TupleType>(elementType);
+            for (size_t i = 0; i < nameCount; ++i) {
+                node_handle_t access = memberReadNodeOf(port, tuple->typeAt(i), i, gct);
+                registerNodeOrigin(context_, access, gct, "gir.each.element");
+                insertNode(gct->eachElementName(i), access);
+            }
+        }
         FunctionTypeFactory params;
-        params.addNormArg(gct->eachElementName(), elementType, false);
+        params.addNormArg(portName, elementType, false);
         params.setExitType(Type::Void());
         const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
         part.graph->edit().setRegionPorts(part.region, ids);
@@ -2975,8 +3119,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                     .commit(
                         condType != nullptr ? condType->toString() : std::string("void"),
                         std::string("bool"),
-                        std::string("filter: (") + gct->eachElementName() + ": " +
-                            elementType->toString() + ") => bool");
+                        std::string("filter: (") + shownNames + ": " + elementType->toString() +
+                            ") => bool");
                 throw BuildAbortException();
             }
         }
@@ -2986,16 +3130,31 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             });
     }
     Type *resultType = bodyPart->exitType();
-    GUARD(
-        resultType != nullptr && resultType->code() != TypeCode::Void,
-        "The body of a list comprehension gives no value for the rounds of an EACH.");
+    if (resultType == nullptr || resultType->code() == TypeCode::Void) {
+        // An `each` is a value built from what its rounds give, so a body that gives none has
+        // nothing to collect. This was an invariant of the builder (`GUARD`), which stopped the
+        // compiler instead of telling the programmer what to write: the report stands where the
+        // body is written, and says that a walk for its effect is a `loop for ... do`, which
+        // builds no value at all.
+        diags_->of(SemanticDiag::EachBodyGivesNoValue).atOrigin(gct->eachBody()->origin()).commit();
+        throw BuildAbortException();
+    }
 
-    // A round that writes a resource has no order against its other rounds, so this comprehension
-    // is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP
-    // that collects one value per round. The condition's accesses are read too -- a condition that
-    // writes is as unorderable as a body that does. Nothing is reported: the shape changes, the
-    // meaning does not, and the values are the ones the ordered lowering gives, in the rounds'
-    // order.
+    // A round that writes a resource has no order against its other rounds -- the commit refuses
+    // one inside an EACH body or condition whatever the repetition declared (`eachBodyWrite`,
+    // runtime/resources.cpp) -- so this repetition is a sequence: the EACH draft just built is
+    // given up and the rounds are lowered as a LOOP. The condition's accesses are read too -- a
+    // condition that writes is as unorderable as a body that does. Nothing is reported for a round
+    // that writes: the shape changes, the meaning does not, and the values are the ones the ordered
+    // lowering gives, in the rounds' order. The keyword's join goes with the fallback
+    // (`eachJoinOf`): a `find` or a `race` still gives one round's result and stops at the round it
+    // meets first, which is the value the word names.
+    //
+    // A footprint that cannot be *named* is a different answer, and it is reported: the round's
+    // resources are unknown, so the order the lowering gives is a choice the compiler made rather
+    // than a fact about the program, and a `race` that silently became `first` is a promise the
+    // reader would not otherwise see broken (EachFallbackToOrderedLoop). What the arm's reach could
+    // not name is said in the reason; the shape itself is still the ordered one.
     {
         std::vector<draft_node_ref_t> made;
         const draft_node_ref_t first = condPart != nullptr
@@ -3003,8 +3162,25 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                            : bodyPart->firstNode;
         std::string reason;
         if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
+            if (reason == "unnamed") {
+                const char *word = "each";
+                switch (gct->eachForm()) {
+                case camel::core::RepetitionForm::Race:
+                    word = "race";
+                    break;
+                case camel::core::RepetitionForm::Find:
+                    word = "find";
+                    break;
+                default:
+                    break;
+                }
+                diags_->of(SemanticDiag::EachFallbackToOrderedLoop)
+                    .atOrigin(gct->origin())
+                    .commit(std::string(word), reason);
+            }
             return buildCollectedLoop(
                 gct,
+                combiner.join,
                 sequence,
                 elementType,
                 resultType,
@@ -3015,15 +3191,24 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
     }
     // The value is the rounds' results: one per round (by position), or one per round whose
-    // condition holds, in the rounds' order (keep). The rounds are not declared unordered here: a
-    // comprehension says nothing about the order its element functions run in beyond not being
-    // read by the program, and whether a round's effects may then go at once is the commit's
-    // reading of the declaration, not a flag the builder sets.
-    Type *valueType        = ArrayType::create(resultType);
+    // condition holds, in the rounds' order (keep). Whether the rounds are declared unordered is
+    // eachJoinOf's answer: only the words a program writes declare it, a comprehension does not.
+    // The join comes from the combiner, the one place this builder decides it; nothing below names
+    // a second source for the same fact.
+    const runtime::EachJoin join = combiner.join;
+    // A join whose value is one round's result is a `T?`, not an array of them (W8): the value is
+    // the null slot when nothing was kept and an ordinary one-slot tuple otherwise
+    // (docs/technical/29_nullable_and_fallible_values.md:65-81), and a reader of the graph tells
+    // the two shapes apart from the node's type alone. Only `collect` and `keep` reach this builder
+    // in this tree -- `find`/`race` need the front end that writes them -- so the branch is the
+    // shape the rule asks for, waiting on the join that uses it.
+    Type *valueType        = runtime::eachJoinStopsWhenFound(join)
+                                 ? static_cast<Type *>(TupleType::nullable(resultType))
+                                 : static_cast<Type *>(ArrayType::create(resultType));
     node_handle_t eachNode = currGraph_->addRegionEachNode(
-        gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect,
+        combiner.join,
         intervalSpace ? 1 : 0,
-        0,
+        combiner.unordered ? 1 : 0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);
@@ -3060,14 +3245,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
     // Running the EACH is like entering an arm: it uses every variable its regions used and writes
     // those they wrote.
-    attachRegionStatement(
-        eachNode,
-        parts,
-        gct,
-        eachNode,
-        eachNode,
-        "The repetition",
-        "its rounds write");
+    attachRegionStatement(eachNode, parts, gct, eachNode, eachNode);
     LEAVE("EACH");
     return eachNode;
 }
@@ -3852,17 +4030,40 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     // The body gives the next state: of the state's type, or a value that enters it (an
     // `int` where the state is an `int?`, design principles 3.8).
-    Type *bodyType = bodyPart->exitType();
-    if (bodyType == nullptr || !stateType->assignableFrom(bodyType)) {
-        if (bodyType != nullptr && entersImplicitly(stateType, bodyType)) {
-            coerceArmExit(bodyPart, stateType, gct->loopBody());
-        } else {
-            diags_->of(SemanticDiag::LoopBodyTypeMismatch)
-                .atOrigin(gct->loopBody()->origin())
-                .commit(
-                    bodyType ? bodyType->toString() : std::string("void"),
-                    stateType->toString());
-            throw BuildAbortException();
+    //
+    // A head with no state (`loop for x in xs do println(x)`) has nothing to hand on: the body's
+    // value is not a state, and a loop written for its effects is free to give one anyway
+    // (`println` gives an `int`). It is discarded, and the round hands the loop the state it
+    // already carries, which is the empty tuple. The loop's own value is void (3.10).
+    if (stateCount == 0) {
+        auto &draft                = currGraph_->transaction().edit();
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(bodyPart->region);
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+        node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
+        registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
+        if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
+            writeControlLink(bodyPart->output, nothing);
+        }
+        bodyPart->output = nothing;
+        bodyPart->value  = nothing;
+        bodyPart->type   = stateType;
+        draft.setRegionResult(bodyPart->region, nodeIdOf(nothing));
+        draft.setInsertRegion(outerRegion);
+    } else {
+        Type *bodyType = bodyPart->exitType();
+        if (bodyType == nullptr || !stateType->assignableFrom(bodyType)) {
+            if (bodyType != nullptr && entersImplicitly(stateType, bodyType)) {
+                coerceArmExit(bodyPart, stateType, gct->loopBody());
+            } else {
+                diags_->of(SemanticDiag::LoopBodyTypeMismatch)
+                    .atOrigin(gct->loopBody()->origin())
+                    .commit(
+                        bodyType ? bodyType->toString() : std::string("void"),
+                        stateType->toString());
+                throw BuildAbortException();
+            }
         }
     }
 
@@ -4208,8 +4409,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // The program sees the states its head declares: not the collection slots beside them, and not
     // the `var`s the body wrote, which are the loop's own state and no value of the program's (a
     // `loop i = 0 while …` whose body writes an outer `var` is still worth its `i`).
+    //
+    // A head that declares no state hands nothing out: the loop's value is void (design principles
+    // 3.10), so it is written where a statement goes and there is no
+    // value to bind. The node's own value is still the state the rounds hand on -- the empty tuple,
+    // or the `var`s the body wrote -- which is the plan's business and not the program's.
     node_handle_t loopValue = loopNode;
-    if (!collected.empty() || !carried.empty()) {
+    if (declaredStates == 0) {
+        const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
+        loopValue       = currGraph_->view().ref(node);
+        registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else if (!collected.empty() || !carried.empty()) {
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
     }
@@ -4752,7 +4962,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         // `return id` under a declared function type: that type is the function wanted.
         resNode = genericValueFor(resNode, expectedExitTypeHere(), gct->at(0));
     }
-    if (nodeIsKind(resNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(resNode)) {
         const auto &returned = gct->at(0);
         rejectNameWithoutValue(
             resNode,
@@ -4892,10 +5102,9 @@ camel::core::OperId appendArrayOper() {
 }
 
 node_handle_t Builder::buildCollectedLoop(
-    const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
-    const std::string &reason) {
-    Type *valueType = ArrayType::create(resultType);
+    const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence, Type *elementType,
+    Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+    std::vector<draft_node_ref_t> &made, const std::string &reason) {
     {
         // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
@@ -4912,32 +5121,71 @@ node_handle_t Builder::buildCollectedLoop(
         }
         draft.retireRegion(bodyPart->region);
     }
-    // The rounds collect into an array of the comprehension's own type, starting empty. Writing the
-    // static value is an edit and reading the node it produced is a view: two steps, two sides.
-    const slot_t empty = camel::core::rtdata::toSlot(
-        ::Array::create(camel::core::mm::autoSpace(), tt::as_ptr<ArrayType>(valueType), size_t{0}));
-    node_handle_t initial =
-        currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, valueType));
+    // The space is the repetition's own, and a range is walked as the array it stands for: the
+    // EACH computes a round's element from the two bounds and the round's number (design
+    // principles 4.2), and a LOOP has no such round -- it walks the elements, so it takes the
+    // array the prelude's `to_array` gives, the way a sequence read in the rounds' order may.
+    if (Type *spaceType = valueTypeOf(nodeTypeOf(sequence)); spaceType != nullptr &&
+                                                             rangeValueType() != nullptr &&
+                                                             spaceType->equals(rangeValueType())) {
+        if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
+            sequence = asArray;
+        }
+    }
+    // The join decides the state the rounds hand on and the loop's value: `collect` and `keep`
+    // append the round's value to the array of them, and `find`/`race` keep the round's result in a
+    // `T?` the loop stops at. The join is the EACH's own answer (`eachJoinOf`), so the ordered
+    // lowering gives the value the keyword names and nothing about the fallback changes it.
+    const bool oneRound = runtime::eachJoinStopsWhenFound(join);
+    Type *loopType      = oneRound ? static_cast<Type *>(TupleType::nullable(resultType))
+                                   : static_cast<Type *>(ArrayType::create(resultType));
+    // The state the rounds start from: nothing kept, or nothing found. Both are static values; a
+    // collecting join's is written as an edit and read as a view (two steps, two sides), and a
+    // `null` is never written through, so one constant node serves every round.
+    node_handle_t initial = nullptr;
+    if (oneRound) {
+        const data_ptr_t nullValue = Data::null(loopType);
+        initial                    = currGraph_->addStaticDataNode(nullValue);
+        rememberConstant(initial, nullValue);
+    } else {
+        const slot_t empty = camel::core::rtdata::toSlot(
+            ::Array::create(
+                camel::core::mm::autoSpace(),
+                tt::as_ptr<ArrayType>(loopType),
+                size_t{0}));
+        initial =
+            currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, loopType));
+    }
+    // The name of the state inside the body and the condition: a collecting join appends to it, a
+    // one-round join hands it the round's result.
+    const std::string stateName = oneRound ? "$hit" : "$out";
     // The round's next state is the state with the round's value appended, and -- when the rounds
     // are told apart -- only on the rounds whose condition holds: `if c then append(out, v) else
     // out` is a branch, so a round the condition drops evaluates nothing of the body. A `select`
     // would evaluate both sides and with them the element's effects, which is the one wrong answer
-    // a value comparison cannot see.
+    // a value comparison cannot see. A one-round join hands the round's result on the same way, and
+    // a round the condition drops hands on what it started with.
     node_handle_t statePort = nullptr;
     arm_ptr_t loopBody;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
+        const auto nextOf = [&](node_handle_t round, node_handle_t state) -> node_handle_t {
+            if (oneRound) {
+                // The round's value in the `T?` the loop's state is: the body stands in that
+                // position (a `find`'s body is a value that may be `null`, and a plain `T` is
+                // wrapped), and the round's result is the round's next state.
+                return coerceTo(round, loopType, gct->eachBody());
+            }
+            node_handle_t appended = currGraph_->addOperNode(loopType, appendArrayOper());
+            linkNodes(LinkType::Norm, state, appended);
+            linkNodes(LinkType::With, round, appended);
+            return appended;
+        };
         loopBody = buildArm(
             gct->eachBody(),
             [&]() -> node_handle_t {
-                const auto appendRound = [&](node_handle_t round) -> node_handle_t {
-                    node_handle_t appended = currGraph_->addOperNode(valueType, appendArrayOper());
-                    linkNodes(LinkType::Norm, statePort, appended);
-                    linkNodes(LinkType::With, round, appended);
-                    return appended;
-                };
                 if (gct->eachCondition() == nullptr) {
-                    return appendRound(valueNodeOf(visit(gct->eachBody())));
+                    return nextOf(valueNodeOf(visit(gct->eachBody())), statePort);
                 }
                 // The condition is read once a round, before the branch: it may look at the round's
                 // element and at what the body does not write.
@@ -4945,10 +5193,11 @@ node_handle_t Builder::buildCollectedLoop(
                 arm_ptr_t thenArm  = buildArm(
                     gct->eachBody(),
                     [&]() -> node_handle_t {
-                        return appendRound(valueNodeOf(visit(gct->eachBody())));
+                        return nextOf(valueNodeOf(visit(gct->eachBody())), statePort);
                     },
                     runtime::GCRegionKind::Arm);
-                // The arm the condition drops hands the state on unchanged: the round adds nothing.
+                // The arm the condition drops hands the state on unchanged: the round adds nothing,
+                // and finds nothing.
                 arm_ptr_t elseArm = buildArm(
                     gct->eachBody(),
                     [&]() -> node_handle_t { return statePort; },
@@ -4966,10 +5215,10 @@ node_handle_t Builder::buildCollectedLoop(
                     return port;
                 };
                 add(gct->eachElementName(), elementType);
-                statePort = add("$out", valueType);
+                statePort = add(stateName, loopType);
                 FunctionTypeFactory params;
                 params.addNormArg(gct->eachElementName(), elementType, false);
-                params.addNormArg("$out", valueType, false);
+                params.addNormArg(stateName, loopType, false);
                 params.setExitType(Type::Void());
                 std::vector<runtime::gc_node_ref_t> ids;
                 for (node_handle_t port : part.ports) {
@@ -4979,10 +5228,36 @@ node_handle_t Builder::buildCollectedLoop(
                 part.graph->edit().setRegionParams(part.region, params.build());
             });
     }
-    // The LOOP: the sequence it walks is the comprehension's space (for a range, the array the
-    // prelude's `to_array` gives, which is what the EACH form avoids building -- a sequence read in
-    // the rounds' order may build it), and its one state starts empty.
-    node_handle_t loopNode = currGraph_->addRegionLoopNode(camel::core::LoopKind::For, valueType);
+    // A one-round join stops the rounds: no round begins once the state it starts from says one
+    // has found its result (`find`), so the rounds after the hit are not started at all. The
+    // condition reads the state alone -- the round's element is not a name the condition has.
+    arm_ptr_t loopCond = nullptr;
+    if (oneRound) {
+        loopCond = buildArm(
+            gct->eachBody(),
+            [&]() -> node_handle_t {
+                return applyTagOperator(camel::core::oper::TagIsNull, stateName, gct->eachBody());
+            },
+            runtime::GCRegionKind::LoopCond,
+            [&](ArmBuild &part) {
+                node_handle_t port = currGraph_->addRegionPortNode(loopType, stateName);
+                part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+                insertNode(stateName, port);
+                part.ports.push_back(port);
+                FunctionTypeFactory params;
+                params.addNormArg(stateName, loopType, false);
+                params.setExitType(Type::Void());
+                const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
+                part.graph->edit().setRegionPorts(part.region, ids);
+                part.graph->edit().setRegionParams(part.region, params.build());
+            });
+    }
+    // The LOOP: the sequence it walks is the repetition's space, and its one state starts empty or
+    // `null`. A one-round join's loop asks its condition before each round -- the `while` that
+    // stops it at the hit.
+    node_handle_t loopNode = currGraph_->addRegionLoopNode(
+        oneRound ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For,
+        loopType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
     // The shape changed and nothing reported it, so the graph says why: the LOOP carries the
@@ -5005,8 +5280,8 @@ node_handle_t Builder::buildCollectedLoop(
     }
     linkNodes(LinkType::Norm, sequence, loopNode);
     linkNodes(LinkType::Norm, initial, loopNode);
-    attachLoopParts(loopNode, loopBody, nullptr, gct);
-    // One state is its own value, so the loop node is what the comprehension evaluates to.
+    attachLoopParts(loopNode, loopBody, loopCond, gct);
+    // One state is its own value, so the loop node is what the repetition evaluates to.
     LEAVE("LOOP");
     return loopNode;
 }

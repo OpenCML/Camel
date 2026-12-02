@@ -1,10 +1,10 @@
 /**
  * Concurrent calls that allocate, for runs with the collector forced at every safepoint and
  * every few allocations (see the test plan): a value a worker has just produced (the result of
- * a call on its way into the caller's frame, an array being filled by a map) must survive a
+ * a call on its way into the caller's frame, the array an `each` is filling) must survive a
  * collection started by another worker, and must be found again after the collector moved it.
  * The program sorts by a recursive merge sort whose two halves run concurrently, inside the
- * elements of a map, and folds the results with reduce and filter.
+ * rounds of an `each`, and keeps the rounds whose sum is large enough with another `each`.
  */
 
 import { sort, merge_sorted } from array
@@ -20,23 +20,24 @@ func mergesort(arr: int[]) => int[] {
 }
 
 func checksum(arr: int[]) => int {
-    return (0 .. len(arr))->map<func (i: int) => int {
-        arr[i] * (i + 1)
-    }>->reduce<func (a: int, b: int) => int {
+    let products = each for i in 0 .. len(arr) do arr[i] * (i + 1)
+    return products->reduce<func (a: int, b: int) => int {
         a + b
     }, 0>
+}
+
+// One round of the outer repetition: the eighth-offset suffix of `data` is sorted, then folded.
+func part_sum(data: int[], k: int) => int {
+    let part = data[k * 8..96]
+    return checksum(mergesort(part))
 }
 
 func main() sync {
     seed(7)
     let data = to_array(0 .. 96)->shuffle<next_key()>
-    let sums = (0 .. 12)->map<func (k: int) => int {
-        let part = data[k * 8..96]
-        return checksum(mergesort(part))
-    }>
+    let sums = each for k in 0 .. 12 do part_sum(data, k)
     sums->println
-    sums->filter<func (s: int) => bool {
-        s > 100000
-    }>->println
+    let kept = each for s in sums if s > 100000 do s
+    kept->println
     mergesort(data)->println
 }

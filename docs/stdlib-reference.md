@@ -75,6 +75,7 @@ Not in this reference: the profiler (`perf`).
 | [graph](#graph) | `import { ... } from graph` | C++ |
 | [rewrite](#rewrite) | `import { ... } from rewrite` | C++ |
 | [tiles](#tiles) | `import { ... } from tiles` | C++ |
+| [jit](#jit) | `import { ... } from jit` | C++ |
 | [pyplot](#pyplot) | `import { ... } from pyplot` | C++ |
 | [python](#python) | `import { ... } from python` | C++ |
 | [nn](#nn) | `import { ... } from nn` | C++ |
@@ -116,6 +117,7 @@ Not in this reference: the profiler (`perf`).
 | [graph](#graph) | `import { ... } from graph` |  |
 | [rewrite](#rewrite) | `import { ... } from rewrite` |  |
 | [tiles](#tiles) | `import { ... } from tiles` |  |
+| [jit](#jit) | `import { ... } from jit` |  |
 | [pyplot](#pyplot) | `import { ... } from pyplot` |  |
 | [python](#python) | `import { ... } from python` |  |
 | [nn](#nn) | `import { ... } from nn` |  |
@@ -1862,8 +1864,29 @@ fixed ones, so it has no first member), a `var` `with` parameter (a variable is 
 by name, not handed in by a call), and a `constas` one (part of the signature's identity rather
 than a value).
 
-- Example (a fragment, not compiled): `let reinterpreted = first_with_as_param(weighted)`
-- Why it is not compiled: `weighted` is a function the program declares, because the example needs a `with` parameter
+- Example:
+
+```camel
+let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
+    reinterpreted(3.0, 2.0)
+```
+- Gives: `9.0: w is the first parameter now, and 3 * 2 + 3 is 9`
+
+#### `reinterp`
+
+```camel
+reinterp: (f: F) => F! when is_function::<F>()
+```
+
+Builds the transform's own graph for every function of the program that is made of operators and
+prints what it built, one line per function:
+`REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
+the operator nodes a replacement has to replace; `other` is everything else in the function. The
+graph is the transform's own (a member of one draft group), not the function's.
+
+    camel f.cml transforms::reinterp std::nvm
+
+- Example: `reinterp(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
 <a id="vjp"></a>
 
@@ -1995,8 +2018,13 @@ What it does not do yet is answer 2.0: the value the outer `jvp` is asked to lif
 numbers are pinned against that wall and not against the call form.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let slope = grad(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let slope = grad(func <w: float>(x: float) { w * x })
+    slope<3.0>(2.0)
+```
+- Gives: `2.0: the derivative of w * x with respect to w is x`
 
 #### `with_grad`
 
@@ -2015,8 +2043,13 @@ answers the cotangents, the first of which is the weight's. The cut is made here
 reason `grad` states.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let step = with_grad(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x })
+    with_grad(func <w: float>(x: float) { w * x })<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): value, then derivative`
 
 #### `has_aux`
 
@@ -2037,8 +2070,13 @@ auxiliary value is carried and not differentiated, and `frozen(w) = (1.0, w*w)` 
 `float` today: a zero of an arbitrary auxiliary type is not something the language writes.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let step = has_aux(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
+    has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)
+```
+- Gives: `((6.0, 3.0), 2.0)`
 
 <a id="tensor"></a>
 
@@ -2389,7 +2427,7 @@ The extent of one axis; a negative axis counts from the last one (`-1` is the la
 #### `pick_at`
 
 ```camel
-pick_at: (t: T[...], position: int, length: int) => T when is_numeric::<T>()
+pick_at: (t: T[...], position: int, length: int) => T
 ```
 
 The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
@@ -3261,6 +3299,18 @@ CBLAS, otherwise the canonical kernel's name, which is what the path forwards to
 
 - Pure.
 - Example: `gemm_library()`
+
+#### `fuse`
+
+```camel
+fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+Writes the implementation choices of the tensor operators as node attributes, changing no
+operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
+principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
+
+- Example: `fuse(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
 ### The reductions along an axis, computed rather than declared
 
@@ -5906,8 +5956,13 @@ set: (r: Ref<T>, v: T) => T panic uses var r
 Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 not replaced.
 
-- Example (a fragment, not compiled): `set(r, 7)` gives `7`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    set(r, 7)
+```
+- Gives: `7`
 
 #### `fetch_add`
 
@@ -5919,8 +5974,13 @@ Adds `n` to the box `r` points at and answers the content from before the add. O
 the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 integer wraps around on overflow, as `+` does.
 
-- Example (a fragment, not compiled): `fetch_add(r, 3)` gives `the content before the add`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    fetch_add(r, 3)
+```
+- Gives: `the content before the add`
 
 #### `set_if_null`
 
@@ -5932,8 +5992,13 @@ Writes `v` into the box `r` points at when its content is `null`, and answers wh
 One access of the reference: of several calls racing for one empty box, exactly one answers
 `true` and the box keeps that one's value.
 
-- Example (a fragment, not compiled): `set_if_null(r, 7)` gives `true when the box was empty`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref::<int?>(null)
+    set_if_null(r, 7)
+```
+- Gives: `true when the box was empty`
 
 #### `compare_and_set`
 
@@ -5946,8 +6011,13 @@ and answers whether it replaced. One access of the reference, so a read-compute-
 retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 supported yet: a reference to any other type is refused where the call is compiled.
 
-- Example (a fragment, not compiled): `compare_and_set(r, 3, 4)` gives `true when the box held 3`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    compare_and_set(r, 3, 4)
+```
+- Gives: `true when the box held 3`
 
 #### `update`
 
@@ -5961,8 +6031,13 @@ arms of a `find` or a `race` that update one box are not atomic as a whole and c
 update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 or put the read and the write in an `atomic` block.
 
-- Example (a fragment, not compiled): `update(r, func (x: int) { x + 1 })`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    update(r, func (x: int) { x + 1 })
+```
+- Gives: `4`
 
 <a id="re"></a>
 
@@ -6315,15 +6390,15 @@ node a caller's argument is read into.
 #### `exit`
 
 ```camel
-exit: (d: Graph) => Node?
+exit: (d: Graph) => Node
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
 returns a parameter, or the `JOIN` a body's branches end at. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
-build the value that takes its place, and `replace` this node by that value. Null for a graph
-that hands no value out (a function of `void`), which has no node to put anything in the place
-of.
+build the value that takes its place, and `replace` this node by that value. A graph that hands
+nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
+fault there: there is no result to read.
 
 - Example: `exit(graph_of(func (x: int) => int { x + 1 }))`
 
@@ -6384,6 +6459,20 @@ users: (n: Node) => Node[]
 The nodes that read `n` as an input of any kind, once each, in NodeId order.
 
 - Example (a fragment, not compiled): `users(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `alive`
+
+```camel
+alive: (n: Node) => bool
+```
+
+Whether `n` is still in its graph. A draft that replaces or erases a node takes it out, and every
+other question about it is refused (`kind(n)`, `inputs(n)`, `users(n)` all diagnose "the node is
+not in its graph"); this one answers false instead, so a pass that keeps node handles across its
+own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
+
+- Example (a fragment, not compiled): `alive(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
 #### `value_users`
@@ -6457,6 +6546,24 @@ the call may also be *moved* or dropped asks `may_fault` as well.
 - Example (a fragment, not compiled): `may_be_recomputed(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `fresh_result`
+
+```camel
+fresh_result: (n: Node) => bool
+```
+
+Whether the node's operator hands its result to its holder alone, as storage the program may
+write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
+from, and the rounds append to it in place). A pass may not put a constant in the place of such a
+call: a constant is one value every run of the graph shares, so the write that follows would
+carry one run's state into the next (design principles 11.3). This is not "the result
+allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
+two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
+operator by name.
+
+- Example (a fragment, not compiled): `fresh_result(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `may_fault`
 
 ```camel
@@ -6516,6 +6623,89 @@ a node as one value.
 - Example (a fragment, not compiled): `is_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `touches_variable`
+
+```camel
+touches_variable: (n: Node) => bool
+```
+
+Whether reading the node twice may read two values: one of its inputs is a value a write may
+land in, or an operation that reads a variable. It is the C++ cse's `readsVariable`, and it is
+what makes two equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1` again reads
+the cell twice, and the second read may answer something else -- so a sweep that merges equal
+expressions asks it rather than listing the kinds that read a cell.
+
+- Example (a fragment, not compiled): `touches_variable(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `ungated`
+
+```camel
+ungated: (n: Node) => Node
+```
+
+The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
+changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value behind a gate
+is what the gate's first ordinary input carries. A node that is no gate is its own value. The
+walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
+an expression compares the values and not the places they were written in.
+
+- Example (a fragment, not compiled): `ungated(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `reaches`
+
+```camel
+reaches: (a: Node, b: Node) => bool
+```
+
+Whether the second node is computed from the first: a path runs from the first to the second
+over the edges a value and an order travel (`passes::generic::reaches`). A rewrite never puts
+the value of a node in the place of a node it is computed from -- a transaction refuses that
+(`replace`) -- so a pass asks this before it replaces, and skips the candidate it holds when
+the answer says the node it would remove is one the candidate is computed from.
+
+- Example (a fragment, not compiled): `reaches(a, b)`
+- Why it is not compiled: a and b are two nodes of the surrounding pass
+
+#### `control_regions`
+
+```camel
+control_regions: (n: Node) => int[]
+```
+
+The control regions the node lies in, as their ids in ascending order: the arms, loop
+conditions and loop bodies around it, and nothing else. An `inline` body, a block and a dead
+region are not control regions: they do not decide when the node runs. Two nodes may only be
+merged when they lie in exactly the same ones, so the survivor runs whenever the node it
+replaces would have (`armRegions`, std/cxx/opt/generic/generic.cpp).
+
+- Example (a fragment, not compiled): `control_regions(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `attributes_merge`
+
+```camel
+attributes_merge: (a: Node, b: Node) => bool
+```
+
+Whether the attributes of two nodes may become one: each attribute's key says whether two nodes
+that differ in it may be merged and what the one keeps (`attr::merge`,
+camel/core/node_attrs.h), so an answer of false says the nodes must not be merged at all. It is
+a read, and the set the merged node keeps is `merge_attributes`'s to write: a sweep asks this
+while it plans, on published graphs, and asks that when it replaces one node with the other,
+inside the draft.
+
+The two are two facts and stay two -- do not simplify them into one. A sweep such as the cse
+reads its plan off published graphs, before any draft is open, and a published graph has
+nowhere to put a write: a single "merge the attributes" fact would have to be a write called on
+a published graph (refused) or a read that answers and changes nothing (a plan that then
+applies a replacement whose kept node lacks the merged set). The pair is what the two moments
+need, and the answer of the read is the only thing the plan may depend on.
+
+- Example (a fragment, not compiled): `attributes_merge(a, b)`
+- Why it is not compiled: a and b are two nodes of the surrounding pass
+
 #### `is_constant`
 
 ```camel
@@ -6539,6 +6729,24 @@ cost is the value's elements plus the shape that describes them, the walk follow
 node that is no constant costs 0.
 
 - Example (a fragment, not compiled): `constant_bytes(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `bit_pattern`
+
+```camel
+bit_pattern: (n: Node) => int?
+```
+
+The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
+its 32, `f16` and `bf16` as their 16. The pattern is the value the graph holds, so two
+constants of one type with one pattern are one value whatever their spelling (`1.0` and `1e0`
+are one pattern), while `0.0` and `-0.0` are two -- which `==` in Camel cannot tell apart,
+since it answers the equality of the numbers and not of the words that hold them.
+Null for a node that is no constant, and for a constant whose value is not a scalar float
+(a `c64`/`c128`, an array, an `int`): its value is not one word, and a caller that wants
+one has to say which part of it it means.
+
+- Example (a fragment, not compiled): `bit_pattern(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
 #### `type_of`
@@ -6662,8 +6870,7 @@ The name of the graph. This is *spelling*: it is the identifier the source wrote
 needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
 that would pick a function by its name takes the function value instead.
 
-- Example (a fragment, not compiled): `name(graph_of(func (x: int) => int { x + 1 }))`
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `name(graph_of(func (x: int) => int { x + 1 }))`
 
 #### `origin`
 
@@ -6675,9 +6882,7 @@ The source origin id of the node, 0 when unknown. This is *spelling*: it is wher
 written, so reading it needs a declaration that writes `spelling` in its clause (design
 principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
 
-- Example (a fragment, not compiled): `origin(n)`
-- Why it is not compiled: n is a node of the surrounding pass
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `origin(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
 
 #### `constant`
 
@@ -6688,8 +6893,7 @@ constant: (n: Node) => T? when is_ordered::<T>()
 The value of a constant node as the type T (a number, a bool or a string), null for a node
 that is no constant of that type. T is written (`constant::<int>(n)`).
 
-- Example (a fragment, not compiled): `constant::<int>(n)`
-- Why it is not compiled: n is a node of the surrounding pass
+- Example: `constant::<int>(nodes(graph_of(func (x: int) => int { 7 }))[0])` gives `7: the root is that constant`
 
 ### Regions
 
@@ -6738,9 +6942,7 @@ The node on one line: its id, kind, operator and type. The text is *spelling*: i
 number the node was created with, so reading it needs a declaration that writes `spelling` in
 its clause (design principles 9.5). Diagnostics and the debugger declare it.
 
-- Example (a fragment, not compiled): `show(n)` gives `'%2 Oper :op/mul_l : int'`
-- Why it is not compiled: n is a node of the surrounding pass
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `show(nodes(graph_of(func (x: int) => int { x + 1 }))[0])` gives `the node's spelling`
 
 #### `id`
 
@@ -6774,8 +6976,7 @@ NodeId or the OperId. It is stable for the program, and it is *spelling*: it say
 program was written in, which a transform may not depend on. Reading it needs a declaration that
 writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 
-- Example (a fragment, not compiled): `creation_id(n)`
-- Why it is not compiled: `n` is a graph, a node or an operator of the surrounding pass
+- Example: `creation_id(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
 
 ### Facts
 
@@ -6890,6 +7091,27 @@ Removes a node whose value nobody reads.
 - Example (a fragment, not compiled): `erase(n)`
 - Why it is not compiled: n is a node of the surrounding draft
 
+#### `merge_attributes`
+
+```camel
+merge_attributes: (kept: Node, other: Node) => bool
+```
+
+Merges the attributes of two nodes a rewrite is about to make one: the node `kept` keeps the
+attributes of both, as each attribute's key says they combine (`attr::merge`,
+camel/core/node_attrs.h), and the answer says whether they could. False means an attribute
+refuses -- the two nodes must not be merged, and `kept` is left as it was. It is the step the
+C++ cse takes before it replaces a node with an equal one: attributes are not part of the key,
+because a pair of nodes that differ in one may still become one, with the merged set.
+
+What it may not become is the plan's question: `attributes_merge` answers that one on published
+graphs, where this write cannot go. The pair is the only shape the two moments allow -- a plan
+read before a draft is open, and the set written inside it -- so it is two facts, not one.
+
+- Failure: fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over.
+- Example (a fragment, not compiled): `merge_attributes(kept, n)`
+- Why it is not compiled: kept and n are nodes of the surrounding draft
+
 #### `eval`
 
 ```camel
@@ -6926,7 +7148,7 @@ nothing and is not an error.
 #### `inline`
 
 ```camel
-inline: (at: Node, fn: G) => Node when is_function::<G>()
+inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 ```
 
 Splices the body of the function value `fn` into the region `at` is in and gives the node that
@@ -6934,11 +7156,23 @@ holds the body's value. `at` decides the place as well: a statement of its block
 call, an effect, a node that may fault) hands that place over to the code the body becomes, and
 the statement is gone afterwards -- what it held is read from the body's value; a node that
 stands in no chain only selects the region, is left as it is, and the ordering of the body's
-writes among the accesses already there is `order`'s to say. `fn` takes no arguments, and only a
-function value that captures no variable can be expanded.
+writes among the accesses already there is `order`'s to say.
 
-- Failure: fault `InvalidArgument` when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
+`args` are the actual arguments, in the order they are written: the first binds the callee's
+first parameter and so on, and the count must be the callee's parameter count. An argument is
+either a node of the draft, which becomes the call's input at that position, or a value, which
+the operator writes into the draft as a constant of its type; the arguments have to be visible in
+`at`'s region. An argument whose type does not fit the parameter it binds is refused here, by the
+relation the commit's own checks use for a call's arguments: the two must not disagree, and a
+node written by an edit has no other step at which the disagreement could be reported.
+A function that takes no parameter is expanded with no argument, which is what
+`inline(n, func () { 0 })` writes. Only a function value that captures no variable can be
+expanded: the captures of a function are values of the frame the value was made in, and a splice
+into another graph cannot name them.
+
+- Failure: fault `InvalidArgument` when the arguments do not match the function value's parameters, when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `inline(n, func () { 0 })`
+- Example (a fragment, not compiled): `inline(n, func (y: int) { y + 1 }, 3)`
 - Why it is not compiled: n is a node of the surrounding draft
 
 #### `inline_call`
@@ -7042,29 +7276,24 @@ creates may be live at a safepoint where its draft is not traced.
 #### `commit`
 
 ```camel
-commit: (d: Draft<F>) => F! when is_function::<F>()
+commit: (d: Draft<F>) => G! when is_function::<F>()
 ```
 
 Checks the edits and makes the changed function: the same type as the one that was opened, with
-the values it captured, sharing every graph nothing changed. The draft is over.
+the values it captured, sharing every graph nothing changed. The draft is over. This is also
+the call an `edit` block's lowering makes.
 
-- Failure: error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already.
-- Example: `commit(open(func (x: int) => int { x + 1 }))`
+One entry, and the declaration is always part of it: `G` is the type the position outside the
+block declares -- the block is a declaration position, and the type written there is the whole
+promise its value makes (design `graph-editing` 2: the expectation is the declaration the
+commit answers for). An `edit` block's lowering writes it as the second type argument
+(`commit::<F, G>`); a type the block does not write is the function that was opened, which is
+what `Draft<F>` holds. The commit answers two questions against `G`: the published graph's
+signature must be the one `G` declares, and every resource its body touches must be one `G`'s
+clause names (one report per resource the declaration leaves out).
 
-#### `commit_of`
-
-```camel
-commit_of: (d: Draft<F>, f: F) => F! when is_function::<F>()
-```
-
-The commit an edit block's lowering calls: the same commit, with the function the draft was
-opened from as a witness. The draft already says what it gives (`Draft<F>`), and the witness is
-what the block's expected type cannot reach into the closure's body for; design
-`docs/design/graph-editing/README.cn.md` 2 gives the fallback as `f`'s type, and 5 has
-the draft remember the function it opened. Internal: written by the compiler, never named by a
-program.
-
-- Example: `commit_of(open(func (x: int) => int { x + 1 }), func (x: int) => int { x + 1 })` gives `what an edit block lowers to`
+- Failure: error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already.
+- Example: `commit::<(x: int) => int, (x: int) => int>(open(func (x: int) => int { x + 1 }))`
 
 #### `abort`
 
@@ -7080,6 +7309,22 @@ Drops the draft.
 
 `==` of the handle types (design principles 4.3): a library defines the operators of its own
 types. Two handles are equal when they name the same thing of the same function.
+
+#### `probe_handle`
+
+```camel
+probe_handle: (f: F) => F! when is_function::<F>()
+```
+
+The self-test of two checks that answer "a node the program has": makes a handle that claims a
+node the program does not have and reports whether the claim was refused where the handle was
+made; then asks `nodeRegion` of the same wrong ref, after printing the body region of a node
+that is there. It is a test, in no pipeline, and naming it is the whole switch: `HANDLE_PROBE
+allowed a node that is there` (the control), `HANDLE_PROBE refused: ...` for the node that is
+not, then `REGION_PROBE body region of node 0: 0` and, instead of a third answer, the abort the
+region guard raises -- 0 is the body, so a node that is not there has no region to be given.
+
+- Example: `probe_handle(func (x: int) => int { x + 1 })` gives `the self-test, as a function a pipeline can name`
 
 #### `check_pass_boundary`
 
@@ -7136,8 +7381,16 @@ synchronization can still demand the input.
 These choices do not disable structural validation or prove whole-program equivalence.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
-- Example (a fragment, not compiled): `f->rewrite<rules>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let g = f->rewrite<rules> !! f
+    g(3)
+```
+- Gives: `3`
 
 #### `saturate`
 
@@ -7155,8 +7408,16 @@ The resulting alternatives are derivations under the rules, not full observation
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
 
 - Failure: error value `RuleInvalid` when a rule does not compile.
-- Example (a fragment, not compiled): `f->saturate<rules, rounds: 20>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let saturated = f->saturate<rules, rounds: 20> !! f
+    saturated
+```
+- Gives: `every writing the rules found; extract chooses one`
 
 #### `extract`
 
@@ -7169,8 +7430,18 @@ a writing is `cost(n, inputs)`: the node and the costs of the writings of its in
 arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 of its operands and what the operator's own record says, and judges by those and not by a name.
 
-- Example (a fragment, not compiled): `f->extract<rules::nodes>`
-- Why it is not compiled: the cost function comes from `rules`
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { nodes as size_cost } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let saturated = f->saturate<rules> !! f
+    let g = saturated->extract<size_cost> !! saturated
+    g(3)
+```
+- Gives: `3`
 
 #### `run`
 
@@ -7186,8 +7457,17 @@ Recording is off unless it is asked for, so a plain application pays nothing for
 `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
-- Example (a fragment, not compiled): `f->run<rules, rounds: 8, explain: true>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => r.rewrites
+    }
+```
+- Gives: `1: int_add_zero fired once, and the second round found nothing`
 
 ### Checking rules
 
@@ -7268,8 +7548,21 @@ away names it too. When two chains are equally short both are printed, in the or
 rewrites were made.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function; error value `NoChain` when no rewrite connects the two values.
-- Example (a fragment, not compiled): `r->explain<a, b>`
-- Why it is not compiled: a run and two of its values come from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => {
+            let ns = nodes(graph_of(r.result))
+            r->explain<ns[0], ns[0]>
+        }
+    }
+```
+- Gives: `the chain from a value to itself`
 
 #### `explain_all`
 
@@ -7282,8 +7575,18 @@ graph and the nodes that matched, were produced and were erased. This is the ful
 `explain` narrows to one chain.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
-- Example (a fragment, not compiled): `explain_all(r)`
-- Why it is not compiled: a run comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => explain_all(r)
+    }
+```
+- Gives: `every rewrite the run made, in order`
 
 #### `why_not`
 
@@ -7297,8 +7600,21 @@ permission, or the rule's condition being false with the values it read. A rule 
 at `v` is reported as such.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
-- Example (a fragment, not compiled): `r->why_not<target, v>`
-- Why it is not compiled: a run, a rule and a value come from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => {
+            let ns = nodes(graph_of(r.result))
+            r->why_not<int_add_zero, ns[0]>
+        }
+    }
+```
+- Gives: `whether the rule fired there, or why not`
 
 ### Reading a rule
 
@@ -7353,9 +7669,11 @@ How many constants the rule `r` adds to the function.
 Programs on a CUDA device. Where a computation runs is asked for in the source with the tag
 `#gpu`, written on a function, a block or a namespace block (design principles 13.4), and the
 card is chosen when the program runs, with `--devices`. The pass `tiles::compile` reads
-the tags, outlines the regions the device can run, compiles them and runs the program: an
-operator the device cannot run inside a `#gpu` scope is a compile error that names the operator
-and the scope, never a quiet fall back to the host. An array on the device is an ordinary array
+the tags, outlines the regions the device can run and replaces each with the operator that runs
+a device kernel, handing the rewritten graph back: it is a rewrite pass and runs nothing, and the
+scheduling pass written after it runs the program -- an operator the device cannot run inside a
+`#gpu` scope is a compile error that names the operator and the scope, never a quiet fall back
+to the host. An array on the device is an ordinary array
 value whose data block lives there; the host reading it (printing, writing a file, turning it
 into a host number) downloads it, and the reports of a run list every such transfer.
 
@@ -7479,6 +7797,120 @@ memory.
 
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
+
+#### `compile`
+
+```camel
+compile: <constant_budget: int = 8388608> (f: F) => F! uses var driver when is_function::<F>()
+```
+
+Outlines the regions the device can run and replaces each with the operator that runs a device
+kernel, handing the rewritten graph back: a rewrite pass, it does not execute the program (the
+scheduling pass written after it does); the card is chosen at run time with `--devices`, never
+by a pass parameter.
+The fold this pass runs before the cut (`foldTypedOperators`, the very fold `std::cxx::fold`
+reaches) materializes at most this many bytes of constants; a larger value is left as the
+computation that builds it (design principles 9.6), and 0 materializes none. The default is
+written here and nowhere else -- the C++ side reads it from this declaration, so the
+`constant_budget=` word and the default are one thing.
+
+- Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
+- Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
+
+#### `census`
+
+```camel
+census: (f: F) => F! when is_function::<F>()
+```
+
+Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
+with the number of surface operators, how many the device's capability table names and how many
+it does not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one
+`TILES_CENSUS_GAP` line per operator no device program exists for. The surface is what a `#gpu`
+scope asks the device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator
+of the gap, so the list is the work the support surface has left. It reads the program where the
+pipeline stands, which is why `std::macro` is written before it when a derived graph's operators
+are to be counted.
+
+- Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
+
+#### `test_outline_compiled`
+
+```camel
+test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+The outline pass the tests drive directly, with the readings they assert as parameters rather
+than as environment variables: `reasons=true` prints, per operator node of the result, the
+declaration and the reason it is in no region (`TILES_OPERATOR_DECLARATION`,
+`TILES_OPERATOR_ID`, `TILES_REGION_REASON`), and `declarations=true` prints the six batches of
+the twenty-one operators of the B group with their ids and contracts (`TILES_DECLARATIONS_1`
+through `TILES_DECLARATIONS_6`). Both default to false: a pipeline that does not ask prints
+`TILES_OUTLINED` and nothing else.
+
+- Failure: error value `GpuScopeUnsupported` when the outlined region holds an operator the device cannot run.
+- Example: `test_outline_compiled(func (x: int) => int { x + 1 })` gives `the test, as a function a pipeline can name`
+
+<a id="jit"></a>
+
+## `jit`: functions that run as machine code
+
+Functions that run as machine code, and the pass that makes them.
+
+The tag `#jit` is written on a function. The pass `jit::compile` reads it: every call of a
+function whose graph carries the tag is replaced with `jit:exec` on that function's value, and
+the rewritten graph is handed back -- a rewrite pass, it runs nothing, and the scheduling pass
+written after it runs the program. The operator `jit:exec` is what that call became: it runs the
+machine code the JIT entry of the function emits, with the call's arguments, and hands on what
+the function gives.
+
+The tag promises two things and the build has to keep both. A function a `#jit` call names is
+never replayed on the interpreter: when the code generator for an operator is not in the build,
+`jit:exec` refuses with an error value that says so, rather than computing the same result slowly
+behind the tag. And the rewrite keeps the graph's meaning: the call's arguments are the
+operator's ordinary ones, the function value is its `with` 0, the values the call bound to the
+callee's `with` parameters follow the function on that list (a `with` parameter is how a function
+is given its weights, so a tagged function that takes one is compiled like one that does not), and
+the node written in the call's place keeps the call's place in the ordering
+(docs/design/effects/edges.cn.md 4), so what runs
+before and after the call still does.
+
+The surface is declared, not exported by the module's C++: the kernel, the executor and the
+purity live in `src/stdlib/jit/`, and the declaration is the one source of the signature
+(design principles 6.4).
+
+#### `exec`
+
+```camel
+exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+```
+
+Runs the machine code of the function value it is given, on the arguments the call was written
+with. `F` is the function's type and `A` stands for its argument list: a declaration cannot
+write a rest parameter with a type, so the declaration names one parameter and the kernel reads
+the arguments as the function's parameter list (the rule `onnx::run` follows).
+
+The result type is the function's own (`ResultOf<F>!`). What the call reads and writes is what
+the function reads and writes: the effect is the callee's, not this operator's.
+
+- With effects: the effect of the function it is given.
+- Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
+- Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
+
+#### `compile`
+
+```camel
+compile: (f: F) => F! when is_function::<F>()
+```
+
+Replaces every call of a function whose graph carries `#jit` with `jit:exec` on that function's
+value, and hands the rewritten graph back: a rewrite pass, it does not execute the program (the
+scheduling pass written after it does). The write is `camel/runtime/graph_edit.h`'s
+`moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
+an outlined region, so the edges of a replacement have one implementation.
+
+- Failure: error value `JitExecHasNoKernel` when the program the pass hands back is run by a build whose `jit:exec` has no kernel.
+- Example: `(func (x: int) => int { x * x })->compile` gives `the pass, as a function a pipeline can name`
 
 <a id="pyplot"></a>
 
@@ -7807,7 +8239,7 @@ from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them an
 
 - Pure.
 - Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape.
-- Example: `avg_pool2d_stated<2, 2, 0>(input, [N, C, H, W])` gives `[N, C, H/2, W/2]`
+- Example: `avg_pool2d_stated<2, 2, 0>(input, [2, 3, 8, 8])` gives `the extents are input's [N, C, H, W]; the result is [N, C, H/2, W/2]`
 
 #### `max_pool2d_grad`
 
@@ -8300,8 +8732,13 @@ grad: (f: F) => Gradient<F> when is_function::<F>()
 The gradient function of `f`: it takes the parameters of `f` and gives the gradient of `f`'s
 result with respect to its first `with` parameter, in the type of that parameter.
 
-- Example (a fragment, not compiled): `let loss_grad = grad(loss)`
-- Why it is not compiled: `loss` must have a `with` parameter for its gradient to exist, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { w * x })
+    loss_grad<3.0>(2.0)
+```
+- Gives: `2.0: the derivative of w * x with respect to w is x`
 
 #### `grad`
 
@@ -8314,8 +8751,13 @@ differentiated and the second is handed back unchanged, so the gradient function
 `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`. `has_aux` has to be the constant `true`:
 the pair is split, or the writer means the plain form and writes `grad(f)`.
 
-- Example (a fragment, not compiled): `let loss_grad = grad(loss, has_aux: true)`
-- Why it is not compiled: the function must return a pair whose first element is the loss, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
 
 #### `with_grad`
 
@@ -8326,8 +8768,13 @@ with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 
-- Example (a fragment, not compiled): `let step = with_grad(loss)`
-- Why it is not compiled: `loss` must have a `with` parameter for its gradient to exist, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x })
+    step<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): the value at w = 3, then the derivative x = 2`
 
 #### `with_grad`
 
@@ -8339,8 +8786,13 @@ The value, the auxiliary value and the gradient of a function whose result is `(
 the pair the function gives is returned whole, followed by the gradient --
 `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
 
-- Example (a fragment, not compiled): `let step = with_grad(loss, has_aux: true)`
-- Why it is not compiled: the function must return a pair whose first element is the loss, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: true)
+    step<3.0>(2.0)
+```
+- Gives: `((6.0, 3.0), 2.0): the pair, then the derivative`
 
 <a id="laws"></a>
 
@@ -8615,7 +9067,13 @@ space, and the empty tuple stands for it: a value that carries no data and that 
 zero_tangent: (x: T) => Tangent<T>
 ```
 
+A zero of the tangent type of `x`. The tangent of a tuple and of a struct is taken member by
+member, in the member's own place, and a zero of that has the same shape; a literal cannot head a
+computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits for the transform
+that lifts one, and a type the arms below do not cover is refused where the types meet.
+
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `zero_tangent(1.0)`
 
 #### `mul_jvp`
 
@@ -8722,7 +9180,7 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 #### `append_tangent`
 
 ```camel
-append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+append_tangent: (dxs: T[], dv: T) => T[]
 ```
 
 The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
@@ -8948,6 +9406,7 @@ avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, pa
 for the reason `avg_pool2d_over` gives.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `avg_pool2d_stated_over([1.0, 2.0, 3.0, 4.0], [1, 1, 2, 2], 2, 2, 0)`
 
 #### `avg_pool2d_over`
 
@@ -8993,7 +9452,7 @@ bn_flat_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))` gives `[2, 3, 20]`
+- Example: `bn_flat_extents(full([2, 3, 4, 5], 0.0))` gives `[2, 3, 20]`
 
 #### `bn_sample_extents`
 
@@ -9004,6 +9463,7 @@ bn_sample_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_sample_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])`
 
 #### `bn_channel_extents`
 
@@ -9014,6 +9474,7 @@ bn_channel_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_channel_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])`
 
 #### `bn_xhat`
 
@@ -9025,6 +9486,7 @@ bn_xhat: (x: T[...], eps: float) => T[...] when is_float::<T>()
 variance being the biased one the operator normalizes with.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_xhat([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0.001)`
 
 #### `bn_scale`
 
@@ -9035,6 +9497,7 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_scale([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [1.0, 1.0, 1.0], 0.001)`
 
 #### `bn_tangents`
 
@@ -9046,6 +9509,7 @@ The three results' tangents as the tuple the operator answers: a rule's right si
 of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_tangents([1.0], [2.0], [3.0])`
 
 <a id="rulesets.vmap"></a>
 
@@ -9342,10 +9806,9 @@ vmap_argmax_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 `argmax<axis, keepdims>(xs)` batched: each row's position of its largest element along the
 axis it was given. The positions are `int` whatever the operand's element is, so the type this
 function is generic in is the operand's (`T`), not its result's.
-    // [1, 2]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[1, 2]`
 
 #### `vmap_argmin_axis`
 
@@ -9355,10 +9818,9 @@ vmap_argmin_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 
 `argmin<axis, keepdims>(xs)` batched: each row's position of its smallest element along the
 axis it was given, with the earlier position on a tie.
-    // [0, 0]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[0, 0]`
 
 ### The reductions over every axis
 
@@ -9658,6 +10120,20 @@ one that runtime has (`'none'` switches the check off).
 - Example: `export_model<out: "/tmp/model.onnx", dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])`
 - Example: `export_model<out: "/tmp/model.onnx", target: "onnxruntime-cpu">(func (x: float) { x * 2.0 }, 2.0)`
 
+#### `export_model`
+
+```camel
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+Writes the model of the program's `main` (or of the one `export_model` call it makes) as an
+ONNX file, translating the function `main` refers to itself. `out` overrides the file the
+`out` argument of `export_model` names (then exactly one call is allowed) and names the file
+when the program makes no request. The three readings below print to standard error and
+change nothing the exporter does: `trace` every lowered call with the facts of its arguments,
+`dump` the simplified graph that is translated (as `std::rgir` does), `prep_stats` the size of
+the function when the export receives it and after the export's own simplification.
+
 #### `save`
 
 ```camel
@@ -9714,5 +10190,12 @@ the kernel reads the arguments as the function's parameter list.
 
 - With effects: the effect of the model's function.
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
-- Example (a fragment, not compiled): `2.0->run<model: m>`
-- Why it is not compiled: `m` is the model the paragraph above names: `model` answers a fallible value (`Model<F>!`), so a one-line example cannot obtain the `Model<F>` that `run` takes, and the file form is read against a program that has already matched the model's error
+- Example:
+
+```camel
+match model(func (x: float) { x * 2.0 }, 2.0) {
+        case error e => { }
+        case m => 2.0->run<model: m>
+    }
+```
+- Gives: `what the model answers: 4.0, read by the runtime it targets`

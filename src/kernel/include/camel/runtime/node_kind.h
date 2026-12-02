@@ -31,12 +31,8 @@ constexpr gc_off_t kInvalidOffset       = static_cast<gc_off_t>(-1);
 // The kinds of node. The numeric values are part of the graph model (docs/design/graph-model,
 // section 3.5) and must not be renumbered.
 //
-// Two values are reserved and never appear in a frozen graph (GCGraph):
-//  - Bind: nothing creates it; partial application is a closure (a FILL of a function value).
-//  - Dref: the front end's placeholder for a name whose target is not settled yet. It lives in
-//    build-time drafts only; encoding a graph that still holds one is an error
-//    (graph_encode.cpp, validateRuntimeGraphPayload).
-// Consumers of frozen graphs therefore do not handle either.
+// Bind is reserved and never appears in a frozen graph (GCGraph): nothing creates it yet. Consumers
+// of frozen graphs therefore do not handle it.
 enum class GCNodeKind : uint8_t {
     Data = 0,
     Port = 1,
@@ -55,7 +51,9 @@ enum class GCNodeKind : uint8_t {
     // 12 was the SYNC node, deleted: a statement's place in its `sync` block is a sync edge, and
     // the node it would need is not part of the model (docs/design/effects/edges.cn.md 5.3).
     Gate = 13,
-    Dref = 14, // build-time only, see above
+    // 14 was the DREF node, the front end's placeholder for a name not settled yet. It is the
+    // builder's own marker now (compile/gir/draft_graph_builder.h) and no graph or draft holds a
+    // node of that kind; the number is not reused.
     // A loop (design principles 3.10; docs/design/graph-model 3.5, the LOOP card):
     // Norm inputs the array (For, ForWhile) then the k first values of the state; With inputs
     // the results of its two regions and the round port; Ctrl inputs ordering. Its condition

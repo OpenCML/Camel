@@ -13,22 +13,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { rootsOf } from './lib/source-roots.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// The prefixes of a part of scripts/lib/source-roots.mjs, as this table spells a prefix (under src/, with a slash).
+const prefixesOf = (part) => rootsOf([part], root).map((r) => r.dir + '/').filter((dir) => dir.startsWith('src/'))
 
 // Each part, the path prefixes it owns (the first match wins, so the narrower prefixes come first),
 // and its healthy range in thousands of code lines. `null` marks a part kept outside the core: the
 // frozen C++ references, the tools and the test passes.
 const PARTS = [
     { name: 'frozen references (C++ autodiff engine, C++ optimizer passes)', prefixes: ['src/stdlib/autodiff/', 'src/stdlib/std/cxx/', 'src/compile/src/gir/rule_templates.cpp'], range: null },
-    { name: 'test passes inside src', prefixes: ['src/stdlib/test/', 'src/stdlib/std/selftest/'], range: [0, 0] },
-    { name: 'tools', prefixes: ['src/tools/'], range: null },
-    { name: 'parse', prefixes: ['src/parse/'], range: [8, 12] },
-    { name: 'compile (syntax tree to graph, semantics)', prefixes: ['src/compile/'], range: [15, 20] },
-    { name: 'kernel (types, graph store and commit, operators, facts, runtime, modules)', prefixes: ['src/kernel/'], range: [30, 40] },
-    { name: 'backends (nvm, fvm, parallel, C++ codegen, builtin operators, printers)', prefixes: ['src/stdlib/std/'], range: [30, 35] },
+    // Only test::params and test::declared are left in src, so the range holds their 0.2k lines: a case brings its own test.cml, so their kernels must be registered in libcamel itself and cannot live in test.cmo (test/passes/test/module.cpp). The rest of the test passes are in test/passes/.
+    { name: 'test passes inside src', prefixes: prefixesOf('test-passes'), range: [0, 0.5] },
+    { name: 'tools', prefixes: prefixesOf('tools'), range: null },
+    { name: 'parse', prefixes: prefixesOf('parse'), range: [8, 12] },
+    { name: 'compile (syntax tree to graph, semantics)', prefixes: prefixesOf('compile'), range: [15, 20] },
+    { name: 'kernel (types, graph store and commit, operators, facts, runtime, modules)', prefixes: prefixesOf('kernel'), range: [30, 40] },
+    { name: 'backends (nvm, fvm, parallel, C++ codegen, builtin operators, printers)', prefixes: prefixesOf('backends'), range: [30, 35] },
     { name: 'transform skeleton (forward, transpose, batching)', prefixes: ['src/stdlib/transforms/'], range: [6, 8] },
-    { name: 'libraries (tensor, tiles, ONNX, rewrite, graph editing, small libraries)', prefixes: ['src/stdlib/'], range: [30, 35] },
+    { name: 'libraries (tensor, tiles, ONNX, rewrite, graph editing, small libraries)', prefixes: prefixesOf('libraries'), range: [30, 35] },
     { name: 'other', prefixes: ['src/'], range: null },
 ]
 const CORE = new Set(PARTS.filter((part) => part.range && part.range[1] > 0).map((part) => part.name))

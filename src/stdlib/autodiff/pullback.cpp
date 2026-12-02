@@ -1347,6 +1347,7 @@ class Backward final : public VjpBuilder {
     }
     std::optional<vjp_node_t> gradientOf(vjp_node_t node) const override;
     void accumulateGradient(vjp_node_t node, vjp_node_t gradient) override;
+    bool accumulateMemberGradient(vjp_node_t node, size_t index, vjp_node_t gradient) override;
     bool isActive(vjp_node_t node) const override;
 
   private:
@@ -1646,8 +1647,9 @@ void ForwardRewrite::followFunctionValues() {
         changed = false;
         std::unordered_set<gc_node_ref_t> arms;
         for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
-            if (draft().alive(id) && member(id) && kindOf(transaction_, id) == GCNodeKind::Join) {
-                arms.insert(draft().withInputsOf(id).begin(), draft().withInputsOf(id).end());
+            if (draft().alive(id) && member(id) && draft().view().isBranchValue(id)) {
+                const auto armResults = draft().view().armResultsOf(id);
+                arms.insert(armResults.begin(), armResults.end());
             }
         }
         for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
@@ -1675,8 +1677,8 @@ void ForwardRewrite::followFunctionValues() {
             const auto armGraphs = [&] {
                 std::unordered_set<GCGraph *> graphs;
                 for (gc_node_ref_t join = 0; join < draft().nodeSlotCount(); ++join) {
-                    if (draft().alive(join) && kindOf(transaction_, join) == GCNodeKind::Join) {
-                        for (gc_node_ref_t arm : draft().withInputsOf(join)) {
+                    if (draft().alive(join) && draft().view().isBranchValue(join)) {
+                        for (gc_node_ref_t arm : draft().view().armResultsOf(join)) {
                             if (kindOf(transaction_, arm) == GCNodeKind::Func) {
                                 graphs.insert(calleeOf(transaction_, arm));
                             }
@@ -3148,19 +3150,14 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
     if (machineryTangentTypeOf(valueType) == nullptr) {
         return;
     }
-    const std::vector<gc_node_ref_t> arms = copyOf(draft().withInputsOf(join));
+    const std::vector<gc_node_ref_t> arms = copyOf(draft().view().armResultsOf(join));
     if (arms.empty()) {
         return;
     }
     // The JOIN names the BRCH whose arms are regions of this graph.
-    const auto payload = draft().payloadOf(join);
-    if (payload.size() < sizeof(rt::GCJoinBody)) {
+    const gc_node_ref_t brch = draft().view().branchOf(join);
+    if (brch == kInvalidNodeRef) {
         fail("a branch JOIN has no BRCH");
-    }
-    const gc_node_ref_t brch = reinterpret_cast<const rt::GCJoinBody *>(payload.data())->brch;
-    const size_t armCount    = reinterpret_cast<const rt::GCJoinBody *>(payload.data())->armCount;
-    if (armCount != arms.size()) {
-        fail("a branch JOIN has a different number of arms than values");
     }
     // Each arm is a region of this graph; the values the arms read from outside them are the
     // ports of the pullback the branch returns. An arm's rewrite can introduce new reads (a
@@ -3451,6 +3448,32 @@ void Backward::accumulateGradient(vjp_node_t node, vjp_node_t gradient) {
     if (const auto primal = primalOf(node)) {
         accumulate(*primal, gradient);
     }
+}
+
+// The member-wise half of `accumulateGradient`, and the shape the accumulator already keeps
+// (`Tangent::elements`): one field's gradient goes into that field's own slot, and the fields
+// nobody wrote stay empty until `materialize` reads the whole gradient and puts the zero of each
+// of them in its place -- the same value the caller would have built member by member, with the
+// zero of every *other* member built once instead of once per read.
+bool Backward::accumulateMemberGradient(gc_node_ref_t node, size_t index, gc_node_ref_t gradient) {
+    const auto primal = primalOf(node);
+    if (!primal) {
+        return false;
+    }
+    Type *type = typeOf(forwardTransaction_, *primal);
+    if (!isAggregate(type) || index >= aggregateSize(type)) {
+        return false;
+    }
+    if (!active_.contains(*primal)) {
+        return true; // a value no parameter flows into: `accumulate` drops the gradient too
+    }
+    ++contributions_[*primal];
+    accumulateInto(
+        gradients_[*primal].elements[index],
+        aggregateElement(type, index),
+        gradient,
+        *primal);
+    return true;
 }
 
 bool Backward::isActive(vjp_node_t node) const {
@@ -3745,7 +3768,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
         const GCNodeKind kind = kindOf(forwardTransaction_, node);
         const Type *inputType = typeOf(forwardTransaction_, input);
-        if (kind == GCNodeKind::Join && kindOf(forwardTransaction_, input) == GCNodeKind::Brch) {
+        if (forward.view().isBranchValue(node) && forward.view().branchOf(node) == input) {
             return true;
         }
         if (kind == GCNodeKind::Brch) {
@@ -3799,14 +3822,10 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         if (active_.contains(read) || tainted_.contains(read)) {
             return true;
         }
-        if (kindOf(forwardTransaction_, read) == GCNodeKind::Join) {
-            const auto payload = forward.payloadOf(read);
-            if (payload.size() < sizeof(rt::GCJoinBody)) {
-                return false;
-            }
-            const auto *body = reinterpret_cast<const rt::GCJoinBody *>(payload.data());
-            for (size_t i = 0; i < body->armCount; ++i) {
-                const uint32_t region = forward.armRegionOf(body->brch, i);
+        if (forward.view().isBranchValue(read)) {
+            const gc_node_ref_t brch = forward.view().branchOf(read);
+            for (size_t i = 0; i < forward.view().armResultsOf(read).size(); ++i) {
+                const uint32_t region = forward.armRegionOf(brch, i);
                 if (region == 0) {
                     continue;
                 }
@@ -3911,24 +3930,21 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 }
             }
         }
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Join) {
-            const auto payload = forward.payloadOf(node);
-            if (payload.size() >= sizeof(rt::GCJoinBody)) {
-                const auto *body = reinterpret_cast<const rt::GCJoinBody *>(payload.data());
-                for (size_t i = 0; i < body->armCount; ++i) {
-                    const uint32_t region = forward.armRegionOf(body->brch, i);
-                    if (region == 0) {
-                        continue;
-                    }
-                    for (gc_node_ref_t read : externalInputsOf(forwardTransaction_, region)) {
-                        if (readsActive(read, readsActive)) {
-                            inputActive = true;
-                            break;
-                        }
-                    }
-                    if (inputActive) {
+        if (forward.view().isBranchValue(node)) {
+            const gc_node_ref_t brch = forward.view().branchOf(node);
+            for (size_t i = 0; i < forward.view().armResultsOf(node).size(); ++i) {
+                const uint32_t region = forward.armRegionOf(brch, i);
+                if (region == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t read : externalInputsOf(forwardTransaction_, region)) {
+                    if (readsActive(read, readsActive)) {
+                        inputActive = true;
                         break;
                     }
+                }
+                if (inputActive) {
+                    break;
                 }
             }
         }

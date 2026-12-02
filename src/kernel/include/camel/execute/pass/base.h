@@ -193,11 +193,12 @@ bool passListEndsWithoutExecuting(
  * True when the pipeline asks for the kernel-timing table (`std::profile opstats=true`).
  *
  * A module's kernel map is built while the program compiles, so the module can install its timing
- * trampolines only if the flag is set before the first module is parsed -- which is why this reads
- * the pipeline's words rather than waiting for the pass to be built
- * (`camel::profile::setKernelTiming`).
+ * trampolines only if the flag is set before the first module is parsed -- which is why this asks
+ * before the pass is built (`camel::profile::setKernelTiming`). The value is read the way the
+ * dispatch reads it: through the pass's declaration (design principles 9.3), not as text.
  */
-bool pipelineAsksKernelTiming(const std::vector<std::string> &passes);
+bool pipelineAsksKernelTiming(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
 
 /**
  * The warning RuntimeDiag::PassesNeverRun for the passes written after the first consuming pass
@@ -241,6 +242,9 @@ struct PassRunResult {
     // provisional set until the caller settles.
     const camel::runtime::Program *program = nullptr;
     bool changed                           = false;
+    // An execution pass that succeeded leaves no program: it ran, and what is left is the empty
+    // graph. Every other `program == nullptr` is a failure.
+    bool executedTheProgram = false;
 };
 
 /// Runs the pass `spec` (as the pipeline writes it: `name key=value ...`) on `program`,
@@ -252,8 +256,8 @@ struct PassRunResult {
 /// once, by the driver, and is not lost with the inner pass.
 PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec,
-    const camel::core::context::context_ptr_t &ctx, std::ostream &os,
-    GraphIRPass *caller = nullptr);
+    const camel::core::context::context_ptr_t &ctx, std::ostream &os, GraphIRPass *caller = nullptr,
+    const camel::runtime::GCGraph *entry = nullptr);
 /// The source spelling of an operator URI: a pipeline writes `std::opt` for the operator
 /// `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::` (the module separator is the
 /// first colon -- `module:name`, pass_declarations.h). It is the same rule read backwards, and it

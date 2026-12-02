@@ -1,14 +1,14 @@
 /**
  * A `when` that reads a run-time value is not a compile-time predicate: the condition calls a
- * function whose body reads a module-level `var`, so its value only exists once the program
- * runs and the declaration is reported, never taken as true (design principles 4.4).
+ * function whose body writes the console, so its value only exists once the program runs and the
+ * declaration is reported, never taken as true (design principles 4.4). The body used to read a
+ * module-level `var`; a module's top level holds none (design principles 205), and the console is
+ * the run-time effect that is always there.
  */
 
-var counter = 0
-
 func bump() => bool sync {
-    counter = counter + 1
-    return counter > 0
+    println('bump')
+    return true
 }
 
 func bad(x: int) => int when bump() {

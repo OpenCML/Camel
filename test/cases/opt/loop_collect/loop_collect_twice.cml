@@ -1,0 +1,33 @@
+/// A loop that collects one residual per round, called twice: each call starts from its own `[]`.
+///
+/// The array the loop state starts from is the literal `[] as float[]`, and the loop builder gives
+/// that state a private copy of it (`:struct/copy_arr`), so the rounds append to the copy in place
+/// while the literal the program wrote stays the constant it is. Both calls therefore collect three
+/// residuals of their own, and the second call's list is not the first one's: `l2` is 108.0.
+///
+/// A fold that put a constant in the place of `:struct/copy_arr` would leave every run of the graph
+/// one array, and the in-place append would carry the first call's residuals into the second: the
+/// run prints nine residuals and `l2 216.0`. The two readings are four lines apart, and the
+/// difference is the private copy.
+import { slice, sum } from tensor
+
+func forward(xs: float[3, 4]) => (float[], int) {
+    return loop acc = [] as float[], k = 0 as int while k < 3 do {
+        (acc->append<sum(slice(xs, 0, k, k + 1))>, k + 1)
+    }
+}
+
+func loss(xs: float[3, 4]) => float {
+    let (acc, k) = forward(xs)
+    let _ = k
+    return sum(acc * acc)
+}
+
+func main() sync {
+    let xs = [[1.0, 2.0, 3.0, 4.0], [2.0, 0.0, -1.0, 1.0], [0.5, 0.5, 0.5, 0.5]] as float[3, 4]
+    println('l1 {}'->format<loss(xs)>)
+    println('l2 {}'->format<loss(xs)>)
+    let (acc, k) = forward(xs)
+    println('rounds {}'->format<k>)
+    println('residuals {}'->format<acc>)
+}

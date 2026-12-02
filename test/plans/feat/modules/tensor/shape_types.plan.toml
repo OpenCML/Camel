@@ -93,7 +93,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_types/ok.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -115,7 +115,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_types/dtype_and_shape.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -127,7 +127,7 @@ case = "../../../../cases/modules/tensor/shape_types/reshape_gives_shape.cml"
 args = ["${case}"]
 envs = ["X=test/cases/modules/tensor/shape_types/x3.npy"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -138,7 +138,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_types/as_checked.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_contains = ["3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

@@ -4,11 +4,19 @@
 /**
  * What a merge of a batch reads, in one place: the plans `node scripts/test.js --changed --list`
  * names for the change against the integration tip the batch started from, read whole, and the back
- * ends `--changed --list-backends` names, on the fast layer. The merge seat (`scripts/merge-batch.mjs`)
- * asks it of the merged tree; `node scripts/test.js --as-merge` asks it of a branch rebased on that tip
- * and reads exactly that, so a branch handed in that way has already been read as the merge would read it.
- * A selector that cannot answer is an error, never an empty selection.
+ * ends `--changed --list-backends` names, on the two layers of those plans (`MERGE_TIER`). The merge
+ * seat (`scripts/merge-batch.mjs`) asks it of the merged tree; `node scripts/test.js --as-merge` asks
+ * it of a branch rebased on that tip and reads exactly that, so a branch handed in that way has
+ * already been read as the merge would read it. A selector that cannot answer is an error, never an
+ * empty selection.
+ *
+ * Why two layers and not the fast one: a plan's slow entries are the ones the fast layer never
+ * starts, so a merge that read only the fast layer could push a slow red nobody had seen -- five of
+ * them arrived that way in one night. The layers not read are the ones no merge can stand for: the
+ * milestone entries are read at a milestone, and the debug entries need a Debug build.
  */
+
+export const MERGE_TIER = 'fast,slow'
 
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -30,7 +38,7 @@ function ask(tree, base, flag, changedFiles) {
     return run.stdout || ''
 }
 
-/** The plans the change touches, relative to the tree. */
+/** The plans the change touches, relative to the tree: the selector's answer, and nothing added here. */
 export function selectedPlans(tree, base, changedFiles = null) {
     const plans = []
     for (const raw of ask(tree, base, '--list', changedFiles).split(/\r?\n/)) {
@@ -52,5 +60,5 @@ export function selectedBackends(tree, base, changedFiles = null) {
 }
 
 export function mergeSelection(tree, base, changedFiles = null) {
-    return { plans: selectedPlans(tree, base, changedFiles), backends: selectedBackends(tree, base, changedFiles), tier: 'fast' }
+    return { plans: selectedPlans(tree, base, changedFiles), backends: selectedBackends(tree, base, changedFiles), tier: MERGE_TIER }
 }

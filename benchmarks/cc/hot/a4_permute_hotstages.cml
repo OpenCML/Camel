@@ -1,0 +1,30 @@
+// A4 permute, the program calls the stages on its own hot function: `permute->opt::fold->opt::cse->
+// opt::inline->opt::dce` is applied to `permute` inside `main` before the recursion starts.
+import opt
+
+func swap(var v: int[], i: int, j: int) => int sync {
+    let t = v[i]
+    v[i] = v[j]
+    v[j] = t
+    return 0
+}
+
+func permute(var v: int[], k: int) => int sync {
+    return if k == 0 then 1 else {
+        let k1 = k - 1
+        let first = permute(v, k1)
+        let r = loop i = k1, total = first while i >= 0 do {
+            swap(v, k1, i)
+            let sub = permute(v, k1)
+            swap(v, k1, i)
+            (i - 1, total + sub)
+        }
+        1 + r.1
+    }
+}
+
+func main(n: int) sync {
+    var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    let hot = permute->opt::fold->opt::cse->opt::inline->opt::dce !! permute
+    println(hot(v, n))
+}

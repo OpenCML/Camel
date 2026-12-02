@@ -48,7 +48,7 @@ case = "../../../cases/compile/array_alias/as_shape_check.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["2"]
+expect_stdout_matches = ["^2$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -72,7 +72,7 @@ case = "../../../cases/compile/array_alias/var_widening.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["4"]
+expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 

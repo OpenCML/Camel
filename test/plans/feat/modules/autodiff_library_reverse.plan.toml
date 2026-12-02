@@ -154,7 +154,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
-desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` lists as a known difference and no plan pins."
+desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` compares against the library."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
 args = ["${case}", "std::nvm"]
@@ -379,12 +379,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refusal_names_the_variable"
-desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables."
+desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables. 本条原测库对"写捕获变量并读回"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["a variable that may hold a value derived from the differentiated parameter", "Gradients do not flow through variables"]
+expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
+expect_diagnostic_line = 10
+expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -455,12 +457,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_write_in_loop"
-desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make."
+desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make. 本条原测库对"循环体里一次写捕获变量的调用"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_write_in_loop.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "a loop body builds its members one at a time"]
+expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
+expect_diagnostic_line = 8
+expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -758,5 +762,120 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_runs_once_with_a_loop"
+desc = "A statement of a differentiated function (a write of a module variable and a print) runs once in the forward pass whether the function has no loop, holds a `loop ... for`, or calls a recursion that is lifted as a loop: the library writes the variable once in each, as the engine does, with the same values. The lifted loop and the lifted call wait for the statements the original waited for; before, the forward half dropped them with no diagnostic."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_dropped_with_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["effect_dropped no_loop=1 loop=1 recursion=1", "effect_engine no_loop=1 loop=1 recursion=1", "effect_values agree=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_in_callee_of_looped_body"
+desc = "A call to a function that writes a module variable (and answers an `int`, so its answer has no tangent space), in the body of a function that holds a loop, under the library: the value 3.71 and the gradient 2.8 at w = 0.9 and x = 1 (s1 = w x + 1, s2 = w s1 + 2, ds2/dw = s1 + w x). The lifted call and the forward half's copy of it keep the write mask of the original, so the call answers its value followed by the variable's new version; before, the pass stopped with an internal error naming the graph."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_in_callee_of_looped_body.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["(3.71, 2.8)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.scalar_weight_in_tensor_loop"
+desc = "A scalar weight that scales a tensor state in a loop (`w - w * lr` for three rounds, `sum` of the result, `d/d lr = -3 (1 - lr)^2 (1 + 2) = -7.29` at lr = 0.1 and w = [1, 2]) under the library, the engine and a central difference. The reverse loop's accumulator for the scalar weight takes the per-element cotangent reduced to the weight's own shape; it took the tensor and read it as a number (a denormal about 1e-309 that changed from run to run)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scalar weight  library (2.1870000000000003, -7.290000000000001) engine (2.1870000000000003, -7.290000000000001) fd_agrees true", "rank-1 weight  library (2.1870000000000003, [-7.290000000000001]) engine (2.1870000000000003, [-7.290000000000001])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.or_in_stop_condition"
+desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library against the engine and a central difference: three rounds at w = 0.9 read (3.439, 5.23), and a run that stops on the value (w = 2, stops at 127) reads (127.0, 321.0). The function the library lifts is the recursion's own copy with the weight as a parameter, so a call it makes of itself stays a recursion and is lifted as the loop it is; the condition is a branch of its own that yields a `bool`, built by the forward half as it builds any branch it meets. It was refused with `jvp has no forward transform for this function`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_or_in_stop_condition.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["or_stop three_rounds library=(3.439, 5.23) engine=(3.439, 5.23) fd_agrees=true", "or_stop value_stops library=(127.0, 321.0) engine=(127.0, 321.0) fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.helper_call_in_recursion"
+desc = "A call to a helper function of the program inside the step of a recursion (`run(i + 1, halve(x) * w + 1.0)`) under the library against the engine and a central difference: value 1.743625, gradient 1.25375 at w = 0.9. A helper that does not call itself and runs no statement is copied as its body before the function is lifted, so a branch or a loop round holds the arithmetic and no call whose cut it could not hold. It was refused as `a call to a function that answers the pair`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_helper_call_in_recursion.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["helper_call library=(1.743625, 1.25375) engine=(1.743625, 1.25375) fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_output_times_weight"
+desc = "The output of a `loop` over a tensor state multiplied by a weight the loop never reads (`sum(h * m.wo)`) under the library against the engine and a central difference on one entry of the weight. The tangent of that product reads the loop's value and the tangent of a parameter, so the backward half computes it after the loop and only the loop's value crosses the cut. It was refused with `the value half reads the tangent of parameter 0`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_output_times_weight.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["loop_output value=-0.018853277854908063 engine_agrees=true fd_wo0_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.tuple_state_while_write"
+desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against the engine and a central difference: the write is made once by each, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop. It was refused with `this loop is on the chain the exit reads and neither half has a value for it`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_tuple_state_while_write.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["tuple_state value=0.8332879857347203 engine_agrees=true fd_agrees=true writes library=1 engine=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_local_tensor_start"
+desc = "A tensor built inside the differentiated function from a literal (`[1.0, 2.0] as f64[]`) and passed as the start of a recursion, under the library: refused with its reason, naming the operator whose result the call passes (`:op/cast`) and which the lift did not make; it was refused with `jvp has no forward transform for this function` and nothing more. The same tensor passed in as an argument is accepted."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_local_tensor_start.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["jvp cannot differentiate through an argument of a call with no lifted form", "the result of the operator :op/cast"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.branch_chain"
+desc = "A branch whose arms read the tangent of a branch computed before it, under the library against the engine: `k = if x > 0 then 2x else 1 + x`, `m = if k > 3 then k x else k + x^2`, `f = m k` has gradient 108.0 at 3, 14.0 at 1 and 6.0 at -2. The backward half builds the first branch from its enum before it opens the second; an arm of the second hands a cotangent to the first branch's answer, which the branch answers beside the stop's cotangent."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_branch_chain.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["chain at 3 engine=108.0 library=108.0", "chain at 1 engine=14.0 library=14.0", "chain at -2 engine=6.0 library=6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

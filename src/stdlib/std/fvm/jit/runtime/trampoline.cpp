@@ -705,6 +705,32 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
                 }
                 break;
             }
+            case OpCode::LEN: {
+                // The length of an array. The encoding is the operator's own
+                // (operators/struct.cpp `__len_arr__`: an Int64 through `toSlot`); `sort` stays an
+                // operator. A `fastop` is signed: a negative index is a
+                // static-area slot, whose value is not in the frame. The graph may be absent where
+                // this helper runs (a body compiled for fault isolation need not carry one), and
+                // then the slot cannot be read at all: that is a compiler defect, reported the way
+                // the other cases report one rather than by a null dereference.
+                const data_idx_t srcIdx = bc.fastop[0];
+                Array *arr              = nullptr;
+                if (srcIdx < 0) {
+                    const auto *graph = frame->graph();
+                    if (graph == nullptr || graph->staticArea() == nullptr) {
+                        throw std::runtime_error(
+                            "LEN opcode on a static operand without a static area in JIT helper.: "
+                            "the dispatch reached a case no handler covers");
+                    }
+                    arr = reinterpret_cast<Array *>(
+                        graph->staticArea()->data()[static_cast<size_t>(-srcIdx)]);
+                } else {
+                    arr = frame->get<Array *>(srcIdx);
+                }
+                result = toSlot(static_cast<Int64>(arr->size()));
+                break;
+                break;
+            }
             case OpCode::ACCS: {
                 const TypeCode srcCode = frame->codeAt(bc.fastop[0]);
                 const auto index       = static_cast<size_t>(bc.fastop[1]);

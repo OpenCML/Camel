@@ -1,0 +1,76 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// perf-bounds variant of `benchmarks/parallel/cases/kfold.cml`: the same work, wrapped in the two
+// spans the bound is read from. The original case is not touched.
+//
+//   T1        the whole work (the eight folds' training and scoring, and the fold over their
+//             losses), as one `time::timed` span, run with `std::prl -t 1`.
+//   T_serial  this program's serial segments, summed. It has one: a single fold's training passes
+//             -- round g + 1 reads the weights round g wrote, so one fold is sequential; the eight
+//             folds share nothing, which is the parallel part. The second span below measures
+//             exactly one fold (`train_fold(0, n, epochs)`); the folds do the same number of rounds
+//             by construction (`block = n / 8`), so one fold stands for all of them.
+//
+// `--arg n=` samples and `--arg epochs=` passes, as the original.
+
+import { timed } from time
+
+func x0_at(i: int) => float {
+    return float((i * 37 + 11) % 23) / 23.0
+}
+
+func x1_at(i: int) => float {
+    return float((i * 53 + 7) % 29) / 29.0
+}
+
+func noise_at(i: int) => float {
+    return (float((i * 97 + 13) % 13) / 13.0 - 0.5) * 0.3
+}
+
+func y_at(i: int) => float {
+    return 2.0 * x0_at(i) - 1.5 * x1_at(i) + 0.25 + noise_at(i)
+}
+
+func train_fold(fold: int, n: int, epochs: int) => float sync {
+    let block = n / 8
+    let lo = fold * block
+    let train_n = n - block
+    var w0 = 0.0
+    var w1 = 0.0
+    var b = 0.0
+    let end = epochs * train_n
+    loop g = 0 while g < end do {
+        let idx = g % train_n
+        let i = if idx < lo then idx else idx + block
+        let err = (w0 * x0_at(i) + w1 * x1_at(i) + b) - y_at(i)
+        w0 = w0 - 0.01 * err * x0_at(i)
+        w1 = w1 - 0.01 * err * x1_at(i)
+        b = b - 0.01 * err
+        g + 1
+    }
+    var loss = 0.0
+    loop j = 0 while j < block do {
+        let i = lo + j
+        let d = (w0 * x0_at(i) + w1 * x1_at(i) + b) - y_at(i)
+        loss = loss + d * d
+        j + 1
+    }
+    return loss / float(block)
+}
+
+func run(n: int, epochs: int) => int sync {
+    let losses = [ train_fold(f, n, epochs) for f in 0 .. 8 ]
+    let total = loop acc = 0.0 for v in losses do acc + v
+    return int(total / 8.0 * 1000000.0)
+}
+
+func main(n: int, epochs: int) sync {
+    let (total, total_ns) = timed(func (u: int) => int { run(n, epochs) }, 0)
+    // the serial segment: one fold, in the same micro-unit the loss is printed in
+    let (one, serial_ns) = timed(func (u: int) => int { int(train_fold(0, n, epochs) * 1000000.0) }, 0)
+    println(total)
+    'BOUNDS program=kfold total_ns={} serial_ns={} segments=1 check={}'
+        ->format<total_ns, serial_ns, total + one>
+        ->println
+}

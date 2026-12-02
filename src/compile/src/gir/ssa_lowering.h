@@ -40,7 +40,20 @@ enum class LoweringClass {
     Captured,
     ExportedValue,
     PathWrite,
-    VarArgument
+    VarArgument,
+    /// An arm of a value-position branch whose arm hands the JOIN a value of another type: the
+    /// JOIN has one slot and every arm hands it the same shape, so an arm whose value does not fit
+    /// that shape has no answer here. The graph built for it breaks its edge invariants, which is a
+    /// defect of the compiler and not a report a reader can act on, so the shape is refused by name
+    /// before the graph is written.
+    ArmValueType,
+    /// An arm that reads a value built in the other arm: both arms write one `var`, and the second
+    /// arm's write takes the value the first arm left instead of the one the name entered the
+    /// branch with. The node runs only when the first arm is taken while the second reads it
+    /// whenever it runs, which the branch-arm invariant refuses (branch_arms.cpp). A graph that
+    /// holds one is a defect of the compiler and not a report a reader can act on, so the shape is
+    /// refused by name before the graph is written.
+    ArmCrossingValue
 };
 
 /// The class's name as the refusal prints it.

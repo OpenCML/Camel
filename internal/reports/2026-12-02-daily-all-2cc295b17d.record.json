@@ -1,0 +1,81 @@
+{
+ "kind": "daily-all",
+ "date": "2026-12-02",
+ "tip": "2cc295b17d43b2443742bce8bdabb519b199f02d",
+ "measured_tip": "2cc295b17d43b2443742bce8bdabb519b199f02d",
+ "tier": "all",
+ "scope": "test/plans (the whole plan tree) only: -Plan test/plans -Tier all -Backends all; the perf/** and stress directories the whole tree leaves out are NOT part of this reading",
+ "jobs": 8,
+ "host": "the build host (88zjwei), the merge seat's checkout at 2cc295b17d; build 15.2 s, plan 1142.8 s, wall 20m32s",
+ "red_table": "2026-12-02-daily-all-2cc295b17d-reds.tsv",
+ "red_table_format": "plan\\ttest",
+ "red_table_rows": 25,
+ "red_table_plans": 20,
+ "reading": {
+  "total": 16588,
+  "pass": 16360,
+  "fail": 25,
+  "skip": 166,
+  "known": 37,
+  "killed_by_signal": 1,
+  "reds_by_tier": {
+   "slow": 24,
+   "fast": 1
+  },
+  "skips_by_tier": {
+   "fast": 23,
+   "slow": 112,
+   "milestone": 31
+  },
+  "load_before": [
+   14.12
+  ],
+  "load_after": [
+   32.58
+  ],
+  "load_note": "the run's output carried the 1m load only (14.12 before, 32.58 after); the host carried other plan runs while this one ran, so every timing column is not comparable to a quiet-host reading -- the names are"
+ },
+ "comparison": {
+  "with": "2026-12-01-daily-all-e1886afacb-reds.tsv",
+  "comparable": true,
+  "why": "same selection: -Plan test/plans -Tier all, both taken with every back end read",
+  "added_raw": 9,
+  "gone_raw": 11,
+  "added_note": "the 9 added are named in new_reds; the 11 gone are named in vanished_reds",
+  "new_entries": "16588 entries against the 16559 of the previous reading: +29. Two plan files arrived (test/plans/feat/compile/long_expression.plan.toml, test/plans/feat/runtime/pass_call_in_program.plan.toml -- 8 entries written there) and no plan file left; the remaining entries are sweep/back-end copies of plans that changed between the two tips. They are counted apart from the reds and are not part of new_reds.",
+  "between_the_two_tips": "the previous same-selection reading is the 12-01 23:20 one at e1886afacb; the reminder that speaks of fifty hours points at the 11-30 daily reading instead, whose selection differed (it included perf/**), so it cannot be compared with this one",
+  "plugin_note": "the \"fifty hours\" in the reminder is the 11-30 reading (different selection, not comparable); the newest same-selection reading is 12-01 23:20, e1886afacb, and this table is compared with that one"
+ },
+ "new_reds": [
+  "compile.diag_catalog\tcatalog.doc_is_generated",
+  "consistency.new_values\tnew_values.sort_rebinding.graph",
+  "docs.links\tdocs.snippets_compile",
+  "docs.tutorial_images\tdocs.tutorial_images.current",
+  "linear.order_edges_regions\torder_edges_regions.gir",
+  "modules.stdlib_registry\tregistry.no_env_switches",
+  "runtime.graph_draft_ledger\truntime.graph_draft_ledger.never_rises",
+  "tools.debugger\tdebugger.dap_session",
+  "tools.load_class\tload_class.shared_place"
+ ],
+ "vanished_reds": [
+  "compile.ref\tref.foreach_gives_back.fvm",
+  "compile.ref\tref.foreach_gives_back.jit",
+  "compile.ref\tref.foreach_gives_back.nvm",
+  "compile.ref\tref.foreach_gives_back.prl",
+  "linear.ref_handle_capture\tref_handle_capture.runs",
+  "modules.stdlib_registry\tregistry.docs_complete",
+  "para.core\tclosure_capture_gives_its_box_back.fvm",
+  "para.core\tclosure_capture_gives_its_box_back.jit",
+  "para.core\tclosure_capture_gives_its_box_back.nvm",
+  "para.core\tclosure_capture_gives_its_box_back.prl",
+  "tools.plan_refs\tplan_refs.closure_holder"
+ ],
+ "killed_by_signal": "feat.tools.exit_reporting / runner.exit_reporting_names_the_signal: the case is red in this reading and red in the previous one too, so it is not an arrival; its probe is killed by its own 200 ms limit rather than reporting a timeout (see the reading note)",
+ "note": "The tree was clean before the run (status 0) and after it; no develop publish, this is a reading. Everything is named, nothing is timed for publication.",
+ "known_inside_reds": "the 37 known (xfail) entries and the one killed-by-a-signal entry are not rows of this table; the table is the 25 that failed",
+ "new_red_causes": {
+  "compile.diag_catalog catalog.doc_is_generated": "generated page is stale: test/cases/.../race_with_a_recursive_arm_is_an_each.cml had its comment rewritten and docs/diagnostics.md embeds that source; `node scripts/diagnostics-catalog.mjs --verify-doc` fails at this tip and `--write` changes exactly those five lines. Mechanical: regenerate and land.",
+  "graph-record cluster": "consistency.new_values.sort_rebinding.graph, linear.order_edges_regions.gir, runtime.graph_draft_ledger.never_rises, tools.load_class.shared_place, tools.debugger.dap_session read graph shape or node counts; the constant-read change that landed in this window removes one copy node per read, so their records move with it.",
+  "not attributed": "docs.links.docs_snippets_compile and docs.tutorial_images.current are not shape records; no cause claimed here."
+ }
+}

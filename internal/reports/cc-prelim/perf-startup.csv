@@ -1,0 +1,10 @@
+column,ms,ms_opt
+nvm,26.049999999999997,144
+fvm,25.9,141.55
+jit,26.1,140.7
+prl,31.9,160.8
+cpp,2397.3,2331.4
+cpython,,
+node,,
+gxx,,
+tensor,,
