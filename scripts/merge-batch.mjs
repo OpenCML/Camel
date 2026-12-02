@@ -1241,7 +1241,7 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     const known = parseRedTable(baseline.text)
     const { intermittent, newReds } = judgeReds(record.reds, known)
     process.stdout.write(
-        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from}); no build and no plan run\n`,
+        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records to the lane\'s tree)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from}); no build and no plan run\n`,
     )
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
@@ -1653,7 +1653,7 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write(
-        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
+        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records to the lane's tree` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
