@@ -488,7 +488,8 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 - `opt.cml:529` / `engine.cpp:1170` 的上限一轮内不重算（可越 `maxOwnerNodes`）同属这一批。
 **另**：`inline` 拒绝带捕获闭包那条用例**保留**，`desc` 要写"能力缺口，补上后此条翻转"（`D-1201-055` ⑤）。
 ## 2026-12-01T05:45:00+08:00 paper-numbers-scripts 落地；复制表白 30 行里 4 条翻成"可重跑"
-**落地**：lane/paper-numbers-scripts @ 29f633be28 与 	angent-arr 同车进尖；两件量具 q1-cell-reps.ps1（中位/极差/prl÷fvm 比值）与 	est-time-breakdown.ps1（槽位占用、
+**落地**：lane/paper-numbers-scripts @ 29f633be28 与 	angent-arr 同车进尖；两件量具 
+q1-cell-reps.ps1（中位/极差/prl÷fvm 比值）与 	est-time-breakdown.ps1（槽位占用、
 o-child、pre-spawn）都在尖上，ssa-residue-recount.ps1 也在尖上（车道补了 -SelfTest）。
 **翻格**：§3-4 → 可重跑·对过（真跑 ssa-residue-recount.ps1 -Rev 8e76dad555 ⇒ 64 / 1295 / 0，与页上逐字相同）；§4-4 → 可重跑·不可比（构建机真跑一次 16 槽：
 o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → 可重跑·不可比（真 CSV 是工作站产物、仓库里没有，只跑合成表自测）。
@@ -652,6 +653,34 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 - **表头校验**：`check-headers.mjs --dir internal/reports/cc-prelim` = 12/13 ok，唯一失败是 `perf-startup.csv` 少 4 个行标签（`cpython`/`node`/`gxx`/`tensor`），已转 `cap-probe` 补。
 
 ## 2026-12-02 15:20（协调者）perf-startup 表与 perf-bounds 量具
-\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\eps=3\）：\
+\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\
+eps=3\）：\
 vm 26.05/144.0\、\vm 25.9/141.55\、\jit 26.1/140.7\、\prl 31.9/160.8\、\cpp 2397.3/2331.4\（\g++ 13.1.0\，12 个程序里 10 个可链；\1\/\c2\ 因 \libcamel.lib\ 是 MSVC 修饰名、与 MinGW 的 Itanium 名对不上而不计入中位——修法是给 \std::cpp\ 缺的算子补独立翻译，不做 ABI 迁就）。\cpython\/\
-ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
+ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\
+eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
+
+## 2026-12-02 18:45（协调者）D 类 prelim 第一批与 D2 定义
+
+- **D 类 prelim（工作站 18:27:41–18:28:33，`kind=prelim-not-quiet`）**：D3 MLP n=64（8000 步）`-t 1` 中位 **0.427 s**（0.420–0.438）、`-t 20` 中位 **0.429 s**（0.422–0.432）⇒ **20 线程零收益，如实记**；D2 当前程序 `image-pipeline.cml`（batch 8、64 步）`-t 1` **0.420 ms/步**（26.88 ms）、`-t 20` **0.372 ms/步**（23.83 ms）、`cpu/wall -t 20 = 3.217`。`loss_last` 五发逐位同（`2.8102520310824275e-14`）、D2 sha 五发同（`7b6436b0…07d61`）。GEMM：`CAMEL_TENSOR_BLAS=ON` 但 `CAMEL_CBLAS_LIBRARY/INCLUDE_DIR = NOTFOUND` ⇒ **无系统 BLAS，走内置 `gemm_blocked.inl`**。身份：树 `28d89986de`、bin `ae0870c3df582844`、Release。
+- **D2 可核性硬证据**：`image-pipeline.numpy.py --steps 64` 的 sha 与 Camel **逐位相同** ⇒ 这格可核；同窗 `pipeline_ns` 110.30 ms（threads 1）/112.70 ms（threads 20），**Lang 比 NumPy 快 4.1×/4.7×**。
+- **D 类定义（决策者 `D-1202-206`，照 `DESIGN.md §2.4`）**：D1 = MLP n=2048（对 PyTorch eager）、**D2 = `image-pipeline.cml`（对 `image-pipeline.numpy.py`，标签 `image pipeline`，`tensor_peer = NumPy`）**、D3 = MLP n=64（对 PyTorch eager）；**LeNet 只留在 `perf-matrix-tensor-cells.csv` 作参考行，不是矩阵行**。**D2 进矩阵要与其他行同格**：分母 = 整段工作在 `std::nvm` 上的秒数、每种策略给相对 nvm 的加速比、`±opt` 两档都要；`ms/步`、`cpu/wall` 留 meta ⇒ D2 按此重测（19:00–19:40 窗）。
+- **`lane/cc-eval-readings-d2` 换底**：7 笔里 5 笔已在 integration（rebase 时 skipped），真交付 2 笔（`image-pipeline.cml` + numpy 对照、`mlp-cpu-wall-runner.ps1`）；旧枝名被 `D:\Temp\ssa-arm` 工作树 checkOut 占住，结果挂 `lane/cc-eval-readings-d2-rebased @ 524a29c391`（相对当尖 2 笔 / 3 文件），以此枝当车、补 `-AsMerge` 后入队。
+
+## 20:20 全 CC 计时口径统一（决策者定，所有计时工具按此改、冻结夜按此量）
+
+- **规模**：每个程序的规模按"**最快后端的被测段落在约 10–20 ms**"定（**不再是半秒**），**按程序各定、不统一 n**；`perf-matrix` 仍以 `std::nvm` 为基准。**10–20 ms 是"下限"对所有格成立**，作为"规模目标"**只用于类 A、B**。
+- **类 D 是性质轴、不缩**：D1 `n=2048`、D2 照定义、D3 `n=64`，只守"三数与统计"两条。
+- **类 C**：按"**独立工作足够让并行有意义**"逐程序定，守 10 ms 下限、**不缩到 10–20 ms**；**`prl` 5× 验收是单独读数**（归并 `1e8` 的固定程序），保持原规模、**不是矩阵格**。
+- **尺寸扫描**（`perf-b1-size`、`perf-e-size`）按设计变规模，不受 10–20 ms 约束，守三数与统计。
+- **每格三个数**：**启动**（整进程墙钟减 `main` 体）、**首次执行（冷）**、**稳态（其余各次）**；正文用稳态，补充材料给启动与冷启动。
+- **统计**：每格约 **10 次**、各后端**轮流交错**、**丢第一次**；正文报**中位数与 95% bootstrap 置信区间**，比值按**同轮配对 bootstrap**；补充材料给最小值与完整分布。**计时一律 `time::timed`**。
+- **"冷/稳态"在矩阵程序上的取法**：矩阵程序**一个进程只执行一次**，故 **第 1 次调用 = 冷（n=1、无 CI）**、**第 2–10 次 = 稳态（n=9、中位+95% CI）** —— 这与"丢第一次"是**同一个观测**，不是两套。meta 里写明"类 A/B 每进程只执行一次，故 first 只有 1 个值、无 CI"。
+- **每份 meta 一行标定**：`time::timed` 的**分辨率**与**单次开销**（**空 `timed` 调用重复量**）+ 对照语言时钟同样两个数（Python `time.perf_counter`、Node `process.hrtime.bigint`、C++ `std::chrono::steady_clock`，C++ 分"只读"与"含 `timed` 环绕"两种），并对照 10 ms 下限写"可忽略"。**Node 已实测**：分辨率 **100 ns（0.1 µs）**（1e6 次计数间隔取最小正差，正间隔 380 114 个、p50 100 ns、p99 200 ns）；单次开销**≤ 0.1 µs（低于刻度、以分辨率作上界）**，占 10 ms 下限 **1×10⁻⁵**。**那个 0 µs 不是"开销为零"**，不许当可忽略的证据。
+- **共享实现**：`benchmarks/cc/paper-data/timing-shared.mjs`（`cap-probe` 写、`651c2687da`、172 行）——`cellFromRuns(runs, {discard=1, resamples, level, seed})` → `{startup, first, steady}` 每段 `{n, discarded, median, lo95, hi95, min, values}`；另有 `summarise`/`bootstrapCI`/`pairedRatio`/`medianOf`/`clockOverhead`/`clockResolution`/`calibrationLine`。**单写者**：`perf-startup` 与 `crosslang` 都 import 它，**不许造第二套**；`scripts/lib/perf-ratio.mjs` 的 `spread`/`judge` **保留作性能闸门、不出论文数**；`crosslang-timing.mjs:229` 的私有 `median` 改为 `import { medianOf }`。
+- **`#jit` 的"遍时即编计入启动"**：现在**走 (a)**——`jit` 的机器码生成发生在 `pass/std::jit` 这一行内、时间线**没有可读分界**，故 meta 写明"本读数的启动不含这部分"；**(b) 由决策者的子代理 `dev-kinds` 实现**（`jit::compile` 改成遍时即编 ⇒ `--time-phases` 多一行 `pass/jit::compile`；profile 构建里加 `jit:compile` 计时，**只走 `CAMEL_PROFILE` 一个开关**），落地后**只换取数来源、不改口径**，补充材料的冷启动列从 `jit:compile` 取。
+
+## 21:30 枝的归属：`dm/core-hot-opt` 记在本事项名下
+
+- `dm/core-hot-opt`（决策者的开发枝：`timed` 不再误拒带可变形参的函数值、`hot` 交错版脚本与 `indirect` 变体）此前没有事项挂它，插件按"没有归属的分支"点名。
+- 记在本事项名下，因为它落尖后本事项的热函数四格读数才跑得起来（尖上缺 `a5_collatz_indirect.cml` 与交错版 `run_hot.sh`）。它仍是决策者那边的开发枝，经手不归协调者。
+- `lane/cc-prelim-window-mode` 也记在本事项下：它是读数窗口的 `-Mode formal|prelim` 改动（`benchmarks/cc/paper-data/mlp-cpu-wall-runner.ps1`）。

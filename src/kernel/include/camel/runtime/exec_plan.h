@@ -24,6 +24,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/facts/facts.h"
+#include "camel/ops/oper_shape.h"
 #include "camel/runtime/graph.h"
 
 #include <algorithm>
@@ -55,6 +56,9 @@ struct ExecNode {
     uint32_t normCount        = 0;
     uint32_t withCount        = 0;
     uint32_t armCount         = 0; // BRCH only
+    /// The operation a back end runs inline for this node, None when it runs as the operator it
+    /// names (`inlineShapeOf`, camel/runtime/node_operator.h).
+    camel::ops::OperShape shape = camel::ops::OperShape::None;
 
     std::span<const gc_node_ref_t> normInputs() const { return {norm, normCount}; }
     std::span<const gc_node_ref_t> withInputs() const { return {with, withCount}; }

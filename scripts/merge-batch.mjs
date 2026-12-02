@@ -183,6 +183,7 @@ import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
 import { isKnownRed, parseRedTable, planIdsOf, slowRedTable } from './lib/known-reds.mjs'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { MERGE_TIER, selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
+import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
@@ -695,6 +696,101 @@ function carryRecords(from, to) {
     if (fs.existsSync(summary)) fs.copyFileSync(summary, path.join(common, 'camel-read', `${to}.summary.json`))
 }
 
+/** The guard counts as the one line the batch prints: `<guard> <count>/<baseline>`. */
+function guardsTable(snapshot) {
+    return Object.keys(snapshot.counts)
+        .sort()
+        .map((name) => `${name} ${snapshot.counts[name]}/${snapshot.baseline[name] ?? '?'}`)
+        .join(', ')
+}
+
+/**
+ * Which lane of the batch raised a guard count: the first prefix of the merge chain whose counts are
+ * above the tip's own, the same walk the build search makes to name the lane that does not build.
+ * Answers '' when no prefix shows it (a count the tip itself already carried, or prefixes the guard
+ * tool could not read).
+ */
+function guardsBlameLane(before, lanes) {
+    for (const one of lanes) {
+        git(['checkout', '--quiet', '--detach', one.sha])
+        const prefix = guardsSnapshot({ root: seat })
+        if (prefix.skipped) continue
+        const raised = Object.keys(prefix.counts).some((name) => prefix.counts[name] > (before.counts[name] ?? 0))
+        if (raised) return one.lane.branch
+    }
+    return ''
+}
+
+/**
+ * The guard ratchet, on the tree the push would send.
+ *
+ * `scripts/guards.mjs` reads every section-7 guard's count against `scripts/guards-baseline.json`, and
+ * report-only it exits 0 for a count above its baseline. A batch that lands without asking lets a lane
+ * raise a count and nobody learns until the promotion, which is the shape this batch already refuses
+ * for a tip that does not build. So the counts are read before the batch and again here:
+ *
+ *   - a count above where the batch started is red: the tool names the guard, the growth, and -- by
+ *     walking the prefixes of the merge chain the way the build search does -- the lane that raised it,
+ *     and nothing is pushed. A count the tip already carries above its baseline is not this batch's
+ *     finding: it is the lane's to repay, and the absolute baselines stay red while that debt stands,
+ *     taking over as the gate only once it is repaid; what this gate judges is growth over the tip;
+ *   - a count below its baseline lowers the baseline in the same push, with the batch, and no count is
+ *     ever raised: a raised baseline is a decision with a reason and a page, not a batch's accident. The
+ *     lowered table is committed in a merge (integration takes merges only), and the tree that would be
+ *     pushed is asked to stand against the tip the batch started from rather than against the absolute
+ *     baselines, because the debt the tip carries is not this batch's to answer for.
+ *
+ * Returns the tip to push: the one it was given when nothing was lowered.
+ */
+function gateGuards(tip, before, lanes) {
+    if (before.skipped) {
+        process.stdout.write(`merge-batch: the guard ratchet is skipped: ${before.skipped}\n`)
+        return tip
+    }
+    git(['checkout', '--quiet', '--detach', tip])
+    const after = guardsSnapshot({ root: seat })
+    if (after.skipped) {
+        fail(2, `the guard ratchet is skipped for a reason the tip did not have before the batch (${after.skipped}); nothing was pushed`)
+    }
+    const { red, lower } = guardsRatchet({ before, after })
+    if (red.length > 0) {
+        const blame = guardsBlameLane(before, lanes)
+        fail(2, `the guard ratchet: ${guardsSentence({ red })}${blame ? `; the lane that raised it is ${blame}` : ''}\nnothing was pushed`)
+    }
+    if (lower.length === 0) {
+        process.stdout.write(`merge-batch: the guards of the tree that is pushed: ${guardsTable(after)} -- none above the tip it merged onto, none to lower\n`)
+        return tip
+    }
+    writeGuardsBaseline({ root: seat, baseline: after.baseline, lower })
+    const file = path.join(os.tmpdir(), `merge-batch-guards-${process.pid}.msg`)
+    const title = 'the guards the batch lowered are lowered in the baseline it pushes'
+    const lines = lower.map((one) => `- ${one.name}: ${one.from} -> ${one.to}`).join('\n')
+    let result = tip
+    try {
+        fs.writeFileSync(file, `${title}\n\n${lines}\n`)
+        git(['add', '--', 'scripts/guards-baseline.json'])
+        git(['commit', '--quiet', '-F', file])
+        const side = head()
+        fs.writeFileSync(file, `${title}\n\n${lines}\n\nLane-Reading: ${title}\n`)
+        const tree = git(['rev-parse', `${side}^{tree}`]).out
+        result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
+    } finally {
+        fs.rmSync(file, { force: true })
+    }
+    git(['checkout', '--quiet', '--detach', result])
+    const verify = guardsEnforcedAgainst({ root: seat, before: before.counts })
+    if (verify.code !== 0) {
+        fail(2, `the guards do not stand against the tip the batch started from (exit ${verify.code}): ${verify.output.split('\n').slice(-3).join(' / ')}\nnothing was pushed`)
+    }
+    const absolute = guardsEnforced({ root: seat })
+    process.stdout.write(
+        `merge-batch: the guards the batch lowered are lowered in ${result.slice(0, 12)}, which is what the push sends (${lower.map((one) => `${one.name} ${one.from} -> ${one.to}`).join(', ')}); judged against the tip the batch started from, every count is at or below it` +
+            (absolute.code === 0
+                ? '; the absolute baselines accept the tree too, so that mode is the gate again\n'
+                : `; the absolute baselines are still red while the debt stands (exit ${absolute.code}), and growth over the tip stays the gate\n`),
+    )
+    return result
+}
 /**
  * The last checks before the push, on the tree that is pushed. The generated-file step runs on the
  * merge tree the batch built; what a lane brought, or an arrival merged on afterwards, can leave a
@@ -1411,6 +1507,13 @@ function main() {
     git(['checkout', '--quiet', '--detach', baseSha])
 
     generated = readGeneratedList()
+    // The guard counts of the tip the batch starts from: a batch may lower one and may hold it, and
+    // may not raise it (scripts/lib/guards-ratchet.mjs decides; the counts are the tree's own).
+    const guardsBefore = guardsSnapshot({ root: seat })
+    if (!guardsBefore.skipped) {
+        process.stdout.write(`merge-batch: the guards at the tip the batch starts from: `
+)
+    }
     const skipped = []
     const merged = [] // { lane, sha } in merge order; the chain the build search runs over
     // A lane given as <branch>@<commit> is merged at that commit: the reading was taken there, and a
@@ -1628,6 +1731,11 @@ function main() {
         const checked = tip
         tip = gateTreeToPush(tip)
         if (tip !== checked) carryRecords(checked, tip)
+          // The guard ratchet runs on the tree that would be pushed, after the generated files were
+          // made current; a baseline it lowers is committed in a merge this push carries.
+          const guarded = tip
+          tip = gateGuards(tip, guardsBefore, merged)
+          if (tip !== guarded) carryRecords(guarded, tip)
     }
 
     let pushed = false

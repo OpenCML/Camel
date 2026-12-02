@@ -1231,7 +1231,7 @@ bool foldStaticAccess(
         return false;
     }
     slot_t value = NullSlot;
-    if (read->kind == camel::runtime::GCAccsKind::TupleIndex &&
+    if (read->kind == camel::runtime::MemberKind::TupleIndex &&
         source->second->code() == type::TypeCode::Tuple) {
         auto *tuple = camel::core::rtdata::fromSlot<::Tuple *>(source->first);
         if (read->place >= tuple->size()) {
@@ -1239,7 +1239,7 @@ bool foldStaticAccess(
         }
         value = tuple->get<slot_t>(read->place);
     } else if (
-        read->kind == camel::runtime::GCAccsKind::StructKey &&
+        read->kind == camel::runtime::MemberKind::StructKey &&
         source->second->code() == type::TypeCode::Struct) {
         auto *object = camel::core::rtdata::fromSlot<::Struct *>(source->first);
         value        = object->get<slot_t>(read->key, source->second);
@@ -1262,27 +1262,22 @@ bool foldStaticFill(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id,
     std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
     auto &draft        = transaction.edit();
-    const auto sources = draft.normInputsOf(id);
     type::Type *result = draft.header(id)->dataType;
-    if (sources.size() != 1 || !result || !type::isGCTraced(result->code())) {
+    const auto made    = camel::runtime::fillPayloadOf(draft, id);
+    if (!made || !result || !type::isGCTraced(result->code())) {
         return false;
     }
-    const auto *body =
-        reinterpret_cast<const camel::runtime::GCFillBody *>(draft.payloadOf(id).data());
-    if (body->fillKind == camel::runtime::GCFillKind::FunctionClosure) {
-        return false; // closures stay calls std::opt can devirtualize
-    }
-    const auto source = staticValueOf(transaction, sources[0]);
+    const auto source = staticValueOf(transaction, made->tmpl);
     if (!source || source->first == NullSlot) {
         return false;
     }
-    std::vector<slot_t> slots;
-    for (gc_node_ref_t in : draft.withInputsOf(id)) {
+    std::vector<slot_t> values;
+    for (gc_node_ref_t in : made->values) {
         const auto value = staticValueOf(transaction, in);
         if (!value) {
             return false;
         }
-        slots.push_back(value->first);
+        values.push_back(value->first);
     }
     // The template carries the shape of the object the fill builds, and its own type is the one
     // that describes that shape, so its size is the size the constant would have. One above the
@@ -1298,7 +1293,7 @@ bool foldStaticFill(
                        ->clone(camel::core::mm::autoSpace(), result, false);
     // Keep the object alive until commit moves it into the graph's static area.
     roots.emplace_back(camel::core::mm::autoSpace(), object, result, "std::cxx::fold");
-    camel::execute::writeRuntimeFillSlots(object, result, body, slots);
+    camel::execute::writeRuntimeFillSlots(object, result, made->slots, values);
     replaceFoldResult(
         transaction,
         id,
@@ -1465,6 +1460,107 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
     }
     return plan.size();
 }
+// ---------------------------------------------------------------- merging identical expressions
+
+/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
+/// the gates that only forward), the region it stands in and the numeric permissions it was
+/// granted. The permissions are part of the key: two otherwise identical operations granted
+/// different permissions (design principles 7.5) may compute different bits, and merging them
+/// would give one of them permissions it was not granted, or take some away. They are not merged
+/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
+/// key says whether two nodes that differ in it may become one and what the one keeps
+/// (attr::merge).
+using MergeKey = std::tuple<
+    std::string, type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
+    std::vector<uint64_t>, uint8_t>;
+/// The nodes of one key, each a candidate a later node may be merged into.
+using MergeSeen = std::map<MergeKey, std::vector<gc_node_ref_t>>;
+
+/// Two identical expressions over an object that is changed in place are not one value: a write may
+/// lie between them (`len(a)`, `a = a->append<4>`, `len(a)`). The object may be passed to the
+/// writer under this node, or be the one a variable holds (`:var/get`), which every other reference
+/// to the variable reaches. Neither expression is merged.
+bool readsWrittenOrVariable(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
+    const auto &draft = transaction.graph();
+    for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
+        for (gc_node_ref_t in : inputs) {
+            const auto *h = draft.header(in);
+            // A read of a cell is an operator that declares an access to a variable.
+            if (isWrittenInPlace(draft, in) || (h && h->kind == GCNodeKind::Oper &&
+                                                camel::core::OperatorTable::instance().touchesClass(
+                                                    operIdOf(transaction, in),
+                                                    camel::core::sem::ResourceClass::Variable))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Merges the pure expression `id` into an earlier one of the same key, or records it as a
+/// candidate for the ones after it. Two expressions whose inputs differ only in the gates they pass
+/// through compute one value: a gate forwards the value it reads and changes nothing else
+/// (camel::runtime::ungated, camel/runtime/draft.h; docs/design/effects/edges.cn.md 4.6 and 5.3).
+/// The gate keeps its place and its wait either way, so this merges the computation and leaves the
+/// order it carried. The users of a merged node are put on `work`, so that a node is keyed again
+/// after an operand of its became the node it now reads -- the sweep that merges a chain of
+/// duplicates reaches its end instead of merging one level. True when `id` was merged.
+bool mergeIntoEarlier(
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id,
+    const std::vector<std::vector<uint64_t>> &regions, MergeSeen &seen,
+    std::deque<gc_node_ref_t> &work, size_t &merged) {
+    auto &draft     = transaction.edit();
+    const auto norm = draft.normInputsOf(id);
+    const auto with = draft.withInputsOf(id);
+    std::vector<gc_node_ref_t> normKey;
+    std::vector<gc_node_ref_t> withKey;
+    normKey.reserve(norm.size());
+    withKey.reserve(with.size());
+    for (gc_node_ref_t in : norm) {
+        normKey.push_back(camel::runtime::ungated(draft, in));
+    }
+    for (gc_node_ref_t in : with) {
+        withKey.push_back(camel::runtime::ungated(draft, in));
+    }
+    MergeKey key{
+        std::string(operUriOf(transaction, id)),
+        draft.header(id)->dataType,
+        std::move(normKey),
+        std::move(withKey),
+        regions[id],
+        camel::core::tag::permissionsOf(draft, id)};
+    std::vector<gc_node_ref_t> &candidates = seen[std::move(key)];
+    if (isReplaceable(transaction, id)) {
+        for (gc_node_ref_t kept : candidates) {
+            // A candidate may have been folded away since it was recorded (the fold stage keeps
+            // the table across its visits): a node that is gone is not one to merge into.
+            if (!draft.alive(kept) || reaches(transaction, id, kept)) {
+                continue;
+            }
+            const auto attrs = camel::core::attr::merge(draft.nodeAttrs(kept), draft.nodeAttrs(id));
+            if (!attrs.has_value()) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> users;
+            for (gc_node_ref_t user : draft.normUsersOf(id)) {
+                users.push_back(user);
+            }
+            for (gc_node_ref_t user : draft.withUsersOf(id)) {
+                users.push_back(user);
+            }
+            draft.setNodeAttrs(kept, *attrs);
+            replaceNode(transaction, id, kept);
+            for (gc_node_ref_t user : users) {
+                work.push_back(user);
+            }
+            ++merged;
+            return true;
+        }
+    }
+    candidates.push_back(id);
+    return false;
+}
+
 size_t foldDraft(
     camel::runtime::GraphTransaction &transaction, camel::core::context::Context &ctx,
     std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
@@ -1479,6 +1575,8 @@ size_t foldDraft(
     for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
         work.push_back(seed);
     }
+    const auto regions = armRegions(transaction);
+    MergeSeen mergeSeen;
     // Puts the users of a node this visit folded back on the worklist, whatever the body did to
     // reach its `continue`: the users are read before the body edits, since replacing a node takes
     // its users with it.
@@ -1524,7 +1622,8 @@ size_t foldDraft(
             // still spell these operators are asked by their shape
             // (`camel/execute/shaped_operators.h`).
             if (const auto *h = draft.header(id);
-                h && camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Access &&
+                h &&
+                camel::runtime::nodeOperatorOf(draft, id) == camel::runtime::NodeOperator::Access &&
                 isFoldable(transaction, id)) {
                 const gc_node_ref_t value = camel::runtime::resolveTupleProjection(draft, id);
                 if (value != id) {
@@ -1540,20 +1639,9 @@ size_t foldDraft(
             // A tuple, struct or array built from constants is a constant.
             if (const auto *h = draft.header(id);
                 h &&
-                camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Construction &&
+                camel::runtime::nodeOperatorOf(draft, id) == camel::runtime::NodeOperator::Fill &&
                 isFoldable(transaction, id)) {
                 if (foldStaticFill(transaction, id, roots, constantBudget)) {
-                    ++folded;
-                    changed = true;
-                }
-                continue;
-            }
-            // A conversion of a constant is a constant, when the conversion succeeds.
-            if (const auto *h = draft.header(id);
-                h &&
-                camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Conversion &&
-                isFoldable(transaction, id)) {
-                if (foldStaticCast(transaction, id, roots, constantBudget)) {
                     ++folded;
                     changed = true;
                 }
@@ -1576,6 +1664,16 @@ size_t foldDraft(
                     camel::core::OperatorTable::instance().freshResult(foldBody->oper)) {
                     continue;
                 }
+            }
+            // Two identical expressions fold to two constants, and a constant that is an object
+            // (the shape a `tensor:shape` reads off a type) keeps its identity, so expressions
+            // over the two would never be one expression again. An expression that is about to
+            // fold is merged into an equal earlier one first, as the merge stage would have.
+            if (id < regions.size() && isFoldable(transaction, id) &&
+                !isWrittenInPlace(draft, id) && !readsWrittenOrVariable(transaction, id) &&
+                mergeIntoEarlier(transaction, id, regions, mergeSeen, work, folded)) {
+                changed = true;
+                continue;
             }
             // A node that cannot be replaced (the head of a branch arm) is still evaluated, to
             // tell the user of a constant that faults where it is written.
@@ -1690,17 +1788,10 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     // different permissions (design principles 7.5) may compute different bits, and merging
     // them would give one of them permissions it was not granted, or take some away. They are
     // not merged (docs/design/op-semantics 6.4).
-    using Key = std::tuple<
-        std::string,
-        type::Type *,
-        std::vector<gc_node_ref_t>,
-        std::vector<gc_node_ref_t>,
-        std::vector<uint64_t>,
-        uint8_t>;
     // The node attributes are not part of the key: each attribute's key says whether two
     // nodes that differ in it may become one and what the one keeps (attr::merge). The nodes
     // of one key, each a candidate a later node may be merged into.
-    std::map<Key, std::vector<gc_node_ref_t>> seen;
+    MergeSeen seen;
     size_t merged = 0;
 
     // Equal scalar constants are one value: merge their DATA nodes first, so expressions over
@@ -1708,6 +1799,8 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     // their identity (objects may be compared by reference). staticValueOf() leaves out
     // constants that are written in place.
     std::map<std::tuple<type::Type *, slot_t, std::vector<uint64_t>>, gc_node_ref_t> constants;
+    std::map<std::tuple<type::Type *, std::string, std::vector<uint64_t>>, gc_node_ref_t>
+        stringConstants;
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         // A JOIN still closes its BRCH and carries the condition and selected arm's effects.
         // A GATE that holds a place in a chain carries it. Neither is replaced by its value.
@@ -1716,7 +1809,25 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
             continue;
         }
         const auto value = staticValueOf(transaction, id);
-        if (!value || !value->second || type::isGCTraced(value->second->code())) {
+        if (!value || !value->second) {
+            continue;
+        }
+        // A string is immutable and has no identity a program can observe, so two constants with
+        // the same text are one value, like two integers: the field name of a member read
+        // (`:op/access_key`) is one, and two reads of the same field of one value are one
+        // expression only when the two names are one node.
+        if (const auto key =
+                camel::passes::generic::immutableConstantKey(value->second, value->first)) {
+            auto [it, inserted] =
+                stringConstants.try_emplace({value->second, *key, regions[id]}, id);
+            if (!inserted && isReplaceable(transaction, id) &&
+                !reaches(transaction, id, it->second)) {
+                replaceNode(transaction, id, it->second);
+                ++merged;
+            }
+            continue;
+        }
+        if (type::isGCTraced(value->second->code())) {
             continue;
         }
         auto [it, inserted] = constants.try_emplace({value->second, value->first, regions[id]}, id);
@@ -1726,34 +1837,6 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
         }
     }
 
-    // Two identical expressions over an object that is changed in place are not one value: a
-    // write may lie between them (`len(a)`, `a = a->append<4>`, `len(a)`). The object may be
-    // passed to the writer under this node, or be the one a variable holds (`:var/get`), which
-    // every other reference to the variable reaches. Neither expression is merged, and a
-    // result that is itself written keeps its own slot.
-    const auto readsVariable = [&](gc_node_ref_t id) {
-        for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
-            for (gc_node_ref_t in : inputs) {
-                const auto *h = draft.header(in);
-                // A read of a cell is an operator that declares an access to a variable.
-                if (isWrittenInPlace(draft, in) ||
-                    (h && h->kind == GCNodeKind::Oper &&
-                     camel::core::OperatorTable::instance().touchesClass(
-                         operIdOf(transaction, in),
-                         camel::core::sem::ResourceClass::Variable))) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    // Two expressions whose inputs differ only in the gates they pass through compute one value: a
-    // gate forwards the value it reads and changes nothing else (camel::runtime::ungated,
-    // camel/runtime/draft.h; docs/design/effects/edges.cn.md 4.6 and 5.3). The gate keeps its place
-    // and its wait either way, so this merges the computation and leaves the order it carried.
-    // The worklist: every slot is seeded once, and a merge puts the nodes that read what was merged
-    // back on it, so a node is keyed again after an operand of its became the node it now reads --
-    // the sweep that merges a chain of duplicates reaches its end instead of merging one level.
     std::deque<gc_node_ref_t> work;
     for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
         work.push_back(seed);
@@ -1764,60 +1847,11 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
         if (!draft.alive(id)) {
             continue;
         }
-        if (!isPureOper(transaction, id) || isWrittenInPlace(draft, id) || readsVariable(id)) {
+        if (!isPureOper(transaction, id) || isWrittenInPlace(draft, id) ||
+            readsWrittenOrVariable(transaction, id)) {
             continue;
         }
-        const auto norm = draft.normInputsOf(id);
-        const auto with = draft.withInputsOf(id);
-        std::vector<gc_node_ref_t> normKey;
-        std::vector<gc_node_ref_t> withKey;
-        normKey.reserve(norm.size());
-        withKey.reserve(with.size());
-        for (gc_node_ref_t in : norm) {
-            normKey.push_back(camel::runtime::ungated(draft, in));
-        }
-        for (gc_node_ref_t in : with) {
-            withKey.push_back(camel::runtime::ungated(draft, in));
-        }
-        Key key{
-            std::string(operUriOf(transaction, id)),
-            draft.header(id)->dataType,
-            std::move(normKey),
-            std::move(withKey),
-            regions[id],
-            camel::core::tag::permissionsOf(draft, id)};
-        std::vector<gc_node_ref_t> &candidates = seen[std::move(key)];
-        bool replaced                          = false;
-        if (isReplaceable(transaction, id)) {
-            for (gc_node_ref_t kept : candidates) {
-                if (reaches(transaction, id, kept)) {
-                    continue;
-                }
-                const auto attrs =
-                    camel::core::attr::merge(draft.nodeAttrs(kept), draft.nodeAttrs(id));
-                if (!attrs.has_value()) {
-                    continue;
-                }
-                std::vector<gc_node_ref_t> users;
-                for (gc_node_ref_t user : draft.normUsersOf(id)) {
-                    users.push_back(user);
-                }
-                for (gc_node_ref_t user : draft.withUsersOf(id)) {
-                    users.push_back(user);
-                }
-                draft.setNodeAttrs(kept, *attrs);
-                replaceNode(transaction, id, kept);
-                for (gc_node_ref_t user : users) {
-                    work.push_back(user);
-                }
-                ++merged;
-                replaced = true;
-                break;
-            }
-        }
-        if (!replaced) {
-            candidates.push_back(id);
-        }
+        (void)mergeIntoEarlier(transaction, id, regions, seen, work, merged);
     }
     return merged;
 }
@@ -1922,6 +1956,14 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
 } // namespace
 
 namespace camel::passes::generic {
+
+std::optional<std::string> immutableConstantKey(const camel::core::type::Type *ty, slot_t value) {
+    if (ty == nullptr || ty->code() != type::TypeCode::String) {
+        return std::nullopt;
+    }
+    const auto *text = camel::core::rtdata::fromSlot<::String *>(value);
+    return text == nullptr ? std::nullopt : std::optional<std::string>(text->toString());
+}
 
 /// The type-folder fold (rewrite.h): a pure operator whose argument types fix its result is that
 /// constant. It lives here, outside the file's own namespace, because two drivers reach it -- the

@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <format>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -195,6 +196,9 @@ class CamelPassApplier final : public GraphIRPass {
         const auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
         const Program *produced = function->program();
+        // Held for as long as this pass lives: the function value that carries the program is a
+        // slot in a C++ local, which is no root, and the caller reads the program after the call.
+        producedHold_.emplace(*context_, produced);
         if (produced->root() == nullptr || produced->root()->id() != function->graphId()) {
             failWithErrorValue(
                 camel::core::rtdata::makeError(
@@ -220,6 +224,7 @@ class CamelPassApplier final : public GraphIRPass {
     bool rewritesThroughTheGraphModuleOnly() const override { return true; }
 
   private:
+    std::optional<camel::runtime::ProgramHold> producedHold_;
     std::string module_;
     std::string function_;
     std::vector<CamelParam> params_;

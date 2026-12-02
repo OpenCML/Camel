@@ -1,0 +1,51 @@
+{
+  "csv": "perf-startup-three-numbers.csv",
+  "columns": [
+    "cell",
+    "column",
+    "statistic",
+    "value",
+    "lo95",
+    "hi95",
+    "n",
+    "marker",
+    "note"
+  ],
+  "rows": 6,
+  "cells": 2,
+  "paper": "the startup row of table perf-matrix: three numbers per cell (startup, first, steady)",
+  "kind": "sample",
+  "why_sample": "one program (b1), one size (check_args size=500), one back end (nvm); the matrix column runs bench_args size=1000 and every program, so these two cells show the shape of the three numbers and are not matrix cells",
+  "tree": {
+    "sha": "28d89986dea09806870b972f851e93542257ac04",
+    "note": "the pinned v020 tree, not the integration tip"
+  },
+  "binary": {
+    "path": "D:\\Projects\\Camel-wt\\v020\\out\\latest\\bin\\camel.exe"
+  },
+  "revision": "28d89986dea09806870b972f851e93542257ac04",
+  "implementation": "Camel v0.2.50",
+  "version_line": "Camel v0.2.50 (Build fb581f497065_archive/docs/items_55_g28d89986de)",
+  "build_info_path": "D:\\Projects\\Camel-wt\\v020\\out\\latest\\build-info.json",
+  "marker": "prelim-not-quiet",
+  "calibration": {
+    "status": "pending",
+    "note": "the clock calibration line is produced by the shared template from four measured clocks; this run was given no calibration record, so the line is absent rather than invented"
+  },
+  "machine_and_window": {
+    "host": "KOGLER-WORKSTATION",
+    "window": "2026-12-02 22:11:42 .. 2026-12-02 22:14:03",
+    "load": "not recorded by this script: startup-reading.mjs carries the queue length (0 before, 4 after) and the camel.exe count at start (0), not load 1/5/15; the next batch adds load and the camel.exe count to the meta",
+    "camel_at_start": 0,
+    "queue_before": 0,
+    "queue_after": 4
+  },
+  "timing": "a class A/B program runs the measured section once per process: steady is repetitions 1..9 (the number the paper uses), first is repetition 0 alone (n = 1, no interval exists and none is printed), startup is whole-process wall minus the body of main (a small residual, which is why its interval is wide)",
+  "first_vs_steady_gap_ms": {
+    "opt0": 850,
+    "opt1": 1350,
+    "note": "steady is slower than first at both settings, which is the opposite of a cold start; the cause is being traced (same process or not, and whether graph space, heap or version counts grow step by step) and the paper text must not interpret these two cells before that is settled",
+    "status": "稳态>首次，原因待查"
+  },
+  "generated_at": "2026-12-02T14:17:00.000Z"
+}

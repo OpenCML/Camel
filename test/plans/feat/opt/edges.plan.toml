@@ -125,6 +125,15 @@ expect_stdout_contains = ["SYNCFORKGATE tail=", "EDGES accepted"]
 expect_output_not_contains = ["refused"]
 
 [[tests]]
+name = "a_chain_end_waits_for_several_nodes"
+desc = "A GATE that ends its chain is where a block or a region hands its value on, and it waits for as many nodes as the block or region owes: the draft takes two sync predecessors on it and the commit freezes both. A statement of the chain follows one other statement, and the draft refuses a second."
+case = "../../../cases/opt/generic/generic_passes.cml"
+args = ["${case}", "test::edges_sync_gate_many"]
+expect_stdout_contains = ["SYNCMANY statement_two_preds_refused=1", "SYNCMANY gate_preds=2", "EDGES accepted", "SYNCMANY frozen_widest_gate=2"]
+expect_output_not_contains = ["refused:"]
+
+
+[[tests]]
 name = "two_edits_of_one_graph_are_independent"
 desc = "Three sessions on one program, two of them editing the same graph: each commit returns a program of its own and none is refused, because no program is shared for the commits to race for. The two programs differ from each other and from the one they started from, which still has its graph as it was, and a graph the third session did not edit is the one the others hold."
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"

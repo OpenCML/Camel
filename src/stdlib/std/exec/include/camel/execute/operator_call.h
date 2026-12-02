@@ -14,9 +14,9 @@
  *
  * `runNode` is that same call for every other node kind: a value's rows are laid out at the
  * position of the node that runs when they are due, and only the operator kind reaches its position
- * through an operator call. A CALL, a FILL, a COPY and the rest make and read values too -- a
- * `state::Ref` made by a call is born with its count at the call -- so a back end that runs one of
- * those nodes runs its position's rows here, in the place it runs the node.
+ * through an operator call. A CALL, a construction, a COPY and the rest make and read values too --
+ * a `state::Ref` made by a call is born with its count at the call -- so a back end that runs one
+ * of those nodes runs its position's rows here, in the place it runs the node.
  *
  * What a back end keeps for itself stays inside the callable it passes: its fault wrapping, its
  * effect site, its profiler, its optimization, and the --gc-check anchor. Those are decisions about

@@ -229,25 +229,62 @@ Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $env
 $runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
 Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
 
-# --- -AsMerge: the base is the integration tip, and only a branch on it may read --
+# --- -AsMerge: the tree the merge would have, made here, and read on the host ----------
+# The tip moves every few minutes, so "the branch must already contain the tip" cannot be met and is not
+# asked for: a branch behind the tip reads the merge of itself onto the tip, made by the helper as a
+# commit. Only a conflict or a branch left more than a day behind refuses.
 $asMergeRepo = Join-Path $scratch 'as-merge-repo'
 New-Item -ItemType Directory -Force -Path $asMergeRepo | Out-Null
 function Invoke-AsMergeGit { git -C $asMergeRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+function Set-AsMergeFile { param([string]$Name, [string]$Text); Set-Content -LiteralPath (Join-Path $asMergeRepo $Name) -Value $Text -NoNewline }
 Invoke-AsMergeGit init -q -b integration
-Invoke-AsMergeGit commit -q --allow-empty -m a
+Set-AsMergeFile 'shared.txt' 'base'
+Set-AsMergeFile 'tip.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m a
 $asMergeOld = (git -C $asMergeRepo rev-parse HEAD)
-Invoke-AsMergeGit commit -q --allow-empty -m b
+Set-AsMergeFile 'shared.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m b
 $asMergeTip = (git -C $asMergeRepo rev-parse HEAD)
 Invoke-AsMergeGit checkout -q -b onTip
 Invoke-AsMergeGit commit -q --allow-empty -m c
 $onTip = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch on the integration tip reads against the tip' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip) "$($onTip.Base) $($onTip.Problem)"
+Check 'a branch that already contains the tip reads against the tip, unmerged' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip -and $onTip.Merge -eq '') "$($onTip.Base) $($onTip.Merge) $($onTip.Problem)"
+
 Invoke-AsMergeGit checkout -q -b behind $asMergeOld
-Invoke-AsMergeGit commit -q --allow-empty -m d
+Set-AsMergeFile 'branch.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m d
+$behindHead = (git -C $asMergeRepo rev-parse HEAD)
 $behind = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch whose merge base is not the tip is refused locally, naming both' ($behind.Base -eq '' -and $behind.Problem -like '*rebase onto the current integration tip first*' -and $behind.Problem.Contains($asMergeOld.Substring(0, 12)) -and $behind.Problem.Contains($asMergeTip.Substring(0, 12))) $behind.Problem
+Check 'a branch behind the tip reads the merge of itself onto the tip, not a refusal' ($behind.Problem -eq '' -and $behind.Base -eq $asMergeTip -and $behind.Merge -match '^[0-9a-f]{40}$') "$($behind.Base) $($behind.Merge) $($behind.Problem)"
+Check 'and the reading says which tree that is, both commits named' ($behind.Reading -eq "merge of $($behindHead.Substring(0, 12)) onto $($asMergeTip.Substring(0, 12))") "$($behind.Reading)"
+$mergeParents = @(git -C $asMergeRepo log -1 --format=%P $behind.Merge 2>$null) -split '\s+'
+Check 'the merge names the tip first and the branch second' ($mergeParents.Count -eq 2 -and $mergeParents[0] -eq $asMergeTip -and $mergeParents[1] -eq $behindHead) "parents: $($mergeParents -join ' ')"
+$mergeFiles = @(git -C $asMergeRepo ls-tree --name-only $behind.Merge 2>$null)
+Check 'and its tree holds both sides of the merge' (@($mergeFiles | Where-Object { $_ -eq 'tip.txt' }).Count -eq 1 -and @($mergeFiles | Where-Object { $_ -eq 'branch.txt' }).Count -eq 1) "files: $($mergeFiles -join ', ')"
+
+Invoke-AsMergeGit checkout -q -b clashing $asMergeOld
+Set-AsMergeFile 'shared.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m e
+$clash = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch that does not merge is refused, and the conflicted path is named' ($clash.Base -eq '' -and $clash.Merge -eq '' -and $clash.Problem -like '*conflicted path(s): shared.txt*') "$($clash.Merge) $($clash.Problem)"
+
+# A branch a day behind the tip: the merge would read a tree nobody would land.
+Invoke-AsMergeGit checkout -q -b stale $asMergeOld
+$staleEnv = @{ GIT_AUTHOR_DATE = '2020-01-01T00:00:00+00:00'; GIT_COMMITTER_DATE = '2020-01-01T00:00:00+00:00' }
+$savedAuthor = $env:GIT_AUTHOR_DATE
+$savedCommitter = $env:GIT_COMMITTER_DATE
+$env:GIT_AUTHOR_DATE = $staleEnv.GIT_AUTHOR_DATE
+$env:GIT_COMMITTER_DATE = $staleEnv.GIT_COMMITTER_DATE
+try { Invoke-AsMergeGit commit -q --allow-empty -m f } finally { $env:GIT_AUTHOR_DATE = $savedAuthor; $env:GIT_COMMITTER_DATE = $savedCommitter }
+$stale = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch left more than a day behind the tip is refused, saying how far' ($stale.Base -eq '' -and $stale.Merge -eq '' -and $stale.Problem -like '*day(s) older than the tip*') "$($stale.Merge) $($stale.Problem)"
+
 $missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
-Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
+Check 'a tip that cannot be read here says to fetch' ($missing.Base -eq '' -and $missing.Problem -like '*cannot read origin/integration here; fetch it*') $missing.Problem
 
 # --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
 $baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
@@ -294,6 +331,34 @@ $cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
 Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
 $cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
 Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
+# --- a run that built nothing says which way, and never `state=read` -----------
+# The summary used to print `state=read buildJobs=not built planJobs=no plan` and exit 4: "read" about a
+# run that read nothing. Three ways "nothing was built" differ in what a caller does next (re-run the
+# build, ask for a build, or find out who ended it), so the state names which one, and the sentence says
+# it in words.
+$nbFailed = Get-CamelNotBuiltState -BuildFailed -BuildExit 2
+Check 'a build that ran and failed is state=build-failed, with the build''s exit code' ($nbFailed.State -eq 'build-failed' -and $nbFailed.Sentence -like 'state=build-failed:*build ran and failed (exit 2)*') $nbFailed.Sentence
+$nbCancelled = Get-CamelNotBuiltState -Cancelled
+Check 'a build cut while it ran or waited is state=build-cancelled' ($nbCancelled.State -eq 'build-cancelled' -and $nbCancelled.Sentence -like 'state=build-cancelled:*build was running or waiting*') $nbCancelled.Sentence
+$nbRequested = Get-CamelNotBuiltState -NotRequested
+Check '-NoBuild with nothing to read is state=build-not-requested' ($nbRequested.State -eq 'build-not-requested' -and $nbRequested.Sentence -like 'state=build-not-requested:*-NoBuild asked for no build*') $nbRequested.Sentence
+$nbNone = Get-CamelNotBuiltState
+Check 'nothing built and no reason named is state=build-not-made' ($nbNone.State -eq 'build-not-made') $nbNone.Sentence
+$nbAll = @($nbFailed.Sentence, $nbCancelled.Sentence, $nbRequested.Sentence, $nbNone.Sentence) -join ' | '
+Check 'and none of the four says state=read' (-not ($nbAll -like '*state=read*')) $nbAll
+Check 'and each sentence says nothing here is a reading' (@($nbFailed, $nbCancelled, $nbRequested, $nbNone | Where-Object { $_.Sentence -notlike '*nothing here is a reading*' }).Count -eq 0) $nbAll
+
+# The two things the fixture above cannot see: that the tool's own summary prints the state it decided,
+# and that deciding it leaves the exit code alone (4 stays 4). Both are read off the source because the
+# block runs only after a host run, which no fixture here has.
+$remoteSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
+$decidedAt = $remoteSource.IndexOf('Get-CamelNotBuiltState')
+$summaryAt = $remoteSource.IndexOf('run {0}: state={1} buildJobs={2} planJobs={3}')
+Check 'the run summary prints the state after the not-built one was decided' ($decidedAt -ge 0 -and $summaryAt -gt $decidedAt) "decided $decidedAt, summary $summaryAt"
+$assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
+$notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
+Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

@@ -125,19 +125,8 @@ string recordLabel(
     }
     case camel::runtime::GCNodeKind::Port:
         return portLabel(graph, nodeRef, record);
-    case camel::runtime::GCNodeKind::Fill:
-        return record.dataType() ? record.dataType()->toString() : "FILL";
-    case camel::runtime::GCNodeKind::Accs: {
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCAccsBody>(nodeRef);
-        ASSERT(
-            graph->nodePayloadBytes(nodeRef).size() >= sizeof(camel::runtime::GCAccsBody),
-            "GraphViz ACCS payload is smaller than its fixed header.");
-        if (body->accsKind == camel::runtime::GCAccsKind::StructKey) {
-            const std::string_view key = body->key();
-            return "." + std::string(key.data(), key.size());
-        }
-        return std::format(".{}", body->value);
-    }
+    case camel::runtime::GCNodeKind::Bind:
+        return record.dataType() ? record.dataType()->toString() : "BIND";
     case camel::runtime::GCNodeKind::Brch:
         return "BRCH";
     case camel::runtime::GCNodeKind::Join:
@@ -193,10 +182,8 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
         return "DATA";
     case camel::runtime::GCNodeKind::Port:
         return "PORT";
-    case camel::runtime::GCNodeKind::Fill:
-        return "FILL";
-    case camel::runtime::GCNodeKind::Accs:
-        return "ACCS";
+    case camel::runtime::GCNodeKind::Bind:
+        return "BIND";
     case camel::runtime::GCNodeKind::Brch:
         return "BRCH";
     case camel::runtime::GCNodeKind::Join:
