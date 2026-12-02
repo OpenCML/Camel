@@ -331,6 +331,53 @@ void writeBlockObservations(
             if (!draft.alive(value) ||
                 (observation->reader != rt::kInvalidNodeRef && !draft.alive(reader)))
                 throw std::logic_error("Tiles residency observation did not map to its draft");
+            if (observation->hostCapture != rt::kInvalidNodeRef) {
+                const auto capture        = draftRef(observation->hostCapture);
+                const auto where          = control.controlOf(observation->reader);
+                const auto originalInputs = draft.withInputsOf(value);
+                std::vector<rt::gc_node_ref_t> inputs(originalInputs.begin(), originalInputs.end());
+                if (!draft.alive(capture) || std::ranges::find(inputs, capture) == inputs.end())
+                    throw std::logic_error("Tiles host closure capture did not map to its draft");
+                draft.setInsertRegion(where);
+                auto *type      = draft.header(capture)->dataType;
+                const auto host = draft.addOperNode(
+                    type,
+                    device.download,
+                    device.downloadUri,
+                    draft.allocateRuntimeSlot(type));
+                draft.setNormInputs(host, std::span(&capture, 1));
+                draft.setNodeOrigin(host, draft.nodeOrigin(capture));
+                // Preserve the reader's existing prerequisites. The new FILL makes the
+                // download a data dependency of just this opaque invocation.
+                const auto after = [&](rt::gc_node_ref_t predecessor) {
+                    if (control.controlOf(predecessor) == where)
+                        effects.readsBefore(draftRef(predecessor), host);
+                };
+                for (auto predecessor : frozen->waitInputsOf(observation->reader))
+                    after(predecessor);
+                for (const auto &edge : frozen->orderPredsOf(observation->reader))
+                    after(edge.pred);
+                effects.wrote(where, reader, host);
+                std::ranges::replace(inputs, capture, host);
+                const auto slots = frozen->nodeBodyAs<rt::GCFillBody>(observation->value)->slots();
+                const std::vector<size_t> positions(slots.begin(), slots.end());
+                auto *closureType  = draft.header(value)->dataType;
+                const auto base    = draft.normInputsOf(value).front();
+                const auto closure = draft.addFillNode(
+                    closureType,
+                    rt::makeFillPayload(rt::GCFillKind::FunctionClosure, positions),
+                    draft.allocateRuntimeSlot(closureType));
+                draft.setNormInputs(closure, std::span(&base, 1));
+                draft.setWithInputs(closure, inputs);
+                draft.setNodeOrigin(closure, draft.nodeOrigin(value));
+                draft.replaceInput(
+                    rt::DraftEdgeKind::Data,
+                    reader,
+                    value,
+                    closure,
+                    observation->role);
+                continue;
+            }
             uint32_t where = 0;
             if (reader != rt::kInvalidNodeRef) {
                 where                = control.controlOf(observation->reader);

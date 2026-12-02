@@ -161,12 +161,12 @@ void rememberReuses(
     }
 }
 
-using Observation = std::tuple<rt::GraphId, Node, Node, rt::PortRole>;
+using Observation = std::tuple<rt::GraphId, Node, Node, rt::PortRole, Node>;
 
 std::set<Observation> key(std::span<const BlockObservation> observations) {
     std::set<Observation> result;
     for (const auto &entry : observations)
-        result.emplace(entry.graph->id(), entry.value, entry.reader, entry.role);
+        result.emplace(entry.graph->id(), entry.value, entry.reader, entry.role, entry.hostCapture);
     return result;
 }
 

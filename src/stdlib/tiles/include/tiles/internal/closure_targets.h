@@ -23,9 +23,13 @@ struct ClosureCallSite {
     runtime::gc_node_ref_t call;
 };
 
+enum class ClosureTargetScope { RuntimeCalls, GraphDependencies };
+
 class ClosureTargets {
   public:
-    ClosureTargets(const runtime::Program &program, const runtime::GCGraph &root);
+    ClosureTargets(
+        const runtime::Program &program, const runtime::GCGraph &root,
+        ClosureTargetScope scope = ClosureTargetScope::RuntimeCalls);
 
     const runtime::GCGraph *at(const runtime::GCGraph &graph, runtime::gc_node_ref_t call) const;
     std::span<const ClosureCallSite> callers(const runtime::GCGraph &target) const;

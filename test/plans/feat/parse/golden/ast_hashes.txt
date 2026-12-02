@@ -4370,6 +4370,7 @@ ad0530b5fbde437e ok test/cases/modules/tiles/resident_cpu_block.cml
 05b9ce93691d6782 ok test/cases/modules/tiles/resident_fallback.cml
 ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 58d46eb6b766be9e ok test/cases/modules/tiles/resident_loop.cml
+7808bfab1dcb57e9 ok test/cases/modules/tiles/resident_opaque_capture.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
 e077445b17e76494 ok test/cases/modules/tiles/row_benchmark.cml

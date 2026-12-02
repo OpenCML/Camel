@@ -100,8 +100,44 @@ class Flow {
                         advance(*graph, node, resolveUnknown);
                 }
                 escape({&root_, root_.returnNodeRef()});
+                for (auto *graph : detachedEntries_)
+                    escape({graph, graph->returnNodeRef()});
             } while (changed_ && bounded_ && ++round <= nodes);
             if (changed_ || !bounded_)
+                return false;
+        }
+        return true;
+    }
+
+    bool solveDependencies() {
+        // A device rewrite also changes retained graph dependencies that this run never calls.
+        // Analyze those families from their entrances, with unknown input functions, so their
+        // private nested calls can retain the capture facts supplied by their own callers.
+        const auto seed = [&](Graph *graph) {
+            detachedEntries_.push_back(graph);
+            activate(graph, true);
+        };
+        while (active_.size() < graphs_.size()) {
+            std::unordered_set<Graph *> hasDetachedParent;
+            for (auto *graph : graphs_)
+                if (!active(*graph))
+                    program_.traceGraphs(*graph, [&](Graph *child) {
+                        if (child != graph && !active(*child))
+                            hasDetachedParent.insert(child);
+                    });
+            bool seeded = false;
+            for (auto *graph : graphs_)
+                if (!active(*graph) && !hasDetachedParent.contains(graph)) {
+                    seed(graph);
+                    seeded = true;
+                }
+            // A detached cycle has no known entrance. Give each possible entrance unknown
+            // formals instead of treating any of the cycle's capture bindings as proved.
+            if (!seeded)
+                for (auto *graph : graphs_)
+                    if (!active(*graph))
+                        seed(graph);
+            if (!solve())
                 return false;
         }
         return true;
@@ -313,6 +349,7 @@ class Flow {
     const rt::Program &program_;
     Graph &root_;
     std::vector<Graph *> graphs_;
+    std::vector<Graph *> detachedEntries_;
     std::unordered_map<Graph *, std::vector<Node>> live_;
     std::unordered_map<Graph *, std::vector<Facts>> values_;
     std::unordered_set<Graph *> active_, escaping_;
@@ -321,9 +358,11 @@ class Flow {
 
 } // namespace
 
-ClosureTargets::ClosureTargets(const rt::Program &program, const rt::GCGraph &root) {
+ClosureTargets::ClosureTargets(
+    const rt::Program &program, const rt::GCGraph &root, ClosureTargetScope scope) {
     Flow flow(program, root);
-    complete_ = flow.solve();
+    complete_ =
+        flow.solve() && (scope == ClosureTargetScope::RuntimeCalls || flow.solveDependencies());
     if (!complete_)
         return;
     for (auto *graph : flow.graphs()) {

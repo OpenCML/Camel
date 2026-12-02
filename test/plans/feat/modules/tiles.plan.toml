@@ -235,6 +235,64 @@ expect_exit = 0
 expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
 
 [[tests]]
+name = "resident_opaque_capture"
+desc = "A private callback gets a host capture and host result at its opaque call. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
+kind = "behavior"
+case = "../../../cases/modules/tiles/resident_opaque_capture.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const newline = String.fromCharCode(10)
+    const lines = input.stdout.trim().split(newline).map(line => line.trimEnd())
+    assert(lines.pop() === '10.0', 'the callback must return the gathered value doubled')
+    const prefix = 'TILES_CALL_TARGETS '
+    const reports = lines.filter(line => line.startsWith(prefix))
+    const start = lines.indexOf('{')
+    assert(reports.length === 1 && start >= 0, 'expected a call report and JGIR')
+    const { calls } = JSON.parse(reports[0].slice(prefix.length))
+    const { graphs } = JSON.parse(lines.slice(start).join(newline))
+    const named = name => graphs.find(graph => graph.name === name)
+    const node = (graph, id) => graph.nodes.find(node => node.id === id)
+    const operand = (graph, reader, kind, index) => {
+        const edge = graph.edges.find(edge => edge.target === reader.id &&
+            edge.kind === kind && edge.targetIndex === index)
+        assert(edge, 'missing ' + kind + ' operand at ' + reader.id)
+        return node(graph, edge.source)
+    }
+
+    const main = named('main')
+    const gather = named('gather')
+    const timer = main.nodes.find(node => node.label === 'time:timed')
+    const callback = operand(main, timer, 'normal', 0)
+    const capture = operand(main, callback, 'context', 0)
+    assert(callback.kind === 'FILL' && capture.label === 'tiles:download_block',
+        'the opaque call must receive a closure with a host capture')
+    assert(operand(main, capture, 'normal', 0).callee === gather.id &&
+        node(gather, gather.exit).label === 'tiles:exec_block',
+        'the gather result must stay resident until the opaque call')
+    const callbackBase = operand(main, callback, 'normal', 0)
+    const callbackGraph = graphs.find(graph => graph.id === callbackBase.callee)
+    assert(node(callbackGraph, callbackGraph.exit).label === 'tiles:download_block',
+        'the opaque caller must receive a host result')
+
+    const tape = named('make_tape')
+    const pullback = operand(tape, node(tape, tape.exit), 'context', 1)
+    const saved = operand(tape, pullback, 'context', 0)
+    const twice = named('twice')
+    const dormant = named('dormant')
+    const backwardCall = dormant.nodes.find(node => node.kind === 'CALL')
+    assert(pullback.kind === 'FILL' && saved.callee === twice.id &&
+        node(twice, twice.exit).label === 'tiles:exec_block',
+        'the dormant tape must capture the device result directly')
+    assert(calls.some(row => row.caller === dormant.id && row.call === backwardCall.id &&
+        row.status === 'unresolved' && row.callee === null),
+        'the runtime call report must exclude dormant target proofs')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "adam_tree"
 kind = "behavior"
 tool = "python"
