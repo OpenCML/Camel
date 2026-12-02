@@ -552,7 +552,7 @@ f72700799d1f3a7d ok examples/text/word_frequency.cml
 ebc9a296b4f3ee6f ok examples/tty/snake.cml
 2dc20727d46b324f ok examples/wordcount/step5.cml
 f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
-2df23899566cd702 ok showcase/c2-mlp-mnist/train.cml
+5084a2433617ae79 ok showcase/c2-mlp-mnist/train.cml
 9fc702591097e37f ok showcase/c3-char-transformer/block_engine_grad.cml
 5fd0a674032c4621 ok showcase/c3-char-transformer/block_forward.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml

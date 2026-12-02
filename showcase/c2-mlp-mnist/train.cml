@@ -152,8 +152,8 @@ func main(
     // reading it back checks that identity and the SHA-256 of every leaf.  `save_tree`
     // replaces a directory as a whole, so the next run writes over the previous one.
     let dir = data + '/checkpoint'
-    let _ = trained->save_tree<dir, dataset_id>
-    let restored = dir->load_tree::<Mlp><dataset_id> !! model
+    let _ = (trained->save_tree<dir, dataset_id>)!
+    let restored = (dir->load_tree::<Mlp><dataset_id>)!
     let after_restore = evaluate(restored, val_x, val_labels)
     let drift = tree_reduce<func (total: float, leaf: float) => float {
         total + leaf
