@@ -69,6 +69,8 @@
 
 ## 二、核心层按设计（审计总表 `internal/reports/2026-12-02-design-audit.cn.md`）
 
+**三件格式重构加急（负责人 12-02 晚）**：节点九种、`BRCH` 拥有区域、边只有三种（含 S3–S7）在北京 12-03 12:00 前全部落进 integration；读数与落地各占一格、插到合并队列最前、做完一件合一件。之后另派 AI 在定下的格式上做图缓存模块（设计 `docs/design/graph-model` 第 4.5–4.8 节）。
+
 | 项 | 经手 | 验收 |
 |---|---|---|
 | 节点九种：`FILL`、`ACCS` 并入 `OPER`，闭包是 `BIND`，`DREF` 出图 | `dev-kinds`，`dm/core-node-kinds` | 源码里无 `Fill`/`Accs`/`Dref` 种类及其结构、无别名；闭包布局只来自 `BIND`；构造槽位只有一个访问器知道编码；fvm 指令数前后逐项相同 |
