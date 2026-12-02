@@ -35,7 +35,7 @@ if (-not $Source) { $Source = Join-Path $PSScriptRoot 'camel-remote.ps1' }
 $script:failed = 0
 $script:checked = 0
 $script:skipped = 0
-$behaviourChecks = 11
+$behaviourChecks = 15
 
 function Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
@@ -166,6 +166,41 @@ echo $$ > "__W__/pid.short_run"
 sleep 5
 '@ -replace '__W__', $w)
 
+    # A run that ends on its own with two children still under it, one in a session of its own: the
+    # shape of a run whose cases outlive it, with nobody left to notice. The run's exit is the last
+    # place that can take them, and its own copies of its two streams have to survive that sweep.
+    WriteLf (Join-Path $scratch 'exitrun.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+. "__W__/guard.sh"
+echo "before-exit"
+bash -c 'echo $$ > "__W__/pid.exit_child"; exec sleep 300' &
+if command -v setsid >/dev/null 2>&1; then
+    setsid bash -c 'echo $$ > "__W__/pid.exit_session"; exec sleep 300' &
+else
+    bash -c 'echo $$ > "__W__/pid.exit_session"; exec sleep 300' &
+fi
+sleep 1
+echo "after-exit"
+'@ -replace '__W__', $w)
+
+    # A run that starts a process which is adopted by init while the run is still alive -- the shape
+    # of the four processes one plan's run left on the host for 21 hours. The parent links cannot
+    # name it by the time the run ends; the record the watchdog writes down can.
+    WriteLf (Join-Path $scratch 'adopted.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+. "__W__/guard.sh"
+bash -c 'bash -c "echo \$BASHPID > __W__/pid.adopted; exec sleep 300" & sleep 3' &
+sleep 4
+if kill -0 "$(cat "__W__/pid.adopted" 2>/dev/null)" 2>/dev/null; then
+    echo "ADOPTED_ALIVE=1"
+else
+    echo "ADOPTED_ALIVE=0"
+fi
+echo "adopted-run-ends"
+'@ -replace '__W__', $w)
+
     WriteLf (Join-Path $scratch 'drive.sh') (@'
 set -u
 export CAMEL_ORPHAN_POLL_S=1 CAMEL_ORPHAN_GRACE_S=2
@@ -285,6 +320,34 @@ res e_gone $gone
 res e_logged "$(logged)"
 kill -9 "$reader" 2>/dev/null
 killall_recorded
+
+# F: the run ends by itself while two children are still under it -- one in the run's own group and
+# one in a session of its own. Nobody is watching the starter any more, and the run's exit is the
+# last place that can take them.
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+bash "$W/exitrun.sh" > "$W/f.out" 2> "$W/f.err"
+sleep 1
+gone=1
+for f in exit_child exit_session; do alive "$(pid_of $f)" && gone=0; done
+res f_gone $gone
+settle_pair
+res f_copy "$(cat "$W"/runs/*.out 2>/dev/null | wc -l)"
+killall_recorded
+
+# G: the run ends with a process under it that init adopted while the run was still alive -- the
+# orphan the parent links cannot name any more, and the one that sits on a host for hours. The run
+# says in its own stream that the process was alive when it ended, so "gone" cannot be read off a
+# pid that was never written.
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+export CAMEL_ORPHAN_POLL_S=1
+bash "$W/adopted.sh" > "$W/g.out" 2> "$W/g.err"
+sleep 1
+res g_alive "$(grep -c 'ADOPTED_ALIVE=1' "$W/g.out" 2>/dev/null)"
+gone=1
+alive "$(pid_of adopted)" && gone=0
+res g_gone $gone
+kill -9 "$(pid_of adopted)" 2>/dev/null
+killall_recorded
 '@ -replace '__W__', $w)
 
     $raw = & $bash (ToBash (Join-Path $scratch 'drive.sh')) 2>&1
@@ -303,6 +366,10 @@ killall_recorded
     Check 'the host copy keeps all of stdout after the stream''s reader left' ($r['kept_after_reader'] -eq 7) $detail
     Check 'run''s own shell killed: what it started is gone even though it is nobody''s child by then' ($r['e_gone'] -eq 1) $detail
     Check 'run''s own shell killed: the host log has the line saying so' ($r['e_logged'] -eq 1) $detail
+    Check 'the run ends with children under it: the children are gone' ($r['f_gone'] -eq 1) $detail
+    Check 'the run ends with children under it: its copy still has the last line' ($r['f_copy'] -eq 2) $detail
+    Check 'the run ends with one that init adopted: it was alive when the run ended' ($r['g_alive'] -eq 1) $detail
+    Check 'the run ends with one that init adopted: the adopted process is gone' ($r['g_gone'] -eq 1) $detail
 }
 
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue } else { Write-Host "kept: $scratch" }
