@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：493 页（`<日期>-<主题>.cn.md`）
+## 索引：494 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | 2026-12-02 | [`2026-12-02-b7-ref-release-point.cn`](2026-12-02-b7-ref-release-point.cn.md) — B7 地基：`each` 里读同一个 `Ref`、之后再读它，在 `std::prl` 上的不变式违约 |
 | 2026-12-02 | [`2026-12-02-copynodeof-and-arm-gate-are-two-things.cn`](2026-12-02-copynodeof-and-arm-gate-are-two-things.cn.md) — `copyNodeOf` 的四个调用点与臂闸门的错副本是两件事 |
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
+| 2026-12-02 | [`2026-12-02-debug-reds-verdict.cn`](2026-12-02-debug-reds-verdict.cn.md) — Debug 层 127 条红的判定（只判定，不修代码） |
 | 2026-12-02 | [`2026-12-02-design-audit.cn`](2026-12-02-design-audit.cn.md) — 设计与实现的审计：总表 |
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
 | 2026-12-02 | [`2026-12-02-each-serial-overhead.cn`](2026-12-02-each-serial-overhead.cn.md) — `each` 在 `std::prl` 上的串行开销：一轮 147→120 ns 的读数（B1 车） |
