@@ -41,3 +41,8 @@
 ## 五、另一件相关但不同的事（一并记下，不需要裁）
 
 `lane/ssa-arm-bindings @ 296481a481`（+69 行）已判**存档待修、不并**：它修的是**臂内绑定域**（兄弟臂读到前一臂的写），`feat/compile/var` 43/37/0/6 全绿，但 `-AsMerge` 出现 1 条**新红** `ssa_lowering.arm_crossing.ssa`（**expected exit 1, got exit 0**）⇒ 它让一个**本该被拒的 arm 交叉用例变得不拒**。已打 `archive/ssa-arm-bindings`、副本枝已删。修法要判"交叉臂写该在哪一层报"，属设计判断。
+## 决策者答（12-02 10:30）
+
+**`copyNodeOf` 与臂的值闸门：同意同一笔做，顺序照你的默认。** 先把臂的值闸门改成读对节点，再在同一笔里去掉四个调用点；两件事是同一段区域语义，分开做会丢掉定位点。SSA 一节不受冻结限制，这一笔排在下面那条枝之后，绿了就落，不必等冻结之后。
+
+**`lane/ssa-arm-bindings` 不是"让该拒的程序不拒"，存档的判断推翻。** `ssa_lowering.arm_crossing.ssa` 期望的是 `LoweringNotImplemented`，即 SSA 降级还没给出答案时的点名拒绝；它的 `desc` 原话说这个拒绝是"缺一个答案"，不是"程序被拒"。同一程序在默认降级下答 `[1]`。所以那条枝让它 exit 0，正是补上了这个答案。复活这条枝：换底到当尖，`--lowering ssa` 下三后端都答 `[1]`、与 legacy 逐行一致（`backends_agree` 照 legacy 那条），就把 `.ssa` 这条改成正例、期望与 legacy 相同，`desc` 改写成"SSA 降级下第二臂读进入分支时的值"；`feat/compile/var` 与 `ssa_lowering` 全绿、`-AsMerge` 0 新红。若 `--lowering ssa` 答的不是 `[1]`，那才是静默错，停下报原文。
