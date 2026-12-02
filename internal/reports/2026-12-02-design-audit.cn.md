@@ -25,6 +25,27 @@
 |---|---|---|---|
 | `var` 只是写法，图里没有可变实体，按 SSA 表示 | 有两套，默认是旧的 | `LoweringMode` 默认 `Legacy`：每个 `var` 建一个 `cell`（`compile/src/gir/lowering_mode.h`）；全语料 3168 个 `cell` 节点（`ea062afec2`）；SSA 只是 `--lowering ssa` 选项，仍点名拒绝若干类（`ssa_lowering.h:36` 的 `LoweringClass`） | 臂内绑定写进外层表（`ssa_env.cpp:138`）是首要缺陷；分支多值汇合受上一节 `JOIN` 一个槽的限制 |
 
-## 三、其余各组
+## 三、论文陈述了、复核成立的差距
 
-车道页交上来、复核后并入。
+来源：三组审计的原稿与复核表在 `internal/reports/2026-12-02-design-audit/`（原则与架构、库与运行时与工具两组已交，图模型与效应与重写一组在做），复核表逐行读代码。下表只列论文（CC 稿）陈述了、复核判为成立或部分成立的条目，以及它们现在的去向。图模型与效应、重写那一组的复核还在做，交上来后补进来。
+
+| # | 规定与论文的说法 | 实现 | 证据 | 去向 |
+|---|---|---|---|---|
+| 1 | `var` 化成 SSA（CC 03-design:28） | 默认建 cell，SSA 是选项且拒 9 类 | `camel-cli/config.h:24`；`ssa_lowering.h:36` | 开发中，`dm/core-ssa`，冻结前 |
+| 2 | `jvp(f) = reinterp<jvp>(f)`，三个图算子之上的库（CC 05-libraries:25-36，fig-arch、fig-vjp） | `reinterp` 是演示遍；`jvp`（5363 行）、`vmap`（854 行）各自走图 | `transforms/jvp.cpp`、`vmap.cpp`、`transforms/module.cpp:5-24` | 开发中，`dm/core-transforms`，冻结前 |
+| 3 | 求导是 Lang 库（CC 05-libraries:27-31） | 两套并存：C++ 引擎 `autodiff/`（5791 行）与 `vjp.cml` 同名导出；用例多数走旧引擎（test 406、benchmarks 39、showcase 20 个文件） | `autodiff/pullback.cpp`；`vjp.cml:198,218` | 开发中，同上；新路全过后删引擎 |
+| 4 | 边只有三种（CC 03-design） | 语义层三种，存储里同步边与控制输入两套并存 | `ctrlInputsOf` 等 215 处 | 开发中，`dm/core-edges`，冻结前 |
+| 5 | 节点九种、`BRCH` 拥有区域（核心抽象 §1） | 存储仍有 FILL/ACCS/JOIN/DREF | `runtime/node_kind.h:40` | 开发中，`dm/core-node-kinds`、`dm/core-brch-regions`，冻结前 |
+| 6 | 静态求值"在参考执行器上运行已建好的图，按调用图强连通分量自底向上"（CC 03-design:10） | 类型函数与 `when` 条件在语法树上的独立求值器里算，不建图、不走执行器；建图期求值器另有一份 | `compile/src/gir/builder_when.cpp:203` `GctConstantEvaluator`；`literal.cpp` | **未开工**，待负责人定 |
+| 7 | 推导式降成 `EACH` 节点（CC） | 默认降成 `filter`+`map` 两次调用，`EACH` 只在 `--comprehension each` 下走；`each` 单线程仍比 `map` 慢 16–24% | `core/context/context.h:82-107`；`camel-cli/main.cpp:354-356` | **未开工**，待负责人定 |
+| 8 | `std::prl` 评估（CC 05-evaluation） | 两条执行路径：4290 行的逐节点解释器与只接串行图的字节码交接 | `std/prl/taskflow.cpp`；`std/prl/handoff.cpp:790-796` | **未开工**，待负责人定 |
+| 9 | 函数值经环境表按名字调用 | 函数值是 `{Program*, GraphId, 闭包}`，没有环境表；`GraphId` 109 个文件 678 处。论文正文没写，只在 `fig-source-graphs.tex:4` 的源注释里 | `core/rtdata/func.h:21-51` | **未开工**，待负责人定 |
+| 10 | 显式声明的不确定性（CC 03-design:41） | `nondeterministic` 标签存在但标准库无人使用；没有常开的重复运行比对；`first_of`、流的 `merge` 不存在 | `kernel/core/tags.cpp:107` | 冻结后 |
+| 11 | `onnx::model`/`run` 是现有功能（CC 04-implementation:64） | 已实现；过期的是 `roadmap.cn.md:25` | — | 文档修正，协调者 |
+| 12 | `std::cpp` 的完整比较（CC 表） | 12 行期望经运行时桥，独立部署覆盖不全 | 见复核表 | 读数照实标注 |
+
+复核判为不成立的两条（报告读错，论文与代码相符）：`std::run` 的默认目标可配置（`std.cml:456-460`、`opencmlrc.cpp:165`）；Perceus 的引用计数兜底已实现（`array.cpp:985,1052,1097`）。
+
+## 四、其余差距（论文没陈述）
+
+数量大，按组记在原稿里（原则与架构：部分实现 203、未实现 81、相反 28、两套 20；库与运行时与工具：部分 95、未实现 105、相反 29、两套 7）。要紧的几类：派生信息仍存在图里（`liftedFrom`、`tangentArgs`、写掩码）；草稿整张解码而非增量；层次不由构建强制（`CAMEL_LAYOUT_TRANSITIONAL` 默认开，64 条向上引用）；诊断开关不止 `CAMEL_PROFILE` 一个（`NDEBUG` 80 处、若干 `CAMEL_*` 环境变量）；`println` 交回实参而非 `void`；原子块、`exclusive`、`cancellable` 未实现；Tiles 与 GPU、流、标准库布局的大量未实现项。逐条去向在负责人过目后定，默认冻结后。
