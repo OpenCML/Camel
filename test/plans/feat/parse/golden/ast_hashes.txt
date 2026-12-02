@@ -4669,6 +4669,9 @@ da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 c15e55273ab08eca ok test/cases/para/core/plan_counts.cml
 1fa296a3cdd131b7 ok test/cases/para/core/println_whole_lines.cml
 d1f1aec8c3cba0c2 ok test/cases/para/core/recursion_too_deep.cml
+c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
+3de5d07fb6893eeb ok test/cases/para/core/ref_after_each_read_write.cml
+a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
 491a8ec1d4a5947d ok test/cases/para/core/scalar_recursion_inline.cml
 1d6dcb9b1cd90f2e ok test/cases/para/core/sync_order_with_tasks.cml
 2a9c966c4d2abfdb ok test/cases/para/core/unordered_foreach_smoke.cml

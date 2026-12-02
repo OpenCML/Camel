@@ -771,6 +771,7 @@ TaskflowExecSchedPass::linearActionOf(GCGraph *graph, gc_node_ref_t ref) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
     case GCNodeKind::Loop:
+    case GCNodeKind::Each:
         return LinearAction::Skip;
     case GCNodeKind::Brch:
         return LinearAction::Brch;
@@ -2294,6 +2295,7 @@ void TaskflowExecSchedPass::runLinearBody(
         case GCNodeKind::Port:
             break;
         case GCNodeKind::Loop:
+        case GCNodeKind::Each:
             // The rounds ran at the events of the plan; the state is the value.
             break;
         case GCNodeKind::Oper:
@@ -3071,9 +3073,10 @@ slot_t TaskflowExecSchedPass::executeLinearNode(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan,
     TaskflowGcRegion *region) {
     // The same rows as the task path's, at the same place: the node, then its position's rows
-    // (`executePreparedNode`). The two kinds that keep theirs elsewhere are the same two.
+    // (`executePreparedNode`). The kinds that keep theirs elsewhere are the same.
     const auto *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop) {
+    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop ||
+        node->kind == GCNodeKind::Each) {
         return executeLinearNodeBody(graph, nodeRef, frame, plan, region);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
@@ -3427,11 +3430,13 @@ slot_t TaskflowExecSchedPass::executePreparedNode(
     // scheduler runs every other kind of node. A CALL and a FILL are nodes here too, so the count a
     // value a call made is born with is taken where that call ran -- before every reader, because
     // the edge from the call to each reader is the graph's, and the task graph is built from those
-    // edges alone (`connectRuntimeDependencies`). Two kinds keep their rows where they were: an
+    // edges alone (`connectRuntimeDependencies`). Three kinds keep their rows where they were: an
     // operator, because `callOperator` has already run them by the time the body returns, and a
-    // LOOP node, whose position runs every round and whose rows run at its exit (`loopEnd`).
+    // LOOP or EACH node, whose position runs every round and whose rows run at its exit
+    // (`loopEnd`).
     const GCNode *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop) {
+    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop ||
+        node->kind == GCNodeKind::Each) {
         return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
