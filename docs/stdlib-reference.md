@@ -5905,7 +5905,7 @@ An explicit mutable reference: one box, and the handles that point at it.
 writes it, `update` writes a function of it, and three atomic operations (`fetch_add`,
 `set_if_null`, `compare_and_set`) read and write it in one access. The handle is a value: a closure
 may capture it, keep it after the call that made it returned, and two handles to one box
-see one content. No `var` and no cell of a `var` is
+see one content. No `var` is
 captured by any of them (design principles 3.5, rule two: the exit for state that outlives a
 call is a reference).
 
@@ -5931,7 +5931,7 @@ ref: (v: T) => Ref<T>
 ```
 
 A new box holding `v`, and a handle to it. The box is a new resource: the value written into it
-is the value `v` gives, not the cell of a `var` the program handed in.
+is the value `v` gives, not a `var` the program handed in.
 
 - Example: `get(ref(3))` gives `3`
 

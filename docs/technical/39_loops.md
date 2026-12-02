@@ -66,7 +66,7 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    results of the parts (the body's, then the condition's) and a Port node of type `int64`, the
    slot the back ends count the rounds in.
 5. Like a branch, the loop uses every variable its parts used and writes those they wrote
-   (`mergeArmVariables`: ordering, `IgnoredSideEffect`); in a sync block it joins the
+   (`mergeArmVariables`: ordering); in a sync block it joins the
    chain. A loop whose value nothing uses outside a sync block still runs when it writes: what a region
    writes is a root of that region (the ruling of 2026-11-17), so its body runs and nothing is reported.
 

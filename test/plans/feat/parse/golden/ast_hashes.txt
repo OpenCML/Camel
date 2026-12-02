@@ -628,7 +628,7 @@ eee0557e2c6bfe61 ok src/stdlib/random.cml
 58ba40bd469e39a4 ok src/stdlib/rewrite.cml
 6e9b3b9e7d696573 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
-d7aa1239de9ffa7d ok src/stdlib/state.cml
+fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 7d7e7a98db4e7341 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml

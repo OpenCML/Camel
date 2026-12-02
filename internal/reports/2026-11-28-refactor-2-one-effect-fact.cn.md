@@ -207,7 +207,7 @@
 
 **开工前提（现在未满足，故未开工）**：`origin/integration` 尚未包含 `lane/c4-round-source` —— **枝尖 `ae14f65247`**，改动 `63384055bc`。2026-11-28 18:1x 核对：integration = `c6c2afe53f`，`merge-base --is-ancestor ae14f65247 origin/integration` 退出码 1（只有 `lane/c4-round-source` 带着它）；那条枝**正在换底重做**（合并位停手交上来的冲突：`handleAccessKey` 与 `draftKeyOf` 两半合到一处），落点已定。**换底落地并合进 integration 之后**本枝 rebase 到新尖端，第一条按本节范围动手。
 
-**同批的边界（已核，不撞）**：`lane-enter-shape` 的 `lane/jgir-accesses`（`git diff --stat origin/integration...lane/jgir-accesses`）只动 `src/stdlib/std/gir/dot/graphviz.cpp`、`src/stdlib/std/gir/json/gir.cpp`、`docs/technical/gir-interchange.md`、`docs/technical/61_capture_census.md`、`scripts/check-capture-census.mjs` 与 `test/cases/trans/*`、几个 `.jgir` 黄金 —— **没有动 `src/kernel/facts/` 的足迹接口，也没有动 `operator_record.h` / `resource_semantics.h`**。它管 jgir 那一份事实，本件管判定函数；第 2 刀（第五项按值）之前再核一次。
+**同批的边界（已核，不撞）**：`lane-enter-shape` 的 `lane/jgir-accesses`（`git diff --stat origin/integration...lane/jgir-accesses`）只动 `src/stdlib/std/gir/dot/graphviz.cpp`、`src/stdlib/std/gir/json/gir.cpp`、`docs/technical/gir-interchange.md`、已删除的普查页、已删除的捕获普查脚本 与 `test/cases/trans/*`、几个 `.jgir` 黄金 —— **没有动 `src/kernel/facts/` 的足迹接口，也没有动 `operator_record.h` / `resource_semantics.h`**。它管 jgir 那一份事实，本件管判定函数；第 2 刀（第五项按值）之前再核一次。
 
 ## 8 `lane/two-bits-model` 的参考原文（该枝只作材料、不进合并；读到的抄在这里，枝已删）
 

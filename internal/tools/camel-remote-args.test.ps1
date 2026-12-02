@@ -134,9 +134,6 @@ Check 'the doc-links header names its script and argument' ($block.Contains("ech
 Check 'the doc-links command is the script and not a bare interpreter' ($block -match 'run-quiet -- node scripts/check-doc-links\.mjs --citations < /dev/null 2>&1') $block
 Check 'a wall checker feeds checkfail' ($block.Contains('checkfail=$c')) $block
 
-$census = Get-CamelCheckerBlock -Name 'capture-census' -Spec $checkers['capture-census'] -VerifyTag 'debug' -Jobs 8 -RemoteScratch '/tmp/s'
-Check 'a compiling report-only checker is pointed at the tag and reads no input' ($census.Contains('run-quiet -- node scripts/check-capture-census.mjs  --camel "out/debug/bin/camel" < /dev/null > "$out" 2>&1')) $census
-Check 'a report-only checker stays out of checkfail' (-not $census.Contains('checkfail=$c')) $census
 
 $bare = @($checkers.Keys | Where-Object {
         $block = Get-CamelCheckerBlock -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
