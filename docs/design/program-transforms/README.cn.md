@@ -84,11 +84,12 @@ rule my_jvp(x: float) {
 ### 4.1 重新解释 `reinterp`
 
 ```camel
-func reinterp::<F, H>(f: F) => Reinterp<F, H> when is_function::<F>() && is_rule_set::<H>()
-type Reinterp<F, H> = (...H.Lift<ParamsOf<F>>) => H.Lift<ResultOf<F>>
+func reinterp::<F, H>(f: F) => H.Signature<F> when is_function::<F>() && is_rule_set::<H>()
 ```
 
-把 `f` 的图里每个原语换成规则集 `H` 给它的含义，其余结构原样保留。`H` 是一个规则集，带一个类型函数 `Lift<T>`，说明每个值被换成什么（前向求导里 `Lift<T> = (T, Tangent<T>)`）。
+把 `f` 的图里每个原语换成规则集 `H` 给它的含义，其余结构原样保留。`H` 是一个规则集，给出两样东西：类型函数 `Lift<T>`，说明每个值被换成什么（前向求导里 `Lift<T> = (T, Tangent<T>)`，批处理里是一批行）；以及提升后函数签名的排布 `Signature<F>`。前向求导的排布就是库里公开的 `Jvp<F>`：先是原来的各个参数，再是它们各自的切线，答值与切线——`<...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => (ResultOf<F>, Tangent<ResultOf<F>>)`。一个提升后的值在实现里不必是一个数对节点：它可以是两条链（值的复制与规则算出的切线），只在调用、分支、循环状态与出口处按 `Lift` 合在一起；这是数对的拆箱表示，含义相同。
+
+一份走图处理结构（调用、分支、循环、效应、出口），`H` 只回答原语、常量与捕获、类型与签名。规则集各自的走图不留第二份。
 
 - **原语**：换成 `H` 里它的规则，实参是已经重新解释过的输入。
 - **常量与捕获的值**：由 `H` 的 `lift` 提升（前向求导里切向量为零）。
