@@ -100,5 +100,13 @@
   },
   "cells_not_comparable": {
     "n=32 fvm": "prelim-not-quiet; rep2 hit foreign load, cell not comparable -- all three values are in the CSV, and the median of 34.47 s does not stand for this cell (the CSV has no status column, so the judgement lives here)"
+  },
+  "void": {
+    "state": "void-old-idiom",
+    "why": "the program it timed wrote with_grad(loss) inside each step, so every one of the 8000 steps built the differentiated graph again; the nearly flat shape from n=32 to n=512 (19-28 s) is that writing, not the matrix cost",
+    "corrected_program": "benchmarks/cc/paper-data/mlp-e-size.cml as of commit 4bdef2d3e3 (the transform is built once before the loop; n=64 reads 0.376 s)",
+    "camel_cells": "replaced by the marker void-old-idiom; the raw per-repetition values stay in raw_repetitions for the record",
+    "pytorch_cells": "kept: the Python program is a different file and its eager backward builds the graph per step by construction, so those two numbers are not affected by the Camel writing; they are only comparable against the new Camel rows if the page says which writing the Camel side uses",
+    "not_for_the_paper": true
   }
 }
