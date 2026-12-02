@@ -529,3 +529,9 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
 - 待补读数（落完之后，由验证车道做）：A 被杀 → 记录被清 → B 正常 `build`≠0 并出 `[SUMMARY]`；无 run 时 `-Cancel` 打印 nothing to end 且 exit 0。**验证必须 `taskkill /T /F` 后补 `ssh -O exit 88zjwei`**，或该轮 `-o ControlMaster=no -o ControlPath=none`。
 - 队列位置：批 A 之后单独一车。
 
+## 01:45 `lane/misc-registry-prose@63f874d34f` 交回：退休诊断码的过程痕迹删干净，`catalog.coverage_zero` 关掉
+
+- 一笔、8 文件 `10+/77-`、`dirty 0`，基 `f102a399d2`。内容：6 段 verify 脚本整块删（注释段 + `const ignored` + 下游 `assert(ignored.length === 0)`）、`diag_json` 两条描述与 `diag_options:306` 注释只写现在检查什么、`unused_assigned_value.cml:8` 注释去掉码名（保持行数）、`effects_syntax:758` 与 `var.plan:257`/`tutorial_examples:175`/`:601` 四处 `expect_output_not_contains` 里的同一退休码一并删。
+- 读数：`--check` exit 0；**`--coverage-check` exit 0**（双向关于码集成立）；`--verify-doc` 该树上基旧、按尖面记（`e36e0bc57d` 上 `verify-doc` exit 0、`--write` 写 0 文件）；`feat/linear -Tier fast` `611/300/0`、`var_read_before_write` 两条 `[PASS]`；`check-ast-hashes --changed` `1 file read, 0 stale`；`check-process-traces --root … --range f102a399d2..HEAD` exit 0（扫过 7 文件、5 行注释、1 条提交信息）。
+- 行为零改动、`docs/` 未动、注册表未动。旧写法按"删除过程痕迹"处理，不写成"为什么不用某条规则"。
+
