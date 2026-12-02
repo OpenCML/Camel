@@ -1269,6 +1269,9 @@ export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis
 ///
 /// Private, like the two declarations above and for the same reason: a family cannot read another
 /// module's private function, so each family that files a law for this key spells it itself.
+/// `positions` is `int[...]` and not `int[]`: the operand a program hands the operator is the array
+/// it read rows from, which may be a field declared open rank (`i64[...]`), and the walk compares the
+/// operator's operand types against this signature -- so `int[]` refused that call as a missing rule.
 /// @example index_take([[1.0, 2.0], [3.0, 4.0]], [1])    // [[3.0, 4.0]]
 #op(':op/idx_take')
 func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic
