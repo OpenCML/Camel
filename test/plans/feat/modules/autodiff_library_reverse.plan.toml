@@ -341,13 +341,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.refusal_names_the_step"
-desc = "The row take of `array_take_grad.cml` under the library: the index array is an `int[3]` cast of a literal, which the lift carries no value for. The refusal names the operator that stopped the walk and the input it could not make a lifted form for, where it used to say only that the function has no forward transform. The engine answers this program ([7.0, 0.0, 3.0, 0.0, 0.0]); the refusal is the open item, and its text is what is pinned."
+name = "autodiff.row_take_cast_index"
+desc = "The row take of `array_take_grad.cml` under the library: the index array is an `int[3]` cast of a literal, which the lift carries as a value with no tangent; the gradient is the scatter of the three picked cotangents."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml"
+case = "../../../cases/modules/autodiff/library_row_take_cast_index.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["jvp cannot differentiate through the operator `:op/idx_take` that reads a value the lift could not make", "`:op/cast` of type int[3] (not made)"]
+expect_exit = 0
+expect_output_contains = ["[7.0, 0.0, 3.0, 0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -509,12 +509,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_nested_grad"
-desc = "`grad(grad(f))` under the library: refused by name: the value the outer lift is asked to lift is what the inner gradient answered -- a pair of a number and a function computed at run time -- and a call whose answer holds a number that moves, in a type with no tangent space of its own, would drop the direction without a word."
+desc = "`grad(grad(f))` under the library is refused by name by the outer cut: the outer `grad` cuts the lift of the inner gradient's body, whose call answers a lifted function beside a pair, and that function's closure captures values that carry directions (it is built from residuals and from directions together), so the cut has no half that holds it. The inner lift itself differentiates through the capture (`jvp(vjp(f))` is answered); the cut of it is what this pins."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["jvp cannot differentiate through a call whose answer holds a value that moves"]
+expect_stderr_contains = ["split does not build this function", "closure captures values that carry directions"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -857,13 +857,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.refuses_local_tensor_start"
-desc = "A tensor built inside the differentiated function from a literal (`[1.0, 2.0] as f64[]`) and passed as the start of a recursion, under the library: refused with its reason, naming the operator whose result the call passes (`:op/cast`) and which the lift did not make; it was refused with `jvp has no forward transform for this function` and nothing more. The same tensor passed in as an argument is accepted."
+name = "autodiff.local_tensor_start"
+desc = "A tensor built inside the differentiated function from a literal (`[1.0, 2.0] as f64[]`) and passed as the start of a recursion, under the library: a cast of a literal has the zero tangent of its own space, and the gradient is taken with respect to the weight."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_refuses_local_tensor_start.cml"
+case = "../../../cases/modules/autodiff/library_local_tensor_start.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["jvp cannot differentiate through an argument of a call with no lifted form", "the result of the operator :op/cast"]
+expect_exit = 0
+expect_output_contains = ["(1.7530000000000003, [2.43, 3.8400000000000007])"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

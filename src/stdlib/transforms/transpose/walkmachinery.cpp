@@ -18,6 +18,7 @@
  */
 
 #include "camel/core/derivative.h"
+#include "camel/core/forward.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
@@ -1140,6 +1141,65 @@ std::optional<size_t> unstatedParameterOfAnyInput(
                 portParameter,
                 paramCount,
                 ctx.book.nodeCount);
+            unstated.has_value()) {
+            return unstated;
+        }
+    }
+    return std::nullopt;
+}
+
+bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
+    const auto laws = camel::core::transposeRulesOf(std::string(uri), operandCount);
+    if (laws.empty()) {
+        return false;
+    }
+    for (const auto &match : laws) {
+        if (match.status != camel::core::RuleLookup::Found || !match.rule.parameterTypes.has_value()) {
+            return false;
+        }
+        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and any
+        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port the walk
+        // fills, and the walk fills one kind -- the extents.
+        const std::string &written = match.rule.variables;
+        const size_t listed =
+            written.empty() ? 0 : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
+        const size_t boundCount = match.rule.head.empty() || listed == 0 ? listed : listed - 1;
+        if (match.rule.parameterTypes->size() != boundCount + 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<size_t> unstatedParameterForExtentsLaw(
+    const WalkContext &ctx, std::string_view uri, std::span<const gc_node_ref_t> operands,
+    const std::vector<size_t> &portParameter) {
+    if (!lawsTakeStatedExtents(uri, operands.size())) {
+        return std::nullopt;
+    }
+    bool open = false;
+    for (const gc_node_ref_t operand : operands) {
+        const camel::runtime::GCNode *const node = ctx.function->node(operand);
+        const Type *const type                    = node != nullptr ? node->dataType() : nullptr;
+        if (camel::core::type::statedExtentsOf(type).has_value()) {
+            return std::nullopt;
+        }
+        open = open || (type != nullptr && type->code() == camel::core::type::TypeCode::Array);
+    }
+    if (!open) {
+        return std::nullopt;
+    }
+    // The walk-back is asked of the function's own node count: the step may be one of a loop body's, met
+    // before the walk's bookkeeping holds the count.
+    const camel::graph::FrozenGraphAdapter face(*ctx.function);
+    const size_t paramCount = face.funcType() != nullptr ? face.funcType()->normTypesCount() : 0;
+    for (const gc_node_ref_t operand : operands) {
+        if (const auto unstated = camel::transforms::unstatedParameterBehind(
+                &face,
+                operand,
+                portParameter,
+                paramCount,
+                ctx.function->nodeCount());
             unstated.has_value()) {
             return unstated;
         }

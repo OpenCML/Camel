@@ -179,3 +179,14 @@ assert(pair.length === 2, `with_grad gave ${lines[1]}, which is not a pair`)
 assert(pair[0] === 12, `with_grad's value is ${pair[0]}, and w*x + w*x at w = 2, x = 3 is 12`)
 assert(pair[1] === gradValue, `with_grad's gradient is ${pair[1]} while grad gave ${gradValue}: the two transforms disagree`)
 """
+[[tests]]
+name = "value_with.library_matches_engine"
+desc = "The gradient with respect to the first `with` value is the same number under the library and the engine: `w*w + x*w` at w = 5, x = 3 is 13 in `w`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/with_value_gradient_library_matches_engine.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "13.0\n13.0\n"
+timeout_ms = 20000

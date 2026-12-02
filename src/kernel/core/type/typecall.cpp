@@ -18,6 +18,8 @@
 #include "camel/utils/type.h"
 
 #include <algorithm>
+#include <map>
+#include <mutex>
 #include <vector>
 
 namespace camel::core::type {
@@ -38,7 +40,8 @@ constexpr std::string_view kTypeFunctions[] = {
     "ParamsOf",
     "WithOf",
     "ResultOf",
-    "Tangent"};
+    "Tangent",
+    "AuxOf"};
 
 constexpr std::string_view kPackName      = "$pack";
 constexpr std::string_view kExpandName    = "$expand";
@@ -66,11 +69,28 @@ Type *tangentSpaceOf(Type *type) {
     return TupleType::create(std::vector<Type *>{});
 }
 
+std::mutex &registryMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::map<std::string, TypeCallType::TypeFunctionEvaluator, std::less<>> &registry() {
+    static std::map<std::string, TypeCallType::TypeFunctionEvaluator, std::less<>> table;
+    return table;
+}
+
+/// The evaluator a module registered under `name`; empty when there is none.
+TypeCallType::TypeFunctionEvaluator registeredEvaluator(std::string_view name) {
+    std::lock_guard<std::mutex> lock(registryMutex());
+    const auto found = registry().find(name);
+    return found == registry().end() ? TypeCallType::TypeFunctionEvaluator{} : found->second;
+}
+
 } // namespace
 
-bool TypeCallType::isTypeFunction(std::string_view name) {
-    return std::find(std::begin(kTypeFunctions), std::end(kTypeFunctions), name) !=
-           std::end(kTypeFunctions);
+void TypeCallType::registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator) {
+    std::lock_guard<std::mutex> lock(registryMutex());
+    registry()[std::string(name)] = std::move(evaluator);
 }
 
 Type *TypeCallType::evaluate(
@@ -93,6 +113,22 @@ Type *TypeCallType::evaluate(
         }
         const type_vec_t written(arguments.begin() + 1, arguments.end());
         return function->apply(written);
+    }
+    // A type function a module registered is answered by that module, with the arguments as they
+    // are: what it takes is its own business (`Jvp<F>` takes a function type).
+    if (const TypeFunctionEvaluator evaluator = registeredEvaluator(name)) {
+        return evaluator(arguments, error);
+    }
+    // The second member of a tuple type: the auxiliary value of a result that is the pair
+    // (value, aux), which a gradient hands back beside the gradient.
+    if (name == "AuxOf") {
+        if (arguments.size() != 1 || arguments.front() == nullptr ||
+            arguments.front()->code() != TypeCode::Tuple ||
+            static_cast<TupleType *>(arguments.front())->size() < 2) {
+            error = "it takes a tuple type of at least two members";
+            return nullptr;
+        }
+        return static_cast<TupleType *>(arguments.front())->typeAt(1);
     }
     // The two projections of a pack (`lib/types/types.cml#HeadOf`, `#RestOf`): the member at its head,
     // and the pack of the members after it. They are read **before** the member-wise rule below,

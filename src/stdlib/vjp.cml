@@ -59,7 +59,7 @@
 import rulesets.jvp
 import rulesets.transpose
 import { first_with_as_param, jvp, split, transpose } from transforms
-import { is_function, Gradient, Tangent, ValueAndGradient, ValueAndGradientAndAux, Vjp } from types
+import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, ValueAndGradientAndAux, Vjp } from types
 
 /// The reverse transform, in JAX's order: `vjp(f)(x)` gives the pair
 /// `(y, pullback)`, and `pullback(ct)` gives the cotangents of `f`'s parameters, `ct`'s own weight one
@@ -243,5 +243,22 @@ export func has_aux::<F>(f: F) => ValueAndGradientAndAux<F> when is_function::<F
         let (pair, lin) = forward<...ws>(w, ...xs)
         let cotangents = transpose(lin)((1.0, 0.0))
         (pair, cotangents.0)
+    }
+}
+
+/// The gradient and the auxiliary value of a function whose result is the pair `(value, aux)`:
+/// `grad(f, has_aux: true)` answers `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`, and the
+/// engine's `grad(f, has_aux: true)`. It is `has_aux(f)` with the value member dropped, so the cut
+/// and the seed are that one's: the value member is seeded with 1 and the auxiliary member with its
+/// own zero. `has_aux` is the constant `true`; the plain form is `grad(f)`.
+/// @example let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+///     loss_grad<3.0>(2.0)    // (2.0, 2.0): the derivative, then the auxiliary value handed back
+#macro
+export func grad::<F>(f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>() {
+    let forward = split(jvp(first_with_as_param(f)))
+    return func <w, ...ws>(...xs) {
+        let (pair, lin) = forward<...ws>(w, ...xs)
+        let cotangents = transpose(lin)((seed_of(pair.0), jvp::zero_tangent(pair.1)))
+        (cotangents.0, pair.1)
     }
 }

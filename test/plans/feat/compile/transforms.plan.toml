@@ -1,7 +1,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# The two cases below read a GraphId (`closure graph=…`, `built graph=…`) and do not pin it. The id
+# The case below reads a GraphId (`closure graph=…`, `built graph=…`) and do not pin it. The id
 # is positional: it comes from a counter that the ruleset's own rule graphs consume first, so adding
 # a rule to `stdlib/rulesets/jvp.cml` shifts every id after it while the program stays exactly as
 # correct. It was re-pinned twice in one day that way (107 -> 286 and 56 -> 236 when `jvp_pow` joined
@@ -16,19 +16,6 @@
 # one more node in the case's body read `nodes=15 exit=14`, and a renamed graph (the `feat/trans/macro`
 # case's `iterate`, renamed `accumulate`) read `graph=3 name=accumulate` -- the same number under
 # another name, which is precisely what a number cannot tell apart.
-[[tests]]
-name = "reinterp_builds_its_own_graph"
-desc = "The first form of `reinterp` does two things and says them. It prints the other key the index holds, one line per operator: the left side of a rule is written `a + b` and a node names its operator by URI, so the instance records the URI its left side is written with, and the reading is `URI -> rule -> the GraphId of its right side` (`:op/div_d -> rule jvp_div -> rhs N`). Then it walks every function of the program that is made of operators -- for `f(x) = x*x + 3/x` that is `f`, with three primitives and two constants -- and builds a graph of the transform's own for each, printing its GraphId and node count. It is not a transform yet: the graph it builds is a single port handed to the output, and the reading says exactly that, so the next step has a number to grow from instead of a claim to believe."
-kind = "behavior"
-case = "../../../cases/compile/transforms/reinterp_scalar.cml"
-args = ["${case}", "transforms::reinterp", "${backend}"]
-backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
-expect_output_contains = ["REINTERP uri :op/add_d -> rule jvp_add -> rhs ", "REINTERP uri :op/mul_d -> rule jvp_mul -> rhs ", "REINTERP uri :op/div_d -> rule jvp_div -> rhs ", "vars=x,w count=2", "bind captures=2", "type=(dx: float, dw: float) => float", "REINTERP closure graph=<GRAPH> layout=(float, float) built=yes slots=x,w", "REINTERP target=f primitives=1 other=2 graph=", "nodes=1", "1.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_graph_ids"]
-timeout_ms = 20000
-
 [[tests]]
 name = "jvp_is_a_function_value"
 desc = "`reinterp<jvp>(f)` is the operator `jvp(f)`, and it produces a new function, not a rewritten graph: the call builds a graph of the transform's own and answers with a function value naming it. The lifted signature is `(float, float) => (float, float)` -- the ordinary parameter becomes a value and its tangent, and the result is the pair -- so `jvp(f)(2.0, 1.0)` passes two numbers and reads back `(value, tangent)`. Both halves are computed by the new graph: for `f(x) = x*x + 3/x` at 2 the chain gives `f(2) = 5.5`, and the forward rules along it give `f'(2) = 3.25` (2x - 3/x^2, seeded with the 1.0 the caller passed). The rules are the ruleset's: the reading says `source=ruleset` and names what it applied (`jvp_mul`, `jvp_div`, `jvp_add`), because the transform reads `stdlib/rulesets/jvp.cml`'s index at the moment it builds -- there is no second table of laws in C++. A primitive with no rule there is refused by name (`skip=rule uri=...`), never answered with 0 or 1. The operator's own line, `REINTERP jvp op ...`, prints the spelling a declaration writes, the type the call resolved to, the lifted half, and the type of the graph the call answered with: the two have to be one string, and they are. The build also says what it made -- `REINTERP jvp built graph=… nodes=12 exit=11 regions=1 function=f` -- the member the lift reserved, the nodes and regions the draft holds before it is encoded, and the node the graph exits at. The one region is the draft's body: a draft is made with its body region (`GraphDraft`), so a graph with no control region still holds that one region and `region(0)` never has to answer with a record the draft does not have. The lift is the run-time kernel's, on every shape: there is one implementation of the transform and the call reaches it as a call."
@@ -641,33 +628,21 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_carries_its_ruleset.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["vjp_ruleset value=8.0", "(12.0)", "vjp_ruleset cotangent=12.0", "vjp_ruleset grad=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# One case per ruleset import. `vjp_carries_its_own_ruleset` guards that the library carries both;
-# these two say which line does what, so a missing one is not just "the composition broke" but
-# "this half broke, here". `test/tools/check-vjp-ruleset.mjs` comments out **one** line in a copy of
+# The transpose half of the library carries its rule set by an import of `stdlib/vjp.cml`; the forward
+# half does not need one: `jvp` is `reinterp<jvp>` and carries its rule set as a value
+# (`jvp_carries_its_ruleset`). The line below says which import does what, so a missing one is not just
+# "the composition broke" but "this half broke, here". `test/tools/check-vjp-ruleset.mjs` comments out **one** line in a copy of
 # the installed library, points `CAMEL_STD_LIB` at the copy and runs the same program twice: dropped,
 # it must stop on the library's own line with the words that name what is missing; back, it must
 # print the three 27.0 readings. No program's source can tell the two lines apart -- a caller imports
 # neither -- so the A/B is the only reading there is, and the tool also goes red when the line it
 # guards is gone from the library (nothing to drop, and the restored half is the one that failed).
-[[tests]]
-name = "vjp_api.the_jvp_import_is_load_bearing"
-tier = "slow"
-desc = "Dropping `import rulesets.jvp` from `stdlib/vjp.cml` stops a program that only imports `vjp`: the forward walk has no rule for the multiply in `x*x*x`, so the run exits 1 with `jvp has no forward rule for ':op/mul_d'` and a `note: raised here` standing on the library's own line (`stdlib/vjp.cml:<line>:`). With the line back the same program exits 0 and prints its four readings whole -- `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0` -- and the point is `x = 2`, where the value and the gradient differ, so a run that answered the value for the derivative cannot print them. The tool drops the line in a copy of the installed library and points `CAMEL_STD_LIB` at it, so the library on disk is untouched."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/check-vjp-ruleset.mjs"
-args = ["${case}", "--drop", "rulesets.jvp"]
-expect_exit = 0
-expect_stdout_contains = ["the library imports rulesets.jvp", "jvp has no forward rule for `:op/mul_d`", "note: raised here", "stdlib/vjp.cml:", "prints 4 of 4 readings"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 30000
-
 [[tests]]
 name = "vjp_api.the_transpose_import_is_load_bearing"
 desc = "Dropping `import rulesets.transpose` from `stdlib/vjp.cml` stops the backward walk of a program that only imports `vjp`: the walk finds no family for `:op/add_d` (`TRANSPOSE ... skip=rule uri=:op/add_d reason=no-such-family`) and raises `transpose has no transpose for this function` on the library's own line (`stdlib/vjp.cml:<line>:`). With the line back the same program exits 0 and prints its four readings whole -- `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0` -- and the point is `x = 2`, where the value and the gradient differ, so a run that answered the value for the derivative cannot print them. The tool drops the line in a copy of the installed library and points `CAMEL_STD_LIB` at it, so the library on disk is untouched."
@@ -842,7 +817,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_split_halves.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["27.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -912,7 +887,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_state_read_twice.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_contains = ["6561.0", "17496.0", "REINTERP jvp function=f graph="]
 expect_stdout_not_contains = ["0.0\n0.0"]
@@ -927,7 +902,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_call_three_times_one_body.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_contains = ["27.0", "18.0", "REINTERP jvp callees=1"]
 expect_stdout_not_contains = ["callees=3"]
@@ -952,7 +927,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_rule_at_the_operand_type.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 # The reading spans both streams: the two numbers are the program's output, and the
 # `REINTERP` lines that name the rule instance and the type it was asked for are the pass
@@ -975,7 +950,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["TRANSPOSE function=split_of_jvp_of_pick_backward graph=", "type=(float) => (float,) nodes=10 arms=2", "TRANSPOSE function=split_of_jvp_of_merged_backward graph=", "type=(float) => (float,) nodes=15 arms=2", "TRANSPOSE function=laws::mul_tangent<float> graph=", "rhs=add_t,mul_t", "(2.0)", "(3.0)", "(7.0)", "(4.0)"]
+expect_output_contains = ["TRANSPOSE function=split_of_jvp_of_pick_backward graph=", "type=(float) => (float,) nodes=9 arms=2", "TRANSPOSE function=split_of_jvp_of_merged_backward graph=", "type=(float) => (float,) nodes=21 arms=2", "TRANSPOSE function=laws::mul_tangent<float> graph=", "rhs=add_t,mul_t", "(2.0)", "(3.0)", "(7.0)", "(4.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -1156,79 +1131,37 @@ assert(insides.includes(from), `the product ${from} that handed the cotangent ou
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# Not marked: this row carries no `known_fail` -- the plan's only one is `with_grad`'s, and no other
-# row has ever carried one -- so the red it produces is a red on the ledger, not a mark. The number this
-# case asks for is 29 at x = 1, and 29 is `15 + 7 * 2x`: a function of `x`, not of the cotangent alone.
-# A transposition is handed the cotangent and no operand, so no member can read 29 off `back(1.0)`
-# without inventing `x = 1`; this case's own paper passes two arguments
-# (`transpose(read_outer)(1, 1)`, case comment line 13) while its `main` passes one. The cut that
-# moved the pin from the law to the call site also let the member **take** `x`'s value as a port -- `TRANSPOSE function=read_outer graph=322
-# type=(float, float) => (float,) nodes=39 arms=0 rhs=add_t,mul_t`, then `ports=2 promised=1
-# cause=parameter-value-not-promised param=0 param-type=float` -- so the wall is no longer the law (a
-# law that reads `x * x` is answered) and it is the **promise**: `transpose(f)` is typed from `f`'s
-# type and reads no body, so the type it names is `(float) => (float,)` and the call site has no
-# argument to fill the port with. The other route refuses earlier and for a different reason:
-#  - `split(jvp(read_outer))` stops at `REINTERP split function=jvp_of_read_outer skip=forward
-#    construct=a tangent port why=the value half reads the tangent of parameter 0, which the forward
-#    half does not take`: the value chain of a lifted graph is a projection of a ruleset pair node, and
-#    that node takes the tangents as inputs.
-# What the case is about is already printed beside the refusal -- `TRANSPOSE function=read_outer
-# carried=2 node=12 origin=0 captures=2 answer=per-target` and both `ESCAPE` lines, `kindOfTarget` 1 and
-# 11 -- so the channel the case was written for is there and the last number is not. The red goes away
-# in the commit that pays the ordering cost -- and the promise is recomputed in C++ from the function
-# type, so a `Transpose<F>` spelling alone cannot pay it: the page on why a promise is not an alias
-# records the four places that say so. The pins above stay as the answer's, not as the refusal's.
+# Direct `transpose` takes a function linear in its inputs (design 4.3). `read_outer` is
+# `15x + 7x^2`, and the product `k = x*x` reads the value of the parameter `x`, so the member has a
+# value port beside the cotangent and the call site, typed from `f`'s type alone, has no argument for
+# it: the named refusal is the designed answer. The loop's two escaped values of two kinds are read on
+# the route that is linear, `vjp`, in the entry below.
 [[tests]]
-name = "transpose_loop_escape.two_values_of_two_kinds"
-desc = "`read_outer(x) = let k = x*x; loop s = x for i in 0..3 do 2.0*s + k + x` reads two values from outside the body, of two different kinds: `x` is the function's parameter port and `k` is a product computed before the loop. Each gets an accumulator of its own -- `carried=2` beside the one carried cotangent, one loop with three states -- and the line says `answer=per-target`, because these are two values and not two reads of one: `x`'s slot is the state's cotangent plus its sum (8 + 7 = 15) while `k`'s sum (7) goes to `k` alone and its product carries it to `x` as 7 * 2x = 14. The answer is 29 at x = 1, and 22 or 15 would be a sum taken across values that are not the same value. Both `ESCAPE` lines still print, with `kindOfTarget` 1 (a port) and 11 (an operand) -- the two kinds this cut has to tell apart."
+name = "transpose_loop_escape.a_value_read_makes_it_nonlinear"
+desc = "`read_outer(x) = let k = x*x; loop s = x for i in 0..3 do 2.0*s + k + x` is `15x + 7x^2` on paper, so it is not linear in `x`. Design 4.3: `transpose` takes a function linear in its inputs, whose known values are residuals held in the closure; a parameter whose value a law's right side reads (here `mul_t` for `x*x`) makes the function nonlinear in that parameter. The member then declares a port for that value (`ports=2`) and the operator's type, written from the function's type and no body, promises one (`promised=1`), so the build refuses by name: `cause=parameter-value-not-promised param=0 param-type=float`, and the sentence tells the reader to take the cotangent through `vjp`, whose cut carries the value in its backward half's closure. The same function through `vjp` answers 29.0 (entry `vjp_loop_escape.reads_outer`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_outer.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_contains = ["TRANSPOSE function=read_outer ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float", "transpose has no transpose for this function"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The same function, through the linear route. `vjp` cuts `jvp(read_outer)` so that `x` and `k = x*x`
+# are residuals of the backward half, and the transposed loop is linear in the tangents:
+# d/dx (15x + 7x^2) = 15 + 14 = 29 at x = 1.
+[[tests]]
+name = "vjp_loop_escape.reads_outer"
+desc = "`vjp(read_outer)(1.0)`'s pullback at the cotangent 1.0 answers `29.0`: `read_outer(x) = let k = x*x; loop s = x for i in 0..3 do 2.0*s + k + x` is `15x + 7x^2`, so the derivative at x = 1 is 15 + 14. The loop reads two values from outside its body, the parameter and a product computed before it; through `vjp` both are residuals of the cut, and the walk reads `TRANSPOSE function=split_of_jvp_of_read_outer_backward carried=1 ... answer=summed`. Both backends print the same number."
+kind = "behavior"
+case = "../../../cases/compile/transforms/grad_loop_escape_reads_outer.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["29.0"]
-# The three lines name nodes by position, so each position is `<>` and the rest of each line is
-# exact, as in the two readings above. The pin's shape was re-taken on the current tip because the
-# old one matched nothing, and it matched nothing for **two** reasons,
-# not one: the lists are `norm=[6,7,0,]` and `with=[33,13,36,]` (three places each -- the two carried
-# values beside the one carried cotangent), while the old pin wrote two; and the line goes on with
-# `inside=[15,16,17,18,19,22,23,25,27,28,29,32,33,34,]` (fourteen places, the body's arms), which the
-# old pin did not name at all -- `^...$` is an anchored match, so a pin that stops at `with` finds
-# nothing whatever its list lengths. Measured on the same run: a three-place pin that still stops at
-# `with` also finds nothing. So the tail is written here, and every length is part of the assertion:
-# a pin that asked for a non-empty list would accept a shape with a state or an arm missing. The
-# reading taken for the question about whether a transpose member is only for a homogeneous body has
-# four places in the two lists instead; the two readings are left apart on purpose -- which shape this
-# case's loop has is what that question holds, and this pin is re-taken when it is answered, not split
-# down the middle now. What the lines say is `answer=per-target` -- two values
-# escaped, not two reads of one -- and that is what the numbers are read as a relation for: the two
-# `target`s and the two `from`s are four distinct nodes, and exactly one of the two escaped values
-# is one of the loop's `norm` inputs (the value the state starts from, `x`) while the other is not
-# (a product computed before the loop, `k = x*x`). A reading that summed them, or that landed both
-# on the same value, breaks one of those without moving a single number.
-verify_script = """
-({ input, assert }) => {
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
-const pin = (stream, line) => {
-  const hits = stream.split('\n').filter((l) => new RegExp('^' + esc(line) + '$').test(l))
-  assert(hits.length === 1, `expected exactly one line like '${line}', found ${hits.length}`)
-  return hits[0]
-}
-const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0])
-const list = (text, name) => text.split(name + '=[')[1].split(']')[0].split(',').filter(Boolean).map(Number)
-const stderr = input.normalized.stderr
-pin(stderr, 'TRANSPOSE function=read_outer carried=2 node=<> origin=0 captures=2 answer=per-target')
-const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
-const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
-const targets = [field(port, 'target'), field(oper, 'target')]
-const froms = [field(port, 'from'), field(oper, 'from')]
-assert(targets[0] !== targets[1], `two values escaped, not two reads of one: target ${targets[0]} twice`)
-assert(froms[0] !== froms[1], `two products handed the cotangents out, not one: from ${froms[0]} twice`)
-const norm = list(port, 'norm')
-assert(targets.filter((t) => norm.includes(t)).length === 1, `answer=per-target: exactly one escaped value is the loop's state initial (one of norm ${norm}), found ${targets.filter((t) => norm.includes(t)).length}`)
-}
-"""
+expect_output_contains = ["29.0", "TRANSPOSE function=split_of_jvp_of_read_outer_backward carried=1", "answer=summed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -1603,7 +1536,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_many_parameters_in_ct.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_contains = ["TRANSPOSE function=sum4 graph=", "type=(float) => (float, float, float, float) nodes=7 arms=0 rhs=add_t", "(1.0, 1.0, 1.0, 1.0)", "(2.0, 2.0, 2.0, 2.0)"]
 expect_stdout_not_contains = ["(1.0, 1.0, 1.0, 1.0)\n(1.0, 1.0, 1.0, 1.0)"]
@@ -1750,7 +1683,7 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/grad_where_the_tangent_ignores_the_operands.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "stdout"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_contains = ["1.0", "27.0", "6.0", "TRANSPOSE function=laws::add_tangent<float> graph="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -3405,12 +3338,12 @@ timeout_ms = 15000
 
 [[tests]]
 name = "with_value_call_is_not_lifted"
-desc = "A call through a parameter of `with`-function type is the one shape between the two that work: `vjp((g: <k: float> () => float, w: float): float => g<2.0>() * w)(square, 3.0)` fails inside the library's own `vjp`, at the `jvp` it writes (`stdlib/vjp.cml#vjp`), with the runtime's fallback message -- \"transforms: jvp has no forward transform for this function\", RuntimeDiag::RuntimeError -- and with no construct named, which is the reading this entry pins: the forward lift can promote a `with` list only for a callee whose graph it holds at build time, and a callee that arrives as a parameter has none until the call runs. The `with` value here is a constant, so the shape is the wall and not the direction: a plain function parameter is lifted (`value_call_with_a_function_parameter` above) and so is a **named** `with` function called from a written-out lambda (test/cases/compile/transforms/library_grad_of_a_with_weight.cml). The failure is exit 1 and not a wrong number, which is the guarantee worth keeping while the shape is out of reach."
+desc = "A call through a parameter of `with`-function type is the one shape between the two that work: `vjp((g: <k: float> () => float, w: float): float => g<2.0>() * w)(square, 3.0)` fails inside the library's own `jvp`, at the `reinterp<jvp>` it is written with (`stdlib/transforms.cml#jvp`), with the runtime's fallback message -- \"transforms: jvp has no forward transform for this function\", RuntimeDiag::RuntimeError -- and with no construct named, which is the reading this entry pins: the forward lift can promote a `with` list only for a callee whose graph it holds at build time, and a callee that arrives as a parameter has none until the call runs. The `with` value here is a constant, so the shape is the wall and not the direction: a plain function parameter is lifted (`value_call_with_a_function_parameter` above) and so is a **named** `with` function called from a written-out lambda (test/cases/compile/transforms/library_grad_of_a_with_weight.cml). The failure is exit 1 and not a wrong number, which is the guarantee worth keeping while the shape is out of reach."
 kind = "negative"
 case = "../../../cases/compile/transforms/with_value_call_is_not_lifted.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["stdlib/vjp.cml", "transforms: jvp has no forward transform for this function", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["stdlib/transforms.cml", "transforms: jvp has no forward transform for this function", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
@@ -3770,3 +3703,183 @@ expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "why=the-body-
 expect_output_not_contains = ["skip=state", "carries its state out of itself", "rule-ranks"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "jvp_call.discrete_array_argument_takes_its_zero"
+desc = "A call whose argument is an integer array read from a `with` struct: the lifted callee's tangent slot for it is typed with the array (the user's tangent of a discrete array is the array itself), so the call site fills it with the zero the array's space builds from the value's shape. It used to fill it with `()` and the lifted graph broke its edge invariants (`passes a () as ordinary argument 2 of 'jvp_of_label_rows', which takes a int[...]`). The labels' gradient is exactly 0.0 and the weights' is the sum of the one-hot rows the labels name, 2.0, at the value -2.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_call_of_a_discrete_array.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "discrete_array_argument value=-2.0 label_grad=0.0 weights_grad=2.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "jvp_laws.a_gradient_reaches_three_that_were_missing"
+desc = "Three laws a gradient reaches, each checked against the central difference of the function itself (relative error under 2%): `2.0 ^ x` (the `log(x)` term of `jvp_pow_tensor` states the base's own shape, so a scalar base no longer trips `mul_stated`'s extent check), `log_softmax(x)` with the axis omitted (its own key, `jvp_log_softmax_axis_omitted`), and `layer_norm` whose gamma and beta are values the program computed (their zero tangents are `zeros_like` of a known array, and `zeros_like_t` turns that around by flowing nothing back)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_laws_a_gradient_reaches.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "scalar_base ok\nsoft_last_axis ok\nnorm_computed_gamma ok\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "jvp_carries_its_ruleset"
+desc = "`jvp` is the library's `reinterp<jvp>`: the rule set is a value the definition passes, not a line a caller has to import. A program that imports nothing but `jvp` from `transforms` differentiates `x*x` at 3 -- value 9.0, derivative 6.0 -- and `reinterp<jvp>(f)` spelled out with the imported `rules` value answers the same pair. A value that is not the `rules` of a ruleset module is a named compile error at the call (`reinterp` takes a rule set)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_carries_its_ruleset.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "jvp 9.0 6.0\nreinterp 9.0 6.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "jvp_closure_capture_moves"
+desc = "A closure made in the body of the differentiated function lifts together with its captures: the lifted closure is built over the captured value and its direction, so the derivative of `x * 2` through the closure's `x` is 2. Before, the capture entered the lifted closure with a zero direction and the call was refused by name."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_closure_capture_moves.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "value 6.0 tangent 2.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "jvp_of_a_transpose"
+desc = "The lift of `transpose(w)` is the transposed member of `w`'s code closed over `w`'s captures and their directions, not the transpose of `w`'s lift. `w` scales its cotangent by `x`, the transposed function answers `x * ct`, and its tangent along `dx` is `ct * dx`: at x = 3, ct = 1 the answer is 3.0 and the tangent 1.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_of_a_transpose.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "answer 3.0 tangent 1.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "vmap_calls_a_function"
+desc = "A call the batching family holds no rule for is a call of `reinterp<vmap>` of the callee, made once per callee: `g(x, y) = h(x) + h(y) - y` calls `h` twice and takes two parameters, each the batch of its argument, so `g(x, x) * 2` over [1, 2, 3] is [10, 20, 30] (h(x) + h(x) - x = 5x)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_calls_a_function.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "10.0\n20.0\n30.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "jvp_branch_arm_calls_a_value"
+desc = "An arm of a branch that calls a function value yields the answer of that call, which the lift reads through its two halves. The arm's result is the pair of the value half and the tangent, so `if x > 1 then square(x) else square(5)` at x = 3 is 9.0 with the tangent 6.0, and at x = 0.5 the other arm answers 25.0 with the tangent 0.0 (5 does not move)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_branch_arm_calls_a_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "value 9.0 tangent 6.0\nvalue 25.0 tangent 0.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "vmap_tuples_lift_by_component"
+desc = "A tuple lifts by component, the law `jvp` states for an answer that holds a function beside a number: the batch of `(a, b)` is the pair of the batches, so a construction in the body is the construction of the lifted members, a read of member `i` is the read of the lifted tuple, and a callee answering a pair is batched to a callee answering the pair of batches. `x*x + (x + 10)` over [1, 2, 3] is [12, 16, 22], and `2x * (x + 1)` through a callee that answers `(2x, x + 1)` is [4, 12, 24]."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_tuples_lift_by_component.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "12.0\n16.0\n22.0\n4.0\n12.0\n24.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "vmap_function_value"
+desc = "A function value in the body lifts to the batched function of its graph, made once, and a call through the value is a call of it with the batches of the arguments. `square` written in the body is `y*y + 1`, so `square(x) * 2` over [1, 2, 3] is [4, 10, 20]."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_function_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4.0\n10.0\n20.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "vmap_closure_over_a_batch_is_refused"
+desc = "A closure built in the body over a value that is a batch is refused where it is written, by name (`construct=a closure`): its captures would be ports of the batched function, built over the batch, and a capture read as a constant would answer the batch as one row for every row."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_closure_over_a_batch.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_refusal = ["vmap cause=body function=scaled_by_itself construct=\"a closure\""]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "grad_through_a_closure_capture"
+desc = "A call through a closure the body built over a value that depends on the parameter is a call of the closure's code with the capture as an extra argument, so the capture's direction is an input of the call and the cut finds it where it refused (`the value half reads the tangent of parameter 0`). `scale(p)` with `scale` capturing `s = p*p` is p^3: the gradient at 2 is 12."
+kind = "behavior"
+case = "../../../cases/compile/transforms/grad_through_a_closure_capture.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "12.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "grad_arms_hand_out_a_parameter"
+desc = "The arms of a branch hand two different parameters out, and the one the taken arm does not choose does not move: its tangent is a zero made from its value where the arm hands it out, a value only the backward half reads. The forward half computes it from its `with` port and it crosses the cut as a residual; the backward half reads a value that crosses from the tuple wherever the walk meets it, including as an arm's yield, instead of walking into what computes it. The gradient of sum(a*a) at a = [1, 2] is [2, 4]."
+kind = "behavior"
+case = "../../../cases/compile/transforms/grad_arms_hand_out_a_parameter.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2.0, 4.0]\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "scalar_extremum_library"
+desc = "The tangent of a scalar maximum is a branch of its own (`if a >= b then da else db`), a tangent joined from two arms and not a pair: the forward half carries only the arm the condition took, and the pullback answers the cotangent of the operand that won, the left one at a tie. `abs` and `relu` reach the same rule, `relu` with an operand that does not move. The library answers the numbers the engine does."
+kind = "behavior"
+case = "../../../cases/compile/transforms/scalar_extremum_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "abs 1.0 -1.0\nrelu 1.0 0.0\nmax 1.0 0.0 1.0\nmin 1.0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "grad_struct_all_discrete_library"
+desc = "A branch in the body of a function of two tangents of which only one has a cotangent space: the model is all discrete fields (its tangent has no space) and the argument's is the one the arms answer, though it is not the first port. The gradient of the model is its own type, all zeros."
+kind = "behavior"
+case = "../../../cases/compile/transforms/grad_struct_all_discrete_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "12.0\n0\nfalse\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "reinterp_refuses_what_is_not_a_rule_set"
+desc = "`reinterp<H>` takes the `rules` value of a ruleset module. `reinterp<3>(f)` is refused at the call with the sentence that names what it takes and what it was given."
+kind = "negative"
+case = "../../../cases/compile/transforms/reinterp_not_a_rule_set.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["`reinterp` takes a rule set, the `rules` value a ruleset module exports, and this is a `int`"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 15000

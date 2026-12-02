@@ -1,0 +1,14 @@
+// `grad(f, has_aux: true)` through the library: JAX's `grad(f, has_aux=True)`, the gradient and
+// the auxiliary value beside it, `(gradient, aux)`. The auxiliary value is carried and not
+// differentiated: the cotangent seeds the value member with 1 and the auxiliary member with its
+// own zero, so `(x * x, x * 3.0)` at 2.0 answers (4.0, 6.0), not a gradient that includes the 3.
+import { grad } from vjp
+
+with <x: float>
+func loss() => (float, float) {
+    return (x * x, x * 3.0)
+}
+
+func main() sync {
+    println(grad(loss, has_aux: true)<2.0>())
+}
