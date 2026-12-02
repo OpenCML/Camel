@@ -276,23 +276,24 @@ LeafUpdate sgdLeaf(double lr) {
     };
 }
 
-struct AdamConfig {
-    double lr, beta1, beta2, eps;
-    int64_t step; // after this update, starting at 1
-};
+/// One calculation per step, shared by all trainable leaves.
+k::AdaptiveUpdateRates adamRates(ArgsView &args, size_t first, int64_t step) {
+    const auto number = [&](size_t offset, double fallback) {
+        const size_t i = first + offset;
+        return i < args.size() ? floatValue(args.type(i), args.get<slot_t>(i)) : fallback;
+    };
+    const double b1 = number(1, 0.9), b2 = number(2, 0.999);
+    return {
+        .lr       = floatValue(args.type(first), args.get<slot_t>(first)),
+        .beta1    = b1,
+        .beta2    = b2,
+        .eps      = number(3, 1e-8),
+        .correct1 = 1.0 - std::pow(b1, static_cast<double>(step)),
+        .correct2 = 1.0 - std::pow(b2, static_cast<double>(step))};
+}
 
 /// in: param, grad, m, v; out: param, m, v.
-LeafUpdate adamLeaf(const AdamConfig &c) {
-    // The formula lives in the tensor kernel (kernels/update.h): one definition, used both by the
-    // fused pass over a tensor leaf and by the scalar path below.
-    const k::AdaptiveUpdateRates rates{
-        .lr       = c.lr,
-        .beta1    = c.beta1,
-        .beta2    = c.beta2,
-        .eps      = c.eps,
-        .correct1 = 1.0 - std::pow(c.beta1, static_cast<double>(c.step)),
-        .correct2 = 1.0 - std::pow(c.beta2, static_cast<double>(c.step)),
-    };
+LeafUpdate adamLeaf(k::AdaptiveUpdateRates rates) {
     return [rates](Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
         const bool tensor = isTensorLeaf(type);
         const Array *p    = tensor ? leafTensor(in[0]) : nullptr;
@@ -410,58 +411,126 @@ TupleType *momentsType(Type *params) {
     return TupleType::create(std::vector<Type *>{tangent, tangent});
 }
 
+::Tuple *makeTuple(TupleType *type, std::initializer_list<slot_t> fields) {
+    auto *tuple = ::Tuple::create(fields.size(), mm::autoSpace());
+    size_t i    = 0;
+    for (const auto field : fields)
+        tuple->set<slot_t>(i++, field, type);
+    return tuple;
+}
+
+::Tuple *zeroMoments(Type *type, slot_t params) {
+    const std::array<slot_t, 1> in{params};
+    std::array<slot_t, 3> out{};
+    walk(type, in, out, zerosLeaf);
+    return makeTuple(momentsType(type), {out[1], out[2]});
+}
+
+void checkStateType(OptimizerStateObject *state, TupleType *expected) {
+    // Type sharpening can refine a model on only one side of the call.
+    if (!state->treesType()->assignableFrom(expected) &&
+        !expected->assignableFrom(state->treesType()))
+        throw std::invalid_argument("the state was created for a model of another shape");
+}
+
+std::array<slot_t, 3> updateTrees(
+    Type *type, slot_t params, slot_t gradient, ::Tuple *moments,
+    const k::AdaptiveUpdateRates &rates) {
+    const std::array<slot_t, 4> in{
+        params,
+        gradient,
+        moments->get<slot_t>(0),
+        moments->get<slot_t>(1)};
+    std::array<slot_t, 3> out{};
+    walk(type, in, out, adamLeaf(rates));
+    return out;
+}
+
+slot_t packState(::Tuple *moments, TupleType *type, int64_t step) {
+    return toSlot<OptimizerStateObject *>(
+        OptimizerStateObject::create(moments, type, step, mm::autoSpace()));
+}
+
 slot_t adamStateKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam_state", [&] {
-        Type *type = norm.type(0);
-        const std::array<slot_t, 1> in{norm.get<slot_t>(0)};
-        std::array<slot_t, 3> out{};
-        walk(type, in, out, zerosLeaf);
-        TupleType *treesType = momentsType(type);
-        auto *trees          = ::Tuple::create(2, mm::autoSpace());
-        trees->set<slot_t>(0, out[1], treesType);
-        trees->set<slot_t>(1, out[2], treesType);
-        return toSlot<OptimizerStateObject *>(
-            OptimizerStateObject::create(trees, treesType, 0, mm::autoSpace()));
+        auto *type = norm.type(0);
+        return packState(zeroMoments(type, norm.get<slot_t>(0)), momentsType(type), 0);
     });
 }
 
-// adam(params, grads, state, lr, beta1?, beta2?, eps?)
 slot_t adamKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam", [&] {
-        Type *type           = norm.type(0);
-        auto *state          = norm.get<OptimizerStateObject *>(2);
-        TupleType *treesType = momentsType(type);
-        // Passes may sharpen the model type (a static tensor shape) on one side only, so the
-        // two must be compatible, not identical.
-        if (!state->treesType()->assignableFrom(treesType) &&
-            !treesType->assignableFrom(state->treesType())) {
-            throw std::invalid_argument("the state was created for a model of another shape");
-        }
-        const AdamConfig c{
-            .lr    = numberArg(norm, 3),
-            .beta1 = norm.size() > 4 ? numberArg(norm, 4) : 0.9,
-            .beta2 = norm.size() > 5 ? numberArg(norm, 5) : 0.999,
-            .eps   = norm.size() > 6 ? numberArg(norm, 6) : 1e-8,
-            .step  = state->step() + 1,
-        };
-        const std::array<slot_t, 4> in{
+        auto *type    = norm.type(0);
+        auto *state   = norm.get<OptimizerStateObject *>(2);
+        auto *moments = momentsType(type);
+        checkStateType(state, moments);
+        const auto step = state->step() + 1;
+        const auto out  = updateTrees(
+            type,
             norm.get<slot_t>(0),
             norm.get<slot_t>(1),
-            state->trees()->get<slot_t>(0),
-            state->trees()->get<slot_t>(1)};
-        std::array<slot_t, 3> out{};
-        walk(type, in, out, adamLeaf(c));
+            state->trees(),
+            adamRates(norm, 3, step));
+        auto next = packState(makeTuple(moments, {out[1], out[2]}), moments, step);
+        return toSlot(
+            makeTuple(TupleType::create({type, OptimizerStateType::Default()}), {out[0], next}));
+    });
+}
 
-        auto *trees = ::Tuple::create(2, mm::autoSpace());
-        trees->set<slot_t>(0, out[1], treesType);
-        trees->set<slot_t>(1, out[2], treesType);
-        auto *next = OptimizerStateObject::create(trees, treesType, c.step, mm::autoSpace());
-        TupleType *resultType =
-            TupleType::create(std::vector<Type *>{type, OptimizerStateType::Default()});
-        auto *result = ::Tuple::create(2, mm::autoSpace());
-        result->set<slot_t>(0, out[0], resultType);
-        result->set<slot_t>(1, toSlot<OptimizerStateObject *>(next), resultType);
-        return toSlot<::Tuple *>(result);
+// Internal graph decomposition of the public optimizer. The state handle and step are host
+// values. The parameter and moment trees are ordinary graph values with their own placement.
+slot_t adamZeroTreesKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam_state", [&] {
+        return toSlot(zeroMoments(norm.type(0), norm.get<slot_t>(0)));
+    });
+}
+
+slot_t adamUnpackKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        auto *state   = norm.get<OptimizerStateObject *>(1);
+        auto *moments = momentsType(norm.type(0));
+        checkStateType(state, moments);
+        const auto step = state->step() + 1;
+        const auto r    = adamRates(norm, 2, step);
+        auto *ratesType = TupleType::create(type_vec_t(6, Type::Float64()));
+        auto *rates     = makeTuple(
+            ratesType,
+            {toSlot(r.lr),
+             toSlot(r.beta1),
+             toSlot(r.beta2),
+             toSlot(r.eps),
+             toSlot(r.correct1),
+             toSlot(r.correct2)});
+        return toSlot(makeTuple(
+            TupleType::create({moments, ratesType, Type::Int64()}),
+            {toSlot(state->trees()), toSlot(rates), toSlot(step)}));
+    });
+}
+
+slot_t adamUpdateTreesKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        auto *r = norm.get<::Tuple *>(3);
+        const k::AdaptiveUpdateRates rates{
+            .lr       = r->get<double>(0),
+            .beta1    = r->get<double>(1),
+            .beta2    = r->get<double>(2),
+            .eps      = r->get<double>(3),
+            .correct1 = r->get<double>(4),
+            .correct2 = r->get<double>(5)};
+        auto *p = norm.type(0);
+        auto *g = gradientTypeOf(p);
+        const auto out =
+            updateTrees(p, norm.get<slot_t>(0), norm.get<slot_t>(1), norm.get<::Tuple *>(2), rates);
+        return toSlot(makeTuple(TupleType::create({p, g, g}), {out[0], out[1], out[2]}));
+    });
+}
+
+slot_t adamPackKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        return packState(
+            norm.get<::Tuple *>(0),
+            tt::as_ptr<TupleType>(norm.type(0)),
+            norm.get<int64_t>(1));
     });
 }
 
@@ -616,6 +685,10 @@ std::unordered_map<std::string, operator_t> optimizerKernels() {
         {"sgd", &sgdKernel},
         {"adam_state", &adamStateKernel},
         {"adam", &adamKernel},
+        {"adam_zero_trees", &adamZeroTreesKernel},
+        {"adam_unpack", &adamUnpackKernel},
+        {"adam_update_trees", &adamUpdateTreesKernel},
+        {"adam_pack", &adamPackKernel},
         {"save_params", &saveParamsKernel},
     };
 }

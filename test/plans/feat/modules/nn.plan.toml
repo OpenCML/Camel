@@ -1601,9 +1601,4 @@ kind = "behavior"
 case = "../../../cases/modules/nn/adam_discrete.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = """
-{ weight: 1.0, version: -9223372036854775808, stamps: [17, -9007199254740993] }
-{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }
-{ weight: 1.25, version: -9223372036854775808, stamps: [17, -9007199254740993] }
-{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }
-"""
+expect_stdout_exact = "{ weight: 1.0, version: -9223372036854775808, stamps: [17, -9007199254740993] }\n{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }\n{ weight: 1.25, version: -9223372036854775808, stamps: [17, -9007199254740993] }\n{ weight: 1.125, version: -9223372036854775808, stamps: [17, -9007199254740993] }\n"
