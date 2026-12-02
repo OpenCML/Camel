@@ -405,3 +405,19 @@ expect_exit = 0
 expect_output_contains = ["max<1> no-tie forward=[2.0, 4.0]", "max<1> no-tie d/dx[0][0]=[0.0, 0.0]", "max<1> no-tie d/dx[0][1]=[1.0, 0.0]", "max<1> no-tie d/dx[1][0]=[0.0, 0.0]", "max<1> no-tie d/dx[1][1]=[0.0, 1.0]", "max<1> tie forward=[2.0, 3.0]", "max<1> tie d/dx=ones [2.0, 1.0]", "max<1> tie d/dx[0][0]=[1.0, 0.0]", "max<1> tie d/dx[1][0]=[0.0, 0.0]", "min<1> no-tie forward=[1.0, 3.0]", "min<1> no-tie d/dx[0][0]=[1.0, 0.0]", "min<1> no-tie d/dx[0][1]=[0.0, 0.0]", "min<1> no-tie d/dx[1][0]=[0.0, 1.0]", "min<1> no-tie d/dx[1][1]=[0.0, 0.0]", "min<1> tie forward=[2.0, 1.0]", "min<1> tie d/dx=ones [2.0, 1.0]", "min<1> tie d/dx[0][0]=[1.0, 0.0]", "min<1> tie d/dx[1][0]=[0.0, 1.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stated_extents.transpose_of_an_open_element_read_is_refused"
+desc = "A bare `transpose` of `xs[1]`: with `xs: float[3]` it answers `[0.0, 1.0, 0.0]`, with `xs: float[...]` it is refused with `RuntimeDiag::TransposeNeedsParameterShape` naming `read_open`, the parameter `xs` and the type `float[...]`. The read's reverse law takes the extents of the operand's type as its last port, and a type that states none has nothing to hand it. The walk finds the step by what the law's declaration says (a parameter its left side does not bind, for every law filed under the key), not by the operator's name, and a step reached through a branch's arm is asked the same question by the same function."
+kind = "behavior"
+case = "../../../cases/compile/transforms/transpose_of_an_open_element_read_is_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TransposeNeedsParameterShape"
+expect_stdout_contains = ["stated answers ([0.0, 1.0, 0.0])"]
+expect_output_contains = ["The transpose of 'read_open' needs the shape of the parameter 'xs', and the type 'float[...]' does not state it."]
+expect_output_not_contains = ["open answered", "compiler defect"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

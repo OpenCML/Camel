@@ -4,7 +4,7 @@
         {
             "comment": "The front-end AST record (feat/parse/frontend.plan.toml) holds a line for every .cml of the repository outside internal/ and the skipped directories (test/tools/parsecheck/corpus.py, counted by scripts/check-ast-hashes.mjs with inAstScope in scripts/lib/reading-scope.mjs). A .cml added, changed or deleted anywhere reads it, beside whatever plan the path selects on its own; test/tools/selection-ast-scope.test.mjs checks that this rule and inAstScope select the same files.",
             "suffix": ".cml",
-            "except": ["internal/"],
+            "except": ["internal/", "test/cases/perf/"],
             "exceptSegments": [".git", "node_modules", "build", "out", "tmp", "third_party", "dist", "vendor", ".cache", "__pycache__", "tmp_q", "results"],
             "exceptSegmentPrefix": "out_lr",
             "plans": ["feat/parse/frontend.plan.toml"]
@@ -65,6 +65,65 @@
         }
     ],
     "rules": [
+        {
+            "comment": "The progen finding corpus is the seed corpus of the simplify plan and of the capacity plan, not of the progen plan itself.",
+            "paths": ["test/cases/opt/progen/findings/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/opt/progen_simplify.plan.toml", "feat/mm/capacity.plan.toml"]
+        },{
+            "comment": "The probe corpus is read by the probe plans, which are named by hand and never by an ordinary change: the rule names the plans the generic rule gives this directory beside the ones the corpus feeds.",
+            "paths": ["test/cases/probe/"],
+            "plans": ["feat/probe/dpack.plan.toml", "feat/probe/dpack5.plan.toml", "feat/parse/frontend.plan.toml", "probe/blockscope.plan.toml", "probe/editview.plan.toml", "probe/editview_ast.plan.toml", "probe/editview_jgir.plan.toml", "probe/fill_slots.plan.toml", "probe/foreach_lambda.plan.toml", "probe/foreach_lambda_family.plan.toml", "probe/inplace_append/arm.plan.toml", "probe/inplace_append/ssa.plan.toml", "probe/jvp_discrete_zero.plan.toml", "probe/pools.plan.toml", "probe/ssa-path-write/branch_carry.plan.toml", "probe/t317_axis_read.plan.toml", "probe/t345_blocks_passes.plan.toml", "feat/compile/edit_view.plan.toml"]
+        },
+        {
+            "comment": "The onnx C++-API programs are read by the two plans of that door beside the plans the directory already names.",
+            "paths": ["test/cases/modules/onnx/cc/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/modules/onnx.plan.toml", "feat/modules/onnx_with_forms.plan.toml", "feat/trans", "feat/compile/enum.plan.toml", "feat/modules/onnx_c7_in_program.plan.toml", "feat/modules/onnx_cc_backward.plan.toml"]
+        },
+        {
+            "comment": "The core smoke programs are read by two opt plans as well as by the smoke plan.",
+            "paths": ["test/cases/smoke/core/"],
+            "plans": ["feat/parse/frontend.plan.toml", "smoke", "feat/opt/each_find_value_slot.plan.toml", "feat/opt/each_node.plan.toml"]
+        },
+        {
+            "comment": "The consistency programs that produce new values are read by the reuse plan beside the copies plan.",
+            "paths": ["test/cases/consistency/new_values/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/tools/inspect_copies.plan.toml", "feat/tools/inspect_reuse.plan.toml"]
+        },
+        {
+            "comment": "The transform programs are read by the loop-gradient plan; the directory mirrors no plan of its own.",
+            "paths": ["test/cases/compile/transforms/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/transforms/loop_gradient.plan.toml"]
+        },
+        {
+            "comment": "The by-reference linear programs are read by the var-reference plan; the directory mirrors no plan of its own.",
+            "paths": ["test/cases/linear/byref/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/linear/var_reference.plan.toml"]
+        },
+        {
+            "comment": "The canonical-GIR contract program is read by the canonical-GIR plan.",
+            "paths": ["test/cases/trans/cml_canon_contract.py"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/trans/canonical_gir.plan.toml"]
+        },
+        {
+            "comment": "The compile check programs are read by the removed-options plan.",
+            "paths": ["test/cases/compile/check/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/tools/cli_removed_options.plan.toml"]
+        },
+        {
+            "comment": "The commit-check programs are read by the cost-probes plan.",
+            "paths": ["test/cases/opt/commit_checks/"],
+            "plans": ["feat/parse/frontend.plan.toml", "feat/runtime/cost_probes.plan.toml", "feat/effects/commit_tier_inplace.plan.toml"]
+        },
+        {
+            "comment": "The regression programs are read by the stale-read plan.",
+            "paths": ["test/cases/regress/"],
+            "plans": ["feat/parse/frontend.plan.toml", "regress/nested_loop_stale_read.plan.toml"]
+        },
+        {
+            "comment": "The printable plan reads the trans/cml programs the parser hands on.",
+            "paths": ["test/cases/trans/cml/"],
+            "plans": ["feat/parse/frontend.plan.toml", "probe/cml_printable.plan.toml"]
+        },
         {
             "comment": "The ratio gate's arithmetic and its check: the plan that starts the check is feat/tools/selfchecks, which holds dozens of other checks, most of them slow, so it follows `--tier` and only its fast entries run for an edit here.",
             "paths": ["scripts/lib/perf-ratio.mjs", "test/tools/perf-ratio.test.mjs"],
@@ -296,7 +355,7 @@
         {
             "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them.",
             "paths": ["test/tools/"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml"]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "probe/header_weight.plan.toml"]
         },
         {
             "comment": "The gate entry and the helpers beside it (internal/tools): the tools that move a tree to the build host, build and run plans there, the local build and test helpers, the watcher, the settings loader, the example settings file and their README. No plan exercises what they DO -- they are the harness that runs the plans, they run on the workstation under PowerShell, and the build host has no pwsh -- and naming smoke here would be the shape of a guard that guards nothing. What two plans do read them: `feat/tools/selftest` runs the self-checks of the gate's machinery that fit the fast layer (measured: the selection rules, the hook contract, the build report, the case-writes guard, and `internal/tools/camel-pass-scan` -- all under the 2 s a fast case may cost), and `feat/docs_links` reads them as files, which is why this was a rule and not a rule-less class: scripts/conflict-markers.mjs walks every tracked file whose extension it knows (.md, .ps1 and .json are all in that set) and scripts/check-doc-links.mjs --citations reads .ps1 and .md from the repository root, and both are cases of feat/docs_links. Measured: one hunk head appended to a `.ps1` under internal/tools is reported as its own `path:line`, and one stale `*.md` citation in a .ps1 or a .md under internal/tools is reported by name. **The rule changed on 2026-12-01** (D-1201-057): it named feat/docs_links alone, and every case of that plan is `tier = slow`, so a merge that touched only a gate script selected a plan the fast layer does not hold and read `[tier] fast: 0 plan file(s)` / exit 2 twice in one night -- the zero-coverage shape, with a plan named in the record. `feat/tools/selftest` is the fast-layer answer, docs_links stays because the walks above are still the only check that reads these files as files. A self-check of this family that costs more than 2 s is not in the fast plan and its plan's `desc` says why; a `.test.ps1` here cannot be started by any plan on the gate at all (no pwsh). A file added here that neither covers is a new hole, and must not be read as covered because this rule exists.",
@@ -777,24 +836,15 @@
         {
             "comment": "The benchmark programs the paper's numbers come from (rq1, rq2, rq3 and the programs they run): their output is checked by the smoke plan, one entry per program at its smallest size. Timing stays the manual perf layer; this is only whether each program still computes what it computed. A change to a program (or to its page) reads the plan, and a .cml also reads the AST record through the rule for every file of that kind.",
             "paths": ["benchmarks/rq1/", "benchmarks/rq2/", "benchmarks/rq3/", "benchmarks/parallel/"],
-            "plans": ["feat/benchmarks/smoke.plan.toml"]
+            "plans": ["feat/benchmarks/smoke.plan.toml", "feat/capture/lang_column.plan.toml", "probe/ssa-path-write/corpus_arm.plan.toml"]
         },
         {
             "comment": "The compiler benchmark's smoke test (benchmarks/compile/bench.py) is feat/tools/compile_bench: a change to its case must select the plan that runs it. The rest of benchmarks/ stays the manual perf layer, as the rule-less allowlist says.",
             "paths": ["benchmarks/compile/"],
             "plans": ["feat/tools/compile_bench.plan.toml"]
         },
-        {
-            "comment": "A change to a readings script or its data (benchmarks/ and its subdirectories) selects the smoke plan: the scripts time programs the smoke plan pins, and a branch that only edits them must be read at some plan, or `-AsMerge` has no selection and no .lane. Timing stays the manual perf layer. The compiler benchmark and the paper's programs keep their own rules above.",
-            "paths": ["benchmarks/"],
-            "plans": ["feat/benchmarks/smoke.plan.toml"]
-        },
-        {
-            "comment": "The progen finding cases are the seed corpus of progen_simplify (fast) and capacity (fast), not of the progen plan itself: the directory-rule exception above keeps them from naming progen, and these are the plans that read them. capacity runs only `const_graph_capacity.cml` in that corpus, so it is named by ownership (`ownCases`) rather than by the whole directory.",
-            "paths": ["test/cases/opt/progen/findings/"],
-            "plans": ["feat/opt/progen_simplify.plan.toml", { "plan": "feat/mm/capacity.plan.toml", "ownCases": true }]
-        },
-        {
+
+                {
             "comment": "The judgement programs are the corpus of open design questions: the cpp harness reads one of them through test/tools/cppexec/expect.txt, and the translation plan runs that harness. The README and the findings index are documentation of the manual progen tool and are on the self-test's rule-less allowlist.",
             "paths": ["test/cases/opt/progen/judgement/"],
             "plans": ["feat/trans/cpp.plan.toml"]

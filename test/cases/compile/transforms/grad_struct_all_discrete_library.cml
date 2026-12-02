@@ -1,0 +1,23 @@
+/**
+ * A model whose every field is discrete gets a gradient of its own type, all zeros, through the
+ * library's `with_grad`: the loss reads the model in a branch (`if p.flag`), and the one tangent
+ * that has a space is the argument's, which the arms of the branch answer although the model's own
+ * tangent port comes before it. `{n: 0, flag: false}` is the gradient, the value the loss itself.
+ */
+
+import { with_grad } from vjp
+
+type Plain = { n: int, flag: bool }
+
+with <p: Plain>
+func loss(x: float) => float {
+    return float(p.n) * (if p.flag then 2.0 else 1.0) * x
+}
+
+func main() sync {
+    let (value, gradient) = with_grad(loss)<{ n: 3, flag: true }>(2.0)
+    let g: Plain = gradient
+    println(value)
+    println(g.n)
+    println(g.flag)
+}

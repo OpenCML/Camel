@@ -127,7 +127,7 @@ Both streams carry the same bytes on every platform: a line ends with a line fee
 - `--color <auto|always|never>`: colours in `text` and `short` (default `auto`: only when the stream is a terminal, and never when `NO_COLOR` is set).
 - `--max-errors <n>`: compile errors reported before the compiler gives up (default 20; 0: no limit). When the limit is reached, the count line of the `text` format says so: `camel: 2 errors; stopped at the limit of 2 errors (--max-errors <n> raises it, 0 removes it)`. One run reports every independent error it finds; what follows from an error already reported is not reported again (see [technical/30_diagnostics_reporting.md](technical/30_diagnostics_reporting.md)). A run-time fault always ends the run at the first one.
 - `-N`, `--max-warning <n>`: warnings shown (default 1000); the rest are counted and the count is printed at the end (`camel: 1 more warning(s) not shown (--max-warning 0)`).
-- Warnings are named as in [diagnostics.md](diagnostics.md), without the type prefix; case, `-` and `_` do not matter (`ignored-side-effect` is `IgnoredSideEffect`). A name that is not a warning is refused: `Error: -Wno-bogus: no warning is named 'bogus'. The warnings are: ...` on stderr, followed by all warning names, exit code 1, and the program is not compiled.
+- Warnings are named as in [diagnostics.md](diagnostics.md), without the type prefix; case, `-` and `_` do not matter (`unused-assigned-value` is `UnusedAssignedValue`). A name that is not a warning is refused: `Error: -Wno-bogus: no warning is named 'bogus'. The warnings are: ...` on stderr, followed by all warning names, exit code 1, and the program is not compiled.
   - `-Wno-<name>`: do not report the warning `<name>`.
   - `-Wnone`: report no warnings.
   - `-Werror`: report every warning as an error (the program is not run; exit code 1). In the `text` format such an error carries the line `note: this warning is reported as an error because of -Werror`.
@@ -219,7 +219,9 @@ The declarations are read when the pipeline is resolved, from the module search 
 module's `.cml` file cannot be found or does not declare the pass, the pass is refused rather
 than run on defaults the declaration never gave it: the message names the module and the file the
 pipeline read (or the paths it looked at), so an install without its standard library says so
-instead of reporting the pass as unknown.
+instead of reporting the pass as unknown. A pass the entry program declares is one of these, with
+its declaration read from the entry program's own file: a parameter the command line leaves out
+takes the default written there, exactly as a library pass's does.
 
 The declaration is the function's own `with` list, so it has a function's rules (design
 principles 4.4): a name, `:`, a type, and a default written `= value`:
@@ -500,13 +502,12 @@ A warning (a `[Warn]` diagnostic) does not stop a program. The table lists the c
 
 | Name | Code | Where | Meaning |
 |---|---|---|---|
-| `SemanticDiag::IgnoredSideEffect` | `0x03100002` | the call or branch | It writes a variable it captured and is not in a sync block: nothing runs the write for its own sake, so it runs only if something reads the variable afterwards. A `var` argument is not reported this way: it is a value passed in and handed back, and the write is made where the call stands (design principles 3.1, 3.5) |
 | `SemanticDiag::UnusedAssignedValue` | `0x031001C3` | the assignment | The value an assignment to a variable stores is read by nobody. Assigning is not an effect, so what it drops is a value, and it is reported the way any result nobody uses is. Remove the write, or read the variable after it |
 | `RuntimeDiag::PassesNeverRun` | `0x0410000F` | no source position (a command-line matter) | Passes are written after a scheduling pass that answered with an empty graph; they will not run. Printed with the program's warnings (the last element of the stderr array in JSON mode) |
 | `RuntimeDiag::ConstantExpressionFaults` | `0x04100015` | the expression | `std::cxx::fold` (also inside `std::opt`) met an expression whose operands are all constants and whose evaluation faults (`1 / 0`). It is not folded: the program behaves the same with and without the pass, and the fault is reported with its position if the run reaches the expression. Printed on stderr when the pass has run, once per expression, before the next pass |
 
 
-- **A program that compiles without an error** prints its warnings on **stderr**, once, after compilation and before the first pass runs, at the default log level (no `-v` needed). In the default `text` format a warning is written like an error, starting with `warning[SemanticDiag::IgnoredSideEffect]: ...`, with the source line and `help:`; in the `short` format, one line per warning: `(module)file:line:col: [Warn]: text suggestion (name=SemanticDiag::IgnoredSideEffect, code=0x03100002)` (a warning without a source position is written `():?:?: [Warn]: ...`). With `--output-format json`, one JSON array on stderr with the same objects as the error array below (`"severity":"Warn"`). Nothing is written when there is no warning (no empty array).
+- **A program that compiles without an error** prints its warnings on **stderr**, once, after compilation and before the first pass runs, at the default log level (no `-v` needed). In the default `text` format a warning is written like an error, starting with `warning[SemanticDiag::UnusedAssignedValue]: ...`, with the source line and `help:`; in the `short` format, one line per warning: `(module)file:line:col: [Warn]: text suggestion (name=SemanticDiag::UnusedAssignedValue, code=0x031001C3)` (a warning without a source position is written `():?:?: [Warn]: ...`). With `--output-format json`, one JSON array on stderr with the same objects as the error array below (`"severity":"Warn"`). Nothing is written when there is no warning (no empty array).
 - **stdout is the same in both modes as without warnings**: the program's output, and the diagnostics array only when there is an error. Tools that parse stdout are not affected.
 - **A module that has an error** shows its warnings with the errors on stdout, warnings first (in the same array in JSON mode); they are not repeated on stderr.
 - `camel check` prints them the same way. `--timeit`, `camel inspect`, `camel-cpp` and the debugger do not print warnings.

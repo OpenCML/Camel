@@ -237,6 +237,10 @@ struct BranchPlan {
     /// The branch of a graph that is not lifted (copied whole, arms and all): an arm that yields a
     /// constant yields it as the source wrote it.
     bool plain = false;
+    /// The branch joins a tangent of its own (every arm yields something that reads a tangent, the
+    /// rule of a scalar maximum: `if a >= b then da else db`): there is no value half, the forward
+    /// half carries only the arm taken, and the backward half is the branch over the tangents.
+    bool tangentOnly = false;
     /// The region the branch stands in (the function's body, or a loop's round).
     uint32_t home = 0;
     /// The tangent ports of the enclosing loop the arms' tangent side reads.
@@ -245,6 +249,15 @@ struct BranchPlan {
     /// nested in the arm), and the fields that are such a nested branch: its enum is the field.
     std::vector<std::vector<Type *>> fieldTypes;
     std::unordered_set<gc_node_ref_t> branchFields;
+    /// No arm keeps a field: the enum would be the index of the arm that ran and nothing else,
+    /// which the condition already is, so `residualType` is that condition (a `bool`) and the
+    /// variants are not made.
+    bool fieldless = false;
+    /// The fields that are the **linear half** of a call a pair-answering callee made inside the
+    /// arm
+    /// (`lin`, the second component of what its forward half answered): the field is the call, and
+    /// the value that crosses is its `lin`, of the type the callee's cut gives it.
+    std::unordered_map<gc_node_ref_t, Type *> linearFields;
     /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
     /// (the value's type for a pair), and the tangent types of the pair members in order.
     std::vector<char> pairMember;
@@ -313,6 +326,9 @@ struct Half {
     /// what keeps this half an ordinary function type and the residual count out of every
     /// signature.
     std::vector<gc_node_ref_t> closurePorts;
+    /// The calls whose `lin` this half reads from the variant of the arm it is building, not from
+    /// the function's residual tuple: the call is seeded with that `lin`.
+    std::unordered_set<gc_node_ref_t> linearFields;
     /// What crosses the cut, when this half is the backward one: a source node the forward half
     /// computes and this half reads is *not* rebuilt here -- it enters by the closure port of its
     /// place in the list. Nothing is recomputed on this side of the cut.
@@ -854,7 +870,10 @@ struct Half {
                     source->view(),
                     ref,
                     "a port",
-                    "the port is not a parameter of the graph, so neither half takes it");
+                    "the port (node " + std::to_string(ref) + ", " +
+                        (tangent ? "backward" : "forward") + " half, " +
+                        (crossesCut(ref) ? "a residual" : "not a residual") +
+                        ") is not a parameter of the graph, so neither half takes it");
             }
             const size_t index = at->second;
             if (portOf[index] != rt::kInvalidNodeRef) {
@@ -920,6 +939,10 @@ struct Half {
             copyOf[ref] = written;
             return true;
         }
+        // A conversion and a copy are operators the front end calls by their own records: their
+        // operands are copied like any other operator's.
+        case NodeCase::Cast:
+        case NodeCase::Copy:
         case NodeCase::Oper: {
             // The inputs arrive as one list in port order -- the ordinary ones and then the context
             // ones (`halfInputsOf` is `dataInputsOf`) -- so they are placed back on the copy the
@@ -1110,7 +1133,20 @@ struct Half {
                 const auto *calleeGraph = calleeOf(ref);
                 CutMember nested;
                 if (calleeCuts != nullptr && calleeGraph != nullptr) {
-                    const auto known = calleeCuts->find(calleeGraph);
+                    auto known = calleeCuts->find(calleeGraph);
+                    if (known == calleeCuts->end()) {
+                        // The graph being cut reaches itself through the program's table, which may
+                        // hold another object for the same graph than the one in hand: a callee is
+                        // the same function when it is the same lift of the same graph.
+                        known = std::find_if(
+                            calleeCuts->begin(),
+                            calleeCuts->end(),
+                            [calleeGraph](const auto &entry) {
+                                return entry.first->id() == calleeGraph->id() ||
+                                       (entry.first->name() == calleeGraph->name() &&
+                                        entry.first->liftedFrom() == calleeGraph->liftedFrom());
+                            });
+                    }
                     if (known != calleeCuts->end()) {
                         nested = known->second;
                     }
@@ -1271,20 +1307,26 @@ struct Half {
                     copyOf[ref] = lifted;
                     return true;
                 }
-                const auto index = residualIndexOf->find(call);
-                if (index == residualIndexOf->end()) {
-                    return refuseAt(
-                        refusal,
-                        source->view(),
-                        ref,
-                        "a linear half",
-                        "the cut does not carry the linear half of this call, so the second half "
-                        "has "
-                        "no function to call");
-                }
-                const gc_node_ref_t lin = projectResidual(index->second, refusal);
-                if (lin == rt::kInvalidNodeRef) {
-                    return false;
+                gc_node_ref_t lin = rt::kInvalidNodeRef;
+                if (linearFields.contains(call) && copyOf[call] != rt::kInvalidNodeRef) {
+                    // A call made inside the arm being built: its `lin` is the field of the arm's
+                    // variant that the walk was seeded with.
+                    lin = copyOf[call];
+                } else {
+                    const auto index = residualIndexOf->find(call);
+                    if (index == residualIndexOf->end()) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a linear half",
+                            "the cut does not carry the linear half of this call, so the second "
+                            "half has no function to call");
+                    }
+                    lin = projectResidual(index->second, refusal);
+                    if (lin == rt::kInvalidNodeRef) {
+                        return false;
+                    }
                 }
                 const gc_node_ref_t made = draft.addCallNode(node->dataType());
                 if (!inputs.empty()) {
@@ -1306,6 +1348,37 @@ struct Half {
                 if (copied != nullptr && copied->code() == TypeCode::Tuple &&
                     static_cast<const TupleType *>(copied)->size() > 0) {
                     readType = static_cast<const TupleType *>(copied)->typeAt(0);
+                }
+            }
+            // A call that answers a pair is read at its first component for the value, and the copy
+            // of the call answers `(result, lin)`: the read is the same type or the copy answers
+            // something this cut has no half for. The answer `Lift<(float, fn)>` holds a lifted
+            // function beside the pair, and that function's closure carries the directions of what
+            // it captures, so it is built from the residuals (forward half) and from directions
+            // (backward half) at once; a cut that wrote it into one half would read a pair where
+            // the call answers `(float, fn)`.
+            if (!tangent && read->kind == rt::MemberKind::TupleIndex && !inputs.empty() &&
+                answersAPairAt(*source, program, read->value)) {
+                const Type *copied = draft.node(inputs.front())->header.dataType;
+                if (copied != nullptr && copied->code() == TypeCode::Tuple &&
+                    read->place < static_cast<const TupleType *>(copied)->size() &&
+                    static_cast<const TupleType *>(copied)->typeAt(read->place) != readType &&
+                    !static_cast<const TupleType *>(copied)
+                         ->typeAt(read->place)
+                         ->equals(const_cast<Type *>(readType))) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a read of a call whose answer holds a lifted function beside its pair",
+                        "the function's closure captures values that carry directions, so it is "
+                        "built from residuals and from directions together, and the cut has no "
+                        "half "
+                        "that holds it: the forward half would answer `" +
+                            static_cast<const TupleType *>(copied)
+                                ->typeAt(read->place)
+                                ->toString() +
+                            "` where the source reads `" + readType->toString() + "`");
                 }
             }
             const gc_node_ref_t made = read->kind == rt::MemberKind::StructKey
@@ -1373,6 +1446,16 @@ struct Half {
             const auto [ref, expanded] = stack.back();
             if (copyOf[ref] != rt::kInvalidNodeRef) {
                 stack.pop_back();
+                continue;
+            }
+            if (!expanded && crossesCut(ref)) {
+                // A value that crosses the cut is read out of the residual tuple wherever it is
+                // met, including as the value a walk starts from (an arm's yield): walking into
+                // what computes it would copy the forward half into this one.
+                stack.pop_back();
+                if (!makeCopy(ref, refusal)) {
+                    return false;
+                }
                 continue;
             }
             if (!expanded) {

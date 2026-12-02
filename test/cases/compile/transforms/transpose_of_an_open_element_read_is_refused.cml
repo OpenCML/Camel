@@ -1,0 +1,28 @@
+// A bare `transpose` of the read of one element, `xs[1]`, of an array whose declaration states no
+// length, and the same read with the length written. The reverse of the read scatters the cotangent
+// into zeros of the extents the **type** of `xs` states: `float[3]` states them and the transposition
+// answers `[0.0, 1.0, 0.0]`; `float[...]` states none, `transpose(f)` is handed the cotangent alone,
+// and the refusal names the declaration to edit (the function, the parameter `xs` and its type)
+// instead of counting a law's type parameters.
+//
+// The step is recognised by what the law's declaration says -- it takes one port more than the
+// operator has operands, the extents of an operand's type -- and not by the operator's name.
+//
+//     camel test/cases/compile/transforms/transpose_of_an_open_element_read_is_refused.cml
+import rulesets.transpose
+import { transpose } from transforms
+
+func read_open(xs: float[...]) => float {
+    return xs[1]
+}
+
+func read_stated(xs: float[3]) => float {
+    return xs[1]
+}
+
+func main() sync {
+    let stated = transpose(read_stated)
+    `stated answers {}`->format<stated(1.0)>->println
+    let open = transpose(read_open)
+    `open answered {}`->format<open(1.0)>->println
+}

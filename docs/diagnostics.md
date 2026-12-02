@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-343 diagnostics: 321 errors, 22 warnings. 15 carry a machine-applicable edit, 328 say why they carry none.
+344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -356,6 +356,7 @@ prints one entry.
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
 | `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
+| `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
@@ -11971,6 +11972,48 @@ func square(x: int) => int {
 
 func main() sync {
     println(square(7))
+}
+```
+
+### PassNameNeedsItsModule
+
+`0x040001B7` · Error · `RuntimeDiag::PassNameNeedsItsModule`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's.
+```
+
+**Help**
+
+```text
+Write '{1}::{0}'. The declaration there must be exported, `export func {0}::<F>(f: F): F! when is_function::<F>()`, because a pass of a module is a declaration that module exports.
+```
+
+**Example** (`test/cases/modules/pass_params_defaults/entry_pass.cml`, run as `camel test/cases/modules/pass_params_defaults/entry_pass.cml myopt std::nvm`)
+
+```camel
+// A pass the program declares itself, with a parameter that has a default. The pipeline binds its
+// parameters the way it binds a library pass's: a word after the pass name on the command line, or
+// the declaration's default when the word is not there. `myopt` prints the budget it was handed and
+// then runs the library pass with it, so the value the declaration's default gives is visible.
+import opt
+import { is_function } from types
+
+with <budget: int = 4096>
+export func myopt::<F>(f: F) => F! when is_function::<F>() {
+    println("[budget]", budget)
+    return f->opt::inline<growth_budget: budget>
+}
+
+func main() {
+    let g = func (x: int) { x + 1 }
+    println((g->myopt)!(2))
 }
 ```
 

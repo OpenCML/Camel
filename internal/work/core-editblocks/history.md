@@ -13,3 +13,5 @@
 - 另在**干净当尖**上先单跑两条 `feat/opt` 红做对照（作者在兄弟枝的构建上看到）：`inline_rule_tag` 的 `by_cpp`/`by_camel`（**main 14 个节点而非 22，被修饰的被调函数被内联进来**）、`progen_check`（**165 s 后失败**）。**尖上也红 ⇒ 尖端自带；尖上绿 ⇒ 本枝的**。
 - 顺序：批 A（`ref-fields`/`release`/`hot-opt`/`attempt-loop` 一次读一次落）在前，批 B 随后（194 文件）。
 
+
+- 2026-12-03 05:50（协调者） **`dm/core-macro-transforms-2` 归本事项**（决策者 `D-1202-414`：同一作者、叠在 `editblocks-2` 上、改 `std::macro` 与内核提交的引用表）——已从 `core-transforms` 的 `branches` 挪来，并把已送出的 `dm/core-editblocks-2` 一并补进本事项 `branches`。开工次序仍按 `D-1202-405`：等 `dm/core-editblocks-2@aa17e84f86` 那车的内核笔（按存活节点推引用表）加完再送。
