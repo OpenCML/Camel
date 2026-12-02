@@ -128,8 +128,12 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         // The two tables the graph keeps as side arrays, as (pred, user) pairs in the same order.
         {
             std::vector<camel::graph::Edge> expected;
-            for (const camel::runtime::GCGraphSyncEdge &edge : target->syncEdges()) {
-                expected.push_back({edge.pred, edge.user});
+            for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < target->nodeCount();
+                 ++edgeUser) {
+                for (const camel::runtime::gc_node_ref_t edgePred :
+                     target->syncInputsOf(edgeUser)) {
+                    expected.push_back({edgePred, edgeUser});
+                }
             }
             const std::span<const camel::graph::Edge> answered = view.edges(EdgeKind::Sync);
             note(
@@ -137,8 +141,12 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                     std::equal(answered.begin(), answered.end(), expected.begin()),
                 edgesCompared);
             expected.clear();
-            for (const camel::runtime::GCGraphOrderEdge &edge : target->orderEdges()) {
-                expected.push_back({edge.pred, edge.user});
+            for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < target->nodeCount();
+                 ++edgeUser) {
+                for (const camel::runtime::gc_node_ref_t edgePred :
+                     target->orderInputsOf(edgeUser)) {
+                    expected.push_back({edgePred, edgeUser});
+                }
             }
             const std::span<const camel::graph::Edge> answeredOrders = view.edges(EdgeKind::Order);
             note(

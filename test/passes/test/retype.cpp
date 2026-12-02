@@ -58,7 +58,7 @@ GraphShape shapeOf(const GCGraph &graph) {
         shape.types[it.ref()]              = node.typeId;
         shape.edges += graph.normInputsOf(it.ref()).size() + graph.withInputsOf(it.ref()).size();
     }
-    shape.edges += graph.orderEdges().size() + graph.syncEdges().size();
+    shape.edges += graph.orderEdgeCount() + graph.syncEdgeCount();
     return shape;
 }
 

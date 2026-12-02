@@ -694,9 +694,9 @@ bool runsBefore(const GCGraph *g, gc_node_ref_t from, gc_node_ref_t to) {
                 }
             }
         }
-        for (const auto &edge : g->syncPredsOf(ref)) {
-            if (edge.user == ref && seen.insert(edge.pred).second) {
-                work.push_back(edge.pred);
+        for (const gc_node_ref_t pred : g->syncInputsOf(ref)) {
+            if (ref == ref && seen.insert(pred).second) {
+                work.push_back(pred);
             }
         }
     }
@@ -800,9 +800,9 @@ void refuseEffectsOf(
             // The statement written before this one in a `sync` block orders it and carries "used"
             // with that order (docs/design/effects/edges.cn.md 1.5), whether or not a control edge
             // still names the same pair: an effect no value reaches is found along it too.
-            for (const auto &edge : g->syncPredsOf(ref)) {
-                if (edge.user == ref && seen.insert(edge.pred).second) {
-                    work.push_back(edge.pred);
+            for (const gc_node_ref_t pred : g->syncInputsOf(ref)) {
+                if (ref == ref && seen.insert(pred).second) {
+                    work.push_back(pred);
                 }
             }
         }

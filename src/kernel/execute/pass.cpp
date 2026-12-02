@@ -1309,11 +1309,11 @@ GraphOrder orderOfGraph(const GCGraph &graph) {
         for (gc_node_ref_t pred : graph.withInputsOf(user)) {
             visit(pred);
         }
-        for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(user)) {
-            visit(edge.pred);
+        for (const gc_node_ref_t pred : graph.syncInputsOf(user)) {
+            visit(pred);
         }
-        for (const camel::runtime::GCGraphOrderEdge &edge : graph.orderPredsOf(user)) {
-            visit(edge.pred);
+        for (const gc_node_ref_t pred : graph.orderInputsOf(user)) {
+            visit(pred);
         }
     }
     result.nodes.reserve(count);
@@ -1379,7 +1379,7 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
         graph.returnNodeRef() == ref) {
         return true;
     }
-    if (!graph.syncPredsOf(ref).empty() || !graph.syncUsersOf(ref).empty()) {
+    if (!graph.syncInputsOf(ref).empty() || !graph.syncUsersOf(ref).empty()) {
         return true;
     }
     return false;

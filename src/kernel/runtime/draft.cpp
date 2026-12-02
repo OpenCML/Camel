@@ -793,21 +793,18 @@ DraftNode *GraphDraft::createDecodedNode(
     const auto normInputs = graph->normInputsOf(sourceRef);
     const auto withInputs = graph->withInputsOf(sourceRef);
 
-    // Order edges are a side array of the graph (GCGraph::orderPredsOf); a draft holds them in
-    // the tail of the user, like its other predecessors.
-    const auto orderEdges = graph->orderPredsOf(sourceRef);
+    // The order and the sync predecessors are runs of the node's inputs; a draft holds them in the
+    // tail of the user, like its other predecessors. A sync edge carries "used", an order edge
+    // does not.
     std::vector<gc_node_ref_t> orderInputs;
-    orderInputs.reserve(orderEdges.size());
-    for (const GCGraphOrderEdge &edge : orderEdges) {
-        orderInputs.push_back(translateNodeRef(edge.pred, sourceToDraft));
+    orderInputs.reserve(graph->orderInputsOf(sourceRef).size());
+    for (const gc_node_ref_t pred : graph->orderInputsOf(sourceRef)) {
+        orderInputs.push_back(translateNodeRef(pred, sourceToDraft));
     }
-    // Sync edges are a side array too (GCGraph::syncPredsOf): they carry "used", so they are not
-    // ports, but a draft still holds them in the tail of the user.
-    const auto syncEdges = graph->syncPredsOf(sourceRef);
     std::vector<gc_node_ref_t> syncInputs;
-    syncInputs.reserve(syncEdges.size());
-    for (const GCGraphSyncEdge &edge : syncEdges) {
-        syncInputs.push_back(translateNodeRef(edge.pred, sourceToDraft));
+    syncInputs.reserve(graph->syncInputsOf(sourceRef).size());
+    for (const gc_node_ref_t pred : graph->syncInputsOf(sourceRef)) {
+        syncInputs.push_back(translateNodeRef(pred, sourceToDraft));
     }
 
     const uint32_t payloadBytes =
@@ -963,22 +960,26 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     // Order edges are not in the input runs: their users are read from the graph's own array,
     // in one pass, after every node has a draft id to translate to.
     if (graph->hasOrderEdges()) {
-        for (const GCGraphOrderEdge &edge : graph->orderEdges()) {
-            const gc_node_ref_t pred = translateNodeRef(edge.pred, sourceToDraft);
-            const gc_node_ref_t user = translateNodeRef(edge.user, sourceToDraft);
-            if (pred != kInvalidNodeRef && user != kInvalidNodeRef) {
-                draft->userListOf(pred, DraftEdgeSlot::Order).push_back(user);
+        for (gc_node_ref_t edgeUser = 0; edgeUser < graph->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : graph->orderInputsOf(edgeUser)) {
+                const gc_node_ref_t pred = translateNodeRef(edgePred, sourceToDraft);
+                const gc_node_ref_t user = translateNodeRef(edgeUser, sourceToDraft);
+                if (pred != kInvalidNodeRef && user != kInvalidNodeRef) {
+                    draft->userListOf(pred, DraftEdgeSlot::Order).push_back(user);
+                }
             }
         }
     }
     // The sync edges are read from their own array as well; they carry "used", but they are not
     // ports either (docs/design/effects/edges.cn.md 1.5).
     if (graph->hasSyncEdges()) {
-        for (const GCGraphSyncEdge &edge : graph->syncEdges()) {
-            const gc_node_ref_t pred = translateNodeRef(edge.pred, sourceToDraft);
-            const gc_node_ref_t user = translateNodeRef(edge.user, sourceToDraft);
-            if (pred != kInvalidNodeRef && user != kInvalidNodeRef) {
-                draft->userListOf(pred, DraftEdgeSlot::Sync).push_back(user);
+        for (gc_node_ref_t edgeUser = 0; edgeUser < graph->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : graph->syncInputsOf(edgeUser)) {
+                const gc_node_ref_t pred = translateNodeRef(edgePred, sourceToDraft);
+                const gc_node_ref_t user = translateNodeRef(edgeUser, sourceToDraft);
+                if (pred != kInvalidNodeRef && user != kInvalidNodeRef) {
+                    draft->userListOf(pred, DraftEdgeSlot::Sync).push_back(user);
+                }
             }
         }
     }

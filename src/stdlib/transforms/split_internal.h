@@ -97,7 +97,7 @@ std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_
 
 /// Whether the node waits for a statement: an order or sync edge.
 inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
-    return !graph.orderPredsOf(ref).empty() || !graph.syncPredsOf(ref).empty();
+    return !graph.orderInputsOf(ref).empty() || !graph.syncInputsOf(ref).empty();
 }
 
 /// The statements `ref` waits for: its order and sync predecessors, each list as the graph stores
@@ -110,11 +110,11 @@ struct StatementPreds {
 };
 inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
     StatementPreds preds;
-    for (const rt::GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-        preds.order.push_back(edge.pred);
+    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+        preds.order.push_back(pred);
     }
-    for (const rt::GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-        preds.sync.push_back(edge.pred);
+    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+        preds.sync.push_back(pred);
     }
     return preds;
 }

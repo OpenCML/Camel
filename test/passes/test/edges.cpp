@@ -147,16 +147,16 @@ EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream
         size_t ordered = 0;
         bool sorted    = true;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
-            const auto preds = root->orderPredsOf(it.ref());
+            const auto preds = root->orderInputsOf(it.ref());
             seen += preds.size();
             ordered += preds.empty() ? 0 : 1;
             for (size_t i = 1; i < preds.size(); ++i) {
-                if (preds[i - 1].pred > preds[i].pred) {
+                if (preds[i - 1] > preds[i]) {
                     sorted = false;
                 }
             }
         }
-        os << "ORDER frozen_agrees=" << (seen == root->orderEdges().size() ? 1 : 0)
+        os << "ORDER frozen_agrees=" << (seen == root->orderEdgeCount() ? 1 : 0)
            << " some_node_ordered=" << (ordered != 0 ? 1 : 0)
            << " frozen_sorted=" << (sorted ? 1 : 0) << "\n";
         return next;
@@ -193,7 +193,7 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
     const GraphId rootId = program->root()->id();
     const Program *next  = session.commit();
     const auto *root     = next != nullptr ? next->graph(rootId) : nullptr;
-    os << "ORDER frozen_edges=" << (root != nullptr ? root->orderEdges().size() : 0) << "\n";
+    os << "ORDER frozen_edges=" << (root != nullptr ? root->orderEdgeCount() : 0) << "\n";
 
     // The bad graph itself: two pure nodes and an order edge on the user of them. It is written
     // straight into the frozen form the seal check reads, so nothing in the builder can drop it.
@@ -295,14 +295,16 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
         size_t orderedPairs  = 0;
         size_t orderedOk     = 0;
         size_t droppedAbsent = 0;
-        for (const GCGraphOrderEdge &edge : root->orderEdges()) {
-            const bool userRuns = position(edge.user) != topo.size();
-            const bool predRuns = position(edge.pred) != topo.size();
-            if (userRuns && predRuns) {
-                ++orderedPairs;
-                orderedOk += position(edge.pred) < position(edge.user) ? 1 : 0;
-            } else if (userRuns && !predRuns) {
-                ++droppedAbsent;
+        for (gc_node_ref_t edgeUser = 0; edgeUser < root->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : root->orderInputsOf(edgeUser)) {
+                const bool userRuns = position(edgeUser) != topo.size();
+                const bool predRuns = position(edgePred) != topo.size();
+                if (userRuns && predRuns) {
+                    ++orderedPairs;
+                    orderedOk += position(edgePred) < position(edgeUser) ? 1 : 0;
+                } else if (userRuns && !predRuns) {
+                    ++droppedAbsent;
+                }
             }
         }
         os << "ORDER ordered_pairs=" << orderedPairs << " obeyed=" << orderedOk << "\n";
@@ -381,10 +383,12 @@ const Program *writeOrderChain(
 /// Prints the order edges of a committed graph as `pred>user`, in the order the graph holds them.
 void printOrderEdges(const Program *program, GraphId rootId, std::ostream &os) {
     const auto *root = program->graph(rootId);
-    os << "ORDER edges=" << (root != nullptr ? root->orderEdges().size() : 0);
+    os << "ORDER edges=" << (root != nullptr ? root->orderEdgeCount() : 0);
     if (root != nullptr) {
-        for (const GCGraphOrderEdge &edge : root->orderEdges()) {
-            os << ' ' << edge.pred << '>' << edge.user;
+        for (gc_node_ref_t edgeUser = 0; edgeUser < root->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : root->orderInputsOf(edgeUser)) {
+                os << ' ' << edgePred << '>' << edgeUser;
+            }
         }
     }
     os << "\n";
@@ -634,7 +638,7 @@ EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::os
         size_t widest       = 0;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
             if (root->node(it.ref())->kind == GCNodeKind::Gate) {
-                widest = std::max(widest, root->syncPredsOf(it.ref()).size());
+                widest = std::max(widest, root->syncInputsOf(it.ref()).size());
             }
         }
         os << "EDGES accepted\n";
@@ -684,7 +688,7 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
         size_t gates       = 0;
         size_t gatesWaited = 0;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
-            const auto preds = root->syncPredsOf(it.ref());
+            const auto preds = root->syncInputsOf(it.ref());
             syncEdges += preds.size();
             if (root->node(it.ref())->kind != GCNodeKind::Gate) {
                 continue;
@@ -745,19 +749,19 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
                 chainGate = it.ref();
             }
         }
-        const bool predecessor  = chainGate != kInvalidNodeRef &&
-                                  changed->syncPredsOf(chainGate).size() == 1 &&
-                                  changed->syncPredsOf(chainGate).front().pred == firstRef;
-        const bool successor    = chainGate != kInvalidNodeRef &&
-                                  changed->syncPredsOf(lastRef).size() == 1 &&
-                                  changed->syncPredsOf(lastRef).front().pred == chainGate;
+        const bool predecessor = chainGate != kInvalidNodeRef &&
+                                 changed->syncInputsOf(chainGate).size() == 1 &&
+                                 changed->syncInputsOf(chainGate).front() == firstRef;
+        const bool successor = chainGate != kInvalidNodeRef &&
+                               changed->syncInputsOf(lastRef).size() == 1 &&
+                               changed->syncInputsOf(lastRef).front() == chainGate;
         const auto readerInputs = changed->normInputsOf(readerRef);
         const bool sharedValueDirect =
             readerInputs.size() == 1 && readerInputs.front() == sharedRef;
-        const bool orderOnGate  = chainGate != kInvalidNodeRef &&
-                                  changed->orderPredsOf(chainGate).size() == 1 &&
-                                  changed->orderPredsOf(chainGate).front().pred == firstRef;
-        const bool orderOnValue = !changed->orderPredsOf(sharedRef).empty();
+        const bool orderOnGate = chainGate != kInvalidNodeRef &&
+                                 changed->orderInputsOf(chainGate).size() == 1 &&
+                                 changed->orderInputsOf(chainGate).front() == firstRef;
+        const bool orderOnValue = !changed->orderInputsOf(sharedRef).empty();
         os << "SYNCPLACE middle_gate=" << (chainGate != kInvalidNodeRef ? 1 : 0)
            << " predecessor=" << (predecessor ? 1 : 0) << " successor=" << (successor ? 1 : 0)
            << " gate_delta=" << (gatesAfter - gatesBefore)
@@ -870,7 +874,7 @@ EdgePair findEdgePair(const Program *program) {
     // The statement of the body that waits on nothing yet: a chain is a run, so the edge goes into
     // a place that is free, and the graph has one sync edge more after the edit than before.
     for (const gc_node_ref_t ref : statements) {
-        if (target->syncPredsOf(ref).empty()) {
+        if (target->syncInputsOf(ref).empty()) {
             found.user = ref;
             break;
         }
@@ -904,7 +908,7 @@ EdgePair findEdgePair(const Program *program) {
     // value the user reads is upstream of it and closes no loop either.
     for (const gc_node_ref_t ref : statements) {
         if (found.pred == kInvalidNodeRef && ref != found.user && !seen[ref] &&
-            target->syncUsersOf(ref).empty() && target->syncPredsOf(ref).empty()) {
+            target->syncUsersOf(ref).empty() && target->syncInputsOf(ref).empty()) {
             found.pred = ref;
         }
     }
@@ -946,11 +950,11 @@ std::string spelledEdges(const GCGraph &graph) {
         for (const gc_node_ref_t pred : graph.withInputsOf(ref)) {
             add("with:", ref, pred);
         }
-        for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-            add("order:", edge.user, edge.pred);
+        for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+            add("order:", ref, pred);
         }
-        for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-            add("sync:", edge.user, edge.pred);
+        for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            add("sync:", ref, pred);
         }
     }
     return text.empty() ? std::string("none") : text;
@@ -992,13 +996,13 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         auto &transaction   = session.edit(target);
         auto &draft         = transaction.edit();
         const bool wrote    = draft.setSyncPredecessor(user, pred);
-        const size_t before = base->syncEdges().size();
+        const size_t before = base->syncEdgeCount();
         try {
             const Program *next = session.commit(true);
             const auto *after   = next->graph(targetId);
             const auto preds    = after->view().predecessors(user, camel::graph::EdgeKind::Sync);
             os << "EDITONLY sync wrote=" << (wrote ? 1 : 0) << " before=" << before
-               << " after=" << after->syncEdges().size() << " sync_in=" << preds.size()
+               << " after=" << after->syncEdgeCount() << " sync_in=" << preds.size()
                << " mine=" << ((preds.size() == 1 && preds[0] == pred) ? 1 : 0)
                << " reused=" << (after == base ? 1 : 0) << "\n";
             program = next;

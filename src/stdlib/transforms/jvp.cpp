@@ -1625,8 +1625,8 @@ bool liftGraph(
                     return false;
                 }
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : function.syncPredsOf(sourceGate)) {
-                if (!copyOne(edge.pred, sync)) {
+            for (const gc_node_ref_t pred : function.syncInputsOf(sourceGate)) {
+                if (!copyOne(pred, sync)) {
                     return false;
                 }
             }

@@ -346,8 +346,8 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
     // is a predicate, a sync edge a predecessor), which is the same six-way question either side.
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        graph.orderPredsOf(ref),
-        graph.syncPredsOf(ref),
+        graph.orderInputsOf(ref),
+        graph.syncInputsOf(ref),
         graph.orderUsersOf(ref),
         graph.syncUsersOf(ref));
 }
@@ -859,7 +859,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // `EffectLivenessFacts` does not carry it (camel/runtime/effect_liveness.h says why --
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
-            const bool isSyncStatement = !graph->syncPredsOf(ref).empty();
+            const bool isSyncStatement = !graph->syncInputsOf(ref).empty();
             // A gate may also wait through **what it reads**: the inputs after the value are nodes
             // whose running the gate's own value depends on, so it is an order of its own and not a
             // wait that went missing (design principles 3.1: the
@@ -1744,12 +1744,12 @@ void verifyDraftDelivery(
     const auto sidePreds = [&](gc_node_ref_t ref, bool order) {
         std::vector<gc_node_ref_t> preds;
         if (order) {
-            for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-                preds.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+                preds.push_back(pred);
             }
         } else {
-            for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-                preds.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+                preds.push_back(pred);
             }
         }
         std::sort(preds.begin(), preds.end());
@@ -2105,8 +2105,8 @@ struct FrozenLiveFace {
     /// the node, so the shim unwraps it here rather than making the walk know two spellings.
     std::vector<gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
         std::vector<gc_node_ref_t> inputs;
-        for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-            inputs.push_back(edge.pred);
+        for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            inputs.push_back(pred);
         }
         return inputs;
     }
@@ -4187,9 +4187,9 @@ gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
         // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
         // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
         // waits for are two different questions.
-        const auto syncInputs = graph->syncPredsOf(current);
+        const auto syncInputs = graph->syncInputsOf(current);
         if (!syncInputs.empty()) {
-            current = syncInputs.back().pred;
+            current = syncInputs.back();
             continue;
         }
         return kInvalidNodeRef;

@@ -231,8 +231,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         for (gc_node_ref_t in : sourceGraph->withInputsOf(curr)) {
             stack.push_back(in);
         }
-        for (const camel::runtime::GCGraphSyncEdge &edge : sourceGraph->syncPredsOf(curr)) {
-            stack.push_back(edge.pred);
+        for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(curr)) {
+            stack.push_back(pred);
         }
     }
 
@@ -262,9 +262,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
             scanInputs(sourceGraph->withInputsOf(sourceRef));
         }
         if (!hasNonDataPortInput) {
-            for (const camel::runtime::GCGraphSyncEdge &edge :
-                 sourceGraph->syncPredsOf(sourceRef)) {
-                const GCNode *inputNode = sourceGraph->node(edge.pred);
+            for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(sourceRef)) {
+                const GCNode *inputNode = sourceGraph->node(pred);
                 if (inputNode && inputNode->kind != GCNodeKind::Data &&
                     inputNode->kind != GCNodeKind::Port) {
                     hasNonDataPortInput = true;

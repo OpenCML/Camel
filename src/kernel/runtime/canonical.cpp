@@ -204,11 +204,11 @@ class CanonicalWalk {
             for (gc_node_ref_t input : graph_.withInputsOf(ref)) {
                 note(input);
             }
-            for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-                note(edge.pred);
+            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+                note(pred);
             }
-            for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-                note(edge.pred);
+            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+                note(pred);
             }
         }
     }
@@ -302,11 +302,11 @@ class CanonicalWalk {
                 number(entry->result);
             }
         }
-        for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-            number(edge.pred);
+        for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+            number(pred);
         }
-        for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-            number(edge.pred);
+        for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+            number(pred);
         }
         active_[ref] = false;
         place(ref);
@@ -836,12 +836,12 @@ class CanonicalWalk {
             }
             port = 0;
             port = 0;
-            for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-                note('s', port++, edge.pred);
+            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+                note('s', port++, pred);
             }
             port = 0;
-            for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-                note('o', port++, edge.pred);
+            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+                note('o', port++, pred);
             }
         } else {
             for (gc_node_ref_t user : graph_.normUsersOf(ref)) {

@@ -156,12 +156,12 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     }
     // A sync edge carries "used" and an order at once (edges.cn.md 1.5): the statement written
     // before this one runs before it, exactly as a control input does.
-    for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-        append(edge.pred, ExecutionPredecessor::Kind::Sync);
+    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+        append(pred, ExecutionPredecessor::Kind::Sync);
     }
     // An order edge only orders: neither end is made to run by it (edges.cn.md 2).
-    for (const camel::runtime::GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-        append(edge.pred, ExecutionPredecessor::Kind::Order);
+    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+        append(pred, ExecutionPredecessor::Kind::Order);
     }
     return predecessors;
 }
@@ -215,8 +215,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
             // written before this one in the same block is reachable exactly as a data port is.
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(n)) {
-                work.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(n)) {
+                work.push_back(pred);
             }
         }
     };
@@ -445,9 +445,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
             // The statement written directly before the branch is a statement of the block too, so
             // it is laid out before the arms (docs/design/effects/edges.cn.md 5.3).
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!regions.inBranch(edge.pred, brch)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!regions.inBranch(pred, brch)) {
+                    visit(pred);
                 }
             }
             // A value an arm gives that is computed outside the branch is computed before it.
@@ -510,9 +510,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // What a part ends with (the last write it makes) is ordered by the region.
             // The statement written directly before the loop is one of the block's statements, and
             // the loop reads it from outside: it belongs before the first round, not after it.
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!inLoop(edge.pred)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!inLoop(pred)) {
+                    visit(pred);
                 }
             }
             // An order edge into the loop is a wait the loop itself carries: a splice writes the
@@ -524,9 +524,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // LOOP: an inlined body that starts with a loop aborted the plan with "The nodes of a
             // loop are not one range in the execution order", and a release build, which compiles
             // that check out, ran the loop table it would have stopped.
-            for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(index)) {
-                if (edge.pred < live.size() && live[edge.pred] != 0 && !inLoop(edge.pred)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->orderInputsOf(index)) {
+                if (pred < live.size() && live[pred] != 0 && !inLoop(pred)) {
+                    visit(pred);
                 }
             }
             for (gc_node_ref_t input : graph->normInputsOf(index)) {
@@ -581,9 +581,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     }
                 }
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!inPart(edge.pred)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!inPart(pred)) {
+                    visit(pred);
                 }
             }
             for (gc_node_ref_t input : graph->normInputsOf(index)) {

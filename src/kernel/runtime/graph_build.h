@@ -66,9 +66,9 @@ struct GCGraphPayloadShape {
     // The equivalences between the nodes (GCGraph::writings); only then the graph is not in the
     // executable state.
     gc_cnt_t writingCount = 0;
-    // The order edges of the graph (GCGraph::orderPredsOf); 0 when it has none.
+    // The order edges of the graph (GCGraph::orderInputsOf); 0 when it has none.
     gc_cnt_t orderEdgeCount = 0;
-    // The sync edges of the graph (GCGraph::syncPredsOf); 0 when it has none.
+    // The sync edges of the graph (GCGraph::syncInputsOf); 0 when it has none.
     gc_cnt_t syncEdgeCount = 0;
     // The graph the draft was decoded from: a chunk of the new graph that has all the content of
     // the same chunk of this one is that chunk (GCNodeChunk::shares). nullptr: none.

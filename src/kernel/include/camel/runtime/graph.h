@@ -296,81 +296,6 @@ inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 /// expanded (modules/transforms/rule_expand.cpp) rather than recorded as a call of values only.
 inline constexpr size_t kTangentArgumentBits = sizeof(uint16_t) * 8;
 
-/// One order edge of a graph (docs/design/effects/edges.cn.md section 1.5): `pred` runs before
-/// `user` when both run, and nothing travels along it. Order edges are not data, so they are not
-/// in a node's input port list, and they are not control inputs either: liveness does not follow
-/// them. They live in their own array of the graph, sorted by user, so that the preds of a node
-/// are one run of it. The same-resource order between two effects and the order between two
-/// writes of one `var` are what a graph stores here.
-struct GCGraphOrderEdge {
-    gc_node_ref_t user                              = kInvalidNodeRef;
-    gc_node_ref_t pred                              = kInvalidNodeRef;
-    bool operator==(const GCGraphOrderEdge &) const = default;
-};
-static_assert(std::is_trivially_copyable_v<GCGraphOrderEdge>);
-
-/// One sync edge of a graph (docs/design/effects/edges.cn.md section 1): `pred` is the statement
-/// written before `user` in one `sync` block, and `pred` is therefore *used*: liveness follows a
-/// sync edge backwards, as it follows a data port. A sync edge is not data, so it is not in a
-/// node's input port list, and it is not an order edge either (an order edge carries no "used").
-/// Like an order edge it lives in its own array of the graph, sorted by user, so that the sync
-/// predecessors of a node are one run of it.
-struct GCGraphSyncEdge {
-    gc_node_ref_t user                             = kInvalidNodeRef;
-    gc_node_ref_t pred                             = kInvalidNodeRef;
-    bool operator==(const GCGraphSyncEdge &) const = default;
-};
-static_assert(std::is_trivially_copyable_v<GCGraphSyncEdge>);
-
-/// The predecessors of one node, read as the edge records the readers that have not moved to the
-/// port groups still ask for: (user, pred) pairs made from a run of the input table as they are
-/// walked. S7 of the edge work deletes it with the records.
-template <typename Edge> class PredEdgeRun {
-  public:
-    PredEdgeRun() = default;
-    PredEdgeRun(gc_node_ref_t user, std::span<const gc_node_ref_t> preds)
-        : user_(user), preds_(preds) {}
-
-    class iterator {
-      public:
-        using iterator_category = std::input_iterator_tag;
-        using value_type        = Edge;
-        using difference_type   = std::ptrdiff_t;
-        using pointer           = const Edge *;
-        using reference         = Edge;
-        iterator() = default;
-        iterator(gc_node_ref_t user, const gc_node_ref_t *at) : user_(user), at_(at) {}
-        Edge operator*() const { return Edge{user_, *at_}; }
-        iterator &operator++() {
-            ++at_;
-            return *this;
-        }
-        iterator operator++(int) {
-            iterator before = *this;
-            ++at_;
-            return before;
-        }
-        bool operator==(const iterator &other) const { return at_ == other.at_; }
-        bool operator!=(const iterator &other) const { return at_ != other.at_; }
-
-      private:
-        gc_node_ref_t user_       = kInvalidNodeRef;
-        const gc_node_ref_t *at_ = nullptr;
-    };
-
-    iterator begin() const { return iterator(user_, preds_.data()); }
-    iterator end() const { return iterator(user_, preds_.data() + preds_.size()); }
-    size_t size() const { return preds_.size(); }
-    bool empty() const { return preds_.empty(); }
-    Edge operator[](size_t i) const { return Edge{user_, preds_[i]}; }
-    Edge front() const { return Edge{user_, preds_.front()}; }
-    Edge back() const { return Edge{user_, preds_.back()}; }
-
-  private:
-    gc_node_ref_t user_                    = kInvalidNodeRef;
-    std::span<const gc_node_ref_t> preds_ = {};
-};
-
 /// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model, 4.1). Its inputs
 /// and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
 struct GCNode {
@@ -709,8 +634,9 @@ struct GCGraphNativePayload {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // How many order edges and sync edges the nodes' input runs hold in all (GCGraph::orderPredsOf,
-    // syncPredsOf): the edges themselves are runs of the input table beside the data edges.
+    // How many order edges and sync edges the nodes' input runs hold in all
+    // (GCGraph::orderInputsOf, syncInputsOf): the edges themselves are runs of the input table
+    // beside the data edges.
     gc_cnt_t orderEdgeCount    = 0;
     gc_cnt_t syncEdgeCount     = 0;
     gc_cnt_t nodeCount         = 0;
@@ -741,8 +667,7 @@ class GCUseIndex {
     /// edge is not a port.
     std::span<const gc_node_ref_t> sync(gc_node_ref_t ref) const { return group(ref, 2); }
     /// The users an order edge names: the nodes `ref` must run before when both run, along an edge
-    /// that carries no "used" (GCGraphOrderEdge). Also a side array, so also beside the port
-    /// groups.
+    /// that carries no "used". Its own group of the users, beside the port groups.
     std::span<const gc_node_ref_t> order(gc_node_ref_t ref) const { return group(ref, 3); }
 
   private:
@@ -1151,12 +1076,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// (`GraphDraft::waitInputsOf`).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const {
         std::vector<gc_node_ref_t> waits;
-        for (const GCGraphSyncEdge &edge : syncPredsOf(ref)) {
-            waits.push_back(edge.pred);
+        for (const gc_node_ref_t pred : syncInputsOf(ref)) {
+            waits.push_back(pred);
         }
-        for (const GCGraphOrderEdge &edge : orderPredsOf(ref)) {
-            if (std::find(waits.begin(), waits.end(), edge.pred) == waits.end()) {
-                waits.push_back(edge.pred);
+        for (const gc_node_ref_t pred : orderInputsOf(ref)) {
+            if (std::find(waits.begin(), waits.end(), pred) == waits.end()) {
+                waits.push_back(pred);
             }
         }
         return waits;
@@ -1193,40 +1118,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return port < normalPorts ? PortRole::Normal : PortRole::Context;
     }
 
-    /// The order predecessors of `ref` as edge records (user, pred), in the order they are stored:
-    /// the nodes that must run before it when both run, along an edge that carries no "used". The
-    /// readers that still ask for edges get them from the run of the input table.
-    PredEdgeRun<GCGraphOrderEdge> orderPredsOf(gc_node_ref_t ref) const {
-        return PredEdgeRun<GCGraphOrderEdge>(ref, orderInputsOf(ref));
-    }
-    /// Every order edge of the graph, sorted by (user, pred).
-    std::vector<GCGraphOrderEdge> orderEdges() const {
-        std::vector<GCGraphOrderEdge> edges;
-        for (gc_node_ref_t user = 0; user < nativePayload_.nodeCount; ++user) {
-            for (gc_node_ref_t pred : orderInputsOf(user)) {
-                edges.push_back({user, pred});
-            }
-        }
-        return edges;
-    }
-    /// True when some node of the graph is ordered by an order edge.
+    /// How many order edges the graph has in all (the sum of the nodes' order groups), and how many
+    /// sync edges.
+    size_t orderEdgeCount() const { return nativePayload_.orderEdgeCount; }
+    size_t syncEdgeCount() const { return nativePayload_.syncEdgeCount; }
+    /// True when some node of the graph is ordered by an order edge, or is a statement of a `sync`
+    /// block after the first.
     bool hasOrderEdges() const { return nativePayload_.orderEdgeCount != 0; }
-
-    /// The sync predecessors of `ref` as edge records (user, pred), in the order they are stored.
-    PredEdgeRun<GCGraphSyncEdge> syncPredsOf(gc_node_ref_t ref) const {
-        return PredEdgeRun<GCGraphSyncEdge>(ref, syncInputsOf(ref));
-    }
-    /// Every sync edge of the graph, sorted by (user, pred).
-    std::vector<GCGraphSyncEdge> syncEdges() const {
-        std::vector<GCGraphSyncEdge> edges;
-        for (gc_node_ref_t user = 0; user < nativePayload_.nodeCount; ++user) {
-            for (gc_node_ref_t pred : syncInputsOf(user)) {
-                edges.push_back({user, pred});
-            }
-        }
-        return edges;
-    }
-    /// True when some node of the graph is a statement of a `sync` block after the first.
     bool hasSyncEdges() const { return nativePayload_.syncEdgeCount != 0; }
 
     /// The users of every node, built the first time it is asked for and kept with the graph

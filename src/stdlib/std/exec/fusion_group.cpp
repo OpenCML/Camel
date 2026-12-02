@@ -96,14 +96,9 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
     // one piece, so taking it in would move the observation with it.
     camel::runtime::EffectLivenessFacts facts;
     facts.hasDataUser     = !graph_->withOutputsOf(node).empty();
-    facts.isSyncStatement = !graph_->syncPredsOf(node).empty();
-    if (!facts.isSyncStatement && graph_->hasSyncEdges()) {
-        for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncEdges()) {
-            if (edge.pred == node) {
-                facts.isSyncStatement = true;
-                break;
-            }
-        }
+    facts.isSyncStatement = !graph_->syncInputsOf(node).empty();
+    if (!facts.isSyncStatement) {
+        facts.isSyncStatement = !graph_->syncUsersOf(node).empty();
     }
     const bool isWaitedOn = !graph_->waitUsersOf(node).empty();
     return camel::runtime::effectStandingOf(facts) == camel::runtime::EffectStanding::HasNoCredential &&

@@ -975,14 +975,18 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     // A sync or order edge whose user the plan does not hold points at a node that does not run,
     // and it is in the index all the same: the walk below follows `successors` from the update it
     // starts at, and a node the plan does not hold can be the step between two that it does.
-    for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncEdges()) {
-        if (edge.user >= position.size() || position[edge.user] == count) {
-            noteSuccessor(edge.pred, edge.user);
+    for (gc_node_ref_t edgeUser = 0; edgeUser < graph.nodeCount(); ++edgeUser) {
+        for (const gc_node_ref_t edgePred : graph.syncInputsOf(edgeUser)) {
+            if (edgeUser >= position.size() || position[edgeUser] == count) {
+                noteSuccessor(edgePred, edgeUser);
+            }
         }
     }
-    for (const camel::runtime::GCGraphOrderEdge &edge : graph.orderEdges()) {
-        if (edge.user >= position.size() || position[edge.user] == count) {
-            noteSuccessor(edge.pred, edge.user);
+    for (gc_node_ref_t edgeUser = 0; edgeUser < graph.nodeCount(); ++edgeUser) {
+        for (const gc_node_ref_t edgePred : graph.orderInputsOf(edgeUser)) {
+            if (edgeUser >= position.size() || position[edgeUser] == count) {
+                noteSuccessor(edgePred, edgeUser);
+            }
         }
     }
     // Who carries a value: the value's own node and every node that only hands it on (a JOIN, a

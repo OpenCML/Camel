@@ -575,9 +575,9 @@ std::string dumpJsonRuntimeGraph(
             // left them out showed a `sync` block's statements joined by nothing.
             const auto chainEdges = [&](const char *edgeKind, auto preds) {
                 std::vector<gc_node_ref_t> sources;
-                for (const auto &edge : preds) {
-                    if (g->containsNodeRef(edge.pred)) {
-                        sources.push_back(edge.pred);
+                for (const gc_node_ref_t pred : preds) {
+                    if (g->containsNodeRef(pred)) {
+                        sources.push_back(pred);
                     }
                 }
                 std::sort(sources.begin(), sources.end(), [&](gc_node_ref_t a, gc_node_ref_t b) {
@@ -590,8 +590,8 @@ std::string dumpJsonRuntimeGraph(
                          {"kind", edgeKind}});
                 }
             };
-            chainEdges("order", g->orderPredsOf(ref));
-            chainEdges("sync", g->syncPredsOf(ref));
+            chainEdges("order", g->orderInputsOf(ref));
+            chainEdges("sync", g->syncInputsOf(ref));
         }
         document["graphs"].push_back(std::move(graph));
     }

@@ -289,13 +289,13 @@ std::vector<NodeRef> FrozenGraphAdapter::predecessors(NodeRef ref, EdgeKind kind
         break;
     }
     case EdgeKind::Sync:
-        for (const camel::runtime::GCGraphSyncEdge &edge : graph_.syncPredsOf(node)) {
-            preds.push_back(edge.pred);
+        for (const camel::runtime::gc_node_ref_t pred : graph_.syncInputsOf(node)) {
+            preds.push_back(pred);
         }
         break;
     case EdgeKind::Order:
-        for (const camel::runtime::GCGraphOrderEdge &edge : graph_.orderPredsOf(node)) {
-            preds.push_back(edge.pred);
+        for (const camel::runtime::gc_node_ref_t pred : graph_.orderInputsOf(node)) {
+            preds.push_back(pred);
         }
         break;
     case EdgeKind::Wait:
@@ -346,13 +346,19 @@ const std::vector<Edge> &FrozenGraphAdapter::tableOf(EdgeKind kind) const {
     std::vector<Edge> table;
     switch (kind) {
     case EdgeKind::Sync:
-        for (const camel::runtime::GCGraphSyncEdge &edge : graph_.syncEdges()) {
-            table.push_back({static_cast<NodeRef>(edge.pred), static_cast<NodeRef>(edge.user)});
+        for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount();
+             ++edgeUser) {
+            for (const camel::runtime::gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+                table.push_back({static_cast<NodeRef>(edgePred), static_cast<NodeRef>(edgeUser)});
+            }
         }
         break;
     case EdgeKind::Order:
-        for (const camel::runtime::GCGraphOrderEdge &edge : graph_.orderEdges()) {
-            table.push_back({static_cast<NodeRef>(edge.pred), static_cast<NodeRef>(edge.user)});
+        for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount();
+             ++edgeUser) {
+            for (const camel::runtime::gc_node_ref_t edgePred : graph_.orderInputsOf(edgeUser)) {
+                table.push_back({static_cast<NodeRef>(edgePred), static_cast<NodeRef>(edgeUser)});
+            }
         }
         break;
     case EdgeKind::Data:

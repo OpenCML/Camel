@@ -317,15 +317,15 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     pendingWithInputs.reserve(sourceGraph->nodeCount());
     pendingOrderInputs.reserve(sourceGraph->nodeCount());
     pendingSyncInputs.reserve(sourceGraph->nodeCount());
-    // The two orderings that are side arrays of a frozen graph (GCGraph::orderPredsOf,
-    // GCGraph::syncPredsOf) travel with the nodes they join: a clone is the same code, so the
+    // The two orderings that are side arrays of a frozen graph (GCGraph::orderInputsOf,
+    // GCGraph::syncInputsOf) travel with the nodes they join: a clone is the same code, so the
     // statements of a copied block keep the chain they were written in
     // (docs/design/effects/edges.cn.md 1.5).
-    const auto remappedPreds = [&](auto edges) {
+    const auto remappedPreds = [&](std::span<const gc_node_ref_t> sources) {
         std::vector<gc_node_ref_t> preds;
-        preds.reserve(edges.size());
-        for (const auto &edge : edges) {
-            preds.push_back(remapNodeRef(edge.pred, result.sourceToCloned));
+        preds.reserve(sources.size());
+        for (const gc_node_ref_t pred : sources) {
+            preds.push_back(remapNodeRef(pred, result.sourceToCloned));
         }
         return preds;
     };
@@ -348,8 +348,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             remapNodeSpan(sourceGraph->normInputsOf(sourceRef), result.sourceToCloned));
         pendingWithInputs.push_back(
             remapNodeSpan(sourceGraph->withInputsOf(sourceRef), result.sourceToCloned));
-        pendingOrderInputs.push_back(remappedPreds(sourceGraph->orderPredsOf(sourceRef)));
-        pendingSyncInputs.push_back(remappedPreds(sourceGraph->syncPredsOf(sourceRef)));
+        pendingOrderInputs.push_back(remappedPreds(sourceGraph->orderInputsOf(sourceRef)));
+        pendingSyncInputs.push_back(remappedPreds(sourceGraph->syncInputsOf(sourceRef)));
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);

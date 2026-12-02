@@ -416,13 +416,13 @@ slot_t inputsOf(ArgsView &norm, const char *site, int group) {
             take(graph.withInputsOf(handle->index()));
             break;
         case 2:
-            for (const auto &edge : graph.syncPredsOf(handle->index())) {
-                refs.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.syncInputsOf(handle->index())) {
+                refs.push_back(pred);
             }
             break;
         default:
-            for (const auto &edge : graph.orderPredsOf(handle->index())) {
-                refs.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.orderInputsOf(handle->index())) {
+                refs.push_back(pred);
             }
             break;
         }
