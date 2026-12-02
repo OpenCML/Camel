@@ -326,6 +326,12 @@ size_t launchWorkItems(const Program &p, const Launch &launch) {
     }
     if (root.op == "softmax_grad")
         return launch.elements ? launch.elements / root.shape.at(root.attributes.at(0)) : 0;
+    if (const auto stage = layerNormStage(root.op)) {
+        if (*stage == LayerNormStage::Stats)
+            return static_cast<size_t>(root.shape.front());
+        if (*stage == LayerNormStage::Forward || *stage == LayerNormStage::GradInput)
+            return launch.elements ? launch.elements / elements(p.nodes[root.inputs[1]].shape) : 0;
+    }
     return launch.elements;
 }
 
@@ -548,6 +554,158 @@ KernelBody softmaxGradientBody(const Program &p, const Launch &launch) {
             {ScalarBinding{"k_dot", ScalarExpr::literal(ScalarValue::f64(0))},
              Loop{"k_axis", IndexExpr(0), IndexExpr(extent), 1, std::move(accumulate)},
              Loop{"k_axis", IndexExpr(0), IndexExpr(extent), 1, std::move(write)}}});
+    validateBody(kernel);
+    return kernel;
+}
+
+namespace {
+ScalarExpr f64(double value) { return ScalarExpr::literal(ScalarValue::f64(value)); }
+ScalarExpr arithmetic(ScalarOp op, ScalarExpr a, ScalarExpr b) {
+    return ScalarExpr::apply(op, {std::move(a), std::move(b)});
+}
+
+struct LayerNormRow {
+    ScalarExpr mean;
+    ScalarExpr inverseStddev;
+};
+
+LayerNormRow layerNormRow(
+    Lowerer &lower, Block &body, const IndexExpr &base, size_t width, size_t input,
+    size_t epsilon) {
+    using enum ScalarOp;
+    const auto col   = IndexExpr::variable("k_col");
+    const auto at    = base + col;
+    const auto bound = IndexExpr(width);
+    const auto count = f64(static_cast<double>(width));
+
+    const auto sum = ScalarExpr::symbol("k_sum", DType::F64);
+    body.push_back(ScalarBinding{"k_sum", f64(0.0)});
+    Block sumTerms;
+    const auto x = ScalarExpr::cast(DType::F64, lower.load(sumTerms, input, at));
+    sumTerms.push_back(Assignment{"k_sum", arithmetic(Add, sum, x)});
+    body.push_back(Loop{"k_col", IndexExpr(0), bound, 1, std::move(sumTerms)});
+    const auto mean = lower.bind(body, arithmetic(Divide, sum, count));
+
+    const auto squared = ScalarExpr::symbol("k_squared", DType::F64);
+    body.push_back(ScalarBinding{"k_squared", f64(0.0)});
+    Block varianceTerms;
+    const auto value    = ScalarExpr::cast(DType::F64, lower.load(varianceTerms, input, at));
+    const auto centered = lower.bind(varianceTerms, arithmetic(Subtract, value, mean));
+    varianceTerms.push_back(
+        Assignment{
+            "k_squared",
+            arithmetic(Add, squared, arithmetic(Multiply, centered, centered))});
+    body.push_back(Loop{"k_col", IndexExpr(0), bound, 1, std::move(varianceTerms)});
+    const auto var = lower.bind(body, arithmetic(Divide, squared, count));
+    const auto eps = lower.load(body, epsilon, IndexExpr(0));
+    const auto sd  = ScalarExpr::apply(Sqrt, {arithmetic(Add, var, eps)});
+    return {mean, lower.bind(body, arithmetic(Divide, f64(1.0), sd))};
+}
+} // namespace
+
+KernelBody layerNormBody(const Program &p, const Launch &launch) {
+    using enum ScalarOp;
+    using enum LayerNormStage;
+    const auto &root         = p.nodes.at(launch.node);
+    const auto [rows, width] = layerNormGeometry(p, root);
+    const auto stage         = *layerNormStage(root.op);
+    const auto items         = launchWorkItems(p, launch);
+    auto kernel              = kernelBuffers(p, launch.outputs);
+    if (!items) {
+        validateBody(kernel);
+        return kernel;
+    }
+
+    Lowerer lower(p, launch);
+    const auto lane   = IndexExpr::variable("k_lane");
+    const auto col    = IndexExpr::variable("k_col");
+    const auto row    = IndexExpr::variable("k_row");
+    const auto stride = size_t(launch.blockX) * launch.gridX;
+    const auto wide   = [&](Block &body, size_t operand, const IndexExpr &at) {
+        return ScalarExpr::cast(DType::F64, lower.load(body, root.inputs.at(operand), at));
+    };
+    const auto write = [&](Block &block, const IndexExpr &at, ScalarExpr value) {
+        block.push_back(
+            Store{{launch.node, at, Predicate(true)}, ScalarExpr::cast(root.dtype, value)});
+    };
+
+    Block body;
+    if (stage == GradBeta || stage == GradGamma) {
+        const auto at  = row * IndexExpr(width) + lane;
+        const auto acc = ScalarExpr::symbol("k_acc", DType::F64);
+        body.push_back(ScalarBinding{"k_acc", f64(0.0)});
+        Block terms;
+        auto term = wide(terms, stage == GradBeta ? 0 : 1, at);
+        if (stage == GradGamma) {
+            const auto x    = wide(terms, 0, at);
+            const auto mean = wide(terms, 2, row * IndexExpr(2));
+            const auto inv  = wide(terms, 2, row * IndexExpr(2) + IndexExpr(1));
+            // The host multiplies dy by centered x before applying the inverse standard deviation.
+            term = arithmetic(
+                Multiply,
+                arithmetic(Multiply, term, arithmetic(Subtract, x, mean)),
+                inv);
+        }
+        terms.push_back(Assignment{"k_acc", arithmetic(Add, acc, term)});
+        body.push_back(Loop{"k_row", IndexExpr(0), IndexExpr(rows), 1, std::move(terms)});
+        write(body, lane, acc);
+    } else {
+        const auto base = lane * IndexExpr(width);
+        const auto at   = base + col;
+        auto [mean, inv] =
+            layerNormRow(lower, body, base, width, root.inputs[0], root.inputs.back());
+        if (stage == Stats) {
+            write(body, lane * IndexExpr(2), mean);
+            write(body, lane * IndexExpr(2) + IndexExpr(1), inv);
+        } else if (stage == Forward) {
+            // Forward stores its two statistics at element width before widening for the affine
+            // map.
+            mean =
+                lower.bind(body, ScalarExpr::cast(DType::F64, ScalarExpr::cast(DType::F32, mean)));
+            inv = lower.bind(body, ScalarExpr::cast(DType::F64, ScalarExpr::cast(DType::F32, inv)));
+            Block affine;
+            const auto x     = wide(affine, 0, at);
+            const auto gamma = wide(affine, 1, col);
+            const auto beta  = wide(affine, 2, col);
+            const auto norm  = arithmetic(Multiply, arithmetic(Subtract, x, mean), inv);
+            write(affine, at, arithmetic(Add, arithmetic(Multiply, norm, gamma), beta));
+            body.push_back(Loop{"k_col", IndexExpr(0), IndexExpr(width), 1, std::move(affine)});
+        } else {
+            const auto hOf = [&](Block &block) {
+                const auto dy    = wide(block, 2, at);
+                const auto gamma = wide(block, 1, col);
+                return lower.bind(block, arithmetic(Multiply, dy, gamma));
+            };
+            const auto sumH  = ScalarExpr::symbol("k_sum_h", DType::F64);
+            const auto sumHX = ScalarExpr::symbol("k_sum_hx", DType::F64);
+            body.push_back(ScalarBinding{"k_sum_h", f64(0.0)});
+            body.push_back(ScalarBinding{"k_sum_hx", f64(0.0)});
+            Block terms;
+            const auto h = hOf(terms);
+            const auto x = wide(terms, 0, at);
+            const auto hx =
+                arithmetic(Multiply, arithmetic(Multiply, h, arithmetic(Subtract, x, mean)), inv);
+            terms.push_back(Assignment{"k_sum_h", arithmetic(Add, sumH, h)});
+            terms.push_back(Assignment{"k_sum_hx", arithmetic(Add, sumHX, hx)});
+            body.push_back(Loop{"k_col", IndexExpr(0), IndexExpr(width), 1, std::move(terms)});
+            const auto count  = f64(static_cast<double>(width));
+            const auto meanH  = lower.bind(body, arithmetic(Divide, sumH, count));
+            const auto meanHX = lower.bind(body, arithmetic(Divide, sumHX, count));
+
+            Block gradient;
+            const auto g         = hOf(gradient);
+            const auto value     = wide(gradient, 0, at);
+            const auto norm      = arithmetic(Multiply, arithmetic(Subtract, value, mean), inv);
+            const auto projected = arithmetic(
+                Subtract,
+                arithmetic(Subtract, g, meanH),
+                arithmetic(Multiply, norm, meanHX));
+            write(gradient, at, arithmetic(Multiply, inv, projected));
+            body.push_back(Loop{"k_col", IndexExpr(0), IndexExpr(width), 1, std::move(gradient)});
+        }
+    }
+    kernel.statements.push_back(
+        Loop{"k_lane", firstLaneItem(launch), IndexExpr(items), stride, std::move(body)});
     validateBody(kernel);
     return kernel;
 }

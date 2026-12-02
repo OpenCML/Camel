@@ -27,6 +27,7 @@
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/attrs.h"
+#include "src/stdlib/tensor/kernels/normalization.h"
 #include "src/stdlib/tensor/ops/registry.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -88,6 +89,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
         add("tensor:softmax", Kind::Softmax);
         add("tensor:softmax_grad", Kind::SoftmaxGradient, "softmax_grad");
+        tensor(Kind::LayerNorm, {"layer_norm", "layer_norm_grad"});
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         add("nn:sgd", Kind::Sgd);
@@ -1326,6 +1328,119 @@ class Compiler {
         return bound;
     }
 
+    size_t layerNormEpsilon(const Value *argument) {
+        if (!argument) {
+            const Value fallback{
+                .type     = ty::Type::Float64(),
+                .constant = tensor::kernels::kLayerNormEpsilon};
+            return materialize(fallback, "layer_norm epsilon");
+        }
+        if (argument->type->code() == ty::TypeCode::Float64)
+            return materialize(*argument, "layer_norm epsilon");
+        if (argument->type->code() == ty::TypeCode::Float32)
+            return materialize(
+                composeTensorOperator(":op/ftod", {*argument}),
+                "layer_norm epsilon");
+        if (argument->type->code() == ty::TypeCode::Int64)
+            return materialize(
+                composeTensorOperator(":op/ltod", {*argument}),
+                "layer_norm epsilon");
+        if (argument->type->code() == ty::TypeCode::Int32 && argument->constant) {
+            const Value widened{
+                .type     = ty::Type::Float64(),
+                .constant = double(integer(*argument))};
+            return materialize(widened, "layer_norm epsilon");
+        }
+        throw UnsupportedComputation(
+            "device layer_norm epsilon requires a supported number scalar");
+    }
+
+    Value lowerLayerNorm(
+        const std::vector<Value> &args, ty::Type *resultType, bool gradient,
+        const std::string &uri) {
+        const size_t arity = gradient ? 4 : 3;
+        const auto refuse  = [&](std::string reason) -> UnsupportedComputation {
+            return UnsupportedComputation(
+                std::move(reason),
+                uri,
+                UnsupportedComputation::Reason::Shape);
+        };
+        if (!resultType || args.size() < arity || args.size() > arity + 1)
+            throw refuse("layer_norm arity or result type");
+        std::array<Shape, 3> shapes;
+        for (size_t i = 0; i < shapes.size(); ++i) {
+            const auto facts = tensor::tensorFactsOf(args[i].type);
+            if (!deviceArrayType(args[i].type) || facts.dtype != ty::TypeCode::Float32 ||
+                !facts.isStaticShape())
+                throw refuse("device layer_norm requires shaped f32 tensor operands");
+            shapes[i] = tensor::extentsOf(*facts.shape);
+        }
+        const auto &[x, gamma, other] = shapes;
+        const auto width              = elements(gamma);
+        const auto count              = elements(x);
+        const auto which              = gradient ? integer(args[3]) : 0;
+        if (gradient) {
+            if (which < 0 || which > 2)
+                throw refuse("layer_norm_grad: unknown gradient selector");
+            if (x != other)
+                throw refuse("layer_norm gradient: dy shape differs from the input");
+            if (width > count)
+                throw refuse("layer_norm gradient: gamma has more elements than the input");
+            if (count && (!width || count % width))
+                throw refuse("device layer_norm gradient requires complete nonempty rows");
+        } else {
+            try {
+                tensor::kernels::checkLayerNormShape(x, gamma, other);
+            } catch (const tensor::ShapeError &e) {
+                throw refuse(e.what());
+            }
+        }
+        const auto &output = gradient && which != 0 ? gamma : x;
+        const auto result  = tensor::tensorFactsOf(resultType);
+        if (result.dtype != ty::TypeCode::Float32 || !result.isStaticShape() ||
+            tensor::extentsOf(*result.shape) != output)
+            throw refuse("layer_norm result shape or type disagrees with its operands");
+
+        if (gradient && which == 2)
+            return {
+                .type   = resultType,
+                .tensor = append(
+                    Node{
+                        .op     = "layer_norm_grad_beta",
+                        .shape  = output,
+                        .inputs = {tensorValue(args[2])}})};
+
+        const auto eps = layerNormEpsilon(args.size() > arity ? &args.back() : nullptr);
+        if (gradient && which == 1) {
+            const size_t rows = width ? count / width : 0;
+            if (width > static_cast<size_t>(INT64_MAX) || rows > static_cast<size_t>(INT64_MAX))
+                throw refuse("layer_norm row geometry exceeds the supported extents");
+            const auto input = tensorValue(args[0]);
+            const auto stats = append(
+                Node{
+                    .op         = "layer_norm_stats",
+                    .shape      = {static_cast<int64_t>(rows), 2},
+                    .inputs     = {input, eps},
+                    .attributes = {static_cast<int64_t>(width)},
+                    .dtype      = DType::F64});
+            return {
+                .type   = resultType,
+                .tensor = append(
+                    Node{
+                        .op     = "layer_norm_grad_gamma",
+                        .shape  = output,
+                        .inputs = {input, tensorValue(args[2]), stats}})};
+        }
+        return {
+            .type   = resultType,
+            .tensor = append(
+                Node{
+                    .op    = gradient ? "layer_norm_grad_input" : "layer_norm",
+                    .shape = output,
+                    .inputs =
+                        {tensorValue(args[0]), tensorValue(args[1]), tensorValue(args[2]), eps}})};
+    }
+
     struct SgdRates {
         const Value &given;
         std::optional<Value> tensor, scalar;
@@ -1876,6 +1991,12 @@ class Compiler {
         }
         const tensor::TensorFacts result =
             inferred ? tensor::tensorFactsOf(*inferred) : tensor::TensorFacts{};
+        if (kind == Kind::LayerNorm)
+            return lowerLayerNorm(
+                args,
+                inferred.value_or(nullptr),
+                opcode == "layer_norm_grad",
+                uri());
         if (kind == Kind::Softmax || kind == Kind::SoftmaxGradient) {
             const bool gradient = kind == Kind::SoftmaxGradient;
             const size_t arity  = gradient ? 2 : 1;
@@ -2283,15 +2404,18 @@ std::string operatorEligibility(
                 deferred = true;
                 continue;
             }
+            const bool integerEpsilon = lowering->kind == Kind::LayerNorm &&
+                                        i == (lowering->opcode == "layer_norm_grad" ? 4u : 3u);
             if (input.dtype == ty::TypeCode::Int64 && isTensor) {
                 if (integerListParameter(definition, i))
                     return "unresolved_index_instance";
             } else if (
                 input.dtype != ty::TypeCode::Float32 && type->code() != ty::TypeCode::Float64 &&
                 !(isTensor && input.dtype == ty::TypeCode::Bool) &&
-                !(type->code() == ty::TypeCode::Int64 && (lowering->kind == Kind::ScalarIdentity ||
-                                                          lowering->kind == Kind::IntegerToDouble ||
-                                                          lowering->kind == Kind::Comparison))) {
+                !(type->code() == ty::TypeCode::Int64 &&
+                  (lowering->kind == Kind::ScalarIdentity ||
+                   lowering->kind == Kind::IntegerToDouble || lowering->kind == Kind::Comparison ||
+                   integerEpsilon))) {
                 return "unresolved_index_instance";
             }
             args.push_back(compiler.placeholder(type));

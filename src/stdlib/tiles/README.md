@@ -300,7 +300,11 @@ to f32 zeros and ones. `sum` of a bool array counts true values in i64.
 The class-label form of `softmax_cross_entropy` and its logits gradient accept
 f32 logits and one i64 label per row. They compute in f64. The forward stage
 returns an f64 mean in batch order, and the gradient stores f32.
-Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
+The f32 path supports softmax, GELU, layer normalization, and their gradients.
+Softmax uses the canonical max/subtract/exp/sum/divide definition. Layer
+normalization uses the trailing block shared by gamma and beta, and its device
+gradient requires the input to contain complete rows of gamma's element count.
+Layer normalization accepts the default epsilon or an f32, f64, or i64 scalar.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.
 

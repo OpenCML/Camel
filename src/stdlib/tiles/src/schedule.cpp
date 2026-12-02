@@ -5,6 +5,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/half.h"
+#include "src/stdlib/tensor/kernels/normalization.h"
 #include "tiles/device.h"
 #include "tiles/dtype.h"
 #include "tiles/internal/access.h"
@@ -288,6 +289,93 @@ kernel::SoftmaxGradientGeometry kernel::softmaxGradientGeometry(const Program &p
     for (size_t dim = static_cast<size_t>(axis) + 1; dim < n.shape.size(); ++dim)
         stride *= n.shape[dim];
     return {count / extent, extent, stride};
+}
+
+std::optional<kernel::LayerNormStage> kernel::layerNormStage(std::string_view op) {
+    using enum LayerNormStage;
+    if (op == "layer_norm")
+        return Forward;
+    if (op == "layer_norm_grad_input")
+        return GradInput;
+    if (op == "layer_norm_stats")
+        return Stats;
+    if (op == "layer_norm_grad_gamma")
+        return GradGamma;
+    if (op == "layer_norm_grad_beta")
+        return GradBeta;
+    return std::nullopt;
+}
+
+kernel::LayerNormGeometry kernel::layerNormGeometry(const Program &p, const Node &n) {
+    using enum LayerNormStage;
+    const auto stage = layerNormStage(n.op);
+    require(
+        stage && n.semantic < p.contracts.size() && !n.indexing && !n.offset && n.strides.empty(),
+        "layer_norm requires its operator contract");
+    require(
+        p.contracts[n.semantic].uri ==
+            (*stage == Forward ? "tensor:layer_norm" : "tensor:layer_norm_grad"),
+        "unexpected layer_norm operator contract");
+
+    const auto operand = [&](size_t i, DType dtype) -> const Node & {
+        const auto &input = p.nodes.at(n.inputs.at(i));
+        require(input.dtype == dtype, "layer_norm operand type");
+        return input;
+    };
+    const auto epsilon = [&](size_t i) {
+        require(operand(i, DType::F64).shape.empty(), "layer_norm epsilon must be a scalar");
+    };
+    const auto rowsOf = [&](const Shape &x, size_t width) {
+        const auto count = elements(x);
+        require(!count || (width && count % width == 0), "layer_norm requires complete rows");
+        require(*stage == Forward || width <= count, "layer_norm gradient row is wider than input");
+        return width ? count / width : size_t{0};
+    };
+
+    if (*stage == Stats) {
+        require(
+            n.dtype == DType::F64 && n.inputs.size() == 2 && n.attributes.size() == 1 &&
+                n.attributes.front() >= 0 && n.shape.size() == 2 && n.shape[1] == 2,
+            "layer_norm row statistics layout");
+        const size_t width = n.attributes.front();
+        const auto rows    = rowsOf(operand(0, DType::F32).shape, width);
+        epsilon(1);
+        require(rows == static_cast<size_t>(n.shape.front()), "layer_norm statistics row count");
+        return {rows, width};
+    }
+
+    require(n.dtype == DType::F32 && n.attributes.empty(), "layer_norm result layout");
+    if (*stage == GradBeta) {
+        require(n.inputs.size() == 1, "layer_norm beta gradient arity");
+        const auto width = elements(n.shape);
+        return {rowsOf(operand(0, DType::F32).shape, width), width};
+    }
+    const auto &x = operand(0, DType::F32).shape;
+    if (*stage == GradGamma) {
+        require(
+            n.inputs.size() == 3 && operand(1, DType::F32).shape == x,
+            "layer_norm gamma gradient operand shape");
+        const auto width  = elements(n.shape);
+        const auto rows   = rowsOf(x, width);
+        const auto &stats = operand(2, DType::F64);
+        require(
+            stats.op == "layer_norm_stats" && stats.inputs.front() == n.inputs.front() &&
+                stats.shape == Shape{static_cast<int64_t>(rows), 2} &&
+                static_cast<size_t>(stats.attributes.front()) == width,
+            "layer_norm gamma gradient statistics do not match the input");
+        return {rows, width};
+    }
+
+    require(n.inputs.size() == 4 && x == n.shape, "layer_norm input result shape");
+    const auto &gamma = operand(1, DType::F32).shape;
+    const auto &third = operand(2, DType::F32).shape;
+    if (*stage == Forward)
+        tensor::kernels::checkLayerNormShape(x, gamma, third);
+    else
+        require(x == third, "layer_norm input gradient operand shape");
+    epsilon(3);
+    const auto width = elements(gamma);
+    return {rowsOf(x, width), width};
 }
 
 kernel::CrossEntropyLabelsGeometry
@@ -579,6 +667,10 @@ void validate(const Program &p, InputBindings bindings) {
             (void)kernel::softmaxGradientGeometry(p, n);
             continue;
         }
+        if (kernel::layerNormStage(n.op)) {
+            (void)kernel::layerNormGeometry(p, n);
+            continue;
+        }
         const bool view     = n.op == "reindex" || n.op == "reshape";
         const bool position = positional(n.op);
         require(
@@ -750,6 +842,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
             launch.implementation = "softmax_grad";
             launch.gridX          = gridStrideBlocks(p, launch);
         }
+        if (kernel::layerNormStage(n.op)) {
+            launch.implementation = "layer_norm";
+            launch.gridX          = gridStrideBlocks(p, launch);
+        }
         constexpr auto mixed =
             core::sem::kReassociate | core::sem::kChangePrecision | core::sem::kFiniteMath;
         if (options.libraryMatmul && n.op == "matmul" && launch.elements) {
@@ -867,7 +963,8 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
                 launch.implementation == "cublas_f32" || launch.implementation == "take" ||
                 launch.implementation == "cross_entropy_labels" ||
-                launch.implementation == "adam_leaf" || launch.implementation == "softmax_grad",
+                launch.implementation == "adam_leaf" || launch.implementation == "softmax_grad" ||
+                launch.implementation == "layer_norm",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -899,6 +996,15 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
                     launch.gridY == 1 && launch.gridX == gridStrideBlocks(p, launch),
                 "invalid softmax gradient launch geometry");
+        require(
+            kernel::layerNormStage(producer.op).has_value() ==
+                (launch.implementation == "layer_norm"),
+            "layer_norm requires its own stage");
+        if (launch.implementation == "layer_norm")
+            require(
+                launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
+                    launch.gridY == 1 && launch.gridX == gridStrideBlocks(p, launch),
+                "invalid layer_norm launch geometry");
         if (producer.op == "adam_leaf")
             require(
                 launch.blockX == 256 && launch.blockY == 1 && launch.gridY == 1 &&

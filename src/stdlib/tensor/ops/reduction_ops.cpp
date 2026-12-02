@@ -36,6 +36,7 @@
  * reason, so the array path and the axis form agree bit for bit.
  */
 
+#include "../kernels/normalization.h"
 #include "../kernels/reduce.h"
 
 #include "camel/core/error/runtime.h"
@@ -596,7 +597,7 @@ std::optional<Type *> layerNormInfer(const InferContext &ctx) {
 
 slot_t layerNormKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("layer_norm", [&] {
-        const double eps = hasArg(norm, 3) ? numberArg(norm, 3) : 1e-5;
+        const double eps = hasArg(norm, 3) ? numberArg(norm, 3) : k::kLayerNormEpsilon;
         return wrap(
             norm.resultType(),
             k::layerNorm(

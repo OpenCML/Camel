@@ -57,6 +57,14 @@ struct SoftmaxGradientGeometry {
 };
 SoftmaxGradientGeometry softmaxGradientGeometry(const Program &program, const Node &node);
 
+enum class LayerNormStage { Forward, GradInput, Stats, GradGamma, GradBeta };
+std::optional<LayerNormStage> layerNormStage(std::string_view op);
+struct LayerNormGeometry {
+    size_t rows;
+    size_t width;
+};
+LayerNormGeometry layerNormGeometry(const Program &program, const Node &node);
+
 class Predicate {
     struct Node;
     std::shared_ptr<const Node> node;

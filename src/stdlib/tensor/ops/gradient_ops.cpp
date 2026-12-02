@@ -15,6 +15,7 @@
 #include "../kernels/elementwise.h"
 #include "../kernels/gradient.h"
 #include "../kernels/layout.h"
+#include "../kernels/normalization.h"
 #include "../type.h"
 #include "camel/core/derivative.h"
 #include "catalog.h"
@@ -134,13 +135,15 @@ slot_t layerNormGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
         if (which < 0 || which > 2) {
             throw std::invalid_argument("layer_norm_grad: unknown gradient selector");
         }
-        return wrap(norm.resultType(), k::layerNormGrad(
-            tensorArg(norm, 0),
-            tensorArg(norm, 1),
-            tensorArg(norm, 2),
-            hasArg(norm, 4) ? numberArg(norm, 4) : 1e-5,
-            static_cast<k::LayerNormGrad>(which),
-            resultAllocator()));
+        return wrap(
+            norm.resultType(),
+            k::layerNormGrad(
+                tensorArg(norm, 0),
+                tensorArg(norm, 1),
+                tensorArg(norm, 2),
+                hasArg(norm, 4) ? numberArg(norm, 4) : k::kLayerNormEpsilon,
+                static_cast<k::LayerNormGrad>(which),
+                resultAllocator()));
     });
 }
 

@@ -50,6 +50,7 @@ enum class LoweringKind {
     CrossEntropyLabels,
     Softmax,
     SoftmaxGradient,
+    LayerNorm,
     Fill,
     MatmulGradient,
     Sgd,

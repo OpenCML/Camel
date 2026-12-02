@@ -57,6 +57,8 @@ void kernel::emitCUDA(Program &p) {
             code << emitBody(crossEntropyLabelsBody(p, launch));
         } else if (launch.implementation == "softmax_grad") {
             code << emitBody(softmaxGradientBody(p, launch));
+        } else if (launch.implementation == "layer_norm") {
+            code << emitBody(layerNormBody(p, launch));
         } else if (launch.implementation == "adam_leaf") {
             code << emitBody(adamLeafBody(p, launch));
         } else if (n.op == "loop") {

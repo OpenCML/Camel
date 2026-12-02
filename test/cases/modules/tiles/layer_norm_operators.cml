@@ -1,0 +1,58 @@
+import { to_array } from bytes
+import { layer_norm, layer_norm_grad, reshape, shape, to_bytes, zeros } from tensor
+
+#gpu
+func normalize(x: f32[...], gamma: f32[...], beta: f32[...], eps: float) => f32[...] {
+    return layer_norm(x, gamma, beta, eps)
+}
+
+#gpu
+func implicit_epsilon(x: f32[...], gamma: f32[...], beta: f32[...]) => f32[...] {
+    return layer_norm(x, gamma, beta)
+}
+
+#gpu
+func gradients(x: f32[...], gamma: f32[...], dy: f32[...], eps: float) => (f32[...], f32[...], f32[...]) {
+    return (layer_norm_grad(x, gamma, dy, 0, eps), layer_norm_grad(x, gamma, dy, 1, eps), layer_norm_grad(x, gamma, dy, 2, eps))
+}
+
+func show(name: string, value: f32[...]) sync {
+    println(name)
+    println(shape(value))
+    println(to_array(to_bytes(value)))
+}
+
+func main() sync {
+    // The mean of each row lies between consecutive f32 numbers; the forward rounds it.
+    let shifted = reshape<[2, 2]>([16777216.0, 16777218.0, 16777218.0, 16777220.0] as f32[])
+    let ones = reshape<[2]>([1.0, 1.0] as f32[])
+    let dy = reshape<[2, 2]>([1.0, 4.0, -2.0, 8.0] as f32[])
+    show('shifted', normalize(shifted, ones, zeros::<f32>([2]), 0.0))
+    let shifted_grad = gradients(shifted, ones, dy, 0.0)
+    show('shifted_input', shifted_grad.0)
+    show('shifted_gamma', shifted_grad.1)
+    show('shifted_beta', shifted_grad.2)
+
+    let x = reshape<[2, 2, 3]>([1.0, -2.0, 3.0, 4.0, -5.0, 6.0, -1.5, 2.5, -3.5, 4.5, -5.5, 6.5] as f32[])
+    let gamma = reshape<[2, 3]>([0.25, 1.0, -1.5, 2.0, 0.5, 1.75] as f32[])
+    let beta = reshape<[2, 3]>([1.25, -2.0, 3.0, -4.0, 5.0, -6.0] as f32[])
+    show('default', implicit_epsilon(x, gamma, beta))
+    show('explicit_default', normalize(x, gamma, beta, 0.00001))
+    let regular_grad = gradients(x, gamma, x, 0.0025)
+    show('regular_input', regular_grad.0)
+    show('regular_gamma', regular_grad.1)
+    show('regular_beta', regular_grad.2)
+
+    show('no_rows', normalize(zeros::<f32>([0, 2, 3]), gamma, beta, 0.1))
+    let no_columns = zeros::<f32>([2, 0])
+    let no_weights = zeros::<f32>([0])
+    show('no_columns', normalize(no_columns, no_weights, no_weights, 0.1))
+    let empty_grad = gradients(no_columns, no_weights, no_columns, 0.1)
+    show('empty_input', empty_grad.0)
+    show('empty_gamma', empty_grad.1)
+    show('empty_beta', empty_grad.2)
+
+    let flat = zeros::<f32>([2, 2])
+    show('invalid_sqrt', normalize(flat, ones, zeros::<f32>([2]), -1.0))
+    show('beta_only', gradients(flat, ones, dy, -1.0).2)
+}
