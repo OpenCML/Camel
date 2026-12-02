@@ -130,7 +130,7 @@ namespace ctx = camel::core::context;
 // a root domain; every fault-isolation node opens one for the call it makes. Tasks belong to
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried
 // to the end of its domain as an exception; which of several concurrent faults that is, is
-// decided where their operator waited for them (ElementFaults in taskflow.cpp).
+// decided where their operator waited for them (runEachInBlocks in taskflow.cpp).
 struct TaskflowFaultDomain {
     // Fault-isolation boundaries open around the domain (0: the root domain).
     uint32_t isolationDepth = 0;
@@ -564,8 +564,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // they start), tasks that have not started do not start, and whoever started the flow
     // waits for all that started before the failure goes on. There is no preemption and no
     // flag polled by running code: a scope skips its remaining chains (FlowInstance::failed),
-    // and an unordered operator skips the elements after the smallest faulting index it
-    // knows (ElementFaults).
+    // and a repetition skips the rounds after the smallest faulting index it
+    // knows (runEachInBlocks).
 
     // The limit on calls open at once that are not tail calls: the option, the environment
     // or the default, as on the other schedulers (camel/execute/limits.h). 0 only without a
@@ -576,7 +576,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // Describes `fault` at node `nodeRef` of `graph` (at the graph when the node has no source
     // position) and throws the diagnostic. Nothing is recorded here: element functions that
     // run concurrently can fault together, and of their faults the one of the smallest
-    // element index is reported (design principles 3.6; ElementFaults), by the outer index
+    // element index is reported (design principles 3.6; runEachInBlocks), by the outer index
     // first for nested operators. The fault that arrives at the entry of the run is recorded
     // there; the one that arrives at a fault-isolation node becomes its error value.
     [[noreturn]] void raiseFault(
@@ -788,35 +788,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     slot_t executeCallNodeWithRows(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         TaskflowGcRegion &region);
-    // Where the element calls of a higher-order operator come from: the operator node (a call
-    // that is too deep is reported there) and the calls open on the thread that started the
-    // operator, which every element continues from on the thread that runs it.
-    struct ElementCallSite {
-        camel::runtime::GCGraph *graph     = nullptr;
-        camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
-        uint32_t depth                     = 0;
-        TaskflowFaultDomain *domain        = nullptr;
-        /// The operator declares that the calls on different elements do not depend on one
-        /// another (OperatorSemantics::elementCalls): they may run at once. Without it they
-        /// run in order on the calling thread.
-        bool independent = false;
-    };
-    // Calls the function value held in slot `funcIdx` of `funcFrame` (its graph is
-    // `targetGraph`, with plan `targetPlan`) on the calling thread: `fillArgs(span)` reads the
-    // arguments and `sink(result)` stores the result, both inside `region`, which is held on
-    // return. The call is an open call like any other. The thread must already count from
-    // `site.depth` in `site.domain` (the thread that started the operator does; a task of the
-    // operator sets them with InheritedDepth).
-    template <typename FillArgs, typename Sink>
-    void callClosure(
-        TaskflowGcRegion &region, const ElementCallSite &site, camel::runtime::GCGraph *targetGraph,
-        GraphPlan *targetPlan, ctx::Frame *funcFrame, camel::runtime::gc_data_idx_t funcIdx,
-        size_t argCount, FillArgs &&fillArgs, Sink &&sink);
-    // Runs `body(region, i)` once for every i in [0, n), in no particular order: the element
-    // calls of an unordered higher-order operator (see "Higher-order operators" in
-    // taskflow.cpp for how the elements are grouped and when other workers are asked to help).
-    template <typename Body>
-    void runElements(const ElementCallSite &site, GraphPlan *targetPlan, size_t n, Body &&body);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of
@@ -926,18 +897,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         const std::shared_ptr<const RuntimeBuildInfo> &buildInfo, std::vector<tf::Task> &taskMap,
         std::vector<uint8_t> &taskBuilt, camel::runtime::gc_node_ref_t brchRuntimeIndex);
 
-    void mark_map_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
-    void mark_filter_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
-    void mark_reduce_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
-    void mark_foreach_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
-    void mark_unordered_foreach_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
-    void mark_unordered_reduce_arr(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
     // The fault-isolation node: calls the function value given first on the calling thread, in
     // a fault domain of its own, and turns a fault raised in it into the node's error value.
     slot_t executeIsolateNode(

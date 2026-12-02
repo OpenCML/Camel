@@ -627,13 +627,10 @@ NodeResources Resolver::fromFunctionOperand(
     // The clause is read where a call through a value reads it, and its parameters are placed on
     // the operand the call would pass: the function value stands where a callee stands, so the
     // clause's `with` parameters start one past it -- the base is the shared reading's, not this
-    // site's. An operator that takes the function as an ordinary operand, or one whose shape
-    // (`ElementCalls`) makes the callback's parameters something other than the node's operands,
-    // cannot place them -- and a use that cannot be placed is "some resource of its class", the
-    // reading `fromSignature` gives a capture, never a dropped one.
-    const bool folds = facts != nullptr && facts->elementCalls &&
-                       facts->elementCalls->shape == sem::ElementShape::Fold;
-    if (where.kind == sem::ResourceBinding::Kind::With && !folds) {
+    // site's. An operator that takes the function as an ordinary operand cannot place them -- and a
+    // use that cannot be placed is "some resource of its class", the reading `fromSignature` gives a
+    // capture, never a dropped one.
+    if (where.kind == sem::ResourceBinding::Kind::With) {
         r = fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
     } else {
         const sem::ResourceSignature &signature = *site.clause;

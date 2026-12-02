@@ -82,14 +82,6 @@ static std::optional<MarkOpCode> markOpCodeOf(camel::core::OperId id) {
         return std::nullopt;
     }
     switch (calls->shape) {
-    case ElementShape::Map: // `apply` returns a new array like `map` (design principles 11.3)
-        return MarkOpCode::MapArr;
-    case ElementShape::Fold:
-        return MarkOpCode::ReduceArr;
-    case ElementShape::Filter:
-        return MarkOpCode::FilterArr;
-    case ElementShape::Foreach:
-        return MarkOpCode::ForeachArr;
     case ElementShape::Isolate:
         return MarkOpCode::Isolate;
     }

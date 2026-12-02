@@ -51,7 +51,7 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
   - 尾调用（`TAIL`）的合法性判据见 [19_tail_call_optimization.md](19_tail_call_optimization.md)。
 - **NodeVMSchedPass**（`builtin/passes/sched/linear/nodevm/`）：
   - 不生成字节码，**getTopoNodes** 得到拓扑序，按序 **eval** 各节点（Data/Port/Copy/Fill/Accs/Func/Call/Oper 等），直接操作 Frame 槽位。
-  - 对部分算子（如 map_arr、reduce_arr）有专门分支，用于数组等复合类型的语义。
+  - 对故障隔离算子（`:mark/isolate`）有专门分支：调用传入的函数值，并把故障变成结果的失败形式。
   - **FUNC** 尾调用优化与 FastVM 对齐（同一文档）。
 
 ### 4.3 并行调度（Parallel）
@@ -108,7 +108,7 @@ on Windows, on macOS or on an idle machine. The programs and the scripts are in
 | A call | every `FUNC`, `CALL` and element call | a frame from the calling thread's own list, the callee's plan from the thread's own cache, one check whether a collector is waiting | the mutex of the callee's graph twice, a hash insert and erase for the set of active frames, the shared lock of the plan table, two sequentially consistent stores |
 | A built-in operator, a branch | every one | nothing (the collector's region stays held; a branch checks whether a collector is waiting) | two sequentially consistent stores each |
 | A step of `reduce` / `foreach` | every element | a call | a task, in a chain of one task per element, inside a task graph per operator |
-| An element of `map` / `filter` / `apply` / `unordered_foreach` | every element | a call, plus one shared counter and two clock reads per *chunk* | a task |
+| A round of an `EACH` (the library's `map`, `filter`, `unordered_foreach`) | every round | a call, plus one shared counter and two clock reads per *chunk* | a task |
 | Help from other workers | per unordered operator that asks for it | one task per helper (at most one per worker), their wake-up | (one task per element) |
 | A scope run as a task graph (4.3.1) | every execution of that scope | a pooled task graph: one task per chain, a mutex for the pool | the same |
 
@@ -485,7 +485,7 @@ was never finalized, so a file a Python object held open was not flushed.
 - 运行时根据操作数类型选择具体实现（如整型加法、浮点加法），OPER 字节码或 NodeVM 的 **evalMarkedOperator** 会调用到这些实现。
 - **FunctionType**：函数类型（with 参数、普通参数、形参名、返回类型），与 Graph 的 **funcType_** 一致，用于调用约定与类型检查。驻留在类型表里、不可变；只有前端正在建的函数的签名是 `OpenFunctionType`（不驻留，返回类型由函数体定下后填入）。图捕获了哪些名字记在图上（`GCGraph::captureNames`），不在函数类型里。
 - **原生算子回调 Camel 子图**：`camel::execute::invokeFunction`（`kernel/execute/function_call.cpp`）是 `camel/execute` 下公开的同步函数值调用服务，签名是 `slot_t invokeFunction(Context &, Function *, std::span<const slot_t> withArguments, std::span<const slot_t> normalArguments)`。它复用当前后端的调用机制——捕获、形参绑定、故障、递归计数、观察事件——不另建解释器，也不重置递归深度。声明了 `callsGraphs` 的算子由后端在进入时装一个 RAII 调用作用域，作用域是线程局部的栈，同时校验当前 `Context`；不在作用域里调用显式失败，作用域不能逃出这次原生调用或被别的线程调用。NodeVM 对会调用函数的算子改用调用自有的实参索引存储（`operIndices_` 会被嵌套调用顶掉），FastVM 的两种派发、JIT 的原生调用跳板、Taskflow 的两条常规算子路径与宏求值器（`MacroEvaluator::callNativeOperator`，`lib/std/macro/eval.cpp`）都接同一个服务。NodeVM、FastVM、JIT 与 Taskflow 都有原生回调的用例（`test/cases/loops/native_callback.cml`、`test/cases/linear/jit/native_calls.cml`，测试算子 `test::native_callback` 在 `lib/test/native_call.cpp`）。
-- **高阶算子建立在这项服务上**：`map`、`apply`、`filter`、`reduce`、`foreach` 与 `para` 的 `unordered_reduce`/`unordered_foreach` 是普通原生算子（`lib/std/builtin/operators/higher_order.cpp`），逐个元素调用 `invokeFunction`，这就是它们的定义。它们声明 `elementCalls`（形状 `Map`、`Filter`、`Foreach`、`Fold`、`Isolate`，外加 `independent`），NodeVM、FastVM 的 `SCHD` 标记指令、Taskflow 与 C++ 发射器据此各留一条快路径；没有这项声明的算子走服务本身。见 `docs/technical/09_operator_registration.md`。
+- **回调 Camel 的算子建立在这项服务上**：`map`、`filter`、`fold`、`foreach` 是用 Camel 写的库函数（`src/stdlib/prelude.cml`），不是算子；留下的一个是故障隔离算子 `:mark/isolate`（`attempt` 的被标记调用），它声明 `elementCalls`（形状 `Isolate`），NodeVM、FastVM 的 `SCHD` 标记指令、Taskflow 与 C++ 发射器据此各留一条路径；没有这项声明的算子走服务本身。见 `docs/technical/09_operator_registration.md`。
 
 ## 6. 数据与类型（Data / Type）
 

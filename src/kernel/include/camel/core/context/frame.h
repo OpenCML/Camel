@@ -204,8 +204,8 @@ class Frame : public rtdata::Object {
         EXEC_WHEN_DEBUG({
             // The index and the type, not the value: a set publishes a result, and the result
             // of a higher-order operator is an array (or a struct holding one) that the
-            // operator fills *through the loop* after storing it (evalMarkedOperator_map_arr
-            // stores it first so a safepoint in the element call keeps it alive). Reading such
+            // repetition fills *through its rounds* after storing it (an EACH stores it when it
+            // starts, so a safepoint in a round keeps it alive). Reading such
             // a value asserts on its unwritten elements and costs a full pass per set. The
             // get line keeps the value; the printer renders an unwritten element as
             // "<uninitialized>" (rtdata/print.cpp).

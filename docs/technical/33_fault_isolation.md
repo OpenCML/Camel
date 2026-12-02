@@ -113,7 +113,7 @@ For comparison, the call `f(0)` through a function value is `CALL` with the func
 calls the graph of the function value, exactly as `CALL` does, and the mark says that the
 call is a fault boundary. The structure does not depend on what the callee contains, which is
 the criterion of section 1. `:mark/...` is the existing family of operators that the
-schedulers run themselves because they call back into graphs (`:mark/map_arr`, ...); a new
+schedulers run themselves because they call back into graphs (`:mark/isolate`); a new
 node kind was not added (it would have to be taught to every pass, back end and exporter for
 no gain: no pass has to look inside). The transform itself is not a node: the builder reads the
 `attempt(f)` call and builds the value (`Builder::attemptFunctionValue`), so no scheduler ever
@@ -323,11 +323,11 @@ linear and a parallel run, as 3.6 already says for effects in a parallel `map`.
 
 **Which of several concurrent faults is reported** (ruled: design principles 3.6): the one
 of the smallest element index; for nested operators the outer index decides first, then the
-inner one. The element tasks of `map`, `apply`, `filter`, `unordered_foreach` and the chunks
-of `unordered_reduce` do not let an exception escape into the executor (which would cancel the
-whole flow): each keeps its failure in the operator's `ElementFaults`, an element whose index
-is above the smallest faulting index known does not start, and the thread that started the
-operator rethrows the fault of the smallest index after it has waited. A nested operator has
+inner one. The rounds of an `EACH` (the library's `map`, `filter` and `unordered_foreach`) that run in
+blocks do not let an exception escape into the executor (which would cancel the whole flow):
+each keeps its failure, a round whose index is above the smallest faulting index known does not
+start, and the thread that started the repetition rethrows the fault of the smallest index after
+it has waited. A nested operator has
 chosen its own smallest index before its fault arrives as the fault of the outer element.
 
 For the report not to depend on which element a worker picked first, "does not start" applies

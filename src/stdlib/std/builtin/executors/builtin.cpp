@@ -18,7 +18,6 @@ using namespace camel::core::rtdata;
 #include "../operators/copy.h"
 #include "../operators/enum.h"
 #include "../operators/half_ops.h"
-#include "../operators/higher_order.h"
 #include "../operators/io.h"
 #include "../operators/macro.h"
 #include "../operators/mem.h"
@@ -363,16 +362,6 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"struct/len_str", __len_str__},
         {"struct/iter_str", __iter_str__},
         {"struct/len_arr", __len_arr__},
-        // The higher-order operators: the one implementation of what they mean, by the
-        // function-call service. Schedulers that run a shape of call faster by the operator's
-        // declaration (OperatorSemantics::elementCalls) do; the macro evaluator runs these.
-        {"mark/map_arr", __map_arr__},
-        {"mark/filter_arr", __filter_arr__},
-        {"mark/reduce_arr", __reduce_arr__},
-        {"mark/unordered_reduce_arr", __reduce_arr__},
-        {"mark/foreach_arr", __foreach_arr__},
-        {"mark/unordered_foreach_arr", __foreach_arr__},
-
         {"struct/zip", __zip__},
 
         {"struct/last_arr", __last_arr__},
@@ -857,18 +846,6 @@ void registerBuiltinOperatorTraits() {
         registry.declareConversion(
             std::string(":") + conversion.name,
             {conversion.source, conversion.target});
-    }
-    // The higher-order operators and function composition run a function the program passes
-    // in: what they do is what that function does, and the passes that look at them look at
-    // that function. exit and sleep are the process module's and are built in as well.
-    for (const char *uri :
-         {":mark/map_arr",
-          ":mark/filter_arr",
-          ":mark/reduce_arr",
-          ":mark/foreach_arr",
-          ":mark/unordered_reduce_arr",
-          ":mark/unordered_foreach_arr"}) {
-        registry.set(uri, {.pure = false, .callsGraphs = true});
     }
     // The fault-isolation node calls the function it is given, and its result depends on
     // whether that call faults: never folded, merged or dropped as a pure call would be.

@@ -1681,9 +1681,8 @@ class CmlPrinter {
     //     operators as `rand:...` (`modules/random/module.h`) -- so the printed `import rand` was
     //     `ModuleNotFound` (`resources/conflict_per_resource.cml`);
     //   * the core's namespace is where an *implementation* lives, not where the name does: a
-    //     module's declaration tags its body `#op(':mark/unordered_reduce_arr')`
-    //     (`stdlib/para.cml`), and the name a program writes is that module's. Printed bare, with
-    //     no import, `unordered_reduce` was `UnresolvedReference`
+    //     module's declaration may tag its body `#op('...')`, and the name a program writes is that
+    //     module's. Printed bare, with no import, it was `UnresolvedReference`
     //     (`compile/native/para_declaration_import.cml`).
     //
     // So the module is asked for instead of being spelled out of the URI: the run's modules are
@@ -4295,8 +4294,8 @@ class CmlPrinter {
             // `print<'{}-{}'>`, `println<'{:.2f}'>` -- a string the call holds and the source
             // writes in `<>`. A declared operator that states a `with` parameter of its own (`shl`
             // is `with <count: int>`, written `1->shl<4>`) holds a value there, and a value the
-            // printer can write is written: a literal or a string. Anything else (`:mark/map_arr`'s
-            // function value, written `xs->map<f>` by the source) has no spelling here, and writing
+            // printer can write is written: a literal or a string. Anything else (a
+            // function value written in the angle brackets, `xs->g<f>`) has no spelling here, and writing
             // the call without it would be a print that dropped the configuration: it is refused by
             // name instead.
             for (const gc_node_ref_t one : withArgs) {

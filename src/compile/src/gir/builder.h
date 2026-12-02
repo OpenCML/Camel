@@ -2722,8 +2722,7 @@ class Builder {
     };
     OperandReach readFunctionOperandReach(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t id, const camel::core::sem::ResourceBinding &where,
-        camel::core::sem::ElementShape shape) const;
+        draft_node_ref_t id, const camel::core::sem::ResourceBinding &where) const;
     void readUnknownValue(BodyReach &walk) const;
     // Merges the measured reach of a closure the program writes where an operator takes it into a
     // body's own reach: what the operator runs is what that body reaches, so the ambient, class,
