@@ -378,10 +378,14 @@ bool isDraftBranchArmHead(
     const auto fedByTheArm = [&](gc_node_ref_t input) {
         return draft.alive(input) && draft.regionWithin(draft.nodeRegion(input), region);
     };
-    for (auto inputs :
-         {draft.normInputsOf(nodeId),
-          draft.withInputsOf(nodeId),
-          draft.syncInputsOf(nodeId)}) {
+    std::vector<gc_node_ref_t> reads;
+    for (const camel::graph::EdgeKind kind :
+         {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync}) {
+        for (const auto pred : draft.view().predecessors(nodeId, kind)) {
+            reads.push_back(pred);
+        }
+    }
+    for (auto inputs : {std::span<const gc_node_ref_t>(reads)}) {
         if (std::ranges::any_of(inputs, fedByTheArm)) {
             return false;
         }

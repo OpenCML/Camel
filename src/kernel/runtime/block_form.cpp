@@ -379,7 +379,7 @@ class Walker {
         // in sorted.
         if (node->kind == GCNodeKind::Gate) {
             std::vector<uint64_t> waited;
-            for (gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            for (const auto pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 waited.push_back(hashNode(graph, pred, memo));
             }
             std::sort(waited.begin(), waited.end());

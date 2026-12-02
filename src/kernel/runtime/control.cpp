@@ -111,7 +111,8 @@ bool appendWait(
     const auto *source = draft.header(predecessor);
     if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
         h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
-        (h->kind != GCNodeKind::Gate || !draft.syncInputsOf(user).empty())) {
+        (h->kind != GCNodeKind::Gate ||
+         !draft.view().predecessors(user, camel::graph::EdgeKind::Sync).empty())) {
         for (auto inputs : {draft.normInputsOf(user), draft.withInputsOf(user)}) {
             for (auto input : inputs) {
                 if (!maxWork) {
