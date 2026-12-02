@@ -264,9 +264,9 @@ function stateRootOf(flags, repo) {
 }
 
 /**
- * The back ends a promotion reads: the selection file's own answer for the files that changed since
- * develop (the last promotion's tip) -- fvm, plus each back end whose source the range touches -- as a
- * comma-joined list, or `all` when the selection file sets no limit. An answer that cannot be had is an
+ * The back ends a promotion reads: the selection file's own answer for the files the promotion range
+ * holds -- the default back end alone, or every back end when the range touches one back end's sources
+ * -- as a comma-joined list, `all`, and the line that says why. An answer that cannot be had is an
  * error, not `all` (see lib/list-backends.mjs). The tree is the one to ask in; the list of files is
  * written to `dir`.
  */
@@ -277,15 +277,15 @@ function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
     if (files === null) throw new Error(`the back ends to read cannot be chosen: the files changed between ${base} and ${tip} could not be listed`)
     const changed = path.join(dir, 'changed-since-develop.txt')
     fs.writeFileSync(changed, files + String.fromCharCode(10))
-    const names = listBackends({ tree, args: ['--changed-files', changed] })
-    return names ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
+    const answer = listBackends({ tree, args: ['--changed-files', changed] })
+    return { list: answer.backends, text: answer.backends ? answer.backends.join(',') : 'all', why: answer.why }
 }
 
 /**
  * The entries of a tree's fast layer that run over more than one back end, and the copies they make:
  * `{ entries, copies, names }`. A plan entry with `backends = ["nvm", "fvm", ...]` is one case per
  * back end, and only the copies a run is told to read are read -- so this is the count of entries
- * whose other copies a promotion would not reach if it were not told `all`.
+ * whose other copies the reading's answer leaves out, reported by `layerBackends` beside that answer.
  *
  * Read with the runner of the tree being measured (`loadPlanEntries`, `testTier`), not by parsing the
  * plan files a second way: two readings of a plan file drift, and the one that drifts is this one. The
@@ -339,35 +339,29 @@ async function multiBackendEntries(tree) {
 /**
  * The back ends the whole-layer reading of a promotion reads, and why.
  *
- * The selection file answers which back ends a *change* reaches (fvm plus the sources it touches), and
- * that answer is right for a merge, which reads what its batch touched. A promotion reads the whole
- * layer, and the layer holds entries that declare several back ends -- one case per back end, of which
- * only the copies a run names are read. With the selection's answer those entries are read on fvm
- * alone, so a defect only the other copies show is one the layer never looks for: it takes somebody
- * naming the back end on purpose. So when the layer holds even one such entry the whole layer is read
- * on `all` -- every copy the entries declare -- and when it holds none the selection's answer stands
- * and nothing is added. The cost is bounded by what the entries declare: an entry with no `backends`
- * list is one run either way, and `all` adds no copy to an entry that names a single one.
+ * The rule is the merge's rule, read on the promotion's own range: the files between the last
+ * promotion (develop's tip) and the tree being promoted. A range that touches one back end's sources
+ * is read on every back end, because the back ends are compared against each other and the edit is in
+ * the thing they are compared on; a range that touches none is read on the default back end alone.
+ * The whole layer is read either way -- the layer is what a promotion is about -- and this decides
+ * which copies of its cases it reads.
+ *
+ * The layer's entries that declare several back ends are counted and reported rather than used to
+ * widen the answer: the rule above is what decides, and a count that silently replaced it would be a
+ * second rule. Their other copies are named as not read, so a green reading cannot be mistaken for one
+ * that read every copy.
  */
 async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
     const selection = backendsToRead({ repo, tree, dir, tip, remote, develop })
     const multi = await multiBackendEntries(tree)
-    if (multi.unreadable) {
-        return {
-            ...selection,
-            multi,
-            why: `the layer could not be counted (${multi.unreadable}), so the selection's answer stands: ${selection.text}`,
-        }
-    }
-    if (multi.entries === 0) return { ...selection, multi, why: 'no entry of the fast layer declares more than one back end' }
-    return {
-        list: null,
-        text: 'all',
-        multi,
-        why:
-            `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
-            `(${multi.copies} copies), so every one of them is read rather than the selection's ${selection.text}`,
-    }
+    const why = selection.why ?? (selection.list ? `default (${selection.text})` : 'all (the selection file names no limit)')
+    const note = multi.unreadable
+        ? `the layer could not be counted (${multi.unreadable}), so how many copies this reading leaves out is unknown`
+        : multi.entries === 0
+          ? 'no entry of the fast layer declares more than one back end'
+          : `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
+            `(${multi.copies} copies); the reading names ${selection.text}, so the other copies are not read`
+    return { ...selection, multi, why, note }
 }
 
 function fill(template, values) {
@@ -692,7 +686,8 @@ function doStatus(flags, positional) {
         // the same words for different answers.
         if (job.backends) {
             const names = job.backends.names ? ` (${job.backends.names.join(',')})` : ''
-            say(`back ends: ${job.backends.read}${names}`)
+            say(`backends: ${job.backends.read} -- ${job.backends.why}${names ? `; back ends:${names}` : ''}`)
+            if (job.backends.note) say(`  ${job.backends.note}`)
         }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         if ((job.newReds || []).length) {
@@ -1029,24 +1024,31 @@ async function runWorker(flags) {
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
         const reading = config.batchReading
-            ? { list: config.batchReading.backends ?? null, text: 'the merge reading', multi: null, why: 'the batch read the whole layer; its record names the back ends' }
+            ? {
+                  list: config.batchReading.backends ?? null,
+                  text: 'the merge reading',
+                  multi: null,
+                  why: config.batchReading.backends ? `asked (${config.batchReading.backends.join(',')})` : 'all (the merge record names no limit)',
+                  note: 'the batch read the whole layer; its record names the back ends',
+              }
             : await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
         values.backends = reading.text
         // What this reading reads, in the job as well as in the record: a promotion that says only
         // "no new red" cannot be told from one that read fvm alone, and that is the difference a
-        // later reader has to be able to see without the log.
+        // later reader has to be able to see without the log. `why` is the header line the reading
+        // itself prints (`backends: default (fvm)` / `backends: all (because ... changed)`), so the
+        // record and the reading say the same sentence.
         const backendsRead = {
             read: reading.text,
             why: reading.why,
+            note: reading.note,
             entries_declaring_more_than_one: reading.multi?.entries ?? 0,
             copies: reading.multi?.copies ?? 0,
             names: reading.multi ? reading.multi.names : reading.list,
         }
         updateJob(dir, { backends: backendsRead })
-        appendLog(
-            dir,
-            `[layer] back ends: ${reading.text}${reading.multi ? ` (${reading.multi.names.join(',')})` : ''} -- ${reading.why}`,
-        )
+        appendLog(dir, `[layer] backends: ${reading.text} -- ${reading.why}`)
+        if (reading.note) appendLog(dir, `[layer] back ends note: ${reading.note}`)
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
