@@ -16,6 +16,8 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/array.h"
+#include "src/stdlib/tensor/kernels/update.h"
+#include "adam_temporary_slots.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/cuda_backend.h"
@@ -79,6 +81,43 @@ std::vector<uint32_t> bits(const DeviceValue &value) {
     if (!bytes.empty())
         std::memcpy(result.data(), bytes.data(), bytes.size());
     return result;
+}
+
+void testAdamTemporarySlots() {
+    using camel::tensor::kernels::AdaptiveUpdateRates;
+    using camel::tensor::kernels::adaptiveUpdateOne;
+    adam_temporary_test::checkPlan();
+    const auto compact = std::make_shared<Program>(adam_temporary_test::program(false));
+    const auto visible = std::make_shared<Program>(adam_temporary_test::program(true));
+    const auto compactValues = executeResident(compact);
+    const auto visibleValues = executeResident(visible);
+    for (size_t i = 0; i < compactValues.size(); ++i)
+        require(downloadValue(*compactValues[i]) == downloadValue(*visibleValues[i]),
+                "donating a temporary changed an Adam result or initial input");
+    const AdaptiveUpdateRates rates{.lr = .01, .beta1 = .9, .beta2 = .999, .eps = 1e-8,
+                                    .correct1 = .1, .correct2 = .001};
+    std::array<std::vector<uint32_t>, 3> old, updated;
+    for (size_t i = 0; i < 3; ++i) {
+        old[i] = bits(*visibleValues.at(13 + i));
+        updated[i] = bits(*compactValues.at(i));
+    }
+    for (size_t lane = 0; lane < 4; ++lane) {
+        auto param = compact->nodes[0].data[lane], grad = compact->nodes[1].data[lane];
+        auto mean = compact->nodes[2].data[lane], variance = compact->nodes[3].data[lane];
+        for (const auto *expected : {&old, &updated}) {
+            double p, m, v;
+            adaptiveUpdateOne(rates, param, grad, mean, variance, p, m, v);
+            param = static_cast<float>(p);
+            mean = static_cast<float>(m);
+            variance = static_cast<float>(v);
+            require((*expected)[0][lane] == std::bit_cast<uint32_t>(param) &&
+                        (*expected)[1][lane] == std::bit_cast<uint32_t>(mean) &&
+                        (*expected)[2][lane] == std::bit_cast<uint32_t>(variance),
+                    "Adam old or updated state differs from host bits");
+        }
+    }
+    std::cout << "tiles Adam temporaries: 16 values in 13 slots, visible old state in 16; "
+                 "both GPU updates match host bits\n";
 }
 
 void testNativeGemm() {
@@ -804,6 +843,10 @@ void testOwnershipAndFaultWithoutOutputs() {
 
 int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--adam-temporaries") {
+            testAdamTemporarySlots();
+            return 0;
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--resident-view") {
             testResidentView();
             return 0;
@@ -815,6 +858,7 @@ int main(int argc, char **argv) {
         if (argc != 1)
             throw std::invalid_argument("usage: tiles-async-check [--resident-view|--scalar-cache]");
         runMemoryPoolChecks();
+        testAdamTemporarySlots();
         testNativeGemm();
         testMissingGemmLibrary();
         testNativeChain();

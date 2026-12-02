@@ -4,12 +4,13 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 16, 2026
- * Updated: Dec. 02, 2026
+ * Updated: Dec. 03, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
 // Structural mutation tests for physical kernel types, scopes and convergence.
 #include "tiles/internal/kernel_ir.h"
+#include "adam_temporary_slots.h"
 #include "tiles/internal/codegen_cache.h"
 #include "tiles/internal/serial_execute.h"
 #include "tiles/program.h"
@@ -286,6 +287,7 @@ void checkClassLabelLoss() {
 }
 
 void checkAdamLeaf() {
+    adam_temporary_test::checkPlan();
     using camel::tensor::kernels::adaptiveUpdateOne;
     using camel::tensor::kernels::AdaptiveUpdateRates;
     const AdaptiveUpdateRates rates{

@@ -179,6 +179,7 @@ Shape broadcast(const Shape &a, const Shape &b) {
 struct Lifetime {
     size_t begin = 0, end = 0;
     bool materialized = false;
+    size_t adamDonor  = SIZE_MAX;
 };
 std::vector<Lifetime> lifetimes(const Program &p) {
     std::vector<Lifetime> life(p.nodes.size());
@@ -197,6 +198,23 @@ std::vector<Lifetime> lifetimes(const Program &p) {
     }
     for (auto output : p.outputs)
         life[output].end = p.launches.size() + 1;
+    for (size_t stage = 0; stage < p.launches.size(); ++stage) {
+        const auto &launch = p.launches[stage];
+        if (launch.implementation != "adam_leaf" || !launch.elements)
+            continue;
+        // adamLeafBody binds param, grad and both moments at the current element index
+        // before any store. Only its own three same-index outputs have this contract.
+        const auto &inputs          = p.nodes.at(launch.node).inputs;
+        constexpr size_t operands[] = {0, 2, 3};
+        for (size_t i = 0; i < 3; ++i) {
+            const size_t donor = inputs.at(operands[i]), out = launch.outputs.at(i);
+            const auto &source = p.nodes.at(donor), &target = p.nodes.at(out);
+            if (source.op != "input" && !source.resident && life[donor].materialized &&
+                life[donor].end == stage + 1 && source.dtype == target.dtype &&
+                source.shape == target.shape && std::ranges::count(inputs, donor) == 1)
+                life[out].adamDonor = donor;
+        }
+    }
     return life;
 }
 } // namespace
@@ -921,10 +939,14 @@ void planStorage(Program &p, InputBindings bindings) {
     for (auto id : order) {
         size_t bytes    = std::max(size_t(1), camel::tiles::bytes(p.nodes[id]));
         size_t selected = SIZE_MAX;
-        for (size_t slot = 0; slot < until.size(); ++slot)
-            if (until[slot] < life[id].begin && p.storage.bytes[slot] >= bytes &&
-                (selected == SIZE_MAX || p.storage.bytes[slot] < p.storage.bytes[selected]))
-                selected = slot;
+        if (life[id].adamDonor != SIZE_MAX) {
+            selected = p.storage.slots[life[id].adamDonor];
+        } else {
+            for (size_t slot = 0; slot < until.size(); ++slot)
+                if (until[slot] < life[id].begin && p.storage.bytes[slot] >= bytes &&
+                    (selected == SIZE_MAX || p.storage.bytes[slot] < p.storage.bytes[selected]))
+                    selected = slot;
+        }
         if (selected == SIZE_MAX) {
             selected = until.size();
             until.push_back(0);
@@ -1151,7 +1173,8 @@ void validatePlan(const Program &p, InputBindings bindings) {
             "undersized/missing allocation");
         for (auto other : occupants[slot])
             require(
-                life[id].end < life[other].begin || life[other].end < life[id].begin,
+                life[id].end < life[other].begin || life[other].end < life[id].begin ||
+                    life[id].adamDonor == other,
                 "overlapping buffer lifetimes");
         occupants[slot].push_back(id);
     }
