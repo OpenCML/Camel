@@ -43,6 +43,23 @@
 // When a hit turns out to be a different domain, ask which condition distinguishes it, and put that
 // condition in the pattern.
 //
+// A commit message is prose of the same kind, and it is where the trace that fell out of a comment
+// lands: a message is read by the person who looks up why a line changed, and a dated ruling there
+// is the same expired pointer it was in the comment. So the subject and the body
+// of every commit the range carries are read, and the reading names the commit and the sentence. It
+// is not an option: a checker that has to be asked to read the half of the record that outlives the
+// code reads half a record by default.
+//
+// Two spellings are asked of a message differently, each for a stated reason (see
+// `messagePattern` and `mergeSubjectPattern`): a message names the page a reading is recorded on and
+// the commit it was measured at, which is what a reader opens the message for, and a merge's subject
+// names the lane it merged, which is the object of that sentence. Everything else -- the day, the
+// ruling, the role, the host, the step a refactor had reached, the work item number, the
+// dispatch number -- is
+// refused there exactly as it is in a comment. A message is one record, so a commit is named once,
+// on its first offending line. Without `--range` there is no set of commits to read, and the reading
+// is the tip commit's own message -- the one a reader of this checkout meets first.
+//
 // One question, asked of two things. A change is judged on the lines it adds: `--range <a>..<b>`
 // scans the files as they stand at `<b>` and keeps the hits that fall on a line the diff from `<a>`
 // to `<b>` added, so a push is refused for the traces it writes and not for the ones the tree
@@ -123,8 +140,14 @@ const laneAlternatives = [
 ];
 const stageAlternative = '\\bstage\\s+\\d+(?:\\.\\d+)?\\b';
 
+// Two of the spellings are a commit message's own subject matter, and they are held apart so the
+// message pattern can drop them (see `messagePattern`): the page a reading is recorded on, and the
+// commit a message names.
+const handoverAlternative = 'internal/(questions|plans|reports|reviews|archive)/|internal/(inbox|lanes|backlog)\\.md';
+const namedCommitAlternatives = ['\\bcommit\\s+[0-9a-f]{6,40}\\b', '`(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`'];
+
 const alternatives = [
-    'internal/(questions|plans|reports|reviews|archive)/|internal/(inbox|lanes|backlog)\\.md',
+    handoverAlternative,
     '\\bruling of 20\\d\\d',
     "\\bauthor'?s (ruling|answer|call|spec)",
     '\\(author[,)]',
@@ -146,8 +169,7 @@ const alternatives = [
     '\\bthe ruling\\b',
     // A lane branch name, and a commit named in a comment.
     ...laneAlternatives,
-    '\\bcommit\\s+[0-9a-f]{6,40}\\b',
-    '`(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`',
+    ...namedCommitAlternatives,
     // Who decided it, and which work item it was: neither belongs in the code. The left side is
     // "not a letter or a digit" rather than a word boundary because a test's name is written as one
     // token: a name that ends in an underscore and then a work item number has no boundary between
@@ -182,6 +204,25 @@ const pattern = build([]);
 //   work item number in that field is still refused.
 const fieldPattern = build([stageAlternative]);
 const ownerPattern = build([stageAlternative, ...laneAlternatives]);
+
+// A commit message is prose of the same kind, and one half of its vocabulary is what a message is
+// for: the page a reading is recorded on and the commit a claim was measured at are how a reader
+// gets from "why did this line change" to the evidence, and this check's own refusal prints "The
+// history is the commit message." So those two spellings are dropped here and refused in a comment
+// only.
+const messagePattern = build([handoverAlternative, ...namedCommitAlternatives]);
+
+// A merge's subject names what was merged, and both spellings of that name are a lane and the one
+// case where a lane name is the object of the sentence rather than a record of who did the work:
+// the subject a merge writes under this project's branching rules is the branch it merged.
+// So the subject of a merge is read without the lane spellings; every other line of it is read with
+// the message pattern unchanged.
+const mergeSubjectPattern = build([
+  handoverAlternative,
+  ...namedCommitAlternatives,
+  ...laneAlternatives,
+  '\\bthis lane\\b',
+]);
 
 function commentText(line, state, lang) {
   // Returns [text inside comments on this line, still-in-block-comment].
@@ -254,11 +295,17 @@ function* walk(dir) {
 }
 
 const hits = [];
+// The commit-message hits of the same range, kept apart from the comment hits so the report can say
+// which of the two it found: a reader fixing one has to know whether the sentence is in a file or in
+// the history.
+const messageHits = [];
 // Lines whose comment text holds a token that may be a bare commit hash; they are judged once the
 // repository has said which tokens name a commit.
 const candidates = [];
+
 let filesRead = 0;
 let commentLines = 0;
+let commitsRead = 0;
 const unreadable = [];
 
 // Seven or more hex digits with at least one digit and one letter, standing alone: a word made of
@@ -312,6 +359,24 @@ function isScanned(name) {
   return exts.has(path.extname(name)) || name === 'CMakeLists.txt' || name.endsWith('/CMakeLists.txt');
 }
 
+// Reads one commit's message: the subject is its first line and the body the rest, and both are
+// prose. A message is one record, so the first offending line names the commit and the rest of it is
+// not printed again -- what the reader has to change is the message, not three of its lines. `merge`
+// says the commit has two parents, which is what makes its subject the name of what was merged.
+function scanMessage(sha, message, merge) {
+  commitsRead += 1;
+  const lines = message.split('\n');
+  for (const [index, raw] of lines.entries()) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) continue;
+    const asked = merge && index === 0 ? mergeSubjectPattern : messagePattern;
+    if (asked.test(line)) {
+      messageHits.push({ sha, n: index + 1, text: `commit ${sha.slice(0, 10)}: ${line.trim().slice(0, 160)}` });
+      return;
+    }
+  }
+}
+
 if (!ranged) {
   for (const d of dirs) {
     for (const file of walk(path.join(root, d))) {
@@ -326,6 +391,18 @@ if (!ranged) {
       const rel = path.relative(root, file);
       scanText(rel.split(path.sep).join('/'), rel, text, null);
     }
+  }
+  // The tip commit's message, because a whole-tree read has no range to take a set of messages
+  // from. A tree that is not a repository has no commit and none is invented for it.
+  try {
+    const head = git('rev-parse', 'HEAD').trim();
+    const raw = git('log', '-1', '--no-color', '--format=%H%x1f%P%x1f%B', head, '--');
+    const sep = raw.indexOf('\x1f');
+    const headSep = raw.slice(sep + 1).indexOf('\x1f');
+    const parents = raw.slice(sep + 1, sep + 1 + headSep).trim();
+    scanMessage(head, raw.slice(sep + 1 + headSep + 1), parents.split(/\s+/).filter(Boolean).length > 1);
+  } catch {
+    // Not a repository: the message half of the record does not exist here.
   }
 } else {
   // The lines the diff from the base to the head adds, per file. A header's `+++` line is only read
@@ -375,6 +452,29 @@ if (!ranged) {
     filesRead += 1;
     scanText(key, key.split('/').join(path.sep), text, lineSet);
   }
+  // Every commit the range carries, oldest last: `git log` walks the commits that are in `<b>` and
+  // not in `<a>`, which is the same set whose added lines were read above. A range that moved but
+  // carries no commit (an amended tree at the same sha) reads none, and the reading says 0.
+  let log;
+  try {
+    log = git('log', '--no-color', '--format=%H%x1f%P%x1f%B%x1e', `${rangeBase}..${rangeHead}`, '--');
+  } catch (error) {
+    const why = `${error.stderr ?? error.message}`.trim().split('\n')[0];
+    console.log(`check-process-traces: the commit messages of ${rangeArg} could not be read: ${why}`);
+    console.log('An unreadable range is not an empty one, so nothing is passed on it.');
+    process.exit(2);
+  }
+  for (const record of log.split('\x1e')) {
+    const chunk = record.replace(/^\n+/, '');
+    if (!chunk.trim()) continue;
+    const sep = chunk.indexOf('\x1f');
+    if (sep < 0) continue;
+    const rest = chunk.slice(sep + 1);
+    const next = rest.indexOf('\x1f');
+    if (next < 0) continue;
+    const parents = rest.slice(0, next).trim();
+    scanMessage(chunk.slice(0, sep).trim(), rest.slice(next + 1), parents.split(/\s+/).filter(Boolean).length > 1);
+  }
 }
 
 // Which candidate tokens are commits of this repository. `cat-file --batch-check` answers one line
@@ -404,7 +504,9 @@ const commits = commitsAmong(candidates.flatMap((one) => one.tokens));
 for (const { entry, tokens } of candidates) {
   if (tokens.some((token) => commits.has(token))) hits.push(entry);
 }
+
 hits.sort((a, b) => (a.file === b.file ? a.n - b.n : a.file < b.file ? -1 : 1));
+messageHits.sort((a, b) => a.n - b.n || (a.sha < b.sha ? -1 : 1));
 
 // A file that could not be read is a trace that was not looked for.
 if (unreadable.length) {
@@ -424,22 +526,42 @@ if (!ranged && (filesRead === 0 || commentLines === 0)) {
 }
 
 const scope = ranged ? ` in the lines added by ${rangeArg}` : '';
-if (hits.length) {
-  const counts = `scanned ${filesRead} files, ${commentLines} comment lines`;
+const messageScope = ranged ? ` in the commits of ${rangeArg}` : ' in the tip commit';
+const counts = `scanned ${filesRead} files, ${commentLines} comment lines`;
+const messageCounts = `scanned ${commitsRead} commit message(s)`;
+if (hits.length || messageHits.length) {
   if (listOnly) {
     // The same lines a refusal prints, and the line that says which of the two this is: a reader who
     // pipes this into a gate has to meet the word "nothing judged" and not mistake a listing for a
     // pass.
-    console.log(`process traces in comments: ${hits.length} listed${scope}, nothing judged (--list; ${counts})`);
-    for (const hit of hits) console.log('  ' + hit.text);
+    if (hits.length) {
+      console.log(`process traces in comments: ${hits.length} listed${scope}, nothing judged (--list; ${counts})`);
+      for (const hit of hits) console.log('  ' + hit.text);
+    }
+    if (messageHits.length) {
+      console.log(
+        `process traces in commit messages: ${messageHits.length} listed${messageScope}, nothing judged (--list; ${messageCounts})`,
+      );
+      for (const hit of messageHits) console.log('  ' + hit.text);
+    }
     process.exit(0);
   }
-  console.log(`process traces in comments: ${hits.length}${scope} (${counts})`);
-  for (const hit of hits) console.log('  ' + hit.text);
-  console.log('A comment says what the code does and why; drop the dated ruling, the handover path, the role,');
-  console.log('the host, the refactor step, the lane name, the work item number and the commit hash.');
-  console.log('The history is the commit message.');
+  if (hits.length) {
+    console.log(`process traces in comments: ${hits.length}${scope} (${counts})`);
+    for (const hit of hits) console.log('  ' + hit.text);
+    console.log('A comment says what the code does and why; drop the dated ruling, the handover path, the role,');
+    console.log('the host, the refactor step, the lane name, the work item number and the commit hash.');
+    console.log('The history is the commit message.');
+  }
+  if (messageHits.length) {
+    console.log(`process traces in commit messages: ${messageHits.length}${messageScope} (${messageCounts})`);
+    for (const hit of messageHits) console.log('  ' + hit.text);
+    console.log('A commit message says what changed and why; it is read by whoever looks up why a line');
+    console.log('changed, so the day, who ruled it, the role, the host, the refactor step, the work item');
+    console.log('number and the dispatch number do not belong in it. The page a reading is recorded on and');
+    console.log('the tree it was measured at do: naming them is what a message is for.');
+  }
   process.exit(1);
 }
-const reading = `scanned ${filesRead} files, ${commentLines} comment lines, no trace${scope}`;
+const reading = `${counts}, ${messageCounts}, no trace${scope}`;
 console.log(listOnly ? `${reading} (--list, nothing judged)` : reading);

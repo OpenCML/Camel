@@ -48,6 +48,7 @@
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"
 #include "graph/draft_view.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
 #include <algorithm>
@@ -812,7 +813,7 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
         // list and this rule carry the same nodes today. The rule is here for the change that makes
         // a comprehension lower to an EACH, whose copies a splice then brings into the region.
         if (!draft.alive(id) || header == nullptr || header->kind == GCNodeKind::Dead ||
-            header->kind == GCNodeKind::Gate || header->kind == GCNodeKind::Join ||
+            header->kind == GCNodeKind::Gate || draft.view().isBranchValue(id) ||
             camel::runtime::ownsControlRegions(header->kind)) {
             continue;
         }

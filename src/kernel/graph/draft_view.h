@@ -136,6 +136,10 @@ class DraftGraphAdapter final : public GraphView {
     bool isAncestorOf(RegionId ancestor, RegionId region) const override;
     std::vector<RegionId> regionsOwnedBy(NodeRef ref) const override;
 
+    NodeRef branchValueOf(NodeRef brch) const override;
+    NodeRef branchOf(NodeRef ref) const override;
+    bool isBranchValue(NodeRef ref) const override;
+
     CalleeRef calleeOf(NodeRef ref) const override;
     camel::core::OperId operatorOf(NodeRef ref) const override;
     camel::ops::OperShape shapeOf(NodeRef ref) const override;

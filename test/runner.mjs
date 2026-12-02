@@ -1025,6 +1025,18 @@ export function main(argv = process.argv.slice(2)) {
             console.log(`backends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
             return
         }
+        // A `--tier` the caller gave is read only when it names the layer this run is about to take
+        // (the merge selection's own). Any other value is replaced below, and a caller who wrote
+        // `--tier fast` while the reading covered `fast,slow` read a transcript that said nothing
+        // about the widening -- the same silent replacement `--backends` was fixed for.
+        const askedTier = tierRequested(options.runnerArgs)
+        if (askedTier !== null && layerKeyOf(askedTier) !== layerKeyOf(wanted.tier)) {
+            console.error(
+                `[ERROR] --as-merge reads the layer the merge selection names (${wanted.tier}); ` +
+                    `--tier '${askedTier}' names another one and would be replaced in silence`,
+            )
+            process.exit(2)
+        }
         if (wanted.plans.length === 0) {
             console.log('[INFO] --as-merge: this branch selects no plan; nothing is started')
             process.exit(0)
@@ -1033,8 +1045,9 @@ export function main(argv = process.argv.slice(2)) {
         options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
         // A `--backends` the caller gave is kept: the parameter is what the run reads, and a list that
         // is quietly replaced here is the one thing a caller cannot see. The merge's own answer stands
-        // in only when no list was given, which is the same shape as `--tier` below, where the merge's
-        // layer is authoritative (a merge reads the fast layer, not whatever the caller wrote).
+        // in only when no list was given. A `--tier` gets the other treatment above, because the merge's
+        // layer is authoritative: a caller's `--tier` is accepted only when it *is* that layer, and
+        // refused otherwise instead of being replaced.
         const askedBackends = backendsAskedIn(options.runnerArgs)
         const rest = []
         for (let i = 0; i < options.runnerArgs.length; i += 1) {
