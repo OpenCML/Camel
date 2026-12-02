@@ -325,7 +325,12 @@ Builder::fillNodeOf(
     }
     // No declaration answered: the call is written by the operator alone, and it is the same
     // construction.
-    node_handle_t fillNode = currGraph_->addConstruction(type, tmpl, values, inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
+    node_handle_t fillNode = currGraph_->addConstruction(
+        type,
+        tmpl,
+        values,
+        inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
+    stampPermissions(fillNode);
     registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
     return fillNode;
 }
@@ -376,6 +381,7 @@ node_handle_t Builder::memberReadNodeOf(
     }
     // No declaration answered: the read is written by the operator alone, and it is the same read.
     node_handle_t accsNode = currGraph_->addMemberReadNode(target, at);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -422,6 +428,7 @@ node_handle_t Builder::memberReadNodeOf(
         }
     }
     node_handle_t accsNode = currGraph_->addMemberReadNode(target, key);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }

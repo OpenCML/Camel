@@ -114,6 +114,10 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     switch (h->kind) {
     case GCNodeKind::Data:
         return h->dataIndex < 0;
+    case GCNodeKind::Bind:
+        // A closure is a value for nothing but its reader.
+        return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
+               !camel::runtime::isChainStatement(draft, id);
     case GCNodeKind::Oper:
         // The operator's own two answers: a pass may arrange it (`core.arrangeable`) and it may be
         // computed ahead of time (`OperatorTable::mayBeRecomputed`). An unfoldable, infallible
