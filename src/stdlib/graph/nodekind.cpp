@@ -20,7 +20,6 @@ constexpr std::pair<GCNodeKind, const char *> kNodeKinds[] = {
     {GCNodeKind::Fill, "Fill"},
     {GCNodeKind::Accs, "Accs"},
     {GCNodeKind::Brch, "Brch"},
-    {GCNodeKind::Join, "Join"},
     {GCNodeKind::Call, "Call"},
     {GCNodeKind::Func, "Func"},
     {GCNodeKind::Oper, "Oper"},
@@ -54,7 +53,6 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     case GCNodeKind::Fill:
     case GCNodeKind::Accs:
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
     case GCNodeKind::Call:
     case GCNodeKind::Func:
     case GCNodeKind::Oper:

@@ -143,18 +143,6 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Join: {
-                const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
-                const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
-                string res            = format("JOIN: slot={}", node.dataIndex);
-                if (!normInputs.empty()) {
-                    res += format(" brch={}", formatNodeIdent(normInputs.front()));
-                }
-                if (!withInputs.empty()) {
-                    res += format(" arms=[{}]", formatInputs(withInputs));
-                }
-                return res;
-            }
             case GCNodeKind::Accs: {
                 const auto *body = runtimeGraph->nodeBodyAs<GCAccsBody>(nodeRef);
                 if (body->accsKind == camel::runtime::GCAccsKind::StructKey) {

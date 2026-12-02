@@ -20,7 +20,7 @@ constexpr size_t kMaxControlSweeps = 8;
 bool isBoundary(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
     const auto *h = draft.header(id);
-    return !h || h->kind == GCNodeKind::Brch || h->kind == GCNodeKind::Join;
+    return !h || h->kind == GCNodeKind::Brch;
 }
 
 bool controlPath(
@@ -110,7 +110,7 @@ bool appendControlDependency(
     // one needs no control input at all, and nothing here appends one for its sake. The owner of these
     // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
     const auto *source = draft.header(predecessor);
-    if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
+    if (h && source && h->kind != GCNodeKind::Loop &&
         h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
         (h->kind != GCNodeKind::Gate || !existing.empty() || !draft.syncInputsOf(user).empty())) {
         for (auto inputs : {draft.normInputsOf(user), draft.withInputsOf(user)}) {
@@ -271,7 +271,7 @@ size_t reduceControlDependencies(camel::runtime::GraphTransaction &transaction, 
                     const auto *h = draft.header(node);
                     const bool completedBoundary =
                         h &&
-                        (h->kind == GCNodeKind::Join || h->kind == GCNodeKind::Loop);
+                        (h->kind == GCNodeKind::Brch || h->kind == GCNodeKind::Loop);
                     if (candidate[node] == thisEpoch &&
                         (!protectedNode[node] || completedBoundary)) {
                         redundant[node] = thisEpoch;

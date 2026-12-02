@@ -227,14 +227,10 @@ class BranchArmEntries {
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> entries_;
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> tails_;
 };
-/// The branch the BRCH `brchRef` is the head of, in the execution plan of `graph`; null when it is
-/// not in the plan.
+/// The branch of the BRCH `brchRef` in the execution plan of `graph`; null when it is not in the
+/// plan.
 const camel::runtime::ExecBranch *
-runtimeBranchOfHead(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t brchRef);
-/// The branch whose merge is the node `ref`, in the execution plan of `graph`; null when `ref` is
-/// not the merge of a branch.
-const camel::runtime::ExecBranch *
-runtimeBranchOfMerge(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref);
+runtimeBranchOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t brchRef);
 /// Runs the merge of a branch: copies the value of the arm the head chose into the slot of the
 /// branch's value node `node`, and returns it (a null slot when the branch carries no value).
 slot_t mergeRuntimeBranch(

@@ -1944,9 +1944,9 @@ void ForwardRewrite::run() {
             continue;
         }
         switch (kindOf(transaction_, id)) {
-        case GCNodeKind::Join:
+        case GCNodeKind::Brch:
             joins.push_back(id);
-            for (gc_node_ref_t arm : draft().withInputsOf(id)) {
+            for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
                 arms.insert(arm);
             }
             break;
@@ -3219,7 +3219,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         }
     }
     // The JOIN may have been given new arm values by the rewrites.
-    const std::vector<gc_node_ref_t> armValues = copyOf(draft().withInputsOf(join));
+    const std::vector<gc_node_ref_t> armValues = copyOf(draft().view().armResultsOf(join));
     std::vector<gc_node_ref_t> shared;
     for (size_t i = 0; i < regions.size(); ++i) {
         std::vector<gc_node_ref_t> externals = externalInputsOf(transaction_, regions[i]);
@@ -3337,7 +3337,10 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         draft().setInsertRegion(savedRegion);
         engine_.group().define(armPlan.pullback, std::move(pullbackOwner));
     }
-    draft().setWithInputs(join, armResults);
+    // The branch reads its selector, then the value each arm hands on.
+    std::vector<gc_node_ref_t> branchInputs{draft().normInputsOf(join).front()};
+    branchInputs.insert(branchInputs.end(), armResults.begin(), armResults.end());
+    draft().setNormInputs(join, branchInputs);
     draft().setNodeDataType(join, types.forwardValueType);
     draft().setNodeDataIndex(join, draft().allocateRuntimeSlot(types.forwardValueType));
     split(join, types, shared);
@@ -3768,11 +3771,13 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
         const GCNodeKind kind = kindOf(forwardTransaction_, node);
         const Type *inputType = typeOf(forwardTransaction_, input);
-        if (forward.view().isBranchValue(node) && forward.view().branchOf(node) == input) {
-            return true;
-        }
         if (kind == GCNodeKind::Brch) {
-            return inputType->code() == TypeCode::Bool;
+            // The selector and the values the cases compare with; the other inputs are the values
+            // the arms hand on, which are data.
+            const auto norm = forward.normInputsOf(node);
+            const auto with = forward.withInputsOf(node);
+            return (!norm.empty() && input == norm.front()) ||
+                   std::find(with.begin(), with.end(), input) != with.end();
         }
         if (kind == GCNodeKind::Oper) {
             const auto payload = forward.payloadOf(node);
@@ -4206,7 +4211,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
                    "function that is named or built where it is passed";
         }
         break;
-    case GCNodeKind::Join:
+    case GCNodeKind::Brch:
         return "the function is chosen by a branch at run time";
     case GCNodeKind::Oper:
         if (camel::core::oper::isVariableRead(operId(function))) {

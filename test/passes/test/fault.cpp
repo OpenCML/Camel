@@ -60,10 +60,8 @@ const camel::runtime::Program *breakFirstBranchOfMain(
             if (!header || header->kind != GCNodeKind::Brch) {
                 continue;
             }
-            const auto join = reinterpret_cast<const camel::runtime::DraftBrchPayload *>(
-                                  draft.payloadOf(id).data())
-                                  ->join;
-            breakBranch(transaction, id, join);
+            // The branch is its own value node: the two arguments name one node.
+            breakBranch(transaction, id, id);
             return session.commit();
         }
     }

@@ -63,9 +63,11 @@ struct ExecNode {
     }
 };
 
-/// What a position of the plan stands for. A branch is two positions: the head, where the arm to run
-/// is chosen, and the merge, where the arms meet and the branch has its value. Every other
-/// position is a node of the graph that runs there.
+/// What a position of the plan stands for. A branch is two positions of one node: the head, where
+/// the arm to run is chosen, and the merge, where the arms meet and the branch has its value. Every
+/// other position is a node of the graph that runs there. A position that is the head of a branch
+/// is not a node for the tables that follow a node's reads and writes: the branch is read and
+/// written once, at its merge.
 enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
 
 /// A branch of the graph as a back end runs it: the one place that says where its head and its
@@ -73,7 +75,7 @@ enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
 /// the head to the merge. A back end does not look at how the graph stores a branch; it reads this.
 struct ExecBranch {
     gc_node_ref_t brch  = kInvalidNodeRef; // the BRCH: its inputs are the selector and the cases
-    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's
+    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's: the BRCH
     uint32_t head       = 0;               // the position where the arm is chosen
     uint32_t merge      = 0;               // the position where the arms meet
     uint32_t armCount   = 0;
@@ -251,6 +253,7 @@ class ExecPlan {
     static constexpr uint32_t kNoBranch = UINT32_MAX;
     std::vector<ExecBranch> branches;
     std::vector<uint32_t> branchAt;
+    std::unordered_map<gc_node_ref_t, uint32_t> branchIndexByNode;
     /// For a branch, branchArmEntries[branch.armBegin + arm] is the position where that arm starts
     /// executing: its first position in `topo` (whatever that node does; the events of a loop that
     /// starts there run before it), or the merge when the arm has nothing to execute.
@@ -556,6 +559,11 @@ class ExecPlan {
         return {
             directCallArgSlots.data() + directCallArgOffsets[topoIndex],
             directCallArgOffsets[topoIndex + 1] - directCallArgOffsets[topoIndex]};
+    }
+    /// The branch of the BRCH node `brch`; null when it is not in the plan.
+    const ExecBranch *branchOfNode(gc_node_ref_t brch) const {
+        const auto at = branchIndexByNode.find(brch);
+        return at == branchIndexByNode.end() ? nullptr : &branches[at->second];
     }
     /// The branch whose head or merge is at position `topoIndex`; null for any other position.
     const ExecBranch *branchAtStep(size_t topoIndex) const {

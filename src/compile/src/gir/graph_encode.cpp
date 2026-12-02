@@ -68,7 +68,6 @@ using camel::core::type::Type;
 using camel::core::type::TypeCode;
 using camel::runtime::createGraphDebugRecord;
 using camel::runtime::describeDraftNativePayload;
-using camel::runtime::DraftBrchPayload;
 using camel::runtime::emitDraftNativePayload;
 using camel::runtime::GCAccsBody;
 using camel::runtime::GCBrchBody;
@@ -77,7 +76,6 @@ using camel::runtime::GCFillBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCGraphBuildAccess;
 using camel::runtime::GCGraphPayloadShape;
-using camel::runtime::GCJoinBody;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::validateRuntimeGraphPayload;
@@ -693,25 +691,26 @@ class EncodeSession {
                             source->name()));
                 }
             }
-            if (header->kind == GCNodeKind::Join) {
-                if (payload.size_bytes() < sizeof(GCJoinBody)) {
+            if (header->kind == GCNodeKind::Brch) {
+                if (payload.size_bytes() < sizeof(GCBrchBody)) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared JOIN node {} in graph '{}' has truncated payload ({} bytes).",
+                            "Prepared BRCH node {} in graph '{}' has truncated payload ({} bytes).",
                             nodeId,
                             source->name(),
                             payload.size_bytes()));
                 }
-                const auto *body = reinterpret_cast<const GCJoinBody *>(payload.data());
-                if (body->armCount != source->view().withInputsOf(nodeId).size()) {
+                const auto *body = reinterpret_cast<const GCBrchBody *>(payload.data());
+                // The selector, then one value per arm.
+                if (source->view().normInputsOf(nodeId).size() != 1u + body->armCount) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared JOIN node {} in graph '{}' has mismatched arm count: "
-                            "body={}, inputs={}.",
+                            "Prepared BRCH node {} in graph '{}' has mismatched arm count: "
+                            "body={}, normal inputs={}.",
                             nodeId,
                             source->name(),
                             body->armCount,
-                            source->view().withInputsOf(nodeId).size()));
+                            source->view().normInputsOf(nodeId).size()));
                 }
             }
         }

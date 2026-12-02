@@ -522,8 +522,11 @@ Block FunctionEmitter::lowerSequenceBody(
         if (node->kind == GCNodeKind::Brch) {
             // The branch is the sequence's last word when its JOIN gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
+            // The branch is in the order twice, where its arm is chosen and where the arms meet;
+            // the merge is the last of the two.
             const gc_node_ref_t join = frame.graph->view().branchValueOf(ref);
-            const auto at            = std::find(order.begin(), order.end(), join);
+            const auto lastAt        = std::find(order.rbegin(), order.rend(), join);
+            const auto at            = lastAt == order.rend() ? order.end() : std::prev(lastAt.base());
             const bool joinIsTail =
                 join == result && tail.kind != Tail::Kind::Discard && at != order.end() &&
                 nothingAfter(frame, order, static_cast<size_t>(at - order.begin()));
@@ -738,11 +741,6 @@ bool FunctionEmitter::lowerNode(
     }
     case GCNodeKind::Brch:
         return lowerBranch(frame, ref, {}, out, false, tail);
-    case GCNodeKind::Join:
-        refuse(
-            g,
-            ref,
-            std::format("a JOIN of {} is not reached from its BRCH", describeFunction(g)));
     default: {
         const char *construct = node->kind == GCNodeKind::Bind
                                     ? "a function bound to its 'with' arguments"
@@ -1504,12 +1502,16 @@ bool FunctionEmitter::lowerBranch(
     // execution order, each arm as one piece starting at its entry (the node std::fvm jumps
     // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the JOIN.
     const auto brchAt = std::find(order.begin(), order.end(), brch);
-    const auto joinAt = std::find(order.begin(), order.end(), join);
+    // The merge is the last position of the node in the order; the first is where it chooses.
+    const auto joinAt = [&] {
+        const auto last = std::find(order.rbegin(), order.rend(), join);
+        return last == order.rend() ? order.end() : std::prev(last.base());
+    }();
     std::vector<size_t> entries(armCount, 0);
     if (brchAt != order.end() && joinAt != order.end()) {
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
-            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOfHead(*g, brch);
+            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, brch);
             const gc_node_ref_t entry =
                 g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
             const auto at             = std::find(brchAt, joinAt, entry);
@@ -1546,7 +1548,7 @@ bool FunctionEmitter::lowerBranch(
     branch.kind = Stmt::Kind::Branch;
     for (size_t k = 0; k < armCount; ++k) {
         Block body;
-        const gc_node_ref_t result              = g->view().inputs(join, PortGroup::Context)[k];
+        const gc_node_ref_t result              = g->view().armResultsOf(brch)[k];
         const std::vector<gc_node_ref_t> region = regionOf(k);
         body = lowerSequence(frame, region, resultThrough(g, result), armTail);
         for (gc_node_ref_t n : region) {

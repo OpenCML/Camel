@@ -644,7 +644,7 @@ void Builder::collapseNonEscapingVariableReads() {
                 ++foldSawLoop_;
                 continue;
             } else {
-                if (nodeKindOf(source) == camel::runtime::GCNodeKind::Join) {
+                if (nodeKindOf(source) == camel::runtime::GCNodeKind::Brch) {
                     // A branch's JOIN selects between the values its arms give. When it carries a
                     // value -- its type is the value's and not a cell's -- the read takes the join
                     // itself: that is the branch's result, which is what a write inside a branch is

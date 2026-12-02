@@ -160,34 +160,23 @@ class DraftGraphBuilder {
     addFillNode(camel::core::type::Type *type, std::span<const std::byte> payload);
     runtime::DraftNodeRef addAccsNode(camel::core::type::Type *type, uint32_t tupleIndex);
     runtime::DraftNodeRef addAccsNode(camel::core::type::Type *type, std::string key);
-    runtime::DraftNodeRef addBrchNode(
-        camel::core::type::Type *type, runtime::DraftNodeRef joinNode, runtime::gc_cnt_t armCount);
+    runtime::DraftNodeRef
+    addBrchNode(camel::core::type::Type *type, runtime::gc_cnt_t armCount);
     /// The branch-editing primitive's record (`camel/runtime/branch_draft.h`): what was begun, what
-    /// a close wrote into a join, and what was given up. Forwarded so a compile graph is asked the
-    /// same question as a runtime draft.
-    void noteBegunBranch(runtime::gc_node_ref_t brch, runtime::gc_node_ref_t join) {
-        draft().noteBegunBranch(brch, join);
-    }
-    void noteFinishedBranch(runtime::gc_node_ref_t brch, runtime::gc_node_ref_t join) {
-        draft().noteFinishedBranch(brch, join);
-    }
-    void noteDiscardedBranch(runtime::gc_node_ref_t brch, runtime::gc_node_ref_t join) {
-        draft().noteDiscardedBranch(brch, join);
-    }
-    const std::vector<std::pair<runtime::gc_node_ref_t, runtime::gc_node_ref_t>> &
-    begunBranches() const {
+    /// a close wrote, and what was given up. Forwarded so a compile graph is asked the same
+    /// question as a runtime draft.
+    void noteBegunBranch(runtime::gc_node_ref_t brch) { draft().noteBegunBranch(brch); }
+    void noteFinishedBranch(runtime::gc_node_ref_t brch) { draft().noteFinishedBranch(brch); }
+    void noteDiscardedBranch(runtime::gc_node_ref_t brch) { draft().noteDiscardedBranch(brch); }
+    const std::vector<runtime::gc_node_ref_t> &begunBranches() const {
         return draft().begunBranches();
     }
-    const std::vector<std::pair<runtime::gc_node_ref_t, runtime::gc_node_ref_t>> &
-    finishedBranches() const {
+    const std::vector<runtime::gc_node_ref_t> &finishedBranches() const {
         return draft().finishedBranches();
     }
-    const std::vector<std::pair<runtime::gc_node_ref_t, runtime::gc_node_ref_t>> &
-    discardedBranches() const {
+    const std::vector<runtime::gc_node_ref_t> &discardedBranches() const {
         return draft().discardedBranches();
     }
-    runtime::DraftNodeRef addJoinNode(
-        camel::core::type::Type *type, runtime::DraftNodeRef brchNode, runtime::gc_cnt_t armCount);
     runtime::DraftNodeRef
     addCallNode(camel::core::type::Type *type, const runtime::GCCallBody &body = {});
     runtime::DraftNodeRef addFuncNode(const FuncTarget &target, runtime::gc_slot_idx_t dataIndex);

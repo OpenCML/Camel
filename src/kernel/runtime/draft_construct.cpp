@@ -58,10 +58,10 @@ std::vector<std::byte> bytesForOperPayload(
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForBranchPayload(gc_node_ref_t joinRef, gc_cnt_t armCount) {
-    DraftBrchPayload body;
-    body.join     = joinRef;
-    body.armCount = armCount;
+std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount, gc_slot_idx_t choiceSlot) {
+    GCBrchBody body;
+    body.armCount   = armCount;
+    body.choiceSlot = choiceSlot;
     return bytesForStruct(body);
 }
 
@@ -342,35 +342,21 @@ gc_node_ref_t GraphDraft::addAccsNode(
         });
 }
 
-gc_node_ref_t GraphDraft::addBrchNode(
-    camel::core::type::Type *type, gc_node_ref_t joinRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
+gc_node_ref_t
+GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
     ++mutations_;
-    dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForBranchPayload(joinRef, armCount);
+    // The value's slot is taken once the type is known (see `ensureValueSlot`); the slot that
+    // keeps the arm taken is an integer, whatever the arms hand on.
+    if (type != nullptr) {
+        dataIndex = ensureValueSlot(*this, type, dataIndex);
+    }
+    const gc_slot_idx_t choiceSlot = allocateRuntimeSlot(camel::core::type::Type::Int64());
+    const auto payload             = bytesForBranchPayload(armCount, choiceSlot);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,
             .dataType  = type,
             .kind      = GCNodeKind::Brch,
-            .payload   = payload,
-        });
-}
-
-gc_node_ref_t GraphDraft::addJoinNode(
-    camel::core::type::Type *type, gc_node_ref_t brchRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    GCJoinBody body;
-    body.brch          = brchRef;
-    body.armCount      = armCount;
-    const auto payload = bytesForStruct(body);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Join,
             .payload   = payload,
         });
 }

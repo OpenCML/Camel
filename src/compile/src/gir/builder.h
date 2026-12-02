@@ -3801,7 +3801,6 @@ class Builder {
     /// value, and its type never reaches the join. The read is made in the arm's own region.
     void readArmCellValue(const arm_ptr_t &arm);
     /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
-    void linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode);
     /// After the JOIN is there: the variables the arms changed are changed by the branch.
     void mergeArmVariables(
         const std::vector<arm_ptr_t> &arms, node_handle_t joinNode,

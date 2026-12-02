@@ -691,7 +691,7 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
         // meets it is the region's own, and the region can order it.
         std::vector<VariableUse> pending;
         const camel::runtime::GCNodeKind exitKind = nodeKindOf(exit);
-        const bool regionExit                     = exitKind == camel::runtime::GCNodeKind::Join ||
+        const bool regionExit                     = exitKind == camel::runtime::GCNodeKind::Brch ||
                                                     exitKind == camel::runtime::GCNodeKind::Loop;
         for (const VariableUse &use : uses) {
             // A read of the cell is the `:var/get` and the call that read a captured variable

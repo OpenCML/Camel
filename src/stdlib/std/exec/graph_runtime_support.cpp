@@ -340,8 +340,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             groupStart[regions.tin(region) + 1] - groupStart[regions.tin(region)]);
     };
 
-    // The JOIN that closes the branch a node belongs to: the node is a BRCH, or a member of one of
-    // its arms. Anything else belongs to no branch and gets kInvalidNodeRef.
+    // The branch a node belongs to: the node is a BRCH, or a member of one of its arms. Anything
+    // else belongs to no branch and gets kInvalidNodeRef.
     const auto branchPieceOf = [&](gc_node_ref_t index) -> gc_node_ref_t {
         const auto *node = graph->node(index);
         if (node == nullptr) {
@@ -356,20 +356,18 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 brch = region->owner;
             }
         }
-        if (brch == camel::runtime::kInvalidNodeRef) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        return graph->view().branchValueOf(brch);
+        return brch;
     };
 
     std::function<void(gc_node_ref_t)> visit = [&](gc_node_ref_t index) {
         if (!graph->containsNodeRef(index)) {
             return;
         }
-        // A branch is one piece: the BRCH, the arms its regions hold, and the JOIN that closes it.
-        // A back end jumps into an arm at the entry the plan gives it and lands on the JOIN at the
-        // end, so both ends have to be in the plan whenever the branch is -- an arm with no member
-        // of its own has its range fall back to that JOIN (BranchArmEntries), and a join nothing
+        // A branch is one piece: the head of the BRCH, the arms its regions hold, and the BRCH
+        // again where the arms meet (it takes the place of the merge). A back end jumps into an
+        // arm at the entry the plan gives it and lands on the merge at the end, so both ends have
+        // to be in the plan whenever the branch is -- an arm with no member of its own has its
+        // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
         // (docs/design/effects/edges.cn.md 5.2), so the piece is laid out as a whole here: whoever
         // asks for the BRCH, for its JOIN or for a member of one of its arms gets all of it.
@@ -424,10 +422,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // the BRCH and the JOIN, so each arm is laid out as one piece, one after the other, and
         // what an arm reads from outside the branch comes before the BRCH: it runs whether the
         // arm is taken or not.
-        if (const auto *node = graph->node(index); node &&
-                                                   node->kind == camel::runtime::GCNodeKind::Join &&
-                                                   !graph->normInputsOf(index).empty()) {
-            const gc_node_ref_t brch = graph->normInputsOf(index).front();
+        if (const auto *node = graph->node(index);
+            node && node->kind == camel::runtime::GCNodeKind::Brch) {
+            const gc_node_ref_t brch = index;
             const auto arms          = regions.armsOf(brch);
             for (uint32_t arm : arms) {
                 if (arm == 0) {
@@ -456,22 +453,35 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(edge.pred);
                 }
             }
-            // A value an arm gives that is computed outside the branch is computed before it.
-            const auto results = graph->withInputsOf(index);
-            for (gc_node_ref_t result : results) {
-                if (!regions.inBranch(result, brch)) {
-                    visit(result);
+            for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(index)) {
+                if (edge.pred < live.size() && live[edge.pred] != 0 &&
+                    !regions.inBranch(edge.pred, brch)) {
+                    visit(edge.pred);
                 }
             }
-            for (gc_node_ref_t input : graph->normInputsOf(index)) {
+            // The selector and the values the cases compare with, then a value an arm gives that
+            // is computed outside the branch: all of them are computed before the branch starts.
+            const auto normals = graph->normInputsOf(index);
+            if (!normals.empty()) {
+                visit(normals.front());
+            }
+            for (gc_node_ref_t input : graph->withInputsOf(index)) {
                 visit(input);
             }
+            for (size_t k = 1; k < normals.size(); ++k) {
+                if (!regions.inBranch(normals[k], brch)) {
+                    visit(normals[k]);
+                }
+            }
+            // Where the arm is chosen: the branch is in the order here, ahead of its arms, and again
+            // where the arms meet (below, with every other node).
+            order.push_back(index);
             for (size_t k = 0; k < arms.size(); ++k) {
                 if (arms[k] == 0) {
                     continue;
                 }
-                if (k < results.size() && regions.inBranch(results[k], brch)) {
-                    visit(results[k]);
+                if (k + 1 < normals.size() && regions.inBranch(normals[k + 1], brch)) {
+                    visit(normals[k + 1]);
                 }
                 // The nodes of the arm itself first, then those of the branches inside it.
                 for (gc_node_ref_t n : ownOf(arms[k])) {
@@ -863,8 +873,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
             armIndex,
             brchIndex));
     const uint32_t armRegion = arms[armIndex];
-    const gc_node_ref_t branchValue = graph->view().branchValueOf(brchIndex);
-    GUARD(branchValue != camel::runtime::kInvalidNodeRef, "Runtime BRCH has no value node.");
+    const gc_node_ref_t branchValue = brchIndex;
 
     std::vector<uint8_t> member(graph->nodeCount(), 0);
     for (gc_node_ref_t n = 0; n < graph->nodeCount(); ++n) {
@@ -918,11 +927,6 @@ BranchArmEntries::BranchArmEntries(
     // branch and runs whether the arm is taken or not: it is no part of the range the BRCH jumps
     // over.
     constexpr size_t kNone = std::numeric_limits<size_t>::max();
-    std::unordered_map<gc_node_ref_t, size_t> position;
-    position.reserve(topoOrder.size());
-    for (size_t i = 0; i < topoOrder.size(); ++i) {
-        position.emplace(topoOrder[i], i);
-    }
     std::vector<size_t> first(regions.size(), kNone), last(regions.size(), kNone);
     for (size_t i = 0; i < topoOrder.size(); ++i) {
         const gc_node_ref_t ref = topoOrder[i];
@@ -949,12 +953,23 @@ BranchArmEntries::BranchArmEntries(
             last[into] = last[at];
         }
     }
-    for (gc_node_ref_t ref : topoOrder) {
+    // A branch is in the order twice: where its arm is chosen, and where the arms meet.
+    std::unordered_map<gc_node_ref_t, size_t> mergeAt;
+    std::vector<gc_node_ref_t> heads;
+    for (size_t i = 0; i < topoOrder.size(); ++i) {
+        const gc_node_ref_t ref = topoOrder[i];
         if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Brch) {
             continue;
         }
-        const gc_node_ref_t value = graph.view().branchValueOf(ref);
-        const auto arms           = regions.armsOf(ref);
+        if (mergeAt.emplace(ref, i).second) {
+            heads.push_back(ref);
+        } else {
+            mergeAt[ref] = i;
+        }
+    }
+    for (gc_node_ref_t ref : heads) {
+        const size_t merge = mergeAt.at(ref);
+        const auto arms    = regions.armsOf(ref);
         GUARD(
             arms.size() >= graph.armCountOf(ref),
             std::format("Graph '{}': branch {} has arms without a region.", graph.name(), ref));
@@ -963,32 +978,15 @@ BranchArmEntries::BranchArmEntries(
         for (size_t k = 0; k < graph.armCountOf(ref); ++k) {
             const size_t start = arms[k] != 0 ? first[regions.tin(arms[k])] : kNone;
             const size_t end   = arms[k] != 0 ? last[regions.tin(arms[k])] : kNone;
-            entries.push_back(static_cast<uint32_t>(start != kNone ? start : position.at(value)));
-            tails.push_back(static_cast<uint32_t>(end != kNone ? end : position.at(value)));
+            entries.push_back(static_cast<uint32_t>(start != kNone ? start : merge));
+            tails.push_back(static_cast<uint32_t>(end != kNone ? end : merge));
         }
     }
 }
 
 const camel::runtime::ExecBranch *
-runtimeBranchOfHead(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
-    const camel::runtime::ExecPlan &plan = graph.execPlan();
-    if (brchRef >= plan.topoIndexByRef.size() ||
-        plan.topoIndexByRef[brchRef] == camel::runtime::ExecPlan::kNotInPlan) {
-        return nullptr;
-    }
-    const size_t at = plan.topoIndexByRef[brchRef];
-    return plan.step[at] == camel::runtime::ExecStep::BranchHead ? plan.branchAtStep(at) : nullptr;
-}
-
-const camel::runtime::ExecBranch *
-runtimeBranchOfMerge(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
-    const camel::runtime::ExecPlan &plan = graph.execPlan();
-    if (ref >= plan.topoIndexByRef.size() ||
-        plan.topoIndexByRef[ref] == camel::runtime::ExecPlan::kNotInPlan) {
-        return nullptr;
-    }
-    const size_t at = plan.topoIndexByRef[ref];
-    return plan.step[at] == camel::runtime::ExecStep::BranchMerge ? plan.branchAtStep(at) : nullptr;
+runtimeBranchOf(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
+    return graph.execPlan().branchOfNode(brchRef);
 }
 
 slot_t mergeRuntimeBranch(
@@ -1054,8 +1052,9 @@ size_t selectBranchArm(
 
 size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t brchRef, Frame *frame) {
     GUARD(graph != nullptr, "Runtime branch selection requires a graph.");
+    // The selector is the first normal input; the others are the values the arms hand on.
     return selectBranchArm(
-        graph->normInputsOf(brchRef),
+        graph->normInputsOf(brchRef).first(1),
         graph->withInputsOf(brchRef),
         [&](gc_node_ref_t ref) {
             const auto *node = graph->node(ref);

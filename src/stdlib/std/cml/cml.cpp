@@ -1447,7 +1447,7 @@ class CmlPrinter {
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
         }
-        case camel::runtime::GCNodeKind::Join: {
+        case camel::runtime::GCNodeKind::Brch: {
             bool anyArm = false;
             for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
@@ -3434,8 +3434,6 @@ class CmlPrinter {
         case camel::runtime::GCNodeKind::Call:
             return callExpression(ref);
         case camel::runtime::GCNodeKind::Brch:
-            fail(ref, "a branch without its join");
-        case camel::runtime::GCNodeKind::Join:
             return branchExpression(ref);
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
@@ -3467,6 +3465,7 @@ class CmlPrinter {
         if (arms.size() < 2) {
             fail(joinRef, "a branch with fewer than two arms");
         }
+        // The selector is the first normal input; the others are the values the arms hand on.
         const auto selector = graph_->normInputsOf(brch);
         if (selector.empty()) {
             fail(joinRef, "a branch without a selector");

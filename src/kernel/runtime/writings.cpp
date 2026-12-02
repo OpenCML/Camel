@@ -102,9 +102,6 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
     case GCNodeKind::Brch:
         text += "branch";
         break;
-    case GCNodeKind::Join:
-        text += "join";
-        break;
     case GCNodeKind::Call:
         text += "call";
         break;

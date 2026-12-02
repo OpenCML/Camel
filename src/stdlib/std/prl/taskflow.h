@@ -361,17 +361,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void runOnExecutor(tf::Taskflow &flow);
 
     tf::Executor executor_;
-    // Per graph and BRCH: where each arm starts executing in the linear order
-    // (resolveRuntimeBranchArmEntry, shared with NodeVM and FastVM). Used by the node-by-node
-    // fallback only; a structured plan resolves the entries when it is built.
-    std::unordered_map<
-        camel::runtime::GCGraph *,
-        std::unordered_map<
-            camel::runtime::gc_node_ref_t, std::vector<camel::runtime::gc_node_ref_t>>>
-        linearArmEntryCache_;
-    // Filled on first use by whichever worker gets there first (the elements of one `map`
-    // call the same graph at once).
-    std::mutex linearCacheMutex_;
 
     // ---- Graph-level task execution -------------------------------------------------------
     //
@@ -769,7 +758,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
     /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
     static LinearAction
-    linearActionOf(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref);
+    linearActionOf(
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref,
+        camel::runtime::ExecStep step);
     /// The whole work of an operator node that is neither marked nor calls graphs: the function
     /// the plan resolved it to, called with the argument spans the plan prepared, its rows
     /// applied, and its value published in the slot the step names. Falls back to
@@ -819,9 +810,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // taskflow.cpp for how the elements are grouped and when other workers are asked to help).
     template <typename Body>
     void runElements(const ElementCallSite &site, GraphPlan *targetPlan, size_t n, Body &&body);
-    camel::runtime::gc_node_ref_t branchArmEntryForLinear(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchRef, size_t armIndex,
-        std::span<const camel::runtime::gc_node_ref_t> topoNodes);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of

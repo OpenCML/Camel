@@ -269,15 +269,17 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         }
         return false;
     }
-    case runtime::GCNodeKind::Join: {
+    case runtime::GCNodeKind::Brch: {
         // The branch is an effect when what an arm gives depends on one inside the arm.
         const auto &draft           = graph->transaction().graph();
         const draft_node_ref_t join = nodeIdOf(node);
-        const auto *body =
-            reinterpret_cast<const runtime::GCJoinBody *>(draft.payloadOf(join).data());
+        // The arms' values follow the selector in the branch's normal inputs.
+        const auto armValues = draft.normInputsOf(join).empty()
+                                   ? std::span<const runtime::gc_node_ref_t>{}
+                                   : draft.normInputsOf(join).subspan(1);
         std::vector<uint32_t> arms;
-        for (size_t k = 0; k < draft.withInputsOf(join).size(); ++k) {
-            if (const uint32_t region = draft.armRegionOf(body->brch, k); region != 0) {
+        for (size_t k = 0; k < armValues.size(); ++k) {
+            if (const uint32_t region = draft.armRegionOf(join, k); region != 0) {
                 arms.push_back(region);
             }
         }
@@ -288,9 +290,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
                    });
         };
         std::unordered_set<draft_node_ref_t> seen;
-        std::vector<draft_node_ref_t> work(
-            draft.withInputsOf(join).begin(),
-            draft.withInputsOf(join).end());
+        std::vector<draft_node_ref_t> work(armValues.begin(), armValues.end());
         while (!work.empty()) {
             const draft_node_ref_t id = work.back();
             work.pop_back();
@@ -390,7 +390,6 @@ bool Builder::bodyHoldsNoChainStatement(DraftGraphBuilder *graph) {
             // freely. Its parts are nodes of this same draft and are walked as they come.
             return false;
         case runtime::GCNodeKind::Brch:
-        case runtime::GCNodeKind::Join:
             // A branch as a value: choosing an arm is nothing to keep. What the arms hold is nodes
             // of this draft, and they are walked as they come.
             break;
@@ -665,11 +664,12 @@ void Builder::layRegionWriteEdges() {
                     nodeKindOf(draft.ref(owner)) != runtime::GCNodeKind::Brch) {
                     return true;
                 }
-                const runtime::gc_node_ref_t join = runtime::branchJoinOf(draft, owner);
-                if (join == runtime::kInvalidNodeRef || !draft.alive(join)) {
+                // The arms' values follow the selector in the branch's normal inputs.
+                const auto owned = draft.normInputsOf(owner);
+                if (owned.empty()) {
                     return true;
                 }
-                const auto slots    = draft.withInputsOf(join);
+                const auto slots    = owned.subspan(1);
                 const uint32_t slot = draft.region(region).index;
                 if (slot >= slots.size() || !draft.alive(slots[slot])) {
                     return true;
@@ -704,10 +704,8 @@ void Builder::layRegionWriteEdges() {
                     // the branch is a statement of the region it is written in (design principles
                     // 3.1, 3.7). A branch whose JOIN joins a value nobody reads is not this shape
                     // (`region_roots.branch_value_dropped`), which is why the test is on the JOIN.
-                    const runtime::gc_node_ref_t join = runtime::branchJoinOf(draft, ref);
-                    if (join != runtime::kInvalidNodeRef && draft.alive(join) &&
-                        isVoidGraphExitType(nodeTypeOf(draft.ref(join)))) {
-                        statement = join;
+                    if (isVoidGraphExitType(nodeTypeOf(draft.ref(ref)))) {
+                        statement = ref;
                     }
                 } else if (writesForRegionOf(body, draft.ref(id))) {
                     statement = ref;
@@ -785,7 +783,7 @@ void Builder::layRegionWriteEdges() {
                 // that is taken is done.
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (header->kind == runtime::GCNodeKind::Brch) {
-                    statement = runtime::branchJoinOf(draft, owner);
+                    statement = owner;
                 } else if (runtime::ownsControlRegions(header->kind)) {
                     // A LOOP and an EACH are the same statement in this reading: what they own --
                     // a LOOP's condition and body, an EACH's condition and body -- are regions of
@@ -867,10 +865,7 @@ void Builder::layRegionWriteEdges() {
                     }
                     if (const runtime::DraftNodeHeader *header = draft.header(owner);
                         header != nullptr && header->kind == runtime::GCNodeKind::Brch) {
-                        join = runtime::branchJoinOf(draft, owner);
-                        if (join != runtime::kInvalidNodeRef && !draft.alive(join)) {
-                            join = runtime::kInvalidNodeRef;
-                        }
+                        join = owner;
                     }
                     reader           = join != runtime::kInvalidNodeRef ? join : owner;
                     const auto reads = [&draft](
@@ -885,7 +880,8 @@ void Builder::layRegionWriteEdges() {
                         draft.region(region).kind == runtime::GCRegionKind::Arm) {
                         // The arm's own slot: the arm reads nothing here, the JOIN does.
                         const uint32_t index = draft.region(region).index;
-                        const auto slots     = draft.withInputsOf(join);
+                        const auto joined    = draft.normInputsOf(join);
+                        const auto slots     = joined.empty() ? joined : joined.subspan(1);
                         if (index < slots.size() && slots[index] != runtime::kInvalidNodeRef &&
                             draft.alive(slots[index]) &&
                             nodeTypeOf(draft.ref(slots[index])) != nullptr) {
@@ -1626,7 +1622,7 @@ std::string Builder::describeEffect(
     case runtime::GCNodeKind::Func:
         subject = std::format("The call of '{}'", inside->funcTarget(effect)->name());
         break;
-    case runtime::GCNodeKind::Join:
+    case runtime::GCNodeKind::Brch:
         subject = "The branch";
         break;
     case runtime::GCNodeKind::Loop:
@@ -1972,7 +1968,7 @@ void Builder::reportUnusedFallibleValues() {
             case runtime::GCNodeKind::Oper:
             case runtime::GCNodeKind::Func:
             case runtime::GCNodeKind::Call:
-            case runtime::GCNodeKind::Join:
+            case runtime::GCNodeKind::Brch:
                 break;
             default:
                 continue; // not the result of an evaluation
@@ -1992,15 +1988,18 @@ void Builder::reportUnusedFallibleValues() {
                 }
                 return !isVoidGraphExitType(nodeTypeOf(armValue));
             };
-            if (nodeIsKind(node, runtime::GCNodeKind::Join) &&
+            // The arms' values follow the selector in a branch's normal inputs.
+            const auto branchInputs = draft.normInputsOf(id);
+            const auto armValues    = branchInputs.empty() ? branchInputs : branchInputs.subspan(1);
+            if (nodeIsKind(node, runtime::GCNodeKind::Brch) &&
                 isVoidGraphExitType(nodeTypeOf(node)) && (ordered || isExit(id)) &&
-                std::ranges::count_if(draft.withInputsOf(id), givesAValue) == 1) {
+                std::ranges::count_if(armValues, givesAValue) == 1) {
                 // An `if` without `else`: the join takes nothing, so what an arm gives is
                 // dropped where the arm ends. A branch with two arms is answered where its arms
                 // end instead (`ExitInUnusedBranch`, `unused_arm_exit`): both arms hand a value to
                 // a JOIN that joins nothing, and the JOIN is a statement of the region when a
                 // write reaches the exit, so `ordered` alone does not tell the two shapes apart.
-                for (draft_node_ref_t armId : draft.withInputsOf(id)) {
+                for (draft_node_ref_t armId : armValues) {
                     node_handle_t value = draft.ref(armId);
                     if (nodeIsKind(value, runtime::GCNodeKind::Gate) &&
                         !normInputsOf(value).empty()) {
@@ -2015,7 +2014,7 @@ void Builder::reportUnusedFallibleValues() {
             }
             if (isExit(id) || !draft.normUsersOf(id).empty() || !draft.withUsersOf(id).empty() ||
                 discardedValues_.contains(node) ||
-                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Join))) {
+                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Brch))) {
                 // A branch whose value nothing takes is answered where its arms end -- their
                 // exits are reported, and an `if` without `else` is answered above -- so what is
                 // reported here is the result of an evaluation: a call, an operator.

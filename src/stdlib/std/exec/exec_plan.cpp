@@ -104,12 +104,21 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         en.ref                  = ref;
         en.node                 = graph->node(ref);
         ASSERT(en.node != nullptr, "Execution plan node lookup resolved to null.");
-        const auto norm = graph->normInputsOf(ref);
-        const auto with = graph->withInputsOf(ref);
-        en.norm         = norm.data();
-        en.normCount    = static_cast<uint32_t>(norm.size());
-        en.with         = with.data();
-        en.withCount    = static_cast<uint32_t>(with.size());
+        auto norm = graph->normInputsOf(ref);
+        auto with = graph->withInputsOf(ref);
+        if (step[idx] == ExecStep::BranchHead) {
+            // The head reads the selector (the first normal input) and the values the cases
+            // compare with.
+            norm = norm.first(1);
+        } else if (step[idx] == ExecStep::BranchMerge) {
+            // The merge reads the value of each arm (the normal inputs after the selector).
+            with = norm.subspan(1);
+            norm = {};
+        }
+        en.norm      = norm.data();
+        en.normCount = static_cast<uint32_t>(norm.size());
+        en.with      = with.data();
+        en.withCount = static_cast<uint32_t>(with.size());
         if (en.node->hasPayload()) {
             en.body = graph->nodePayloadBytes(ref).data();
         }
@@ -952,6 +961,9 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     };
     std::vector<size_t> position(nodeCount, count);
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at < position.size()) {
             position[at] = idx;
@@ -1007,6 +1019,9 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
                         owned[c] = static_cast<uint8_t>(owned[c] | loopEntry[li][c]);
                     }
                 }
+            }
+            if (plan.step[idx] == ExecStep::BranchHead) {
+                continue; // the branch is read and written once, at its merge
             }
             const gc_node_ref_t at = plan.topo[idx];
             const GCNode *node     = graph.node(at);
@@ -1456,6 +1471,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // what its **first** input carries: the normal inputs after it are the writes it waits on, and
     // `dataPredecessorsReadAsValues` says why that is not a use.
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1513,6 +1531,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // *that* dies. A read a gate takes to order a write is not one of these
     // (`dataPredecessorsReadAsValues`).
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1539,6 +1560,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // not a reference". Read in reverse topo order, because a packing node comes later in the order
     // than the values it packs, so a chain of packings settles in one pass.
     for (size_t idx = count; idx-- > 0;) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount || keptByProgram[value] != 0) {
             continue;
@@ -1559,6 +1583,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // Read in reverse topo order, so a packing node (later in the order than the values it packs)
     // has its own end computed first.
     for (size_t idx = count; idx-- > 0;) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1578,6 +1605,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // packed, which is why `endOf` is read in reverse above; a value nothing reads has no such
     // position and says so instead of naming its own.
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount || carried[value].empty() || carried[value].front() != value) {
             continue;
@@ -1749,6 +1779,9 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // The holds, one per reference taken beyond a value's own, by the position that takes it.
     std::vector<std::vector<gc_node_ref_t>> holds(count);
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount) {
             continue; // a node the plan does not run
@@ -2322,6 +2355,46 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     plan->directCallArgOffsets.resize(count + 1, 0);
     plan->step.assign(count, ExecStep::Node);
     plan->branchAt.assign(count, ExecPlan::kNoBranch);
+    // A branch is in the order twice, with its arms between: where the arm is chosen (the head)
+    // and where the arms meet (the merge). The first position of a BRCH is its head, the last its
+    // merge.
+    {
+        std::unordered_map<gc_node_ref_t, uint32_t> branchOfHead;
+        for (size_t idx = 0; idx < count; ++idx) {
+            const gc_node_ref_t ref = plan->topo[idx];
+            const GCNode *node      = graph.node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Brch) {
+                continue;
+            }
+            const auto at = branchOfHead.find(ref);
+            if (at == branchOfHead.end()) {
+                branchOfHead.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
+                ExecBranch branch;
+                branch.brch       = ref;
+                branch.value      = ref;
+                branch.head       = static_cast<uint32_t>(idx);
+                branch.armCount   = graph.armCountOf(ref);
+                branch.choiceSlot = graph.nodeBodyAs<GCBrchBody>(ref)->choiceSlot;
+                plan->step[idx]   = ExecStep::BranchHead;
+                plan->branchIndexByNode.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
+                plan->branches.push_back(branch);
+            } else {
+                // The last position wins: an arm may hold a nested copy of the same node only if
+                // the graph is malformed, and the layout never makes one.
+                ExecBranch &branch = plan->branches[at->second];
+                branch.merge       = static_cast<uint32_t>(idx);
+                plan->step[idx]    = ExecStep::BranchMerge;
+            }
+        }
+        for (uint32_t at = 0; at < plan->branches.size(); ++at) {
+            const ExecBranch &branch = plan->branches[at];
+            ASSERT(
+                plan->step[branch.merge] == ExecStep::BranchMerge && branch.merge > branch.head,
+                "A branch in the execution plan must have its head and its merge.");
+            plan->branchAt[branch.head]  = at;
+            plan->branchAt[branch.merge] = at;
+        }
+    }
     plan->dataIndexByRef.resize(graph.nodeCount(), 0);
     plan->topoIndexByRef.assign(graph.nodeCount(), ExecPlan::kNotInPlan);
     for (size_t idx = 0; idx < count; ++idx) {
@@ -2338,11 +2411,10 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     plan->tailValueIsBranch =
         tailValueNode != nullptr && graph.view().isBranchValue(plan->tailValueRef);
     plan->tailValueTopoIndex = count;
-    for (size_t idx = 0; idx < count; ++idx) {
-        if (plan->topo[idx] == plan->tailValueRef) {
-            plan->tailValueTopoIndex = idx;
-            break;
-        }
+    if (plan->tailValueRef != kInvalidNodeRef &&
+        plan->topoIndexByRef[plan->tailValueRef] != ExecPlan::kNotInPlan) {
+        // The last position of the node: where its value is made.
+        plan->tailValueTopoIndex = plan->topoIndexByRef[plan->tailValueRef];
     }
     const bool anchorOk =
         plan->tailValueTopoIndex < count && camel::execute::hasOnlyTrivialRuntimeTailSuffixAfter(
@@ -2358,6 +2430,13 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
             : std::vector<gc_node_ref_t>{};
 
     const camel::execute::BranchArmEntries armEntries(graph, plan->topo);
+    for (ExecBranch &branch : plan->branches) {
+        branch.armBegin = static_cast<uint32_t>(plan->branchArmEntries.size());
+        for (size_t arm = 0; arm < branch.armCount; ++arm) {
+            plan->branchArmEntries.push_back(armEntries.entry(branch.brch, arm));
+            plan->branchArmTails.push_back(armEntries.tail(branch.brch, arm));
+        }
+    }
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t ref = plan->topo[idx];
         const GCNode *node      = graph.node(ref);
@@ -2365,30 +2444,6 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
             plan->dataIndexByRef[ref] = node->dataIndex;
         }
         plan->directCallArgOffsets[idx]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-        if (node && node->kind == GCNodeKind::Brch) {
-            const camel::graph::NodeRef value = graph.view().branchValueOf(ref);
-            ASSERT(
-                value != camel::graph::kNoNode && plan->topoIndexByRef[value] != ExecPlan::kNotInPlan,
-                "A branch in the execution plan must have its value node in the plan too.");
-            ExecBranch branch;
-            branch.brch       = ref;
-            branch.value      = value;
-            branch.head       = static_cast<uint32_t>(idx);
-            branch.merge      = plan->topoIndexByRef[value];
-            branch.armCount   = graph.armCountOf(ref);
-            branch.armBegin   = static_cast<uint32_t>(plan->branchArmEntries.size());
-            branch.choiceSlot = node->dataIndex;
-            for (size_t arm = 0; arm < branch.armCount; ++arm) {
-                plan->branchArmEntries.push_back(armEntries.entry(ref, arm));
-                plan->branchArmTails.push_back(armEntries.tail(ref, arm));
-            }
-            const uint32_t at = static_cast<uint32_t>(plan->branches.size());
-            plan->step[branch.head]  = ExecStep::BranchHead;
-            plan->step[branch.merge] = ExecStep::BranchMerge;
-            plan->branchAt[branch.head]  = at;
-            plan->branchAt[branch.merge] = at;
-            plan->branches.push_back(branch);
-        }
         if (!node || node->kind != GCNodeKind::Func) {
             continue;
         }

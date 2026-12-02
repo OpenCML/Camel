@@ -1946,12 +1946,6 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Brch) {
-                    // The branch itself carries no value: which arm a value came from is decided by
-                    // the join that names it, and each arm's own region is where that arm's chain
-                    // is reversed. A branch read as a value has nothing to hand back.
-                    continue;
-                }
                 if (function->view().isBranchValue(ref)) {
                     // A control node inside the region: the cotangent of a join is the cotangent of
                     // the chain downstream of it, and which arm produced the value decides which
@@ -2364,7 +2358,7 @@ bool buildTransposeMember(
                     joinType = arrived;
                 }
             }
-            const auto arms       = function->withInputsOf(joinRef);
+            const auto arms       = function->view().armResultsOf(joinRef);
             const auto normBranch = function->normInputsOf(joinRef);
             if (joinType == nullptr || arms.size() < 2 || normBranch.empty()) {
                 // A join this walk cannot reverse used to answer `invalid` with nothing said, and a
@@ -2408,7 +2402,8 @@ bool buildTransposeMember(
                 }
             } restoreHome{forwardRegionOf, joinRegion, hadHome, previousHome};
             rt::BranchScope<decltype(draft)> branch(draft);
-            const auto conditionInputs = function->normInputsOf(normBranch.front());
+            // The selector is the branch's first normal input; the others are the arms' values.
+            const auto conditionInputs = normBranch;
             if (conditionInputs.empty()) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
@@ -2428,7 +2423,7 @@ bool buildTransposeMember(
             // in the middle of the graph unless it is said here -- a bool contributes zero because
             // it has no tangent space, and that is a fact about the derivative, not an omission.
             if (!hasTangentSpace(conditionInputs.front())) {
-                noteZero(conditionInputs.front(), normBranch.front());
+                noteZero(conditionInputs.front(), joinRef);
             }
             // In a round of a loop, an arm may land a cotangent on a value the round only read; that
             // cotangent leaves the loop through the escapes, and a node of an arm is not a node the
@@ -2950,7 +2945,7 @@ bool buildTransposeMember(
                 }
                 break;
             }
-            case NodeCase::Join: {
+            case NodeCase::Brch: {
                 // The cotangent of a join is the cotangent of the chain downstream of it; which arm
                 // produced the value decides which arm's chain receives it. Both arms are built,
                 // each in its own region, and the join picks one -- so the two arms' cotangents are

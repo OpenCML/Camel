@@ -194,12 +194,8 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
     }
     RegionEffects effects;
     switch (n->kind) {
-    case GCNodeKind::Join: {
-        const auto *body = graph.nodeBodyAs<GCJoinBody>(node);
-        if (body == nullptr) {
-            return std::nullopt;
-        }
-        for (const uint32_t arm : ControlRegions(graph).armsOf(body->brch)) {
+    case GCNodeKind::Brch: {
+        for (const uint32_t arm : ControlRegions(graph).armsOf(node)) {
             if (arm != 0) {
                 effects.arms |= effectwalk::ofRegion(program, &graph, arm);
             }

@@ -37,7 +37,6 @@ string recordShape(const camel::runtime::GCNode &record) {
     case camel::runtime::GCNodeKind::Fill:
     case camel::runtime::GCNodeKind::Accs:
     case camel::runtime::GCNodeKind::Brch:
-    case camel::runtime::GCNodeKind::Join:
     case camel::runtime::GCNodeKind::Call:
     case camel::runtime::GCNodeKind::Oper:
     case camel::runtime::GCNodeKind::Gate:

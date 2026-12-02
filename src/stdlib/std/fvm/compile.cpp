@@ -449,6 +449,8 @@ static bytecode_vec_t compileRuntimeGraph(
             emitShaped(shape);
         } else if (plan.step[i] == camel::runtime::ExecStep::BranchHead) {
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            // The head reads the selector alone of the normal inputs; the rest are the arms' values.
+            normOps.resize(1);
             appendBytecode(bytecodes, OpCode::BRCH, branch.choiceSlot, {}, normOps, withOps);
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
                 brchTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());

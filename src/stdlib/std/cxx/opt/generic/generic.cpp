@@ -441,23 +441,7 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
                 next = user;
             }
             if (!joinable || next == kInvalidNodeRef) {
-                if (!joinable) {
-                    break;
-                }
-                // A structural statement continues from its exit, not from its owning node.
-                const gc_node_ref_t after = camel::runtime::chainExitOf(draft, tail);
-                if (after == tail) {
-                    break;
-                }
-                if (after == kInvalidNodeRef || !inBlock(after) || !walked.insert(after).second) {
-                    // The branch's place is not in this block, or the walk has been here already:
-                    // the fragments cannot be joined without writing a place this block does not
-                    // hold.
-                    joinable = false;
-                    break;
-                }
-                tail = after;
-                continue;
+                break;
             }
             if (!walked.insert(next).second) {
                 joinable = false; // the chain closes on itself
@@ -654,7 +638,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
     }
     const auto chainTo = [&](gc_node_ref_t user, gc_node_ref_t pred) {
-        pred = camel::runtime::chainExitOf(draft, pred);
         if (pred == kInvalidNodeRef || !draft.alive(pred)) {
             return;
         }
@@ -727,7 +710,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             if (!placeablePred(pred)) {
                 continue;
             }
-            const gc_node_ref_t slot = camel::runtime::chainExitOf(draft, pred);
+            const gc_node_ref_t slot = pred;
             if (slot == kInvalidNodeRef || !draft.alive(slot) || removed(slot) || slot == brch ||
                 slot == join) {
                 continue;
@@ -868,10 +851,22 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             }
         }
     }
-    const auto &preds                              = brchPreds;
+    const auto &preds = brchPreds;
+    // The branch is one node, so what waits on it is of two kinds: a statement of one of its arms,
+    // which waited for the branch to start, and what is written after it, which waits for the
+    // branch to finish. The first now waits for what the branch waited for; the second is handled
+    // with the value below.
+    const auto inSomeArm = [&](gc_node_ref_t n) {
+        for (const auto &region : regions) {
+            if (std::ranges::find(region, n) != region.end()) {
+                return true;
+            }
+        }
+        return false;
+    };
     const std::vector<gc_node_ref_t> brchCtrlUsers = draft.waitUsersOf(brch);
     for (gc_node_ref_t user : brchCtrlUsers) {
-        if (user == join || removed(user)) {
+        if (user == join || removed(user) || !inSomeArm(user)) {
             continue;
         }
         draft.unlinkInput(camel::runtime::DraftEdgeKind::Ctrl, user, brch);
@@ -884,7 +879,12 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // branch: they now wait for the result, for what the JOIN itself waited on, and for what the
     // BRCH waited on (the result may come from outside the arm, so waiting on it alone could cut
     // them off from earlier effects).
-    const std::vector<gc_node_ref_t> joinCtrlUsers = draft.waitUsersOf(join);
+    std::vector<gc_node_ref_t> joinCtrlUsers;
+    for (gc_node_ref_t user : draft.waitUsersOf(join)) {
+        if (!inSomeArm(user)) {
+            joinCtrlUsers.push_back(user);
+        }
+    }
     std::vector<gc_node_ref_t> after{result};
     for (gc_node_ref_t pred : draft.waitInputsOf(join)) {
         after.push_back(pred);
@@ -981,7 +981,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 // it. Without this the head is left unentered whenever the arm's code is the only
                 // thing that keeps an effect of the arm reachable, and the effect stops running
                 // (the exemplar `05_effect_order`).
-                const gc_node_ref_t slot = camel::runtime::chainExitOf(draft, pred);
+                const gc_node_ref_t slot = pred;
                 if (slot == kInvalidNodeRef || !draft.alive(slot) || removed(slot)) {
                     continue;
                 }
@@ -1039,7 +1039,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         // An arm's code is what its value reads, and an arm whose code is one value read from
         // outside (an arm written as a name: `if c then a else 0`) has no node of its own in the
         // region at all: the JOIN reads it through the with-port of that arm.
-        const auto joinValues = draft.withInputsOf(join);
+        const auto joinValues = draft.view().armResultsOf(brch);
         for (size_t i = 0; i < regions.size() && i < joinValues.size(); ++i) {
             if (i != *arm) {
                 work.push_back(joinValues[i]);
@@ -1073,7 +1073,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     const std::vector<gc_node_ref_t> branchOrdered(
         draft.orderUsersOf(join).begin(),
         draft.orderUsersOf(join).end());
-    draft.eraseNode(join);
     draft.eraseNode(brch);
     for (gc_node_ref_t n = 0; n < draft.nodeSlotCount(); ++n) {
         if (removed(n) && draft.header(n)) {
@@ -1416,8 +1415,8 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue; // a value, not a statement: it needs no place
         }
         const auto *idHeader = view.header(id);
-        if (idHeader->kind == GCNodeKind::Brch || idHeader->kind == GCNodeKind::Loop) {
-            continue; // what waits on a branch is inside one of its arms, not written after it
+        if (idHeader->kind == GCNodeKind::Loop) {
+            continue; // what waits on a loop is inside one of its regions, not written after it
         }
         for (gc_node_ref_t next : view.orderUsersOf(id)) {
             if (next == id || !view.alive(next) || !view.syncInputsOf(next).empty()) {

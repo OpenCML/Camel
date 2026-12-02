@@ -370,13 +370,32 @@ bool isDraftBranchArmHead(
     if (!draft.alive(nodeId)) {
         return false;
     }
-    for (gc_node_ref_t pred : draft.waitInputsOf(nodeId)) {
-        const auto *predHeader = draft.header(pred);
-        if (predHeader && predHeader->kind == GCNodeKind::Brch) {
-            return true;
+    // The head of an arm is a node of the arm's region that none of the arm's other nodes feed or
+    // order: the first thing the arm does when it is taken.
+    uint32_t region = draft.nodeRegion(nodeId);
+    while (region != 0 && region < draft.regionCount() &&
+           (draft.region(region).kind == camel::runtime::GCRegionKind::Inline ||
+            draft.region(region).kind == camel::runtime::GCRegionKind::Block ||
+            draft.region(region).kind == camel::runtime::GCRegionKind::Dead)) {
+        region = draft.region(region).parent;
+    }
+    if (region == 0 || region >= draft.regionCount() ||
+        draft.region(region).kind != camel::runtime::GCRegionKind::Arm) {
+        return false;
+    }
+    const auto fedByTheArm = [&](gc_node_ref_t input) {
+        return draft.alive(input) && draft.regionWithin(draft.nodeRegion(input), region);
+    };
+    for (auto inputs :
+         {draft.normInputsOf(nodeId),
+          draft.withInputsOf(nodeId),
+          draft.ctrlInputsOf(nodeId),
+          draft.syncInputsOf(nodeId)}) {
+        if (std::ranges::any_of(inputs, fedByTheArm)) {
+            return false;
         }
     }
-    return false;
+    return true;
 }
 
 /// The graphs a macro operator that is still in the program will transform.
@@ -1481,14 +1500,13 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             // tail. Put on the JOIN itself, it left the argument's code (which the inlined
             // body may not read at all) between the BRCH and the JOIN in no arm; the back
             // ends lay such code out behind the last arm and enter it by accident or never.
-            const gc_node_ref_t brch = draft.normInputsOf(user).empty()
-                                           ? kInvalidNodeRef
-                                           : draft.normInputsOf(user).front();
+            const gc_node_ref_t brch = user;
             for (size_t arm : asArm->second) {
-                std::vector<gc_node_ref_t> results(
-                    draft.withInputsOf(user).begin(),
-                    draft.withInputsOf(user).end());
-                const gc_node_ref_t tail  = results[arm];
+                // The branch reads its selector, then the value each arm hands on.
+                std::vector<gc_node_ref_t> branchInputs(
+                    draft.normInputsOf(user).begin(),
+                    draft.normInputsOf(user).end());
+                const gc_node_ref_t tail  = branchInputs[1 + arm];
                 const auto *tailHeader    = draft.header(tail);
                 const gc_node_ref_t gated = draft.addNode(
                     camel::runtime::DraftNodeInit{
@@ -1500,8 +1518,11 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
                         .ctrlInputs   = sources,
                     });
-                results[arm] = gated;
-                draft.setWithInputs(user, results);
+                branchInputs[1 + arm] = gated;
+                draft.setNormInputs(user, branchInputs);
+                if (const uint32_t armRegion = draft.armRegionOf(brch, arm); armRegion != 0) {
+                    draft.setRegionResult(armRegion, gated);
+                }
             }
             continue;
         }

@@ -296,7 +296,7 @@ class Evaluator {
     Value applyOper(
         Activation &act, const std::string &uri, std::vector<Value> norm, type::Type *resultType,
         std::vector<Value> with = {});
-    Value evalJoin(Activation &act, gc_node_ref_t ref);
+    Value evalBranch(Activation &act, gc_node_ref_t ref);
     /// A construction: the constant aggregate `templ` (the node's first ordinary input) with the
     /// values it computes filling `slots`. The two forms a graph writes a construction in state
     /// the same two facts differently -- a FILL node's body carries the slot table, an operator
@@ -1055,8 +1055,8 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
     }
     case GCNodeKind::Oper:
         return evalOper(act, ref);
-    case GCNodeKind::Join:
-        return evalJoin(act, ref);
+    case GCNodeKind::Brch:
+        return evalBranch(act, ref);
     case GCNodeKind::Func:
         return evalCall(act, ref);
     case GCNodeKind::Call:
@@ -2248,8 +2248,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         }
         break;
     }
-    case GCNodeKind::Join: {
-        const gc_node_ref_t brch = g->view().branchOf(ref);
+    case GCNodeKind::Brch: {
+        const gc_node_ref_t brch = ref;
         const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
         for (gc_node_ref_t arm : arms) {
@@ -4916,10 +4916,10 @@ Value Evaluator::applyOper(
     }
 }
 
-Value Evaluator::evalJoin(Activation &act, gc_node_ref_t join) {
-    auto *g               = act.graph;
-    const gc_node_ref_t brch = g->normInputsOf(join).front();
-    const auto arms          = g->withInputsOf(join);
+Value Evaluator::evalBranch(Activation &act, gc_node_ref_t join) {
+    auto *g                  = act.graph;
+    const gc_node_ref_t brch = join;
+    const auto arms          = g->view().armResultsOf(join);
     if (act.linear != nullptr && g == act.linear->frame->fn && join == act.linear->frame->join) {
         return eval(act, arms[act.linear->arm]);
     }

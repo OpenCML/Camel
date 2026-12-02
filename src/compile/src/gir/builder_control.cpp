@@ -452,11 +452,13 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Join)) {
+    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Brch)) {
         return {node};
     }
     std::vector<node_handle_t> arms;
-    for (runtime::gc_node_ref_t input : withInputsOf(node)) {
+    // The arms' values follow the selector.
+    const auto branchInputs = normInputsOf(node);
+    for (const runtime::gc_node_ref_t input : branchInputs.subspan(1)) {
         const std::vector<node_handle_t> inner = loopArmResultsOf(nodeDraftOf(node)->ref(input));
         arms.insert(arms.end(), inner.begin(), inner.end());
     }
@@ -2138,14 +2140,16 @@ node_handle_t Builder::buildBranch(
     if (arms == nullptr && hasGuardedCase(gct, 1)) {
         return buildGuardedMatch(gct, condNode);
     }
-    node_handle_t joinNode = currGraph_->addJoinNode(nullptr, nullptr, 0);
-    node_handle_t brchNode = currGraph_->addBrchNode(Type::Int64(), joinNode, 0);
-    registerNodeOrigin(context_, brchNode, gct, "gir.brch");
+    // The branch is one node: it owns the arms, its inputs are the selector, the values the cases
+    // compare with and the value each arm gives, and its value is the value of the arm taken. It
+    // is typed from the arms as they are added (`joinType`), and written once all of them are.
+    node_handle_t brchNode = currGraph_->addBrchNode(nullptr, 0);
+    node_handle_t joinNode = brchNode; // the node that carries the branch's value
     registerNodeOrigin(
         context_,
-        joinNode,
+        brchNode,
         gct,
-        "gir.join",
+        "gir.brch",
         {semanticPart(
             camel::source::SemanticRole::ValueProducer,
             camel::source::kInvalidOriginId,
@@ -2468,50 +2472,22 @@ node_handle_t Builder::buildBranch(
     // The JOIN takes what each arm gives; each arm is the region it was built in, which the
     // BRCH owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
+    // What each arm gives, in arm order: the value the branch takes when that arm is taken.
+    std::vector<draft_node_ref_t> joinWithInputs;
     for (size_t i = 0; i < armList.size(); ++i) {
-        linkNodes(LinkType::With, armList[i]->output, joinNode);
+        joinWithInputs.push_back(nodeIdOf(armList[i]->output));
         draft.setRegionOwner(armList[i]->region, nodeIdOf(brchNode), static_cast<uint32_t>(i));
         draft.setRegionResult(armList[i]->region, nodeIdOf(armList[i]->output));
     }
     const size_t armCount = armList.size();
-    runtime::DraftBrchPayload payload{
-        .join     = nodeIdOf(joinNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<std::byte> brchBytes(sizeof(runtime::DraftBrchPayload));
-    std::memcpy(brchBytes.data(), &payload, sizeof(payload));
+    // The selector is the branch's one normal input so far; the arms' values follow it.
     std::vector<draft_node_ref_t> brchNormInputs(
         normInputsOf(brchNode).begin(),
         normInputsOf(brchNode).end());
+    const size_t selectorCount = brchNormInputs.size();
     std::vector<draft_node_ref_t> brchWithInputs(
         withInputsOf(brchNode).begin(),
         withInputsOf(brchNode).end());
-    std::vector<draft_node_ref_t> brchCtrlInputs(
-        ctrlInputsOf(brchNode).begin(),
-        ctrlInputsOf(brchNode).end());
-    const auto *brchHeader   = nodeHeaderOf(brchNode);
-    const auto brchDataIndex = brchHeader->dataIndex != 0
-                                   ? brchHeader->dataIndex
-                                   : currGraph_->addRuntimeSlot(Type::Int64());
-    currGraph_->edit().rewriteNode(
-        nodeIdOf(brchNode),
-        runtime::DraftNodeInit{
-            .dataIndex    = brchDataIndex,
-            .dataType     = Type::Int64(),
-            .runtimeFlags = brchHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Brch,
-            .payload      = std::span<const std::byte>(brchBytes.data(), brchBytes.size()),
-            .normInputs   = brchNormInputs,
-            .withInputs   = brchWithInputs,
-            .ctrlInputs   = brchCtrlInputs});
-    runtime::GCJoinBody joinBody{
-        .brch     = nodeIdOf(brchNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<draft_node_ref_t> joinNormInputs(
-        normInputsOf(joinNode).begin(),
-        normInputsOf(joinNode).end());
-    std::vector<draft_node_ref_t> joinWithInputs(
-        withInputsOf(joinNode).begin(),
-        withInputsOf(joinNode).end());
     // A `var` is a name for values, so a write inside a branch is the branch's result. A statement
     // branch joins no value, but the arms' writes are still that branch's value: each arm gives
     // what it wrote, which already stands in the join's WITH slot, and an arm that did not write
@@ -2574,7 +2550,7 @@ node_handle_t Builder::buildBranch(
                 // the value the arm wrote, as the JOIN does.
                 Type *writerType = nodeTypeOf(writer);
                 const bool writerIsTheValue =
-                    kind == camel::runtime::GCNodeKind::Join ||
+                    kind == camel::runtime::GCNodeKind::Brch ||
                     (kind != camel::runtime::GCNodeKind::Loop && writerType != nullptr &&
                      valueTypeOf(writerType) == writerType);
                 if (writerIsTheValue) {
@@ -2698,25 +2674,30 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    std::vector<draft_node_ref_t> joinCtrlInputs(
-        ctrlInputsOf(joinNode).begin(),
-        ctrlInputsOf(joinNode).end());
-    const auto *joinHeader = nodeHeaderOf(joinNode);
-    const auto joinDataIndex =
-        joinHeader->dataIndex != 0 ? joinHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
+    // The branch is written once, with its type, its arms' values and the slot that keeps the arm
+    // taken between the choice and the merge.
+    brchNormInputs.resize(selectorCount);
+    brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
+    std::vector<draft_node_ref_t> brchCtrlInputs(
+        ctrlInputsOf(brchNode).begin(),
+        ctrlInputsOf(brchNode).end());
+    const auto *brchHeader   = nodeHeaderOf(brchNode);
+    const auto brchDataIndex = brchHeader->dataIndex != 0 ? brchHeader->dataIndex
+                                                          : currGraph_->addRuntimeSlot(joinType);
+    runtime::GCBrchBody brchBody{
+        .armCount   = static_cast<runtime::gc_cnt_t>(armCount),
+        .choiceSlot = currGraph_->addRuntimeSlot(Type::Int64())};
     currGraph_->edit().rewriteNode(
-        nodeIdOf(joinNode),
+        nodeIdOf(brchNode),
         runtime::DraftNodeInit{
-            .dataIndex    = joinDataIndex,
+            .dataIndex    = brchDataIndex,
             .dataType     = joinType,
-            .runtimeFlags = joinHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Join,
-            .payload      = std::as_bytes(std::span{&joinBody, 1}),
-            .normInputs   = joinNormInputs,
-            .withInputs   = joinWithInputs,
-            .ctrlInputs   = joinCtrlInputs});
-
-    linkNodes(LinkType::Norm, brchNode, joinNode);
+            .runtimeFlags = brchHeader->runtimeFlags,
+            .kind         = runtime::GCNodeKind::Brch,
+            .payload      = std::as_bytes(std::span{&brchBody, 1}),
+            .normInputs   = brchNormInputs,
+            .withInputs   = brchWithInputs,
+            .ctrlInputs   = brchCtrlInputs});
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2743,7 +2724,6 @@ node_handle_t Builder::buildBranch(
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
-    linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
     // graph reads which arm a read stands in from the region of the BRCH node, so nothing is
     // recorded here.
@@ -2768,41 +2748,6 @@ node_handle_t Builder::buildBranch(
         return branchValue;
     }
     return joinNode;
-}
-
-void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode) {
-    // Arm entry is conditional control, not a sync edge of the enclosing block: an outer sync block
-    // does not turn the arm into a sync block.
-    auto &draft                = currGraph_->transaction().edit();
-    const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
-    for (const arm_ptr_t &arm : arms) {
-        const auto inArm = [&](draft_node_ref_t id) {
-            return draft.alive(id) && draft.regionWithin(draft.nodeRegion(id), arm->region);
-        };
-        for (draft_node_ref_t id = arm->firstNode; id < end; ++id) {
-            if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
-                continue;
-            }
-            switch (draft.header(id)->kind) {
-            case runtime::GCNodeKind::Data:
-            case runtime::GCNodeKind::Port:
-                continue;
-            default:
-                break;
-            }
-            bool computed = false;
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
-                for (draft_node_ref_t input : inputs) {
-                    computed = computed || inArm(input);
-                }
-            }
-            node_handle_t node = draft.ref(id);
-            if (!computed && linkCheek(brchNode, node)) {
-                writeControlLink(brchNode, node);
-            }
-        }
-    }
 }
 
 void Builder::mergeArmVariables(
@@ -5651,7 +5596,7 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Join) ||
+                            nodeIsKind(user, runtime::GCNodeKind::Brch) ||
                             nodeIsKind(user, runtime::GCNodeKind::Fill) ||
                             nodeIsKind(user, runtime::GCNodeKind::Accs)) {
                             work.push_back(user); // assembles the value: ask its own readers
