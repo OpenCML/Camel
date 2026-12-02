@@ -1474,9 +1474,66 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
                 kept.push_back(pred);
             }
         }
+        // A GATE waits for any number of statements: it keeps the ones it waited for besides the
+        // node closed over, and takes that node's predecessors in its place.
+        if (const DraftNodeHeader *userHeader = header(user);
+            userHeader != nullptr && userHeader->kind == GCNodeKind::Gate) {
+            std::vector<gc_node_ref_t> waits;
+            for (gc_node_ref_t pred : syncInputsOf(user)) {
+                if (pred != id) {
+                    waits.push_back(pred);
+                }
+            }
+            for (gc_node_ref_t pred : kept) {
+                if (std::ranges::find(waits, pred) == waits.end()) {
+                    waits.push_back(pred);
+                }
+            }
+            setSyncInputs(user, waits);
+            continue;
+        }
         setSyncInputs(user, {});
         if (kept.empty()) {
             continue;
+        }
+        // A GATE that waited for several statements is closed over by one place, the last of them:
+        // a statement that is itself waited for (through the chain) by another of the gate's
+        // predecessors stands before it, and the user follows the one that stands last. Taking the
+        // first would write two followers behind a statement that has one already.
+        if (kept.size() > 1) {
+            const auto stands_before = [&](gc_node_ref_t early, gc_node_ref_t late) {
+                std::vector<gc_node_ref_t> work(
+                    syncInputsOf(late).begin(),
+                    syncInputsOf(late).end());
+                std::unordered_set<gc_node_ref_t> seen;
+                while (!work.empty()) {
+                    const gc_node_ref_t current = work.back();
+                    work.pop_back();
+                    if (current == early) {
+                        return true;
+                    }
+                    if (!seen.insert(current).second) {
+                        continue;
+                    }
+                    for (gc_node_ref_t in : syncInputsOf(current)) {
+                        work.push_back(in);
+                    }
+                }
+                return false;
+            };
+            std::vector<gc_node_ref_t> last;
+            for (gc_node_ref_t candidate : kept) {
+                bool before = false;
+                for (gc_node_ref_t other : kept) {
+                    before = before || (other != candidate && stands_before(candidate, other));
+                }
+                if (!before) {
+                    last.push_back(candidate);
+                }
+            }
+            if (!last.empty()) {
+                kept = std::move(last);
+            }
         }
         const std::vector<gc_node_ref_t> following(
             syncUsersOf(user).begin(),
@@ -1621,6 +1678,20 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
         syncUsersOf(oldExit).end());
     const ChainPlaceEnds place = prepareChainPlace(*this, tail, preds, users);
     const auto chainTo         = [&](gc_node_ref_t user, gc_node_ref_t pred) {
+        // A GATE waits for several statements: it takes the new place instead of the one it had
+        // and keeps the others it waited for.
+        if (const DraftNodeHeader *userHeader = header(user);
+            userHeader != nullptr && userHeader->kind == GCNodeKind::Gate) {
+            std::vector<gc_node_ref_t> waits;
+            for (gc_node_ref_t wait : syncInputsOf(user)) {
+                if (wait != id && wait != pred) {
+                    waits.push_back(wait);
+                }
+            }
+            waits.push_back(pred);
+            setSyncInputs(user, waits);
+            return;
+        }
         const gc_node_ref_t only[1] = {pred};
         setSyncInputs(user, only);
     };
