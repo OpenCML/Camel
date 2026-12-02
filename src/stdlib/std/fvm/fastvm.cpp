@@ -358,6 +358,15 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
+    if (freedGraphs_ == nullptr) {
+        freedGraphs_ = context_->watchFreedGraphs();
+    }
+    if (freedGraphs_->pending()) [[unlikely]] {
+        for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
+            costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+        }
+        freedGraphs_->settled();
+    }
     const auto known = costIsUnbounded_.find(graph);
     if (known != costIsUnbounded_.end()) [[likely]] {
         return known->second;
@@ -1328,6 +1337,8 @@ void FastVMSchedPass::evalMarkedOperator_isolate(
     requireNestedCallRoom(&currFrame);
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
+    // The frames of the call are the ones a fault inside it unwinds; the caller's are not.
+    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
     Frame *frame                   = framePool_.acquire(site.runtimeGraph->frameLayout());
     populateMarkedCallFrame(frame, func, std::span<const slot_t>(args, argCount));
 

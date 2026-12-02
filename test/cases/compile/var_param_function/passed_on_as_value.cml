@@ -1,0 +1,22 @@
+// A function with a `var` parameter handed to `timed` as the *value* `timed` passes to the function it
+// calls: `timed` calls `stages`, and `place` only travels to `stages`. The operator never calls
+// `bump`, so there is no variable it would have to give.
+import { timed } from time
+
+func bump(var v: int[], k: int) => int sync {
+    v[0] = v[0] + k
+    return v[0]
+}
+
+func load(f: (var v: int[], k: int) => int) => int sync {
+    var cells: int[] = [1, 2]
+    return f(cells, 5)
+}
+
+func main() sync {
+    let same = func (f: (var v: int[], k: int) => int) => (var v: int[], k: int) => int {
+        return f
+    }
+    let (hot, nanoseconds) = timed(same, bump)
+    println(load(hot))
+}
