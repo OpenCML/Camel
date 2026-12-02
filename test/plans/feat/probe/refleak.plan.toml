@@ -1,7 +1,7 @@
 # The smallest programs that show a counted box whose producer is a CALL or a FILL never giving its
-# count back, and the reading that says it does now (author review 2026-11-16, item 5). The last two
+# count back, and the reading that says it does now. The last two
 # are the other place the count went missing: a box a loop reads, whose give-back the rounds cannot
-# place at the read, and which therefore comes back at the loop's exit (item 6).
+# place at the read, and which therefore comes back at the loop's exit.
 #
 # They are probes and not cases under test/cases: the parse plan's golden lists every `.cml` there by
 # path and hash, so a new case there is a golden update as well, and this change's change is the count,
@@ -10,11 +10,10 @@
 #
 # Each entry asserts the four numbers the count is read from -- `created`, `released`, `live` and the
 # anchor's `missing` -- and not `balanced`: the plan's own balance is built from the rows it wrote, so
-# a run that wrote a row no back end executes reads balanced too, and that is exactly the defect
-# (3961aa2bf). `released` is the number that moved when the rows started to run.
+# a run that wrote a row no back end executes reads balanced too, and that is exactly the defect.
+# `released` is the number that moved when the rows started to run.
 #
-# Two entries came later, from a note left as a leak (author review 2026-11-17, item
-# 10). `call_box_loop_outer` is that note's own shape -- a box a CALL makes *before* a loop, read on
+# Two entries came later, from a note left as a leak. `call_box_loop_outer` is that note's own shape -- a box a CALL makes *before* a loop, read on
 # every round, by nothing after -- and it is green: the give-back waits at the LOOP node's position
 # (item 6), so the note measures nothing on this tree. `box_of_a_round` is the shape beside it -- a
 # box a round makes and the cell keeps -- and it was the one entry here that was red on purpose: its
@@ -38,7 +37,7 @@ timeout_ms = 30000
 name = "probe.call_box.released"
 desc = "`escaped_box(i)` returns a `state::Ref<int>` the loop then reads once, ten times over. The box is made by the callee's FUNC node, which is not an operator site: before item 5 its give-back row was laid out and never run, so `released` stayed 0 and `live` 10 while the plan read balanced. Now: `created` 10, `released` 10, `live` 0, `missing` 0, and the program still prints 10."
 kind = "behavior"
-case = "../../probe/refleak/call_box.cml"
+case = "../../../probe/refleak/call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -60,7 +59,7 @@ verify_script = '''
 name = "probe.loop_outer_ref.released"
 desc = "A `Ref` made before a loop, read on every round, and read by nothing after the loop: once the loop has left there is no use for its give-back to land at. The row waits at the LOOP node's own position and runs when the loop ends (loopEnd), so `created` 1, `released` 1, `live` 0, and the three rounds still print `box 0`."
 kind = "behavior"
-case = "../../probe/refleak/loop_outer_ref.cml"
+case = "../../../probe/refleak/loop_outer_ref.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -83,7 +82,7 @@ verify_script = '''
 name = "probe.loop_nested_outer_ref.released"
 desc = "The same box read inside an inner loop and by nothing after either loop: the give-back goes to the *outer* loop's exit. The inner loop is left once per round of the outer one, so a give-back at the inner exit would run twice and read `released=2`; written at the outer exit it runs once, after the last round that could read the value. The four rounds print nothing either way, so the count is what tells the two rules apart -- this is the shape that makes the outermost loop a rule and not a special case."
 kind = "behavior"
-case = "../../probe/refleak/loop_nested_outer_ref.cml"
+case = "../../../probe/refleak/loop_nested_outer_ref.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -106,7 +105,7 @@ verify_script = '''
 name = "probe.loop_nested_after.released"
 desc = "One box read from inside two nested loops and again after both: the give-back goes to the outer loop's exit -- the inner loop is left once per outer round, so a give-back there would release the box on the way into the second round -- so the four rounds read it, the read after the loops still finds it (`4`), and the count comes home: `created` 1, `released` 1, `live` 0."
 kind = "behavior"
-case = "../../probe/refleak/loop_nested_after.cml"
+case = "../../../probe/refleak/loop_nested_after.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -129,7 +128,7 @@ verify_script = '''
 name = "probe.fill_carries.released"
 desc = "A `Ref` is carried by a closure a FILL builds (`let f = (): int => state::get(r)`) and read at the call: the box is made by an operator and packed into the closure by the FILL, and the row that gives its producing reference back lands where the closure's last use is. Before item 5 that row was written at a position no back end applies rows at, so the box stayed counted (`live` 1) for the life of the program. Now: `created` 1, `released` 1, `live` 0, and the program still prints `5 5`."
 kind = "behavior"
-case = "../../probe/refleak/fill_carries.cml"
+case = "../../../probe/refleak/fill_carries.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -149,9 +148,9 @@ verify_script = '''
 
 [[tests]]
 name = "probe.loop_fault_ref.gives_back"
-desc = "The give-back at a loop's exit on the one path that leaves the loop without reaching it: a fault inside a round. `test/probe/refleak/loop_fault_ref.cml` makes a box before the loop, reads it on every round and reads it by nothing after the loop, so its give-back waits at the LOOP node's own position (`loopEnd`'s leaving branch). The third round divides by zero after it has read the box: the loop never leaves normally, no round after it runs, and nothing else reads the box, so if the fault path does not give the reference back the box stays counted until the run's own exit disposes it. The reading is `released=1 live=0` with `disposed=0` -- what a count that came home looks like -- and not `disposed=1`, which is the program's exit cleaning up after the count (design principles 10.5; author review 2026-11-17, item 10: '循环里出故障时那份引用是否归还，子代理未核实：补一条用例')."
+desc = "The give-back at a loop's exit on the one path that leaves the loop without reaching it: a fault inside a round. `test/probe/refleak/loop_fault_ref.cml` makes a box before the loop, reads it on every round and reads it by nothing after the loop, so its give-back waits at the LOOP node's own position (`loopEnd`'s leaving branch). The third round divides by zero after it has read the box: the loop never leaves normally, no round after it runs, and nothing else reads the box, so if the fault path does not give the reference back the box stays counted until the run's own exit disposes it. The reading is `released=1 live=0` with `disposed=0` -- what a count that came home looks like -- and not `disposed=1`, which is the program's exit cleaning up after the count (design principles 10.5)."
 kind = "behavior"
-case = "../../probe/refleak/loop_fault_ref.cml"
+case = "../../../probe/refleak/loop_fault_ref.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 1
@@ -175,7 +174,7 @@ verify_script = '''
 name = "probe.call_box_loop_outer.released"
 desc = "A `state::Ref` a CALL makes before a loop, read on every round of it and by nothing after it -- the shape the note left called a leak ('a value a CALL or a FILL makes whose hold would have to be taken inside a loop's round is still kept'). There is no use after the loop for its give-back to land at, so the row waits at the LOOP node's position and runs when the loop leaves: `created` 1, `released` 1, `live` 0, and the three rounds print `box 0`."
 kind = "behavior"
-case = "../../probe/refleak/call_box_loop_outer.cml"
+case = "../../../probe/refleak/call_box_loop_outer.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -198,7 +197,7 @@ verify_script = '''
 name = "probe.box_of_a_round.released"
 desc = "Four boxes a CALL makes -- one before the loop and one in each of its three rounds -- the cell keeping the newest and the read after the loop taking it. This entry is RED on purpose, and the red is the measurement: the plan has one node where the run makes three boxes, so the reading is `released=2` for four boxes made, the two superseded boxes stay counted, and the read after the loop is `state::get` on a box the count already released (`created=4 released=2 live=2`, nvm/fvm/jit/prl alike). Asserted here are the numbers the shape should read -- 4 created, 4 released, 0 live, program prints `2` -- so the red names exactly what is missing: a row that can name the value the node made in the *previous* round, which is a per-round version of the value in the representation and not a rule in the plan (src/execute/exec_plan.cpp, `loopRepeatingOver`)."
 kind = "behavior"
-case = "../../probe/refleak/box_of_a_round.cml"
+case = "../../../probe/refleak/box_of_a_round.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
