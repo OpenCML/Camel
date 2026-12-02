@@ -11,7 +11,7 @@
  * whose hash is `std::hash<const void*>(draft) * 31 + id` (`src/kernel/include/camel/runtime/node_ref.h`) -- an
  * address. Two of them are walked to decide what a body builds: `Builder::captureOriginOf_` and
  * `Builder::machinePortOrigin_` are unioned to answer "these two handles are one value", and
- * `builder_expr.cpp#collapseNonEscapingVariableReads` / `#dropCarriedVariableUnits` fold and drop
+ * `src/compile/src/gir/builder_expr.cpp` once folded and dropped
  * the units of `Builder::variableReadSource_`, `Builder::carriedVersions_` and
  * `Builder::valueCapturedCells_` in the order they were collected. A graph numbers its nodes in
  * creation order, so a walk that followed the allocator numbered one body differently from run to
