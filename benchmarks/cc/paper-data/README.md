@@ -53,12 +53,31 @@ The instruments that already had a home here keep it: `paper-data.mjs`, `check-h
 `e8-commit-cost.mjs`, `e8-commit-diff.mjs`, `e8-commit-gen.mjs`, `size-sweep.mjs` and its `ps1`
 wrapper, `rewrite-eqsat.mjs`, `startup-reading.mjs`, and the `.cml` programmes they time.
 
-Three instruments are **not** here and the numbers they produced are cited with that stated:
-`msort-layer-timed.cml` is the per-layer timing variant of the merge-sort case; it says in its own
-header that it does not enter the tree, and a new `.cml` here would also have to be added to the
-parser's hash golden. The `w8-field-equality.mjs`, `w9-module-operators.mjs` and `w10-gt10k.mjs`
-readers live under `benchmarks/cc/perf-w/` and are cited there. The RQ1 matrix cell runner lives
-under `benchmarks/rq1/matrix/`.
+`msort-layer-timed.cml` -- the per-layer timing variant of the merge-sort case, which is what the
+L5 and L6 legs run -- **is outside the tree, and the L5/L6 numbers are not citable until it is in
+it.** It was tried here: a new `.cml` under this directory is covered by the parser's hash golden
+(`test/plans/feat/parse/golden/ast_hashes.txt` records one line per `.cml` file of the repository,
+and already records six lines under `benchmarks/cc/paper-data/`), so adding it would mean
+regenerating that golden and touching the parse plans. It stays out on purpose, and the two legs'
+readings are marked not citable in the reading page instead of being silently dropped.
+
+Three instruments already had a home elsewhere: the `w8-field-equality.mjs`, `w9-module-operators.mjs`
+and `w10-gt10k.mjs` readers live under `benchmarks/cc/perf-w/` and are cited there; the RQ1 matrix
+cell runner lives under `benchmarks/rq1/matrix/`.
+
+## Instrument missing
+
+Two instruments that produced numbers the readings quote can no longer be run from anything this
+tree can reach. They are listed so that a quoted number can be searched for and found marked.
+
+| instrument | the numbers it produced | where the original is | why the numbers are not citable |
+|---|---|---|---|
+| `s2-first-step-torch.py` | the PyTorch side of the first-step wall table: one training step timed inside the program, torch 2.5.1+cu121, Python 3.11.7, float64, CPU | a hand-made temp directory; no copy in this tree and none in the archive repository | the file is not on disk any more, so the reading cannot be repeated and its provenance ends at the sentence that quoted it |
+| `e3_loc.py` | the per-stage line counts by the archive's own counter: `code_lines` (a line counts when, after removing comments and string-literal contents, a non-blank character remains), Camel stages by their `// ---- <stage> ----` header, the native side by hardcoded ranges plus an anchor check | the archive repository, `CC2027/eval/scripts/e3_loc.py`, 216 lines | it does not live in this repository, so a reader has the method as prose only; a count the archive's script produced is the archive's figure, cited with that path named, not this tree's reading |
+
+`e3-recount.py` here reimplements that counter and repeats its rules in its header. That makes the
+method readable and its own output repeatable **from this tree**; it does **not** put the original
+instrument back, and it does not make a number the archive's script produced citable here.
 
 ## Three rules that decide every cell
 
