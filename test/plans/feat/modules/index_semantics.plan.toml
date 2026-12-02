@@ -115,9 +115,6 @@ assert(one('open', 'tensor:add').instance === null, 'two open extents: no instan
 assert(one('unknown', 'tensor:multiply').instance === null, 'unknown rank: no instance')
 const rg = one('regrouped', 'tensor:sum_axis')
 assert(rg.permissions === 'reassociate' && JSON.stringify(rg.freedom) === '["regroup","permute"]', `regrouped: ${rg.permissions} ${JSON.stringify(rg.freedom)}`)
-const ur = one('main', ':mark/unordered_reduce_arr')
-has(ur, 'write    () combine law unordered_reduce')
-assert(JSON.stringify(ur.freedom) === '["regroup"]', `unordered_reduce freedom ${JSON.stringify(ur.freedom)}`)
 has(one('pooled', 'nn:max_pool2d'), 'norm 0   (d0, d1, stride*d2 + d4 - pad, stride*d3 + d5 - pad) valid [0 <= stride*d2 + d4 - pad, stride*d2 + d4 - pad < s0_2, 0 <= stride*d3 + d5 - pad, stride*d3 + d5 - pad < s0_3] else excluded')
 }
 """

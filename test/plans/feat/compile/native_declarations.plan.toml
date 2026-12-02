@@ -749,21 +749,21 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F",
 
 [[tests]]
 name = "native.para_unordered_wrong_arity"
-desc = "`para:unordered_foreach` is declared with one ordinary argument: a second one is refused at the call, and the overload the message lists is the declaration's, parameter name included."
+desc = "`para:unordered_foreach` is declared with one ordinary argument: a second one is refused at the call, and the overload the message lists is the declaration's, parameter name included (the array form and the range form are the two overloads)." 
 kind = "negative"
 case = "../../../cases/compile/native/para_unordered_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_unordered_arity.cml:9:5", "argument types: <(item: int) => int pure> (int[], int)", "<:mark/unordered_foreach_arr>: <f: (item: T) => void> (xs: T[]) => void"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_unordered_arity.cml:9:5", "argument types: <(item: int) => int pure> (int[], int)", "unordered_foreach: <f: (item: T) => void> (xs: T[]) => void"]
 
 [[tests]]
 name = "native.para_unordered_wrong_type"
-desc = "A number where the declarations of `para:unordered_foreach` take an array: refused at the declarations' type, and the signature in the message has their own parameter name (`xs`) — `stdlib/para.cml`, not the C++, is the source."
+desc = "A number where the declarations of `para:unordered_foreach` take an array: the array form does not take it, and the range form's `when` is false for it, so no candidate applies and the report lists the condition that was false (`stdlib/para.cml`, not the C++, is the source)."
 kind = "negative"
 case = "../../../cases/compile/native/para_unordered_type.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_unordered_type.cml:10:5", "argument types: <(item: int) => int pure> (int)", "<:mark/unordered_foreach_arr>: <f: (item: T) => void> (xs: T[]) => void"]
+expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "code=0x030001AC", "para_unordered_type.cml:10:5", "No candidate of 'unordered_foreach' applies to (int)", "when is_same::<R, Range>()"]
 
 [[tests]]
 name = "native.para_unordered_pure_result"
@@ -778,12 +778,12 @@ expect_diagnostic_column = 9
 
 [[tests]]
 name = "native.para_unordered_reduce_callback_arity"
-desc = "`para:unordered_reduce` declares its callback with exactly two ordinary parameters: a third one is refused at the call. The old C++ resolver checked only that the callback had at least two, so the callback-arity narrowing is pinned here ."
+desc = "`para:unordered_reduce` declares its callback with exactly two ordinary parameters: a third one is refused at the call. The callback-arity narrowing is pinned here."
 kind = "negative"
 case = "../../../cases/compile/native/para_unordered_reduce_callback_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_unordered_reduce_callback_arity.cml:14:10", "argument types: <(acc: int, item: int, extra: int) => int pure, int> (int[])", "<:mark/unordered_reduce_arr>: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T"]
+expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "code=0x03000053", "para_unordered_reduce_callback_arity.cml:14:10", "argument types <(acc: int, item: int, extra: int) => int pure, int> (int[])", "its parameter 'f: (acc: T, item: T) => T'"]
 
 #  ---- The declaration of `this` ----
 

@@ -15,7 +15,7 @@ digraph GraphIR {
             O03 [label="EXIT", type="EXIT"];
             N01 [label="f", type="PORT", param_name="f", param_kind="normal", param_index="0", value_type="(x: int) => int"];
             N02 [label="x", type="PORT", param_name="x", param_kind="normal", param_index="1", value_type="int"];
-            N03 [label="CALL", type="CALL", origin=8917, span="1:11-1:15", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
+            N03 [label="CALL", type="CALL", origin=9246, span="1:11-1:15", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
             F03 -> N01 [label="0", type="NORM_PORT"];
             F03 -> N02 [label="1", type="NORM_PORT"];
             N03 -> O03 [label="0", type="EXIT"];
@@ -28,7 +28,7 @@ digraph GraphIR {
             O04 [label="EXIT", type="EXIT"];
             N04 [label="x", type="PORT", param_name="x", param_kind="normal", param_index="0", value_type="int"];
             N05 [label="(0, 0)", type="DATA", value_type="(int, int)"];
-            N06 [label="(int, int)", type="FILL", origin=8923, span="7:11-7:17", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(int, int)"];
+            N06 [label=":op/fill", type="OPER", origin=9252, span="7:11-7:17", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(int, int)"];
             F04 -> N04 [label="0", type="NORM_PORT"];
             N06 -> O04 [label="0", type="EXIT"];
             N05 -> N06 [label="0|0", type="NORM"];
@@ -41,8 +41,8 @@ digraph GraphIR {
             O05 [label="EXIT", type="EXIT"];
             N07 [label="f", type="PORT", param_name="f", param_kind="with", param_index="0", value_type="(item: int) => (int, int) pure"];
             N08 [label="xs", type="PORT", param_name="xs", param_kind="normal", param_index="0", value_type="int[]"];
-            N09 [label="CALL", type="CALL", origin=8926, span="1357:12-1357:16", srcfile="<ROOT>/out/latest/stdlib/prelude.cml", value_type="(int, int)"];
-            N0A [label="EACH[collect]", type="EACH", origin=8927, span="1357:11-1357:29", srcfile="<ROOT>/out/latest/stdlib/prelude.cml", value_type="(int, int)[]"];
+            N09 [label="CALL", type="CALL", origin=9255, span="1357:12-1357:16", srcfile="<ROOT>/out/latest/stdlib/prelude.cml", value_type="(int, int)"];
+            N0A [label="EACH[collect]", type="EACH", origin=9256, span="1357:11-1357:29", srcfile="<ROOT>/out/latest/stdlib/prelude.cml", value_type="(int, int)[]"];
             N0B [label="PORT", type="PORT", value_type="int"];
             N0C [label="PORT", type="PORT", value_type="int"];
             F05 -> N07 [label="0", type="WITH_PORT"];
@@ -55,13 +55,13 @@ digraph GraphIR {
             N08 -> N0A [label="0|0", type="NORM"];
         }
         O01 [label="EXIT", type="EXIT"];
-        N0D [label="3", type="DATA", origin=8914, span="10:22-10:23", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
-        N0E [label="Function(graph=id<int>, tupleSlots=0)", type="DATA", origin=8915, span="3:0-5:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(x: int) => int pure"];
-        N0F [label="apply<int, int>", type="FUNC", origin=8918, span="10:12-10:24", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
-        N10 [label="[1, 2]", type="DATA", origin=8921, span="10:26-10:32", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int[]"];
-        N11 [label="Function(graph=pair<int>, tupleSlots=0)", type="DATA", origin=8922, span="6:0-8:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(x: int) => (int, int) pure"];
-        N12 [label="prelude::map<int, (int, int), (item: T) => U pure>", type="FUNC", origin=8928, span="10:26-10:43", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(int, int)[]"];
-        N13 [label=":io/println", type="OPER", origin=8929, span="10:4-10:11", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
+        N0D [label="3", type="DATA", origin=9243, span="10:22-10:23", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
+        N0E [label="Function(graph=id<int>, tupleSlots=0)", type="DATA", origin=9244, span="3:0-5:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(x: int) => int pure"];
+        N0F [label="apply<int, int>", type="FUNC", origin=9247, span="10:12-10:24", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
+        N10 [label="[1, 2]", type="DATA", origin=9250, span="10:26-10:32", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int[]"];
+        N11 [label="Function(graph=pair<int>, tupleSlots=0)", type="DATA", origin=9251, span="6:0-8:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(x: int) => (int, int) pure"];
+        N12 [label="prelude::map<int, (int, int), (item: T) => U pure>", type="FUNC", origin=9257, span="10:26-10:43", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(int, int)[]"];
+        N13 [label=":io/println", type="OPER", origin=9258, span="10:4-10:11", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="int"];
         N14 [label="GATE", type="GATE", value_type="int"];
         N14 -> O01 [label="0", type="EXIT"];
         N0E -> N0F [label="0|0", type="NORM"];
@@ -79,7 +79,7 @@ digraph GraphIR {
         N13 -> N14 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N15 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=8910, span="9:0-11:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="() => int"];
+    N15 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=9239, span="9:0-11:1", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="() => int"];
     N16 [label="CALL", type="CALL", value_type="int"];
     N16 -> O00 [label="0", type="EXIT"];
     N15 -> N16 [label="0|0", type="WITH"];
