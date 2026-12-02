@@ -33,6 +33,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 /** Where the baseline lives, relative to the tree. */
@@ -134,6 +135,29 @@ export function writeBaseline({ root, baseline, lower }) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, `${JSON.stringify(next, null, 4)}\n`)
     return next
+}
+
+/**
+ * `node scripts/guards.mjs --mode batch --before <counts>` in `root`: every count is judged against the
+ * counts of the tree the batch started from, so the debt the tip already carries is not a finding of the
+ * batch. Answers `{ code, output }` like `enforced`.
+ */
+export function enforcedAgainst({ root, before, node = process.execPath }) {
+    const tool = path.join(root, TOOL)
+    const file = path.join(os.tmpdir(), `guards-before-${process.pid}.json`)
+    try {
+        fs.writeFileSync(file, `${JSON.stringify(before ?? {})}\n`)
+        const run = spawnSync(node, [tool, '--mode', 'batch', '--before', file], {
+            cwd: root,
+            encoding: 'utf8',
+            maxBuffer: 256 * 1024 * 1024,
+            timeout: 240000,
+        })
+        const output = `${run.stdout ?? ''}${run.stderr ?? ''}`.trim()
+        return { code: run.status ?? -1, output }
+    } finally {
+        fs.rmSync(file, { force: true })
+    }
 }
 
 /** `node scripts/guards.mjs --enforce` in `root`: the mode the gate becomes once the debt is repaid. */

@@ -1,0 +1,19 @@
+{
+  "csv": "perf-opt-interleave.csv",
+  "columns": ["id", "name", "class", "backend", "value_ms", "load", "marker", "scale"],
+  "rows": 20,
+  "paper": "the opt-on/opt-off pairs of the RQ1 matrix, read in one window as interleaved rounds",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "what_it_is": "each program row pair compares the same program under std::fvm against std::opt+std::fvm (and std::jit against std::opt+std::jit), read in the same window with the arms interleaved, so the opt gain is a same-round paired ratio",
+  "scale_warning": "these are NOT the matrix bench scale: a1 n=25, a2 max_depth=14, a3 n=11, a4 n=8, b1 size=800 were chosen so the whole set fits one window (fib n=42 alone takes about 28 s, which overran), so b1 fvm reads 3.7 s and a3 0.98 s instead of the 10-20 ms the matrix column targets; use these rows for the opt same-round comparison only, never to fill the matrix fvm/jit columns",
+  "tree": "28d89986dea09806870b972f851e93542257ac04",
+  "revision": "28d89986dea09806870b972f851e93542257ac04",
+  "binary": "v020 pinned binary (out/latest/bin/camel.exe)",
+  "implementation": "Camel v0.2.50",
+  "rounds": { "reps": 8, "discarded": 1, "per_cell_values": 7, "takes": "first and steady per arm", "interleaved": true },
+  "load_at_reading": "22/20/28 (1/5/15 minute load percentage)",
+  "window": "2026-12-02 22:28 .. 22:55 on KOGLER-WORKSTATION",
+  "calibration": { "status": "pending", "note": "the calibration line is produced by the shared template from four measured clocks; this run carries no calibration record, so no line is printed rather than inventing one" },
+  "partial": "5 of 12 programs (a1, a2, a3, a4, b1); b2 (nbody steps=50000), b3 (spectral-norm n=500), b4 (sieve 5000/30), c4 (pfib 30/15) were still reading when this batch landed; a later batch adds them"
+}

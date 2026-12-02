@@ -17,6 +17,7 @@ A1. **构建与环境**。CMake 对"有头文件与 NVRTC、没有 nvcc"的安�
 
 A2. **一张算子表**。今天区域筛选读 `graph_regions.cpp` 的 `operations()`，直接编译路径（`compiler.cpp`）另认 `slice argmax_axis matmul_grad_lhs/rhs permute_inverse cast cast_like` 等——收成一张表，筛选、拒绝、census、编译都问同一处。
 验收：两条路对同一算子的判断永远一致；`tiles::census` 的输出就是这张表的读数。
+同属这一条：形状运行期才知的区域（`test/plans/gpu` 的 `mapped_fusion` 三条红：`:op/slice_sub` 的切片长度运行期才知）——形状编译期可知就放行，不可知就整图留主机、在放置说明里写明理由，不按算子名开特例。
 
 A3. **C2 的算子覆盖**。先用 `tiles::census` 对 C2 跑出实际缺口，再补；预计有 `softmax_cross_entropy` 及其梯度、`adam`/`adam_state`（与 `sgd`）作为逐元素更新、`take`、`slice`、`argmax`、`strict_eq`、relu 反向的 `gt` 与 `cast_like`、`matmul_grad_lhs/rhs`、`float(...)` 一类转换。稠密矩阵乘按"内核生成交给现有系统"走运行时打开的 cuBLAS（今天只有 bf16 走它）；逐元素与归约继续生成。
 验收：census 对 C2 报零缺口；每个新内核有"设备结果与主机逐位或在容差内一致"的用例，`--devices cpu` 也跑同一用例。
