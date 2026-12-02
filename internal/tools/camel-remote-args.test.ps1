@@ -229,25 +229,62 @@ Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $env
 $runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
 Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
 
-# --- -AsMerge: the base is the integration tip, and only a branch on it may read --
+# --- -AsMerge: the tree the merge would have, made here, and read on the host ----------
+# The tip moves every few minutes, so "the branch must already contain the tip" cannot be met and is not
+# asked for: a branch behind the tip reads the merge of itself onto the tip, made by the helper as a
+# commit. Only a conflict or a branch left more than a day behind refuses.
 $asMergeRepo = Join-Path $scratch 'as-merge-repo'
 New-Item -ItemType Directory -Force -Path $asMergeRepo | Out-Null
 function Invoke-AsMergeGit { git -C $asMergeRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+function Set-AsMergeFile { param([string]$Name, [string]$Text); Set-Content -LiteralPath (Join-Path $asMergeRepo $Name) -Value $Text -NoNewline }
 Invoke-AsMergeGit init -q -b integration
-Invoke-AsMergeGit commit -q --allow-empty -m a
+Set-AsMergeFile 'shared.txt' 'base'
+Set-AsMergeFile 'tip.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m a
 $asMergeOld = (git -C $asMergeRepo rev-parse HEAD)
-Invoke-AsMergeGit commit -q --allow-empty -m b
+Set-AsMergeFile 'shared.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m b
 $asMergeTip = (git -C $asMergeRepo rev-parse HEAD)
 Invoke-AsMergeGit checkout -q -b onTip
 Invoke-AsMergeGit commit -q --allow-empty -m c
 $onTip = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch on the integration tip reads against the tip' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip) "$($onTip.Base) $($onTip.Problem)"
+Check 'a branch that already contains the tip reads against the tip, unmerged' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip -and $onTip.Merge -eq '') "$($onTip.Base) $($onTip.Merge) $($onTip.Problem)"
+
 Invoke-AsMergeGit checkout -q -b behind $asMergeOld
-Invoke-AsMergeGit commit -q --allow-empty -m d
+Set-AsMergeFile 'branch.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m d
+$behindHead = (git -C $asMergeRepo rev-parse HEAD)
 $behind = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch whose merge base is not the tip is refused locally, naming both' ($behind.Base -eq '' -and $behind.Problem -like '*rebase onto the current integration tip first*' -and $behind.Problem.Contains($asMergeOld.Substring(0, 12)) -and $behind.Problem.Contains($asMergeTip.Substring(0, 12))) $behind.Problem
+Check 'a branch behind the tip reads the merge of itself onto the tip, not a refusal' ($behind.Problem -eq '' -and $behind.Base -eq $asMergeTip -and $behind.Merge -match '^[0-9a-f]{40}$') "$($behind.Base) $($behind.Merge) $($behind.Problem)"
+Check 'and the reading says which tree that is, both commits named' ($behind.Reading -eq "merge of $($behindHead.Substring(0, 12)) onto $($asMergeTip.Substring(0, 12))") "$($behind.Reading)"
+$mergeParents = @(git -C $asMergeRepo log -1 --format=%P $behind.Merge 2>$null) -split '\s+'
+Check 'the merge names the tip first and the branch second' ($mergeParents.Count -eq 2 -and $mergeParents[0] -eq $asMergeTip -and $mergeParents[1] -eq $behindHead) "parents: $($mergeParents -join ' ')"
+$mergeFiles = @(git -C $asMergeRepo ls-tree --name-only $behind.Merge 2>$null)
+Check 'and its tree holds both sides of the merge' (@($mergeFiles | Where-Object { $_ -eq 'tip.txt' }).Count -eq 1 -and @($mergeFiles | Where-Object { $_ -eq 'branch.txt' }).Count -eq 1) "files: $($mergeFiles -join ', ')"
+
+Invoke-AsMergeGit checkout -q -b clashing $asMergeOld
+Set-AsMergeFile 'shared.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m e
+$clash = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch that does not merge is refused, and the conflicted path is named' ($clash.Base -eq '' -and $clash.Merge -eq '' -and $clash.Problem -like '*conflicted path(s): shared.txt*') "$($clash.Merge) $($clash.Problem)"
+
+# A branch a day behind the tip: the merge would read a tree nobody would land.
+Invoke-AsMergeGit checkout -q -b stale $asMergeOld
+$staleEnv = @{ GIT_AUTHOR_DATE = '2020-01-01T00:00:00+00:00'; GIT_COMMITTER_DATE = '2020-01-01T00:00:00+00:00' }
+$savedAuthor = $env:GIT_AUTHOR_DATE
+$savedCommitter = $env:GIT_COMMITTER_DATE
+$env:GIT_AUTHOR_DATE = $staleEnv.GIT_AUTHOR_DATE
+$env:GIT_COMMITTER_DATE = $staleEnv.GIT_COMMITTER_DATE
+try { Invoke-AsMergeGit commit -q --allow-empty -m f } finally { $env:GIT_AUTHOR_DATE = $savedAuthor; $env:GIT_COMMITTER_DATE = $savedCommitter }
+$stale = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch left more than a day behind the tip is refused, saying how far' ($stale.Base -eq '' -and $stale.Merge -eq '' -and $stale.Problem -like '*day(s) older than the tip*') "$($stale.Merge) $($stale.Problem)"
+
 $missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
-Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
+Check 'a tip that cannot be read here says to fetch' ($missing.Base -eq '' -and $missing.Problem -like '*cannot read origin/integration here; fetch it*') $missing.Problem
 
 # --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
 $baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
