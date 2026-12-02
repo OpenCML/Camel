@@ -15,12 +15,12 @@
  * so the batch needs neither a build nor a plan run (a stub build is passed all the same, and must not
  * be reached). Two lanes, both branched from the same base:
  *
- * The behind lane: its version of `internal/work/page.md` is then superseded on the tip -- the tip takes
- *   the lane's line *and* changes the page's footer, so the tip's version contains the lane's and a true
- *   merge keeps the tip's whole version -- and it adds `internal/work/extra.md`, a real contribution of
- *   its own. Its page is behind, so the lane "needs a human": skipped by default, merged only with
- *   `--allow-revert`, and always printed as `would revert: internal/work/page.md`.
- * The same-content lane: it adds `internal/work/entry.md` with exactly the text the tip already has, so
+ * The behind lane: its version of the page is then superseded on the tip -- the tip takes the lane's line
+ *   *and* changes the page's footer, so the tip's version contains the lane's and a true merge keeps the
+ *   tip's whole version -- and it adds a record of its own, a real contribution of its own. Its page is
+ *   behind, so the lane "needs a human": skipped by default, merged only with `--allow-revert`, and
+ *   always printed as a `would revert:` line naming the page.
+ * The same-content lane: it adds an entry record with exactly the text the tip already has, so
  *   its content is already in the tip: `changes nothing`, and no `would revert:` line.
  *
  * Read from the result: the `would revert:` line names the file and says why; the default run merges
