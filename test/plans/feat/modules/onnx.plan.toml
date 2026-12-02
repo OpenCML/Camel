@@ -1472,7 +1472,7 @@ name = "pass_export_grad_mean"
 desc = "A value and gradient through `mean` over an axis and over all elements export: the gradient rules ask for `tensor:dim` and `tensor:numel` of values that depend on the model input; with static shapes both are constants of the model (no Shape, Gather or Size node)."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_mean_model.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_mean.onnx"', "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_mean.onnx"', "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1521,7 +1521,7 @@ name = "pass_export_grad_matmul_vector"
 desc = "The gradient of matmul exports when an operand is a vector (matrix @ vector, vector @ matrix, vector @ vector): the operand and the incoming gradient get the axis matmul adds for a vector, and the gradient of a vector operand loses it again. Checked by hand against NumPy and on ONNX Runtime."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_matmul_vector_model.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_matmul_vector.onnx"', "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_matmul_vector.onnx"', "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2237,7 +2237,7 @@ name = "pass_export_train_step_vjp"
 desc = "A training step (with_grad + sgd) through a function declared with a custom derivative rule (@vjp<rule>) exports: loss and the two updated parameters; the model contains the rule's operators and nothing derived from the body's `where`."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_vjp_model.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_train_step_vjp.onnx"', "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_train_step_vjp.onnx"', "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2436,7 +2436,7 @@ name = "pass_export_entry.train_step"
 desc = "A training step as `main` (weights as `with` parameters, with_grad, sgd): the weights are inputs (p_w, p_b) and, updated, outputs (output_1_w, output_1_b) next to the loss (output_0)."
 kind = "behavior"
 case = "../../../cases/modules/onnx/entry/train_step.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_train_step.onnx"', "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_train_step.onnx"', "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

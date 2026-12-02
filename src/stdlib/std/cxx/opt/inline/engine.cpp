@@ -448,6 +448,11 @@ MacroOperandGraphs collectMacroOperandGraphs(
             if (!node || node->kind != GCNodeKind::Oper || !node->isMacro()) {
                 continue;
             }
+            const auto *operBody = graph->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
+            if (operBody == nullptr ||
+                !camel::core::OperatorTable::instance().keepsOperandAsCompiled(operBody->oper)) {
+                continue;
+            }
             result.present = true;
             for (auto inputs : {graph->normInputsOf(it.ref()), graph->withInputsOf(it.ref())}) {
                 for (gc_node_ref_t input : inputs) {

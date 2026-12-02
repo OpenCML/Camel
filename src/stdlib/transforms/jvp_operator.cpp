@@ -335,12 +335,12 @@ void registerOperatorMetadata() {
     // two are separate answers here, and both are true.
     camel::core::OperatorTable::instance().set(
         "transforms:jvp",
-        {.pure = true, .readsGraphs = true, .foldable = false});
+        {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
     // `transpose` builds a graph of its own from the one it is handed and touches no resource either,
     // so it states the same reading as `jvp` above: pure, reading the graph, not foldable.
     camel::core::OperatorTable::instance().set(
         "transforms:transpose",
-        {.pure = true, .readsGraphs = true, .foldable = false});
+        {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
     // How a call of each is written: `jvp(f)` and `transpose(f)`, one function and no `with`
     // parameters. Neither has a Camel declaration that could say so -- the result of `jvp` is the
     // forward transform of `f`, the result of `transpose` its reverse transform, and no signature

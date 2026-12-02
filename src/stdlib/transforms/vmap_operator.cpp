@@ -197,7 +197,7 @@ void registerVmapOperatorMetadata() {
     // dependency, not an effect). Pure is not foldable -- the call does something the compiler
     // cannot see from the arguments alone -- which is the pair `jvp` states above.
     camel::core::OperatorTable::instance().set(
-        "transforms:vmap", {.pure = true, .readsGraphs = true, .foldable = false});
+        "transforms:vmap", {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
 }
 
 } // namespace camel::transforms
