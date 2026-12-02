@@ -9,6 +9,7 @@
 #include "camel/runtime/node_kind.h"
 #include "tiles/dtype.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -47,6 +48,8 @@ enum class LoweringKind {
     Fill,
     MatmulGradient,
     Sgd,
+    AdamZeroTrees,
+    AdamUpdateTrees,
     Unary,
     Binary,
     Comparison,
@@ -69,6 +72,10 @@ bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
 /// Whether all leaves of a nonempty static parameter can be bound to device inputs.
 bool supportsStaticParameter(core::type::Type *type);
 bool supportsRuntimeParameter(core::type::Type *type);
+
+/// A solely consumed tensor shape that can specialize a sum_to in the same device region.
+std::optional<runtime::gc_node_ref_t>
+shapeQueryForSumTo(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.

@@ -39,6 +39,7 @@
 #include "tiles/internal/lowering.h"
 #include "tiles/program.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -84,6 +85,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         add("nn:sgd", Kind::Sgd);
+        add("nn:adam_zero_trees", Kind::AdamZeroTrees);
+        add("nn:adam_update_trees", Kind::AdamUpdateTrees);
         tensor(Kind::StaticQuery, {"shape", "numel"});
         add("tensor:cast_like", Kind::CastLike, "cast_like");
         add("tensor:matmul", Kind::Matmul, "matmul");
@@ -174,6 +177,17 @@ bool supportsSgdTree(ty::Type *type) {
                       (deviceArrayType(leaf) &&
                        tensor::tensorFactsOf(leaf).dtype == ty::TypeCode::Float32);
            });
+}
+
+bool supportsAdamTree(ty::Type *type) {
+    return supportsSgdTree(type) && !ty::tree::firstRejectedLeaf(type, [](ty::Type *leaf) {
+               return deviceScalarDType(leaf) != DType::F64;
+           });
+}
+
+bool optimizerTreeRecipe(LoweringKind kind) {
+    return kind == LoweringKind::Sgd || kind == LoweringKind::AdamZeroTrees ||
+           kind == LoweringKind::AdamUpdateTrees;
 }
 
 thread_local size_t extractions = 0;
@@ -1096,7 +1110,7 @@ class Compiler {
         auto indexed          = graphInstance(graph, id, args);
         ty::Type *knownResult = nullptr;
         const auto *recipe    = operatorLowering(oper);
-        if (recipe && recipe->kind == LoweringKind::Sgd) {
+        if (recipe && optimizerTreeRecipe(recipe->kind)) {
             knownResult = graph.node(id)->dataType();
         } else if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
@@ -1827,6 +1841,35 @@ class Compiler {
 };
 } // namespace
 
+std::optional<rt::gc_node_ref_t>
+shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
+    const auto recipe = [&](rt::gc_node_ref_t id) -> const OperatorLowering * {
+        const auto *entry = graph.node(id);
+        return entry && entry->kind == rt::GCNodeKind::Oper
+                   ? operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper)
+                   : nullptr;
+    };
+    const auto *consumer = recipe(node);
+    if (!consumer || consumer->kind != LoweringKind::SumTo)
+        return std::nullopt;
+    const auto inputs = rt::kernelArgumentsOf(graph, node).norm;
+    if (inputs.size() != 2)
+        return std::nullopt;
+    const auto query     = inputs[1];
+    const auto *producer = recipe(query);
+    if (!producer || producer->kind != LoweringKind::StaticQuery || producer->opcode != "shape" ||
+        query == graph.outputNodeRef() || query == graph.exitNodeRef() ||
+        query == graph.returnNodeRef())
+        return std::nullopt;
+    const auto users     = graph.view().successors(query, camel::graph::EdgeKind::Data);
+    const auto arguments = rt::kernelArgumentsOf(graph, query);
+    if (users.size() != 1 || users.front() != node || !arguments.with.empty() ||
+        arguments.norm.size() != 1 ||
+        !supportsParameterLeaf(graph.node(arguments.norm.front())->dataType(), false))
+        return std::nullopt;
+    return query;
+}
+
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
     rt::fact::FactStore &facts, bool invocationShapes) {
@@ -1887,9 +1930,14 @@ std::string operatorEligibility(
         if (!output.isStaticShape() &&
             (!invocationShapes || !supportsParameterLeaf(outputType, false)))
             return "unresolved_type";
+        const auto shapeOfInput = invocationShapes ? shapeQueryForSumTo(graph, id) : std::nullopt;
         bool deferred = false;
         for (size_t i = 0; i < inputs.size(); ++i) {
             const auto ref   = inputs[i];
+            if (shapeOfInput == ref) {
+                deferred = true;
+                continue;
+            }
             const auto *node = graph.node(ref);
             auto *type       = node->dataType();
             const auto input = tensor::tensorFactsOf(type);

@@ -412,25 +412,65 @@ SegmentAnalysis analyzeRegions(
             }
         }
     }
-    auto regions = partitionRegions(nodes);
-    bool repartition = false;
-    for (const auto &region : regions) {
-        // If an intervening dependency prevents the merger, leave the projection on the host.
-        if (!std::all_of(region.members.begin(), region.members.end(), [&](size_t id) {
-                return inputProjections[id];
-            }))
-            continue;
-        for (auto id : region.members) {
-            nodes[id].eligible   = false;
-            inputProjections[id] = false;
+    std::vector<std::pair<size_t, size_t>> shapeAttributes;
+    if (specializeShapes && scopes) {
+        for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
+            if (!nodes[id].eligible || !scopes->covers(graph, id))
+                continue;
+            const auto query = shapeQueryForSumTo(graph, id);
+            if (!query)
+                continue;
+            if (!scopes->covers(graph, *query) || insideLoop[*query] ||
+                nodes[*query].control != nodes[id].control) {
+                nodes[id].eligible = false;
+                reasons[id]        = "unresolved_index_instance";
+                continue;
+            }
+            nodes[*query].eligible = true;
+            shapeAttributes.emplace_back(*query, id);
         }
-        repartition = true;
     }
-    if (repartition)
+
+    std::vector<Segment> regions;
+    bool repartition;
+    do {
+        repartition = false;
         regions = partitionRegions(nodes);
+        std::vector<size_t> regionOf(shapeAttributes.empty() ? 0 : nodes.size(), SIZE_MAX);
+        for (size_t r = 0; r < regions.size(); ++r) {
+            const auto &members = regions[r].members;
+            // Projections need a device consumer. A shape attribute must stay with its
+            // own consumer so the compiler never transfers the integer list.
+            const bool projectionsOnly =
+                std::ranges::all_of(members, [&](size_t id) { return inputProjections[id]; });
+            if (projectionsOnly) {
+                for (auto id : members) {
+                    nodes[id].eligible   = false;
+                    inputProjections[id] = false;
+                }
+                repartition = true;
+            } else if (!regionOf.empty()) {
+                for (auto id : members)
+                    regionOf[id] = r;
+            }
+        }
+        for (const auto [query, consumer] : shapeAttributes) {
+            if (!nodes[query].eligible ||
+                (regionOf[query] != SIZE_MAX && regionOf[query] == regionOf[consumer]))
+                continue;
+            nodes[query].eligible    = false;
+            nodes[consumer].eligible = false;
+            reasons[consumer]        = "unresolved_index_instance";
+            repartition              = true;
+        }
+    } while (repartition);
+
     for (size_t id = 0; id < nodes.size(); ++id)
         if (inputProjections[id])
             reasons[id].clear();
+    for (const auto &relation : shapeAttributes)
+        if (nodes[relation.first].eligible)
+            reasons[relation.first].clear();
     // The boundary answer comes from the residency conclusion, not from the partition: the
     // partition says which nodes form a segment, and the conclusion says what crosses its boundary
     // (`tiles/internal/residency.h`).

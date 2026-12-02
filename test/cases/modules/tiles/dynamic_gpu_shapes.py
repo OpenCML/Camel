@@ -21,8 +21,8 @@ EXPECTED = [
 ]
 
 
-def run(device, mode, *passes, status=0):
-    args = [EXE, '--devices', device, '--arg', f'mode={mode}', CASE, 'std::macro', *passes]
+def run(device, mode, *passes, status=0, case=CASE):
+    args = [EXE, '--devices', device, '--arg', f'mode={mode}', case, 'std::macro', *passes]
     env = dict(os.environ, CAMEL_HOME=str(Path(EXE).resolve().parents[1]))
     if device != 'cpu':
         env.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stdout')
@@ -45,19 +45,28 @@ def check_graph():
     assert re.search(r'label="tiles:run_preferred_resident"[^\n]*Device<f32\[\.\.\.\]>', graph)
 
 
-def device():
+def library_matmul_available():
     # The driver can be installed without cuBLAS. Query an actual launch to distinguish
     # that configuration from an accidental host replay of every ordinary function call.
     calibration = run('0', 4, 'std::nvm')
     report = next(json.loads(line) for line in calibration.splitlines() if line.startswith('{"'))
     actual = report['optimized']['executed_implementations']
     assert actual in (['cublas_f32'], ['standard']), actual
+    return actual == ['cublas_f32']
+
+
+def cublas_calls(result):
+    return len(re.findall(r'function[^\n]*\bcublasGemmEx\b[^\n]*called', result, re.I))
+
+
+def device():
+    library = library_matmul_available()
     for mode, products in enumerate((2, 6, 1)):
         result = run('0', mode, 'tiles::compile', 'std::nvm')
         check_values(result, EXPECTED[mode])
-        calls = re.findall(r'function[^\n]*\bcublasGemmEx\b[^\n]*called', result, re.I)
-        assert len(calls) == products * actual.count('cublas_f32'), (mode, actual, calls)
-        print(f'mode={mode} cuBLAS calls={len(calls)}')
+        calls = cublas_calls(result)
+        assert calls == products * library, (mode, library, calls)
+        print(f'mode={mode} cuBLAS calls={calls}')
     error = run('0', 3, 'tiles::compile', 'std::nvm', status=1)
     for detail in ('GpuScopeNoDeviceProgram', CASE.name + ':9:14', "scope 'product/tiles.region/0'",
                    "operator 'tensor:matmul'", 'rank >= 2'):
@@ -65,12 +74,13 @@ def device():
     check_values(error, [])
 
 
-if ARGS == ['cpu']:
-    check_graph()
-    for mode, values in enumerate(EXPECTED):
-        check_values(run('cpu', mode, 'tiles::compile', 'std::nvm'), values)
-elif ARGS == ['gpu']:
-    device()
-else:
-    raise SystemExit('usage: dynamic_gpu_shapes.py [--camel PATH] cpu|gpu')
-print('dynamic GPU shapes passed on ' + ARGS[0])
+if __name__ == '__main__':
+    if ARGS == ['cpu']:
+        check_graph()
+        for mode, values in enumerate(EXPECTED):
+            check_values(run('cpu', mode, 'tiles::compile', 'std::nvm'), values)
+    elif ARGS == ['gpu']:
+        device()
+    else:
+        raise SystemExit('usage: dynamic_gpu_shapes.py [--camel PATH] cpu|gpu')
+    print('dynamic GPU shapes passed on ' + ARGS[0])
