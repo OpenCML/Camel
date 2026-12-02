@@ -18,6 +18,12 @@
  * changes what runs. Two blocks that differ only in which scheduling pass they name are one
  * program, which is the point of the reading.
  *
+ * The program is `case` when the block writes one, and otherwise the first word of `args` that is
+ * not an option and names a file -- the perf plans write the program as their first argument and no
+ * `case` at all. A block that names a program neither way is left out by name, with what it lacks:
+ * a reading must not end in a crash, and a block silently missing from the counts makes the
+ * reading's size a guess.
+ *
  * The plan tree is read rather than the case tree because `test/plans/**` is the record of how a
  * case is run -- its case, its arguments, its environment, the pass list in front of the back end --
  * and a case read on its own has no one command line. Every case measured must be under
@@ -247,6 +253,38 @@ function reasonToLeaveOut(test) {
 }
 
 /**
+ * The file a block's command line runs: `case` when the block writes one, otherwise the first word of
+ * `args` that is neither an option (`-E`, `--arg`) nor a pass (`std::fvm`) nor an option's value
+ * (`n=3`) and that names a file, read from the plan's directory and then from the repository root.
+ * `null` when the block names one neither way: the caller puts that block on an `[EXCLUDED]` line
+ * with its name, because a block that cannot be read is not a program that agreed.
+ */
+function programOf(planPath, test) {
+    if (typeof test.case === 'string' && test.case.trim() !== '') {
+        return { path: path.resolve(path.dirname(planPath), test.case), from: 'case' }
+    }
+    for (const word of (test.args || []).map(String)) {
+        if (!word || word.startsWith('-') || word.includes('::') || word.includes('=')) continue
+        for (const base of [path.dirname(planPath), REPO_ROOT]) {
+            const full = path.resolve(base, word)
+            try {
+                if (fs.statSync(full).isFile()) return { path: full, from: 'args' }
+            } catch {
+                /* not a file beside the plan or at the root; try the next word */
+            }
+        }
+    }
+    return null
+}
+
+/// Whether a word of an expanded command line is the program: `case` is expanded to its absolute
+/// path, and a word the block wrote as a path resolves against the plan's directory or the root.
+function isProgramWord(word, programPath, planPath) {
+    if (typeof word !== 'string') return false
+    return [REPO_ROOT, path.dirname(planPath)].some((base) => path.resolve(base, word) === programPath)
+}
+
+/**
  * Every program the plan tree declares, deduplicated by the command line that is not its scheduling
  * pass, in plan order; and the count of every reason a block declared none.
  */
@@ -281,9 +319,15 @@ function selectPrograms() {
                 exclude(reason)
                 continue
             }
-            const casePath = path.resolve(path.dirname(planPath), test.case)
+            const program = programOf(planPath, test)
+            const block = `${relative(planPath)}#${test.name}`
+            if (!program) {
+                exclude('the block names no program (no `case`, and no argument of it names a file)', block)
+                continue
+            }
+            const casePath = program.path
             if (!isInside(CASES_ROOT, casePath)) {
-                exclude('the case is not under test/cases/')
+                exclude('the case is not under test/cases/', relative(casePath))
                 continue
             }
             let expanded
@@ -293,7 +337,7 @@ function selectPrograms() {
                 exclude('an argument did not expand')
                 continue
             }
-            const at = expanded.indexOf(casePath)
+            const at = expanded.findIndex((word) => isProgramWord(word, casePath, planPath))
             if (at < 0) {
                 exclude('the case is not one whole argument of the command line')
                 continue
@@ -329,7 +373,6 @@ function selectPrograms() {
             }
             const prefix = terminalAt >= 0 ? trailing.filter((_, index) => index !== terminalAt) : [...trailing]
             const key = `${casePath}\u0000${[...leading, '|', ...prefix].join('\u0000')}`
-            const block = `${relative(planPath)}#${test.name}`
             const known = programs.get(key)
             if (known) {
                 known.blocks.push(block)
