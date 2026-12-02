@@ -168,11 +168,11 @@ std::string planKey(const Program &p, ScheduleOptions options) {
     return key.finish();
 }
 struct Entry {
-    std::string key, source;
+    std::shared_ptr<const GeneratedCuda> code;
     std::vector<Launch> launches;
     size_t retainedBytes() const {
-        size_t total = sizeof(Entry) + key.capacity() + source.capacity() +
-                       launches.capacity() * sizeof(Launch);
+        size_t total = sizeof(Entry) + sizeof(GeneratedCuda) + code->key.capacity() +
+                       code->source.capacity() + launches.capacity() * sizeof(Launch);
         for (const auto &s : launches)
             total += s.name.capacity() + s.implementation.capacity() +
                      (s.members.capacity() + s.outputs.capacity()) * sizeof(size_t);
@@ -197,16 +197,17 @@ kernel::GenerationCacheStats kernel::generationCacheStats() {
 }
 
 void generate(Program &p, ScheduleOptions options, InputBindings bindings) {
+    p.replaceSource({});
     validate(p, bindings);
     auto key = planKey(p, options);
     auto &c  = cache();
     {
         std::lock_guard lock(c.mutex);
         const auto found = std::find_if(c.entries.begin(), c.entries.end(), [&](const auto &e) {
-            return e.key == key;
+            return e.code->key == key;
         });
         if (found != c.entries.end()) {
-            p.source   = found->source;
+            p.generated_ = found->code;
             p.launches = found->launches;
             c.entries.splice(c.entries.begin(), c.entries, found);
             ++c.hits;
@@ -218,17 +219,22 @@ void generate(Program &p, ScheduleOptions options, InputBindings bindings) {
     // Expensive printing does not hold the shared cache lock. Duplicate racing
     // misses are harmless; only one copy will be retained below.
     schedule(p, options, bindings);
-    kernel::emitCUDA(p);
+    auto source = kernel::emitCUDA(p);
     validatePlan(p, bindings);
-    Entry entry{std::move(key), p.source, p.launches};
+    p.generated_ =
+        std::make_shared<const GeneratedCuda>(GeneratedCuda{std::move(key), std::move(source)});
+    Entry entry{p.generated_, p.launches};
     const auto retained = entry.retainedBytes();
     if (retained > maxRetainedBytes)
         return;
     std::lock_guard lock(c.mutex);
-    if (std::any_of(c.entries.begin(), c.entries.end(), [&](const auto &e) {
-            return e.key == entry.key;
-        }))
+    const auto found = std::find_if(c.entries.begin(), c.entries.end(), [&](const auto &e) {
+        return e.code->key == entry.code->key;
+    });
+    if (found != c.entries.end()) {
+        p.generated_ = found->code;
         return;
+    }
     while (!c.entries.empty() &&
            (c.entries.size() >= maxEntries || c.retainedBytes > maxRetainedBytes - retained)) {
         c.retainedBytes -= c.entries.back().retainedBytes();

@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 03, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -298,11 +298,11 @@ void testConcurrentSubmissions() {
         generate(p);
         // A private source identity guarantees a cold key relative to earlier
         // tests while keeping both concurrent callers' programs identical.
-        p.source += "\n// async native concurrent publication acceptance\n";
+        p.replaceSource(p.source() + "\n// async native concurrent publication acceptance\n");
         if (i == 0)
-            source = p.source;
+            source = p.source();
         else
-            check(source == p.source, "different input payloads changed the compiled source");
+            check(source == p.source(), "different input payloads changed the compiled source");
         programs[i] = std::make_shared<const Program>(std::move(p));
     }
     SubmittedProgram submitted[2];
@@ -336,7 +336,7 @@ void testConcurrentSubmissions() {
         std::lock_guard lock(backend->mutex);
         size_t matches = 0;
         for (const auto &entry : backend->cache)
-            if (entry->source == source)
+            if (entry->source() == source)
                 ++matches;
         check(matches == 1, "concurrent compilation published duplicate cache entries");
     }

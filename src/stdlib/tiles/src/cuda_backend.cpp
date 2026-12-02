@@ -7,6 +7,7 @@
 #include "camel/execute/devices.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/profile_hooks.h"
+#include "tiles/program.h"
 
 #include <cstdint>
 #include <memory>
@@ -288,8 +289,17 @@ Backend::Backend(MemoryPolicy policy)
     hostPool_.bindContext(context);
 }
 Compiled::Compiled(
-    Api &api, CUcontext context, const std::string &source, const std::vector<std::string> &options)
-    : api(api), context(context), source(source), options(options) {}
+    Api &api, CUcontext context, const std::string &source, const std::vector<std::string> &options,
+    std::shared_ptr<const GeneratedCuda> code)
+    : api(api), context(context), generated(std::move(code)),
+      rawSource(generated ? std::string{} : source), options(options) {}
+const std::string &Compiled::source() const { return generated ? generated->source : rawSource; }
+bool Compiled::matches(
+    const std::string &source, const std::shared_ptr<const GeneratedCuda> &code) const {
+    if (generated && code)
+        return generated == code || generated->key == code->key;
+    return !generated && !code && rawSource == source;
+}
 Compiled::~Compiled() {
     if (module && api.cuCtxPushCurrent(context) == CUDA_SUCCESS) {
         api.cuModuleUnload(module);
@@ -380,21 +390,26 @@ std::vector<std::string> Backend::compileOptions() const {
         "--prec-sqrt=true",
         "--ftz=false"};
 }
-bool Backend::cached(const std::string &source) {
+bool Backend::cached(const Program &program) {
     const auto options = compileOptions();
     std::lock_guard lock(mutex);
     return std::any_of(cache.begin(), cache.end(), [&](const auto &entry) {
-        return entry->source == source && entry->options == options;
+        return entry->options == options &&
+               entry->matches(program.source(), program.generatedCuda());
     });
 }
-ModuleLease Backend::module(const std::string &source) {
+ModuleLease Backend::module(const std::string &source) { return module(source, {}); }
+ModuleLease Backend::module(const Program &program) {
+    return module(program.source(), program.generatedCuda());
+}
+ModuleLease Backend::module(const std::string &source, std::shared_ptr<const GeneratedCuda> code) {
     const auto options = compileOptions();
     // Device, context and NVRTC library are fixed for this backend's lifetime.
     // Hold the cache lock only for lookup/publication, never for compilation or
     // execution. Each caller activates its context on its own thread.
     auto find = [&]() -> std::shared_ptr<Compiled> {
         for (size_t i = 0; i < cache.size(); ++i) {
-            if (cache[i]->source != source || cache[i]->options != options)
+            if (cache[i]->options != options || !cache[i]->matches(source, code))
                 continue;
             auto found = cache[i];
             std::rotate(cache.begin() + i, cache.begin() + i + 1, cache.end());
@@ -443,7 +458,7 @@ ModuleLease Backend::module(const std::string &source) {
     api.check(api.nvrtcGetPTXSize(program, &size), "get PTX size");
     std::string ptx(size, '\0');
     api.check(api.nvrtcGetPTX(program, ptx.data()), "get PTX");
-    auto compiled = std::make_shared<Compiled>(api, context, source, options);
+    auto compiled = std::make_shared<Compiled>(api, context, source, options, code);
     Current current(api, context);
     api.check(api.cuModuleLoadData(&compiled->module, ptx.data()), "load PTX");
     std::shared_ptr<Compiled> evicted;

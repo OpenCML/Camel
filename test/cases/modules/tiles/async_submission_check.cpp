@@ -943,6 +943,57 @@ void testOwnershipAndFaultWithoutOutputs() {
     std::cout << "tiles async ownership: empty consumers, eviction, early drop and cross-thread "
                  "cleanup passed\n";
 }
+void testGeneratedModuleCache() {
+    auto backend = std::make_shared<Backend>();
+    Current current(backend->api, backend->context);
+    Program program;
+    program.nodes = {
+        {.op = "input", .scalarBits = std::bit_cast<uint64_t>(2.0), .dtype = DType::F64},
+        {.op = "constant64", .attributes = {std::bit_cast<int64_t>(3.0)}, .dtype = DType::F64},
+        {.op = "scalar_add", .inputs = {0, 1}, .dtype = DType::F64}};
+    program.outputs = {2};
+    generate(program);
+    const auto original = backend->module(program);
+
+    auto rebound = program;
+    rebound.nodes[0].scalarBits = std::bit_cast<uint64_t>(-7.0);
+    generate(rebound);
+    require(rebound.generatedCuda() == program.generatedCuda() && backend->cached(rebound) &&
+                backend->module(rebound).compiled == original.compiled,
+            "generated module cache depended on invocation data");
+
+    auto alternate = program;
+    generate(alternate, {.parallelMax = false});
+    require(alternate.source() == program.source() && !backend->cached(alternate) &&
+                backend->module(alternate).compiled != original.compiled,
+            "same CUDA source aliased a different structural compilation key");
+
+    auto raw = program;
+    raw.replaceSource(raw.source());
+    require(!raw.generatedCuda() && !backend->cached(raw) &&
+                backend->module(raw).compiled != original.compiled,
+            "manual CUDA source reused generated module identity");
+    raw.replaceSource(raw.source() + "\n// raw replacement\n");
+    const auto manual = backend->module(raw);
+    require(manual.compiled->source() == raw.source() && backend->module(raw).compiled == manual.compiled,
+            "manual CUDA source did not retain the raw fallback");
+
+    auto other = program;
+    for (int64_t i = 0; i < 34; ++i) {
+        other.nodes[1].attributes[0] = std::bit_cast<int64_t>(static_cast<double>(100 + i));
+        generate(other);
+    }
+    auto regenerated = program;
+    generate(regenerated);
+    require(regenerated.generatedCuda() != program.generatedCuda() && backend->cached(regenerated) &&
+                backend->module(regenerated).compiled == original.compiled,
+            "regenerating an evicted artifact changed its module key");
+
+    original.compiled->options.back() = "--ftz=true";
+    require(!backend->cached(program) && backend->module(program).compiled != original.compiled,
+            "generated identity allowed reuse across NVRTC options");
+    std::cout << "tiles module cache: structural identities, invocation binding and raw fallback passed\n";
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -968,10 +1019,14 @@ int main(int argc, char **argv) {
             testAdamRatesGuard();
             return 0;
         }
+        if (argc == 2 && std::string_view(argv[1]) == "--generated-module-cache") {
+            testGeneratedModuleCache();
+            return 0;
+        }
         if (argc != 1)
             throw std::invalid_argument(
                 "usage: tiles-async-check [--allocation-failures|--adam-temporaries|"
-                "--resident-view|--scalar-cache|--adam-rates]");
+                "--resident-view|--scalar-cache|--adam-rates|--generated-module-cache]");
         runMemoryPoolChecks();
         testAdamTemporarySlots();
         testNativeGemm();
@@ -981,6 +1036,7 @@ int main(int argc, char **argv) {
         testResidentView();
         testScalarUploadCache();
         testAdamRatesGuard();
+        testGeneratedModuleCache();
         testFaultChain();
         testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();

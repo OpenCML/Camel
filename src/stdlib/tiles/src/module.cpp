@@ -216,7 +216,7 @@ std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Cont
                 std::to_string(segments[i].call) +
                 "), inputs unbound: the call that runs it binds them\n";
         if (canCompileRegionTemplate(segments[i].graph, ctx.facts()))
-            text += compileTypes(segments[i].graph, ctx.facts()).source + "\n";
+            text += compileTypes(segments[i].graph, ctx.facts()).source() + "\n";
         else
             text += "// CUDA source specializes from the invocation shapes\n";
     }
@@ -252,7 +252,7 @@ slot_t sourceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return td::toSlot(
                 ::String::from(segmentSourceReport(segments, ctx), core::mm::autoSpace()));
         auto program = prepare(with, norm, ctx);
-        return td::toSlot(::String::from(program.source, core::mm::autoSpace()));
+        return td::toSlot(::String::from(program.source(), core::mm::autoSpace()));
     });
 }
 slot_t inspectKernel(ArgsView &with, ArgsView &norm, Context &ctx) {

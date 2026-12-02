@@ -21,6 +21,11 @@
 #include <string_view>
 #include <vector>
 
+namespace camel::tiles {
+struct GeneratedCuda;
+struct Program;
+} // namespace camel::tiles
+
 namespace camel::tiles::cuda_detail {
 class Library {
     void *handle_   = nullptr;
@@ -103,12 +108,15 @@ struct Current {
 struct Compiled {
     Api &api;
     CUcontext context;
-    std::string source;
+    const std::shared_ptr<const GeneratedCuda> generated;
+    const std::string rawSource;
     std::vector<std::string> options;
     CUmodule module = nullptr;
     Compiled(
         Api &api, CUcontext context, const std::string &source,
-        const std::vector<std::string> &options);
+        const std::vector<std::string> &options, std::shared_ptr<const GeneratedCuda> generated);
+    const std::string &source() const;
+    bool matches(const std::string &source, const std::shared_ptr<const GeneratedCuda> &code) const;
     ~Compiled();
     Compiled(const Compiled &) = delete;
 };
@@ -328,7 +336,8 @@ class Backend : public std::enable_shared_from_this<Backend> {
     explicit Backend(MemoryPolicy policy = {});
     ~Backend();
     std::vector<std::string> compileOptions() const;
-    bool cached(const std::string &source);
+    bool cached(const Program &program);
+    ModuleLease module(const Program &program);
     ModuleLease module(const std::string &source);
     MemoryPool &pool(PoolKind kind) noexcept;
     std::shared_ptr<ReadyScalar> readyScalar(ScalarUploadKey key);
@@ -341,6 +350,7 @@ class Backend : public std::enable_shared_from_this<Backend> {
     void disableReuse() noexcept;
 
   private:
+    ModuleLease module(const std::string &source, std::shared_ptr<const GeneratedCuda> code);
     struct ScalarEntry {
         ScalarUploadKey key{};
         std::shared_ptr<ReadyScalar> value;

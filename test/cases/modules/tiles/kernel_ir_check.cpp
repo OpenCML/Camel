@@ -352,8 +352,8 @@ void checkAdamLeaf() {
     const auto &stage = p.launches.at(0);
     if (p.launches.size() != 1 || stage.implementation != "adam_leaf" ||
         stage.outputs != p.outputs || p.storage.slots[stage.node] != SIZE_MAX ||
-        p.source.find("__dsqrt_rn(") == std::string::npos ||
-        p.source.find("__ddiv_rn(") == std::string::npos)
+        p.source().find("__dsqrt_rn(") == std::string::npos ||
+        p.source().find("__ddiv_rn(") == std::string::npos)
         throw std::runtime_error(
             "Adam leaf must be one device pass over independent result buffers");
     const auto run = execute(p);
@@ -551,12 +551,12 @@ void checkMatrixContracts() {
     inst.output={.coords={m,n},.mode=sem::WriteMode::Combine};inst.law=0;
     p.nodes[2].indexing=inst;
     generate(p);
-    const auto original=p.source;
+    const auto original=p.source();
     const auto before=generationCacheStats();
     auto transposed=p;
     transposed.nodes[2].indexing->norm[0].coords={k,m};
     generate(transposed);
-    if(generationCacheStats().misses!=before.misses+1 || transposed.source==original)
+    if(generationCacheStats().misses!=before.misses+1 || transposed.source()==original)
         throw std::runtime_error("core access map was ignored by generation or cache");
     auto originalLaunch=p.launches.front(), transposedLaunch=transposed.launches.front();
     const auto originalBody=matmulBody(p,originalLaunch), transposedBody=matmulBody(transposed,transposedLaunch);
@@ -623,7 +623,7 @@ void checkPointwiseContracts() {
     transposed.nodes[1].indexing->norm[1].coords={col,row};
     const auto before=generationCacheStats();
     generate(transposed);
-    if(transposed.source==p.source || generationCacheStats().misses!=before.misses+1)
+    if(transposed.source()==p.source() || generationCacheStats().misses!=before.misses+1)
         throw std::runtime_error("pointwise core map ignored by source cache");
     if(pointwiseAddress(transposed,transposed.nodes[1],0,IndexExpr(1)).evaluate({})!=1 ||
        pointwiseAddress(transposed,transposed.nodes[1],1,IndexExpr(1)).evaluate({})!=2 ||
@@ -684,7 +684,7 @@ void checkReductionContracts() {
     generate(p);
     auto transposed=p;transposed.nodes[1].indexing->norm[0].coords={col,row};
     const auto before=generationCacheStats();generate(transposed);
-    if(p.source==transposed.source || generationCacheStats().misses!=before.misses+1 ||
+    if(p.source()==transposed.source() || generationCacheStats().misses!=before.misses+1 ||
        !canonicalAxisReduction(p,p.nodes[1]) || canonicalAxisReduction(transposed,transposed.nodes[1]))
         throw std::runtime_error("reduction access map ignored by source or row eligibility");
     for(size_t output=0;output<2;++output)
@@ -743,7 +743,7 @@ void checkGeneralReductions() {
         auto &inst=*changed.nodes[1].indexing;
         std::swap(inst.norm[0].coords[0],inst.norm[0].coords[2]);
         const auto before=generationCacheStats();generate(changed);
-        if(p.source==changed.source || generationCacheStats().misses!=before.misses+1)
+        if(p.source()==changed.source() || generationCacheStats().misses!=before.misses+1)
             throw std::runtime_error("general reduction maps not represented in CUDA/cache");
         const size_t width=to?4:12, rows=to?3:1;
         for(size_t row=0;row<rows;++row) for(size_t r=0;r<width;++r) {

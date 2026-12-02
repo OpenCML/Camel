@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Dec. 02, 2026
+ * Updated: Dec. 03, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -65,7 +65,7 @@ void checkIntegerView() {
     for (const bool fuse : {false, true}) {
         generate(p, {.fuseElementwise = fuse});
         if (p.launches.size() != (fuse ? size_t(1) : size_t(2)) ||
-            p.source.find("reinterpret_cast<long long*>") == std::string::npos)
+            p.source().find("reinterpret_cast<long long*>") == std::string::npos)
             throw std::runtime_error("i64 view lost its typed loads and stores in CUDA source");
         std::vector<kernel::SerialBuffer> buffers;
         for (const auto &node : p.nodes)

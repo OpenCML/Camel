@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Function;
@@ -92,6 +93,11 @@ struct StoragePlan {
     std::vector<size_t> slots; // Node -> physical allocation; SIZE_MAX means register-only.
     std::vector<size_t> bytes;
 };
+// One process-local code generation result. The structural key excludes invocation values.
+struct GeneratedCuda {
+    std::string key;
+    std::string source;
+};
 struct Program {
     struct OperatorContract {
         std::string uri;
@@ -103,7 +109,6 @@ struct Program {
     std::vector<OperatorContract> contracts; // No graph or collector pointers.
     std::vector<Node> nodes;
     std::vector<size_t> outputs = {0}; // Ordered tensor leaves of the Camel result.
-    std::string source;
     std::vector<Launch> launches;
     StoragePlan storage;
     size_t graphFactInstances = 0, specializedInstances = 0;
@@ -111,6 +116,18 @@ struct Program {
     // delimit the ranges in parameterInputs. Constants and captures are not invocation bindings.
     std::vector<size_t> parameterInputs;
     std::vector<size_t> parameterInputCounts;
+
+    const std::string &source() const { return generated_ ? generated_->source : rawSource_; }
+    const std::shared_ptr<const GeneratedCuda> &generatedCuda() const { return generated_; }
+    void replaceSource(std::string source) {
+        generated_.reset();
+        rawSource_ = std::move(source);
+    }
+
+  private:
+    friend void generate(Program &, ScheduleOptions, InputBindings);
+    std::shared_ptr<const GeneratedCuda> generated_;
+    std::string rawSource_;
 };
 
 // A recurrence owns its subprogram and exact iteration values. Body inputs correspond to

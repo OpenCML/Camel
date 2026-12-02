@@ -209,7 +209,7 @@ void checkIntegerArrayBindings(core::context::Context &context) {
     const auto bound =
         compile(function, {{residentValue, DeviceType::get(arrayType)}, rate}, context.facts());
     if (host.parameterInputs != bound.parameterInputs || host.outputs != bound.outputs ||
-        host.source != bound.source ||
+        host.source() != bound.source() ||
         host.nodes.at(host.parameterInputs.at(0)).integerData != std::vector<int64_t>{number} ||
         bound.nodes.at(bound.parameterInputs.at(0)).resident != resident)
         throw std::runtime_error("integer array placement changed the region's input slots");

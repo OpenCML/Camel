@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 15, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 03, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -118,7 +118,7 @@ void checkLoopSourceCache() {
     rebound.nodes[2].data = {6};
     const auto beforeRebind = kernel::generationCacheStats();
     generate(rebound);
-    if (kernel::generationCacheStats().hits != beforeRebind.hits + 1 || rebound.source != original.source)
+    if (kernel::generationCacheStats().hits != beforeRebind.hits + 1 || rebound.source() != original.source())
         throw std::runtime_error("loop runtime inputs changed source cache identity");
     auto mutationRejected = [&](auto mutate, const char *reason) {
         auto changed = original;
@@ -159,11 +159,11 @@ void checkLoopSourceCache() {
         return count;
     };
     for (const auto *program : {&original, &longer})
-        if (occurrences(program->source, "for(unsigned long long k_iteration=") != 1 ||
-            occurrences(program->source, "__fadd_rn(") != 1)
+        if (occurrences(program->source(), "for(unsigned long long k_iteration=") != 1 ||
+            occurrences(program->source(), "__fadd_rn(") != 1)
             throw std::runtime_error("loop source expanded its arithmetic by trip count");
-    if (original.source.find("k_iteration<2ULL") == std::string::npos ||
-        longer.source.find("k_iteration<3ULL") == std::string::npos)
+    if (original.source().find("k_iteration<2ULL") == std::string::npos ||
+        longer.source().find("k_iteration<3ULL") == std::string::npos)
         throw std::runtime_error("loop source lost the exact device trip count");
     auto mutationMisses = [&](auto mutate, bool changesSource) {
         auto changed = original;
@@ -173,7 +173,7 @@ void checkLoopSourceCache() {
         const auto before = kernel::generationCacheStats();
         generate(changed);
         if (kernel::generationCacheStats().misses != before.misses + 1 ||
-            (changesSource && changed.source == original.source))
+            (changesSource && changed.source() == original.source()))
             throw std::runtime_error("loop structure reused an incompatible source cache entry");
     };
     // Adjacent integers above 2^53 must differ even though float(k) rounds alike.
@@ -551,15 +551,17 @@ int main() {
         scalarCode.nodes.push_back(Node{.op="scalar_add", .shape={}, .inputs={0,1}, .dtype=DType::F64});
         scalarCode.outputs = {2};
         generate(scalarCode);
-        const auto firstSource = scalarCode.source;
+        const auto firstSource = scalarCode.source();
+        const auto firstArtifact = scalarCode.generatedCuda();
         const auto firstStats = kernel::generationCacheStats();
         scalarCode.nodes[0].scalarBits = 0x4000000000000000ULL;
         generate(scalarCode);
-        if (kernel::generationCacheStats().hits != firstStats.hits + 1 || scalarCode.source != firstSource)
+        if (!firstArtifact || scalarCode.generatedCuda() != firstArtifact ||
+            kernel::generationCacheStats().hits != firstStats.hits + 1 || scalarCode.source() != firstSource)
             throw std::runtime_error("runtime scalar changed source-template identity");
         scalarCode.nodes[1].attributes[0] = 0x4000000000000000LL;
         generate(scalarCode);
-        if (kernel::generationCacheStats().misses != firstStats.misses + 1 || scalarCode.source == firstSource)
+        if (kernel::generationCacheStats().misses != firstStats.misses + 1 || scalarCode.source() == firstSource)
             throw std::runtime_error("graph literal reused incompatible source template");
         const auto beforePermission = kernel::generationCacheStats();
         scalarCode.nodes.back().permissions = camel::core::sem::kContract;
@@ -615,7 +617,7 @@ int main() {
         rejects(mappedRow, [](auto &){}, "invalid row region plan");
         generate(mappedRow);
         if(mappedRow.launches.size()<2 || mappedRow.launches[0].implementation!="parallel_max" ||
-           mappedRow.source==rowPlan.source)
+           mappedRow.source()==rowPlan.source())
             throw std::runtime_error("noncanonical reduction incorrectly reused row-local loads");
         std::cout << "tiles row region: shared values and invalid launch mutations checked\n";
         maximumPlan.nodes[1].indexing.reset();
@@ -676,7 +678,7 @@ int main() {
                          {.op="add", .inputs={2,0}, .permissions=sem::kContract}};
         guarded.outputs = {3};
         generate(guarded);
-        if (guarded.source.find("=fmaf(") != std::string::npos)
+        if (guarded.source().find("=fmaf(") != std::string::npos)
             throw std::runtime_error("contracted arithmetic without a core declaration");
         const std::string opaqueUri = "tilestest:opaque";
         const auto opaqueId = operators.intern(opaqueUri);
@@ -685,7 +687,7 @@ int main() {
         guarded.contracts.push_back({.uri=opaqueUri, .key=opaque.key, .declaration=operators.semantics(opaqueId)});
         guarded.nodes[2].semantic = guarded.nodes[3].semantic = 0;
         generate(guarded);
-        if (guarded.source.find("=fmaf(") != std::string::npos)
+        if (guarded.source().find("=fmaf(") != std::string::npos)
             throw std::runtime_error("contracted an opaque operator");
         opaque.key.minor = 1;
         opaque.numeric.cls = sem::NumericClass::CorrectlyRounded;
@@ -695,7 +697,7 @@ int main() {
         guarded.contracts[0].key = opaque.key;
         guarded.contracts[0].declaration = operators.semantics(opaqueId);
         generate(guarded);
-        if (guarded.source.find("=fmaf(") == std::string::npos)
+        if (guarded.source().find("=fmaf(") == std::string::npos)
             throw std::runtime_error("ignored the supported arithmetic declaration");
         std::cout << "tiles operator contracts: absent, replaced and incompatible declarations rejected\n";
         std::weak_ptr<DeviceStorage> cacheOwner;
@@ -705,7 +707,7 @@ int main() {
                              {.op="neg", .shape={1048576}, .inputs={0}}};
             unbound.outputs = {1};
             generate(unbound, {}, InputBindings::Deferred);
-            if (!unbound.nodes[0].data.empty() || unbound.source.empty())
+            if (!unbound.nodes[0].data.empty() || unbound.source().empty())
                 throw std::runtime_error("shape-only planning allocated an input payload");
             bool refused = false;
             try { validatePlan(unbound); } catch (const std::exception &) { refused = true; }
@@ -759,7 +761,7 @@ int main() {
         auto expectedCode = scalarCode;
         expectedCode.nodes[1].attributes[0] = 12345;
         schedule(expectedCode);
-        kernel::emitCUDA(expectedCode);
+        expectedCode.replaceSource(kernel::emitCUDA(expectedCode));
         std::barrier ready(4);
         std::atomic<bool> concurrentFailure = false;
         std::vector<std::thread> workers;
@@ -771,7 +773,7 @@ int main() {
                     for (unsigned iteration = 0; iteration < 16; ++iteration) {
                         local.nodes[0].scalarBits = worker * 16 + iteration;
                         generate(local);
-                        if (local.source != expectedCode.source) concurrentFailure = true;
+                        if (local.source() != expectedCode.source()) concurrentFailure = true;
                     }
                 } catch (const std::exception &) { concurrentFailure = true; }
             });

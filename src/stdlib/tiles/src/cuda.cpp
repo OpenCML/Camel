@@ -907,7 +907,7 @@ SubmittedProgram cuda_detail::submitWithGemmFactory(
     validatePlan(p);
     auto b = sharedBackend();
     Current current(b->api, b->context);
-    auto module = b->module(p.source);
+    auto module = b->module(p);
     auto completion =
         std::make_shared<Submission>(b, std::make_unique<Resources>(b), snapshot, module);
     DeviceRun run(std::move(snapshot), b->api, std::move(module), completion, factory);
@@ -1017,9 +1017,9 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         const auto &p                 = *plans[i];
         auto &r                       = report[names[i]];
         r["plan"]                     = json::parse(inspect(p));
-        r["compile_cache_hit"]        = b.cached(p.source);
+        r["compile_cache_hit"]        = b.cached(p);
         start                         = Clock::now();
-        auto module                   = b.module(p.source);
+        auto module                   = b.module(p);
         r["compile_load_host_ms"]     = elapsed(start);
         start                         = Clock::now();
         runs[i]                       = std::make_unique<DeviceRun>(plans[i], b.api, module);
@@ -1034,9 +1034,9 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         r["device_ms"]                = json::array();
         r["upload_host_ms"]           = json::array();
     }
-    report["identical_device_code"] =
-        plans[0]->source == plans[1]->source && report["optimized"]["executed_implementations"] ==
-                                                    report["unfused"]["executed_implementations"];
+    report["identical_device_code"] = plans[0]->source() == plans[1]->source() &&
+                                      report["optimized"]["executed_implementations"] ==
+                                          report["unfused"]["executed_implementations"];
     Event begin(b.api), end(b.api);
     std::vector<std::byte> results[2];
     for (size_t i = 0; i < 2; ++i) {
