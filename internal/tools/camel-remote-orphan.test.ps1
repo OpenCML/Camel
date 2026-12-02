@@ -35,7 +35,7 @@ if (-not $Source) { $Source = Join-Path $PSScriptRoot 'camel-remote.ps1' }
 $script:failed = 0
 $script:checked = 0
 $script:skipped = 0
-$behaviourChecks = 11
+$behaviourChecks = 16
 
 function Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
@@ -68,14 +68,40 @@ Check 'the token reporter is started with fd 6 closed' `
     ([regex]::IsMatch($srcText, '(?m)^\) 6>&- &$')) 'the reporter subshell still inherits the checkout lock on fd 6'
 Check 'the build is started with fd 6 closed' `
     ([regex]::IsMatch($srcText, '"`\$build_progress" 6>&- &')) 'the setsid build still inherits the checkout lock on fd 6'
+# The plan stage's subshell is `( RUNPLAN 2>&1 )`, and there is one per place the plan's output is
+# started: the rows channel and the plan itself. The rule is "every site closes fd 6", not "one does",
+# because one leaking subshell holds the checkout lock for the whole run: a version of this check that
+# matched a single site was green while a second, leaking site stood beside it -- it answered for a
+# text it had found a good line in, not for the property it is named after.
+function Test-EveryPlanStageClosesFd6 {
+    param([string]$Text)
+    $sites = [regex]::Matches($Text, '(?m)\( RUNPLAN 2>&1 \)').Count
+    $closed = [regex]::Matches($Text, '(?m)\( RUNPLAN 2>&1 \) 6>&-').Count
+    return ($sites -gt 0 -and $sites -eq $closed)
+}
+# What the site writes through after the close is the spelling of the day -- a `tee` today, because the
+# rows and the plan's own output share one reader -- and it is not what is judged: the close is, and it
+# has to come right after the subshell, before the stage hands its output to anything.
 Check 'the plan stage closes fd 6' `
-    ([regex]::IsMatch($srcText, '(?m)\( RUNPLAN 2>&1 \) 6>&-\r?$')) 'the plan still inherits the checkout lock on fd 6'
+    (Test-EveryPlanStageClosesFd6 $srcText) 'a `( RUNPLAN 2>&1 )` site still inherits the checkout lock on fd 6'
 Check 'the plan''s --ListKnown rows channel closes fd 6' `
     ([regex]::IsMatch($srcText, "\( RUNPLAN 2>&1 \) 6>&- \| tee 'TEETMP'")) 'the plan behind the rows tee still inherits the checkout lock on fd 6'
 Check 'the AST recorder closes fd 6' `
     ([regex]::IsMatch($srcText, 'check\.py snapshot --update\w+ 2>&1 6>&-')) 'the parse-check recorder still inherits the checkout lock on fd 6'
 Check 'the editor install closes fd 6' `
     ([regex]::IsMatch($srcText, '--no-audit --no-fund \) 6>&-')) 'the npm ci install still inherits the checkout lock on fd 6'
+# The rule above was written once as "does fd 6 get closed at a plan stage", which a text with two
+# sites answers by finding one good line. These three texts are what keeps it from drifting back: the
+# one it has to refuse is the real shape of the defect, a closed site beside a leaking one.
+Check 'the fd 6 rule refuses a leaking plan stage beside a closed one' `
+    (-not (Test-EveryPlanStageClosesFd6 "( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n( RUNPLAN 2>&1 ) | tee 'T'`n")) `
+    'the rule called a text with one leaking site green'
+Check 'the fd 6 rule accepts two closed plan stages' `
+    (Test-EveryPlanStageClosesFd6 "( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n") `
+    'the rule called a text with two closed sites red'
+Check 'the fd 6 rule refuses a text that carries no plan stage' `
+    (-not (Test-EveryPlanStageClosesFd6 "echo not a plan stage`n")) `
+    'the rule called a text with no plan stage green (a moved line would read as a close)'
 
 . (Join-Path $PSScriptRoot 'git-bash.ps1')
 $bash = Get-GitBash
@@ -104,9 +130,19 @@ $why = ''
 if (-not $guard) { $why = 'no fragment' }
 elseif (-not $bash) { $why = 'no Git for Windows bash found' }
 else {
-    WriteLf (Join-Path $scratch 'probe.sh') ('read -r s < /proc/$$/stat && set -- ${s##*) } && [ -n "$2" ] && bash -c ''read -r t < /proc/$PPID/stat && echo yes; :''')
-    $probe = & $bash (ToBash (Join-Path $scratch 'probe.sh')) 2>$null
-    if ("$probe".Trim() -eq 'yes') { $canRun = $true } else { $why = '/proc/<pid>/stat is not readable in this bash' }
+    # The guard ends what a run started by process group and by pid, and MSYS has neither: `kill --
+    # -<pgid>` does not exist there and `/proc` shows only the shell's own processes, so a sweep that
+    # is right on the host reads nothing here. Measured on Git for Windows: the adopted process is
+    # alive at the run's end and stays alive, and it is gone on the build host. A check that cannot
+    # mean anything is skipped with the reason, not counted as a pass.
+    $platform = (& $bash -c 'uname -o 2>/dev/null || echo unknown' 2>$null) -join ''
+    if ("$platform" -match 'Msys|Cygwin') {
+        $why = "Git's bash on $platform has no process groups and only a partial /proc"
+    } else {
+        WriteLf (Join-Path $scratch 'probe.sh') ('read -r s < /proc/$$/stat && set -- ${s##*) } && [ -n "$2" ] && bash -c ''read -r t < /proc/$PPID/stat && echo yes; :''')
+        $probe = & $bash (ToBash (Join-Path $scratch 'probe.sh')) 2>$null
+        if ("$probe".Trim() -eq 'yes') { $canRun = $true } else { $why = '/proc/<pid>/stat is not readable in this bash' }
+    }
 }
 
 if (-not $canRun) {
@@ -164,6 +200,41 @@ else
 fi
 echo $$ > "__W__/pid.short_run"
 sleep 5
+'@ -replace '__W__', $w)
+
+    # A run that ends on its own with two children still under it, one in a session of its own: the
+    # shape of a run whose cases outlive it, with nobody left to notice. The run's exit is the last
+    # place that can take them, and its own copies of its two streams have to survive that sweep.
+    WriteLf (Join-Path $scratch 'exitrun.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+. "__W__/guard.sh"
+echo "before-exit"
+bash -c 'echo $$ > "__W__/pid.exit_child"; exec sleep 300' &
+if command -v setsid >/dev/null 2>&1; then
+    setsid bash -c 'echo $$ > "__W__/pid.exit_session"; exec sleep 300' &
+else
+    bash -c 'echo $$ > "__W__/pid.exit_session"; exec sleep 300' &
+fi
+sleep 1
+echo "after-exit"
+'@ -replace '__W__', $w)
+
+    # A run that starts a process which is adopted by init while the run is still alive -- the shape
+    # of the four processes one plan's run left on the host for 21 hours. The parent links cannot
+    # name it by the time the run ends; the record the watchdog writes down can.
+    WriteLf (Join-Path $scratch 'adopted.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+. "__W__/guard.sh"
+bash -c 'bash -c "echo \$BASHPID > __W__/pid.adopted; exec sleep 300" & sleep 3' &
+sleep 4
+if kill -0 "$(cat "__W__/pid.adopted" 2>/dev/null)" 2>/dev/null; then
+    echo "ADOPTED_ALIVE=1"
+else
+    echo "ADOPTED_ALIVE=0"
+fi
+echo "adopted-run-ends"
 '@ -replace '__W__', $w)
 
     WriteLf (Join-Path $scratch 'drive.sh') (@'
@@ -285,6 +356,34 @@ res e_gone $gone
 res e_logged "$(logged)"
 kill -9 "$reader" 2>/dev/null
 killall_recorded
+
+# F: the run ends by itself while two children are still under it -- one in the run's own group and
+# one in a session of its own. Nobody is watching the starter any more, and the run's exit is the
+# last place that can take them.
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+bash "$W/exitrun.sh" > "$W/f.out" 2> "$W/f.err"
+sleep 1
+gone=1
+for f in exit_child exit_session; do alive "$(pid_of $f)" && gone=0; done
+res f_gone $gone
+settle_pair
+res f_copy "$(cat "$W"/runs/*.out 2>/dev/null | wc -l)"
+killall_recorded
+
+# G: the run ends with a process under it that init adopted while the run was still alive -- the
+# orphan the parent links cannot name any more, and the one that sits on a host for hours. The run
+# says in its own stream that the process was alive when it ended, so "gone" cannot be read off a
+# pid that was never written.
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+export CAMEL_ORPHAN_POLL_S=1
+bash "$W/adopted.sh" > "$W/g.out" 2> "$W/g.err"
+sleep 1
+res g_alive "$(grep -c 'ADOPTED_ALIVE=1' "$W/g.out" 2>/dev/null)"
+gone=1
+alive "$(pid_of adopted)" && gone=0
+res g_gone $gone
+kill -9 "$(pid_of adopted)" 2>/dev/null
+killall_recorded
 '@ -replace '__W__', $w)
 
     $raw = & $bash (ToBash (Join-Path $scratch 'drive.sh')) 2>&1
@@ -303,6 +402,10 @@ killall_recorded
     Check 'the host copy keeps all of stdout after the stream''s reader left' ($r['kept_after_reader'] -eq 7) $detail
     Check 'run''s own shell killed: what it started is gone even though it is nobody''s child by then' ($r['e_gone'] -eq 1) $detail
     Check 'run''s own shell killed: the host log has the line saying so' ($r['e_logged'] -eq 1) $detail
+    Check 'the run ends with children under it: the children are gone' ($r['f_gone'] -eq 1) $detail
+    Check 'the run ends with children under it: its copy still has the last line' ($r['f_copy'] -eq 2) $detail
+    Check 'the run ends with one that init adopted: it was alive when the run ended' ($r['g_alive'] -eq 1) $detail
+    Check 'the run ends with one that init adopted: the adopted process is gone' ($r['g_gone'] -eq 1) $detail
 }
 
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue } else { Write-Host "kept: $scratch" }
