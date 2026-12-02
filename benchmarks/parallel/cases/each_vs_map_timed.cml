@@ -129,7 +129,12 @@ func main(n: int, reps: int, flip: int) sync {
             println(format<serial_ns>('serial_ns={}'))
             println(format<serial_loop_ns>('serial_loop_ns={}'))
             if r == 0 then {
-                println(format<sum(mc) + sum(ec) + sum(mi) + sum(ei) + sum(mh) + sum(eh) + sv + sl>('first_sum={}'))
+                println(format<sum(mc)>('call_map_sum={}'))
+                println(format<sum(ec)>('call_each_sum={}'))
+                println(format<sum(mi)>('inline_map_sum={}'))
+                println(format<sum(ei)>('inline_each_sum={}'))
+                println(format<sum(mh)>('heavy_map_sum={}'))
+                println(format<sum(eh)>('heavy_each_sum={}'))
             }
         }
     } else {
@@ -152,7 +157,12 @@ func main(n: int, reps: int, flip: int) sync {
             println(format<serial_ns2>('serial_ns={}'))
             println(format<serial_loop_ns2>('serial_loop_ns={}'))
             if r == 0 then {
-                println(format<sum(mc2) + sum(ec2) + sum(mi2) + sum(ei2) + sum(mh2) + sum(eh2) + sv2 + sl2>('first_sum={}'))
+                println(format<sum(mc2)>('call_map_sum={}'))
+                println(format<sum(ec2)>('call_each_sum={}'))
+                println(format<sum(mi2)>('inline_map_sum={}'))
+                println(format<sum(ei2)>('inline_each_sum={}'))
+                println(format<sum(mh2)>('heavy_map_sum={}'))
+                println(format<sum(eh2)>('heavy_each_sum={}'))
             }
         }
     }
