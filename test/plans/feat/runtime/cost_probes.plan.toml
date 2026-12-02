@@ -4,9 +4,10 @@ tier = "fast"
 tags = ["feat", "runtime", "commit-checks", "profile"]
 desc = """
 The instruments that measure what the runtime's organisation costs: the option that makes a commit
-ask every graph of the program every question (`--commit-check all`), and the two rows `std::profile`
+ask every graph of the program every question (`--commit-check all`), the two rows `std::profile`
 adds to its operator table for the computation of an execution plan and the compilation of a graph
-version to bytecode. The counts of live graph versions are read in `feat/mm/graph_space.plan.toml`.
+version to bytecode, and the one line a commit prints when `std::profile commit_check_counts=true`
+asks for it. The counts of live graph versions are read in `feat/mm/graph_space.plan.toml`.
 """
 
 [defaults]
@@ -105,5 +106,52 @@ assert(counted !== refused, `the run gave both readings or neither: refused=${re
 if (refused) return
 assert(/^\s+exec:plan\s+[0-9]+/m.test(out), `no exec:plan phase in: ${out}`)
 assert(!out.includes('fvm:bytecode'), 'a bytecode phase under std::nvm')
+}
+"""
+
+# The counts line a commit prints (`src/kernel/runtime/draft_session.cpp`), and the parameter that
+# asks for it: `std::profile commit_check_counts`, declared `false` in `src/stdlib/std.cml`. What a
+# run gets is the declared default, so a profile build writes nothing to stderr unless the run asks
+# -- every entry whose stderr is part of its contract (a quiet run, a report read as JSON) stays
+# quiet, and the line is a reading of its own rather than part of every profile run.
+[[tests]]
+name = "cost_probes.commit_counts_quiet"
+desc = "No commit_check_counts: the commit prints no [commit-check-count] line, in a profile build too."
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
+args = ["${case}", "std::profile top=0 hints=false", "test::commit_legal_splice", "std::nvm"]
+expect_exit = "script"
+expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+const err = input.normalized.stderr
+assert(
+  !err.includes('[commit-check-count]'),
+  `the counts line printed with commit_check_counts at its declared default: ${err}`,
+)
+}
+"""
+
+[[tests]]
+name = "cost_probes.commit_counts_when_asked"
+desc = "commit_check_counts=true: the commit prints the line with the counts it names; a build whose counters are compiled out prints none."
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
+args = ["${case}", "std::profile top=0 hints=false commit_check_counts=true", "test::commit_legal_splice", "std::nvm"]
+expect_exit = "script"
+expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+// A build whose counters are compiled out cannot print them and says so once; the parameter stays
+// declared in every build, so the same entry asks a Release build for silence instead.
+const err = input.normalized.stderr
+const counts = /\[commit-check-count\] tier=(tiered|all) committed_graphs=(\d+) before_graphs=(\d+) encoded=(\d+) asked=(\d+)/.exec(err)
+if (err.includes('kept only by a profile build')) {
+  assert(counts === null, `counts printed by a build that keeps none: ${err}`)
+  return
+}
+assert(counts !== null, `no [commit-check-count] line with commit_check_counts=true: ${err}`)
+assert(Number(counts[2]) >= 1, `no graph in the published program: ${counts[0]}`)
+assert(Number(counts[5]) >= 1, `the check loop walked no entry: ${counts[0]}`)
 }
 """

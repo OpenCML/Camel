@@ -25,6 +25,7 @@
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
 #include "camel/profile/build_mode.h"
+#include "camel/profile/profile.h"
 #include "camel/utils/log.h"
 #include "camel/utils/pointer_set.h"
 
@@ -2202,11 +2203,14 @@ const Program *RuntimeGraphDraftSession::runCommit(
     }
     // A reading, not a check: how many graphs this commit actually asks, against how many the
     // program it publishes holds (`--commit-check all` is the option under test, and a count is
-    // the only thing that tells "all asked every graph" from "all asked what tiered asks"). It is
-    // behind the build's one switch and nothing else (`camel/profile/build_mode.h`, `kProfile`): a
-    // Release or Debug build discards the block and a profile build keeps it, so a shipped run
-    // writes nothing and no run -- and no environment word -- can switch it on. That is the shape
-    // every other run-time diagnostic in this tree is compiled in under the same condition.
+    // the only thing that tells "all asked every graph" from "all asked what tiered asks").
+    //
+    // It is off unless `std::profile commit_check_counts=true` asks for it, which is the parameter's
+    // declared default (`src/stdlib/std.cml`): a run that never names the parameter writes nothing,
+    // and a reader can read this block as a reading of its own rather than as part of every profile
+    // run's stderr. `kProfile` is the second, independent condition -- a Release or Debug build has
+    // no counters to print and discards the block, so the flag stays in every build while only one
+    // build can act on it.
     //
     // The numbers answer the question the paper's table cannot, with no timing in them:
     //   tier       the option's reading for this commit;
@@ -2216,16 +2220,18 @@ const Program *RuntimeGraphDraftSession::runCommit(
     //   encoded    graphs this commit re-encoded (`fresh`);
     //   asked      entries the check loop below walks.
     if constexpr (camel::profile::kProfile) {
-        const Program *before = program_.get();
-        std::fprintf(
-            stderr,
-            "[commit-check-count] tier=%s committed_graphs=%zu before_graphs=%zu encoded=%zu "
-            "asked=%zu\n",
-            checkAll ? "all" : "tiered",
-            committed->graphs().size(),
-            before != nullptr ? before->graphs().size() : 0,
-            fresh.size(),
-            asked.size());
+        if (camel::profile::commitCheckCounts()) {
+            const Program *before = program_.get();
+            std::fprintf(
+                stderr,
+                "[commit-check-count] tier=%s committed_graphs=%zu before_graphs=%zu encoded=%zu "
+                "asked=%zu\n",
+                checkAll ? "all" : "tiered",
+                committed->graphs().size(),
+                before != nullptr ? before->graphs().size() : 0,
+                fresh.size(),
+                asked.size());
+        }
     }
     // The walks this commit's questions share (`CommitCheckWalks`, resources.h): a commit that
     // changed several graphs asks each of them the same two questions, and the callees' footprints
