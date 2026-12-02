@@ -6,7 +6,15 @@
   "binary": null,
   "backend_and_tier": "Camel pass vs its C++ counterpart (opt::fold|cse|dce|inline vs std::cxx::fold|cse|dce values_only=true|inline), test/cases/opt, fast-tier plan test/plans/feat/opt/*",
   "machine_and_window": "build host for the line counts and the isomorphism re-read (structural, not timed); window=host-load-34",
-  "timing": "no time reading exists for this table at this tree: time_ratio and run_ratio are timing cells and are empty by rule 3 of the contract (timing only in a quiet workstation window, which is booked until 17:20)",
+  "timing": "no time reading exists for this table at this tree: time_ratio and run_ratio are timing cells and are empty by rule 3 of the contract (timing only in a quiet workstation window, which is booked until 17:20); the recipe that fills them is rewrite-native-timing-recipe.cn.md",
+  "timing_recipe": {
+    "page": "internal/reports/cc-prelim/rewrite-native-timing-recipe.cn.md",
+    "instrument": "the program's own phase buckets via --time-phases, name=pass depth=0; the std::fvm row for a run bucket",
+    "time_ratio": "per stage: the Camel implementation's steady-state pass bucket divided by the C++ counterpart's, each taken from the second call of the same pass so the one-time library compile stays out",
+    "run_ratio": "per stage: the std::fvm bucket of the program after the Camel pass divided by the same bucket after the C++ pass; programs whose own run bucket is under 1 ms stay out and are counted",
+    "aggregate": "median of the per-program ratios, not a ratio of sums; reps=7 pinned to one core, one warm-up discarded",
+    "corpus": "test/cases/opt, the 209 programs whose base run exits 0 (the E3 denominator), plain cells only"
+  },
   "cells": {
     "stage": "fold/cse/dce/inline = the 4 Camel passes' plain cells",
     "lines_lang": "filled 4/4 at 9e423be3c52b by the in-tree recount (the archive e3_loc.py counter): code lines per stage of src/stdlib/opt.cml, a stage running from its `// ---- <stage> ----` header to the line before the next one; fold 52 / cse 131 / dce 28 / inline 87",
