@@ -165,7 +165,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.process_traces"
 tier = "slow"
-desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, and a run that read nothing is red rather than green."
+desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, a run that read nothing is red rather than green, and the commits a range carries are read by the same rule: a dated ruling in a message body is refused while the page a reading is recorded on and the tree it was measured at are not, and a merge subject may name the lane it merged."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-process-traces.test.mjs"
