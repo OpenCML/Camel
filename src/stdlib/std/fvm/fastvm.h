@@ -622,8 +622,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// the functions the programmer tagged `#jit`. The tag is an explicit choice, so there is no
     /// call count to wait for, and the machine code is made when the pass starts the run, not at
     /// the first call -- the compile time is part of start-up and not of the timed execution. A
-    /// graph the back end refuses is reported here, by name, as the kernel of `jit:exec` reports it
-    /// at a call; the program does not begin.
+    /// graph the back end declines keeps no code, and its calls run the original graph.
     void compileTaggedGraphs();
 
     /// The call of a FUNC bytecode of framed code whose callee has frameless machine code, made on

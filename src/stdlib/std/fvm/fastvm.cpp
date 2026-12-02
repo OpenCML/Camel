@@ -1927,17 +1927,9 @@ void FastVMSchedPass::compileTaggedGraphs() {
         }
     }
     for (camel::runtime::GCGraph *graph : tagged) {
-        JitRefusal why;
-        if (ensureJitCodeFor(graph, &why)) {
-            continue;
-        }
-        const std::string function =
-            !why.function.empty() ? why.function : std::string(graph->name());
-        camel::core::error::throwRuntimeFault(
-            camel::core::error::RuntimeDiag::JitExecHasNoKernel,
-            function,
-            why.rejectedOperator.empty() ? std::string("(the back end named no operator)")
-                                         : why.rejectedOperator);
+        // A graph the code generator declines is warned about by the compile itself, and its calls
+        // run the original graph (`jit:exec`): nothing is refused here.
+        (void)ensureJitCodeFor(graph, nullptr);
     }
 }
 
