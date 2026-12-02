@@ -703,22 +703,33 @@ class Compiler {
 
     size_t comparisonValue(const Value &value, DType width, const std::string &uri) {
         const auto facts = tensor::tensorFactsOf(value.type);
+        const auto f32Literal = [&](float scalar) {
+            return append(
+                Node{.op = "literal_f32", .attributes = {std::bit_cast<uint32_t>(scalar)}});
+        };
+        const bool isScalarConstant = value.tensor == SIZE_MAX && !value.invocationValue &&
+                                      !deviceArrayType(value.type) && value.constant.has_value();
         if (facts.dtype == elementTypeOf(width)) {
             if (width == DType::I64 && value.tensor == SIZE_MAX && !value.integerArrayInput &&
                 value.constant && std::holds_alternative<int64_t>(*value.constant))
                 return append(constantNode(value));
+            if (width == DType::F32 && isScalarConstant) {
+                if (value.staticSlot)
+                    return f32Literal(td::fromSlot<float>(*value.staticSlot));
+                if (const auto *number = std::get_if<double>(&*value.constant))
+                    return f32Literal(static_cast<float>(*number));
+            }
             return tensorValue(value);
         }
-        if (width == DType::F32 && value.tensor == SIZE_MAX && !deviceArrayType(value.type) &&
-            value.constant) {
+        if (width == DType::F32 && isScalarConstant) {
             if (const auto *number = std::get_if<double>(&*value.constant)) {
                 const auto f32 = static_cast<float>(*number);
                 if (static_cast<double>(f32) == *number)
-                    return append(Node{.op = "input", .data = {f32}});
+                    return f32Literal(f32);
             } else if (const auto *integer = std::get_if<int64_t>(&*value.constant)) {
                 const auto f32 = static_cast<float>(*integer);
                 if (f32 < 0x1p63f && static_cast<int64_t>(f32) == *integer)
-                    return append(Node{.op = "input", .data = {f32}});
+                    return f32Literal(f32);
             }
         }
         throw UnsupportedComputation(

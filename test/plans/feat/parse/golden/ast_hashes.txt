@@ -4283,6 +4283,7 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 5c1e2c1ccac3ae62 ok test/cases/modules/tiles/cast_like.cml
 9f49bda4eac2ec32 ok test/cases/modules/tiles/census.cml
 0b33892cced8e138 ok test/cases/modules/tiles/census_gap.cml
+318da858356f36e0 ok test/cases/modules/tiles/comparison_literal.cml
 5b5c6ff046d2e0af ok test/cases/modules/tiles/compiled_region.cml
 7f13134022d0ec0d ok test/cases/modules/tiles/consistency.cml
 33444a9a476e8b98 ok test/cases/modules/tiles/core_views.cml

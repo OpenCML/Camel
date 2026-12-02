@@ -60,8 +60,11 @@ class Lowerer {
         return ScalarExpr::symbol(id, expr.type());
     }
     ScalarExpr load(Block &body, size_t input, const IndexExpr &at) {
+        const auto &node = p.nodes[input];
+        if (node.op == "literal_f32")
+            return ScalarExpr::literal({DType::F32, static_cast<uint64_t>(node.attributes.at(0))});
         const auto id = name();
-        const ScalarType type(p.nodes[input].dtype);
+        const ScalarType type(node.dtype);
         body.push_back(Load{id, {input, at, Predicate(true)}, ScalarValue{type, 0}});
         // A narrow element is read at its own two bytes and computed with as an f32: the widening
         // loses nothing (a bf16 or f16 is the top or low half of its f32), and the only rounding the

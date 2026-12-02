@@ -467,6 +467,7 @@ void validate(const Program &p, InputBindings bindings) {
     for (auto output : p.outputs) {
         require(output < p.nodes.size(), "missing output");
         require(p.nodes[output].results.empty(), "operation producer used as output value");
+        require(p.nodes[output].op != "literal_f32", "comparison literal used as output value");
         const size_t count = bytes(p.nodes[output]);
         require(count <= SIZE_MAX - outputBytes, "combined output size overflow");
         outputBytes += count;
@@ -488,8 +489,12 @@ void validate(const Program &p, InputBindings bindings) {
         const size_t count = elements(n.shape);
         const bool hasHostPayload = hostData(n) != nullptr;
         bytes(n);
-        for (auto in : n.inputs)
+        for (auto in : n.inputs) {
             require(in < id, "dependency is not topologically earlier");
+            require(
+                p.nodes[in].op != "literal_f32" || kernel::tensorComparison(n.op).has_value(),
+                "comparison literal used outside its scalar domain");
+        }
         require(
             n.op == "loop" || n.op == "adam_leaf" || n.results.empty(),
             "nonproducer owns result descriptors");
@@ -543,6 +548,17 @@ void validate(const Program &p, InputBindings bindings) {
         }
         require(!n.resident, "computed value borrows input storage");
         require(!hasHostPayload, "computed value has host payload");
+        // Comparison-only literals are present in the plan for typing and cache
+        // identity. The comparison reads their bits directly in scalar IR.
+        if (n.op == "literal_f32") {
+            require(
+                n.dtype == DType::F32 && n.shape.empty() && n.inputs.empty() &&
+                    n.attributes.size() == 1 && n.attributes[0] >= 0 &&
+                    static_cast<uint64_t>(n.attributes[0]) <= UINT32_MAX && !n.indexing &&
+                    n.offset == 0 && n.strides.empty(),
+                "f32 comparison literal layout");
+            continue;
+        }
         if (n.op == "loop") {
             kernel::validateLoopRegion(p, n);
             continue;
@@ -800,7 +816,7 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     }
     p.launches.clear();
     for (size_t id = 0; id < count; ++id) {
-        if (p.nodes[id].op == "input" || owner[id] != id)
+        if (p.nodes[id].op == "input" || p.nodes[id].op == "literal_f32" || owner[id] != id)
             continue;
         Launch launch{
             .node     = id,
@@ -925,7 +941,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
     require(p.storage.slots.size() == p.nodes.size(), "storage mapping size");
     std::vector<size_t> stageOf(p.nodes.size(), SIZE_MAX);
     for (size_t i = 0; i < p.nodes.size(); ++i)
-        if (p.nodes[i].op == "input")
+        if (p.nodes[i].op == "input" || p.nodes[i].op == "literal_f32")
             stageOf[i] = 0;
     for (size_t stage = 0; stage < p.launches.size(); ++stage) {
         const auto &launch = p.launches[stage];
@@ -1100,7 +1116,8 @@ void validatePlan(const Program &p, InputBindings bindings) {
                     "unscheduled dependency");
                 require(
                     (multiple && in == launch.node) || stageOf[in] == stage + 1 ||
-                        p.storage.slots[in] != SIZE_MAX || p.nodes[in].resident,
+                        p.storage.slots[in] != SIZE_MAX || p.nodes[in].resident ||
+                        p.nodes[in].op == "literal_f32",
                     "register value escapes stage");
                 if (stageOf[in] == stage + 1)
                     ++internalUses[in];

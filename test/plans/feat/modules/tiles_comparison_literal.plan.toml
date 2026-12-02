@@ -1,0 +1,30 @@
+id = "modules.tiles_comparison_literal"
+order = 368
+tags = ["feat", "modules", "tiles"]
+
+[[tests]]
+name = "f32_threshold_embedded_comparison"
+kind = "behavior"
+case = "../../../cases/modules/tiles/comparison_literal.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "std::cxx::fold", "std::nvm"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+    const thresholds = [...input.stdout.matchAll(/>__uint_as_float\((\d+)U\)/g)]
+        .map(match => Number(match[1]));
+    assert(thresholds.length === 3, 'each static threshold must be an immediate');
+    assert(thresholds[0] === 0 && thresholds[1] === 0x80000000, 'the zero signs must survive');
+    assert(((thresholds[2] >>> 23) & 0xff) === 0xff && (thresholds[2] & 0x7fffff) !== 0,
+        'the f32 NaN must survive');
+    const results = input.stdout.trimEnd().split(/\r?\n/).slice(-6);
+    assert(results.join('\n') === [
+        'true',
+        '[false, false, true]',
+        '[false, false, true]',
+        '[false, false, false]',
+        '[false, false, true]',
+        '[false, false, false]',
+    ].join('\n'), 'constant comparisons and runtime threshold rebinding must agree with IEEE comparisons');
+}
+'''
+timeout_ms = 60000

@@ -1,0 +1,32 @@
+import { nan } from math
+import { __gt__ } from tensor
+import { download, run_preferred_resident, source } from tiles
+
+func positive(x: f32[3]) => bool[3] {
+    return __gt__(x, 0.0)
+}
+
+func negative_zero(x: f32[3]) => bool[3] {
+    return __gt__(x, -0.0)
+}
+
+func nan_threshold(x: f32[3]) => bool[3] {
+    return __gt__(x, f32(nan))
+}
+
+func runtime_threshold(x: f32[3], threshold: f32) => bool[3] {
+    return __gt__(x, threshold)
+}
+
+func main() sync {
+    let x = [-1.0, 0.0, 1.0] as f32[3]
+    println(source<positive>(x))
+    println(source<negative_zero>(x))
+    println(source<nan_threshold>(x))
+    println(source<runtime_threshold>((x, f32(0.0))) == source<runtime_threshold>((x, f32(1.0))))
+    println(download(run_preferred_resident<positive>(x)))
+    println(download(run_preferred_resident<negative_zero>(x)))
+    println(download(run_preferred_resident<nan_threshold>(x)))
+    println(download(run_preferred_resident<runtime_threshold>((x, f32(0.0)))))
+    println(download(run_preferred_resident<runtime_threshold>((x, f32(1.0)))))
+}
