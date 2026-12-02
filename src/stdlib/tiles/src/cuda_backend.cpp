@@ -81,17 +81,20 @@ std::vector<std::string> nvrtcPaths() {
     std::vector<std::string> paths;
     if (auto *overridePath = std::getenv("CAMEL_TILES_NVRTC"))
         paths.emplace_back(overridePath);
+    paths.emplace_back(CAMEL_TILES_CUDA_NVRTC);
 #ifdef _WIN32
     std::vector<std::filesystem::path> dirs;
-    if (auto *root = std::getenv("CUDA_PATH"))
+    if (auto *root = std::getenv("CUDA_PATH")) {
+        dirs.emplace_back(std::filesystem::path(root) / "bin" / "x64");
         dirs.emplace_back(std::filesystem::path(root) / "bin");
-    dirs.emplace_back(CAMEL_TILES_CUDA_BIN);
+    }
     for (const auto &dir : dirs) {
         std::error_code ec;
         std::vector<std::string> found;
         for (const auto &e : std::filesystem::directory_iterator(dir, ec)) {
             const auto name = e.path().filename().string();
-            if (name.starts_with("nvrtc64_") && name.ends_with(".dll"))
+            if (name.starts_with("nvrtc64_") && name.ends_with(".dll") &&
+                !name.ends_with(".alt.dll"))
                 found.push_back(e.path().string());
         }
         std::sort(found.rbegin(), found.rend());
@@ -100,16 +103,15 @@ std::vector<std::string> nvrtcPaths() {
     paths.insert(paths.end(), {"nvrtc64_130_0.dll", "nvrtc64_120_0.dll", "nvrtc64_112_0.dll"});
 #else
     paths.insert(paths.end(), {"libnvrtc.so", "libnvrtc.so.13", "libnvrtc.so.12"});
-    paths.push_back((std::filesystem::path(CAMEL_TILES_CUDA_LIB) / "libnvrtc.so").string());
 #endif
     return paths;
 }
 } // namespace
-Api::Api()
+DriverApi::DriverApi()
 #ifdef _WIN32
-    : driver({"nvcuda.dll"}), rtc(nvrtcPaths()) {
+    : driver({"nvcuda.dll"}) {
 #else
-    : driver({"libcuda.so.1"}), rtc(nvrtcPaths()) {
+    : driver({"libcuda.so.1"}) {
 #endif
 #define TILES_STR_INNER(x) #x
 #define TILES_STR(x) TILES_STR_INNER(x)
@@ -155,6 +157,10 @@ Api::Api()
     cuEventQuery = driver.symbol<decltype(&::cuEventQuery)>(TILES_STR(cuEventQuery));
     cuEventElapsedTime =
         driver.symbol<decltype(&::cuEventElapsedTime)>(TILES_STR(cuEventElapsedTime));
+#undef TILES_STR
+#undef TILES_STR_INNER
+}
+NvrtcApi::NvrtcApi() : rtc(nvrtcPaths()) {
     nvrtcCreateProgram  = rtc.symbol<decltype(&::nvrtcCreateProgram)>("nvrtcCreateProgram");
     nvrtcVersion        = rtc.symbol<decltype(&::nvrtcVersion)>("nvrtcVersion");
     nvrtcCompileProgram = rtc.symbol<decltype(&::nvrtcCompileProgram)>("nvrtcCompileProgram");
@@ -169,33 +175,34 @@ Api::Api()
         rtc.symbol<decltype(&::nvrtcGetNumSupportedArchs)>("nvrtcGetNumSupportedArchs");
     nvrtcGetSupportedArchs =
         rtc.symbol<decltype(&::nvrtcGetSupportedArchs)>("nvrtcGetSupportedArchs");
-#undef TILES_STR
-#undef TILES_STR_INNER
 }
-void Api::check(CUresult r, const char *action) {
-    if (r == CUDA_SUCCESS)
-        return;
-    const char *name = "CUDA error", *message = "unknown error";
-    cuGetErrorName(r, &name);
-    cuGetErrorString(r, &message);
-    throw std::runtime_error(std::string(action) + ": " + name + " (" + message + ")");
+void DriverApi::check(CUresult r, const char *action) {
+    if (r != CUDA_SUCCESS)
+        throw std::runtime_error(std::string(action) + ": " + failureText(r));
 }
-void Api::check(nvrtcResult r, const char *action) {
-    if (r != NVRTC_SUCCESS)
-        throw std::runtime_error(std::string(action) + ": " + nvrtcGetErrorString(r));
-}
-namespace {
-/// What the driver says about `result`, for a diagnostic that names a device.
-std::string cudaFailureText(Api &api, CUresult result) {
+std::string DriverApi::failureText(CUresult result) {
     const char *name    = nullptr;
     const char *message = nullptr;
-    if (api.cuGetErrorName(result, &name) != CUDA_SUCCESS || !name)
+    if (cuGetErrorName(result, &name) != CUDA_SUCCESS || !name)
         name = "CUDA error";
-    if (api.cuGetErrorString(result, &message) != CUDA_SUCCESS || !message)
+    if (cuGetErrorString(result, &message) != CUDA_SUCCESS || !message)
         message = "unknown error";
     return std::string(name) + " (" + message + ")";
 }
-} // namespace
+int DriverApi::driverVersion() {
+    int version = 0;
+    check(cuDriverGetVersion(&version), "query CUDA driver version");
+    return version;
+}
+void NvrtcApi::check(nvrtcResult r, const char *action) {
+    if (r != NVRTC_SUCCESS)
+        throw std::runtime_error(std::string(action) + ": " + nvrtcGetErrorString(r));
+}
+std::string NvrtcApi::compilerVersion() {
+    int major = 0, minor = 0;
+    check(nvrtcVersion(&major, &minor), "query NVRTC version");
+    return std::to_string(major) + "." + std::to_string(minor);
+}
 Current::Current(Api &a, CUcontext ctx) : api(a) {
     api.check(api.cuCtxPushCurrent(ctx), "activate CUDA context");
 }
@@ -221,7 +228,7 @@ Backend::Backend(MemoryPolicy policy)
         if (explicitSelection)
             throw DeviceUnavailable(
                 selection.cuda.front(),
-                "initializing CUDA failed: " + cudaFailureText(api, initialized));
+                "initializing CUDA failed: " + api.failureText(initialized));
         api.check(initialized, "initialize CUDA");
     }
     if (explicitSelection) {
@@ -234,7 +241,7 @@ Backend::Backend(MemoryPolicy policy)
                 throw DeviceUnavailable(
                     selected,
                     "this machine has " + std::to_string(count) + " CUDA device(s); " +
-                        cudaFailureText(api, result));
+                        api.failureText(result));
         }
     }
     const int ordinal = configuredCudaOrdinal().value_or(0);

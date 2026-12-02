@@ -704,14 +704,11 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
     Backend &b              = backend();
     double initializationMs = elapsed(start);
     Current current(b.api, b.context);
-    int driver = 0, major = 0, minor = 0;
-    b.api.check(b.api.cuDriverGetVersion(&driver), "query driver version");
-    b.api.check(b.api.nvrtcVersion(&major, &minor), "query compiler version");
     json report = {
         {"schema", 1},
         {"device", b.description},
-        {"driver_version", driver},
-        {"nvrtc_version", std::to_string(major) + "." + std::to_string(minor)},
+        {"driver_version", b.api.driverVersion()},
+        {"nvrtc_version", b.api.compilerVersion()},
         {"target", b.architecture},
         {"dtype", "f32"},
         {"fmad", false},

@@ -30,9 +30,9 @@ class Library {
     Library(const Library &) = delete;
     template <class T> T symbol(const char *name) { return reinterpret_cast<T>(findSymbol(name)); }
 };
-struct Api {
-    Library driver, rtc;
-    Api();
+struct DriverApi {
+    Library driver;
+    DriverApi();
     decltype(&::cuInit) cuInit;
     decltype(&::cuDriverGetVersion) cuDriverGetVersion;
     decltype(&::cuDeviceGet) cuDeviceGet;
@@ -67,6 +67,13 @@ struct Api {
     decltype(&::cuEventSynchronize) cuEventSynchronize;
     decltype(&::cuEventQuery) cuEventQuery;
     decltype(&::cuEventElapsedTime) cuEventElapsedTime;
+    void check(CUresult result, const char *action);
+    std::string failureText(CUresult result);
+    int driverVersion();
+};
+struct NvrtcApi {
+    Library rtc;
+    NvrtcApi();
     decltype(&::nvrtcCreateProgram) nvrtcCreateProgram;
     decltype(&::nvrtcVersion) nvrtcVersion;
     decltype(&::nvrtcCompileProgram) nvrtcCompileProgram;
@@ -78,8 +85,12 @@ struct Api {
     decltype(&::nvrtcGetErrorString) nvrtcGetErrorString;
     decltype(&::nvrtcGetNumSupportedArchs) nvrtcGetNumSupportedArchs;
     decltype(&::nvrtcGetSupportedArchs) nvrtcGetSupportedArchs;
-    void check(CUresult result, const char *action);
     void check(nvrtcResult result, const char *action);
+    std::string compilerVersion();
+};
+struct Api : DriverApi, NvrtcApi {
+    using DriverApi::check;
+    using NvrtcApi::check;
 };
 struct Current {
     Api &api;

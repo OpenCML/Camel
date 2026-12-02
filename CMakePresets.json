@@ -1,0 +1,17 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "cuda",
+            "displayName": "Camel with CUDA discovery",
+            "description": "Configure after installing Conan dependencies. Set CUDAToolkit_ROOT or CUDA_PATH to the directory containing the CUDA headers and NVRTC shared library.",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build",
+            "toolchainFile": "${sourceDir}/build/conan_toolchain.cmake",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++"
+            }
+        }
+    ]
+}

@@ -39,6 +39,7 @@
 #include <cstring>
 #include <iostream>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -1043,4 +1044,17 @@ class TilesModule final : public BuiltinModule {
 
 extern "C" camel::core::module::Module *camel_module_create(camel::core::context::Context *ctx) {
     return new camel::tiles::TilesModule(ctx->shared_from_this());
+}
+
+extern "C" void camel_tiles_gpu_info_v1(void (*writeReport)(const char *)) {
+    using nlohmann::json;
+    const auto info   = camel::tiles::cudaRuntimeInfo();
+    const json report = {
+        {"status", info.status},
+        {"driver_version", info.driverVersion ? json(*info.driverVersion) : json(nullptr)},
+        {"nvrtc_version", info.nvrtcVersion ? json(*info.nvrtcVersion) : json(nullptr)},
+        {"device_count", info.deviceCount ? json(*info.deviceCount) : json(nullptr)},
+        {"reason", info.reason.empty() ? json(nullptr) : json(info.reason)},
+    };
+    writeReport(report.dump(-1, ' ', true, json::error_handler_t::replace).c_str());
 }

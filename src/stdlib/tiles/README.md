@@ -405,9 +405,13 @@ a missing one is reported even when the program never reaches a device
 operation. `CAMEL_TILES_DEVICE`, which selected the ordinal before, is no longer
 read.
 
-- `CAMEL_TILES_NVRTC`: preferred NVRTC library path.
-- Windows also searches `CUDA_PATH/bin` and the Toolkit directory found at build
-  time. Linux uses the loader search path and the configured Toolkit library path.
+- `CAMEL_TILES_NVRTC`: preferred NVRTC library path. Next comes the exact runtime
+  path selected at configure time. Windows then searches `CUDA_PATH/bin/x64`,
+  `CUDA_PATH/bin` and DLL names on the loader path. Linux falls back to the
+  loader's search path for `libnvrtc.so` and its supported versioned names.
+- `camel --gpu-info` reports the installed backend's status, CUDA Driver API
+  version, NVRTC version and visible device count as JSON. It opens no CUDA
+  context. The build stamp's `gpu` field records this query on the build host.
 
 ## Verification
 

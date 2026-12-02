@@ -78,6 +78,18 @@ struct CudaDeviceAvailability {
     std::string reason;
 };
 CudaDeviceAvailability cudaDeviceAvailability(const std::vector<int> &named);
+
+/// Versions describe the libraries this installation actually opened. The probe does not
+/// retain a primary context or compile a kernel.
+struct CudaRuntimeInfo {
+    const char *status;
+    std::optional<int> driverVersion;
+    std::optional<std::string> nvrtcVersion;
+    std::optional<int> deviceCount;
+    std::string reason;
+};
+CudaRuntimeInfo cudaRuntimeInfo();
+
 /// Told when the process takes its one probe of the CUDA back end, before the driver is asked.
 /// The device sources are also built into the module's own check executables, which link neither
 /// libcamel nor its headers, so the probe cannot write a line through the core's logger itself;

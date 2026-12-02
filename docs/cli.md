@@ -632,6 +632,7 @@ Related settings, as pass parameters and options:
 ## Information Display
 
 - `-V`, `--version`: Show version information. The footprint line names the build: `(Build <footprint>)` for a Release build and `(Debug <footprint>)` for a Debug build, which is how the test runner tells the two apart  
+- `--gpu-info`: Print a JSON object describing the installed Tiles GPU backend. The `status` is `available` when the driver sees a CUDA device and NVRTC answers, `unavailable` when a runtime requirement fails, or `not_built` when the install has no CUDA backend. `driver_version` is the CUDA Driver API version integer (for example, `12080` for CUDA 12.8). `nvrtc_version` is a major.minor string. The report includes `device_count` and a `reason` for an unavailable backend. Unread values are JSON null. The query does not allocate a CUDA context or compile a kernel. Use this command on the host taking a measurement. The `gpu` field in `build-info.json` records the same query at install collection time.
 - `-h`, `--help`: Show help information  
 - `-d`, `--docs`: Show documentation of package or module  
 - `-a`, `--about`: Show copyright and project information  

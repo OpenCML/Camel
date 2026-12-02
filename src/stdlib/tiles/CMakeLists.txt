@@ -40,9 +40,8 @@ file(GENERATE
     CONTENT "${_camel_test_executables}")
 
 # The module and its source inspection API also build without the CUDA SDK.
-# Load the driver and NVRTC lazily: importing tiles never requires a GPU.
-find_package(CUDAToolkit QUIET)
-if(CUDAToolkit_FOUND)
+set(_camel_cuda_test_executables "")
+if(CAMEL_TILES_CUDA)
   add_library(tiles-async-check_objects OBJECT ../../../test/cases/modules/tiles/async_submission_check.cpp ../../../test/cases/modules/tiles/async_submission_lifetime.cpp ../../../test/cases/modules/tiles/memory_pool_check.cpp ../../../test/cases/modules/tiles/memory_pool_failures.cpp src/resident_storage.cpp src/cuda.cpp src/mixed_gemm.cpp src/cuda_backend.cpp src/cuda_pool.cpp src/cuda_resources.cpp src/cuda_submission.cpp src/capability.cpp src/row_kernel.cpp src/row_body.cpp src/codegen.cpp src/codegen_cache.cpp src/schedule.cpp src/scalar_expr.cpp src/index_expr.cpp src/access.cpp src/kernel_ir.cpp src/matmul_kernel.cpp src/serial_kernel.cpp src/pointwise_kernel.cpp src/reduction_kernel.cpp src/regions.cpp src/scalar_kernel.cpp src/loop_kernel.cpp src/parallel_kernel.cpp)
   add_executable(tiles-async-check $<TARGET_OBJECTS:tiles-async-check_objects>)
   camel_register_export_scan_target(tiles-async-check_objects)
@@ -59,22 +58,15 @@ if(CUDAToolkit_FOUND)
   target_include_directories(tiles-module-lease PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CAMEL_LAYOUT_TRANSITIONAL_ROOTS})
   target_link_libraries(tiles-module-lease PRIVATE ${CMAKE_DL_LIBS})
   foreach(target tiles_cmo_objects tiles-module-lease tiles-async-check_objects)
-  target_include_directories(${target} PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
-  target_compile_definitions(${target} PRIVATE
-    CAMEL_TILES_CUDA=1
-    CAMEL_TILES_CUDA_BIN="${CUDAToolkit_BIN_DIR}"
-    CAMEL_TILES_CUDA_LIB="${CUDAToolkit_LIBRARY_DIR}")
+    target_include_directories(${target} PRIVATE ${CAMEL_TILES_CUDA_INCLUDE_DIRS})
+    target_compile_definitions(${target} PRIVATE
+      CAMEL_TILES_CUDA=1
+      CAMEL_TILES_CUDA_NVRTC="${CAMEL_TILES_CUDA_NVRTC}")
   endforeach()
-  # The two checks above are built only where the toolkit is: their list is generated here, so a
-  # build without CUDA answers with one manifest and not with a file missing from a plan.
-  set(_camel_cuda_test_executables "")
   foreach(_camel_test_target tiles-async-check tiles-module-lease)
       string(APPEND _camel_cuda_test_executables "$<TARGET_FILE:${_camel_test_target}>\n")
   endforeach()
-  file(GENERATE
-      OUTPUT "${CMAKE_BINARY_DIR}/camel-test-executables-tiles-cuda-$<CONFIG>.txt"
-      CONTENT "${_camel_cuda_test_executables}")
-  message(STATUS "tiles: CUDA ${CUDAToolkit_VERSION} headers; driver/NVRTC loaded at runtime")
-else()
-  message(STATUS "tiles: source inspection only (CUDA Toolkit not found)")
 endif()
+file(GENERATE
+    OUTPUT "${CMAKE_BINARY_DIR}/camel-test-executables-tiles-cuda-$<CONFIG>.txt"
+    CONTENT "${_camel_cuda_test_executables}")
