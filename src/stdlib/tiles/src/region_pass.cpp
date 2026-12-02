@@ -80,7 +80,8 @@ class RegionPass final : public RuntimeGraphRewritePass {
             /*refuseGpuScopes=*/true,
             &refusal,
             /*outlinesForDevice=*/false,
-            safeFp_);
+            safeFp_,
+            &out);
         if (refusal != NullSlot) {
             // A `#gpu` scope holds an operator the device cannot run: the pass cannot keep the
             // scope's promise, so it fails, and its failure is an error value (design principles

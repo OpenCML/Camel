@@ -4324,6 +4324,7 @@ b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
 9ad5981535f704e6 ok test/cases/modules/tiles/loop_multi_device.cml
 9f6801f91a9b7f10 ok test/cases/modules/tiles/loop_source.cml
 efe5cecff91a7210 ok test/cases/modules/tiles/mapped_fusion.cml
+e5adcd5af1ac15c3 ok test/cases/modules/tiles/mapped_shape_provenance.cml
 0989ef058fb1537e ok test/cases/modules/tiles/mask_count.cml
 a534d6a320733f49 ok test/cases/modules/tiles/math_ulp.cml
 1731faaddb04555f ok test/cases/modules/tiles/matmul.cml

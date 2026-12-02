@@ -513,6 +513,7 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
     std::shared_ptr<Program> program;
     std::string refusalOper, refusalDetail;
     bool refusalShape = false;
+    bool runtimeShape = false;
     // Whether the run has a device at all. A run without one is not a missing program: the host
     // runs the program, and `--devices cpu` names that on purpose.
     const auto ordinal = configuredCudaOrdinal();
@@ -545,6 +546,7 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
                 refusalOper   = e.oper();
                 refusalDetail = e.what();
                 refusalShape  = e.reason() == UnsupportedComputation::Reason::Shape;
+                runtimeShape  = e.reason() == UnsupportedComputation::Reason::RuntimeShape;
             }
             return slot_t{};
         });
@@ -561,7 +563,8 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
         // alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
             warnHostFallback(probeMiss);
-        if (device && bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
+        if (device && !runtimeShape &&
+            bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
             // A refusal with no operator names the class the compiler could not build, which is
             // always about the use's shapes or types; one with an operator says which one.
             const bool shape = refusalOper.empty() || refusalShape;

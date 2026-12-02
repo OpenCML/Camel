@@ -269,6 +269,21 @@ SegmentAnalysis analyzeRegions(
     const GpuScopes *scopes, bool specializeShapes) {
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
+    // A value-dependent index or domain has no static device plan for this
+    // graph. Splitting around it would run only part of the graph on the device.
+    for (const auto id : rt::liveNodesOf(graph)) {
+        if (placementOf(graph.view(), id).fact == "cpu")
+            continue;
+        if (const auto operand = runtimeShapeOperand(graph, id)) {
+            reasons[id]    = runtimeShapeDependency;
+            auto residency = planResidency(graphs, graph, nodes, {});
+            return {
+                {},
+                std::move(reasons),
+                std::move(residency),
+                SegmentAnalysis::RuntimeShapeInput{id, *operand}};
+        }
+    }
     // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
     const rt::ControlRegions control(graph);
 
@@ -493,6 +508,11 @@ void writeAnalysis(
     // the segment it belongs to: what the segment uploads, what the host downloads from it, and
     // what it takes from an earlier segment in place.
     const auto &segments = analysis.residency.segments;
+    if (analysis.runtimeShape) {
+        out << "\"host_reason\":\"" << runtimeShapeDependency
+            << "\",\"shape_node\":" << analysis.runtimeShape->node
+            << ",\"shape_operand\":" << analysis.runtimeShape->operand + 1 << ',';
+    }
     out << "\"regions\":[";
     bool first = true;
     for (size_t r = 0; r < regions.size(); ++r) {

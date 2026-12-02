@@ -9,6 +9,8 @@
 #include "camel/runtime/node_kind.h"
 #include "tiles/dtype.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -61,10 +63,18 @@ struct OperatorLowering {
     LoweringKind kind;
     std::string_view opcode;
     DType scalarWidth = DType::F32;
+    // For recipes without a Tensor signature, the norm operands whose values fix the plan.
+    uint64_t staticOperands = 0;
     bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
 };
 
 const OperatorLowering *operatorLowering(core::OperId oper);
+
+inline constexpr std::string_view runtimeShapeDependency = "runtime_shape_dependency";
+
+/// An index or shape operand whose value the graph cannot establish before execution.
+std::optional<size_t>
+runtimeShapeOperand(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
 /// Whether this graph node licenses a library matmul accumulation order.
 bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);

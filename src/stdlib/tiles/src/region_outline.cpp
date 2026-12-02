@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <format>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -459,7 +460,8 @@ void declareBodiesOverDrafts(runtime::RuntimeGraphDraftSession &session) {
 const runtime::Program *outlineRegions(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
-    bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp) {
+    bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp,
+    std::ostream *placement) {
     namespace rt = runtime;
     if (device &&
         (!device->upload || !device->execute || !device->download || run != device->execute))
@@ -493,9 +495,19 @@ const runtime::Program *outlineRegions(
     const GpuScopes analysisScopes(*program, outlinesForDevice);
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
-        analyses.emplace(
-            graph,
-            analyzeRegions(*program, *graph, context.facts(), &analysisScopes, refuseGpuScopes));
+        auto analysis =
+            analyzeRegions(*program, *graph, context.facts(), &analysisScopes, refuseGpuScopes);
+        if (placement && analysis.runtimeShape) {
+            const auto [node, operand] = *analysis.runtimeShape;
+            const nlohmann::json decision{
+                {"graph", graph->name()},
+                {"placement", "host"},
+                {"reason", runtimeShapeDependency},
+                {"operator", graph->nodeBodyAs<rt::GCOperBody>(node)->uri()},
+                {"operand", operand + 1}};
+            *placement << "TILES_PLACEMENT_FALLBACK " << decision.dump() << '\n';
+        }
+        analyses.emplace(graph, std::move(analysis));
     }
     // Whether `id` is inside a `#gpu` scope: a device answer places it there directly, and a graph
     // the scope reaches places every node it did not explicitly tag for the host. A `#cpu` fact
@@ -591,6 +603,8 @@ const runtime::Program *outlineRegions(
                              origin});
                     continue;
                 }
+                if (analysis.runtimeShape)
+                    continue;
                 // A host effect (`print`, `save_npy`, a file write) is the boundary of a device
                 // scope, not an operator the device must run: the pass leaves it on the host and
                 // the value it observes is downloaded there (docs/design/gpu/plan.cn.md 2.4).

@@ -64,10 +64,11 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         const auto add  = [&](std::string_view uri,
                               Kind kind,
                               std::string_view opcode = {},
-                              DType width             = DType::F32) {
+                              DType width             = DType::F32,
+                              uint64_t staticOperands = 0) {
             table.emplace(
                 operators.intern(std::string(uri)),
-                OperatorLowering{kind, opcode, width});
+                OperatorLowering{kind, opcode, width, staticOperands});
         };
         const auto tensor = [&](Kind kind, std::initializer_list<std::string_view> names) {
             for (auto name : names)
@@ -95,7 +96,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:permute_inverse", Kind::InversePermutation);
         add("tensor:sum", Kind::WholeReduction, "sum_all");
         add("tensor:mean", Kind::WholeReduction, "mean_all");
-        add(":op/slice_sub", Kind::CoreSlice, "reindex");
+        // The core view declaration takes the source, axis, start, end, step and written mask.
+        add(":op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b111110);
         add(":op/atof", Kind::ArrayConversion);
         for (const char *uri : {":op/atoi", ":op/atol", ":op/atod", ":op/atobf", ":op/atof6"})
             add(uri, Kind::UnsupportedArrayConversion);
@@ -213,6 +215,7 @@ struct Value {
     // while this value is being built.
     const rt::Program *functionProgram = nullptr; // the program `function` is a graph of
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
+    bool invocationValue = false; // Data supplied as an ordinary argument, not an index constant.
 };
 template <class Visit> void forEachValueLeaf(const Value &value, Visit &&visit) {
     if (value.type && ty::tree::isInternal(value.type)) {
@@ -250,6 +253,20 @@ void checkArrayConversion(
 bool integerListParameter(const tensor::ops::OpDef *definition, size_t index) {
     return definition && index < definition->params.size() &&
            definition->params[index].kind == tensor::ops::ParamKind::IntArray;
+}
+
+bool planAttribute(core::OperId oper, size_t index) {
+    const auto *recipe = operatorLowering(oper);
+    if (!recipe || !recipe->supported())
+        return false;
+    if (index < 64 && (recipe->staticOperands & (uint64_t{1} << index)) != 0)
+        return true;
+    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (!definition || index >= definition->params.size())
+        return false;
+    using Kind      = tensor::ops::ParamKind;
+    const auto kind = definition->params[index].kind;
+    return kind == Kind::Int || kind == Kind::IntArray || kind == Kind::Bool;
 }
 
 /// A node attribute Tiles has no fate for is a choice the compiled kernel would not honour:
@@ -710,7 +727,9 @@ class Compiler {
                 "type-only compilation requires a supported scalar or a static tensor shape",
                 {},
                 UnsupportedComputation::Reason::Shape);
-        return placeholder(type);
+        auto value            = placeholder(type);
+        value.invocationValue = true;
+        return value;
     }
 
     size_t materialize(const Value &value, const char *what) {
@@ -1105,6 +1124,17 @@ class Compiler {
     Value
     lowerOperator(const rt::GCGraph &graph, rt::gc_node_ref_t id, const std::vector<Value> &args) {
         const auto oper       = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+        for (size_t i = 0; i < args.size(); ++i) {
+            if (!planAttribute(oper, i) ||
+                (!args[i].invocationValue && (args[i].constant || args[i].integerArrayInput)))
+                continue;
+            throw UnsupportedComputation(
+                std::format(
+                    "operand {} determines the device shape or indexing from run-time data",
+                    i + 1),
+                std::string(core::OperatorTable::instance().uri(oper)),
+                UnsupportedComputation::Reason::RuntimeShape);
+        }
         const auto first      = program.nodes.size();
         const auto semantic   = contract(oper);
         auto indexed          = graphInstance(graph, id, args);
@@ -1516,7 +1546,8 @@ class Compiler {
             // Keep shape queries as integer attributes, not device tensor results.
             if (opcode == "shape")
                 return integerArray(shape);
-            return {.type = ty::Type::Int64(), .constant = static_cast<int64_t>(elements(shape))};
+            const auto count = static_cast<int64_t>(elements(shape));
+            return {.type = ty::Type::Int64(), .constant = count, .staticSlot = td::toSlot(count)};
         }
         if (kind == Kind::IntegerToDouble && args.size() == 1) {
             if (args[0].loopElement)
@@ -1642,17 +1673,16 @@ class Compiler {
         // `slice(t, axis, a, b, s)` both build (design principles 5.4) -- is a view of one axis
         // of its input, mapped as the layout operators below are. It is no module's definition:
         // what it is comes from the core's table, where the tensor module publishes its index
-        // declaration, and its result type from the core's own resolver.
+        // declaration. The identity write of a concrete core view fixes the
+        // result extents, including when the original graph declared an open rank.
         if (kind == Kind::CoreSlice) {
             const auto declared = core::OperatorTable::instance().find(id);
             if (!declared || !declared->pure)
                 throw UnsupportedComputation("'slice' is not declared pure", uri());
-            ty::Type *inferred = knownResult != nullptr ? knownResult : coreResult(id, args);
-            const tensor::TensorFacts result =
-                inferred != nullptr ? tensor::tensorFactsOf(inferred) : tensor::TensorFacts{};
-            if (inferred == nullptr ||
-                (result.dtype != ty::TypeCode::Float32 && result.dtype != ty::TypeCode::Int64) ||
-                !result.isStaticShape()) {
+            const auto extents = indexed ? indexed->extents() : std::nullopt;
+            const auto source  = tensor::tensorFactsOf(args.at(0).type);
+            if (!extents ||
+                (source.dtype != ty::TypeCode::Float32 && source.dtype != ty::TypeCode::Int64)) {
                 // A call the core's rule refuses is a defect of the program, and its reason is
                 // what the program must hear; only a call that is right, whose shape this
                 // backend cannot see, is the shape refusal below.
@@ -1666,15 +1696,10 @@ class Compiler {
             }
             Node n{
                 .op    = std::string(opcode),
-                .shape = tensor::extentsOf(*result.shape),
-                .dtype = *dtypeOfElementType(*result.dtype)};
+                .shape = *extents,
+                .dtype = *dtypeOfElementType(*source.dtype)};
             n.inputs   = {tensorValue(args.at(0))};
             n.indexing = indexed;
-            if (!n.indexing)
-                throw UnsupportedComputation(
-                    "slice lacks a concrete core index instance",
-                    uri(),
-                    UnsupportedComputation::Reason::Shape);
             try {
                 (void)kernel::coreViewAddress(program, n, kernel::IndexExpr(0));
             } catch (const std::exception &e) {
@@ -1687,7 +1712,8 @@ class Compiler {
                     uri(),
                     UnsupportedComputation::Reason::Shape);
             }
-            return {.type = inferred, .tensor = append(std::move(n))};
+            auto *type = tensor::ops::tensorOf(*source.dtype, tensor::knownShape(*extents));
+            return {.type = type, .tensor = append(std::move(n))};
         }
         // A type name applied to an array is the core's conversion (`:op/atof` and its kin), no
         // module's definition. Converting to the element type the input already has does nothing;
@@ -2022,6 +2048,20 @@ shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
 
 bool supportsAdamParameter(ty::Type *type) { return supportsAdamTree(type); }
 
+std::optional<size_t> runtimeShapeOperand(const rt::GCGraph &graph, rt::gc_node_ref_t id) {
+    if (graph.node(id)->kind != rt::GCNodeKind::Oper)
+        return std::nullopt;
+    const auto oper   = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+    const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        if (!planAttribute(oper, i) || graph.view().constantOf(inputs[i]) ||
+            shapeQueryForSumTo(graph, id) == inputs[i])
+            continue;
+        return i;
+    }
+    return std::nullopt;
+}
+
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
     rt::fact::FactStore &facts, bool invocationShapes) {
@@ -2031,6 +2071,8 @@ std::string operatorEligibility(
         return "unsupported_operator";
     if (lowering->kind == Kind::StaticQuery)
         return "static_query";
+    if (runtimeShapeOperand(graph, id))
+        return std::string(runtimeShapeDependency);
 
     const auto narrow = [](const tensor::TensorFacts &value) {
         return value.dtype == ty::TypeCode::Float16 || value.dtype == ty::TypeCode::BFloat16;
@@ -2116,14 +2158,6 @@ std::string operatorEligibility(
                 continue;
             }
             if (invocationShapes) {
-                const bool attribute =
-                    (lowering->kind == Kind::CoreSlice && i != 0) ||
-                    (definition && i < definition->params.size() &&
-                     (definition->params[i].kind == tensor::ops::ParamKind::Int ||
-                      definition->params[i].kind == tensor::ops::ParamKind::Bool ||
-                      integerListParameter(definition, i)));
-                if (attribute)
-                    return "unresolved_index_instance";
                 if (isTensor && input.shape && input.shape->size() < 2 &&
                     (lowering->kind == Kind::Matmul || lowering->kind == Kind::MatmulGradient))
                     return "matrix_rank";
@@ -2217,8 +2251,16 @@ static Program compileInputs(
         for (size_t i = 0; i < signature->normTypesCount(); ++i)
             norm.push_back(c.parameterPlaceholder(signature->normTypeAt(i)));
     } else {
-        for (const auto &a : arguments)
-            norm.push_back(c.host(a.value, a.type, true));
+        const auto markInvocation = [&](const auto &self, Value &value) -> void {
+            value.invocationValue = true;
+            for (auto &field : value.fields)
+                self(self, field);
+        };
+        for (const auto &a : arguments) {
+            auto value = c.host(a.value, a.type, true);
+            markInvocation(markInvocation, value);
+            norm.push_back(std::move(value));
+        }
     }
     auto out = c.call(function->graph(), {}, norm, with);
     c.program.outputs.clear();

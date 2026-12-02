@@ -10,7 +10,9 @@
 #include "camel/runtime/graph_txn.h"
 #include "tiles/internal/residency.h"
 #include <cstddef>
+#include <iosfwd>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -71,6 +73,11 @@ struct SegmentAnalysis {
     // (`tiles/internal/residency.h`) from the placement facts of the same graph, not from the
     // regions themselves.
     ResidencyPlan residency;
+    struct RuntimeShapeInput {
+        runtime::gc_node_ref_t node;
+        size_t operand;
+    };
+    std::optional<RuntimeShapeInput> runtimeShape;
 };
 /// The regions of one graph, and why the nodes that are in none are in none. With `scopes`, a
 /// node the `#gpu` scope covers is not excluded for the control edge that orders it in its block
@@ -128,7 +135,7 @@ const runtime::Program *outlineRegions(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t executor, const std::string &uri, size_t &count,
     const SegmentDeviceOps *device = nullptr, bool refuseGpuScopes = false, slot_t *error = nullptr,
-    bool outlinesForDevice = false, bool safeFp = false);
+    bool outlinesForDevice = false, bool safeFp = false, std::ostream *placement = nullptr);
 // The declarations over the bodies `outlineRegions` rewrote: it gave them a device submission, and
 // a caller reads what a call reaches from the callee's type, not from its body (analysis 4.1).
 // Every graph whose body now reaches past its clause has the clause widened to say it, then its

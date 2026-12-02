@@ -20,7 +20,7 @@ class UnsupportedComputation : public std::runtime_error {
     /// What the compiler refused. `Operator` is a lowering the back end does not have at any
     /// shape; `Shape` is a use whose types, shapes or element types it cannot take even though
     /// the operator itself has a lowering. A refusal that reaches the user says which one.
-    enum class Reason { Operator, Shape };
+    enum class Reason { Operator, Shape, RuntimeShape };
     /// `oper` is the operator the compiler stopped at, when it knows one.
     explicit UnsupportedComputation(
         const std::string &what, std::string oper = {}, Reason reason = Reason::Operator)
