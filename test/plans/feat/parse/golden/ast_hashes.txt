@@ -2374,7 +2374,7 @@ e04214f618814c98 ok test/cases/compile/var/loop_nested.cml
 168e7df4c88275fe ok test/cases/compile/var/loop_write_then_read.cml
 5cf870670070aaea ok test/cases/compile/var/step_let.cml
 020356ded1580f17 ok test/cases/compile/var/step_var.cml
-4330c8167ad028ac ok test/cases/compile/var/unused_assigned_value.cml
+d219cb044ea5f598 ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
 923195262b564623 ok test/cases/compile/var/write_in_branch.cml
