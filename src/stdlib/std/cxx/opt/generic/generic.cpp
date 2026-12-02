@@ -970,8 +970,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // `v` whose sync predecessor is that node, rather than `v` itself, so the node keeps the use
     // that says it runs; an order edge it was left with would only order, and a branch folded away
     // may leave it with none at all (3.3 as amended). The reads counted are the merge's own: an arm
-    // written as a name (`then a`) is read through the merge's `with` port, and the branch, the merge
-    // and the arms that go away read nothing that this removal has to keep.
+    // written as a name (`then a`) is read through the merge's `with` port, and the branch, the
+    // merge and the arms that go away read nothing that this removal has to keep.
     const auto goingAway = [&](gc_node_ref_t n) { return n == join || n == brch || removed(n); };
     const gc_node_ref_t stood = keepThroughValue(transaction, join, result, goingAway);
     if (stood != result) {
@@ -1015,9 +1015,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // the erases so that eraseNode's own chain closing finds no successor left to close over.
     if (armTail != kInvalidNodeRef && draft.alive(armTail) && draft.alive(join)) {
         // The branch is one node, so it holds the place on both sides of the chain: what it waited
-        // for (`branchChainPreds`, kept above, which the arm's chain head is entered from below) and
-        // what waits on it. Only the second goes to the arm's tail; handing the first over as well
-        // would make the statement before the branch the predecessor of two statements.
+        // for (`branchChainPreds`, kept above, which the arm's chain head is entered from below)
+        // and what waits on it. Only the second goes to the arm's tail; handing the first over as
+        // well would make the statement before the branch the predecessor of two statements.
         draft.setSyncInputs(join, {});
         draft.handChainPlaceTo(join, armTail, camel::runtime::PlaceHandover::DissolvedIntoIdsBlock);
     }

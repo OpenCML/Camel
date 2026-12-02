@@ -490,9 +490,7 @@ slot_t transposeMemberValue(
 /// transpose(f) at run time: the new graph, as a function value. Nothing of `f` is changed, and the
 /// value keeps `f`'s closure. A graph version whose member was built already is answered with that
 /// member; `TransposeMember` says why that is the same answer.
-slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    (void)with;
-    auto *function = norm.get<::Function *>(0);
+slot_t transposeFunction(::Function *function, Context &ctx) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -695,7 +693,16 @@ slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return value;
 }
 
+slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    return transposeFunction(norm.get<::Function *>(0), ctx);
+}
+
 } // namespace
+
+slot_t transposeFunctionValue(::Function *function, Context &ctx) {
+    return transposeFunction(function, ctx);
+}
 
 const std::vector<oper_group_ptr_t> &transposeOperatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {

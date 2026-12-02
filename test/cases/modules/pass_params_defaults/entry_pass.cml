@@ -1,0 +1,17 @@
+// A pass the program declares itself, with a parameter that has a default. The pipeline binds its
+// parameters the way it binds a library pass's: a word after the pass name on the command line, or
+// the declaration's default when the word is not there. `myopt` prints the budget it was handed and
+// then runs the library pass with it, so the value the declaration's default gives is visible.
+import opt
+import { is_function } from types
+
+with <budget: int = 4096>
+export func myopt::<F>(f: F) => F! when is_function::<F>() {
+    println("[budget]", budget)
+    return f->opt::inline<growth_budget: budget>
+}
+
+func main() {
+    let g = func (x: int) { x + 1 }
+    println((g->myopt)!(2))
+}

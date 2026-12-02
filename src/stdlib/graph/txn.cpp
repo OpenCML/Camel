@@ -40,7 +40,6 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/runtime/draft.h"
-#include "graph/graph_view.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"

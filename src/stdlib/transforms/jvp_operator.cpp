@@ -12,9 +12,11 @@
  */
 
 #include "jvp_operator.h"
+#include "graph/graph_view.h"
 
 #include "jvp.h"
 #include "readings.h"
+#include "reinterp_operator.h"
 #include "transpose_operator.h"
 
 #include "camel/core/context/context.h"
@@ -27,6 +29,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -174,6 +177,52 @@ class JvpResolver final : public FuncTypeResolver {
     }
 };
 
+/// The fault a refused build raises, naming what stopped it: the place when one is known, and
+/// otherwise the construct or the fallback sentence.
+[[noreturn]] void raiseRefusedBuild(const JvpGraph &built) {
+    if (built.refusedOrigin == camel::source::kInvalidOriginId) {
+        // No place is known, so the fault stays where it was raised and the fallback sentence
+        // stays whole (a plan entry pins it on this shape). What is added, only when the build
+        // wrote it down, is **what stopped**: a loop the forward lift could not rebuild carries
+        // a sentence (`jvp.cpp`, the walk's loop give-up) and without it a reader of
+        // `int_escape` was told that something had no forward transform, never which construct
+        // -- and the loop's iterable is what a reader has to know first.
+        std::string why = "transforms: jvp has no forward transform for this function";
+        if (!built.refusedConstruct.empty()) {
+            why += std::format(" ({}: {})", built.refusedConstruct, built.refusedWhy);
+        }
+        throwRuntimeFault(RuntimeDiag::RuntimeError, why);
+    }
+    // The fault stands where the primitive was written, not where `jvp` was called: the hint
+    // names the node's origin and keeps the raising site as a related position, so the error
+    // reads `f`'s `file:line` and still tells two calls of the same `jvp` apart
+    // (ExecutionSiteHint::keepRaiseSite). A refusal that only prints a reading would leave the
+    // reader at the call site, guessing which operator in `f` it was.
+    //
+    // A named construct is refused with the sentence the language would write for it, not with
+    // "this transform does not reinterpret it yet": the constructs
+    // that reach here are outside the rule -- a loop whose element has a tangent, a call whose
+    // callee takes nothing but its `with` values -- and the rule plus the reading is the whole
+    // answer, so nothing is promised for later.
+    const std::string why = built.refusedConstruct.empty()
+                                ? std::format(
+                                      "transforms: jvp has no forward rule for `{}` ({})",
+                                      built.refusedUri,
+                                      built.refusedWhy)
+                                : std::format(
+                                      "transforms: jvp cannot differentiate through {} ({})",
+                                      built.refusedConstruct,
+                                      built.refusedWhy);
+    throw camel::core::error::RuntimeFault(
+        RuntimeDiag::RuntimeError,
+        {why},
+        "",
+        nullptr,
+        camel::core::error::ExecutionSiteHint{
+            .cachedOrigin  = built.refusedOrigin,
+            .keepRaiseSite = true});
+}
+
 /// jvp(f) at run time: the new graph, as a function value. Nothing of `f`'s graph is changed --
 /// `buildJvpGraph` reads it and reserves a member of its own group -- and the value keeps `f`'s
 /// closure, because the nodes copied out of the body may read it.
@@ -224,47 +273,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const JvpGraph built =
         buildJvpGraph(ctx.shared_from_this(), function->program(), function->graph(), readings());
     if (built.graph == nullptr) {
-        if (built.refusedOrigin == camel::source::kInvalidOriginId) {
-            // No place is known, so the fault stays where it was raised and the fallback sentence
-            // stays whole (a plan entry pins it on this shape). What is added, only when the build
-            // wrote it down, is **what stopped**: a loop the forward lift could not rebuild carries
-            // a sentence (`jvp.cpp`, the walk's loop give-up) and without it a reader of
-            // `int_escape` was told that something had no forward transform, never which construct
-            // -- and the loop's iterable is what a reader has to know first.
-            std::string why = "transforms: jvp has no forward transform for this function";
-            if (!built.refusedConstruct.empty()) {
-                why += std::format(" ({}: {})", built.refusedConstruct, built.refusedWhy);
-            }
-            throwRuntimeFault(RuntimeDiag::RuntimeError, why);
-        }
-        // The fault stands where the primitive was written, not where `jvp` was called: the hint
-        // names the node's origin and keeps the raising site as a related position, so the error
-        // reads `f`'s `file:line` and still tells two calls of the same `jvp` apart
-        // (ExecutionSiteHint::keepRaiseSite). A refusal that only prints a reading would leave the
-        // reader at the call site, guessing which operator in `f` it was.
-        //
-        // A named construct is refused with the sentence the language would write for it, not with
-        // "this transform does not reinterpret it yet": the constructs
-        // that reach here are outside the rule -- a loop whose element has a tangent, a call whose
-        // callee takes nothing but its `with` values -- and the rule plus the reading is the whole
-        // answer, so nothing is promised for later.
-        const std::string why = built.refusedConstruct.empty()
-                                    ? std::format(
-                                          "transforms: jvp has no forward rule for `{}` ({})",
-                                          built.refusedUri,
-                                          built.refusedWhy)
-                                    : std::format(
-                                          "transforms: jvp cannot differentiate through {} ({})",
-                                          built.refusedConstruct,
-                                          built.refusedWhy);
-        throw camel::core::error::RuntimeFault(
-            RuntimeDiag::RuntimeError,
-            {why},
-            "",
-            nullptr,
-            camel::core::error::ExecutionSiteHint{
-                .cachedOrigin  = built.refusedOrigin,
-                .keepRaiseSite = true});
+        raiseRefusedBuild(built);
     }
     // The spellings of the operator, side by side. `signature()` is the text a declaration writes
     // (stdlib/signatures/transforms.cml repeats it) and the type `resolve()` gives the call; the
@@ -282,6 +291,78 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
         }
+    }
+    return toSlot<::Function *>(result);
+}
+
+/// `lift_transpose(v)`, the lift of `transpose(w)` where `v` is the lift of `w` (nested-transforms
+/// 2.4). The lift of a function value is its code lifted together with its captures, so `v` is the
+/// lifted code closed over `(captures, their directions)`. What is asked is not the transpose of
+/// that lift -- the transposed function would have to be handed the values of the captures, and a
+/// transposed signature has no place for them -- but the lift of the transpose: the transposed
+/// member of `w`'s code, closed over the same captures, lifted with the captures moving, and closed
+/// over the same `(captures, directions)` `v` carries. The code of `w` is the graph `v` was lifted
+/// from, and its captures are the first members of `v`'s closure; a `v` that carries no directions
+/// is the lift of a function whose captures do not move, and its transpose is lifted the same way.
+slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    auto *lifted = norm.get<::Function *>(0);
+    if (lifted == nullptr || lifted->graph() == nullptr) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "transforms: the lift of a transpose needs the lifted function value");
+    }
+    const camel::runtime::GraphId from = lifted->graph()->liftedFrom();
+    const camel::runtime::GCGraph *code =
+        camel::runtime::isValid(from) ? lifted->program()->graph(from) : nullptr;
+    if (code == nullptr) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "transforms: jvp cannot lift the transpose of a function the forward transform did "
+            "not make: the transposed code is the transpose of the graph the lift was made from, "
+            "and this value does not name one");
+    }
+    // The captures of the code are the first members of the closure the lift carries; the layout
+    // the lift carries lists them and then their directions.
+    const size_t captures = code->view().ports(camel::graph::PortGroup::Capture).size();
+    const camel::core::type::TupleType *carriedType = lifted->tupleType();
+    ::Tuple *carried                                = lifted->tuple();
+    if (carried == nullptr ? captures != 0 : carried->size() < captures) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "transforms: jvp cannot lift the transpose of a function whose closure is smaller "
+            "than the captures of the code it was lifted from");
+    }
+    // `w`: the code the lift was made from, closed over the captures the lift carries.
+    const camel::core::type::TupleType *capturedType = carriedType;
+    if (carriedType != nullptr && carriedType->size() > captures) {
+        std::vector<camel::core::type::Type *> members;
+        for (size_t i = 0; i < captures; ++i) {
+            members.push_back(carriedType->typeAt(i));
+        }
+        capturedType = camel::core::type::TupleType::create(members);
+    }
+    ::Function *original =
+        ::Function::create(lifted->program(), from, capturedType, mm::autoSpace());
+    for (size_t i = 0; i < captures; ++i) {
+        original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
+    }
+    auto *transposed =
+        camel::core::rtdata::fromSlot<::Function *>(transposeFunctionValue(original, ctx));
+    const bool directions = carried != nullptr && carried->size() > captures;
+    const JvpGraph built  = buildJvpGraph(
+        ctx.shared_from_this(),
+        transposed->program(),
+        transposed->graph(),
+        readings(),
+        directions);
+    if (built.graph == nullptr) {
+        raiseRefusedBuild(built);
+    }
+    auto *result =
+        ::Function::create(built.program, built.graph->id(), lifted->tupleType(), mm::autoSpace());
+    for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
+        result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }
     return toSlot<::Function *>(result);
 }
@@ -319,10 +400,27 @@ const std::vector<oper_group_ptr_t> &operatorGroups() {
 std::unordered_map<std::string, operator_t> operatorKernels() {
     std::unordered_map<std::string, operator_t> kernels = transposeOperatorKernels();
     kernels["jvp"]                                      = &jvpKernel;
+    kernels["lift_transpose"]                           = &liftTransposeKernel;
     return kernels;
 }
 
 void registerOperatorMetadata() {
+    // The forward-mode rule set, as a host of `reinterp`: `reinterp<jvp>(f)` is `jvp(f)`.
+    registerReinterpHost(
+        ReinterpHost{
+            .family       = "rulesets.jvp",
+            .typeFunction = "Jvp",
+            .lifted       = [](FunctionType *function) -> std::optional<FunctionType *> {
+                FunctionType *const op = jvpOperatorSignature(function);
+                if (op == nullptr || op->exitType() == nullptr) {
+                    return std::nullopt;
+                }
+                return tt::as_ptr<FunctionType>(op->exitType());
+            },
+            .explain = [](FunctionType *function) -> std::optional<std::string> {
+                return JvpResolver{}.explainRejection({}, type_vec_t{function}, {});
+            },
+            .build = &jvpKernel});
     // `jvp` builds a graph and touches no resource while it does: `jvpKernel` reads the graph of
     // the function value it is handed and answers another function value, and the reading it
     // prints goes to the diagnostic side, not to the program's output (jvp_operator.cpp,
@@ -352,6 +450,12 @@ void registerOperatorMetadata() {
     camel::core::OperatorTable::instance().declareCallForm(
         "transforms:transpose",
         {.name = "transpose", .minArgs = 1, .withCount = 0, .declaredByModule = true});
+    camel::core::OperatorTable::instance().set(
+        "transforms:lift_transpose",
+        {.pure = true, .readsGraphs = true, .foldable = false});
+    camel::core::OperatorTable::instance().declareCallForm(
+        "transforms:lift_transpose",
+        {.name = "lift_transpose", .minArgs = 1, .withCount = 0, .declaredByModule = true});
 }
 
 } // namespace camel::transforms

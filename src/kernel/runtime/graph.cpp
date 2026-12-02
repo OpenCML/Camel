@@ -1928,8 +1928,9 @@ namespace {
 
 /// The one walk behind both faces of a graph, with the smallest shim each side needs: a draft
 /// spells its edges with `syncInputsOf` and its region ports `regionPortsOf`, a frozen graph spells
-/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, Everything else -- what makes a
-/// node alive, what the roots are, which inputs carry reachability -- is written once, below.
+/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, Everything else -- what
+/// makes a node alive, what the roots are, which inputs carry reachability -- is written once,
+/// below.
 struct DraftLiveFace {
     const GraphDraft &draft;
 

@@ -269,6 +269,9 @@ class TaskflowGcRegion {
             gate_.poll(ts_, reason);
         }
     }
+    // Whether a collector wants the regions empty: two plain loads, and the question a region asks
+    // before it pays for leaving and entering at a safepoint (`safepoint` below).
+    bool collectorWanted() const { return gate_.collectorWanted(); }
     // A safepoint between two pieces of leaf work, where every live value is in a frame. The
     // region stays held unless a collector wants in: entering and leaving it are sequentially
     // consistent stores, and a graph that does a few built-in operators between two
@@ -762,8 +765,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
     /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
     /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
-    static LinearAction
-    linearActionOf(
+    static LinearAction linearActionOf(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref,
         camel::runtime::ExecStep step);
     /// The whole work of an operator node that is neither marked nor calls graphs: the function

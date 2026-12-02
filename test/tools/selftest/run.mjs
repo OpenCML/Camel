@@ -1098,8 +1098,16 @@ for (const rule of selectionDoc.rules || []) {
 // (Vendored code, packaging, CI configuration.)
 const RULELESS_ALLOWED = [
     {
-        match: /^hello\.cml$/,
-        why: 'a sample program at the repository root; no test plan reads it',
+        match: /^packaging\//,
+        why: 'the Python packaging sources; no test plan reads them',
+    },
+    {
+        match: /^internal\//,
+        why: 'the repository keeps its own records here -- work items, reports, reviews, archives and the measurements they cite -- and no test plan reads them; the tools under internal/tools are named by their own rules',
+    },
+    {
+        match: /^docsgen\//,
+        why: 'the generated documents and the tables they read; a script produces them and no test plan reads them',
     },
     {
         match: /^benchmarks\//,
@@ -1113,10 +1121,7 @@ const RULELESS_ALLOWED = [
         match: /^promo\//,
         why: 'the promo film, the logo and the motion-graphics sources are the manual marketing material; no test plan reads them',
     },
-    {
-        match: /^pypi\//,
-        why: 'the Python packaging sources; no test plan reads them',
-    },
+
     {
         match: /^third_party\//,
         why: 'vendored third-party code; no plan owns it',
@@ -1126,11 +1131,11 @@ const RULELESS_ALLOWED = [
         why: 'CI and editor configuration; no test plan reads it',
     },
     {
-        match: /^(LICENSE|ABOUT|ZEN|changes\.log|conanfile\.txt|package-lock\.json|export_matrix\.(csv|md))$/,
+        match: /^(LICENSE|ABOUT|ZEN|CHANGELOG\.md|changes\.log|conanfile\.txt|package-lock\.json|export_matrix\.(csv|md))$/,
         why: 'repository metadata and generated release artifacts; no plan reads them',
     },
     {
-        match: /^\.(clang-format|gitattributes|gitignore|prettierrc)$/,
+        match: /^\.(clang-format|clang-format-version|gitattributes|gitignore|prettierrc)$/,
         why: 'repository-wide formatting/ignore configuration; no plan reads it',
     },
     {

@@ -525,7 +525,7 @@ Block FunctionEmitter::lowerSequenceBody(
             // the merge is the last of the two.
             const gc_node_ref_t join = frame.graph->view().branchValueOf(ref);
             const auto lastAt        = std::find(order.rbegin(), order.rend(), join);
-            const auto at            = lastAt == order.rend() ? order.end() : std::prev(lastAt.base());
+            const auto at = lastAt == order.rend() ? order.end() : std::prev(lastAt.base());
             const bool joinIsTail =
                 join == result && tail.kind != Tail::Kind::Discard && at != order.end() &&
                 nothingAfter(frame, order, static_cast<size_t>(at - order.begin()));
@@ -1514,11 +1514,10 @@ bool FunctionEmitter::lowerBranch(
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
             const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, brch);
-            const gc_node_ref_t entry =
-                g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
+            const gc_node_ref_t entry = g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
             // An arm with no node of its own enters at the merge, which is the branch's own node:
             // the search starts after the head so that it is not mistaken for the head.
-            const auto at             = std::find(std::next(brchAt), joinAt, entry);
+            const auto at = std::find(std::next(brchAt), joinAt, entry);
             entries[k] = at == joinAt ? joinPos : static_cast<size_t>(at - order.begin());
         }
         // What lies before the first entry holds no statement (constants, ports, gates): it

@@ -216,9 +216,8 @@ template <class Draft> class BranchHandle {
         init.kind = GCNodeKind::Brch;
         GCBrchBody body;
         body.armCount = static_cast<gc_cnt_t>(armRegions_.size());
-        init.payload = std::span<const std::byte>(
-            reinterpret_cast<const std::byte *>(&body),
-            sizeof(body));
+        init.payload =
+            std::span<const std::byte>(reinterpret_cast<const std::byte *>(&body), sizeof(body));
         // A node begun without a type has no value slot yet, and a type without a slot is a node
         // whose value the runtime cannot carry: the slot is taken here, with the type, before the
         // rewrite that states both. (`setNodeDataType` alone is not enough -- it writes the header
@@ -283,7 +282,8 @@ template <class Draft> class BranchHandle {
     friend BranchHandle<D>
     beginBranch(D &draft, gc_node_ref_t existing, std::source_location location);
 
-    BranchHandle(Draft &draft, gc_node_ref_t existing, uint64_t ordinal, std::source_location location)
+    BranchHandle(
+        Draft &draft, gc_node_ref_t existing, uint64_t ordinal, std::source_location location)
         : draft_(&draft),
           brch_(existing != kInvalidNodeRef ? existing : draft.addBrchNode(nullptr, 0)),
           ordinal_(ordinal), location_(location) {

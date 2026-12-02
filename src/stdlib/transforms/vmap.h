@@ -16,28 +16,30 @@
  * replaced the whole chain with batches, so an unbatched operand is a value the graph has none of,
  * and handing a batch to the outer arrow is a type error. So the transform reads the *name* the
  * rule's right side calls -- `RuleObject::rhsCallee`, filed with the rule by the compiler
- * (`camel/core/rule_index.h`) -- and calls that function with the batches as its arguments. The rule
- * mechanism is unchanged; what differs is which half of a rule a transform can ask for.
+ * (`camel/core/rule_index.h`) -- and calls that function with the batches as its arguments. The
+ * rule mechanism is unchanged; what differs is which half of a rule a transform can ask for.
  *
  * The key a batching rule is filed under -- the spelling the rule's left side writes, and how many
- * operands that spelling takes -- is read off the operator itself (`camel/core/forward.h#ruleKeyOf`):
- * this transform keeps no table of its own, and the two operators whose key cannot be derived are
- * named, with their reasons, in `ruleKeyExceptions()`. Which *module* those rules are written in is
- * not this transform's to name either: `vmapRuleOf` / `vmapRulesOf` answer out of the batching
- * family by construction, and a call -- which has a head but no operator URI -- is asked by its head
+ * operands that spelling takes -- is read off the operator itself
+ * (`camel/core/forward.h#ruleKeyOf`): this transform keeps no table of its own, and the two
+ * operators whose key cannot be derived are named, with their reasons, in `ruleKeyExceptions()`.
+ * Which *module* those rules are written in is not this transform's to name either: `vmapRuleOf` /
+ * `vmapRulesOf` answer out of the batching family by construction, and a call -- which has a head
+ * but no operator URI -- is asked by its head
  * (`vmapRuleByHead`). Every answer is a rule object, not a name to look up again.
  *
  * What is built today is the elementwise tier, `matmul`, the reductions along an axis, and calls: a
- * body of ports, constants, primitives that have a rule, and calls, which are *asked about* -- by the
- * callee's name and its argument count, the key a call already has -- like any primitive. A primitive
- * with no rule, a call the family has no rule for, and any other construct (a branch, a loop) is
- * refused *by name* at the node it was written at -- never copied and hoped for (design principles
- * 9.9). The count is part of the answer: `asked=1 found=0 missing=1` at a call says the family was
- * asked and had nothing, which is a hole somebody can fill; `asked=0` would say the walk never
- * arrived. A reduction is batched in terms of the axis it was given (`sum_axis` at one axis further
- * in), and the reductions over every axis (`tensor:sum`) have no batching rule: a batch of rows under
- * them is not the rows' sums, and the whole-array form takes no axis to shift. `reshape` is the next
- * tier.
+ * body of ports, constants, primitives that have a rule, and calls, which are *asked about* -- by
+ * the callee's name and its argument count, the key a call already has -- like any primitive. A
+ * call the family holds no rule for is a call of the callee batched itself (design 4.1): one graph
+ * per callee, taking the batch of each of its parameters. A primitive with no rule and any other
+ * construct (a branch, a loop) is refused *by name* at the node it was written at -- never copied
+ * and hoped for (design principles 9.9). The count is part of the answer: `asked=1 found=0
+ * missing=1` at a call says the family was asked and had nothing, which is a hole somebody can
+ * fill; `asked=0` would say the walk never arrived. A reduction is batched in terms of the axis it
+ * was given (`sum_axis` at one axis further in), and the reductions over every axis (`tensor:sum`)
+ * have no batching rule: a batch of rows under them is not the rows' sums, and the whole-array form
+ * takes no axis to shift. `reshape` is the next tier.
  */
 
 #pragma once

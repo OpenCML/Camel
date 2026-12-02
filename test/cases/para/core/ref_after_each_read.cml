@@ -1,0 +1,9 @@
+import state
+
+/** An each whose body only reads a Ref, then a read of it after the each. */
+func main() sync {
+    let r = state::ref(5)
+    each for i in 0..2 do state::get(r)
+    println("A")
+    println(state::get(r))
+}

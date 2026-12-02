@@ -1,0 +1,15 @@
+// A function value in the body lifts to the batched function, and a call through it is a call of
+// that function with the batches: `square` is written where it is used, its batched graph is made
+// once from its own graph, and `square(x)` calls it with the batch `x` is.
+import { vmap } from transforms
+
+func main() sync {
+    let xs: f32[] = [1.0, 2.0, 3.0]
+    let doubled = vmap(func (x: f32) {
+        let square = func (y: f32) { y * y + 1.0 }
+        square(x) * 2.0
+    })(xs)
+    println(doubled[0])
+    println(doubled[1])
+    println(doubled[2])
+}

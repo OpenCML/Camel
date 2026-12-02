@@ -258,7 +258,7 @@ bool mayRemoveDead(const GCGraph &graph) {
     std::vector<bool> joinOrBrchUser(count, false), anchor(count, false);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
-        const bool joinOrBrch = graph.view().kindOf(ref) == camel::graph::NodeKind::Brch;
+        const bool joinOrBrch   = graph.view().kindOf(ref) == camel::graph::NodeKind::Brch;
         for (auto inputs : {graph.normInputsOf(ref), graph.withInputsOf(ref)}) {
             for (gc_node_ref_t in : inputs) {
                 ++valueUsers[in];

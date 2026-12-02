@@ -2383,8 +2383,8 @@ node_handle_t Builder::buildBranch(
     // The branch reads its selector and then the value each arm gives.
     brchNormInputs.resize(selectorCount);
     brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
-    const auto brchDataIndex = brchHeader->dataIndex != 0 ? brchHeader->dataIndex
-                                                          : currGraph_->addRuntimeSlot(joinType);
+    const auto brchDataIndex =
+        brchHeader->dataIndex != 0 ? brchHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
     runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
         nodeIdOf(brchNode),
@@ -5343,8 +5343,8 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Brch) ||
-                            isConstruction(user) || isMemberRead(user)) {
+                            nodeIsKind(user, runtime::GCNodeKind::Brch) || isConstruction(user) ||
+                            isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;
                         }

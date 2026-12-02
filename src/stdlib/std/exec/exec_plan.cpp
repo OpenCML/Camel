@@ -1443,8 +1443,8 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue; // a node the plan does not run
         }
         // The values the table carries: `{its own}` for a producer, the union of its inputs for a
-        // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value can
-        // still be a counted handle that is a further holder of what it handed on
+        // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value
+        // can still be a counted handle that is a further holder of what it handed on
         // (`takesTheReferenceForItsValue`): `carried` says whose *uses* these are, and that is the
         // array for an element read, but the read holds the box too and the plan is where that
         // reference is taken. So such a value has rows of its own, laid the same way a producer's

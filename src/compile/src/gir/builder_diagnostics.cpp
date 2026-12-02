@@ -574,10 +574,10 @@ void Builder::layRegionWriteEdges() {
                 // A branch written as a statement is a statement of the region it is written in,
                 // and it joins that region's chain as the merge that closes it: the BRCH stands
                 // outside its arms, so an edge from it would cross the branch's cut (the branch-arm
-                // invariant refuses that), while the merge is a node of the region and runs once the
-                // arm that is taken is done -- which is what orders the statements after the branch
-                // behind it (`region_roots.branch_statement_kinds`: the box an arm writes must hold
-                // its value by the time the next statement reads it).
+                // invariant refuses that), while the merge is a node of the region and runs once
+                // the arm that is taken is done -- which is what orders the statements after the
+                // branch behind it (`region_roots.branch_statement_kinds`: the box an arm writes
+                // must hold its value by the time the next statement reads it).
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Brch) {
                     // A branch that joins no value: the merge that closes it has no value type, so
@@ -711,9 +711,9 @@ void Builder::layRegionWriteEdges() {
             // execution walk refuses a region whose result nothing the exit depends on reads, and a
             // write hanging off an unreachable GATE would be exactly the silent effect the promise
             // is about. So the value the region hands out is re-pointed at the GATE -- the owner's
-            // input where the owner reads it (the merge's `with`, the LOOP's), and the merge's place
-            // in its block's chain where it does not (a branch written as a statement joins no
-            // value). A region whose GATE can be made reachable neither way is left as it was.
+            // input where the owner reads it (the merge's `with`, the LOOP's), and the merge's
+            // place in its block's chain where it does not (a branch written as a statement joins
+            // no value). A region whose GATE can be made reachable neither way is left as it was.
             const auto gateOf =
                 [&](uint32_t region,
                     const std::vector<runtime::gc_node_ref_t> &writes) -> runtime::gc_node_ref_t {
@@ -730,9 +730,9 @@ void Builder::layRegionWriteEdges() {
                 // value and never the arm's exit, so the arm's statements would be hung on a node
                 // nothing reads (`test/cases/linear/runtime/order_edges_regions.cml`: the two
                 // prints did not run and the graph lost them). What the region hands out is what
-                // its reader takes from it -- for an arm, the merge's `with` slot of that arm -- and
-                // the GATE below forwards that value with the region's writes beside it, which is
-                // the very node the reader was reading.
+                // its reader takes from it -- for an arm, the merge's `with` slot of that arm --
+                // and the GATE below forwards that value with the region's writes beside it, which
+                // is the very node the reader was reading.
                 runtime::gc_node_ref_t owner  = runtime::kInvalidNodeRef;
                 runtime::gc_node_ref_t join   = runtime::kInvalidNodeRef;
                 runtime::gc_node_ref_t reader = runtime::kInvalidNodeRef;
@@ -816,13 +816,13 @@ void Builder::layRegionWriteEdges() {
                 }
                 // Who reads what the region hands out. For an arm, the region's `owner` is the BRCH
                 // -- the node whose running is the arm's running -- while the value the arm hands
-                // out is read by the merge the branch closes, as that merge's `with` input: an arm's
-                // value is nobody's norm input and the BRCH's inputs are the condition. A GATE hung
-                // on the BRCH would therefore be read by nothing, and the arm's writes would be
-                // laid on a carrier that never runs; the reader asked here is the merge, which is
-                // the "the merge's `with`" this function's own rule names. The region's value is
-                // re-pointed at the GATE in that input, so the arm runs -- and its writes run --
-                // exactly when the value it hands out is read.
+                // out is read by the merge the branch closes, as that merge's `with` input: an
+                // arm's value is nobody's norm input and the BRCH's inputs are the condition. A
+                // GATE hung on the BRCH would therefore be read by nothing, and the arm's writes
+                // would be laid on a carrier that never runs; the reader asked here is the merge,
+                // which is the "the merge's `with`" this function's own rule names. The region's
+                // value is re-pointed at the GATE in that input, so the arm runs -- and its writes
+                // run -- exactly when the value it hands out is read.
                 //
                 // The owner's inputs are read before the GATE is made: the spans look into the
                 // draft and a new node may move what they point at.
@@ -860,9 +860,9 @@ void Builder::layRegionWriteEdges() {
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
                     // re-point and the GATE takes the merge's place in the block's chain instead:
-                    // the merge's old sync predecessor becomes the GATE's, and the merge waits on the
-                    // GATE. That is one order edge on a merge that joins no value, which carries no
-                    // type and is legal there. This is the `match` arm of
+                    // the merge's old sync predecessor becomes the GATE's, and the merge waits on
+                    // the GATE. That is one order edge on a merge that joins no value, which
+                    // carries no type and is legal there. This is the `match` arm of
                     // `test/cases/opt/e9/rc23_seed429_sync_arm.cml`, whose merge joins no value at
                     // all.
                     //

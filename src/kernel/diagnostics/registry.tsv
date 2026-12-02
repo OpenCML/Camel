@@ -537,6 +537,10 @@ runtime	PassCalledFromInsideItsOwnRun	0x000063	error	Cannot run '{0}' from insid
 # it is a different mistake, with the hint that fixes it.
 runtime	PassNotProvidedByModule	0x000186	error	Module '{0}' provides no pass '{1}'; it provides {2}.	A pass of a module is one of the passes its `.cml` file declares — `export func {1}::<F>(f: F): F! when is_function::<F>()`; check the name. The module named here is the one the pass name resolved to: a file of the entry directory with that name shadows the library one.	none: runtime: the fault is raised while the program runs, and the repair is in the program's logic
 runtime	PassNotExportedByModule	0x000187	error	Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}.	Write `export func {1}::<F>(f: F): F! when is_function::<F>()` in module {0}, or name a pass it declares and exports. A pass of a module is a declaration of that module's `.cml` file.	none: runtime: the fault is raised while the program runs, and the repair is in the program's logic
+# A bare pass name is the core's (`std`), so a pass the entry program declares has to be written
+# with the module that declares it. Nothing about the declaration is wrong: the spelling is, and
+# the repair is the module prefix (and the `export`, when the declaration has none).
+runtime	PassNameNeedsItsModule	0x0001B7	error	The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's.	Write '{1}::{0}'. The declaration there must be exported, `export func {0}::<F>(f: F): F! when is_function::<F>()`, because a pass of a module is a declaration that module exports.	none: choice: the repair is a decision only the writer can make
 # A device the run named with `--devices` that is not there. A capability miss stays
 # BackendUnavailable (the host runs the program); this is the run's own configuration
 # naming a device that must exist (design principles 13.4).

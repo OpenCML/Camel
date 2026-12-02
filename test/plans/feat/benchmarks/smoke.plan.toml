@@ -160,13 +160,13 @@ verify_script = """
 """
 
 [[tests]]
-name = "benchmarks.rq3.refusal_local_tensor_literal_argument"
-desc = "rq3 refusal local_tensor_literal_argument: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/local_tensor_literal_argument.cml"
+name = "benchmarks.rq3.local_tensor_literal_argument"
+desc = "rq3 local_tensor_literal_argument: a tensor built from a literal and passed as the start of a recursion is differentiated."
+case = "../../../../benchmarks/rq3/autodiff/local_tensor_literal_argument.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
+expect_exit = 0
 
-expect_output_contains = ["transforms: jvp cannot differentiate through an argument of a call with no lifted form"]
+expect_output_contains = ["(1.7530000000000003, [2.43, 3.8400000000000007])"]
 
 [[tests]]
 name = "benchmarks.rq3.loop_output_times_weight"
@@ -185,13 +185,13 @@ verify_script = """
 """"]
 
 [[tests]]
-name = "benchmarks.rq3.refusal_nested_if_recursion"
-desc = "rq3 refusal nested_if_recursion: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/nested_if_recursion.cml"
+name = "benchmarks.rq3.nested_if_recursion"
+desc = "rq3 nested_if_recursion: a recursion under a branch nested in an arm is differentiated; the value and the gradient 3w^2 + 2w + 1 are printed."
+case = "../../../../benchmarks/rq3/autodiff/nested_if_recursion.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
+expect_exit = 0
 
-expect_output_contains = ["\"cause\":\"recursion\",\"construct\":\"a recursive call that is not the last thing its arm does\""]
+expect_output_contains = ["(3.439, 5.23)"]
 
 [[tests]]
 name = "benchmarks.rq3.or_in_stop_condition"

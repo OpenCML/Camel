@@ -1,0 +1,18 @@
+// The lift of `transpose(w)` is the lift of the transposed member closed over `w`'s captures, with
+// their directions, and not the transpose of the lift of `w` (nested-transforms 2.4). `w` scales its
+// cotangent by `x`; the transposed function answers the cotangent `x * ct`, so at `x = 3` and
+// `ct = 1` the answer is 3 and its tangent in the direction of `x` is `ct * dx` = 1.
+import rulesets.jvp
+import rulesets.transpose
+import { jvp, transpose } from transforms
+
+func main() sync {
+    let f = func (x: f32) {
+        let scaled = func (t: f32) { x * t }
+        let back = transpose(scaled)
+        (x * x, back)
+    }
+    let (value, pullback) = jvp(f)(3.0, 1.0)
+    let answer = pullback(1.0, 0.0)
+    'answer {:.1f} tangent {:.1f}'->format<answer.0.0, answer.1.0>->println
+}

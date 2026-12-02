@@ -60,25 +60,15 @@ uint32_t GraphDraft::addInlineRegion(uint32_t parent, GraphId callee, gc_node_re
     return id;
 }
 
-void GraphDraft::noteBegunBranch(gc_node_ref_t brch) {
-    begunBranches_.push_back(brch);
-}
+void GraphDraft::noteBegunBranch(gc_node_ref_t brch) { begunBranches_.push_back(brch); }
 
-void GraphDraft::noteFinishedBranch(gc_node_ref_t brch) {
-    finishedBranches_.push_back(brch);
-}
+void GraphDraft::noteFinishedBranch(gc_node_ref_t brch) { finishedBranches_.push_back(brch); }
 
-void GraphDraft::noteDiscardedBranch(gc_node_ref_t brch) {
-    discardedBranches_.push_back(brch);
-}
+void GraphDraft::noteDiscardedBranch(gc_node_ref_t brch) { discardedBranches_.push_back(brch); }
 
-const std::vector<gc_node_ref_t> &GraphDraft::begunBranches() const {
-    return begunBranches_;
-}
+const std::vector<gc_node_ref_t> &GraphDraft::begunBranches() const { return begunBranches_; }
 
-const std::vector<gc_node_ref_t> &GraphDraft::finishedBranches() const {
-    return finishedBranches_;
-}
+const std::vector<gc_node_ref_t> &GraphDraft::finishedBranches() const { return finishedBranches_; }
 
 const std::vector<gc_node_ref_t> &GraphDraft::discardedBranches() const {
     return discardedBranches_;

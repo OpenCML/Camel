@@ -380,8 +380,17 @@ param(
     [int]$Jobs = 16,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
+    # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
+    # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
+    # and `lane` otherwise. The monitor judges the test phase of a merge and of a promotion against
+    # different limits, and the token class alone cannot tell them apart (both are `funnel`).
+    [ValidateSet('', 'lane', 'merge', 'promote')][string]$Kind = '',
+    # The dispatch id that carries the owner's approval of a full-tier or stress run
+    # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
+    [string]$ApprovedBy = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
-    # over several back ends, only these copies start. Empty keeps every back end.
+    # over several back ends, only these copies start. Empty is not "every back end": the run reads the
+    # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
     [string]$Backends = '',
     # Skip the build and run the plan against whatever is already built there. Refuses (exit 4)
     # when out/<tag>/build-info.json says that install was built from different sources; see the
@@ -757,6 +766,14 @@ if ($CancelCheckout -ne '' -and -not $Cancel) {
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
 # The host text of one checker, and the refusal of a table row that has no command.
 . (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
+# The full tier and the stress plans need the owner's approval; the runner refuses them without one,
+# and this side says so before anything is pushed or built.
+$fullSuite = $Tier -eq 'all' -and -not $Changed -and -not $AsMerge -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
+if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^|[\\/])stress([\\/]|$)' }).Count -gt 0)) {
+    Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner approval; pass -ApprovedBy <dispatch id> (for example D-1202-340)'
+    exit 2
+}
+$readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
 # The class the build stage queues in. A lane's build is what that lane is waiting on, so an ordinary
@@ -1157,6 +1174,28 @@ $checkers = [ordered]@{
     # and judges nothing, so it runs only when named.
     'ops-table'             = @{ script = 'scripts/check-operator-uses.mjs'; args = @('--dump'); compiler = $true; namedOnly = $true }
     'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
+    # The library's derivative against the engine's, case by case: `scripts/autodiff-parity.mjs` runs
+    # every case that differentiates through `autodiff` twice -- as written, and with those names moved
+    # to the library's `vjp` -- and classifies the pair. Its own summary line is the reading:
+    # `[PARITY] cases=<n> different=<n> different-text=<n> ...`, and `different` is the number of cases
+    # where both sides ran and the numbers disagree by more than 1e-6 relative: a silent wrong answer
+    # on one side. `findings` reduces exactly that number, so the line a lane pastes is the script's
+    # own count and not a second count kept here.
+    #
+    # `reportOnly` today, and by the table's own rule that is honest rather than convenient: the
+    # script exits 0 whatever it finds (it prints a reading, it does not judge one), so an unmarked row
+    # would be a wall whose exit code is always zero -- a green that proves nothing. The criterion this
+    # row is heading for is `different = 0` apart from the differences the script records with their
+    # reason (`KNOWN_DIFFERENCES` at `scripts/autodiff-parity.mjs`); the row becomes that wall by
+    # losing this mark on the decision that the number has come down, not by this row deciding it.
+    #
+    # `compiles = $true`: it starts the tree's binary on every case, several at a time, so it takes the
+    # run's width and is handed `--jobs <jobs>` the same way the compiler entries are. `compiler =
+    # $false` because the script resolves the install itself (`CAMEL_HOME`, else `out/latest`) and has
+    # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
+    # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
+    # the install it read before the first checker for exactly this reason.
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -1718,6 +1757,19 @@ orphan_watch() {
     kill -KILL "$run" 2>/dev/null
     # Ending the processes closes their descriptors, and that is how the tokens this run held or
     # was queued for (`flock`s) are given back: nothing here releases them by name.
+    #
+    # The record in the lock file is not a descriptor, and closing the fd does not clear it: a
+    # record naming this run's own pid is what the next job reads as "this checkout is busy", so
+    # it is cleared here by the side that ended the run. The record names the pid it belongs to
+    # (`pid=<pid>`), and `$run` is that pid, so only this run's own record matches -- the lock may
+    # have passed to another run while this one was being ended, and its record is not ours.
+    if [ -n "${tree_lock:-}" ] && [ -r "$tree_lock" ]; then
+        _rec=$(head -n 1 "$tree_lock" 2>/dev/null)
+        case "$_rec" in
+            *"pid=$run "*) : > "$tree_lock" 2>/dev/null
+                            echo "[camel-remote] the lock record naming pid $run is cleared" >> "$log" ;;
+        esac
+    fi
     exit 0
 }
 orphan_begin() {
@@ -1935,23 +1987,44 @@ holder=`$(printf '%s' "`$record" | sed -n 's/.* pid=\([0-9][0-9]*\).*/\1/p')
 run_id=`$(printf '%s' "`$record" | sed -n 's/.* run=\([^ ]*\).*/\1/p')
 exec 6>>"`$tree_lock"
 if flock -n 6; then
-    echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    # The lock is free and a record still names a run: that run is over -- its watchdog ended it
+    # when the workstation side went away -- and the record is what the next run reads as "this
+    # checkout is busy", so it is left holding the checkout for good. Clear it here, where the
+    # checkout is provably free, and say which run's record it was.
+    if [ -n "`$record" ]; then
+        : > "`$tree_lock"
+        echo "[camel-remote] -Cancel: no run holds the lock; the record it left was stale and is cleared: `$record"
+    else
+        echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    fi
     exit 0
 fi
 echo "[camel-remote] -Cancel: the lock records: `$record"
 if [ -z "`$holder" ] || ! kill -0 "`$holder" 2>/dev/null; then
-    # The record's pid is gone and something still holds the lock: those holders are what to end.
+    # The record's pid is gone and something still holds the lock. The holders are listed, and the
+    # one that is ended must belong to the run the record names: the run's children inherit
+    # `CAMEL_TEST_RUN_NAME=<run id>`, and a job queued on this same lock does not. Nothing is
+    # ended by name, and when no holder carries the id nothing is ended at all -- the lock then
+    # belongs to somebody else's run, and its record is not ours to clear.
+    seen=""; holder=""
     for d in /proc/[0-9]*/fd; do
         p=`${d#/proc/}; p=`${p%/fd}
         [ "`$p" = "`$`$" ] && continue
         for l in "`$d"/*; do
-            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then holder="`$p"; break 2; fi
+            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then
+                seen="`$seen `$p"
+                if [ -n "`$run_id" ] && tr '\0' '\n' < "/proc/`$p/environ" 2>/dev/null | grep -qx "CAMEL_TEST_RUN_NAME=`$run_id"; then
+                    holder="`$p"
+                fi
+                break
+            fi
         done
+        [ -n "`$holder" ] && break
     done
-fi
-if [ -z "`$holder" ]; then
-    echo "[camel-remote] -Cancel: the lock is held but no holder process is visible; nothing to end"
-    exit 0
+    if [ -z "`$holder" ]; then
+        echo "[camel-remote] -Cancel: the record's pid is gone and no holder belongs to run `$run_id (holders seen:`$seen); not ending anything"
+        exit 0
+    fi
 fi
 # The marker goes down before the run is stopped: a reading cut short must not be read back as a
 # reading that finished, and the run's own closing steps will not run.
@@ -2380,6 +2453,14 @@ $run = @{
     jobsRequested   = $Jobs
     buildJobs       = $null
     tier            = $Tier
+    # merge | promote | lane: which reading this is, so the monitor can hold its test phase to the
+    # limit of its kind. `planStartedAt` below is when the test phase began.
+    kind            = $readingKind
+    # The dispatch id that approved a full-tier or stress run, and what the runner said about its cap:
+    # `capped` when the 45-minute test-time cap ended the run, `cappedUnrun` the cases it did not run.
+    approvedBy      = $null
+    capped          = $false
+    cappedUnrun     = 0
     plan            = @($Plan)
     target          = if ($Plan.Count -gt 0) { $Plan[0] } else { '' }
     lastLine        = "[camel-remote] pushing $branch to $sshHost"
@@ -2805,6 +2886,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
         if ($p) { $planArgs += " '$p'" }
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
+    if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
@@ -3284,7 +3366,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # printed in the header, and two different asks in those two places is how a reading starts
         # lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 16)
-        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier all"
+        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
@@ -3295,7 +3377,7 @@ echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
-CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier all' > '$gpuReadingFile' 2>&1
+CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
 if [ "`$gpu_code" -eq 2 ]; then
     # The runner exits 2 when it took no reading: some case got no token within the wait, nothing
@@ -3754,7 +3836,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
         echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
         echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
         exit 4
     fi
     echo "[camel-remote] this checkout is held; waiting for it (-QueueOnTreeLock, at most $SlotWaitSeconds s): `$(tree_busy_note)"
@@ -3766,7 +3848,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
             echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
             echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
             exit 4
         fi
         sleep 5
@@ -4368,6 +4450,10 @@ $fetchStage
 if [ -n '$checkList' ]; then
     checkfail=0
     echo '__CAMEL_REMOTE_CHECKS_START__'
+    # What the checkers below read: the tree this run built and patched, and the install a checker that
+    # starts the binary is pointed at. A reading of a checker that names neither can be read against
+    # the wrong tree, and a lane comparing two runs cannot tell whether it compared the same binary.
+    echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
@@ -4945,6 +5031,19 @@ exit `$code
                 }
             } else {
                 Update-TestProgress $line
+                # The runner's own words about an approval it used: only a run that needed one says so.
+                if ($cleanLine -match '^\[APPROVED\] approved: (\S+)') {
+                    $run.approvedBy = $Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
+                # The runner's own words about its cap: the heading carries how many cases it left unrun.
+                if ($cleanLine -match '^\[CAP\] .*: not run \((\d+) case') {
+                    $run.capped = $true
+                    $run.cappedUnrun = [int]$Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
                 if (((Get-Date) - $publishClock.at).TotalSeconds -ge 3) {
                     $run.lastLine = $cleanLine
                     $run.phase = 'plan'
@@ -5811,7 +5910,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 ("checkout: {0}" -f $name),
                 ("holder: {0}" -f $run.lockHolder),
                 ("processes on the lock: {0}" -f $run.lockHolders),
-                ("to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '{0}'" -f $name)
+                ("to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '{0}'" -f $name)
             )
             [System.IO.File]::WriteAllText((Join-Path $heldDir 'HELD'), (($heldLines -join "`n") + "`n"),
                 (New-Object System.Text.UTF8Encoding($false)))

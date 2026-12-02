@@ -1,0 +1,25 @@
+// The tangent of a scalar maximum is a branch of its own (`if a >= b then da else db`): a tangent
+// joined from two arms, not a pair. The cut carries the arm the condition took, and the pullback
+// answers the cotangent of the operand that won, the left one at a tie. `abs` and `relu` reach the
+// same rule, `relu` with an operand that does not move.
+import { grad } from vjp
+import { max, min, abs } from math
+
+with <w: float>
+func habs() => float { return abs(w) }
+
+with <w: float>
+func relu() => float { return max(w, 0.0) }
+
+with <w: float>
+func fmax(y: float) => float { return max(w, y) }
+
+with <w: float>
+func fmin(y: float) => float { return min(w, y) }
+
+func main() sync {
+    println(`abs {} {}`->format<grad(habs)<2.0>(), grad(habs)<-3.0>()>)
+    println(`relu {} {}`->format<grad(relu)<2.0>(), grad(relu)<-1.0>()>)
+    println(`max {} {} {}`->format<grad(fmax)<2.0>(1.0), grad(fmax)<2.0>(5.0), grad(fmax)<2.0>(2.0)>)
+    println(`min {}`->format<grad(fmin)<2.0>(2.0)>)
+}

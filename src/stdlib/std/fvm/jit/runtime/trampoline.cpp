@@ -40,6 +40,7 @@ using namespace camel::core::context;
 #include "camel/core/operator.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
+#include "camel/execute/operator_call.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/utils/int_div.h"
 #include "camel/utils/log.h"
@@ -838,6 +839,15 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
         if (bc.result != 0) {
             frame->set(bc.result, result);
         }
+        // The rows the plan has at this instruction's position, in the place the node ran
+        // (camel/execute/operator_call.h, `runNode`). The interpreter applies them at CONSTRUCT
+        // and ACCS (`gotovm.cpp`); the JIT runs the same instructions through this helper, so it
+        // asks the same question here -- a member read's hold lives at its own position
+        // (`takesTheReferenceForItsValue`), and a hold no back end applies releases a box a later
+        // read still names.
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*frame, bc.result, camel::execute::planOf(*frame)),
+            [&] { return result; });
         return result;
     });
 }

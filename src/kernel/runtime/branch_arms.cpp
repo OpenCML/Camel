@@ -192,7 +192,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
         }
         for (size_t k = 0; k < arms; ++k) {
             const GCRegion *arm = graph->region(armRegions[k]);
-            if (arm != nullptr && arm->result != kInvalidNodeRef && arm->result != armValues[1 + k]) {
+            if (arm != nullptr && arm->result != kInvalidNodeRef &&
+                arm->result != armValues[1 + k]) {
                 fail(
                     graph,
                     std::format(
@@ -336,7 +337,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                 fail(
                     graph,
                     std::format(
-                        "{} belongs to two arms of BRCH {}, {} and {}: it would run only when arm {} "
+                        "{} belongs to two arms of BRCH {}, {} and {}: it would run only when arm "
+                        "{} "
                         "is taken, and arm {} reads it",
                         describe(program, graph, input),
                         region.owner,

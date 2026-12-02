@@ -40,7 +40,7 @@ export const TRANSCRIPT_NAME = 'transcript.txt'
  * green on its second, and `[SUMMARY] total:` counts it. `NOTOKEN` is one too: a case that never
  * started for want of a token, counted in the total beside the others.
  */
-export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|FLAKY|NOTOKEN)\] /
+export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|FLAKY|NOTOKEN|CAPPED)] /
 
 /**
  * How many case lines `text` holds. The count the check is made of, as a pure function.

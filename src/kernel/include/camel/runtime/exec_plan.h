@@ -84,7 +84,8 @@ struct ExecBranch {
     uint32_t merge      = 0;               // the position where the arms meet
     uint32_t armCount   = 0;
     uint32_t armBegin   = 0;      // the arms' entries and tails: branchArmEntries[armBegin + arm]
-    gc_data_idx_t choiceSlot = 0; // the run's slot: the head writes the arm taken, the merge reads it
+    gc_data_idx_t choiceSlot =
+        0; // the run's slot: the head writes the arm taken, the merge reads it
 };
 
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
@@ -668,6 +669,15 @@ void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcep
 // `camel::execute::callOperator` for the operator kind and `camel::execute::runNode` for every
 // other node kind a back end runs (include/camel/execute/operator_call.h): both reach this one
 // function, so a place that runs a node has no way to skip the rows and no way to run them twice.
+/// Whether the rows at a node of this kind are not run where the node runs but where its
+/// repetition ends: an operator runs its own inside the call, and a LOOP's or an EACH's run once,
+/// when the repetition leaves (`applyRefEntriesForLoopExit`), because the node stands at the end of
+/// every round. A back end that runs the rows of every other node through `runNode` asks this and
+/// nothing else, so that a kind added later is decided in one place.
+constexpr bool rowsRunAtRegionExit(GCNodeKind kind) noexcept {
+    return kind == GCNodeKind::Oper || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
+}
+
 void applyRefEntriesForNode(
     const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node,
     slot_t produced) noexcept;
