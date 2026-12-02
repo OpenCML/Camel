@@ -27,6 +27,7 @@ import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, start
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
 import { writeLaneRecord } from '../../scripts/lib/own-reading.mjs'
+import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
 import { isKnownRed, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
@@ -1221,7 +1222,7 @@ const KNOWN_ARGV = [
     '--build release|debug|profile',
     '--camel <install>',
     '--jobs <n>',
-    '--backends <list>|all  (comma-separated; default fvm: of the cases that expand over back ends, only these back ends run, and `all` runs every one; a back end is also kept when one of the `_`-separated words of its name is listed)',
+    '--backends <list>|all  (comma-separated; unset reads the tree\'s default back end, `default_backend` of test/vars.toml: of the cases that expand over back ends, only these back ends run, and `all` runs every one; a back end is also kept when one of the `_`-separated words of its name is listed)',
     '--update-golden  (rewrites the snapshot of every entry the run starts: with no --entry that is every entry of the named plans)',
     '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written)',
     '--compile-only',
@@ -1264,10 +1265,14 @@ function parseArgs(argv) {
         // exactly the historical serial execution, which is how the runner's own self-test
         // compares parallel output with serial output.
         jobs: DEFAULT_JOBS,
-        // `--backends fvm` (the default): the back ends an expanded case keeps; `all` keeps every one
+        // `--backends <list>` names the back ends an expanded case keeps; `all` keeps every one
         // (null). A case with no `backends` list is not expanded and is not affected, and neither is
-        // one of whose back ends none is listed (see `expandBackends`).
-        backends: ['fvm'],
+        // one of whose back ends none is listed (see `expandBackends`). Left `undefined` here because
+        // the default is not a word this file owns: it is `default_backend` of test/vars.toml (the back
+        // end `std::run` takes when no pass is written), resolved in `main` so that a tree naming none
+        // is refused there, naming the file that should name it.
+        backends: undefined,
+        backendsAsked: false,
         targets: [],
         // `--changed` measured an empty selection: no target travels with the run because there is
         // no plan to run, and an absent target list must not become the whole plan tree here -- that
@@ -1315,6 +1320,7 @@ function parseArgs(argv) {
             const raw = arg === '--backends' ? argv[++i] : arg.slice('--backends='.length)
             const list = String(raw ?? '').split(',').map((word) => word.trim()).filter(Boolean)
             if (list.length === 0) throw argvRefusal('--backends needs a comma-separated list of back ends, e.g. nvm,fvm')
+            options.backendsAsked = true
             options.backends = list.includes('all') ? null : list
         } else if (arg === '--selection-empty') {
             options.selectionEmpty = true
@@ -2062,6 +2068,10 @@ function laneReadingRecord(options, outcome, start) {
         cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
         plans: targets,
         backends: options.backends,
+          // The sentence the reading prints as its header, `default (<name>)` / `all (because <path>
+          // changed)` / `<list> (asked on the command line)`: in the record as well as on the line, so
+          // `summary.json` says which back ends a reading named and why without the transcript.
+          backendsWhy: backendsHeaderLine(options),
           // The names that actually ran, and how many: `backends=` above keeps its old meaning (absent =
           // every back end) and these two say the same thing in a form a reader can count, so a reading
           // that covered every declared copy and one the limit shortened do not read alike.
@@ -2101,6 +2111,35 @@ function laneStartState() {
 
 function printProvenance(options) {
     console.log(`${COLORS.cyan}[provenance]${COLORS.reset} ${readProvenance(options)}${staleAllowedMark()}`)
+}
+
+/**
+ * The reading's header line for back ends: which copies this run names and why, in a vocabulary a
+ * machine can check rather than in a sentence a reader has to interpret.
+ *
+ *   - `default (<name>)` -- no `--backends` was given and the selection named no widening: the run
+ *     reads `default_backend` of test/vars.toml, the back end `std::run` takes when no pass is
+ *     written;
+ *   - `all (because <path> (<back end>) changed)` -- the merge or promotion selection found a path
+ *     that implements a back end, so its plan run reads every one. The sentence is the selection's
+ *     own (`CAMEL_TEST_BACKENDS_WHY`, set by `test/runner.mjs --as-merge`), not recomputed here from
+ *     a different base: the run says what the selection said;
+ *   - `<names> (asked on the command line)` -- the caller named them, and a caller's word is what the
+ *     run reads.
+ *
+ * The third form the rule needs -- a plan declaring its own back ends, read as declared -- cannot be
+ * known before the plans are loaded, so it is printed after the run (beside `[SUMMARY]`) from the
+ * copies that actually ran; this line says what the run was told, that one says what it found.
+ */
+function backendsHeaderLine(options) {
+    const fromSelection = process.env.CAMEL_TEST_BACKENDS_WHY
+    const names = options.backends === null ? 'all' : Array.isArray(options.backends) ? options.backends.join(',') : String(options.backends ?? '')
+    // The selection's sentence first: it is the one that names the change, and a `--as-merge` run is
+    // told its list by the selection, so "asked on the command line" there would be a sentence about
+    // nobody. A caller's own list beside `--as-merge` is said as the caller's, by the selection too.
+    if (fromSelection) return fromSelection
+    if (options.backendsAsked) return `${names} (asked on the command line)`
+    return `default (${names})`
 }
 
 /**
@@ -6164,7 +6203,18 @@ async function main() {
         console.error(`[ARGV] this tree is ${sha} (committed ${when}); a word this list lacks is newer than it`)
         process.exit(1)
     }
-    limitBackends(options.backends)
+    // No `--backends` means the default back end -- `default_backend` of test/vars.toml, the one `std::run`
+      // takes when no pass is written -- and not a word written here: the reading says which back ends it
+      // read because the tree's own configuration named them, not because a runner remembered `fvm`.
+      if (options.backends === undefined) {
+          try {
+              options.backends = [defaultBackend()]
+          } catch (error) {
+              console.error(`${COLORS.red}[ERROR]${COLORS.reset} ${error.message}`)
+              process.exit(1)
+          }
+      }
+      limitBackends(options.backends)
     const laneStart = laneStartState()
     if (options.printTimeSensitive) {
         // A question about plan files, not a run: nothing executes and no lock is taken, which is
@@ -6612,8 +6662,24 @@ async function main() {
                 'exit 2, which is not a green run and not a red one'
         )
     }
+    // The head of the reading, immediately above the two lines it belongs to: `[provenance]` says which
+    // tree and commit, `[SUMMARY]` says what it found, and this one says which back ends it read and
+    // why. It goes above `[provenance]` because that line sits immediately before `[SUMMARY]` by its own
+    // rule (`test/cases/tools/provenance.mjs` pins it).
+    console.log(`backends: ${backendsHeaderLine(options)}`)
     printProvenance(options)
     printRunSummary(outcome.summary, outcome.transcript, mergeReadingKnownCounts(options, outcome))
+    // The third form of the same header, printable only now: a plan that declares its own back ends
+    // runs them as declared, whatever the default is, and those copies are in `backendsRead` while the
+    // line above names only what the run was told. Printed only when the run was not told (an asked-for
+    // list is what ran, by definition) and only when something outside it ran.
+    if (!options.backendsAsked && !process.env.CAMEL_TEST_BACKENDS_WHY) {
+        const asked = options.backends === null ? null : options.backends ?? []
+        const declared = (outcome.summary.backendsRead ?? []).filter(
+            (name) => asked === null || !asked.some((word) => name === word || name.split('_').includes(word)),
+        )
+        if (declared.length > 0) console.log(`backends: ${declared.join(',')} (declared by the plan)`)
+    }
     // After the numbers, and not between them and the line that states what they belong to: a
     // `[provenance]` line sits immediately before `[SUMMARY]` by its own rule
     // (test/cases/tools/provenance.mjs pins it), and this is the one line that says whether the

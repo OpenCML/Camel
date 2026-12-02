@@ -945,45 +945,70 @@ rule that maps every change to every plan.
 
 A case that runs over several back ends (`backends = [...]`, see "One Test On Several Back Ends") is one
 copy per back end, and the copies are meant to agree. Reading all of them every time is about half of the
-fast layer's cases, so the rule is:
+fast layer's cases, so a reading names a set of back ends and says why:
 
-- A run reads **fvm**. `--backends <list>` (comma-separated) names the back ends of every entry that
-  expands instead: `--backends fvm,jit` starts `<name>.fvm` and `<name>.jit`; `--backends all` starts every
-  copy. A back end is also kept when one of the `_`-separated words of its name is listed (`jit` keeps
-  `inline_jit` and `jit_hot_threshold0`). The first back end that stays is the reference the others agree
-  with, so the comparison stays inside what ran. An entry without `backends` is not affected, and neither
-  is an entry none of whose back ends is listed (a case written for `prl` runs as written); the list
-  chooses among copies and does not delete a case. A lane's own run, with no option, is therefore fvm.
-  So `--backends` is a **selector among copies**, not a filter on entries: when the list names none of
-  the back ends an entry declares, every copy is left out and the entry still runs, as written. The run
-  then says so rather than leaving the reader to guess: the summary carries `, ran as written, outside
-  the back ends asked for: N (nvm)` and one `[INFO] <case> ran as written, outside the back ends asked
-  for (nvm)` line per such case. Neither number is `skip` (the case ran) and neither is `back end not
-  selected` (that counts copies the list chose away from); without them a green narrow reading would
-  read as "the back end that was asked for carried this case".
+- The **default** is the default back end: `default_backend` in `test/vars.toml`, the back end
+  `std::run` takes when no pass is written. A run with no `--backends` reads that one. Nothing here
+  remembers a name: the runner, the merge tool and the promotion tool all read the same line of the same
+  file, so a tree that changes its default changes what every one of them reads.
+- `--backends <list>` (comma-separated) names the back ends of every entry that expands instead:
+  `--backends fvm,jit` starts `<name>.fvm` and `<name>.jit`; `--backends all` starts every copy. A back
+  end is also kept when one of the `_`-separated words of its name is listed (`jit` keeps `inline_jit`
+  and `jit_hot_threshold0`). The first back end that stays is the reference the others agree with, so
+  the comparison stays inside what ran. An entry without `backends` is not affected, and neither is an
+  entry none of whose back ends is listed (a case written for `prl` runs as written); the list chooses
+  among copies and does not delete a case. So `--backends` is a **selector among copies**, not a filter
+  on entries. The run says what it actually read rather than leaving the reader to guess: the summary
+  carries `, ran as written, outside the back ends asked for: N (nvm)` and one
+  `[INFO] <case> ran as written, outside the back ends asked for (nvm)` line per such case. Neither
+  number is `skip` (the case ran) and neither is `back end not selected` (that counts copies the list
+  chose away from); without them a green narrow reading would read as "the back end that was asked for
+  carried this case".
 - A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
-  the batch (whether or not the batch changes the build's inputs), on fvm plus each back end whose source
-  the batch changes (`node scripts/test.js --changed --list-backends`). The reading record
-  (`<git common dir>/camel-read/<sha>`) says `scope=selected`, the plans and the back ends.
-  `node scripts/merge-batch.mjs --whole` reads the whole fast layer on the same back ends and writes
-  `scope=whole`.
-- A **promotion** reads the whole fast layer, and it reads it on `all` whenever the layer holds even one
-  entry that declares more than one back end: such an entry is one case per back end and only the copies a
-  run names are read, so the selection file's answer (fvm plus the sources a change touches) would leave the
-  other copies unread, and a defect only they show would have to be found by somebody naming the back end on
-  purpose. A layer whose entries all name one back end or none keeps the selection's answer. The record's
-  `backends` field says which back ends were read and why, and the job says the same; the cost is what the
-  entries declare, since an entry with no `backends` list is one run either way.
-  `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when
-  its record says `scope=whole`; when the newest record says `selected`, the promotion reads the layer at
-  its own tip. A red the merge did not look for is found there, and a promotion that finds it is repeated
-  without the branch that caused it.
+  the batch (whether or not the batch changes the build's inputs), and the back ends
+  `node scripts/test.js --changed --list-backends` names -- the default back end alone when the batch
+  touches no path a back end is implemented in, every back end when it touches one. There is no third
+  case: the back ends are compared against each other, so an edit inside one of them is an edit to the
+  thing they are compared on. The reading record (`<git common dir>/camel-read/<sha>`) says
+  `scope=selected`, the plans and the back ends. `node scripts/merge-batch.mjs --whole` reads the whole
+  fast layer on the same back ends and writes `scope=whole`.
+- A **promotion** reads the whole fast layer on the same rule, over its own range (the develop tip to the
+  tip it promotes): the default back end alone when the range touches no back end's sources, every back
+  end when it does. It counts the layer's entries that declare several back ends and reports the copies
+  its answer leaves out; it does not widen the answer because of them, since a count that replaced the
+  rule would be a second rule.
+  `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when its record says
+  `scope=whole`; when the newest record says `selected`, the promotion reads the layer at its own tip. A
+  red the merge did not look for is found there, and a promotion that finds it is repeated without the
+  branch that caused it.
 - The **daily full run** passes `--backends all` (`-Backends all` to `camel-remote.ps1`).
 
-The back end to source map is the `backends` block of `test/plan-selection.json`, beside the rules that
-map sources to plans; the merge and promotion tools only ask the runner. To test one back end on purpose,
-run the plan with that back end named: `node scripts/test.js test/plans/feat/linear --backends jit`. A back
-end with no entry in the map is read only that way, or by the daily full run.
+The back end to source map is the `backends` block of `test/plan-selection.json`: `touches` maps a back
+end to the source prefixes that implement it -- its bytecode VM, its JIT, its parallel scheduler, the two
+whose pass set ends in `std::nop` (`gir`, `rgir`), the `std::cxx::inline` pass every `inline_*` copy runs
+first, the C++ emitter, the executor and its passes, the built-in operators -- and `default` says where the
+default back end comes from. The pass declarations under `src/stdlib/std/cml/` are in the map for the same
+reason even though they implement no back end: rewiring the pass set changes what a back end actually runs.
+That is the rule the whole map is written to: a path is in it when a change to it can change what some back
+end runs. A path under `docs/` is never in the map: documentation describes the back ends and implements
+none of them, so a branch that only edits prose reads the default back end alone. To test one back end on
+purpose, name it: `node scripts/test.js test/plans/feat/linear --backends jit`. A back end with no entry in
+the map is read only that way, or by the daily full run.
+
+Every reading prints the answer as one line, in a fixed vocabulary, so "no new red" cannot be read
+without knowing which back ends produced it:
+
+```
+backends: default (fvm)
+backends: all (because src/stdlib/std/fvm/bytecode.cpp (fvm) changed)
+backends: nvm,jit (asked on the command line)
+backends: nvm (declared by the plan)
+```
+
+The first three are printed at the head of the reading, beside `[provenance]` and `[SUMMARY]`; the last
+one is printed after `[SUMMARY]`, because only then is it known which copies actually ran as their plan
+declared them. `summary.json` carries the same sentence as `backendsWhy`, and the merge and promotion
+records carry it beside the names, so a stored reading can be checked without its transcript.
 
 ## Top-Level Plan Fields
 
@@ -2484,5 +2509,7 @@ whole normalized standard output. New tests use `expect_stdout_exact`.
 ## 层、后端与自带列表
 
 一个文件的层不高于命令行的层才跑（`fast ⊂ slow ⊂ all`），点名的计划文件也按层读。
-实际跑的后端是条目声明的后端与命令行所选后端的交集；条目没写就取命令行，命令行没写就是 `fvm`。
+实际跑的后端是条目声明的后端与命令行所选后端的交集；条目没写就取命令行，命令行没写就是 `test/vars.toml` 的 `default_backend`（`std::run` 在没有写 pass 时取的那个后端）。
 被排除的每一条按原因计入 `skip`（`后端未选`、`层未选`），绝不并进 `pass`。
+A reading of this page reads no case: prose is not a back end, and a change to it is read on
+the default back end alone.

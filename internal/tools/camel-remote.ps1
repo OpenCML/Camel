@@ -381,7 +381,8 @@ param(
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
-    # over several back ends, only these copies start. Empty keeps every back end.
+    # over several back ends, only these copies start. Empty is not "every back end": the run reads the
+    # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
     [string]$Backends = '',
     # Skip the build and run the plan against whatever is already built there. Refuses (exit 4)
     # when out/<tag>/build-info.json says that install was built from different sources; see the
