@@ -18,3 +18,27 @@
 - **为什么"按 id 补 lowering"不成立**：`exporter.cpp:4800-4818` 有一段专门分支与注释——`transforms:jvp/split/transpose` 不是张量算子，它的**入参与回值都是函数**（反向是运行期机制），"no entry in the table can express one of these"。⇒ 名单不是"算子→补条目"。
 - **真正的缺口两条**：① 库路缺**导出前的静态重写/展开**（把 `transpose(split(jvp(f)))` 在编译期按 `#transpose`/`#vjp` 的规则集展开成张量图再交给 lowering；引擎路之所以绿正因它直接造张量图）；② `macro` 在命运表里没有行，`reinterp` 那 3 条要补行、或随 ① 一起消失。**已报决策者，等他定要不要立"库路静态展开"这件事。**
 - **`lane/core-transforms-onnx-uri @ 5f3d1d7d20`**（8 处 uri 的账）读数：`total 3102 / pass 3089 / fail 5 (known 5, new 0)`、`[TREE] clean`、`check-operator-uri-literals` **440 → 432**，已派合并位。
+
+## 23:45 `core-split-arms` 整枝并进来，判据合并
+
+- `dm/core-split-arms` 已在 `08b5591e12` 合入、现尖 `75cef4a996`（决策者 `D-1202-311`）；**它不再单独读、不单独落**。
+- 本事项的读数要**带两条判据一起**：`core-transforms` 自己的 + 按臂拆分的（**parity 144 例 `different` 必须 0**、快层全后端、`feat/linear`、`feat/para`）。
+- 单独读那条已停（`52b65e481b` 与当尖 18 冲突，同源于 kinds 那车；已得快层 6 条红里 5 条在基上就红、`refusal_nested_if_recursion` 留待合并后判）。
+- 等 `dev-transforms-2` 合过当尖推新尖后当轮读。
+
+## 00:35 `dm/core-branch-library` 并进本事项
+
+- 决策者 `D-1202-315`：`dm/core-branch-library` **归本事项**——以 `core-transforms` 为底，是**库求导里分支类拒绝**的修复（标量 `max`/`min`/`abs`/`relu`、`grad_struct_all_discrete`），**随 `core-transforms` 之后落**；作者 `dev-brch`，`dev-transforms-2` 把它并进 `core-transforms`。
+- 读数口径：**不单独读、不单独落**；随 `core-transforms` 新尖一起判，判据里点名"库求导的分支类拒绝（标量 `max`/`min`/`abs`/`relu`、`grad_struct_all_discrete`）"。
+- 与 `dm/core-split-arms`（`D-1202-311`，同样随本事项落）一并说明：本事项现在是"`core-transforms` 自己 + 按臂拆分 + 库求导分支类拒绝"三条判据合并读。
+
+## 00:30 `dm/import-transforms-refusals` 定为"取用来源枝"（`D-1202-323`）
+
+- 决策者定：**不送测、不落**。它只是那 7 笔旧提交的取用来源，由 `dev-transforms-2` 挑着并进 `dm/core-transforms`，**随 `core-transforms` 一起读**。已从合并队列撤掉。
+- 停之前那份读数（枝 `09e8c2732aa7`、rebase 到 `ac2c7bdaf5`；同口径基线 = 枝主 run 自己的 309 份计划、在尖 `b0d4ceb884` 上跑）：
+  - 基线：`PASS 4975 / FAIL 10 / wall 343.5 s`；10 条红里 `registry.docs_complete`、`native_state_checkpoints` 是基线新出现的尖面红（已记，非本枝）。
+  - 枝上：失败 265 个用例名、`new ≈ 255`，集中 `autodiff/grad/export/gpu`。
+  - **抽样 10 条诊断，7/8 是缺件型**：`Unresolved reference: 'vjp'`、`transforms: jvp has no forward transform`、`ExportUnsupported`、`jvp cannot differentiate through :op/idx_take` ⇒ **不是坏改，是依赖未落**；当尖 `b0d4ceb884` 不含 `dm/core-transforms`（含 `branch-library`）。
+  - 两处口径标注：枝读数落在别人 `read-attempt` 的窗口内、**无 `[TREE] clean`**（记"读数环境不完整"；红白比较不受负载影响）；基线在 `b0d4ceb884`、枝 rebase 到 `ac2c7bdaf5`（之间只有 docs/merge，不换基重跑）。
+- 判词：**不可落（依赖未落）；应在 `core-transforms` 之后落，单独读不成立**。以后这类"取用来源枝"不送测。
+

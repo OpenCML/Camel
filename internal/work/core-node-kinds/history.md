@@ -8,3 +8,17 @@
 
 - `dm/core-ref-giveback`（each 三件之一：prl 上 Ref 归还点按边定）按 `D-1202-278` 记在本事项名下；读数判据取验收清单 3.1 的四面（`nvm`/`fvm`/`prl -t1`/`-t4` 同答）与 `probe-b7/g_one_round_trailing.cml` 不再中止。
 - 它此前没进过读数队列（10:10 排位漏了），现补在加急三件之后的第一辆。
+
+## 22:05 fvm 镜像差 12 条 pc 的裁定
+
+- 决策者裁定：**不算红**，接受作者逐条说明。`__root__` 本身不变（`CALL`/`RETN` 3 字），起点 68→56 是因为 `main` 缩了 12 字；`main` 里四处成员读（pc 8/16/20/24）由通用 4 字 `OPER :op/access` 改走 1 字 `ACCS` 操作码。成员读并入 `OPER` 后，fvm 对"常量成员的 `:op/access`"统一按 `inlineShapeOf` 选短形，4×(4−1)=12；每处各执行一次、执行总数不变、GIR 两边相同。
+- 两棵树对齐证据（读数车道）：`fib` 与 `monte_carlo` 两个程序，`ops`/`executed`/`refSlots` 逐项相同、程序输出逐字相同、图既不增也不减；只有字节码长度 `pc` 变小。
+- `fusion_group.profile.none` 仍待作者用 profile 构建取真实差异，推新尖时一并报。
+
+## 22:43 each 的 A/B 两档读数
+
+- `each-base@0c881ecfad`：`total 920 / pass 511 / fail 1 / skip 408`（bin `622b2ac012cd`），唯一红 `frontend.ast_record_changed` —— **基线自己的半截状态**（树里有新用例 `.cml`、没有它的 AST 记录行；那行是枝尖 `2076690ea3` 才加的）。
+- `each-lane@2076690ea3`：`total 1041 / pass 611 / fail 0 / skip 430`（bin `9f1aa3e783b0`），**0 红**；同一用例在枝尖 `[PASS] 377.97 ms`。
+- 两树差分只含三文件：`benchmarks/parallel/cases/each_vs_map_timed.cml`(+14/−2)、`src/stdlib/std/exec/graph_runtime_support.cpp`(+77/−0，一次调用节点绑定一次)、`test/plans/feat/parse/golden/ast_hashes.txt`(+1，新用例记录行)；两树 `status` 均空。
+- 记账口径：① `var_pipelines`/`catalog.*` **未出现、非遗漏**（`--tier fast` 不读 slow 层）；② `total 920 vs 1041` = 选中计划 10 vs 11，不是 skip 口径变化；③ 宿主 load 76–112 ⇒ **本批只判对错、不含计时**。
+- 明早补：逐文件论证 + "唯一的差"收口句，论证完成才谈合车；`main` 返回值那枝停在 `6bcc59bdb0`（142 处重录未动）。
