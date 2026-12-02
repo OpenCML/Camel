@@ -295,6 +295,7 @@ bool mayRemoveDead(const GCGraph &graph) {
             }
             break;
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
             // A closure definition nothing can call: the sweep takes it too, so a graph whose only
             // dead thing is one must not be screened out (a screen says "there is something here").
             if (camel::runtime::isUnreadClosure(graph, ref)) {

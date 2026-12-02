@@ -1590,10 +1590,27 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
         GUARD(
             with.size() == fieldCount,
             "a construction's field order states one component per field.");
+        // The components the target has: a construction may fill some of them and leave the
+        // rest as the template has them, so the order is bounded by the target, not by the
+        // number of values.
+        size_t componentCount = 0;
+        switch (type->code()) {
+        case TypeCode::Tuple:
+            componentCount = static_cast<TupleType *>(type)->size();
+            break;
+        case TypeCode::Struct:
+            componentCount = static_cast<StructType *>(type)->size();
+            break;
+        case TypeCode::Array:
+            componentCount = static_cast<Array *>(templateValue)->size();
+            break;
+        default:
+            break;
+        }
         for (size_t i = 0; i < fieldCount; ++i) {
             const Int64 at = with.get<Int64>(i);
             GUARD(
-                at >= 0 && static_cast<size_t>(at) < fieldCount,
+                at >= 0 && static_cast<size_t>(at) < componentCount,
                 "a construction's field order names a component the target does not have.");
             slots[i] = static_cast<camel::runtime::gc_slot_idx_t>(at);
         }

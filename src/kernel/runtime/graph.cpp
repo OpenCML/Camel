@@ -335,7 +335,7 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
         return false;
     }
     const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Func) {
+    if (node == nullptr || (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Bind)) {
         return false;
     }
     const auto exported = graph.closureNodes();
@@ -2289,7 +2289,8 @@ std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph) {
 
 bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
     const DraftNodeHeader *header = draft.header(node);
-    if (header == nullptr || !draft.alive(node) || header->kind != GCNodeKind::Func) {
+    if (header == nullptr || !draft.alive(node) ||
+        (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
         return false;
     }
     const std::span<const gc_node_ref_t> exported = draft.closureNodes();
