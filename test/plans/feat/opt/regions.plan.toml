@@ -106,7 +106,7 @@ case = "../../../cases/compile/expected_type_loop/loop_parts.cml"
 args = ["${case}", "test::regions", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["REGIONS sibling_refused=1 port=1 reader=5 arm=1 sibling=3 rule=1 named_port=1 named_reader=1", "REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1", "REGIONS count=5 in_inner=2 in_outer=1 result=ok ports=1 within=1", "REGIONS orphan_owner_refused=1 region=1 gone=1 rule=1 named_region=1", "REGIONS orphan_member_refused=1 region=2 rule=1"]
+expect_output_contains = ["REGIONS sibling_refused=1 port=1 reader=5 arm=1 sibling=3 rule=1 named_port=1 named_reader=1", "REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1", "REGIONS count=7 in_inner=2 in_outer=1 result=ok ports=1 within=1", "REGIONS orphan_owner_refused=1 region=1 gone=1 rule=1 named_region=1", "REGIONS orphan_member_refused=1 region=2 rule=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

@@ -945,12 +945,8 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     if (const auto *layout = graph->runtimeDataType()) {
         // The slots at the end of a frame are the branches' (`GCGraph::branchChoiceSlots`): they
         // are not slots of values, and the encoder makes them again.
-        const auto types = layout->types();
-        size_t branches  = 0;
-        for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-            const GCNode *record = graph->node(ref);
-            branches += record != nullptr && record->kind == GCNodeKind::Brch ? 1 : 0;
-        }
+        const auto types      = layout->types();
+        const size_t branches = graph->branchChoiceSlots().size();
         draft->setRuntimeSlotTypes(types.first(types.size() - std::min(branches, types.size())));
     }
     draft->closureType_ = const_cast<camel::core::type::TupleType *>(graph->closureType());
