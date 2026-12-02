@@ -1,7 +1,8 @@
 title = "node-kinds 落地后的折叠缺口：构造上的成员读取与 fold 的筛选"
 owner = "coordinator"
-stage = "设计"
-since = "2026-12-03T02:40+08:00"
+stage = "收口（无缺陷）"
+since = "2026-12-03T03:20+08:00"
 branches = []
-criteria = []
-links = []
+criteria = [ "三个用例在当尖上全绿：feat/linear/loops + feat/opt/screens 260/260，feat/modules/onnx 124/124", "改前的唯一红是 autodiff 对 int[] loop 状态的诊断，不是 split 那句，也不是 check_screens 的内部错误", "结论写成换底到当尖整段才消，不写成补一笔即消", ]
+links = [ "历史：internal/work/node-kinds-folds/history.md", ]
+notes = "车道 lane/node-kinds-folds 保持 0 改动，测量树已删；事项不再派车道。"
