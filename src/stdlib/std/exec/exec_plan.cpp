@@ -305,6 +305,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // one round's result read the one rule that answers whether a join stops
             // (`eachJoinStopsWhenFound`), so the plan keeps no second opinion about it.
             const EachJoin join = graph.eachBodyOf(ref).join;
+            loop.roundsOverlap  = graph.eachBodyOf(ref).overlap != 0;
             loop.join           = join == EachJoin::Keep         ? ExecLoop::Join::Keep
                                   : eachJoinStopsWhenFound(join) ? ExecLoop::Join::First
                                                                  : ExecLoop::Join::Position;

@@ -129,6 +129,11 @@ struct ExecLoop {
         Fastest = 4,
     };
     Join join = Join::Loop;
+    /// An EACH whose rounds write, and whose writes the compiler judged not to conflict with the
+    /// same write in another round (a resource declared `unordered`): the rounds may overlap while
+    /// they write. A repetition whose writes do conflict is a LOOP, so this is the one verdict a back
+    /// end needs: no conflict is the only EACH that writes. False for rounds that only read.
+    bool roundsOverlap = false;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of
     /// `iterableSlot` holds the array, and the round takes its element at the round number.
     /// `true` (Interval): Norm input 0 is the pair of the interval's two bounds, and the round

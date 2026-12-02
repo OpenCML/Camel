@@ -1449,7 +1449,7 @@ void Builder::orderEffectsOnOneResource() {
 
 bool Builder::eachRoundsConflict(
     DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
-    std::string *reason) const {
+    std::string *reason, bool *writes) const {
     const auto &draft = graph->transaction().graph();
     bool conflict     = false;
     // The first criterion that stopped the EACH is the one the LOOP names: a later node could
@@ -1481,7 +1481,10 @@ bool Builder::eachRoundsConflict(
             nameReason("unnamed");
         }
         for (const ResourceKey &key : named.keys) {
-            if (camel::runtime::roundConflictsWithItself(key.mode)) {
+            if (writes != nullptr && camel::core::sem::writes(key.mode)) {
+                *writes = true;
+            }
+            if (camel::runtime::roundConflictsWithItself(key.modifiers, key.mode)) {
                 conflict = true;
                 nameReason("writes");
             }

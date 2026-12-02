@@ -3609,9 +3609,12 @@ class Builder {
     /// conflict is never reported -- it decides the shape, not the program's meaning. `reason`
     /// receives the first criterion that stopped the EACH (`unplaced`, `unnamed`, `writes`), which
     /// the LOOP carries afterwards so the fallback can be read off the graph.
+    /// `writes` (when asked for) receives whether any round access is a write at all: for rounds
+    /// that do not conflict, that is the rounds that may overlap while they write (an `unordered`
+    /// resource), which the EACH carries to the plan.
     bool eachRoundsConflict(
         DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
-        std::string *reason) const;
+        std::string *reason, bool *writes = nullptr) const;
     /// The LOOP a repetition falls back to when its rounds conflict: the EACH draft is given up
     /// (its regions end and the nodes the arms made are erased, because a region's kind cannot
     /// change once it is made) and the rounds run in the rounds' order, in the shape the join asks

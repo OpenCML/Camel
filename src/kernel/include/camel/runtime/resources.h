@@ -202,8 +202,11 @@ resourceConflict(const Program &program, const GCGraph &graph, gc_node_ref_t a, 
 /// made in another round. The pair a repetition asks about is an access and itself: which round
 /// runs first is not written down, so no data edge, sync edge, order edge or region's GATE input
 /// could order the two. This is the one answer to that question -- the commit's refusal of a write
-/// in an EACH body and the lowering that gives a comprehension a LOOP instead both read it.
-bool roundConflictsWithItself(camel::core::sem::AccessMode mode);
+/// in an EACH body and the lowering that gives a comprehension a LOOP instead both read it. It reads
+/// the resource's modifiers: a write to an `unordered` resource commutes with itself, so the rounds
+/// that make it may overlap, and a write that does not commute is the conflict.
+bool roundConflictsWithItself(
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode);
 
 /// Whether the rounds of the repetition `owner` runs in `graph` may conflict: any access of the
 /// regions it owns (its body and its condition) that conflicts with itself in another round.

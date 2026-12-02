@@ -2420,7 +2420,7 @@ std::optional<CommitViolation> orderIncomplete(
 /// accesses, not the ones of the node that runs it -- that node's own list is empty.
 bool footprintWrites(const GraphFootprint &footprint) {
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        if (roundConflictsWithItself(access.mode)) {
+        if (roundConflictsWithItself(access.modifiers, access.mode)) {
             return true;
         }
     }
@@ -2479,7 +2479,7 @@ std::optional<CommitViolation> eachBodyWrite(
         }
         const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
-            if (!roundConflictsWithItself(access.mode)) {
+            if (!roundConflictsWithItself(access.modifiers, access.mode)) {
                 continue;
             }
             return CommitViolation{
@@ -2566,10 +2566,14 @@ uint64_t editOriginOf(
 
 } // namespace
 
-bool roundConflictsWithItself(camel::core::sem::AccessMode mode) {
+bool roundConflictsWithItself(
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode) {
     // A read is the same access in every round, and with nothing ordered between the rounds that is
-    // exactly what "may run at once" asks; a write needs an order, and no edge can write one.
-    return mode != camel::core::sem::AccessMode::Read;
+    // exactly what "may run at once" asks. A write needs an order and no edge can write one -- unless
+    // the resource's declaration lets two such writes cross each other (`sem::accessesConflict`, the
+    // one pair rule): the same access in another round is the pair asked about.
+    return mode != camel::core::sem::AccessMode::Read &&
+           camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
 }
 
 bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
@@ -2592,7 +2596,7 @@ bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t 
             continue;
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
-            if (roundConflictsWithItself(access.mode)) {
+            if (roundConflictsWithItself(access.modifiers, access.mode)) {
                 return true;
             }
         }

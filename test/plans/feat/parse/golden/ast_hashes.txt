@@ -2532,6 +2532,7 @@ c00826a99292a8c1 ok test/cases/consistency/comprehension/race_with_a_function_va
 a16dccad7d2393ac ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
+3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml

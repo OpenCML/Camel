@@ -61,6 +61,9 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     // its place.
                     os << " condRegion="
                        << (ControlRegions(*graph).eachCondOf(ref) == 0 ? "absent" : "present");
+                    // The compiler's verdict on rounds that write: they may overlap, because the
+                    // resource they write is one whose writes cross each other.
+                    os << " overlap=" << (graph->eachBodyOf(ref).overlap != 0 ? "yes" : "no");
                 }
                 // A LOOP that a comprehension fell back to says why it is a LOOP; a loop the
                 // program wrote carries nothing and prints nothing here. The attribute is the
