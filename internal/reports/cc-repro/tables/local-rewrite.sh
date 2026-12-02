@@ -2,14 +2,21 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 #
-# $t -- the sh entry. Every instrument below is a PowerShell driver or a Windows binary, so this entry
-# hands the whole argument list to 	ables/local-rewrite.ps1: one implementation, so the two entries cannot drift
-# (the freeze night runs the same scripts as today). Identity is the ps1's: revision + dirty + footprint;
-# the exe sha256 changes with the build moment and the tree's dirty state and is not the identity.
+# local-rewrite.sh -- the sh entry to tables/local-rewrite.ps1. It hands the whole argument list to that script: one
+# implementation, so the two entries cannot drift. Identity is the ps1's -- revision + dirty + footprint (a
+# dirty tree is refused, and the exe sha256 is a note beside it, not the identity).
+#
+# What this table needs from the host, and whether a Linux host can take the reading at all, is stated once in
+# README.md ("Where it runs"). This entry adds nothing to that list: it needs `pwsh` and hands the arguments on.
+#
+# Usage: bash internal/reports/cc-repro/tables/local-rewrite.sh [the table's parameters, as local-rewrite.ps1 takes them]
 set -euo pipefail
-here=$(cd $(dirname "$0") && pwd)
+
+here=$(cd "$(dirname "$0")" && pwd)
+
 if ! command -v pwsh >/dev/null 2>&1; then
   echo "[cc-repro] pwsh is not on PATH: the instruments are driven from PowerShell" >&2
   exit 2
 fi
+
 exec pwsh -NoProfile -File "$here/local-rewrite.ps1" "$@"

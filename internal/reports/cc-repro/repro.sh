@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 #
 # `repro.sh <name> [table parameters]` -- the sh entry to the same sixteen scripts `repro.ps1 -Table <name>`
-# runs. Each `tables/<name>.sh` hands the whole argument list to `tables/<name>.ps1` (every instrument is a
-# PowerShell driver or a Windows binary), so the two entries are one implementation and cannot drift: the
-# freeze night runs exactly these scripts.
+# runs. Each `tables/<name>.sh` hands the whole argument list to `tables/<name>.ps1`, so the two entries are one
+# implementation and cannot drift: the freeze night runs exactly these scripts. What each table needs from the
+# host -- and which of them a Linux host can take at all -- is README.md's "Where it runs".
 #
 #   ./internal/reports/cc-repro/repro.sh perf-bounds -DryRun
 #   ./internal/reports/cc-repro/repro.sh perf-startup -Size bench -Reps 1 -Cores 2 -OutDir /d/Temp/cc-repro/perf-startup
