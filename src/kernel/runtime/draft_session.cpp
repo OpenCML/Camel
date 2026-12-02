@@ -24,13 +24,13 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
+#include "camel/profile/build_mode.h"
 #include "camel/utils/log.h"
 #include "camel/utils/pointer_set.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -2203,8 +2203,10 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // A reading, not a check: how many graphs this commit actually asks, against how many the
     // program it publishes holds (`--commit-check all` is the option under test, and a count is
     // the only thing that tells "all asked every graph" from "all asked what tiered asks"). It is
-    // behind the build's own debug switch and an environment word, because it prints once per
-    // commit and a shipped run must not write it; `NDEBUG` compiles the whole block out.
+    // behind the build's one switch and nothing else (`camel/profile/build_mode.h`, `kProfile`): a
+    // Release or Debug build discards the block and a profile build keeps it, so a shipped run
+    // writes nothing and no run -- and no environment word -- can switch it on. That is the shape
+    // every other run-time diagnostic in this tree is compiled in under the same condition.
     //
     // The numbers answer the question the paper's table cannot, with no timing in them:
     //   tier       the option's reading for this commit;
@@ -2213,9 +2215,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     //              commit: a commit that publishes one graph out of a wide program shows up here);
     //   encoded    graphs this commit re-encoded (`fresh`);
     //   asked      entries the check loop below walks.
-#if !defined(NDEBUG)
-    if (const char *countOn = std::getenv("CAMEL_COMMIT_CHECK_COUNT");
-        countOn != nullptr && countOn[0] != '\0' && countOn[0] != '0') {
+    if constexpr (camel::profile::kProfile) {
         const Program *before = program_.get();
         std::fprintf(
             stderr,
@@ -2227,7 +2227,6 @@ const Program *RuntimeGraphDraftSession::runCommit(
             fresh.size(),
             asked.size());
     }
-#endif
     // The walks this commit's questions share (`CommitCheckWalks`, resources.h): a commit that
     // changed several graphs asks each of them the same two questions, and the callees' footprints
     // under them are the same reads. One walk for the commit, and every ask below reuses it; a
