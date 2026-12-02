@@ -96,6 +96,16 @@ slot_t testNativeCall(ArgsView &with, ArgsView &norm, core::context::Context &co
     return invoke();
 }
 namespace {
+core::rtdata::ForeignResourceObject *testResidentValue(const std::shared_ptr<DeviceValue> &value) {
+    core::rtdata::ForeignResourceDescriptor descriptor;
+    descriptor.kind    = "tiles.test.binding";
+    descriptor.deleter = [](void *p) { delete static_cast<std::shared_ptr<DeviceValue> *>(p); };
+    return core::rtdata::ForeignResourceObject::create(
+        core::mm::autoSpace(),
+        std::move(descriptor),
+        new std::shared_ptr<DeviceValue>(value));
+}
+
 void checkBindingKinds(core::context::Context &context) {
     namespace ty = core::type;
     namespace td = core::rtdata;
@@ -134,12 +144,7 @@ void checkBindingKinds(core::context::Context &context) {
             throw std::runtime_error("compiled f64 binding changed input bits or embedded literal");
         auto resident = retainHostValue({}, DType::F64, std::as_bytes(std::span(&value, 1)));
         std::weak_ptr<DeviceStorage> owner = resident->owner;
-        auto *holder                       = new std::shared_ptr<DeviceValue>(resident);
-        td::ForeignResourceDescriptor descriptor;
-        descriptor.kind    = "tiles.test.binding";
-        descriptor.deleter = [](void *p) { delete static_cast<std::shared_ptr<DeviceValue> *>(p); };
-        auto *wrapper =
-            td::ForeignResourceObject::create(core::mm::autoSpace(), std::move(descriptor), holder);
+        auto *wrapper                      = testResidentValue(resident);
         {
             const auto bound = prepareProgram(
                 function,
@@ -164,6 +169,50 @@ void checkBindingKinds(core::context::Context &context) {
         if (hostData(node) || node.resident)
             throw std::runtime_error("compiled template acquired invocation data");
     }
+}
+
+void checkIntegerArrayBindings(core::context::Context &context) {
+    namespace ty          = core::type;
+    namespace td          = core::rtdata;
+    const int64_t number  = 9007199254740993LL;
+    auto *arrayType       = ty::ArrayType::openRank(ty::Type::Int64());
+    auto *scalar          = ty::Type::Float64();
+    auto transaction      = runtime::GraphTransaction::open(context.graphIds().allocate());
+    auto &draft           = transaction->edit();
+    const auto arrayPort  = draft.addPortNode(arrayType, draft.allocateRuntimeSlot(arrayType));
+    const auto scalarPort = draft.addPortNode(scalar, draft.allocateRuntimeSlot(scalar));
+    draft.appendNormPort(arrayPort);
+    draft.appendNormPort(scalarPort);
+    const runtime::gc_node_ref_t fields[]{arrayPort, scalarPort};
+    const auto output = packGraphTuple(draft, fields);
+    ty::FunctionTypeFactory signature;
+    signature.addNormArg("positions", arrayType, false);
+    signature.addNormArg("rate", scalar, false);
+    signature.setExitType(draft.header(output)->dataType);
+    draft.setFuncType(signature.build());
+    draft.setOutputNode(output);
+    draft.setExitNode(output);
+    draft.setReturnNode(output, runtime::GCReturnKind::Self);
+    auto *graph    = draft.encode("tiles.test.i64_binding", "tiles.test.i64_binding");
+    auto *function = ::Function::create(
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
+        graph->id(),
+        ty::TupleType::create(std::vector<ty::Type *>{}),
+        core::mm::autoSpace());
+
+    const auto bytes         = std::as_bytes(std::span(&number, 1));
+    const auto hostValue     = hostLeafValue(arrayType, {1}, DType::I64, bytes);
+    const auto resident      = retainHostValue({1}, DType::I64, bytes);
+    const auto residentValue = td::toSlot(testResidentValue(resident));
+    const Argument rate{td::toSlot(0.125), scalar};
+    const auto host = compile(function, {{hostValue, arrayType}, rate}, context.facts());
+    const auto bound =
+        compile(function, {{residentValue, DeviceType::get(arrayType)}, rate}, context.facts());
+    if (host.parameterInputs != bound.parameterInputs || host.outputs != bound.outputs ||
+        host.source != bound.source ||
+        host.nodes.at(host.parameterInputs.at(0)).integerData != std::vector<int64_t>{number} ||
+        bound.nodes.at(bound.parameterInputs.at(0)).resident != resident)
+        throw std::runtime_error("integer array placement changed the region's input slots");
 }
 
 void checkNestedBindings(core::context::Context &context) {
@@ -380,6 +429,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
             core::mm::NoCollectionScope noCollection;
             checkBindingKinds(*context_);
+            checkIntegerArrayBindings(*context_);
             checkNestedBindings(*context_);
             runtime::RuntimeGraphDraftSession session(context_, result);
             std::vector<::Function *> templates;

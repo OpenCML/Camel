@@ -211,7 +211,8 @@ bool optimizerTreeRecipe(LoweringKind kind) {
 
 thread_local size_t extractions = 0;
 struct IntegerArrayInput {
-    slot_t slot;
+    std::optional<slot_t> hostSlot;
+    std::shared_ptr<const DeviceValue> resident;
     size_t node = SIZE_MAX;
     bool embedded = true;
 };
@@ -221,8 +222,8 @@ struct Value {
     // Borrowed only during extraction under NoCollectionScope. The core's
     // instantiator consumes the original static value; Program never retains it.
     std::optional<slot_t> staticSlot;
-    // An integer array may supply an attribute or an actual tensor, by use. Its
-    // slot is borrowed under the same scope as staticSlot.
+    // A host integer array may supply an attribute or a tensor. Either storage
+    // class acquires a device input slot only when used as a tensor.
     std::shared_ptr<IntegerArrayInput> integerArrayInput;
     size_t tensor = SIZE_MAX;
     std::vector<Value> fields;
@@ -392,7 +393,7 @@ static bool sameOperandTypes(
         // host() refines int[] to int[N] for tensor use. The static list of axes still
         // has the graph's value when this very DATA node supplied the attribute.
         const auto &list = args[i].integerArrayInput;
-        if (!list || graph.view().constantOf(inputs[i]) != list->slot)
+        if (!list || !list->hostSlot || graph.view().constantOf(inputs[i]) != list->hostSlot)
             return false;
         const auto oper = graph.nodeBodyAs<rt::GCOperBody>(node)->oper;
         if (!integerListParameter(tensor::ops::OpRegistry::instance().find(oper), i))
@@ -495,7 +496,9 @@ class Compiler {
     std::optional<ConstArg> integerList(const Value &value) {
         if (!value.integerArrayInput)
             return value.constant;
-        const auto slot   = value.integerArrayInput->slot;
+        if (!value.integerArrayInput->hostSlot)
+            return std::nullopt;
+        const auto slot   = *value.integerArrayInput->hostSlot;
         const auto *array = td::fromSlot<tensor::Array *>(slot);
         if (array->rank() != 1)
             return std::nullopt;
@@ -506,9 +509,9 @@ class Compiler {
     staticArgument(const tensor::ops::OpDef *definition, size_t index, const Value &value) {
         if (!value.integerArrayInput)
             return value.staticSlot;
-        if (!integerListParameter(definition, index))
+        if (!value.integerArrayInput->hostSlot || !integerListParameter(definition, index))
             return std::nullopt;
-        const auto slot   = value.integerArrayInput->slot;
+        const auto slot   = *value.integerArrayInput->hostSlot;
         const auto *array = td::fromSlot<tensor::Array *>(slot);
         return array->rank() == 1 ? std::optional(slot) : std::nullopt;
     }
@@ -552,6 +555,8 @@ class Compiler {
             ty::Type *exact = deviceArrayType(hostType)
                                   ? tensor::ops::tensorOf(element, tensor::knownShape(node.shape))
                                   : ty::Type::create(element);
+            if (node.dtype == DType::I64 && deviceArrayType(hostType))
+                return residentIntegers(exact, std::move(node.resident));
             return {.type = exact, .tensor = append(std::move(node))};
         }
         if (type->code() == ty::TypeCode::Tuple || type->code() == ty::TypeCode::Struct) {
@@ -581,6 +586,8 @@ class Compiler {
                 if (auto resident = borrowResidentBlock(*t)) {
                     auto *exact =
                         tensor::ops::tensorOf(t->dtype(), tensor::knownShape(resident->shape));
+                    if (resident->dtype == DType::I64)
+                        return residentIntegers(exact, std::move(resident));
                     return {
                         .type   = exact,
                         .tensor = append(
@@ -606,7 +613,7 @@ class Compiler {
                 return {
                     .type              = exact,
                     .integerArrayInput = std::make_shared<IntegerArrayInput>(
-                        IntegerArrayInput{.slot = slot, .embedded = !runtimeInput})};
+                        IntegerArrayInput{.hostSlot = slot, .embedded = !runtimeInput})};
             // The host copy holds each element's value, widened exactly: bf16 and f16 widen to f32
             // without losing a bit, which is why a narrow constant can sit beside f32 ones here.
             // The bytes the device reads are `bytes(node)` of `node.dtype`; they are built from
@@ -683,7 +690,14 @@ class Compiler {
             .type = tensor::ops::tensorOf(
                 ty::TypeCode::Int64,
                 tensor::knownShape({static_cast<int64_t>(values.size())})),
-            .integerArrayInput = std::make_shared<IntegerArrayInput>(IntegerArrayInput{slot})};
+            .integerArrayInput =
+                std::make_shared<IntegerArrayInput>(IntegerArrayInput{.hostSlot = slot})};
+    }
+    static Value residentIntegers(ty::Type *type, std::shared_ptr<const DeviceValue> resident) {
+        return {
+            .type              = type,
+            .integerArrayInput = std::make_shared<IntegerArrayInput>(
+                IntegerArrayInput{.resident = std::move(resident), .embedded = false})};
     }
     size_t tensorValue(const Value &v) {
         if (v.tensor != SIZE_MAX) {
@@ -693,8 +707,18 @@ class Compiler {
         }
         if (v.integerArrayInput) {
             auto &input = *v.integerArrayInput;
-            if (input.node == SIZE_MAX)
-                input.node = snapshotIntegers(*td::fromSlot<tensor::Array *>(input.slot));
+            if (input.node == SIZE_MAX) {
+                if (input.resident) {
+                    input.node = append(
+                        Node{
+                            .op       = "input",
+                            .shape    = input.resident->shape,
+                            .dtype    = DType::I64,
+                            .resident = input.resident});
+                } else {
+                    input.node = snapshotIntegers(*td::fromSlot<tensor::Array *>(*input.hostSlot));
+                }
+            }
             return input.node;
         }
         if (!v.constant)
@@ -832,6 +856,8 @@ class Compiler {
     size_t materialize(const Value &value, const char *what) {
         if (value.tensor != SIZE_MAX)
             return value.tensor;
+        if (value.integerArrayInput)
+            return tensorValue(value);
         if (value.constant && std::holds_alternative<double>(*value.constant))
             return append(constantNode(value));
         throw UnsupportedComputation(
@@ -1233,7 +1259,9 @@ class Compiler {
         const auto oper       = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
         for (size_t i = 0; i < args.size(); ++i) {
             if (!planAttribute(oper, i) ||
-                (!args[i].invocationValue && (args[i].constant || args[i].integerArrayInput)))
+                (!args[i].invocationValue &&
+                 (args[i].constant ||
+                  (args[i].integerArrayInput && args[i].integerArrayInput->hostSlot))))
                 continue;
             throw UnsupportedComputation(
                 std::format(

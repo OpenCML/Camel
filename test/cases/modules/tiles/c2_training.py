@@ -177,6 +177,7 @@ def main():
             reading = json.loads(report.read_text(encoding='utf8'))
             assert reading['payload_reconciliation']['status'] == 'matches_batch_and_loss', reading['extra_step_delta']
             assert reading['extra_step_delta']['kernels'] > 0, reading['extra_step_delta']
+            assert reading['extra_step_delta']['compiles'] == 0, reading['extra_step_delta']
             print('C2 incremental CUDA payload matches batch and loss')
         return
     if args:
