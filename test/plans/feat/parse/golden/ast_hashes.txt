@@ -607,7 +607,7 @@ bc15f3e20ce8c502 ok src/stdlib/fs.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-31881b8830a3ccf1 ok src/stdlib/jit.cml
+032121244ecbdba4 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -4044,7 +4044,7 @@ b578fbb978a5d8bf ok test/cases/modules/stdlib/reduced_reduction_bytes.cml
 176d9dccead67f7a ok test/cases/modules/stdlib/reduced_subtraction.cml
 08bc367a6a557ce6 ok test/cases/modules/stdlib/reduced_sum_refused.cml
 30b50fb5e0a6b1fc ok test/cases/modules/stdlib/reduced_widen.cml
-f7baab65215070ba ok test/cases/modules/stdlib/registry_all.cml
+3cdc0cda5a66afa9 ok test/cases/modules/stdlib/registry_all.cml
 a7fa8492c15a4b3e ok test/cases/modules/stdlib/registry_tensor.cml
 0f2ed69800c65461 ok test/cases/modules/stdlib/stats_quantiles.cml
 14660c56ebd80b13 ok test/cases/modules/stdlib/str_chars.cml
@@ -4776,9 +4776,9 @@ a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
 730112689b83a2d5 ok test/cases/probe/ssa-path-write/arm_writes_a_tuple.cml
 8411225738eee514 ok test/cases/probe/ssa-path-write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml
+b6077c8ccfe1a8fc ok test/cases/probe/ssa-residue/extract_cycle_wait_closure.cml
 5acc5e71cbb84202 ok test/cases/probe/ssa-residue/extract_sync_fork_map.cml
 2f77bdb9d4e5cbe1 ok test/cases/probe/ssa-residue/extract_sync_fork_nested.cml
-b6077c8ccfe1a8fc ok test/cases/probe/ssa-residue/extract_cycle_wait_closure.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml
 53e416b02711dec7 ok test/cases/probe/t301/int.cml
 63372e24ba39d13a ok test/cases/probe/t301/string.cml
