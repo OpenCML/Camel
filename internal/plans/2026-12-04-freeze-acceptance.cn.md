@@ -81,7 +81,7 @@
 | 节点九种：`FILL`、`ACCS` 并入 `OPER`，闭包是 `BIND`，`DREF` 出图 | `dev-kinds`，`dm/core-node-kinds` | 源码里无 `Fill`/`Accs`/`Dref` 种类及其结构、无别名；闭包布局只来自 `BIND`；构造槽位只有一个访问器知道编码；fvm 指令数前后逐项相同 |
 | `BRCH` 拥有区域，`JOIN` 删除 | `dev-brch`，`dm/core-brch-regions` | 源码里无 `Join` 种类；分支读接口经视图；执行计划是唯一知道分支怎么存的地方；选臂状态只在执行计划里；fvm 字节码前后操作码序列逐条相同、无多余指令，操作数差异只允许 JOIN 不再占槽带来的槽号重排，逐处说明 |
 | 边只有三种，控制边并入同步边 | `dev-edges`，`dm/core-edges` | 端口按名字分组、种类表一处声明、读经视图；同步边可多前驱；`ctrlInputsOf` 一类为 0；旁数组删除；草稿账本不新增直连 |
-| 程序变换是三个图算子之上的库 | `dev-transforms-2`，`dm/core-transforms` | `jvp`、`vmap` 是 `reinterp` 的一行库写法；一份通用走图、剩余重复为 0；闭包按 `nested-transforms` 2.5 一条规则；`Jvp<F>`/`Vmap<F>` 与解析器同一份定义；`jvp(vjp f)`、`grad(grad f)`、`vmap(grad f)` 各一条用例过闸，对照 JAX（`grad(grad f)` 另加中心差分）；库求导答出引擎能答的全部，C++ 求导引擎删除 |
+| 程序变换是三个图算子之上的库 | `dev-transforms-2`，`dm/core-transforms` | `jvp`、`vmap` 是 `reinterp` 的一行库写法；一份通用走图、剩余重复为 0；闭包按 `nested-transforms` 2.5 一条规则；`Jvp<F>`/`Vmap<F>` 与解析器同一份定义；`jvp(vjp f)`、`grad(grad f)`、`vmap(grad f)` 各一条用例过闸，对照 JAX（`grad(grad f)` 另加中心差分）；库求导答出引擎能答的全部，用户路径都走库；C++ 求导引擎保留作表达力与性能对照，不删（负责人 11-26："不着急删，用作对照……我说删再删"） |
 | 改图只有 `view`/`edit` 块 | `dev-editblocks`，`dm/core-editblocks` | `opt.cml` 与全部用例是块写法；句柄出块由类型检查报命名错误，标签不进图；`open`/`commit`/`graph_of`/`abort`/`graphs_of` 公开接口删除；`feat/opt` 的 C++ 与 Camel 对照照旧全过 |
 | `opt::optimize` 重复到不动点并带参数（论文 5.1 写"重复直到图不再变化"，没落地论文就删这半句） | `dev-editblocks`，`dm/core-editblocks` 的 S1b | 一轮不够的用例（折叠后露出新的公共子表达式）与 C++ 流水线得同一张图；`growth_budget: 0` 经 `optimize` 传下去时什么都不内联；参数默认值与 C++ 版相同；过时的"写不出参数"注释删掉 |
 | 图的释放只有一条路；Debug 两处内核断言 | `dev-release`，`dm/core-release` | `capacity.fold_clone_limit` 不再段错误；两种回收都经同一个释放函数通知事实层；Debug 构建下那 12 条转绿 |
