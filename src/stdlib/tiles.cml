@@ -72,7 +72,9 @@ export func memory_stats() => string! uses var driver
 /// `constant_budget=` word and the default are one thing.
 /// `safe_fp=true` selects the canonical ascending FMA order for matrix products and their
 /// gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order locally.
-with <constant_budget: int = 8388608, safe_fp: bool = false>
+/// `report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
+/// `std::jgir` and the number of outlined execution blocks in each resolved callee.
+with <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false>
 /// @example (func (x: int) => int { x + 1 })->compile    // the pass as a value in a composition; its type carries the `uses var driver` this declaration writes
 export func compile::<F>(f: F) => F! uses var driver when is_function::<F>()
 

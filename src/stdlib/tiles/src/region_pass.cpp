@@ -3,20 +3,88 @@
 
 // Public region compilation pass. Device selection happens at execution time.
 
+#include "camel/core/operator_table.h"
 #include "camel/core/tags.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/opt/generic.h"
+#include "camel/runtime/canonical.h"
+#include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 #include "tiles/internal/adam_decomposition.h"
+#include "tiles/internal/closure_targets.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/residency.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <format>
 #include <memory>
+#include <ostream>
+#include <unordered_map>
 #include <utility>
 
 namespace camel::tiles {
 namespace {
+void writeCallTargets(const runtime::Program &program, core::OperId executor, std::ostream &out) {
+    namespace rt = runtime;
+    using Kind   = rt::GCNodeKind;
+    auto *root   = program.root();
+    if (!root)
+        return;
+    // Use the same frozen graph order and node numbering as the standard JGIR dump.
+    const auto graphs = rt::collectReachableGraphs(program, root);
+    const rt::CanonicalProgram canonical(program, *root);
+    const ClosureTargets targets(program, *root);
+    std::unordered_map<const rt::GCGraph *, size_t> ordinal;
+    std::vector<size_t> submissions;
+    submissions.reserve(graphs.size());
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        const auto *graph = graphs[i];
+        ordinal.emplace(graph, i);
+        submissions.push_back(std::ranges::count_if(rt::liveNodesOf(*graph), [&](auto node) {
+            return graph->node(node)->kind == Kind::Oper &&
+                   graph->nodeBodyAs<rt::GCOperBody>(node)->oper == executor;
+        }));
+    }
+
+    auto calls = nlohmann::json::array();
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        const auto &graph = *graphs[i];
+        const bool local  = canonical.order(graph).empty() && graph.nodeCount() != 0;
+        const auto order  = local ? rt::canonicalNodeOrder(program, graph) : canonical.order(graph);
+        const auto numbers =
+            local ? rt::canonicalNodeNumbers(program, graph) : canonical.numbers(graph);
+        const auto caller = std::format("g{}", i);
+        for (auto node : order) {
+            const auto kind = graph.node(node)->kind;
+            if (kind != Kind::Func && kind != Kind::Call)
+                continue;
+            const auto *callee =
+                kind == Kind::Func ? program.calleeOf(graph, node) : targets.at(graph, node);
+            const auto found = ordinal.find(callee);
+            nlohmann::json row{
+                {"caller", caller},
+                {"call", std::format("{}n{}", caller, numbers.at(node))},
+                {"kind", kind == Kind::Func ? "FUNC" : "CALL"},
+                {"callee", nullptr},
+                {"status", "unresolved"},
+                {"callee_exec_blocks", nullptr}};
+            if (found != ordinal.end()) {
+                row["callee"]             = std::format("g{}", found->second);
+                row["status"]             = "singleton";
+                row["callee_exec_blocks"] = submissions[found->second];
+            }
+            calls.push_back(std::move(row));
+        }
+    }
+    out << "TILES_CALL_TARGETS "
+        << nlohmann::json{{"schema", 1}, {"calls", std::move(calls)}}.dump() << '\n';
+}
+
 class RegionPass final : public RuntimeGraphRewritePass {
     SegmentDeviceOps preferred_;
     /// Bytes of constants the fold this pass runs may materialize: the `constant_budget` its
@@ -25,13 +93,14 @@ class RegionPass final : public RuntimeGraphRewritePass {
     /// declaration's, so no default is stated here (see config.h, RewriteConfig).
     size_t constantBudgetBytes_;
     bool safeFp_;
+    bool reportCalls_;
 
   public:
     RegionPass(
         const core::context::context_ptr_t &context, SegmentDeviceOps preferred,
-        size_t constantBudgetBytes, bool safeFp)
+        size_t constantBudgetBytes, bool safeFp, bool reportCalls)
         : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
-          constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp) {}
+          constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp), reportCalls_(reportCalls) {}
     const runtime::Program *apply(const runtime::Program *program, std::ostream &out) override {
         // A `#gpu` scope's gradient is not expanded here: `grad` and `with_grad` are macro
         // operators, and the pass that builds their derived graph ahead of time is `std::macro`
@@ -95,7 +164,13 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // ambient `tiles:driver`, and the type over it still spells what the host body did. The
         // type is what a caller reads (analysis 4.1), so it is brought up to the body here -- by
         // this pass, which is the one that changed the body -- and never by widening the check.
-        return settleDeclarations(*context_, result);
+        const auto *compiled = settleDeclarations(*context_, result);
+        if (reportCalls_ && compiled)
+            writeCallTargets(
+                *compiled,
+                core::OperatorTable::instance().intern(preferred_.executeUri),
+                out);
+        return compiled;
     }
 };
 } // namespace
@@ -108,7 +183,8 @@ void registerRegionPass(SegmentDeviceOps preferred) {
                 context,
                 preferred,
                 camel::execute::constantBudgetOf(args),
-                args.getBool("safe_fp"));
+                args.getBool("safe_fp"),
+                args.getBool("report_calls"));
         };
     registerModulePass("tiles:compile", std::move(descriptor));
     // The pass reads the kernel, tile and permission facts of the nodes it compiles.

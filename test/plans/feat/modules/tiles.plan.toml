@@ -182,6 +182,59 @@ expect_stdout_contains = ["projected closure scopes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
+name = "call_targets_report"
+desc = "The opt-in call report uses the post-compile JGIR IDs, resolves a private nested closure and leaves the multi-target call unresolved."
+kind = "behavior"
+case = "../../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const prefix = 'TILES_CALL_TARGETS '
+    const lines = input.stdout.split(/\r?\n/)
+    const reports = lines.filter(line => line.startsWith(prefix))
+    assert(reports.length === 1, 'expected one post-compile call report')
+    const report = JSON.parse(reports[0].slice(prefix.length))
+    const start = lines.indexOf('{')
+    assert(start >= 0 && report.schema === 1, 'expected JGIR and schema 1')
+    const { graphs } = JSON.parse(lines.slice(start).join('\n'))
+    const byGraph = new Map(graphs.map(graph => [graph.id, graph]))
+    const expected = new Map(graphs.flatMap(graph => graph.nodes
+        .filter(node => node.kind === 'FUNC' || node.kind === 'CALL')
+        .map(node => [node.id, { graph: graph.id, node }])))
+    let deviceClosure = false
+    let unresolved = false
+    for (const row of report.calls) {
+        const wanted = expected.get(row.call)
+        assert(wanted && row.caller === wanted.graph && row.kind === wanted.node.kind,
+            'invalid or duplicate call ID ' + row.call)
+        expected.delete(row.call)
+        if (row.status === 'unresolved') {
+            assert(row.kind === 'CALL' && row.callee === null && row.callee_exec_blocks === null,
+                'unresolved call carried inferred placement')
+            unresolved = true
+            continue
+        }
+        const callee = byGraph.get(row.callee)
+        assert(row.status === 'singleton' && callee, 'missing singleton target')
+        if (row.kind === 'FUNC') assert(row.callee === wanted.node.callee, 'direct target differs from JGIR')
+        assert(row.callee_exec_blocks === callee.nodes.filter(node => node.label === 'tiles:exec_block').length,
+            'execution block count differs from JGIR')
+        deviceClosure ||= row.kind === 'CALL' && row.callee_exec_blocks > 0
+    }
+    assert(expected.size === 0 && deviceClosure && unresolved, 'incomplete call evidence')
+}
+"""
+
+[[tests]]
+name = "call_targets_report_disabled"
+kind = "behavior"
+case = "../../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nop"]
+expect_exit = 0
+expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
+
+[[tests]]
 name = "adam_tree"
 kind = "behavior"
 tool = "python"
