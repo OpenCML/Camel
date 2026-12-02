@@ -112,11 +112,11 @@ std::optional<CollectorMode> parseCollectorMode(std::string_view text);
 /// `promotion_age`, `large_threshold_kb`, `large_budget_mb`,
 /// `growth_percent`, `heap_limit_mb`, `--spaces segment_kb`).
 struct AllocatorSizing {
-    size_t nurseryMb        = 0; // the birth space, default 4 MB
+    size_t nurseryMb        = 0; // the birth space, default 64 MB
     size_t promotionAge     = 0; // minor collections before promotion, default 4 (1 to 15)
     size_t largeThresholdKb = 0; // what counts as a large object, default 64 KB (4 KB mark-sweep)
-    size_t largeBudgetMb    = 0; // large-object bytes between collections, default 4 MB
-    size_t growthPercent    = 0; // growth of the large-object space, default 100 %
+    size_t largeBudgetMb    = 0; // the floor of the large-object bytes between collections, default 64 MB
+    size_t growthPercent    = 0; // growth of the large-object space above the floor, default 400 %
     size_t heapLimitMb      = 0; // the heap limit, default none
     size_t spaceSegmentKb   = 0; // the first segment of every growable space, default as it was
     size_t metaSpaceLimitMb  = 0; // the meta space's limit (--spaces meta_mb)
@@ -158,3 +158,4 @@ const AllocatorChecks &allocatorChecks();
 bool selectAllocatorChecks(const AllocatorChecks &checks);
 
 } // namespace camel::core::mm
+
