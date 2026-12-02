@@ -18,3 +18,18 @@
 - **两处裁定**：① `CAMEL_TENSOR_BLAS` **整个删掉**（不是改成默认 OFF——留开关就永远有两个构建配置、读数 meta 说不清），② 强制内置的旋钮是**调度 pass 的 `gemm=auto|builtin`**（挂 `std::nvm/fvm/jit/prl`，`setGemmImpl` 与 `setGemmThreads` 同层），不挂 `tensor:fuse`/`tensor:echo`。
 - **第二笔要改的一处设计**（判据③）：现在的 `sgemmLibrary` 在 `libraryPays`（`M*N*K ≥ 2^30`）为真时把行块分给张量池、库侧单线程——那是为单线程 cblas 设计的。运行时 OpenBLAS 来了再设 `-t` 就会**两套池叠加**，所以用运行时 OpenBLAS 时**不做行块切分**（整块一次调用、OpenBLAS 线程数 = `-t`），行块切分只留给"库不在、落内置"那条。
 - **读数档案补注已落**（`internal/reports/2026-12-02-mlp-five-segments.cn.md`）：该选项已删；历史读数里的 `ON` 指当时配置；**本页所有读数都是内置内核算的、两平台同口径**。
+
+## 2026-12-02 19:30（协调者）第一笔的证据 A 与一处更正
+
+- **第一笔 amend 为 `338623714d`**（同树，只改正文）：正文尾部落定"两个事实 + 机制待那一跑钉死"，不预设"配置陈旧"还是"定义没到那个翻译单元"。**机制句不给推测**，因为两条都还不能证。
+- **证据 A（Windows 工作站，本来就没有 `cblas.h`）三条全过**：
+  ```
+  npm run build            → [DONE] Release build completed，错误 0
+  日志 CAMEL_TENSOR_BLAS 命中 = 0        （删选项后 configure 不再打印它）
+  dumpbin /DEPENDENTS out\latest\bin\camel.exe        → 无 blas/lapack
+  dumpbin /DEPENDENTS out\latest\stdlib\tensor.cmo    → 无 blas/lapack
+  ```
+  **第二条 `dumpbin` 才是关键的**：GEMM 代码在 `tensor.cmo` 模块里，不在 `camel.exe`。
+- **一处必须记的更正（方法上的错）**：先前那三条反证（`nm`/`strings`/`readelf`）量的对象是 **`bin/camel`**，而 `cblas_sgemm` 本来就不该出现在可执行文件里——**对象选错，那三条不能作为"从未生效"的依据**。改用模块产物重读，并把这条写进交回。
+- **另一件附带事实**：`gcpac` 那棵树的 `out/latest` **缺 `tensor.cmo`、`lib/*.so` 也为空** ⇒ 那不是一个可信安装，此前从它得出的任何"模块级"结论都要打问号。
+- **下一步（今晚）**：① Linux 侧 `camel-remote` 编一次，对 `stdlib/tensor.cmo` 做 `readelf -d`/`nm -D`/`strings`（既是钉死机制的那一跑、也是判据①的证据 B）；② 趁 20:00 bounds 窗之前的空档，用现成二进制把**效率基线八组**（`n=1024/2048` × `-t 1/8/16/20`）量出来，复现决策者给的基准 `cpu/wall 5.47`（`-t 16`、`n=1024`），判据是修到 **≥12**；③ 之后才是运行时打开那笔。
