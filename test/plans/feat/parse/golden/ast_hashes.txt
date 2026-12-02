@@ -598,7 +598,7 @@ d1484920607c6b07 ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
 b502999c220e05b5 ok src/stdlib/analysis.cml
-9bc063cd13a02a7f ok src/stdlib/array.cml
+f9492ebed40ea707 ok src/stdlib/array.cml
 5a5825a1965452d6 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml

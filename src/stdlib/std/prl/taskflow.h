@@ -445,6 +445,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t normBegin = 0;
         uint32_t end       = 0;
         bool prepared      = false;
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`). A fact of the graph version, read once
+        // here like the two declarations above so the call itself asks nobody.
+        bool outsideRegionKernel = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
     /// What the linear walk does at a node, worked out once when the plan is built: the node's kind
@@ -481,6 +485,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         camel::core::OperId oper            = camel::core::kNoOper;
         uint8_t action                      = static_cast<uint8_t>(LinearAction::Skip);
         bool hasRows                        = false; // refActionsAt its position is not empty
+        // Its declaration says the kernel may run outside the GC region
+        // (`sem::OperatorSemantics::outsideRegionKernel`), read once with the rest of the facts.
+        bool outsideRegionKernel = false;
     };
     struct GraphPlan {
         camel::runtime::GCGraph *graph = nullptr;
