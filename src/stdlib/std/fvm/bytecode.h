@@ -12,13 +12,15 @@
 
 #include "camel/core/operator.h"
 #include "camel/core/type/base.h"
+#include "camel/runtime/node_kind.h"
 #include "camel/utils/assert.h"
+
+#include <vector>
 
 namespace type = camel::core::type;
 
 namespace camel::runtime {
 class GCGraph;
-struct GCFillBody;
 struct ExecLoop;
 } // namespace camel::runtime
 
@@ -429,7 +431,8 @@ using Bytecode = BytecodeHeader;
 union BytecodeExtra {                           // 8 bytes
     type::Type *pType;                          // for CAST
     camel::runtime::GCGraph *runtimeGraph;      // runtime FUNC/TAIL target
-    const camel::runtime::GCFillBody *fillBody; // FILL slot mapping payload
+    const std::vector<camel::runtime::gc_slot_idx_t> *fillSlots; // FILL slot table (internFillSlots)
+    const void *bindTarget; // FILL without ordinary operands: a BIND (camel::execute::BindTarget)
     const camel::runtime::ExecLoop *loop;       // LBEG, LTST, LEND
     operator_t func;                            // for OPER
     MarkOpCode mark;                            // for SCHD

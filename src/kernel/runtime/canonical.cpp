@@ -320,11 +320,10 @@ class CanonicalWalk {
 
     size_t regionCount() const { return regions_.size(); }
 
-    /// Whether `ref` is a closure value: a FILL of a function value with the values it captured.
+    /// Whether `ref` is a closure value: a BIND of a function with the values it captured.
     bool isClosureValue(gc_node_ref_t ref) const {
         const GCNode *node = graph_.node(ref);
-        return node != nullptr && node->kind == GCNodeKind::Fill &&
-               graph_.nodeBodyAs<GCFillBody>(ref)->fillKind == GCFillKind::FunctionClosure;
+        return node != nullptr && node->kind == GCNodeKind::Bind;
     }
 
     void place(gc_node_ref_t ref) {
@@ -703,10 +702,6 @@ class CanonicalWalk {
             break;
         case GCNodeKind::Port:
             key += static_cast<char>('0' + static_cast<int>(role_[ref]));
-            break;
-        case GCNodeKind::Fill:
-            key += static_cast<char>(
-                '0' + static_cast<int>(graph_.nodeBodyAs<GCFillBody>(ref)->fillKind));
             break;
         case GCNodeKind::Loop:
             key += static_cast<char>('0' + static_cast<int>(graph_.loopKindOf(ref)));

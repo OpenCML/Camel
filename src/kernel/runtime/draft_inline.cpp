@@ -18,6 +18,7 @@
  */
 
 #include "camel/runtime/draft_inline.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/effect_liveness.h"
@@ -494,27 +495,6 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
             }
             const auto withInputs = draft.withInputsOf(canonicalId);
             canonicalId           = withInputs.empty() ? kInvalidNodeRef : withInputs.front();
-            continue;
-        }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Conversion) {
-            // A CAST computes a value: `7 as float` is 7.0, not the bits of the integer 7.
-            // Looking through it bound the unconverted constant to the parameter (f(i as
-            // float) computed with 0.0...035 instead of 7.0). Only a CAST between equal
-            // types forwards its input; a constant under any other CAST becomes a static
-            // value when std::cxx::fold has evaluated the conversion.
-            const auto normInputs = draft.normInputsOf(canonicalId);
-            const DraftNodeHeader *source =
-                normInputs.empty() ? nullptr : draft.header(normInputs.front());
-            if (!source || !source->dataType ||
-                !camel::core::type::sameCanonicalType(source->dataType, header->dataType)) {
-                return resolved;
-            }
-            canonicalId = normInputs.front();
-            continue;
-        }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone) {
-            const auto normInputs = draft.normInputsOf(canonicalId);
-            canonicalId           = normInputs.empty() ? kInvalidNodeRef : normInputs.front();
             continue;
         }
         break;
@@ -1632,21 +1612,11 @@ bool specializeDirectFuncInDraft(
                 appendControlDependency(transaction, current, funcNodeId);
                 break;
             }
-            const camel::ops::OperShape oper = camel::runtime::shapeOfKind(header->kind);
-            const bool carriesValue          = oper == camel::ops::OperShape::Clone ||
-                                               oper == camel::ops::OperShape::Conversion;
-            if (header->kind != GCNodeKind::Gate && !carriesValue) {
+            if (header->kind != GCNodeKind::Gate) {
                 break;
             }
-            // A gate answers through the kernel; a copy and a conversion carry the value in
-            // their first input too, so the walk reads the same end for all three. Which of the
-            // three a node is is asked by its shape, not its kind.
-            if (header->kind == GCNodeKind::Gate) {
-                current = forwardedInputOf(draft, current);
-                continue;
-            }
-            const auto inputs = draft.normInputsOf(current);
-            current           = inputs.empty() ? kInvalidNodeRef : inputs.front();
+            // A gate answers through the kernel.
+            current = forwardedInputOf(draft, current);
         }
     }
     return true;
@@ -1654,36 +1624,26 @@ bool specializeDirectFuncInDraft(
 
 gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) {
     while (true) {
-        const DraftNodeHeader *header = draft.header(id);
-        if (!header || header->kind != GCNodeKind::Accs) {
+        const auto read = camel::runtime::memberReadOf(draft, id);
+        if (!read || read->kind != MemberKind::TupleIndex) {
             return id;
         }
-        const auto *accs   = reinterpret_cast<const GCAccsBody *>(draft.payloadOf(id).data());
-        const auto sources = draft.normInputsOf(id);
-        if (accs->accsKind != GCAccsKind::TupleIndex || sources.size() != 1) {
+        const auto fill = camel::runtime::fillPayloadOf(draft, read->value);
+        if (!fill || fill->fillKind != GCFillKind::Tuple) {
             return id;
         }
-        const DraftNodeHeader *sourceHeader = draft.header(sources[0]);
-        if (!sourceHeader || sourceHeader->kind != GCNodeKind::Fill) {
-            return id;
-        }
-        const auto *fill = reinterpret_cast<const GCFillBody *>(draft.payloadOf(sources[0]).data());
-        if (fill->fillKind != GCFillKind::Tuple) {
-            return id;
-        }
-        if (isWrittenInPlace(draft, sources[0])) {
+        if (isWrittenInPlace(draft, read->value)) {
             // The tuple is passed to a `var` parameter: what the projection reads is up to
             // the callee, not what was filled here.
             return id;
         }
-        const auto slots  = fill->slots();
-        const auto values = draft.withInputsOf(sources[0]);
-        const auto it =
-            std::find(slots.begin(), slots.end(), static_cast<gc_slot_idx_t>(accs->value));
-        if (it == slots.end() || static_cast<size_t>(it - slots.begin()) >= values.size()) {
+        const auto it = std::find(
+            fill->slots.begin(), fill->slots.end(), static_cast<gc_slot_idx_t>(read->place));
+        if (it == fill->slots.end() ||
+            static_cast<size_t>(it - fill->slots.begin()) >= fill->values.size()) {
             return id; // the element comes from the template
         }
-        id = values[static_cast<size_t>(it - slots.begin())];
+        id = fill->values[static_cast<size_t>(it - fill->slots.begin())];
     }
 }
 
@@ -1778,41 +1738,22 @@ GCGraph *liftClosureGraph(RuntimeGraphDraftSession &session, GCGraph *base, size
 
 namespace {
 
-/// A CALL of a closure built by FILL in this graph becomes a direct FUNC of the lifted graph.
+/// A CALL of a closure built by BIND in this graph becomes a direct FUNC of the lifted graph.
 bool devirtualizeClosureCallInDraft(
     RuntimeGraphDraftSession &session, camel::runtime::GraphTransaction &transaction,
-    gc_node_ref_t callNodeId, gc_node_ref_t fillNodeId) {
-    auto &draft      = transaction.edit();
-    const auto *fill = reinterpret_cast<const GCFillBody *>(draft.payloadOf(fillNodeId).data());
-    if (fill->fillKind != GCFillKind::FunctionClosure ||
-        draft.normInputsOf(fillNodeId).size() != 1) {
-        return false;
-    }
-    DraftStaticValue source = tryResolveStaticValue(draft, draft.normInputsOf(fillNodeId)[0]);
-    if (!source.valid() || !source.type ||
-        source.type->code() != camel::core::type::TypeCode::Function) {
-        return false;
-    }
-    ::Function *function = camel::core::rtdata::fromSlot<::Function *>(source.value);
-    GCGraph *base        = functionGraph(session, function);
+    gc_node_ref_t callNodeId, gc_node_ref_t bindNodeId) {
+    auto &draft = transaction.edit();
+    GCGraph *base = draft.calleeGraphOf(bindNodeId);
     if (!base) {
         return false;
     }
-    // Every capture must be filled here; captures left in the template are not handled.
-    const auto slots  = fill->slots();
-    const auto values = draft.withInputsOf(fillNodeId);
+    // Every capture must be bound here, in the order of the target's closure tuple.
+    const auto values = draft.withInputsOf(bindNodeId);
     const size_t n    = base->closureNodes().size();
-    if (slots.size() != n || values.size() != n) {
+    if (values.size() != n) {
         return false;
     }
-    std::vector<gc_node_ref_t> captures(n, kInvalidNodeRef);
-    for (size_t k = 0; k < n; ++k) {
-        const auto slot = static_cast<size_t>(slots[k]);
-        if (slot >= n || captures[slot] != kInvalidNodeRef) {
-            return false;
-        }
-        captures[slot] = values[k];
-    }
+    std::vector<gc_node_ref_t> captures(values.begin(), values.end());
     const auto withInputs = draft.withInputsOf(callNodeId);
     if (base->withPorts().size() != withInputs.size() - 1) {
         return false;
@@ -2035,7 +1976,7 @@ bool devirtualizeStaticCallInDraft(
 
     const gc_node_ref_t callee = resolveTupleProjection(draft, calleeRef);
     if (const auto *calleeHeader = draft.header(callee);
-        calleeHeader && calleeHeader->kind == GCNodeKind::Fill) {
+        calleeHeader && calleeHeader->kind == GCNodeKind::Bind) {
         return devirtualizeClosureCallInDraft(session, transaction, callNodeId, callee);
     }
 
@@ -2269,7 +2210,7 @@ DraftInlineResult inlineCallableInDraft(
     }
     if (draft.funcWriteMaskOf(funcNodeId) != 0) {
         // The call hands on the tuple of the callee's result and the new versions of the captured
-        // variables it writes, and its ACCS nodes read its parts; the body spliced in its place
+        // variables it writes, and its member reads read its parts; the body spliced in its place
         // has the result alone, so the call is left as it is.
         CAMEL_LOG_INFO_S(
             "DraftInline",

@@ -14,6 +14,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/profile/operators.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/reachable.h"
 #include "graph/graph_view.h"
@@ -371,18 +372,28 @@ static bytecode_vec_t compileRuntimeGraph(
                 return;
 
             case camel::execute::OperShape::Construction: {
+                // The instruction reads the template as its one ordinary operand and the values
+                // as its context operands, whichever way the node states them.
+                const auto fill = camel::runtime::fillPayloadOf(*graph, runtimeNodeIndex);
+                GUARD(fill.has_value(), "a construction must state its template and values.");
+                std::vector<data_idx_t> templateOp{runtimeDataIndexOf(graph, fill->tmpl)};
+                std::vector<data_idx_t> valueOps;
+                valueOps.reserve(fill->values.size());
+                for (const auto value : fill->values) {
+                    valueOps.push_back(runtimeDataIndexOf(graph, value));
+                }
                 auto *bc = appendBytecode(
                     bytecodes,
                     OpCode::FILL,
                     record->dataIndex,
                     {},
-                    normOps,
-                    withOps,
+                    templateOp,
+                    valueOps,
                     true,
                     {.pType = record->dataType()},
                     2);
-                *reinterpret_cast<const camel::runtime::GCFillBody **>(bc->extra2()) =
-                    graph->nodeBodyAs<camel::runtime::GCFillBody>(runtimeNodeIndex);
+                *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> **>(
+                    bc->extra2()) = camel::execute::internFillSlots(fill->slots);
                 return;
             }
 
@@ -391,8 +402,8 @@ static bytecode_vec_t compileRuntimeGraph(
                 const auto sourceRef =
                     graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal).front();
                 const auto *srcRecord = graph->node(sourceRef);
-                const auto *accBody =
-                    graph->nodeBodyAs<camel::runtime::GCAccsBody>(runtimeNodeIndex);
+                const auto read = camel::runtime::memberReadOf(*graph, runtimeNodeIndex);
+                GUARD(read.has_value(), "ACCS must be a member read with a constant member.");
                 GUARD(
                     srcRecord != nullptr && srcRecord->dataType() != nullptr,
                     "ACCS source node must exist.");
@@ -403,9 +414,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 switch (srcRecord->dataType()->code()) {
                 case TypeCode::Tuple: {
                     GUARD(
-                        accBody->accsKind == camel::runtime::GCAccsKind::TupleIndex,
+                        read->kind == camel::runtime::MemberKind::TupleIndex,
                         "ACCS tuple access must be numeric.");
-                    index                 = accBody->value;
+                    index                 = read->place;
                     const auto &tupleType = tt::as_ptr<TupleType>(srcRecord->dataType());
                     if (index >= tupleType->size()) {
                         ctx->rtmDiags()
@@ -417,10 +428,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 }
                 case TypeCode::Struct: {
                     GUARD(
-                        accBody->accsKind == camel::runtime::GCAccsKind::StructKey,
+                        read->kind == camel::runtime::MemberKind::StructKey,
                         "ACCS struct access must be keyed.");
-                    const std::string_view keyView = accBody->key();
-                    const std::string key(keyView.data(), keyView.size());
+                    const std::string &key = read->key;
                     const auto *structType =
                         tt::as_ptr<camel::core::type::StructType>(srcRecord->dataType());
                     const auto &optIndex = structType->findField(key);
@@ -449,7 +459,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 return;
             }
 
-            // No kind stands for an entering or a refinement: `shapeOfNode` answers None for an
+            // No inline form stands for an entering or a refinement: `inlineShapeOf` answers None for an
             // OPER node, so a call of either takes the branch below and its own kernel. The labels
             // complete the enum and reach the same return.
             case camel::execute::OperShape::Entering:
@@ -459,9 +469,27 @@ static bytecode_vec_t compileRuntimeGraph(
             }
         };
 
-        if (const camel::execute::OperShape shape =
-                camel::execute::shapeOfNode(*graph, runtimeNodeIndex);
-            shape != camel::execute::OperShape::None) {
+        if (record->kind == camel::runtime::GCNodeKind::Bind) {
+            // A bind is the FILL instruction with no ordinary operand: its context operands are the
+            // captured values and its extra operand names the target graph.
+            const camel::runtime::GCGraph *target = program.calleeOf(*graph, runtimeNodeIndex);
+            GUARD(target != nullptr, "a bind names a graph that is not in the program.");
+            auto *bc = appendBytecode(
+                bytecodes,
+                OpCode::FILL,
+                record->dataIndex,
+                {},
+                {},
+                withOps,
+                true,
+                {.pType = record->dataType()},
+                2);
+            *reinterpret_cast<const camel::execute::BindTarget **>(bc->extra2()) =
+                camel::execute::internBindTarget(
+                    camel::execute::BindTarget{&program, target->id(), target->closureTupleType()});
+        } else if (const camel::execute::OperShape shape =
+                       camel::runtime::inlineShapeOf(*graph, runtimeNodeIndex);
+                   shape != camel::execute::OperShape::None) {
             emitShaped(shape);
         } else
         switch (record->kind) {

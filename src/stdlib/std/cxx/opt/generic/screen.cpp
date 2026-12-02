@@ -84,6 +84,22 @@ bool isPureOperNode(const GCGraph &graph, gc_node_ref_t ref) {
            OperatorTable::instance().mayBeRecomputed(graph.nodeBodyAs<GCOperBody>(ref)->oper);
 }
 
+/// The shape a node is asked by: for a call, the construction or member read its operator states.
+camel::execute::OperShape shapeAsked(const GCGraph &graph, gc_node_ref_t ref) {
+    const GCNode *node = graph.node(ref);
+    if (node == nullptr) {
+        return camel::execute::OperShape::None;
+    }
+    if (node->kind == GCNodeKind::Oper) {
+        const auto byOperator = camel::execute::shapeOfOperation(graph, ref);
+        if (byOperator == camel::execute::OperShape::Construction ||
+            byOperator == camel::execute::OperShape::Access) {
+            return byOperator;
+        }
+    }
+    return camel::execute::OperShape::None;
+}
+
 } // namespace
 
 bool mayFold(const GCGraph &graph) {
@@ -98,19 +114,21 @@ bool mayFold(const GCGraph &graph) {
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
         // answers, and asking it here is what lets the four kinds go.
-        const camel::execute::OperShape shape = camel::execute::shapeOfKind((*it)->kind);
+        const camel::execute::OperShape shape = shapeAsked(graph, ref);
         if (shape != camel::execute::OperShape::None) {
             switch (shape) {
             case camel::execute::OperShape::Access:
                 if (norm.size() == 1 &&
-                    (camel::execute::shapeOfKind(graph.node(norm[0])->kind) ==
-                         camel::execute::OperShape::Construction ||
+                    (shapeAsked(graph, norm[0]) == camel::execute::OperShape::Construction ||
                      isConstantLike(graph, norm[0]))) {
                     return true; // a projection of a tuple built here, or of a constant
                 }
                 break;
             case camel::execute::OperShape::Construction:
-                if (norm.size() == 1 && isConstantLike(graph, norm[0]) &&
+                if (!norm.empty() &&
+                    std::ranges::all_of(
+                        norm,
+                        [&](gc_node_ref_t in) { return isConstantLike(graph, in); }) &&
                     std::ranges::all_of(with, [&](gc_node_ref_t in) {
                         return isConstantLike(graph, in);
                     })) {
@@ -259,7 +277,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         }
         // A value nothing reads is what the sweep may take when it is a gate or one of the four
         // operators, and the four are asked by their shape.
-        if (camel::execute::shapeOfKind(node->kind) != camel::execute::OperShape::None) {
+        if (shapeAsked(graph, ref) != camel::execute::OperShape::None) {
             return true;
         }
         switch (node->kind) {

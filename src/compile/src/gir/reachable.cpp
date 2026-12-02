@@ -60,7 +60,8 @@ void forEachReachableGraph(
         const auto &draft = curr->transaction().graph();
         for (draft_node_ref_t nodeId = 0; nodeId < draft.nodeSlotCount(); ++nodeId) {
             const auto *header = draft.header(nodeId);
-            if (!header || header->kind != runtime::GCNodeKind::Func) {
+            if (!header || (header->kind != runtime::GCNodeKind::Func &&
+                            header->kind != runtime::GCNodeKind::Bind)) {
                 continue;
             }
             visit(curr->funcTarget(nodeId));

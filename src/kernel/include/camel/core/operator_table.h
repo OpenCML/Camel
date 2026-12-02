@@ -201,6 +201,9 @@ struct ConstructedOperators {
     /// `:op/refine_extent`: the call site's check that a value's extents meet the position it
     /// enters (`OperShape::Refining`).
     OperId refineExtent;
+    /// `:op/access` and `:op/access_key`: the member read by place and by name (`OperShape::Access`).
+    OperId access;
+    OperId accessKey;
 };
 
 /// The ids above, resolved on the first call and kept (see the struct's comment).

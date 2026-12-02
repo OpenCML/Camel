@@ -461,8 +461,8 @@ namespace {
 ///
 /// The right side of `x * w => (dx, dw) => mul_tangent(x, w, dx, dw)` is a graph that builds the
 /// closure `(dx, dw) => mul_tangent(x, w, dx, dw)` over the values the left side bound: its exit is
-/// a FILL of the `FunctionClosure` kind, whose static input names the graph the closure runs, and
-/// whose `with` inputs are the captured values, in slot order. That inner graph is the body a call
+/// a BIND, which names the graph the closure runs, and whose inputs are the captured values, in
+/// slot order. That inner graph is the body a call
 /// of the closure would run, and its two port lists say what the call would pass:
 ///
 ///   `normPorts`    the parameters -- the tangents, `dx, dw`;
@@ -495,40 +495,25 @@ bool findRuleRightSide(
         return false;
     }
     // A right side answers a *function of the tangents*, and there are two shapes of that answer.
-    // One captures the operands: a FILL of the FunctionClosure kind, whose static input names the
-    // graph the closure runs and whose with inputs are the captured values. One captures nothing --
+    // One captures the operands: a BIND, which names the graph the closure runs and whose inputs
+    // are the captured values. One captures nothing --
     // a rule whose answer is a function of the tangent alone -- and then there is nothing to carry
     // with the value, so the builder hands over the function value itself (`builder_calls.cpp`:
     // "if (hasClosure)"), a Data node over a static function slot. Same graph, no wrapper.
     gc_node_ref_t functionNode = rt::kInvalidNodeRef;
-    if (nodeOperatorOf(*rhs, exitRef) == NodeOperator::Fill) {
-        const auto fillBody = fillPayloadOf(*rhs, exitRef);
-        if (!fillBody || fillBody->fillKind != rt::GCFillKind::FunctionClosure) {
-            why = std::string("the rule's right side ends in a fill of kind ") +
-                  (!fillBody ? std::string("?")
-                             : std::to_string(static_cast<int>(fillBody->fillKind))) +
-                  ", not a function of the tangents";
+    if (const auto bound = bindOf(*rhs, exitRef)) {
+        found.body = instance.program->graph(bound->target);
+        if (found.body == nullptr) {
+            why = "the rule's right side names no graph for the function it answers with";
             return false;
         }
-        for (gc_node_ref_t input : rhs->normInputsOf(exitRef)) {
-            const rt::GCNode *node = rhs->node(input);
-            if (node != nullptr && node->kind == rt::GCNodeKind::Data && node->dataIndex < 0) {
-                functionNode = input;
-                break;
-            }
-        }
-        for (gc_node_ref_t capture : rhs->withInputsOf(exitRef)) {
-            found.captures.push_back(capture);
-        }
+        found.captures = bound->captures;
+        return true;
     } else if (exit->kind == rt::GCNodeKind::Data && exit->dataIndex < 0) {
         functionNode = exitRef;
     } else {
         why = std::string("the rule's right side ends in a node of kind ") +
               std::to_string(static_cast<int>(exit->kind)) + ", not a function of the tangents";
-        return false;
-    }
-    if (functionNode == rt::kInvalidNodeRef) {
-        why = "the rule's right side names no graph for the function it answers with";
         return false;
     }
     // The graph the answer runs is the static function value the Data node holds.

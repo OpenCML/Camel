@@ -76,6 +76,8 @@ const ConstructedOperators &constructedOperators() {
             .cast         = table.intern(kCastOperatorUri),
             .fail         = table.intern(kFailOperatorUri),
             .refineExtent = table.intern(kRefineExtentOperatorUri),
+            .access       = table.intern(kAccessOperatorUri),
+            .accessKey    = table.intern(kAccessKeyOperatorUri),
         };
     }();
     return ids;

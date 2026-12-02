@@ -997,8 +997,8 @@ export func enter::<T, U>(x: T) => U
 /// that does the same thing (plan 2.3, step 2). `template` is the aggregate the value is made from
 /// -- the compiler builds one constant of the target type and every construction of that type
 /// clones it -- and the rest parameters are the field values. The fill kind is the target type's
-/// own: a tuple is filled by position, an array by element, a struct by field and a function value
-/// by capture (`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
+/// own: a tuple is filled by position, an array by element and a struct by field
+/// (`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
 /// component order states the component each field fills as a `with` argument -- the same rule
 /// `:op/access` follows with `with <at: int>` -- one `int` per field, in the order the fields are
 /// given, because a position is a compile-time constant of the call and an ordinary parameter

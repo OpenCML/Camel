@@ -1231,7 +1231,7 @@ bool foldStaticAccess(
         return false;
     }
     slot_t value = NullSlot;
-    if (read->kind == camel::runtime::GCAccsKind::TupleIndex &&
+    if (read->kind == camel::runtime::MemberKind::TupleIndex &&
         source->second->code() == type::TypeCode::Tuple) {
         auto *tuple = camel::core::rtdata::fromSlot<::Tuple *>(source->first);
         if (read->place >= tuple->size()) {
@@ -1239,7 +1239,7 @@ bool foldStaticAccess(
         }
         value = tuple->get<slot_t>(read->place);
     } else if (
-        read->kind == camel::runtime::GCAccsKind::StructKey &&
+        read->kind == camel::runtime::MemberKind::StructKey &&
         source->second->code() == type::TypeCode::Struct) {
         auto *object = camel::core::rtdata::fromSlot<::Struct *>(source->first);
         value        = object->get<slot_t>(read->key, source->second);
@@ -1262,27 +1262,22 @@ bool foldStaticFill(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id,
     std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
     auto &draft        = transaction.edit();
-    const auto sources = draft.normInputsOf(id);
     type::Type *result = draft.header(id)->dataType;
-    if (sources.size() != 1 || !result || !type::isGCTraced(result->code())) {
+    const auto made    = camel::runtime::fillPayloadOf(draft, id);
+    if (!made || !result || !type::isGCTraced(result->code())) {
         return false;
     }
-    const auto *body =
-        reinterpret_cast<const camel::runtime::GCFillBody *>(draft.payloadOf(id).data());
-    if (body->fillKind == camel::runtime::GCFillKind::FunctionClosure) {
-        return false; // closures stay calls std::opt can devirtualize
-    }
-    const auto source = staticValueOf(transaction, sources[0]);
+    const auto source = staticValueOf(transaction, made->tmpl);
     if (!source || source->first == NullSlot) {
         return false;
     }
-    std::vector<slot_t> slots;
-    for (gc_node_ref_t in : draft.withInputsOf(id)) {
+    std::vector<slot_t> values;
+    for (gc_node_ref_t in : made->values) {
         const auto value = staticValueOf(transaction, in);
         if (!value) {
             return false;
         }
-        slots.push_back(value->first);
+        values.push_back(value->first);
     }
     // The template carries the shape of the object the fill builds, and its own type is the one
     // that describes that shape, so its size is the size the constant would have. One above the
@@ -1298,7 +1293,7 @@ bool foldStaticFill(
                        ->clone(camel::core::mm::autoSpace(), result, false);
     // Keep the object alive until commit moves it into the graph's static area.
     roots.emplace_back(camel::core::mm::autoSpace(), object, result, "std::cxx::fold");
-    camel::execute::writeRuntimeFillSlots(object, result, body, slots);
+    camel::execute::writeRuntimeFillSlots(object, result, made->slots, values);
     replaceFoldResult(
         transaction,
         id,
@@ -1524,7 +1519,9 @@ size_t foldDraft(
             // still spell these operators are asked by their shape
             // (`camel/execute/shaped_operators.h`).
             if (const auto *h = draft.header(id);
-                h && camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Access &&
+                h &&
+                camel::runtime::nodeOperatorOf(draft, id) ==
+                    camel::runtime::NodeOperator::Access &&
                 isFoldable(transaction, id)) {
                 const gc_node_ref_t value = camel::runtime::resolveTupleProjection(draft, id);
                 if (value != id) {
@@ -1540,20 +1537,9 @@ size_t foldDraft(
             // A tuple, struct or array built from constants is a constant.
             if (const auto *h = draft.header(id);
                 h &&
-                camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Construction &&
+                camel::runtime::nodeOperatorOf(draft, id) == camel::runtime::NodeOperator::Fill &&
                 isFoldable(transaction, id)) {
                 if (foldStaticFill(transaction, id, roots, constantBudget)) {
-                    ++folded;
-                    changed = true;
-                }
-                continue;
-            }
-            // A conversion of a constant is a constant, when the conversion succeeds.
-            if (const auto *h = draft.header(id);
-                h &&
-                camel::execute::shapeOfKind(h->kind) == camel::execute::OperShape::Conversion &&
-                isFoldable(transaction, id)) {
-                if (foldStaticCast(transaction, id, roots, constantBudget)) {
                     ++folded;
                     changed = true;
                 }

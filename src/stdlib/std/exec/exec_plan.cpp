@@ -5,6 +5,7 @@
  * Computation of the execution plan of a graph version (camel/runtime/exec_plan.h).
  */
 
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/exec_plan.h"
 
 #include "camel/core/context/frame.h"
@@ -116,6 +117,7 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         if (en.node->kind == GCNodeKind::Brch) {
             en.armCount = graph->armCountOf(ref);
         }
+        en.shape = camel::runtime::inlineShapeOf(*graph, ref);
     }
     return nodes;
 }
@@ -175,8 +177,8 @@ bool planStateComponents(
     ASSERT(!results.empty(), "A LOOP node has the result of its body region.");
     const gc_node_ref_t bodyValue = valueBehindGates(graph, results.front());
     const GCNode *fill            = graph.node(bodyValue);
-    if (fill == nullptr ||
-        camel::execute::shapeOfKind(fill->kind) != camel::execute::OperShape::Construction) {
+    if (fill == nullptr || camel::execute::shapeOfOperation(graph, bodyValue) !=
+                               camel::execute::OperShape::Construction) {
         return false;
     }
     const camel::core::type::Type *fillType = fill->dataType();
@@ -195,13 +197,15 @@ bool planStateComponents(
     }
     // The template of the FILL is a constant: the tuple is made from it, so it holds no value of
     // the body's.
-    const auto norm      = graph.view().inputs(bodyValue, camel::graph::PortGroup::Normal);
-    const GCNode *source = norm.empty() ? nullptr : graph.node(norm.front());
+    const auto made = camel::runtime::fillPayloadOf(graph, bodyValue);
+    if (!made.has_value()) {
+        return false;
+    }
+    const GCNode *source = graph.node(made->tmpl);
     if (source == nullptr || source->kind != GCNodeKind::Data) {
         return false;
     }
-    const auto *fillBody = graph.nodeBodyAs<camel::runtime::GCFillBody>(bodyValue);
-    if (fillBody == nullptr || fillBody->slots().size() != loop.stateCount) {
+    if (made->slots.size() != loop.stateCount) {
         return false;
     }
     if (!readOnlyBy(graph.view(), plan.topo, bodyValue, loopRef)) {
@@ -211,13 +215,14 @@ bool planStateComponents(
     // written into the ports every round) and not a constant of the static area.
     std::vector<gc_data_idx_t> stateSlots(loop.stateCount, 0);
     size_t seen = 0;
-    for (gc_node_ref_t input : graph.view().inputs(bodyValue, camel::graph::PortGroup::Context)) {
+    for (gc_node_ref_t input : made->values) {
         const GCNode *node = graph.node(input);
-        if (node == nullptr || node->kind == GCNodeKind::Port || node->dataIndex == 0 ||
+        if (seen >= made->slots.size() || node == nullptr || node->kind == GCNodeKind::Port ||
+            node->dataIndex == 0 ||
             !regions.within(regions.controlOf(input), bodyRegion)) {
             return false;
         }
-        const size_t component = fillBody->slots()[seen];
+        const size_t component = static_cast<size_t>(made->slots[seen]);
         if (component >= loop.stateCount || stateSlots[component] != 0) {
             return false;
         }
@@ -1212,8 +1217,8 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
 }
 
-/// A node that packs the values it is given into the value it makes: a FILL builds a closure tuple
-/// (GCFillKind::FunctionClosure) or an aggregate (Tuple, Array, Struct) out of its inputs, and
+/// A node that packs the values it is given into the value it makes: a BIND builds a closure and a
+/// construction an aggregate (Tuple, Array, Struct) out of its inputs, and
 /// `:enum/make` builds the variant it is given the tag and the fields of. The values they are given
 /// do not stop being held when the node has run -- the value it made holds them -- so their
 /// reference comes back where that value dies, not here.
@@ -1246,7 +1251,8 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
     if (node == nullptr) {
         return false;
     }
-    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction) {
+    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction ||
+        node->kind == GCNodeKind::Bind) {
         return true;
     }
     if (node->kind == GCNodeKind::Func) {
@@ -1972,15 +1978,11 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // and only for the positions that have one, so the run pays one array read on the operator's
     // path and an empty table everywhere else.
     const auto runsItsOwnInstruction = [](GCNodeKind kind) {
-        // The four shaped operators each have an instruction of their own that writes their own
-        // slot, so they answer yes by shape (plan 2.3); the kinds below are the rest.
-        if (camel::execute::shapeOfKind(kind) != camel::execute::OperShape::None) {
-            return true;
-        }
         switch (kind) {
         case GCNodeKind::Oper:
         case GCNodeKind::Call:
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
         case GCNodeKind::Join:
             return true;
         default:

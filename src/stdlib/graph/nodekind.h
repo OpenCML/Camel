@@ -3,9 +3,8 @@
 
 /*
  * The Camel enum `NodeKind` and its correspondence to GCNodeKind. The enum lists the kinds of
- * node a program can show, in the order of the table in nodekind.cpp. Bind exists only
- * while a graph is built, and Dead marks the place of a removed node: none of them is a node of
- * a graph a program reads, so none has a variant.
+ * node a program can show, in the order of the table in nodekind.cpp. Dead marks the place of a removed node: it is not a node of
+ * a graph a program reads, so it has no variant.
  */
 
 #pragma once

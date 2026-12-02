@@ -1544,22 +1544,14 @@ slot_t __tangent_last_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return dy->get<slot_t>(dy->size() - 1);
 }
 
-// The fill kind a target type states (plan 2.3, step 2): a construction is told what it makes by
-// the type it makes, which is the one fact the node's payload held besides the slot list. The
-// compiler chooses the same four answers when it builds a FILL (`fillKindForType`,
-// `compile/src/gir/builder_expr.cpp`) and refuses a fifth at the same place, so this reads the type
-// rather than deciding again -- and refuses it here too, as a fault, instead of guessing a kind
-// nobody asked for.
-static camel::runtime::GCFillKind fillKindOfType(camel::core::type::Type *type) {
+// A construction is told what it makes by the type it makes: a tuple, an array or a struct. A fill
+// of any other type is a graph a tool built by hand, and is refused as a fault instead of guessed.
+static void requireFillTarget(camel::core::type::Type *type) {
     switch (type->code()) {
     case TypeCode::Tuple:
-        return camel::runtime::GCFillKind::Tuple;
     case TypeCode::Array:
-        return camel::runtime::GCFillKind::Array;
     case TypeCode::Struct:
-        return camel::runtime::GCFillKind::Struct;
-    case TypeCode::Function:
-        return camel::runtime::GCFillKind::FunctionClosure;
+        return;
     default:
         break;
     }
@@ -1588,8 +1580,8 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Object *templateValue = norm.get<Object *>(0);
     GUARD(templateValue != nullptr, "a construction's template value is null.");
     const size_t fieldCount = norm.size() - 1;
-    std::vector<size_t> slots(fieldCount);
-    std::iota(slots.begin(), slots.end(), size_t{0});
+    std::vector<camel::runtime::gc_slot_idx_t> slots(fieldCount);
+    std::iota(slots.begin(), slots.end(), camel::runtime::gc_slot_idx_t{0});
     if (with.size() > 0) {
         // The components the fields fill, as the declaration states them: one `int` per field, in
         // the order the fields are given. A count that does not match, or a component the target
@@ -1603,19 +1595,17 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
             GUARD(
                 at >= 0 && static_cast<size_t>(at) < fieldCount,
                 "a construction's field order names a component the target does not have.");
-            slots[i] = static_cast<size_t>(at);
+            slots[i] = static_cast<camel::runtime::gc_slot_idx_t>(at);
         }
     }
-    const std::vector<std::byte> payload =
-        camel::runtime::makeFillPayload(fillKindOfType(type), slots);
-    const auto *body = reinterpret_cast<const camel::runtime::GCFillBody *>(payload.data());
+    requireFillTarget(type);
     std::vector<slot_t> values(fieldCount);
     for (size_t i = 0; i < fieldCount; ++i) {
         values[i] = norm.slot(i + 1);
     }
     Object *made = templateValue->clone(mm::autoSpace(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    camel::execute::writeRuntimeFillSlots(made, type, body, values);
+    camel::execute::writeRuntimeFillSlots(made, type, slots, values);
     return rtdata::toSlot(made);
 }
 
@@ -1623,7 +1613,7 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // step 2). The position or the name is the operator's compile-time parameter and a `with`
 // argument of the call -- an `int` for the element of a tuple, a `string` for the field of a
 // struct -- and the call's one ordinary operand is the value it reads. Which of the two it is
-// stays the member's own type, the way `GCAccsBody`'s two kinds were the payload's answer: the
+// stays the member's own type: the
 // with argument's type says whether a member is read by place or by name. The builder refuses a
 // member read whose operand count is not this shape (`Builder::memberReadNodeOf`), so a call that
 // reaches here has one value, and the two count guards below are the kernel's own invariant. The
@@ -1638,7 +1628,12 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // instead of aborting the process.
 slot_t __access_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
-    GUARD(norm.size() == 1, "a member read reads one value.");
+    GUARD(
+        norm.size() == 1,
+        std::format(
+            "a member read reads one value: this one has {} ordinary and {} context operands.",
+            norm.size(),
+            with.size()));
     GUARD(with.size() == 1, "a member read takes its member as a with argument.");
     if (with.code(0) == TypeCode::String) {
         String *key = with.get<String *>(0);

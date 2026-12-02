@@ -11,15 +11,22 @@
  * it at the node) keeps that in its own call site: the failure model belongs to the back end.
  */
 
+#include "camel/runtime/node_operator.h"
 #include "camel/execute/shaped_operators.h"
 
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
+
+#include <array>
+#include <numeric>
+#include <span>
 
 namespace camel::execute {
 
@@ -29,9 +36,7 @@ using camel::core::context::Frame;
 using camel::core::rtdata::Object;
 using camel::runtime::gc_data_idx_t;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCAccsBody;
-using camel::runtime::GCAccsKind;
-using camel::runtime::GCFillBody;
+using camel::runtime::gc_slot_idx_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 
@@ -79,12 +84,13 @@ slot_t runClone(const GCGraph &graph, const camel::runtime::ExecNode &node, Fram
     return value;
 }
 
-/// FILL: an aggregate made from the template its first ordinary input carries and the values its
-/// `with` inputs are.
+/// A construction: an aggregate made from the template its first ordinary input carries and the
+/// values it writes. A call of `:op/fill` takes its values from the ordinary inputs after the
+/// template, and the components from its `with` constants (the values' own places when it has
+/// none).
 slot_t runConstruction(
     const GCGraph &graph, const camel::runtime::ExecNode &node, Frame &frame) {
-    const auto inputs     = node.normInputs();
-    const auto fieldInputs = node.withInputs();
+    const auto inputs = node.normInputs();
     GUARD(!inputs.empty(), "a construction must have one ordinary input.");
     const gc_data_idx_t srcIndex = slotOf(graph, inputs.front());
     camel::core::type::Type *type = node.node->dataType();
@@ -96,35 +102,69 @@ slot_t runConstruction(
     Object *made = templateValue->clone(camel::core::mm::autoSpace(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
     std::vector<slot_t> values;
-    values.reserve(fieldInputs.size());
-    for (const gc_node_ref_t input : fieldInputs) {
-        values.push_back(frame.get<slot_t>(slotOf(graph, input)));
+    std::vector<gc_slot_idx_t> placed; // owns the slot list only when it is not a table already
+    std::span<const gc_slot_idx_t> slots;
+    values.reserve(inputs.size() - 1);
+    for (size_t i = 1; i < inputs.size(); ++i) {
+        values.push_back(frame.get<slot_t>(slotOf(graph, inputs[i])));
     }
-    writeRuntimeFillSlots(made, type, node.bodyAs<GCFillBody>(), values);
+    const auto components = node.withInputs();
+    if (components.empty()) {
+        // The values fill components 0 .. n-1: a prefix of the identity table, so the common
+        // construction allocates nothing for its slot list.
+        static const std::array<gc_slot_idx_t, 256> identity = [] {
+            std::array<gc_slot_idx_t, 256> table{};
+            std::iota(table.begin(), table.end(), gc_slot_idx_t{0});
+            return table;
+        }();
+        if (values.size() <= identity.size()) {
+            slots = std::span<const gc_slot_idx_t>(identity.data(), values.size());
+        } else {
+            placed.resize(values.size());
+            std::iota(placed.begin(), placed.end(), gc_slot_idx_t{0});
+            slots = placed;
+        }
+    } else {
+        GUARD(components.size() == values.size(), "a construction names a slot per value.");
+        placed.resize(values.size());
+        for (size_t i = 0; i < components.size(); ++i) {
+            placed[i] = static_cast<gc_slot_idx_t>(camel::core::rtdata::fromSlot<int64_t>(
+                frame.get<slot_t>(slotOf(graph, components[i]))));
+        }
+        slots = placed;
+    }
+    writeRuntimeFillSlots(made, type, slots, values);
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }
 
-/// ACCS: one member of a tuple (by index) or of a struct (by key) read out of the input.
+/// A member read: one member of a tuple (by place, `:op/access`) or of a struct (by key,
+/// `:op/access_key`) read out of the value, the member being the call's `with` constant.
 slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Frame &frame) {
-    const auto inputs = node.normInputs();
-    GUARD(!inputs.empty(), "an access must have one ordinary input.");
+    const auto inputs  = node.normInputs();
+    const auto members = node.withInputs();
+    GUARD(inputs.size() == 1 && members.size() == 1, "an access must have a value and a member.");
     const gc_data_idx_t srcIndex = slotOf(graph, inputs.front());
-    const auto *body             = node.bodyAs<GCAccsBody>();
-    GUARD(body != nullptr, "an access must carry its position.");
-    if (body->accsKind == GCAccsKind::TupleIndex) {
-        auto *tuple = frame.get<Tuple *>(srcIndex);
+    const slot_t member          = frame.get<slot_t>(slotOf(graph, members.front()));
+    const auto *body             = node.bodyAs<camel::runtime::GCOperBody>();
+    GUARD(body != nullptr, "an access must name its operator.");
+    if (body->oper == camel::core::constructedOperators().access) {
+        const int64_t place = camel::core::rtdata::fromSlot<int64_t>(member);
+        auto *tuple         = frame.get<Tuple *>(srcIndex);
         GUARD(tuple != nullptr, "an access's tuple value is null.");
-        GUARD(body->value < tuple->size(), "an access's tuple index is out of bounds.");
-        const slot_t value = tuple->get<slot_t>(body->value);
+        GUARD(
+            place >= 0 && static_cast<size_t>(place) < tuple->size(),
+            "an access's tuple index is out of bounds.");
+        const slot_t value = tuple->get<slot_t>(static_cast<size_t>(place));
         frame.set(node.node->dataIndex, value);
         return value;
     }
-    const std::string_view keyView = body->key();
-    const std::string key(keyView.data(), keyView.size());
-    auto *object = frame.get<Struct *>(srcIndex);
+    auto *text = camel::core::rtdata::fromSlot<::String *>(member);
+    GUARD(text != nullptr, "an access by name must carry the name.");
+    const std::string key = text->toString();
+    auto *object          = frame.get<Struct *>(srcIndex);
     GUARD(object != nullptr, "an access's struct value is null.");
-    auto *structType = frame.typeAt<camel::core::type::Type>(srcIndex);
+    auto *structType   = frame.typeAt<camel::core::type::Type>(srcIndex);
     const slot_t value = object->get<slot_t>(key, structType);
     frame.set(node.node->dataIndex, value);
     return value;
@@ -132,9 +172,49 @@ slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Fra
 
 } // namespace
 
+slot_t runBind(
+    const camel::runtime::Program &program, const GCGraph &graph,
+    const camel::runtime::ExecNode &node, Frame &frame) {
+    const GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
+    GUARD(target != nullptr, "a bind names a graph that is not in the program.");
+    auto *function = ::Function::create(
+        &program,
+        target->id(),
+        target->closureTupleType(),
+        camel::core::mm::autoSpace());
+    GUARD(function != nullptr, "a bind's function value is null.");
+    const auto captures = node.withInputs();
+    if (!captures.empty()) {
+        Tuple *closure = function->tuple();
+        GUARD(closure != nullptr, "a bind's closure storage is null.");
+        const auto *tupleType = function->tupleType();
+        for (size_t k = 0; k < captures.size(); ++k) {
+            const slot_t value = frame.get<slot_t>(slotOf(graph, captures[k]));
+            CAMEL_ASSERT_NOT_VIEW(value, tupleType->typeAt(k), "a closure capture");
+            closure->set<slot_t>(k, value, tupleType);
+        }
+    }
+    frame.set(node.node->dataIndex, function);
+    return camel::core::rtdata::toSlot(function);
+}
+
+slot_t runBind(
+    const camel::runtime::Program &program, const GCGraph &graph, gc_node_ref_t ref,
+    Frame &frame) {
+    const GCNode *record = graph.node(ref);
+    GUARD(record != nullptr, "a bind's node resolved to nothing.");
+    const auto with = graph.withInputsOf(ref);
+    camel::runtime::ExecNode node;
+    node.ref       = ref;
+    node.node      = record;
+    node.with      = with.data();
+    node.withCount = static_cast<uint32_t>(with.size());
+    return runBind(program, graph, node, frame);
+}
+
 slot_t runShapedOperator(
     const GCGraph &graph, const camel::runtime::ExecNode &node, Frame &frame) {
-    switch (shapeOfKind(node.node->kind)) {
+    switch (node.shape) {
     case OperShape::Conversion:
         return runConversion(graph, node, frame);
     case OperShape::Clone:
@@ -168,6 +248,7 @@ slot_t runShapedOperator(const GCGraph &graph, gc_node_ref_t ref, Frame &frame) 
     node.with      = with.data();
     node.withCount = static_cast<uint32_t>(with.size());
     node.body      = record->hasPayload() ? graph.nodePayloadBytes(ref).data() : nullptr;
+    node.shape     = camel::runtime::inlineShapeOf(graph, ref);
     return runShapedOperator(graph, node, frame);
 }
 

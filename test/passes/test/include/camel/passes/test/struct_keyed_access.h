@@ -5,7 +5,7 @@
  * Test-only: the commit-time check that a struct's member is read by key, never by place.
  *
  * No Camel program writes that graph. The front end keeps the two reads apart -- a member read by
- * place is `addAccsNode(target, at)` and one by name is `addAccsNode(target, key)`, both reached
+ * place is `addMemberReadNode(target, at)` and one by name is `addMemberReadNode(target, key)`, both reached
  * from `memberReadNodeOf` (src/compile/src/gir/builder_control.cpp) -- and a by-place read is only
  * given a type when its source is a tuple (`nodeResultType`, src/kernel/runtime/draft_types.cpp). A
  * rewritten graph is what can carry a by-place read of a struct: the by-place node of a generic

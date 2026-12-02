@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "camel/runtime/node_operator.h"
 #include "builder_support.h"
 
 #include "camel/compile/gct.h"
@@ -79,8 +80,6 @@ inline runtime::GCFillKind fillKindForType(Type *type) {
         return runtime::GCFillKind::Array;
     case TypeCode::Struct:
         return runtime::GCFillKind::Struct;
-    case TypeCode::Function:
-        return runtime::GCFillKind::FunctionClosure;
     default:
         throw std::runtime_error(std::format("Unsupported FILL type '{}'.", type->toString()));
         return runtime::GCFillKind::Tuple;
@@ -91,59 +90,37 @@ inline runtime::GCFillKind fillKindForType(Type *type) {
 /// below, beside `isCopyNode`).
 inline camel::core::OperId operIdOf(node_handle_t node);
 
-/// Which construction a node states, if it states one: a FILL says it in its payload, and
-/// `:op/fill` says it by being that operator -- the type it makes then gives the kind
-/// (`fillKindForType`). Everything that reads a construction back asks this rather than the node
-/// kind, because both shapes say the same thing.
+/// Which construction a node states, if it states one: `:op/fill` says it by being that operator,
+/// and the type it makes then gives the kind (`fillKindForType`). Everything that reads a
+/// construction back asks this rather than the operator.
 inline std::optional<runtime::GCFillKind> constructionKindOf(node_handle_t node, const Type *type) {
-    if (node == nullptr) {
+    if (node == nullptr || type == nullptr) {
         return std::nullopt;
     }
-    if (!nodeIsKind(node, runtime::GCNodeKind::Fill)) {
-        if (type == nullptr) {
-            return std::nullopt;
-        }
-        if (operIdOf(node) != camel::core::constructedOperators().fill) {
-            return std::nullopt;
-        }
-        return fillKindForType(const_cast<Type *>(type));
-    }
-    const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
-    if (payload.size() < sizeof(runtime::GCFillBody)) {
+    if (operIdOf(node) != camel::core::constructedOperators().fill) {
         return std::nullopt;
     }
-    return reinterpret_cast<const runtime::GCFillBody *>(payload.data())->fillKind;
+    return fillKindForType(const_cast<Type *>(type));
 }
 
-/// The components a construction writes, as (component, value) in the order it writes them. A FILL
-/// carries the component list in its payload and the values as `With` inputs; `:op/fill` carries
-/// them as ordinary operands after the template, and the i-th value is component i. Components the
-/// template supplies are in neither: they are constants of the construction, not values of it.
+/// The components a construction writes, as (component, value) in the order it writes them: the
+/// i-th value fills the component its `with` argument names, or component i when the call states
+/// none (`fillPayloadOf`). Components the template supplies are in neither: they are constants of
+/// the construction, not values of it.
 inline std::vector<std::pair<size_t, node_handle_t>> constructionValuesOf(node_handle_t node) {
     std::vector<std::pair<size_t, node_handle_t>> values;
     if (node == nullptr) {
         return values;
     }
-    if (nodeIsKind(node, runtime::GCNodeKind::Fill)) {
-        const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
-        if (payload.size() < sizeof(runtime::GCFillBody)) {
-            return values;
-        }
-        const auto slots = reinterpret_cast<const runtime::GCFillBody *>(payload.data())->slots();
-        const auto with  = withInputsOf(node);
-        values.reserve(slots.size() < with.size() ? slots.size() : with.size());
-        for (size_t i = 0; i < slots.size() && i < with.size(); ++i) {
-            values.emplace_back(static_cast<size_t>(slots[i]), nodeDraftOf(node)->ref(with[i]));
-        }
+    const auto fill = camel::runtime::fillPayloadOf(*nodeDraftOf(node), nodeIdOf(node));
+    if (!fill.has_value()) {
         return values;
     }
-    if (operIdOf(node) != camel::core::constructedOperators().fill) {
-        return values;
-    }
-    const auto norm = normInputsOf(node);
-    for (size_t i = 1; i < norm.size(); ++i) {
-        // The template is the first ordinary operand and is not a value of the construction.
-        values.emplace_back(i - 1, nodeDraftOf(node)->ref(norm[i]));
+    values.reserve(fill->values.size());
+    for (size_t i = 0; i < fill->values.size(); ++i) {
+        values.emplace_back(
+            static_cast<size_t>(fill->slotOf(i)),
+            nodeDraftOf(node)->ref(fill->values[i]));
     }
     return values;
 }
@@ -166,18 +143,14 @@ inline const GCT::Node *placeRootOf(const GCT::Node *place) {
     return place;
 }
 
-/// Whether `node` reads a member of a value, in whichever spelling the front end wrote it: an ACCS
-/// node, or a call of `:op/access` / `:op/access_key`. A reader that asked the kind alone answered
-/// "not a read" for every call-form read, and then treated the read's own value as the member's --
-/// measured in `builder_refs.cpp`: the walk that looks for a reference inside a content stopped
-/// unwrapping projections, so a struct field whose value is a member read was handed to the reader
-/// of a closure and came back as "the graph is not one this program holds".
+/// Whether `node` reads a member of a value: a call of `:op/access` / `:op/access_key`. A reader
+/// that did not see it treated the read's own value as the member's -- measured in
+/// `builder_refs.cpp`: the walk that looks for a reference inside a content stopped unwrapping
+/// projections, so a struct field whose value is a member read was handed to the reader of a
+/// closure and came back as "the graph is not one this program holds".
 inline bool isMemberRead(node_handle_t node) {
     if (node == nullptr) {
         return false;
-    }
-    if (nodeIsKind(node, runtime::GCNodeKind::Accs)) {
-        return true;
     }
     if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
         return false;
@@ -190,9 +163,7 @@ inline bool isMemberRead(node_handle_t node) {
 }
 
 /// The part of `type` a member read reads, when it reads one: `s.x` of a struct, `t.0` of a tuple.
-/// It answers both spellings -- the operator (`:op/access_key` / `:op/access`, member first, value
-/// last) and the node kind (member in the payload, value as the one input) -- because a reader that
-/// asked only one of them answered "no member" for every read of the other. Defined in
+/// The read is the operator (`:op/access_key` / `:op/access`, member first, value last). Defined in
 /// `builder_control.cpp`, where the aggregate helpers it stands on live.
 std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type);
 
@@ -337,7 +308,7 @@ inline bool walksBeforeGraph(const DraftGraphBuilder *left, const DraftGraphBuil
 /// So the kind and the target are asked in that order: the builder's operator-target table is keyed
 /// by OPER node only, and asking it of, say, a value node is asking the wrong table. The kind is
 /// asked first anyway, because the payload of a node of another kind is that node's own body: a
-/// construction's is a `GCFillBody`, and reading it as a `GCOperBody` would name an operator that
+/// closure's is a `GCFuncRef`, and reading it as a `GCOperBody` would name an operator that
 /// does not exist. Asking is not a precondition either: `operTarget` answers the *resolved*
 /// declaration and answers `nullptr` for a node this builder recorded no target for -- a call a
 /// pass wrote by naming its operator's URI is never resolved by the builder of the graph it hands
@@ -360,6 +331,14 @@ inline camel::core::OperId operIdOf(node_handle_t node) {
         return camel::core::kNoOper;
     }
     return reinterpret_cast<const runtime::GCOperBody *>(payload.data())->oper;
+}
+
+/// Whether `node` is a construction: a call of `:op/fill`.
+inline bool isConstruction(node_handle_t node) {
+    if (node == nullptr) {
+        return false;
+    }
+    return camel::runtime::shapeOfOperator(operIdOf(node)) == camel::ops::OperShape::Construction;
 }
 
 /// A node that copies its one operand: the `:op/copy` call (`lib/std/prelude.cml`), the operator

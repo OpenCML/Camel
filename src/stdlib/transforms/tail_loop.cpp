@@ -260,7 +260,7 @@ TailLoop tailLoopOf(
     for (size_t at = 0; at < states.size(); ++at) {
         gc_node_ref_t ended = loop;
         if (states.size() > 1) {
-            ended = draft.addAccsNode(stateTypes[at], static_cast<uint32_t>(at));
+            ended = draft.addMemberReadNode(stateTypes[at], static_cast<uint32_t>(at));
             draft.setNormInputs(ended, std::span<const gc_node_ref_t>(&loop, 1));
         }
         afterHalf.seed(normPorts[states[at]], ended);

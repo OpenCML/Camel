@@ -388,7 +388,7 @@ void visitDraftGraphs(
             // written in, so it visits nothing (design principles 3.10).
             continue;
         }
-        if (!header || header->kind != GCNodeKind::Func) {
+        if (!header || (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
             continue;
         }
         visitor(draft.calleeIdOf(id), nullptr);
@@ -424,7 +424,7 @@ std::vector<GraphId> collectDraftDependencyGraphs(const GraphTransaction &transa
             // principles 3.10).
             continue;
         }
-        if (!header || header->kind != GCNodeKind::Func) {
+        if (!header || (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
             continue;
         }
         pushUniqueGraph(dependencies, draft.calleeIdOf(id));

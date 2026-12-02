@@ -10,6 +10,7 @@
  * writes cannot leak back into the source runtime closure.
  */
 
+#include "camel/runtime/node_operator.h"
 #include "runtime.h"
 
 #include "camel/core/effect_trace.h"
@@ -84,7 +85,6 @@ class MacroExecutionError : public std::runtime_error {
 
 using camel::runtime::gc_data_idx_t;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCAccsBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
@@ -824,10 +824,13 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     auto executeNode = [&](uint32_t runtimeNodeIndex) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
-        // The four shaped operators run through their own fast path; this evaluator reads no node
-        // kind for them (camel/execute/shaped_operators.h, plan 2.3).
-        if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(node->kind);
-            shape != camel::execute::OperShape::None) {
+        // The shaped operators run through their own fast path; this evaluator reads no node
+        // kind for them (camel/execute/shaped_operators.h).
+        if (node->kind == GCNodeKind::Bind) {
+            camel::execute::runBind(*program_, *runtimeGraph, runtimeNodeIndex, *frame);
+        } else if (const camel::execute::OperShape shape =
+                       camel::runtime::inlineShapeOf(*runtimeGraph, runtimeNodeIndex);
+                   shape != camel::execute::OperShape::None) {
             camel::execute::runShapedOperator(*runtimeGraph, runtimeNodeIndex, *frame);
         } else
             switch (node->kind) {

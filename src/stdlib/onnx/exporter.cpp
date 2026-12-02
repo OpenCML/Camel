@@ -44,6 +44,7 @@
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/passes/trans/dot/graphviz.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
@@ -305,6 +306,9 @@ class Evaluator {
     Value evalFill(
         Activation &act, gc_node_ref_t ref, const Value &templ,
         std::span<const gc_slot_idx_t> slots, std::span<const gc_node_ref_t> values);
+    /// A bind: the function of its target graph closed over the values it binds, kept as a closure
+    /// until it is called -- or deferred, when nothing on the export path calls it.
+    Value evalBind(Activation &act, gc_node_ref_t ref);
     Value symbolicFloatArray(
         Activation &act, gc_node_ref_t ref, const Value &source,
         std::span<const gc_slot_idx_t> slots, std::span<const Value> values);
@@ -1037,24 +1041,10 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // A gate forwards its first ordinary input; the rest are the waits it keeps alive.
         return eval(act, camel::runtime::forwardedInputOf(*g, ref));
     }
-    case GCNodeKind::Fill: {
-        // A construction written as a node: its body carries the slot table and its with-inputs
-        // the values that fill it, its first ordinary input the template.
-        const auto *body = g->nodeBodyAs<camel::runtime::GCFillBody>(ref);
-        return evalFill(
-            act, ref, eval(act, g->normInputsOf(ref).front()), body->slots(),
-            g->withInputsOf(ref));
-    }
-    case GCNodeKind::Accs: {
-        const auto *body = g->nodeBodyAs<camel::runtime::GCAccsBody>(ref);
-        MemberRead read;
-        read.byName = body->accsKind != camel::runtime::GCAccsKind::TupleIndex;
-        read.index  = static_cast<size_t>(body->value);
-        read.key    = body->key();
-        return evalAccs(act, ref, g->normInputsOf(ref).front(), read);
-    }
     case GCNodeKind::Oper:
         return evalOper(act, ref);
+    case GCNodeKind::Bind:
+        return evalBind(act, ref);
     case GCNodeKind::Join:
         return evalJoin(act, ref);
     case GCNodeKind::Func:
@@ -2855,22 +2845,18 @@ loopBodyComponents(const GCGraph &g, const camel::runtime::LoopView &loop) {
     if (g.node(result) == nullptr) {
         return {};
     }
-    const auto *fill = g.nodeBodyAs<camel::runtime::GCFillBody>(result);
-    if (fill == nullptr || fill->fillKind != camel::runtime::GCFillKind::Tuple ||
-        fill->slots().size() != count) {
-        return {};
-    }
-    const auto with = g.withInputsOf(result);
-    if (with.size() != count) {
+    const auto fill = camel::runtime::fillPayloadOf(g, result);
+    if (!fill || fill->fillKind != camel::runtime::GCFillKind::Tuple ||
+        fill->slots.size() != count || fill->values.size() != count) {
         return {};
     }
     std::vector<gc_node_ref_t> components(count);
     for (size_t k = 0; k < count; ++k) {
-        const size_t slot = fill->slots()[k];
+        const size_t slot = fill->slots[k];
         if (slot >= count) {
             return {};
         }
-        components[slot] = with[k];
+        components[slot] = fill->values[k];
     }
     return components;
 }
@@ -3895,26 +3881,13 @@ std::optional<Value> Evaluator::deferredElement(
         // its kind alike (camel/execute/shaped_operators.h): a graph may carry either form.
         const execute::OperShape shape = execute::shapeOfOperation(*g, source);
         if (shape == execute::OperShape::Construction) {
-            // The values a construction writes and the place each one fills: the body's slot
-            // table for a FILL node, the operand order for a `fill(template, ...fields)` call.
-            std::span<const gc_slot_idx_t> slots;
-            std::vector<gc_slot_idx_t> positions;
-            std::span<const gc_node_ref_t> refs;
-            if (header->kind == GCNodeKind::Fill) {
-                slots = g->nodeBodyAs<camel::runtime::GCFillBody>(source)->slots();
-                refs  = g->withInputsOf(source);
-            } else {
-                const auto norm = g->normInputsOf(source);
-                if (norm.empty()) {
-                    return std::nullopt;
-                }
-                positions.resize(norm.size() - 1);
-                for (size_t i = 0; i < positions.size(); ++i) {
-                    positions[i] = static_cast<gc_slot_idx_t>(i);
-                }
-                slots = positions;
-                refs  = norm.subspan(1);
+            // The values a construction writes and the place each one fills.
+            const auto built = camel::runtime::fillPayloadOf(*g, source);
+            if (!built) {
+                return std::nullopt;
             }
+            const std::vector<gc_slot_idx_t> &slots = built->slots;
+            const std::vector<gc_node_ref_t> &refs  = built->values;
             for (size_t k = 0; k < slots.size() && k < refs.size(); ++k) {
                 if (static_cast<size_t>(slots[k]) != index) {
                     continue;
@@ -4624,15 +4597,11 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
         // `fill::<T, ...F>(template, ...fields)`: the template first, the values after it, in the
         // target type's layout order, so a value's place is its own position (prelude.cml, the
         // construction's declaration); that is the same reading std::cpp's lowerFill takes.
-        const auto norm = g->normInputsOf(ref);
-        if (norm.empty()) {
+        const auto built = camel::runtime::fillPayloadOf(*g, ref);
+        if (!built) {
             unsupported(act, "a construction with no template");
         }
-        std::vector<gc_slot_idx_t> slots(norm.size() - 1);
-        for (size_t i = 0; i < slots.size(); ++i) {
-            slots[i] = static_cast<gc_slot_idx_t>(i);
-        }
-        return evalFill(act, ref, eval(act, norm.front()), slots, norm.subspan(1));
+        return evalFill(act, ref, eval(act, built->tmpl), built->slots, built->values);
     }
     case execute::OperShape::Access: {
         // `access::<T, U><at>(x)` by place, `access_key::<T, U><key>(x)` by name: the place or the
@@ -5314,6 +5283,45 @@ Value Evaluator::evalFill(
             "it as a function argument instead");
     }
     unsupported(act, "a tuple, struct or array of constants was not folded");
+}
+
+Value Evaluator::evalBind(Activation &act, gc_node_ref_t ref) {
+    GCGraph *g             = act.graph;
+    type::Type *targetType = g->node(ref)->dataType();
+    const auto captures    = g->withInputsOf(ref);
+    std::vector<Value> values(captures.size());
+    for (size_t k = 0; k < captures.size(); ++k) {
+        values[k] = eval(act, captures[k]);
+    }
+    if (closuresWanted_ > 0 ||
+        std::ranges::any_of(values, [](const Value &v) { return v.isClosure(); })) {
+        // A closure: the function and its captured values, kept until it is called.
+        const camel::runtime::Program &program = programOf(g);
+        GCGraph *target                        = program.calleeOf(*g, ref);
+        if (target == nullptr) {
+            unsupported(act, "a closure without a function body cannot be exported");
+        }
+        auto *fn = ::Function::create(
+            &program,
+            target->id(),
+            target->closureTupleType(),
+            core::mm::permSpace());
+        Value closure = Value::closure(Value::ClosureKind::Plain, targetType);
+        closure.slot  = rtdata::toSlot<::Function *>(fn);
+        closure.fields.resize(target->closureNodes().size());
+        for (size_t k = 0; k < values.size(); ++k) {
+            if (k >= closure.fields.size()) {
+                unsupported(act, "a closure captures more values than its function declares");
+            }
+            closure.fields[k] = values[k];
+        }
+        return closure;
+    }
+    // A closure nothing on the export path calls has no ONNX representation and emits nothing: it
+    // is deferred, and a value is materialised only if something reads it back. `closuresWanted_`
+    // is raised exactly where a value is about to be called or probed, so 0 here means this path
+    // does not call it.
+    return Value::constant(NullSlot, targetType);
 }
 
 /// An int[] literal with elements that depend on the input (e.g. [shape(x)[0], 128]) becomes a
