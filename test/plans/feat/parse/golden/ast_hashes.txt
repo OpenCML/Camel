@@ -629,7 +629,7 @@ eee0557e2c6bfe61 ok src/stdlib/random.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 d7aa1239de9ffa7d ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-95f0d7e85b506337 ok src/stdlib/std.cml
+7d7e7a98db4e7341 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 46747b8669c63121 ok src/stdlib/stream.cml
 9df591549767141f ok src/stdlib/tensor.cml
@@ -3666,10 +3666,10 @@ fb979532342617f0 ok test/cases/modules/onnx/export_train_step_frozen.cml
 df29ae5060ca8716 ok test/cases/modules/onnx/export_train_step_model.cml
 3455afda0a660630 ok test/cases/modules/onnx/export_train_step_vjp.cml
 dab558015b1a5e8f ok test/cases/modules/onnx/export_train_step_vjp_model.cml
+5446df951812d6c1 ok test/cases/modules/onnx/export_transform_refused.cml
 d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 577f404b27129672 ok test/cases/modules/onnx/export_unclassified.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml
-5446df951812d6c1 ok test/cases/modules/onnx/export_transform_refused.cml
 a9c32d4387b89062 ok test/cases/modules/onnx/export_var_append.cml
 70b839fdd6f7f5f4 ok test/cases/modules/onnx/export_var_compound.cml
 f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml

@@ -95,10 +95,11 @@ std::string joined(const std::vector<std::string> &texts, size_t limit = 6) {
 ProfilePass::ProfilePass(
     const camel::core::context::context_ptr_t &ctx, camel::profile::ReportOptions options,
     std::string jsonPath, int gcStats, bool typeStats, std::string effectTracePath, bool opStats,
-    bool variantTrace, bool blockTrace)
+    bool variantTrace, bool blockTrace, bool commitCheckCounts)
     : RuntimeGraphRewritePass(ctx), options_(options), jsonPath_(std::move(jsonPath)),
       gcStats_(gcStats), typeStats_(typeStats), effectTracePath_(std::move(effectTracePath)),
-      opStats_(opStats), variantTrace_(variantTrace), blockTrace_(blockTrace) {
+      opStats_(opStats), variantTrace_(variantTrace), blockTrace_(blockTrace),
+      commitCheckCounts_(commitCheckCounts) {
     // What a construction that does not come through the command line keeps: the flag is set here,
     // where this pass is built. The command line's own word is read earlier, before the program
     // compiles (`camel::execute::pipelineAsksKernelTiming`, called from
@@ -108,6 +109,13 @@ ProfilePass::ProfilePass(
     // session: a run that wants only this table does not pay for the profiler.
     if (opStats_) {
         camel::profile::setKernelTiming(true);
+    }
+    // The commit-check counts are asked and answered later than the kernel map: a commit runs
+    // inside the program, so this constructor is early enough, and it is the one place a
+    // construction that does not come through the command line reaches. Nothing is printed unless
+    // the site that prints finds the word and a profile build (camel/profile/build_mode.h).
+    if (commitCheckCounts_) {
+        camel::profile::setCommitCheckCounts(true);
     }
 }
 
@@ -285,7 +293,8 @@ const PassKernel profileKernel(
             pathArgument(args, "effect_trace"),
             args.getBool("opstats"),
             args.getBool("variant_trace"),
-            args.getBool("block_trace"));
+            args.getBool("block_trace"),
+            args.getBool("commit_check_counts"));
     });
 
 } // namespace
