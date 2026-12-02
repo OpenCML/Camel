@@ -992,10 +992,10 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         try {
             const Program *next = session.commit(true);
             const auto *after   = next->graph(targetId);
-            const auto preds    = after->syncPredsOf(user);
+            const auto preds    = after->view().predecessors(user, camel::graph::EdgeKind::Sync);
             os << "EDITONLY sync wrote=" << (wrote ? 1 : 0) << " before=" << before
                << " after=" << after->syncEdges().size() << " sync_in=" << preds.size()
-               << " mine=" << ((preds.size() == 1 && preds[0].pred == pred) ? 1 : 0)
+               << " mine=" << ((preds.size() == 1 && preds[0] == pred) ? 1 : 0)
                << " reused=" << (after == base ? 1 : 0) << "\n";
             program = next;
             target  = next->graph(targetId);

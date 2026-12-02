@@ -32,8 +32,12 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <queue>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -336,8 +340,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             groupStart[regions.tin(region) + 1] - groupStart[regions.tin(region)]);
     };
 
-    // The JOIN that closes the branch a node belongs to: the node is a BRCH, or a member of one of
-    // its arms. Anything else belongs to no branch and gets kInvalidNodeRef.
+    // The branch a node belongs to: the node is a BRCH, or a member of one of its arms. Anything
+    // else belongs to no branch and gets kInvalidNodeRef.
     const auto branchPieceOf = [&](gc_node_ref_t index) -> gc_node_ref_t {
         const auto *node = graph->node(index);
         if (node == nullptr) {
@@ -352,23 +356,21 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 brch = region->owner;
             }
         }
-        if (brch == camel::runtime::kInvalidNodeRef) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        return graph->view().branchValueOf(brch);
+        return brch;
     };
 
     std::function<void(gc_node_ref_t)> visit = [&](gc_node_ref_t index) {
         if (!graph->containsNodeRef(index)) {
             return;
         }
-        // A branch is one piece: the BRCH, the arms its regions hold, and the JOIN that closes it.
-        // A back end jumps into an arm at the entry the plan gives it and lands on the JOIN at the
-        // end, so both ends have to be in the plan whenever the branch is -- an arm with no member
-        // of its own has its range fall back to that JOIN (BranchArmEntries), and a join nothing
+        // A branch is one piece: the head of the BRCH, the arms its regions hold, and the BRCH
+        // again where the arms meet (it takes the place of the merge). A back end jumps into an
+        // arm at the entry the plan gives it and lands on the merge at the end, so both ends have
+        // to be in the plan whenever the branch is -- an arm with no member of its own has its
+        // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
         // (docs/design/effects/edges.cn.md 5.2), so the piece is laid out as a whole here: whoever
-        // asks for the BRCH, for its JOIN or for a member of one of its arms gets all of it.
+        // asks for the BRCH, for its merge or for a member of one of its arms gets all of it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
             visit(piece);
@@ -416,13 +418,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         stack.push_back(index);
 
         // Schedulers run a taken arm as the range of its region and skip everything else between
-        // the BRCH and the JOIN, so each arm is laid out as one piece, one after the other, and
+        // the BRCH and its merge, so each arm is laid out as one piece, one after the other, and
         // what an arm reads from outside the branch comes before the BRCH: it runs whether the
         // arm is taken or not.
-        if (const auto *node = graph->node(index); node &&
-                                                   node->kind == camel::runtime::GCNodeKind::Join &&
-                                                   !graph->normInputsOf(index).empty()) {
-            const gc_node_ref_t brch = graph->normInputsOf(index).front();
+        if (const auto *node = graph->node(index);
+            node && node->kind == camel::runtime::GCNodeKind::Brch) {
+            const gc_node_ref_t brch = index;
             const auto arms          = regions.armsOf(brch);
             for (uint32_t arm : arms) {
                 if (arm == 0) {
@@ -446,22 +447,35 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(edge.pred);
                 }
             }
-            // A value an arm gives that is computed outside the branch is computed before it.
-            const auto results = graph->withInputsOf(index);
-            for (gc_node_ref_t result : results) {
-                if (!regions.inBranch(result, brch)) {
-                    visit(result);
+            for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(index)) {
+                if (edge.pred < live.size() && live[edge.pred] != 0 &&
+                    !regions.inBranch(edge.pred, brch)) {
+                    visit(edge.pred);
                 }
             }
-            for (gc_node_ref_t input : graph->normInputsOf(index)) {
+            // The selector and the values the cases compare with, then a value an arm gives that
+            // is computed outside the branch: all of them are computed before the branch starts.
+            const auto normals = graph->normInputsOf(index);
+            if (!normals.empty()) {
+                visit(normals.front());
+            }
+            for (gc_node_ref_t input : graph->withInputsOf(index)) {
                 visit(input);
             }
+            for (size_t k = 1; k < normals.size(); ++k) {
+                if (!regions.inBranch(normals[k], brch)) {
+                    visit(normals[k]);
+                }
+            }
+            // Where the arm is chosen: the branch is in the order here, ahead of its arms, and again
+            // where the arms meet (below, with every other node).
+            order.push_back(index);
             for (size_t k = 0; k < arms.size(); ++k) {
                 if (arms[k] == 0) {
                     continue;
                 }
-                if (k < results.size() && regions.inBranch(results[k], brch)) {
-                    visit(results[k]);
+                if (k + 1 < normals.size() && regions.inBranch(normals[k + 1], brch)) {
+                    visit(normals[k + 1]);
                 }
                 // The nodes of the arm itself first, then those of the branches inside it.
                 for (gc_node_ref_t n : ownOf(arms[k])) {
@@ -795,7 +809,7 @@ collectRuntimeTailBranchArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t 
                 continue;
             }
             // The arm does something after producing the value (an effect the forwarding
-            // GATEs wait on): a call there is not a tail call, and a JOIN there is not in
+            // GATEs wait on): a call there is not a tail call, and a merge there is not in
             // tail position.
             if (!runtimeArmEndsWithValue(graph, armRef, value)) {
                 continue;
@@ -841,8 +855,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
             armIndex,
             brchIndex));
     const uint32_t armRegion = arms[armIndex];
-    const gc_node_ref_t branchValue = graph->view().branchValueOf(brchIndex);
-    GUARD(branchValue != camel::runtime::kInvalidNodeRef, "Runtime BRCH has no value node.");
+    const gc_node_ref_t branchValue = brchIndex;
 
     std::vector<uint8_t> member(graph->nodeCount(), 0);
     for (gc_node_ref_t n = 0; n < graph->nodeCount(); ++n) {
@@ -896,11 +909,6 @@ BranchArmEntries::BranchArmEntries(
     // branch and runs whether the arm is taken or not: it is no part of the range the BRCH jumps
     // over.
     constexpr size_t kNone = std::numeric_limits<size_t>::max();
-    std::unordered_map<gc_node_ref_t, size_t> position;
-    position.reserve(topoOrder.size());
-    for (size_t i = 0; i < topoOrder.size(); ++i) {
-        position.emplace(topoOrder[i], i);
-    }
     std::vector<size_t> first(regions.size(), kNone), last(regions.size(), kNone);
     for (size_t i = 0; i < topoOrder.size(); ++i) {
         const gc_node_ref_t ref = topoOrder[i];
@@ -927,12 +935,23 @@ BranchArmEntries::BranchArmEntries(
             last[into] = last[at];
         }
     }
-    for (gc_node_ref_t ref : topoOrder) {
+    // A branch is in the order twice: where its arm is chosen, and where the arms meet.
+    std::unordered_map<gc_node_ref_t, size_t> mergeAt;
+    std::vector<gc_node_ref_t> heads;
+    for (size_t i = 0; i < topoOrder.size(); ++i) {
+        const gc_node_ref_t ref = topoOrder[i];
         if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Brch) {
             continue;
         }
-        const gc_node_ref_t value = graph.view().branchValueOf(ref);
-        const auto arms           = regions.armsOf(ref);
+        if (mergeAt.emplace(ref, i).second) {
+            heads.push_back(ref);
+        } else {
+            mergeAt[ref] = i;
+        }
+    }
+    for (gc_node_ref_t ref : heads) {
+        const size_t merge = mergeAt.at(ref);
+        const auto arms    = regions.armsOf(ref);
         GUARD(
             arms.size() >= graph.armCountOf(ref),
             std::format("Graph '{}': branch {} has arms without a region.", graph.name(), ref));
@@ -941,32 +960,15 @@ BranchArmEntries::BranchArmEntries(
         for (size_t k = 0; k < graph.armCountOf(ref); ++k) {
             const size_t start = arms[k] != 0 ? first[regions.tin(arms[k])] : kNone;
             const size_t end   = arms[k] != 0 ? last[regions.tin(arms[k])] : kNone;
-            entries.push_back(static_cast<uint32_t>(start != kNone ? start : position.at(value)));
-            tails.push_back(static_cast<uint32_t>(end != kNone ? end : position.at(value)));
+            entries.push_back(static_cast<uint32_t>(start != kNone ? start : merge));
+            tails.push_back(static_cast<uint32_t>(end != kNone ? end : merge));
         }
     }
 }
 
 const camel::runtime::ExecBranch *
-runtimeBranchOfHead(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
-    const camel::runtime::ExecPlan &plan = graph.execPlan();
-    if (brchRef >= plan.topoIndexByRef.size() ||
-        plan.topoIndexByRef[brchRef] == camel::runtime::ExecPlan::kNotInPlan) {
-        return nullptr;
-    }
-    const size_t at = plan.topoIndexByRef[brchRef];
-    return plan.step[at] == camel::runtime::ExecStep::BranchHead ? plan.branchAtStep(at) : nullptr;
-}
-
-const camel::runtime::ExecBranch *
-runtimeBranchOfMerge(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
-    const camel::runtime::ExecPlan &plan = graph.execPlan();
-    if (ref >= plan.topoIndexByRef.size() ||
-        plan.topoIndexByRef[ref] == camel::runtime::ExecPlan::kNotInPlan) {
-        return nullptr;
-    }
-    const size_t at = plan.topoIndexByRef[ref];
-    return plan.step[at] == camel::runtime::ExecStep::BranchMerge ? plan.branchAtStep(at) : nullptr;
+runtimeBranchOf(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
+    return graph.execPlan().branchOfNode(brchRef);
 }
 
 slot_t mergeRuntimeBranch(
@@ -1032,8 +1034,9 @@ size_t selectBranchArm(
 
 size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t brchRef, Frame *frame) {
     GUARD(graph != nullptr, "Runtime branch selection requires a graph.");
+    // The selector is the first normal input; the others are the values the arms hand on.
     return selectBranchArm(
-        graph->normInputsOf(brchRef),
+        graph->normInputsOf(brchRef).first(1),
         graph->withInputsOf(brchRef),
         [&](gc_node_ref_t ref) {
             const auto *node = graph->node(ref);
@@ -1086,24 +1089,76 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     return frame->get<slot_t>(current->dataIndex);
 }
 
+const std::vector<camel::runtime::gc_slot_idx_t> *
+internFillSlots(std::span<const camel::runtime::gc_slot_idx_t> slots) {
+    static std::mutex lock;
+    static std::map<
+        std::vector<camel::runtime::gc_slot_idx_t>,
+        std::unique_ptr<std::vector<camel::runtime::gc_slot_idx_t>>>
+        tables;
+    std::vector<camel::runtime::gc_slot_idx_t> key(slots.begin(), slots.end());
+    std::lock_guard guard(lock);
+    auto it = tables.find(key);
+    if (it == tables.end()) {
+        auto owned = std::make_unique<std::vector<camel::runtime::gc_slot_idx_t>>(key);
+        it         = tables.emplace(std::move(key), std::move(owned)).first;
+    }
+    return it->second.get();
+}
+
+const BindTarget *internBindTarget(const BindTarget &target) {
+    static std::mutex lock;
+    static std::map<
+        std::tuple<const camel::runtime::Program *, camel::runtime::GraphId>,
+        std::unique_ptr<BindTarget>>
+        tables;
+    std::lock_guard guard(lock);
+    const auto key = std::make_tuple(target.program, target.graph);
+    auto it        = tables.find(key);
+    if (it == tables.end()) {
+        it = tables.emplace(key, std::make_unique<BindTarget>(target)).first;
+    }
+    return it->second.get();
+}
+
+Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> values) {
+    auto *function = Function::create(
+        target.program,
+        target.graph,
+        target.closureType,
+        camel::core::mm::autoSpace());
+    GUARD(function != nullptr, "a bind's function value is null.");
+    if (!values.empty()) {
+        Tuple *closure = function->tuple();
+        GUARD(closure != nullptr, "a bind's closure storage is null.");
+        const auto *tupleType = function->tupleType();
+        for (size_t k = 0; k < values.size(); ++k) {
+            CAMEL_ASSERT_NOT_VIEW(values[k], tupleType->typeAt(k), "a closure capture");
+            closure->set<slot_t>(k, values[k], tupleType);
+        }
+    }
+    return function;
+}
+
 void writeRuntimeFillSlots(
     camel::core::rtdata::Object *target, camel::core::type::Type *targetType,
-    const camel::runtime::GCFillBody *fillBody, std::span<const slot_t> values) {
-    GUARD(target != nullptr, "Runtime FILL target object is null.");
-    GUARD(targetType != nullptr, "Runtime FILL target type is null.");
-    GUARD(fillBody != nullptr, "Runtime FILL payload is missing.");
+    std::span<const camel::runtime::gc_slot_idx_t> slots, std::span<const slot_t> values) {
+    GUARD(target != nullptr, "Runtime construction target object is null.");
+    GUARD(targetType != nullptr, "Runtime construction target type is null.");
 
-    const auto slots = fillBody->slots();
     GUARD(
         slots.size() == values.size(),
-        "Runtime FILL slot mapping must match the number of with-input values.");
+        "Runtime construction slot mapping must match the number of with-input values.");
 
     switch (targetType->code()) {
     case camel::core::type::TypeCode::Tuple: {
         auto *tuple     = tt::as_ptr<Tuple>(target);
         auto *tupleType = tt::as_ptr<camel::core::type::TupleType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], tupleType->typeAt(slots[i]), "a FILL into a tuple");
+            CAMEL_ASSERT_NOT_VIEW(
+                values[i],
+                tupleType->typeAt(slots[i]),
+                "a construction into a tuple");
             tuple->set<slot_t>(slots[i], values[i], tupleType);
         }
     } break;
@@ -1111,7 +1166,7 @@ void writeRuntimeFillSlots(
         auto *array     = tt::as_ptr<Array>(target);
         auto *arrayType = tt::as_ptr<camel::core::type::ArrayType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], arrayType->elemType(), "a FILL into an array");
+            CAMEL_ASSERT_NOT_VIEW(values[i], arrayType->elemType(), "a construction into an array");
             array->set<slot_t>(slots[i], values[i], arrayType);
         }
     } break;
@@ -1119,14 +1174,17 @@ void writeRuntimeFillSlots(
         auto *str        = tt::as_ptr<Struct>(target);
         auto *structType = tt::as_ptr<camel::core::type::StructType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], structType->typeAt(slots[i]), "a FILL into a struct");
+            CAMEL_ASSERT_NOT_VIEW(
+                values[i],
+                structType->typeAt(slots[i]),
+                "a construction into a struct");
             str->set<slot_t>(slots[i], values[i], structType);
         }
     } break;
     case camel::core::type::TypeCode::Function: {
         auto *func         = tt::as_ptr<Function>(target);
         Tuple *closureData = func->tuple();
-        GUARD(closureData != nullptr, "Runtime FILL function closure storage is null.");
+        GUARD(closureData != nullptr, "Runtime construction function closure storage is null.");
         const auto *tupleType = func->tupleType();
         for (size_t i = 0; i < values.size(); ++i) {
             // A closure capture is a stored value: a view must have been
@@ -1136,7 +1194,8 @@ void writeRuntimeFillSlots(
         }
     } break;
     default:
-        throw std::runtime_error("Runtime FILL target type is not a supported GC container.");
+        throw std::runtime_error(
+            "Runtime construction target type is not a supported GC container.");
     }
 }
 

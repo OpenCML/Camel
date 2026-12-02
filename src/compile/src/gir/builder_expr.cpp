@@ -293,10 +293,9 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     }
                 }
             }
-            auto payload = runtime::makeFillPayload(fillKindForType(filledType), holeSlots);
+            std::vector<runtime::gc_slot_idx_t> fillSlots(holeSlots.begin(), holeSlots.end());
             node_handle_t srcNode = currGraph_->addStaticDataNode(literalData, filledType);
-            node                  = currGraph_->addFillNode(filledType, payload);
-            linkNodes(LinkType::Norm, srcNode, node);
+            node                  = fillNodeOf(srcNode, filledType, refNodes, fillSlots);
             // An array written in place with some elements computed: the constant elements
             // stay known to the operators the array is passed to (StaticArg::elements).
             if (auto array = std::dynamic_pointer_cast<ArrayData>(literalData);
@@ -331,7 +330,6 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             }
             std::vector<camel::source::origin_id_t> mergedInputs;
             for (const auto &refNode : refNodes) {
-                linkNodes(LinkType::With, refNode, node);
                 if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
                     auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(refNode), "");
                     if (origin != camel::source::kInvalidOriginId) {
@@ -679,19 +677,19 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
         // read's value to the operator the write stores, so the write runs after the read already
         // (design principles 2.1, 3.5).
         //
-        // A write that is a region itself -- the JOIN a branch's arms write to, or a LOOP -- takes
+        // A write that is a region itself -- the merge a branch's arms write to, or a LOOP -- takes
         // the read as a control input instead, the way it takes the last write of its parts
-        // (mergeArmVariables links an arm's writer to the JOIN as a control input). A region is
+        // (mergeArmVariables links an arm's writer to the merge as a control input). A region is
         // laid out as one piece: what its regions read from outside and what the region node
         // itself is ordered by come before its parts, and everything the region node is ordered
-        // after comes last (src/execute/graph_runtime_support.cpp, the JOIN and LOOP blocks), so
+        // after comes last (src/execute/graph_runtime_support.cpp, the merge and LOOP blocks), so
         // an order edge into the region node would run the read after the writes it has to see the
         // cell before. A read this write cannot be ordered against -- a read in the region around
         // the write, with the write in an arm or a loop body -- stays pending: the write that
         // meets it is the region's own, and the region can order it.
         std::vector<VariableUse> pending;
         const camel::runtime::GCNodeKind exitKind = nodeKindOf(exit);
-        const bool regionExit                     = exitKind == camel::runtime::GCNodeKind::Join ||
+        const bool regionExit                     = exitKind == camel::runtime::GCNodeKind::Brch ||
                                                     exitKind == camel::runtime::GCNodeKind::Loop;
         for (const VariableUse &use : uses) {
             // A read of the cell is the `:var/get` and the call that read a captured variable
@@ -701,7 +699,7 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
             const bool read =
                 use.isRead || nodeKindOf(use.node) == camel::runtime::GCNodeKind::Call;
             if (!read || !sameGraph(use.node, currGraph_)) {
-                // An operation that used the variable itself and is not a read -- the JOIN of a
+                // An operation that used the variable itself and is not a read -- the merge of a
                 // branch that touched it -- is not ordered by a write: it stays pending so that
                 // the next write meets it, and a region merges it around its own (pendingUsesOf,
                 // mergeArmVariables).
@@ -723,13 +721,13 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
             // ordered against: an order edge from it would enter the region (4.6). It stays
             // pending for the write the region itself is, which takes it as a control input
             // (`regionExit` above, `mergeArmVariables`). The target's generator machine holds
-            // exactly that shape: the dispatch's `:var/get` is a control input of the JOIN, and
+            // exactly that shape: the dispatch's `:var/get` is a control input of the merge, and
             // no order edge enters a region.
             //
             // A write that is a statement of a `sync` block is the exception the same rule gives
             // another carrier: the branch is a statement of the chain, so the order the read has
             // with it belongs on the node that owns the arm (`rehomeOrderEdges` moves the edge
-            // there), and the edge is written here as it was. Moving the read to the JOIN as well
+            // there), and the edge is written here as it was. Moving the read to the merge as well
             // would take that edge away: `order_edges_regions` shape 2 loses the one order edge
             // it pins on the `BRCH`.
             const uint32_t readRegion = nodeDraftOf(use.node)->nodeRegion(nodeIdOf(use.node));
@@ -755,7 +753,7 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
     // (docs/design/effects/edges.cn.md 5.6; docs/design-principles.cn.md 3.1). An order edge only
     // orders, so a write nothing reads still does not run (design principles 3.5, F3). Both ends
     // have to be nodes an order can sit on, which is what 4.6 asks: a branch's writes meet at its
-    // JOIN, and the arm's own write carries the order from the write before the branch.
+    // merge, and the arm's own write carries the order from the write before the branch.
     if (auto previous = modifierOf(variable); previous.has_value()) {
         if (sameGraph(*previous, currGraph_) && linkCheek(*previous, exit) &&
             nodeTakesAnOrder(*previous) && nodeTakesAnOrder(exit) &&
@@ -881,7 +879,7 @@ node_handle_t Builder::callValuePartOf(node_handle_t call, uint32_t part) {
 node_handle_t Builder::valueVersionOf(node_handle_t variable) {
     // A branch whose arms wrote the variable carries the write as its own value (design principles
     // 3.5: `if c then { x = 1 } else { x = 2 }` is `x = if c then 1 else
-    // 2`). That join is recorded when the branch is built, because a JOIN that carries a value is
+    // 2`). That join is recorded when the branch is built, because a merge that carries a value is
     // not by itself a write of this variable -- the value of `let r = if c then ...` is a join too,
     // and it is no version of anything. A later write of the same variable on a straight line
     // replaces it, and `recordWrite` drops the record then.

@@ -22,7 +22,7 @@ const char *loweringClassName(LoweringClass kind) {
     case LoweringClass::VarArgument:
         return "a `var` handed to a call that writes it through its `var` parameter";
     case LoweringClass::ArmValueType:
-        return "a branch arm whose value does not fit the JOIN's type";
+        return "a branch arm whose value does not fit the branch's type";
     case LoweringClass::ArmCrossingValue:
         return "a branch arm that reads a value the other arm built";
     }

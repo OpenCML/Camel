@@ -15,6 +15,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/block_programs.h"
+#include "camel/runtime/node_operator.h"
 #include "graph/graph_view.h"
 
 #include <algorithm>
@@ -93,7 +94,7 @@ bool onlyTemplate(const GCGraph *graph, gc_node_ref_t ref) {
     for (gc_node_ref_t user : graph->view().users(ref, PortGroup::Normal)) {
         const auto *node = graph->node(user);
         if (node == nullptr ||
-            camel::execute::shapeOfKind(node->kind) != camel::execute::OperShape::Construction ||
+            camel::runtime::nodeOperatorOf(*graph, user) != camel::runtime::NodeOperator::Fill ||
             graph->view().inputs(user, PortGroup::Normal).front() != ref) {
             return false;
         }
@@ -507,9 +508,7 @@ Block FunctionEmitter::lowerSequenceBody(
             // write nothing can follow (nothingAfter). They still give values: an arm laid out
             // after another one reads the gates the order put at the end of the other. A gate
             // of the value that ended the sequence (a tail call has none) gives nothing.
-            const bool forwards =
-                node->kind == GCNodeKind::Gate ||
-                camel::execute::shapeOfKind(node->kind) == camel::execute::OperShape::Clone;
+            const bool forwards = node->kind == GCNodeKind::Gate;
             const bool valueOnly =
                 forwards || node->kind == GCNodeKind::Data || node->kind == GCNodeKind::Port;
             const auto inputs = frame.graph->view().inputs(ref, PortGroup::Normal);
@@ -520,10 +519,13 @@ Block FunctionEmitter::lowerSequenceBody(
             continue;
         }
         if (node->kind == GCNodeKind::Brch) {
-            // The branch is the sequence's last word when its JOIN gives the result and only
+            // The branch is the sequence's last word when its merge gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
+            // The branch is in the order twice, where its arm is chosen and where the arms meet;
+            // the merge is the last of the two.
             const gc_node_ref_t join = frame.graph->view().branchValueOf(ref);
-            const auto at            = std::find(order.begin(), order.end(), join);
+            const auto lastAt        = std::find(order.rbegin(), order.rend(), join);
+            const auto at            = lastAt == order.rend() ? order.end() : std::prev(lastAt.base());
             const bool joinIsTail =
                 join == result && tail.kind != Tail::Kind::Discard && at != order.end() &&
                 nothingAfter(frame, order, static_cast<size_t>(at - order.begin()));
@@ -638,9 +640,13 @@ bool FunctionEmitter::lowerNode(
     // still, and the `:op/cast`, `:op/copy`, `:op/fill` and `:op/access[_key]` calls the front end
     // now builds name an operator whose record states which of the four it is. Each lowering reads
     // the parameters from the writing it has.
+    if (node->kind == GCNodeKind::Bind) {
+        lowerBind(frame, ref, out);
+        return false;
+    }
     const auto shape = node->kind == GCNodeKind::Oper
                            ? camel::runtime::shapeOfOperator(operatorId(g, ref))
-                           : camel::execute::shapeOfKind(node->kind);
+                           : camel::execute::OperShape::None;
     switch (shape) {
     case camel::execute::OperShape::Conversion:
     case camel::execute::OperShape::Entering:
@@ -738,11 +744,6 @@ bool FunctionEmitter::lowerNode(
     }
     case GCNodeKind::Brch:
         return lowerBranch(frame, ref, {}, out, false, tail);
-    case GCNodeKind::Join:
-        refuse(
-            g,
-            ref,
-            std::format("a JOIN of {} is not reached from its BRCH", describeFunction(g)));
     default: {
         const char *construct = node->kind == GCNodeKind::Bind
                                     ? "a function bound to its 'with' arguments"
@@ -1500,19 +1501,25 @@ bool FunctionEmitter::lowerBranch(
         frame.values[join] = CppValue{"", false};
     }
 
-    // The form std::cxx::inline leaves: an arm's nodes lie between the BRCH and the JOIN in the
+    // The form std::cxx::inline leaves: an arm's nodes lie between the BRCH and its merge in the
     // execution order, each arm as one piece starting at its entry (the node std::fvm jumps
-    // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the JOIN.
+    // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the merge.
     const auto brchAt = std::find(order.begin(), order.end(), brch);
-    const auto joinAt = std::find(order.begin(), order.end(), join);
+    // The merge is the last position of the node in the order; the first is where it chooses.
+    const auto joinAt = [&] {
+        const auto last = std::find(order.rbegin(), order.rend(), join);
+        return last == order.rend() ? order.end() : std::prev(last.base());
+    }();
     std::vector<size_t> entries(armCount, 0);
     if (brchAt != order.end() && joinAt != order.end()) {
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
-            const camel::runtime::ExecBranch *branch =
-                camel::execute::runtimeBranchOfHead(*g, brch);
-            const gc_node_ref_t entry = g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
-            const auto at             = std::find(brchAt, joinAt, entry);
+            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, brch);
+            const gc_node_ref_t entry =
+                g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
+            // An arm with no node of its own enters at the merge, which is the branch's own node:
+            // the search starts after the head so that it is not mistaken for the head.
+            const auto at             = std::find(std::next(brchAt), joinAt, entry);
             entries[k] = at == joinAt ? joinPos : static_cast<size_t>(at - order.begin());
         }
         // What lies before the first entry holds no statement (constants, ports, gates): it
@@ -1546,7 +1553,7 @@ bool FunctionEmitter::lowerBranch(
     branch.kind = Stmt::Kind::Branch;
     for (size_t k = 0; k < armCount; ++k) {
         Block body;
-        const gc_node_ref_t result              = g->view().inputs(join, PortGroup::Context)[k];
+        const gc_node_ref_t result              = g->view().armResultsOf(brch)[k];
         const std::vector<gc_node_ref_t> region = regionOf(k);
         body = lowerSequence(frame, region, resultThrough(g, result), armTail);
         for (gc_node_ref_t n : region) {
@@ -1678,69 +1685,49 @@ std::optional<std::string> FunctionEmitter::functionValue(
         captured);
 }
 
+void FunctionEmitter::lowerBind(Frame &frame, gc_node_ref_t ref, Block &out) {
+    const auto *g    = frame.graph;
+    const auto *node = g->node(ref);
+    // A closure: the graph the node names and the values it captures, slot i of the closure being
+    // the i-th captured port of the function's graph.
+    GCGraph *function = program_.program != nullptr ? program_.program->calleeOf(*g, ref) : nullptr;
+    const auto bound  = camel::runtime::bindOf(*g, ref);
+    std::vector<std::string> captures(function != nullptr ? function->closureNodes().size() : 0);
+    if (bound.has_value()) {
+        for (size_t i = 0; i < bound->captures.size() && i < captures.size(); ++i) {
+            captures[i] = valueOf(frame, bound->captures[i]).text;
+        }
+    }
+    auto value = function != nullptr ? functionValue(function, captures) : std::nullopt;
+    if (!value) {
+        refuse(
+            g,
+            ref,
+            std::format(
+                "{} makes a function value of type '{}' std::cpp does not translate yet",
+                describeFunction(g),
+                typeName(node->dataType())));
+    }
+    // Kept for a call that takes this value: the position's function type is what the value has to
+    // spell, and the type of the closure is its own (`(x: int) => int` where a `void` function
+    // type takes it).
+    frame.closures[ref] = {function, captures};
+    bind(frame, ref, std::move(*value), true, out, "closure");
+}
+
 void FunctionEmitter::lowerFill(Frame &frame, gc_node_ref_t ref, Block &out) {
     const auto *g    = frame.graph;
     const auto *node = g->node(ref);
-    const auto norm  = g->view().inputs(ref, PortGroup::Normal);
-    const auto with  = g->view().inputs(ref, PortGroup::Context);
-    if (norm.empty()) {
+    // The template, the values a construction writes and the place each one fills, in whichever
+    // form the node states them (`fillPayloadOf`).
+    const auto made = camel::runtime::fillPayloadOf(*g, ref);
+    if (!made.has_value()) {
         refuse(g, ref, std::format("a construction in {} has no template", describeFunction(g)));
     }
-    const gc_node_ref_t templ = norm.front();
+    const gc_node_ref_t templ = made->tmpl;
     const Type *type          = node->dataType();
-    // The values a construction writes, and the place each one fills. A node of the FILL kind
-    // states both in its own body -- a slot table, because a construction the front end wrote may
-    // give its values in an order that is not the target type's. The operator form
-    // (`fill::<T, ...F>(template, ...fields)` of the prelude) has no such table: the template is
-    // the first ordinary operand and the values follow it in the target type's layout order, so the
-    // place of a value is its own position (plan 2.3, the construction's own declaration).
-    const auto *body      = g->nodeBodyAs<camel::runtime::GCFillBody>(ref);
-    const bool asOperator = node->kind == GCNodeKind::Oper;
-    std::vector<size_t> slots;
-    std::vector<gc_node_ref_t> values;
-    if (asOperator) {
-        for (size_t i = 1; i < norm.size(); ++i) {
-            slots.push_back(i - 1);
-            values.push_back(norm[i]);
-        }
-    } else {
-        slots.assign(body->slots().begin(), body->slots().end());
-        values.assign(with.begin(), with.end());
-    }
-
-    const bool closure =
-        asOperator ? type != nullptr && type->code() == camel::core::type::TypeCode::Function
-                   : body->fillKind == camel::runtime::GCFillKind::FunctionClosure;
-    if (closure) {
-        // A closure: the function constant and the values it captures, slot i of the closure
-        // being the i-th captured port of the function's graph.
-        auto *function = functionConstantOf(g, templ);
-        std::vector<std::string> captures(
-            function != nullptr ? function->closureNodes().size() : 0);
-        for (size_t i = 0; i < values.size() && i < slots.size(); ++i) {
-            const auto at = static_cast<size_t>(slots[i]);
-            if (at < captures.size()) {
-                captures[at] = valueOf(frame, values[i]).text;
-            }
-        }
-        auto value = function != nullptr ? functionValue(function, captures) : std::nullopt;
-        if (!value) {
-            refuse(
-                g,
-                ref,
-                std::format(
-                    "{} makes a function value of type '{}' std::cpp does not translate yet",
-                    describeFunction(g),
-                    typeName(node->dataType())));
-        }
-        // Kept for a call that takes this value: the position's function type is what the value
-        // has to spell, and the type of the closure is its own (`(x: int) => int` where a `void`
-        // function type takes it).
-        frame.closures[ref] = {function, captures};
-        bind(frame, ref, std::move(*value), true, out, "closure");
-        return;
-    }
-
+    std::vector<size_t> slots(made->slots.begin(), made->slots.end());
+    const std::vector<gc_node_ref_t> &values = made->values;
     // A tuple, struct or array: the template's constant elements, with the computed ones in
     // their places.
     const std::string cppName = cppType(g, ref, type);
@@ -1962,22 +1949,6 @@ void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
             false};
         return;
     }
-    const gc_node_ref_t input = norm.front();
-    const Type *type          = g->node(input)->dataType();
-    const auto *body          = g->nodeBodyAs<camel::runtime::GCAccsBody>(ref);
-    cppType(g, input, type);
-    size_t index = body->value;
-    if (body->accsKind == camel::runtime::GCAccsKind::StructKey) {
-        const auto *record = static_cast<const camel::core::type::StructType *>(type);
-        const auto found   = record->findField(body->key());
-        if (!found) {
-            refuse(g, ref, std::format("a field of {} is not in its struct", describeFunction(g)));
-        }
-        index = *found;
-    }
-    frame.values[ref] = CppValue{
-        std::format("{}.{}", valueOf(frame, input).text, program_.values.fieldName(type, index)),
-        false};
 }
 
 void FunctionEmitter::lowerCopyValue(Frame &frame, gc_node_ref_t ref) {
@@ -2002,13 +1973,13 @@ void FunctionEmitter::lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out
     }
     if (g == program_.root && ref == program_.entryCall) {
         // The root's call of `main`: a direct call, with the values main captures from the
-        // top level (the closure the root builds of them, a FILL).
+        // top level (the closure the root builds of them, a BIND).
         const gc_node_ref_t closure = with.front();
         std::string expr = std::format("{}(depth", program_.functionNames.at(program_.entryMain));
         for (gc_node_ref_t arg : g->view().inputs(ref, PortGroup::Normal)) {
             expr += ", " + valueOf(frame, arg).text;
         }
-        if (camel::execute::shapeOfNode(*g, closure) == camel::execute::OperShape::Construction) {
+        if (g->node(closure)->kind == GCNodeKind::Bind) {
             for (gc_node_ref_t captured : g->view().inputs(closure, PortGroup::Context)) {
                 expr += ", " + valueOf(frame, captured).text;
             }

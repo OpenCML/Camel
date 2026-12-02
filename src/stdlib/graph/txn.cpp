@@ -40,6 +40,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/runtime/draft.h"
+#include "graph/graph_view.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"
@@ -800,7 +801,7 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
          ++id) {
         const camel::runtime::DraftNodeHeader *const header = draft.header(id);
         // Which kinds are not statements of this region is a rule, and the rule is written once,
-        // beside the graph: a `GATE` only orders and forwards a value, a branch's `JOIN` is the
+        // beside the graph: a `GATE` only orders and forwards a value, a branch's `merge` is the
         // branch's own value, and a node that owns control regions -- a `BRCH`'s arms, a `LOOP`'s
         // condition and body, an `EACH`'s -- stands in the region for what is under it
         // (`ownsControlRegions`, the predicate `GraphDraft::eraseNode` dissolves those regions by).

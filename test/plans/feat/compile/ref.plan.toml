@@ -715,7 +715,7 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element function captures a reference: `r`'s last use is the operator's position, so the plan lays its give-back row there (`PLAN_REF_MARKED main at 6 node 5 gives 3` and three `PLAN_REF_ENTRIES main at 6 give` rows, the captured handle among them packed). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
+desc = "A `foreach` whose element function captures a reference: `r`'s last use is the operator's position, so the plan lays its give-back row there (`PLAN_REF_MARKED main at 4 node 4 gives 3` and three `PLAN_REF_ENTRIES main at 4 give` rows, read in that graph only: the element function's own graph has rows at the same number, the captured handle among them packed). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -740,7 +740,8 @@ verify_script = '''
   const gives = Number(carrying[0].match(/ gives (\d+)$/)[1])
   assert(gives === 3,
     'the table gives back three references at the operator: ' + carrying[0])
-  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ') && l.includes(' at ' + position + ' give '))
+  const graph = carrying[0].split(' ')[1]
+  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + position + ' give '))
   assert(rows.length === gives,
     'the rows at the operator are the ones the table counts: gives=' + gives + ' rows=' + rows.length +
     ' ' + rows.join(' | '))
@@ -788,7 +789,8 @@ verify_script = '''
   const gives = Number(carrying[0].match(/ gives (\d+)$/)[1])
   assert(gives === 1,
     'the table gives back one reference at the operator, the accumulator: ' + carrying[0])
-  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ') && l.includes(' at ' + position + ' give '))
+  const graph = carrying[0].split(' ')[1]
+  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + position + ' give '))
   assert(rows.length === gives,
     'the row at the operator is the one the table counts: gives=' + gives + ' rows=' + rows.length +
     ' ' + rows.join(' | '))

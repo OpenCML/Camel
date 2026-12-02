@@ -19,6 +19,7 @@
 #include "../tensor/ops/support.h"
 #include "../tensor/type.h"
 
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/composite/array.h"
@@ -1659,14 +1660,14 @@ LoweringRegistry::LoweringRegistry() {
     // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
     // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
     // registration below names 16 rather than the 13 the other scatters take.
-    add(":tangent/scatter_add_arr", lowerTangentScatterAddArr, 16);
+    add(std::string(camel::core::uri::TangentScatterAddArr), lowerTangentScatterAddArr, 16);
     // The two halves the reverse of `append` reads off the cotangent of its result: the array's
     // (every element but the last) and the appended value's (the last element). Both are a Slice
     // on the axis, and the second one squeezes the axis away to the scalar the callee's argument
     // carries; from opset 13 the squeeze takes its axes as an input, and the slice's own axes and
     // steps are inputs from opset 10.
-    add(":tangent/init_arr", lowerTangentInitArr, 13);
-    add(":tangent/last_arr", lowerTangentLastArr, 13);
+    add(std::string(camel::core::uri::TangentInitArr), lowerTangentInitArr, 13);
+    add(std::string(camel::core::uri::TangentLastArr), lowerTangentLastArr, 13);
     addGradientLowerings(add);
     add("math:sqrt", scalarOp("Sqrt", 1));
 

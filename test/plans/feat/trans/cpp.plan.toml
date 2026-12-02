@@ -295,7 +295,7 @@ tier = "slow"
 
 [[tests]]
 name = "every_entry_writes_its_own_file"
-desc = "The property the standalone check depends on and does not itself ask: no two entries of the expect list write one file. Entries of one program differ only in the arguments of its `main` -- entry_args/complex.cml is named by 17 of them, scalars.cml by 20, widths.cml by 9 -- and one pool builds them at once, so an entry whose file name does not carry its own identity is a race between the check's own steps. Measured before the name carried it: `--standalone --jobs 8` over this list went red on round 2 with "clang++: error: linker command failed with exit code 1". What this asserts is the property and not the spelling: it compares the names the tool gives the identities, so changing how a name is spelled stays green while two identities sharing a name goes red, and the failure prints the pair. The many-round stress that found the race is test/tools/cppexec/stress.py, which is minutes long and not in this gate. A fixture list, test/tools/cppexec/names.two-spellings.txt, names one program two ways on purpose: the tool has to read those two lines as one entry (so keying deduplication by the spelling of a path is red, with the two paths printed), and the fixture has to still hold two spellings (so deleting a line instead of fixing the tool is red too). The real list is asked in the same breath and has to be clean: 174 entries, 174 programs."
+desc = "The property the standalone check depends on and does not itself ask: no two entries of the expect list write one file. Entries of one program differ only in the arguments of its `main` -- entry_args/complex.cml is named by 17 of them, scalars.cml by 20, widths.cml by 9 -- and one pool builds them at once, so an entry whose file name does not carry its own identity is a race between the check's own steps. Measured before the name carried it: `--standalone --jobs 8` over this list went red on round 2 with "clang++: error: linker command failed with exit code 1". What this asserts is the property and not the spelling: it compares the names the tool gives the identities, so changing how a name is spelled stays green while two identities sharing a name goes red, and the failure prints the pair. The many-round stress that found the race is test/tools/cppexec/stress.py, which is minutes long and not in this gate. A fixture list, test/tools/cppexec/names.two-spellings.txt, names one program two ways on purpose: the tool has to read those two lines as one entry (so keying deduplication by the spelling of a path is red, with the two paths printed), and the fixture has to still hold two spellings (so deleting a line instead of fixing the tool is red too). The real list is asked in the same breath and has to be clean: 178 entries, 178 programs."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
@@ -318,7 +318,7 @@ expect_exit = 0
 expect_stdout_contains = ["program(s) need no Camel runtime", "link it, all in the baseline"]
 expect_output_not_contains = ["FAIL:", "is not in the baseline", "no longer links the runtime"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-# 2100 s: the same 174 translations and builds as agree_with_fvm plus an `ldd` of each, and the
+# 2100 s: the same 178 translations and builds as agree_with_fvm plus an `ldd` of each, and the
 # two-core CI runner measured 493.3 s of CPU for it, which 900 s was 1.8x -- under the four the
 # margin rule asks for. 2100 s is 4.3x that figure.
 timeout_ms = 2100000
@@ -748,18 +748,30 @@ timeout_ms = 10000
 
 [[tests]]
 name = "links_runtime_warning"
-desc = "An operator std::cpp has no standalone translation for (`str:to_upper`) is called through the Camel runtime: the pass warns once, at the first such call, and says the generated program is built with libcamel. The translation itself succeeds (exit 0), so the warning is what is pinned. The warning is on the call, which the case writes on line 5: the formatter's pass over the corpus took out the blank line between the doc comment and `import str`, and this pin kept the line the call had before it. Nothing else about the reading moved -- the message, the code and column 13 are the ones it was written with, and the exit is 0 now that the prelude's exports need no import (`str.cml` itself reads `to_array` from it, which is what used to make this case fail with UnresolvedReference)."
+desc = "An operator std::cpp deliberately has no standalone translation for is called through the Camel runtime: the pass warns once, at the first such call, and says the generated program is built with libcamel. The operator the case calls is `this:zen`, whose answer is a string -- a value the bridge carries -- and it is one of the two the writer leaves to the runtime on purpose (`test_support:rendezvous` is the other), because translating them would leave the warning with nothing to be pinned on. So the reading is the warning and the link line, not the output: the translation succeeds (exit 0), the diagnostic is at the call, and the message names the operator. Changing which operator the case calls is how this pin moves; it is not a case that should go green by the operator gaining a rule."
 kind = "behavior"
 case = "../../../cases/trans/cpp/runtime_bridge.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_diagnostic_name = "RuntimeDiag::TranslationLinksRuntime"
 expect_diagnostic_code = "0x04100016"
-expect_diagnostic_line = 5
-expect_diagnostic_column = 13
-expect_stderr_contains = ["std::cpp has no standalone translation of the operator 'str:to_upper': the program it writes calls the Camel runtime there and is built with libcamel."]
+expect_diagnostic_line = 12
+expect_diagnostic_column = 17
+expect_stderr_contains = ["std::cpp has no standalone translation of the operator 'this:zen': the program it writes calls the Camel runtime there and is built with libcamel."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "str_case_need_no_runtime"
+desc = "`str::to_upper` and `str::to_lower` have a translation of their own: the unconditional Unicode case mappings, in tables the same generator writes for the runtime (src/stdlib/str/case_tables.cpp) and for the standalone runtime (camel/standalone/case_tables.h), so a text of either kind answers the interpreter's text with no Camel library behind it. The generated file names neither the bridge nor libcamel, and the program is built and run by agree_with_fvm like every other program of the expect list."
+kind = "behavior"
+case = "../../../cases/trans/cpp/str_case.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["rt::toUpperCase(", "rt::toLowerCase("]
+expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
 
 [[tests]]
 name = "rc19_seed70_builds_after_specialize"
@@ -798,3 +810,15 @@ timeout_ms = 900000
 # Slow layer: over the 2 s the fast layer allows -- 32.53 s of
 # child wall clock.
 tier = "slow"
+
+[[tests]]
+name = "bit_ops_need_no_runtime"
+desc = "The bit operations and the shifts of the integers have a translation of their own: `bit_and`, `bit_or` and `bit_xor` are the C++ operators of the operand's width, and a shift is rt::intShl / rt::intShr with the count's check against that width. Nothing of them reaches the runtime bridge, so the generated file names neither the bridge nor libcamel -- the whole family stays standalone, which is what the benchmark matrix programs (b1_mandelbrot, c2_mandelbrot_rows) need. No `std::nop` time is spent running it: the case is translated and the graph dropped, and agree_with_fvm is what runs it."
+kind = "behavior"
+case = "../../../cases/trans/cpp/bit_ops.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["#include \"camel/standalone/runtime.h\"", "rt::intShl<", "rt::intShr<"]
+expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

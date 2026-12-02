@@ -24,7 +24,7 @@
  *     version the program now holds, and the one it was given is untouched.
  *   - `retypeProgram` does it for every graph the program reaches, in one commit. This is the form
  *     a whole-program type change needs: a call is checked against its callee's signature and a
- *     JOIN against the types of its arms (graph_edges.cpp), so retyping one graph alone leaves
+ *     merge against the types of its arms (graph_edges.cpp), so retyping one graph alone leaves
  *     the two sides disagreeing and the commit refuses the result.
  *
  * What it is not:

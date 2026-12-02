@@ -65,15 +65,13 @@ std::vector<std::byte> clonePayloadBytes(
     ASSERT(sourceNode != nullptr, "Runtime draft clone encountered a null source node.");
 
     if (sourceNode->kind == GCNodeKind::Brch) {
-        std::vector<std::byte> bytes(sizeof(DraftBrchPayload));
-        auto *payload                 = reinterpret_cast<DraftBrchPayload *>(bytes.data());
-        const auto *sourceBrchPayload = sourceGraph->nodeBodyAs<GCBrchBody>(sourceRef);
-        payload->join                 = remapNodeRef(sourceBrchPayload->join, mapping);
-        payload->armCount             = sourceBrchPayload->armCount;
+        std::vector<std::byte> bytes(sizeof(GCBrchBody));
+        auto *payload     = reinterpret_cast<GCBrchBody *>(bytes.data());
+        payload->armCount = sourceGraph->nodeBodyAs<GCBrchBody>(sourceRef)->armCount;
         return bytes;
     }
 
-    if (sourceNode->kind == GCNodeKind::Func) {
+    if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
         // The index is into the source graph's reference table: the owner's has its own. The rest
         // of the payload is the node's own and says which captured variables the call writes, so
         // that its value carries their new versions (GCFuncRef::reserved).
@@ -93,15 +91,11 @@ std::vector<std::byte> clonePayloadBytes(
     }
     const auto body = sourceGraph->nodePayloadBytes(sourceRef);
     std::vector<std::byte> bytes(body.begin(), body.end());
-    if (sourceNode->kind == GCNodeKind::Join && bytes.size() >= sizeof(GCJoinBody)) {
-        auto *joinBody = reinterpret_cast<GCJoinBody *>(bytes.data());
-        joinBody->brch = remapNodeRef(joinBody->brch, mapping);
-    }
     return bytes;
 }
 
-/// Whether a node's payload refers to something outside the node: a node (`Brch`'s join, `Join`'s
-/// branch) or a graph (`Func`'s callee, `Loop`'s parts, `Call`'s target).
+/// Whether a node's payload refers to something outside the node: a graph (`Func`'s callee,
+/// `Loop`'s parts, `Call`'s target) or a slot of the graph the node is in (`Brch`'s choice slot).
 ///
 /// This is the one place that answers it. The branches of `clonePayloadBytes` here and of its
 /// draft-to-draft overload below are where the answer is used -- each of them rewrites exactly
@@ -110,8 +104,8 @@ std::vector<std::byte> clonePayloadBytes(
 static bool payloadCarriesReferences(GCNodeKind kind) {
     switch (kind) {
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
     case GCNodeKind::Func:
+    case GCNodeKind::Bind:
     case GCNodeKind::Loop:
     case GCNodeKind::Call:
         return true;
@@ -150,16 +144,14 @@ std::vector<std::byte> clonePayloadBytes(
     ASSERT(sourceNode != nullptr, "Draft graph clone encountered a missing source node.");
 
     if (sourceNode->kind == GCNodeKind::Brch) {
-        std::vector<std::byte> bytes(sizeof(DraftBrchPayload));
-        auto *payload = reinterpret_cast<DraftBrchPayload *>(bytes.data());
-        const auto *sourceBrchPayload =
-            reinterpret_cast<const DraftBrchPayload *>(sourceDraft.payloadOf(sourceRef).data());
-        payload->join     = remapNodeRef(sourceBrchPayload->join, mapping);
-        payload->armCount = sourceBrchPayload->armCount;
+        std::vector<std::byte> bytes(sizeof(GCBrchBody));
+        auto *payload = reinterpret_cast<GCBrchBody *>(bytes.data());
+        payload->armCount =
+            reinterpret_cast<const GCBrchBody *>(sourceDraft.payloadOf(sourceRef).data())->armCount;
         return bytes;
     }
 
-    if (sourceNode->kind == GCNodeKind::Func) {
+    if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
         // The node's own payload travels with it: which captured variables the call writes, and so
         // which new versions its value carries (GCFuncRef::reserved).
         GCFuncRef callee{.ref = owner.payloadGraphIndexOf(sourceDraft.calleeIdOf(sourceRef))};
@@ -179,10 +171,6 @@ std::vector<std::byte> clonePayloadBytes(
     std::vector<std::byte> bytes(
         sourceDraft.payloadOf(sourceRef).begin(),
         sourceDraft.payloadOf(sourceRef).end());
-    if (sourceNode->kind == GCNodeKind::Join && bytes.size() >= sizeof(GCJoinBody)) {
-        auto *joinBody = reinterpret_cast<GCJoinBody *>(bytes.data());
-        joinBody->brch = remapNodeRef(joinBody->brch, mapping);
-    }
     return bytes;
 }
 

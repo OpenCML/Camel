@@ -70,8 +70,7 @@
 | PORT   | 参数端口，占运行时槽位，有 name/isVar |
 | FILL   | 运行时构造复合数据（如 struct/array） |
 | ACCS   | 运行时下标/字段访问，索引为数字或字符串键 |
-| BRCH   | 条件分支 |
-| JOIN   | 分支汇合 |
+| BRCH   | 条件分支：拥有各臂区域，自己就是被走那条臂的值 |
 | CALL   | 调用（闭包/函数值） |
 | BIND   | 部分应用（绑定参数） |
 | FUNC   | 直接子图调用；负载是被调图在引用表里的下标（`GCFuncRef`） |
@@ -118,19 +117,16 @@
 
 - **`ACCS`**：**下标或字段访问**。基对象经 **`Norm` 入边**接入；索引为**非负整数**（元组/数组下标）或**字符串键**（命名字段）——字符串键以 `SymId` 存在 `GCAccsBody::value` 里（见 §5.1）。出边为投影得到的子值类型。
 
-### 4.4 `BRCH` 与 `JOIN`
+### 4.4 `BRCH`
 
-二者成对（或可验证地配对）表达**条件控制流 + 数据汇合**，与 FastVM 的 `BRCH`/`JOIN` 字节码一一对应。
+一个分支就是**一个 `BRCH` 节点**：它读选择子和各臂的结果，拥有各臂的区域，节点的值就是被走的那条臂的值。没有单独的汇合节点（`GCNodeKind` 里原来的 `JOIN` 编号 7 空着不再用）。
 
-- **`BRCH`（分支头）**  
-  - **选择子**：**恰好一条 `Norm` 入边**，为判别值（如 `bool` 或 `match` 的 key）。  
-  - **臂**：**多条 `Ctrl` 出边**，每条对应一个可执行臂的**控制入口**（臂数 = `ctrlOutputs().size()`）；`if` 为 2 臂，`match` 等为 `with` 臂数 + 1 等，由前端与 codegen 约定。  
-  - **`With` 入边**：在 `match` 等多路语义中，可承载各 **case 模式 / arm 相关** 的附加数据（按臂排列，`GCBrchBody::armCount`）；纯 `if` 时常为空。
-
-- **`JOIN`（分支尾 / 汇合）**  
-  - **与 `BRCH` 配对**：**第一条 `Norm` 入边**常接回 **`BRCH` 的选择子**或经布局约定的“臂索引”来源，用于运行时判定走了哪一臂。  
-  - **各臂尾值**：**`With` 入边**按槽位与各臂一一对应（`armTail(i)`），仅**被执行臂**上的数据流会“活”到汇合点。  
-  - **出边**：汇合后的**统一类型**值与控制流继续向下游传递。
+- **选择子**：`Norm` 入边的第 0 条，为判别值（`if` 是 `bool`，`match` 是被匹配的值）。
+- **各臂的结果**：`Norm` 入边的第 `1 + i` 条是第 `i` 条臂的结果，与该臂区域的 `result` 是同一个节点（`GCRegion::result`；封存检查 `branch_arms.cpp` 核对两者相等）。臂的值不在臂里的区域（形参、常量、外面算好的值）也这样接，不需要臂里有节点。
+- **`With` 入边**：`match` 的各个 case 值，按臂排列；纯 `if` 为空。
+- **臂**：每条臂是一个 `GCRegionKind::Arm` 区域，归这个 `BRCH`（`armRegionOf`）；`GCBrchBody::armCount` 记臂数。`BRCH` 没有指向臂内节点的出边——它读臂的结果，反过来再指进去就成环；臂里的节点由区域归属说明它们只在这条臂被走时才跑。
+- **节点的值**：`dataType` 是被走臂的值的类型，臂数不同值时是各臂共同的类型；没有值时为 `void`。多值就是元组。
+- **走了哪条臂**：这是一次运行的状态，不在图里。执行计划把一个 `BRCH` 排两次：前一次选臂（头），后一次取被走臂的值（尾）；两次之间走了哪一臂放在帧里一个专属槽（`ExecBranch::choiceSlot`）。这些槽是帧的最后几个槽，每个 `BRCH` 一个，按节点序排列（`GCGraph::branchChoiceSlots()`），不出现在任何节点的负载里。FastVM 的 `BRCH`/`JUMP`/`JOIN` 字节码就是这个头和尾的两次。
 
 ### 4.5 同步链（原 `SYNC` 节点）
 
@@ -157,7 +153,7 @@
 - **`FUNC`（直接子图调用）**  
   - **语义**：callee **编译期绑定**为引用表里的那张图（`GCFuncRef::ref`，`kernel/include/camel/runtime/graph.h#GCFuncRef`）；用于顶层/嵌套函数名调用、内联前形态等。  
   - **与 `CALL` 的区别**：`FUNC` **不**把 callee 放在运行时槽里；`inline` 等 pass 常以 `FUNC` 为入口做体图替换。  
-  - **与 `JOIN` 没有配对关系**：`FUNC` 的负载只指向被调图；互指的是 `BRCH` 与 `JOIN`（`GCBrchBody` / `GCJoinBody`，`graph.h#GCBrchBody`）。
+  - `FUNC` 的负载只指向被调图（`GCFuncRef`），不与别的节点互指。
 
 - **`OPER`（原子算子）**  
   - **语义**：对应注册表中的**内置或模块算子**（`OperatorIndex*`），如算术、`println`、类型谓词等；**无**独立子图，体为 C++ 算子实现。  
@@ -194,7 +190,6 @@
 | 属性 | 存放处 | 出处 |
 |---|---|---|
 | 端口名（`PORT`） | 建图期 `DraftGraphBuilder::nodePortNames_`，经 `nodePortName()` 读；`GCGraph` 没有端口名的访问器，运行期读的是值的源名 `GCGraph::nodeName` | `compile/include/camel/compile/gir/draft_graph_builder.h#nodePortName`；`kernel/include/camel/runtime/graph.h#nodeName` |
-| `ACCS` 的字符串键 | `GCAccsBody::value` 存 `SymId`，`key()` 取符号文本 | `kernel/include/camel/runtime/graph.h#GCAccsBody` |
 | `FUNC` 的被调图 | 建图期 `DraftGraphBuilder::funcTargets_`；冻结后是引用表下标 `GCFuncRef::ref` | `draft_graph_builder.h#funcTargets_`；`graph.h#GCFuncRef` |
 | `OPER` 的算子 | 建图期 `DraftGraphBuilder::operTargets_` 与 `operIndexRegistry_`；冻结后是 `GCOperBody::oper`（`OperId`）与调度器解析出的 `operator_t` | `draft_graph_builder.h#operTargets_`；`graph.h#GCOperBody` |
 | `DREF` 的目标 | 建图期 `DraftGraphBuilder::drefTargets_`（`variant`）；编码时遇到即报错 | `draft_graph_builder.h#DrefTarget`；`graph.h#GCNodeKind` |
@@ -210,9 +205,8 @@
 - `FUNC`：`GCFuncRef`（被调图在引用表里的下标；`graph.h#GCFuncRef`）。
 - `LOOP`：`GCLoopRef`（循环形式、条件/体图的引用下标、收集槽数；`graph.h#GCLoopRef`）。
 - `CALL`：`GCCallBody`（`GCCallKind`；`graph.h#GCCallBody`）。
-- `ACCS`：`GCAccsBody`（元组下标或字段名；`graph.h#GCAccsBody`）。
-- `FILL`：`GCFillBody`（种类与每个值填到哪个位置；`graph.h#GCFillBody`）。
-- `BRCH` / `JOIN`：`GCBrchBody` / `GCJoinBody`（配对的另一头与臂数；`graph.h#GCBrchBody`）。
+- `BIND`：`GCFuncRef`（它绑定的目标图；上下文输入按目标图闭包的顺序给捕获端口，值是那个函数；`graph.h#GCFuncRef`）。
+- `BRCH`：`GCBrchBody`（臂数；`graph.h#GCBrchBody`）。
 - `OPER`：`GCOperBody`（`OperId` 与调度器解析出的 `operator_t`；`graph.h#GCOperBody`）。
 - `DATA` / `PORT` / `GATE`：没有负载。`DATA` 的 `dataIndex` 为负时指向静态区；`PORT` 是图的三张端口之一（形参、`with` 形参、闭包捕获）。
 
@@ -288,9 +282,9 @@
   - 默认启用“SCC 入口 callee 保护”：SCC 内若调用目标是该 SCC 的入口 callee（被 SCC 外调用），则不内联。详见 [`16_inline_rewrite_algorithm.md`](16_inline_rewrite_algorithm.md) §1.1 / §6.1。
 - **SCC 内目标冻结**：每个 SCC 只处理进入该 SCC 时捕获到的初始 inline target；处理中新增的 FUNC 不在同轮继续展开，避免振荡。
 - **重定向完整性**：编码前不允许残留 legacy 图引用。实现上以断言检查 `FUNC` 的被调图与 `DATA(Function)` 的图不再指向 source graph。
-- **GATE 门控保留**：当分支内联存在 value + side-effect ctrl 两路出口时，在值出口上放一个 `GATE` 接住同步链的链尾，避免 `BRCH/JOIN` 臂语义破坏（`GATE` 的入边要求见 §4.1）。
+- **GATE 门控保留**：当分支内联存在 value + side-effect ctrl 两路出口时，在值出口上放一个 `GATE` 接住同步链的链尾，避免 `BRCH` 臂语义破坏（`GATE` 的入边要求见 §4.1）。
 - **值出口门控契约**：`inlineCallable` 以 `valueExit` 为完成锚点；若值与控制完成点分离，则先插入 `GATE` 再导出 `valueExit`，不再依赖专用 `EXIT.ctrlInputs` 契约。`GATE` 结构由编码时的 `validateRuntimeGraphPayload` 检查（§2.2）。
-- **slot-safe prune**：内联后的不可达裁剪不再直接调用通用 `pruneUnreachable` 全量删点；先从 `exitNode` 反向求 live 集，再对 BRCH/JOIN 槽位相关节点做 pin（`BRCH.ctrlOutputs` / `JOIN.withInputs` / `JOIN.ctrlInputs` / `JOIN.normInputs`），仅删除非 live 且非 pinned 节点，避免 arm-slot 对齐被 detach/unlink 破坏。
+- **slot-safe prune**：内联后的不可达裁剪不再直接调用通用 `pruneUnreachable` 全量删点；先从 `exitNode` 反向求 live 集，再对 BRCH 的选择子与臂结果输入做 pin，仅删除非 live 且非 pinned 节点，避免臂结果与区域结果的对应被 detach/unlink 破坏。
 
 预算策略（budget）：
 
@@ -340,7 +334,7 @@
 - **DATA/PORT** → 常量与参数加载。
 - **OPER** → 字节码 **OPER**（变长，需运行时 operator_t）。
 - **FUNC/CALL/TAIL** → **FUNC/TAIL/CALL** 字节码。
-- **BRCH/JOIN** → **BRCH/JOIN** 字节码。
+- **BRCH** → **BRCH**（头）与 **JOIN**（尾）两段字节码，中间是各臂的 JUMP。
 - **ACCS/FILL** → **ACCS/FILL** 字节码；转换与拷贝是 `:op/cast` / `:op/copy` 的调用，走 **OPER** 字节码。
 - **算术/比较** 常被 lowering 为 **IADD/LADD/LLE** 等定长 opcode。
 

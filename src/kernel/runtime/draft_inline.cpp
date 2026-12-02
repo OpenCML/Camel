@@ -21,6 +21,7 @@
 #include "camel/facts/arrangeable.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/effect_liveness.h"
+#include "camel/runtime/node_operator.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
@@ -483,27 +484,6 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
             canonicalId           = withInputs.empty() ? kInvalidNodeRef : withInputs.front();
             continue;
         }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Conversion) {
-            // A CAST computes a value: `7 as float` is 7.0, not the bits of the integer 7.
-            // Looking through it bound the unconverted constant to the parameter (f(i as
-            // float) computed with 0.0...035 instead of 7.0). Only a CAST between equal
-            // types forwards its input; a constant under any other CAST becomes a static
-            // value when std::cxx::fold has evaluated the conversion.
-            const auto normInputs = draft.normInputsOf(canonicalId);
-            const DraftNodeHeader *source =
-                normInputs.empty() ? nullptr : draft.header(normInputs.front());
-            if (!source || !source->dataType ||
-                !camel::core::type::sameCanonicalType(source->dataType, header->dataType)) {
-                return resolved;
-            }
-            canonicalId = normInputs.front();
-            continue;
-        }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone) {
-            const auto normInputs = draft.normInputsOf(canonicalId);
-            canonicalId           = normInputs.empty() ? kInvalidNodeRef : normInputs.front();
-            continue;
-        }
         break;
     }
 
@@ -559,12 +539,12 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
     return false;
 }
 
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
 ///
 /// Asked of the regions, which is where an arm says what is in it (docs/design/effects/edges.cn.md
 /// 5.2). This is not a reachability walk from every BRCH through the nodes its edges reach,
-/// stopped at the JOIN -- the only way into an arm such a walk has is the ctrl edge the builder
+/// stopped at the merge -- the only way into an arm such a walk has is the ctrl edge the builder
 /// draws from the BRCH to the arm's first node. That edge is a position the regions already carry,
 /// and the answer here decides something else: whether binding constants into a call may unroll a
 /// recursion (collectDirectFuncSpecializations). Reading it off the edge would mean that deleting
@@ -1619,21 +1599,11 @@ bool specializeDirectFuncInDraft(
                 appendWait(transaction, current, funcNodeId);
                 break;
             }
-            const camel::ops::OperShape oper = camel::runtime::shapeOfKind(header->kind);
-            const bool carriesValue =
-                oper == camel::ops::OperShape::Clone || oper == camel::ops::OperShape::Conversion;
-            if (header->kind != GCNodeKind::Gate && !carriesValue) {
+            if (header->kind != GCNodeKind::Gate) {
                 break;
             }
-            // A gate answers through the kernel; a copy and a conversion carry the value in
-            // their first input too, so the walk reads the same end for all three. Which of the
-            // three a node is is asked by its shape, not its kind.
-            if (header->kind == GCNodeKind::Gate) {
-                current = forwardedInputOf(draft, current);
-                continue;
-            }
-            const auto inputs = draft.normInputsOf(current);
-            current           = inputs.empty() ? kInvalidNodeRef : inputs.front();
+            // A gate answers through the kernel.
+            current = forwardedInputOf(draft, current);
         }
     }
     return true;
@@ -1641,36 +1611,28 @@ bool specializeDirectFuncInDraft(
 
 gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) {
     while (true) {
-        const DraftNodeHeader *header = draft.header(id);
-        if (!header || header->kind != GCNodeKind::Accs) {
+        const auto read = camel::runtime::memberReadOf(draft, id);
+        if (!read || read->kind != MemberKind::TupleIndex) {
             return id;
         }
-        const auto *accs   = reinterpret_cast<const GCAccsBody *>(draft.payloadOf(id).data());
-        const auto sources = draft.normInputsOf(id);
-        if (accs->accsKind != GCAccsKind::TupleIndex || sources.size() != 1) {
+        const auto fill = camel::runtime::fillPayloadOf(draft, read->value);
+        if (!fill || fill->fillKind != GCFillKind::Tuple) {
             return id;
         }
-        const DraftNodeHeader *sourceHeader = draft.header(sources[0]);
-        if (!sourceHeader || sourceHeader->kind != GCNodeKind::Fill) {
-            return id;
-        }
-        const auto *fill = reinterpret_cast<const GCFillBody *>(draft.payloadOf(sources[0]).data());
-        if (fill->fillKind != GCFillKind::Tuple) {
-            return id;
-        }
-        if (isWrittenInPlace(draft, sources[0])) {
+        if (isWrittenInPlace(draft, read->value)) {
             // The tuple is passed to a `var` parameter: what the projection reads is up to
             // the callee, not what was filled here.
             return id;
         }
-        const auto slots  = fill->slots();
-        const auto values = draft.withInputsOf(sources[0]);
-        const auto it =
-            std::find(slots.begin(), slots.end(), static_cast<gc_slot_idx_t>(accs->value));
-        if (it == slots.end() || static_cast<size_t>(it - slots.begin()) >= values.size()) {
+        const auto it = std::find(
+            fill->slots.begin(),
+            fill->slots.end(),
+            static_cast<gc_slot_idx_t>(read->place));
+        if (it == fill->slots.end() ||
+            static_cast<size_t>(it - fill->slots.begin()) >= fill->values.size()) {
             return id; // the element comes from the template
         }
-        id = values[static_cast<size_t>(it - slots.begin())];
+        id = fill->values[static_cast<size_t>(it - fill->slots.begin())];
     }
 }
 
@@ -1765,41 +1727,22 @@ GCGraph *liftClosureGraph(RuntimeGraphDraftSession &session, GCGraph *base, size
 
 namespace {
 
-/// A CALL of a closure built by FILL in this graph becomes a direct FUNC of the lifted graph.
+/// A CALL of a closure built by BIND in this graph becomes a direct FUNC of the lifted graph.
 bool devirtualizeClosureCallInDraft(
     RuntimeGraphDraftSession &session, camel::runtime::GraphTransaction &transaction,
-    gc_node_ref_t callNodeId, gc_node_ref_t fillNodeId) {
-    auto &draft      = transaction.edit();
-    const auto *fill = reinterpret_cast<const GCFillBody *>(draft.payloadOf(fillNodeId).data());
-    if (fill->fillKind != GCFillKind::FunctionClosure ||
-        draft.normInputsOf(fillNodeId).size() != 1) {
-        return false;
-    }
-    DraftStaticValue source = tryResolveStaticValue(draft, draft.normInputsOf(fillNodeId)[0]);
-    if (!source.valid() || !source.type ||
-        source.type->code() != camel::core::type::TypeCode::Function) {
-        return false;
-    }
-    ::Function *function = camel::core::rtdata::fromSlot<::Function *>(source.value);
-    GCGraph *base        = functionGraph(session, function);
+    gc_node_ref_t callNodeId, gc_node_ref_t bindNodeId) {
+    auto &draft   = transaction.edit();
+    GCGraph *base = draft.calleeGraphOf(bindNodeId);
     if (!base) {
         return false;
     }
-    // Every capture must be filled here; captures left in the template are not handled.
-    const auto slots  = fill->slots();
-    const auto values = draft.withInputsOf(fillNodeId);
+    // Every capture must be bound here, in the order of the target's closure tuple.
+    const auto values = draft.withInputsOf(bindNodeId);
     const size_t n    = base->closureNodes().size();
-    if (slots.size() != n || values.size() != n) {
+    if (values.size() != n) {
         return false;
     }
-    std::vector<gc_node_ref_t> captures(n, kInvalidNodeRef);
-    for (size_t k = 0; k < n; ++k) {
-        const auto slot = static_cast<size_t>(slots[k]);
-        if (slot >= n || captures[slot] != kInvalidNodeRef) {
-            return false;
-        }
-        captures[slot] = values[k];
-    }
+    std::vector<gc_node_ref_t> captures(values.begin(), values.end());
     const auto withInputs = draft.withInputsOf(callNodeId);
     if (base->withPorts().size() != withInputs.size() - 1) {
         return false;
@@ -1869,7 +1812,7 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 /// edge the region owner must not take, and the comprehension inside an inlined function then
 /// reached the runtime unplanned (`loop_frame.h` refused the iteration space).
 bool nodeOwnsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Join || kind == GCNodeKind::Loop ||
+    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop ||
            kind == GCNodeKind::Each;
 }
 
@@ -1941,7 +1884,7 @@ gc_node_ref_t spliceChainAnchor(
 ///
 /// Only the body's nodes in the block the call itself is a statement of are ordered: what the body
 /// does inside a region of its own (the parts of a loop, the arms of a branch) is laid out by that
-/// region's rules (5.2 and the Join/Loop layout), and an ordering never leaves the region that
+/// region's rules (5.2 and the Brch/Loop layout), and an ordering never leaves the region that
 /// holds it (4.6). A BRCH or LOOP takes the incoming wait itself; no edge reaches into an arm or
 /// part from outside.
 void addSpliceOrderEdges(
@@ -1962,13 +1905,12 @@ void addSpliceOrderEdges(
             continue;
         }
         for (gc_node_ref_t pred : before) {
-            pred = chainExitOf(draft, pred);
             if (pred != id && draft.alive(pred) && controlRegionOf(draft, pred) == blockRegion) {
                 draft.appendOrderDependency(id, pred);
             }
         }
         for (gc_node_ref_t user : after) {
-            const gc_node_ref_t exit = chainExitOf(draft, id);
+            const gc_node_ref_t exit = id;
             if (exit != user && draft.alive(exit) && draft.alive(user) &&
                 splicedBodyNeedsOrder(transaction, user) &&
                 controlRegionOf(draft, user) == blockRegion) {
@@ -2021,7 +1963,7 @@ bool devirtualizeStaticCallInDraft(
 
     const gc_node_ref_t callee = resolveTupleProjection(draft, calleeRef);
     if (const auto *calleeHeader = draft.header(callee);
-        calleeHeader && calleeHeader->kind == GCNodeKind::Fill) {
+        calleeHeader && calleeHeader->kind == GCNodeKind::Bind) {
         return devirtualizeClosureCallInDraft(session, transaction, callNodeId, callee);
     }
 
@@ -2246,7 +2188,7 @@ DraftInlineResult inlineCallableInDraft(
     }
     if (draft.funcWriteMaskOf(funcNodeId) != 0) {
         // The call hands on the tuple of the callee's result and the new versions of the captured
-        // variables it writes, and its ACCS nodes read its parts; the body spliced in its place
+        // variables it writes, and its member reads read its parts; the body spliced in its place
         // has the result alone, so the call is left as it is.
         CAMEL_LOG_INFO_S(
             "DraftInline",
@@ -2794,9 +2736,7 @@ DraftInlineResult inlineCallableInDraft(
     } else {
         // The chain goes on past the last statement through the nodes that stand on it without
         // being statements -- the GATE that hands the body's value on is where it ends, and it is
-        // that end the call's followers have to follow. A structural statement (a branch) is left
-        // by its JOIN.
-        bodyTail = chainExitOf(draft, bodyTail);
+        // that end the call's followers have to follow.
         for (int guard = 0; guard < 4096; ++guard) {
             gc_node_ref_t next = kInvalidNodeRef;
             for (gc_node_ref_t user : draft.syncUsersOf(bodyTail)) {

@@ -692,12 +692,12 @@ is built at all, so what the compiler inserted never fails at run time.
 fill: <...slots: int> (template: T, ...fields: ...F) => T
 ```
 
-A construction as an ordinary operator: the FILL node kind written as a call of the operator
-that does the same thing (plan 2.3, step 2). `template` is the aggregate the value is made from
+A construction as an ordinary operator: the graph's one way to make a tuple, an array or a
+struct from its members. `template` is the aggregate the value is made from
 -- the compiler builds one constant of the target type and every construction of that type
 clones it -- and the rest parameters are the field values. The fill kind is the target type's
-own: a tuple is filled by position, an array by element, a struct by field and a function value
-by capture (`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
+own: a tuple is filled by position, an array by element and a struct by field
+(`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
 component order states the component each field fills as a `with` argument -- the same rule
 `:op/access` follows with `with <at: int>` -- one `int` per field, in the order the fields are
 given, because a position is a compile-time constant of the call and an ordinary parameter
@@ -724,8 +724,8 @@ that answered "cannot fault" while it was a node kind.
 access: <constas at: int> (x: T) => U
 ```
 
-A member read as an ordinary operator: the ACCS node kind written as a call of the operator
-that does the same thing (plan 2.3, step 2). The position is a compile-time parameter of the
+A member read as an ordinary operator: the graph's one way to read one member of an aggregate.
+The position is a compile-time parameter of the
 operator and a `with` argument of the call: an `int` for the element of a tuple, a `string`
 for the field of a struct. The value the read reads is the call's one ordinary operand; the
 compiler puts the member in `with` and links the value as the call's operand
@@ -736,7 +736,7 @@ language's own rules; the call form is the name a graph holds the read under.
 
 It states no `panic`: the position is a compile-time parameter of the call, so the type being
 read and the member being named are both settled before a run starts, and a run has nothing to
-check. The `ACCS` kind this operator used to be answered the same way.
+check.
 
 - Pure.
 - Example: `access::<(int, int), int><0>((1, 2))` gives `1`
@@ -6394,7 +6394,7 @@ exit: (d: Graph) => Node
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
-returns a parameter, or the `JOIN` a body's branches end at. It is the one anchor an edit that
+returns a parameter, or the branch node a body's value comes from. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
 build the value that takes its place, and `replace` this node by that value. A graph that hands
 nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a

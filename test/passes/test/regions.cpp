@@ -554,7 +554,14 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
 
     // The largest graph that has arms, if any has, so that they are among the regions it keeps.
     GCGraph *largest   = nullptr;
-    const auto hasArms = [](const GCGraph *graph) { return graph->regionCount() > 1; };
+    const auto hasArms = [](const GCGraph *graph) {
+        for (gc_cnt_t r = 0; r < graph->regionCount(); ++r) {
+            if (graph->region(r) != nullptr && graph->region(r)->kind == GCRegionKind::Arm) {
+                return true;
+            }
+        }
+        return false;
+    };
     for (auto *graph : program->graphs()) {
         if (largest == nullptr || (hasArms(graph) && !hasArms(largest)) ||
             (hasArms(graph) == hasArms(largest) && graph->nodeCount() > largest->nodeCount())) {
@@ -621,7 +628,8 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
         after && after->regionPorts(outer).size() == 1 && after->regionPorts(outer)[0] == outerPort;
     os << "REGIONS count=" << (after ? after->regionCount() : 0) << " in_inner=" << inInner
        << " in_outer=" << inOuter << " result=" << (resultOk ? "ok" : "bad")
-       << " ports=" << (portsOk ? 1 : 0) << " within=" << (inInner == 2 ? 1 : 0) << "\n";
+       << " ports=" << (portsOk ? 1 : 0) << " within=" << (inInner == 2 ? 1 : 0)
+       << " graph=" << largest->name() << "\n";
 
     // A decode and an encode with no change in between give the same version.
     RuntimeGraphDraftSession again(context_, next);

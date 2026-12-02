@@ -491,7 +491,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 #   figure1       0/3 1/2 1/7 1/9     (3 calls)   0/10 0/15 0/3 1/2   (1 call)   both calls inlined
 #   closure       0/3 0/3 0/3 0/5 1/2 4/26 (6)   unchanged                     a call through a value is left
 #   budget_zero   0/3 1/2 1/4 1/7     (4 calls)   unchanged                     the budget is 0, nothing is copied
-#   recursion     1/11 1/2 1/7        (3 calls)   unchanged                     the callee recurses
+#   recursion     1/10 1/2 1/7        (3 calls)   unchanged                     the callee recurses
 #
 # The three "unchanged" corpora are the control: a comparison of two implementations that both did
 # nothing is a comparison of the input, and the entries say so instead of passing on a coincidence.
@@ -591,8 +591,8 @@ verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length + "/" + (g.nodes || []).length)
 const key = rows.slice().sort().join(" ")
-if (key !== "1/11 1/2 1/7") {
-    throw new Error("std::cxx::inline, recursion: the graphs read " + key + ", not 1/11 1/2 1/7 -- a recursive callee is not expanded")
+if (key !== "1/10 1/2 1/7") {
+    throw new Error("std::cxx::inline, recursion: the graphs read " + key + ", not 1/10 1/2 1/7 -- a recursive callee is not expanded")
 }
 """
 

@@ -102,15 +102,10 @@ compile_graph_ptr_t Builder::functionValueGraphOf(node_handle_t node) const {
     if (node == nullptr) {
         return nullptr;
     }
-    // A closure is the static function it holds plus the values filled into it: the node the FILL
-    // reads is the function (`gc.fill`), its `with` inputs are the captures.
+    // A closure is a bind: it names the graph it closes over.
     node = throughCopy(node);
-    if (nodeIsKind(node, runtime::GCNodeKind::Fill)) {
-        const auto held = normInputsOf(node);
-        if (held.empty()) {
-            return nullptr;
-        }
-        node = throughCopy(nodeDraftOf(node)->ref(held.front()));
+    if (nodeIsKind(node, runtime::GCNodeKind::Bind)) {
+        return nodeGraphOf(node)->funcTarget(node);
     }
     const std::optional<slot_t> value = staticValueOf(node);
     if (!value.has_value()) {
@@ -275,17 +270,18 @@ node_handle_t Builder::createFuncDataNode(
     // A function value. It holds the captures the graph has now (filled into it), so the
     // graph can take no more (see captureInto).
     valueUsedGraphs_.insert(graph.get());
-    auto *staticFunc     = createStaticFunction(currGraph_, graph);
-    const auto slotIndex = currGraph_->addStaticSlot(
-        camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
-        graph->funcType());
-    const auto dataRef = currGraph_->edit().addDataNode(
-        graph->funcType(),
-        slotIndex,
-        static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
-    auto dataNode            = currGraph_->view().ref(dataRef);
-    node_handle_t resultNode = dataNode;
-    if (hasClosure) {
+    node_handle_t resultNode = nullptr;
+    if (!hasClosure) {
+        auto *staticFunc     = createStaticFunction(currGraph_, graph);
+        const auto slotIndex = currGraph_->addStaticSlot(
+            camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
+            graph->funcType());
+        const auto dataRef = currGraph_->edit().addDataNode(
+            graph->funcType(),
+            slotIndex,
+            static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
+        resultNode = currGraph_->view().ref(dataRef);
+    } else {
         // The closure: the captured values, as the current graph sees them, in the order of
         // the closure ports.
         node_vec_t refNodes;
@@ -314,9 +310,9 @@ node_handle_t Builder::createFuncDataNode(
             }
             refNodes.push_back(ref);
         }
-        auto fillNode = fillNodeOf(dataNode, graph->funcType(), refNodes);
-        markMacroNode(fillNode);
-        resultNode = fillNode;
+        auto bindNode = currGraph_->addBindNode(graph, graph->funcType(), refNodes);
+        markMacroNode(bindNode);
+        resultNode = bindNode;
     }
     if (!callableAsResult) {
         // A direct call of a graph whose value was made before: called through a value.

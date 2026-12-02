@@ -11,7 +11,9 @@
  * hierarchy.
  */
 
+#include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/string.h"
 #include "camel/runtime/draft.h"
 
 #include "camel/core/type/base.h"
@@ -29,13 +31,6 @@ std::vector<std::byte> bytesForStruct(const auto &body) {
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
     return bytes;
-}
-
-std::vector<std::byte> bytesForAccsStructKey(std::string_view key) {
-    GCAccsBody body;
-    body.accsKind = GCAccsKind::StructKey;
-    body.value    = camel::core::internSymbol(key);
-    return bytesForStruct(body);
 }
 
 std::vector<std::byte> bytesForOperPayload(
@@ -58,9 +53,8 @@ std::vector<std::byte> bytesForOperPayload(
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForBranchPayload(gc_node_ref_t joinRef, gc_cnt_t armCount) {
-    DraftBrchPayload body;
-    body.join     = joinRef;
+std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount) {
+    GCBrchBody body;
     body.armCount = armCount;
     return bytesForStruct(body);
 }
@@ -281,96 +275,70 @@ gc_node_ref_t GraphDraft::addPortNode(
             .runtimeFlags = runtimeFlags});
 }
 
-gc_node_ref_t GraphDraft::addFillNode(
-    camel::core::type::Type *type, const GCFillBody &body, gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForStruct(body);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Fill,
-            .payload   = payload,
-        });
-}
-
-gc_node_ref_t GraphDraft::addFillNode(
-    camel::core::type::Type *type, std::span<const std::byte> payload, gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    ASSERT(
-        payload.empty() || payload.size_bytes() >= sizeof(GCFillBody),
-        "FILL payload must contain at least GCFillBody.");
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Fill,
-            .payload   = std::vector<std::byte>(payload.begin(), payload.end()),
-        });
-}
-
-gc_node_ref_t GraphDraft::addAccsNode(
+/// A member read: a call of `:op/access` whose `with` argument is the place, as a constant of the
+/// draft. The caller links the aggregate as the call's ordinary operand.
+gc_node_ref_t GraphDraft::addMemberReadNode(
     camel::core::type::Type *type, uint32_t tupleIndex, gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    GCAccsBody body;
-    body.accsKind      = GCAccsKind::TupleIndex;
-    body.value         = tupleIndex;
-    const auto payload = bytesForStruct(body);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Accs,
-            .payload   = payload,
-        });
+    const gc_node_ref_t place = materializeStaticValue(
+        camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(tupleIndex)),
+        camel::core::type::Type::Int64());
+    const gc_node_ref_t read =
+        addOperNode(type, nullptr, camel::core::constructedOperators().access, dataIndex);
+    appendInput(DraftEdgeKind::Data, read, place, PortRole::Context);
+    return read;
 }
 
-gc_node_ref_t GraphDraft::addAccsNode(
+/// A member read by name: a call of `:op/access_key` whose `with` argument is the field's name.
+gc_node_ref_t GraphDraft::addMemberReadNode(
     camel::core::type::Type *type, std::string_view structKey, gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForAccsStructKey(structKey);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Accs,
-            .payload   = payload,
-        });
+    const gc_node_ref_t key = materializeStaticValue(
+        camel::core::rtdata::toSlot<::String *>(
+            ::String::from(std::string(structKey), camel::core::mm::autoSpace())),
+        camel::core::type::Type::String());
+    const gc_node_ref_t read =
+        addOperNode(type, nullptr, camel::core::constructedOperators().accessKey, dataIndex);
+    appendInput(DraftEdgeKind::Data, read, key, PortRole::Context);
+    return read;
 }
 
-gc_node_ref_t GraphDraft::addBrchNode(
-    camel::core::type::Type *type, gc_node_ref_t joinRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
+gc_node_ref_t GraphDraft::addConstruction(
+    camel::core::type::Type *type, gc_node_ref_t tmpl, std::span<const gc_node_ref_t> values,
+    std::span<const gc_slot_idx_t> slots, gc_slot_idx_t dataIndex) {
+    GUARD(slots.empty() || slots.size() == values.size(), "a construction names a slot per value");
+    bool inOrder = true;
+    for (size_t i = 0; i < slots.size(); ++i) {
+        inOrder = inOrder && slots[i] == static_cast<gc_slot_idx_t>(i);
+    }
+    const gc_node_ref_t made =
+        addOperNode(type, nullptr, camel::core::constructedOperators().fill, dataIndex);
+    appendInput(DraftEdgeKind::Data, made, tmpl, PortRole::Normal);
+    for (const gc_node_ref_t value : values) {
+        appendInput(DraftEdgeKind::Data, made, value, PortRole::Normal);
+    }
+    if (!inOrder) {
+        for (const gc_slot_idx_t slot : slots) {
+            const gc_node_ref_t at = materializeStaticValue(
+                camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(slot)),
+                camel::core::type::Type::Int64());
+            appendInput(DraftEdgeKind::Data, made, at, PortRole::Context);
+        }
+    }
+    return made;
+}
+
+gc_node_ref_t
+GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
     ++mutations_;
-    dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForBranchPayload(joinRef, armCount);
+    // The value's slot is taken once the type is known (see `ensureValueSlot`).
+    if (type != nullptr) {
+        dataIndex = ensureValueSlot(*this, type, dataIndex);
+    }
+    const auto payload = bytesForBranchPayload(armCount);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,
             .dataType  = type,
             .kind      = GCNodeKind::Brch,
-            .payload   = payload,
-        });
-}
-
-gc_node_ref_t GraphDraft::addJoinNode(
-    camel::core::type::Type *type, gc_node_ref_t brchRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    GCJoinBody body;
-    body.brch          = brchRef;
-    body.armCount      = armCount;
-    const auto payload = bytesForStruct(body);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Join,
             .payload   = payload,
         });
 }
@@ -412,6 +380,26 @@ gc_node_ref_t GraphDraft::addFuncNode(
         DraftNode *draftNode = node(made);
         GUARD(draftNode != nullptr, "the call just added has no node record");
         draftNode->header.tangentArgs = tangentArgs;
+    }
+    return made;
+}
+
+gc_node_ref_t GraphDraft::addBindNode(
+    GraphId target, camel::core::type::Type *type, std::span<const gc_node_ref_t> captures,
+    gc_slot_idx_t dataIndex) {
+    ++mutations_;
+    dataIndex = ensureValueSlot(*this, type, dataIndex);
+    GCFuncRef body{.ref = payloadGraphIndexOf(target)};
+    const auto payload       = bytesForStruct(body);
+    const gc_node_ref_t made = addNode(
+        DraftNodeInit{
+            .dataIndex = dataIndex,
+            .dataType  = type,
+            .kind      = GCNodeKind::Bind,
+            .payload   = payload,
+        });
+    for (const gc_node_ref_t capture : captures) {
+        appendInput(DraftEdgeKind::Data, made, capture, PortRole::Context);
     }
     return made;
 }
@@ -518,7 +506,7 @@ void GraphDraft::appendInput(
     ASSERT(node(inputId) != nullptr, "Cannot append a missing input draft node.");
     const DraftEdgeSlot slot = edgeSlotOf(kind, role);
     // Value inputs are positional and may legitimately repeat, e.g. `(x, x)`, `[x, x]`, or
-    // `x + x`; `with` inputs carry ordered payloads for FILL/JOIN/CALL. The runtime graph must
+    // `x + x`; `with` inputs carry ordered payloads for FILL/merge/CALL. The runtime graph must
     // preserve that multiplicity instead of collapsing repeated edges into a set. Every other
     // kind states a dependency, each stated once: an order input, and a sync edge (one statement
     // is written directly before another, once).

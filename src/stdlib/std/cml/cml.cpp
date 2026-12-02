@@ -695,15 +695,9 @@ class CmlPrinter {
         const auto with = root->withInputsOf(ref);
         if (!with.empty()) {
             const camel::runtime::GCNode *value = root->node(with.front());
-            if (value != nullptr && (value->kind == camel::runtime::GCNodeKind::Fill ||
+            if (value != nullptr && (value->kind == camel::runtime::GCNodeKind::Bind ||
                                      value->kind == camel::runtime::GCNodeKind::Data)) {
                 entrySkip_.insert(with.front());
-                if (value->kind == camel::runtime::GCNodeKind::Fill) {
-                    const auto inputs = root->normInputsOf(with.front());
-                    if (!inputs.empty()) {
-                        entrySkip_.insert(inputs.front());
-                    }
-                }
             }
         }
     }
@@ -737,20 +731,11 @@ class CmlPrinter {
                         ++lambdaDataCount_[function->graph()];
                         lambdaSite_.try_emplace(function->graph(), it.ref());
                     }
-                } else if (node->kind == camel::runtime::GCNodeKind::Fill) {
-                    const auto *body = graph->nodeBodyAs<camel::runtime::GCFillBody>(it.ref());
-                    if (body->fillKind != camel::runtime::GCFillKind::FunctionClosure) {
-                        continue;
-                    }
-                    const auto inputs = graph->normInputsOf(it.ref());
-                    if (inputs.empty()) {
-                        continue;
-                    }
-                    Function *function = functionConstantOf(graph, inputs.front());
-                    if (function != nullptr && function->graph() != nullptr &&
-                        lambdaGraphs_.contains(function->graph())) {
-                        ++lambdaClosureCount_[function->graph()];
-                        lambdaSite_.try_emplace(function->graph(), it.ref());
+                } else if (node->kind == camel::runtime::GCNodeKind::Bind) {
+                    GCGraph *target = program_.calleeOf(*graph, it.ref());
+                    if (target != nullptr && lambdaGraphs_.contains(target)) {
+                        ++lambdaClosureCount_[target];
+                        lambdaSite_.try_emplace(target, it.ref());
                     }
                 }
             }
@@ -870,12 +855,6 @@ class CmlPrinter {
             const camel::runtime::GCNode *node = *it;
             if (node->kind == camel::runtime::GCNodeKind::Dead) {
                 continue;
-            }
-            switch (node->kind) {
-            case camel::runtime::GCNodeKind::Bind:
-                fail(ref, "a function bound to its 'with' arguments");
-            default:
-                break;
             }
         }
     }
@@ -1170,7 +1149,16 @@ class CmlPrinter {
             }
         }
 
-        const auto &planTopo = graph->execPlan().topo;
+        // A branch stands twice in the plan, where its arm is chosen and where the arms meet: it is
+        // one statement of the program, written where its value is made.
+        const auto &plan = graph->execPlan();
+        std::vector<gc_node_ref_t> planTopo;
+        planTopo.reserve(plan.topo.size());
+        for (size_t at = 0; at < plan.topo.size(); ++at) {
+            if (plan.step[at] != camel::runtime::ExecStep::BranchHead) {
+                planTopo.push_back(plan.topo[at]);
+            }
+        }
         buildTopo(planTopo);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
@@ -1443,7 +1431,7 @@ class CmlPrinter {
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
         }
-        case camel::runtime::GCNodeKind::Join: {
+        case camel::runtime::GCNodeKind::Brch: {
             bool anyArm = false;
             for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
@@ -1467,7 +1455,7 @@ class CmlPrinter {
     }
 
     /// Whether this node is a control region the printed text runs as a whole where it stands: the
-    /// `JOIN` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
+    /// `merge` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
     /// so its text cannot be lifted into the expression that reads its value -- `nodeEffect` has
     /// already said the region has effects, and this says the node is the region.
     bool regionRunsWhereItStands(gc_node_ref_t ref) const {
@@ -1589,7 +1577,7 @@ class CmlPrinter {
     bool needsAnnotation(gc_node_ref_t ref) const {
         const camel::runtime::GCNode *node = graph_->node(ref);
         if (node->kind != camel::runtime::GCNodeKind::Data &&
-            node->kind != camel::runtime::GCNodeKind::Fill) {
+            camel::runtime::nodeOperatorOf(*graph_, ref) != camel::runtime::NodeOperator::Fill) {
             return false;
         }
         const Type *type = node->dataType();
@@ -1810,18 +1798,13 @@ class CmlPrinter {
         for (auto *graph : graphs_) {
             for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                 const camel::runtime::GCNode *node = *it;
-                if (node->kind != camel::runtime::GCNodeKind::Fill) {
+                (void)node;
+                const auto body = camel::runtime::fillPayloadOf(*graph, it.ref());
+                if (!body || body->fillKind != camel::runtime::GCFillKind::Array ||
+                    body->tmpl == camel::runtime::kInvalidNodeRef) {
                     continue;
                 }
-                const auto *body = graph->nodeBodyAs<camel::runtime::GCFillBody>(it.ref());
-                if (body == nullptr || body->fillKind != camel::runtime::GCFillKind::Array) {
-                    continue;
-                }
-                const auto inputs = graph->normInputsOf(it.ref());
-                if (inputs.empty()) {
-                    continue;
-                }
-                const gc_node_ref_t templ              = inputs.front();
+                const gc_node_ref_t templ              = body->tmpl;
                 const camel::runtime::GCNode *constant = graph->node(templ);
                 if (constant == nullptr || constant->kind != camel::runtime::GCNodeKind::Data ||
                     constant->dataIndex >= 0 || !sourceNameIt(graph, templ).empty()) {
@@ -1833,8 +1816,7 @@ class CmlPrinter {
                 }
                 const auto *value =
                     fromSlot<Array *>(graph->staticArea()->get<slot_t>(-constant->dataIndex));
-                if (value == nullptr || value->size() == 0 ||
-                    body->slots().size() < value->size()) {
+                if (value == nullptr || value->size() == 0 || body->slots.size() < value->size()) {
                     continue;
                 }
                 bool emptyShape = true;
@@ -1855,7 +1837,8 @@ class CmlPrinter {
                 bool partOfAnotherConstruction = false;
                 for (const gc_node_ref_t user : graph->normOutputsOf(it.ref())) {
                     const camel::runtime::GCNode *userNode = graph->node(user);
-                    if (userNode != nullptr && userNode->kind == camel::runtime::GCNodeKind::Fill) {
+                    if (userNode != nullptr && camel::runtime::nodeOperatorOf(*graph, user) ==
+                                                   camel::runtime::NodeOperator::Fill) {
                         partOfAnotherConstruction = true;
                         break;
                     }
@@ -2527,7 +2510,7 @@ class CmlPrinter {
         return text;
     }
 
-    /// Whether the value this JOIN yields is an `if` with no `else`: an arm written and an empty
+    /// Whether the value this merge yields is an `if` with no `else`: an arm written and an empty
     /// second arm, over a `void` join. Such an `if` has no value (design principles 3.7) and can
     /// only stand as a statement, so a region that ends in one says `if ... then ...` and never
     /// `return if ... then ...`: the front end answers that with `IfWithoutElseAsValue`
@@ -2566,12 +2549,12 @@ class CmlPrinter {
                  graph_->node(second->result)->dataType()->code() == TypeCode::Void));
     }
 
-    /// The cell this JOIN hands a version of, when one of its arms hands on the value the cell was
+    /// The cell this merge hands a version of, when one of its arms hands on the value the cell was
     /// *created* with (`cellOfValue_`). Such a branch had no value of its own in the source: an arm
     /// that answers "the value this `var` was made with" and wrote nothing has no spelling as an
     /// arm value (a name there is a `:var/get`, and the literal is a second `DATA`), so the source
     /// wrote the branch as a statement and read the cell after it, and the builder's version
-    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a JOIN
+    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a merge
     /// whose type is `void` (`ifWithoutElse` already says what that one is).
     ///
     /// Printing such a branch as a value is what made `arm_read` red on
@@ -2677,7 +2660,7 @@ class CmlPrinter {
     /// value, in a graph that has one to hand on. Nothing in the graph reads the tail's value (the
     /// exit gate carries it), which is why a reader count cannot tell this apart from a value
     /// nobody wants; printing it in the statement form drops what the block answers.
-    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose JOIN is the
+    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose merge is the
     /// exit, and the printed function answered nothing at all.
     bool handsBlockValue(
         gc_node_ref_t ref, gc_node_ref_t tail, const camel::runtime::GCNode *node) const {
@@ -2896,7 +2879,6 @@ class CmlPrinter {
         switch (node->kind) {
         case camel::runtime::GCNodeKind::Port:
         case camel::runtime::GCNodeKind::Gate:
-        case camel::runtime::GCNodeKind::Brch:
             return;
         case camel::runtime::GCNodeKind::Oper: {
             const auto *body           = graph_->nodeBodyAs<camel::runtime::GCOperBody>(ref);
@@ -3083,7 +3065,7 @@ class CmlPrinter {
             // 5 vertices and 0 regions on the right, and the round trip stopped being an
             // isomorphism. The rule is the graph's own: a region in the graph is printed.
             const camel::runtime::GCNodeKind region = node->kind;
-            // An `if` statement arrives here as a JOIN and not as a BRCH: `processNode` returns on
+            // An `if` statement arrives here as a merge and not as a BRCH: `processNode` returns on
             // the BRCH at the top of this function, and the branch is written by
             // `expression(join)`. Naming only `Loop` and `Brch` therefore dropped a statement `if`
             // whose value nothing reads -- arms and all -- and the printed program was accepted,
@@ -3096,13 +3078,13 @@ class CmlPrinter {
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
                 // writes it where a value stands (`return <region>`, or the block's tail):
-                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its JOIN's value is
+                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its merge's value is
                 // what the function answers, and the printed function had no value at all.
                 if (handsBlockValue(ref, tail, node)) {
                     return;
                 }
                 // The statement form the source writes: `loop ... do ...` / `if ... then ...`.
-                // The JOIN is written here and only here: it is the branch's merge point, and
+                // The merge is written here and only here: it is the branch's merge point, and
                 // `expression(join)` is what spells `if ... then ...` -- the BRCH never reaches
                 // this function (it returns at the top) and so writes nothing of the statement.
                 branchAsStatement_     = true;
@@ -3420,18 +3402,14 @@ class CmlPrinter {
             // 56).
             return expression(inputs.front());
         }
-        case camel::runtime::GCNodeKind::Accs:
-            return accessExpression(ref);
-        case camel::runtime::GCNodeKind::Fill:
-            return fillExpression(ref);
+        case camel::runtime::GCNodeKind::Bind:
+            return bindExpression(ref);
         case camel::runtime::GCNodeKind::Oper:
             return operatorExpression(ref);
         case camel::runtime::GCNodeKind::Func:
         case camel::runtime::GCNodeKind::Call:
             return callExpression(ref);
         case camel::runtime::GCNodeKind::Brch:
-            fail(ref, "a branch without its join");
-        case camel::runtime::GCNodeKind::Join:
             return branchExpression(ref);
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
@@ -3443,8 +3421,6 @@ class CmlPrinter {
             // reason is the point -- the region check above passes these regions through, so the
             // refusal has to be this one and not "an unknown region".
             fail(ref, "a comprehension (an iteration space, which has no printed form here yet)");
-        case camel::runtime::GCNodeKind::Bind:
-            fail(ref, "a function bound to its 'with' arguments");
         case camel::runtime::GCNodeKind::Dead:
             fail(ref, "a dead node");
         }
@@ -3463,6 +3439,7 @@ class CmlPrinter {
         if (arms.size() < 2) {
             fail(joinRef, "a branch with fewer than two arms");
         }
+        // The selector is the first normal input; the others are the values the arms hand on.
         const auto selector = graph_->normInputsOf(brch);
         if (selector.empty()) {
             fail(joinRef, "a branch without a selector");
@@ -3848,54 +3825,11 @@ class CmlPrinter {
             80};
     }
 
-    Expr accessExpression(gc_node_ref_t ref) {
-        // A member read's shape is the declared one: one ordinary operand, the value, and the
-        // place or the name as the call's `with` argument (`__access_value__`,
-        // builtin/operators/struct.cpp), while an ACCS node keeps the same two things in its body
-        // and its one ordinary input. So the value is the one ordinary input, and the member is
-        // asked of `memberReadOf`, which answers both spellings -- reading the member from the
-        // ordinary operands read a shape nobody declared, and reading the body alone said "an
-        // access without one value" about a call that has one: a refusal with the wrong reason,
-        // which sends the next reader after the wrong thing.
-        const auto inputs = graph_->normInputsOf(ref);
-        if (inputs.empty()) {
-            fail(ref, "a member read without a value to read from");
-        }
-        const auto read = camel::transforms::memberReadOf(*graph_, ref);
-        if (!read.has_value()) {
-            fail(
-                ref,
-                std::format(
-                    "a member read of a value of type '{}' that states neither a place nor a name",
-                    graph_->node(inputs.back())->dataType() != nullptr
-                        ? graph_->node(inputs.back())->dataType()->toString()
-                        : std::string("unknown")));
-        }
-        Expr base            = expression(inputs.back());
-        std::string baseText = parenthesize(base, 90);
-        // A struct literal starts with `{`: an access on it needs the parentheses the source
-        // wrote (`({ x: 0 }).x`), because the postfix would otherwise bind inside the braces.
-        if (!baseText.empty() && baseText.front() == '{') {
-            baseText = "(" + baseText + ")";
-        }
-        const std::string member = read->kind == camel::runtime::GCAccsKind::StructKey
-                                       ? read->key
-                                       : std::to_string(read->place);
-        if (member.empty()) {
-            fail(
-                ref,
-                "a member read whose field name is empty, which is not a name the source can "
-                "write");
-        }
-        return {std::format("{}.{}", baseText, member), 90};
-    }
-
     /// A member read that arrives as an operator prints the postfix the program wrote.
     ///
-    /// The read is `:op/access_key` or `:op/access` now: the name or the place is the call's
+    /// The read is `:op/access_key` or `:op/access`: the name or the place is the call's
     /// `with` argument and the value is its one ordinary operand (`__access_value__`,
-    /// builtin/operators/struct.cpp), so `accessExpression` above -- which reads the position out
-    /// of an access node's body -- never sees it, and the call printing spells the operator's own
+    /// builtin/operators/struct.cpp); the call printing would spell the operator's own
     /// name: `access_key('x', p)`. A program written that way is one the front end refuses, because
     /// the declaration is generic over the value's type (`<key: string>(x: T) => U`) and a call in
     /// the source cannot supply the instance: recompiling answers `NoMatchingFunction` at the two
@@ -3954,40 +3888,36 @@ class CmlPrinter {
         return {std::format("{}.{}", baseText, member), 90};
     }
 
+    /// A closure: the lambda or function its bind names, with the captured values.
+    Expr bindExpression(gc_node_ref_t ref) {
+        GCGraph *target = program_.calleeOf(*graph_, ref);
+        if (target == nullptr) {
+            fail(ref, "a closure whose function is not a graph of the program");
+        }
+        const auto captures = graph_->withInputsOf(ref);
+        if (lambdaGraphs_.contains(target)) {
+            std::vector<std::string> captureTexts;
+            captureTexts.reserve(captures.size());
+            for (const gc_node_ref_t capture : captures) {
+                captureTexts.push_back(expression(capture).text);
+            }
+            return lambdaExpression(target, captureTexts, indent_);
+        }
+        const std::string name = callNameOf(target);
+        if (name.empty()) {
+            fail(ref, "a closure of an anonymous function (a lambda)");
+        }
+        return {name, 100};
+    }
+
     Expr fillExpression(gc_node_ref_t ref) {
-        const auto *body  = graph_->nodeBodyAs<camel::runtime::GCFillBody>(ref);
-        const auto inputs = graph_->normInputsOf(ref);
-        const auto with   = graph_->withInputsOf(ref);
-        const Type *type  = graph_->node(ref)->dataType();
-        if (inputs.empty() || type == nullptr) {
+        const auto body  = camel::runtime::fillPayloadOf(*graph_, ref);
+        const Type *type = graph_->node(ref)->dataType();
+        if (!body || body->tmpl == camel::runtime::kInvalidNodeRef || type == nullptr) {
             fail(ref, "a construction without a template");
         }
-        if (body->fillKind == camel::runtime::GCFillKind::FunctionClosure) {
-            const camel::runtime::GCNode *templ = graph_->node(inputs.front());
-            if (templ == nullptr || templ->kind != camel::runtime::GCNodeKind::Data ||
-                templ->dataIndex >= 0 || templ->dataType() == nullptr ||
-                templ->dataType()->code() != TypeCode::Function) {
-                fail(ref, "a closure whose function is not a constant");
-            }
-            const auto *function =
-                fromSlot<Function *>(graph_->staticArea()->get<slot_t>(-templ->dataIndex));
-            if (function != nullptr && function->graph() != nullptr &&
-                lambdaGraphs_.contains(function->graph())) {
-                std::vector<std::string> captureTexts;
-                captureTexts.reserve(with.size());
-                for (const gc_node_ref_t capture : with) {
-                    captureTexts.push_back(expression(capture).text);
-                }
-                return lambdaExpression(function->graph(), captureTexts, indent_);
-            }
-            const std::string name =
-                function != nullptr ? callNameOf(function->graph()) : std::string{};
-            if (name.empty()) {
-                fail(ref, "a closure of an anonymous function (a lambda)");
-            }
-            return {name, 100};
-        }
-
+        const std::vector<gc_node_ref_t> inputs{body->tmpl};
+        const std::vector<gc_node_ref_t> &with = body->values;
         std::vector<std::string> items;
         // An array construction whose slots are all constants *written as literals* has no faithful
         // spelling: the front end folds such a literal into a *constant* array (one `DATA`), not
@@ -4036,7 +3966,7 @@ class CmlPrinter {
         // The value each slot holds, so a check on the *value* (a constant with no plain literal
         // spelling) does not have to read the written node again.
         std::vector<slot_t> values(count, 0);
-        const auto slots = body->slots();
+        const auto &slots = body->slots;
         for (size_t i = 0; i < with.size() && i < slots.size(); ++i) {
             const size_t at = static_cast<size_t>(slots[i]);
             if (at >= count) {
@@ -4195,6 +4125,8 @@ class CmlPrinter {
         switch (camel::runtime::shapeOfOperator(oper)) {
         case camel::ops::OperShape::Access:
             return memberReadExpression(ref);
+        case camel::ops::OperShape::Construction:
+            return fillExpression(ref);
         case camel::ops::OperShape::Conversion:
         case camel::ops::OperShape::Entering:
             // Two shapes, one printed form, and two labels rather than a family: `:op/cast` is the

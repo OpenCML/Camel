@@ -166,6 +166,24 @@ inline constexpr bool isVariableOperator(OperId id) {
 } // namespace oper
 
 /**
+ * The URIs of the operators a module recognises by name and that `oper` above gives no id: the text
+ * lives here, with the table that seats the entries, so that a pass or a module names one through a
+ * constant and no reader spells a URI of its own (architecture, section 7).
+ *
+ * `:struct/append_arr` and its owned form have ids (`oper::Append`, `oper::AppendOwned`) and are
+ * listed anyway, for the two places in the exporter that were handed a URI and compare that rather
+ * than a node's id; a reader that has the node compares the id.
+ */
+namespace uri {
+inline constexpr std::string_view StructAppendArr      = ":struct/append_arr";
+inline constexpr std::string_view StructAppendArrOwned = ":struct/append_arr_owned";
+inline constexpr std::string_view StructLenArr         = ":struct/len_arr";
+inline constexpr std::string_view TangentScatterAddArr = ":tangent/scatter_add_arr";
+inline constexpr std::string_view TangentInitArr       = ":tangent/init_arr";
+inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
+} // namespace uri
+
+/**
  * The operators the compiler itself writes when it lowers a construct, with the ids the table
  * gave them: a copy, a fill, an entering, a conversion, a failure, and the check of an extent
  * that a call site makes (`:op/copy`, `:op/fill`, `:op/enter`, `:op/cast`, `:op/fail`,
@@ -201,6 +219,10 @@ struct ConstructedOperators {
     /// `:op/refine_extent`: the call site's check that a value's extents meet the position it
     /// enters (`OperShape::Refining`).
     OperId refineExtent;
+    /// `:op/access` and `:op/access_key`: the member read by place and by name
+    /// (`OperShape::Access`).
+    OperId access;
+    OperId accessKey;
 };
 
 /// The ids above, resolved on the first call and kept (see the struct's comment).
@@ -635,7 +657,7 @@ class OperatorTable {
     // The operator's result is a value one of its operands already holds instead of a value the
     // operator makes: the element read answers the slot the array holds (`__index_arr__`), and the
     // field read answers the slot the variant holds (`__enum_field__`). It is therefore a carrier
-    // of that operand's value, as a JOIN, a GATE and a port are carriers of theirs -- it makes no
+    // of that operand's value, as a merge, a GATE and a port are carriers of theirs -- it makes no
     // reference of its own, and the reference of the value it hands on is the holder's. Declared
     // where the operator is registered, beside `declareReusesOperand`, and read by the plan --
     // `forwardsItsValue` (src/execute/exec_plan.cpp) -- so there is one fact and one place to write

@@ -22,6 +22,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
@@ -266,9 +267,9 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     return node;
 }
 
-
-node_handle_t
-Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
+node_handle_t Builder::fillNodeOf(
+    node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values,
+    const std::vector<runtime::gc_slot_idx_t> &slots) {
     // `fill::<T, ...F>(template: T, ...fields: ...F): T` says a construction is about the type it
     // makes and the values it is made of: the template comes first as an ordinary operand and the
     // values follow it in the order the target lays its components out, which is the order the call
@@ -277,6 +278,12 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
     // by the call: the type (the result and the first type argument) and the order (the operand
     // order). The values' types are the written `...F`, so the call is resolved with the list it is
     // linked with.
+    // The components the values fill, when they are not `0 .. n-1`: one `int` constant per value,
+    // the call's `with` arguments (`fill::<(int, int)><1, 0>(...)` in the prelude).
+    bool inOrder = true;
+    for (size_t i = 0; i < slots.size(); ++i) {
+        inOrder = inOrder && slots[i] == static_cast<runtime::gc_slot_idx_t>(i);
+    }
     if (type != nullptr) {
         std::vector<Type *> types;
         types.reserve(values.size() + 1);
@@ -291,7 +298,8 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
         const oper_group_ptr_t group = importedOperatorGroupNamed("fill");
         if (group != nullptr && complete) {
             const std::vector<StaticArg> statics(types.size());
-            const auto op = group->resolveForCall(types, type, {}, types, statics);
+            const std::vector<Type *> withTypes(inOrder ? 0 : values.size(), Type::Int64());
+            const auto op = group->resolveForCall(types, type, withTypes, types, statics);
             if (op.has_value()) {
                 node_handle_t node = currGraph_->addOperNode(*op, 0);
                 stampPermissions(node);
@@ -299,23 +307,28 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
                 for (node_handle_t value : values) {
                     linkNodes(LinkType::Norm, value, node);
                 }
+                if (!inOrder) {
+                    for (const runtime::gc_slot_idx_t slot : slots) {
+                        const data_ptr_t place = tt::as_shared<Data>(
+                            std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(slot)));
+                        node_handle_t placeNode = currGraph_->addStaticDataNode(place);
+                        rememberConstant(placeNode, place);
+                        linkNodes(LinkType::With, placeNode, node);
+                    }
+                }
                 registerNodeOrigin(context_, node, nullptr, "gir.fill");
                 return node;
             }
         }
     }
-    // No declaration answered: the FILL node is what the graph gets, and it is the same
-    // construction. Its payload is also where the order is stated, so a construction that fills
-    // components in another order than the target lays them out is one no call of `fill` names,
-    // and it stays a FILL until the operator can say that order.
-    std::vector<size_t> slots(values.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    node_handle_t fillNode =
-        currGraph_->addFillNode(type, runtime::makeFillPayload(fillKindForType(type), slots));
-    linkNodes(LinkType::Norm, tmpl, fillNode);
-    for (node_handle_t value : values) {
-        linkNodes(LinkType::With, value, fillNode);
-    }
+    // No declaration answered: the call is written by the operator alone, and it is the same
+    // construction.
+    node_handle_t fillNode = currGraph_->addConstruction(
+        type,
+        tmpl,
+        values,
+        inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
+    stampPermissions(fillNode);
     registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
     return fillNode;
 }
@@ -364,8 +377,9 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    // No declaration answered: the ACCS node is what the graph gets, and it is the same read.
-    node_handle_t accsNode = currGraph_->addAccsNode(target, at);
+    // No declaration answered: the read is written by the operator alone, and it is the same read.
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, at);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -411,7 +425,8 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    node_handle_t accsNode = currGraph_->addAccsNode(target, key);
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, key);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -448,15 +463,17 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
     return node;
 }
 
-/// The results of the arms a loop body ends in: the value itself, or, behind a JOIN (an `if` or a
+/// The results of the arms a loop body ends in: the value itself, or, behind a merge (an `if` or a
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Join)) {
+    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Brch)) {
         return {node};
     }
     std::vector<node_handle_t> arms;
-    for (runtime::gc_node_ref_t input : withInputsOf(node)) {
+    // The arms' values follow the selector.
+    const auto branchInputs = normInputsOf(node);
+    for (const runtime::gc_node_ref_t input : branchInputs.subspan(1)) {
         const std::vector<node_handle_t> inner = loopArmResultsOf(nodeDraftOf(node)->ref(input));
         arms.insert(arms.end(), inner.begin(), inner.end());
     }
@@ -526,8 +543,7 @@ void retypeValueNode(DraftGraphBuilder *graph, node_handle_t node, Type *type) {
 /// A state initialised by the empty array literal and nothing else: the only shape whose
 /// element type the loop may still have to learn from the body.
 bool isEmptyArrayLiteral(node_handle_t node) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Fill) &&
-        !nodeIsKind(node, runtime::GCNodeKind::Data)) {
+    if (!isConstruction(node) && !nodeIsKind(node, runtime::GCNodeKind::Data)) {
         return false;
     }
     const Type *type = valueTypeOf(nodeTypeOf(node));
@@ -654,11 +670,8 @@ node_handle_t projectPart(node_handle_t value, const Type *type, size_t step) {
 /// is the operator's compile-time parameter and the call's `with` argument, a constant the builder
 /// wrote there, and the value it reads is the call's one ordinary operand -- the shape the
 /// declaration states (`__access_value__`, `builtin/operators/struct.cpp`: `norm.size() == 1`,
-/// `with.size() == 1`). The node-kind spelling says the same thing from its payload, with the value
-/// as its one ordinary input -- a graph built before the read was an operator still reads that way,
-/// and the two faces read here (the frozen graph and the draft) both carry such graphs. Both
-/// spellings answer the same question, and the value operand is the ordinary one either way, which
-/// is what tells the caller the read is of the value it asked about.
+/// `with.size() == 1`). The value operand is the ordinary one, which is what tells the caller the
+/// read is of the value it asked about.
 std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (type == nullptr || node == nullptr) {
         return std::nullopt;
@@ -668,82 +681,32 @@ std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (!structType && !tupleType) {
         return std::nullopt;
     }
-    size_t index = 0;
-    if (nodeIsKind(node, runtime::GCNodeKind::Accs)) {
-        const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
-        if (payload.size() < sizeof(runtime::GCAccsBody) || normInputsOf(node).size() != 1) {
-            return std::nullopt;
-        }
-        const auto *body  = reinterpret_cast<const runtime::GCAccsBody *>(payload.data());
-        const bool byName = body->accsKind == runtime::GCAccsKind::StructKey;
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const std::string_view key = body->key();
-            const auto field = tt::as_ptr<const StructType>(type)->findField(std::string(key));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            index = body->value;
-            if (static_cast<uint64_t>(index) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-        }
-    } else if (nodeIsKind(node, runtime::GCNodeKind::Oper)) {
-        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-        // A call a pass wrote by URI alone records no declaration; this helper names no access for
-        // it, which is the answer a node of any other kind gets.
-        if (op == nullptr) {
-            return std::nullopt;
-        }
-        // A member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
-        // and which of the two reads it is says itself: the member argument is a string when the
-        // field is named and a number when the place is. `:op/access_key` and `:op/access` differ
-        // in that parameter's type and in nothing a reader would have to ask their URIs about, so
-        // the two things the question needs -- "is this a read", "by name or by place" -- are the
-        // record's answer and the argument's.
-        if (camel::runtime::shapeOfOperator((*op)->oper()) != camel::ops::OperShape::Access) {
-            return std::nullopt;
-        }
-        const auto norm = normInputsOf(node);
-        const auto with = withInputsOf(node);
-        if (norm.size() != 1 || with.size() != 1) {
-            return std::nullopt;
-        }
-        const Type *memberType = nodeTypeOf(nodeDraftOf(node)->ref(with.front()));
-        const bool byName      = memberType != nullptr && memberType->code() == TypeCode::String;
-        // The aggregate and the member argument are two statements of one read: a struct's members
-        // are named, a tuple's are placed. A pair that disagrees is no read this helper can name.
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        const std::optional<slot_t> member = staticValueOf(nodeDraftOf(node)->ref(with.front()));
-        if (!member.has_value()) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const auto *key = camel::core::rtdata::fromSlot<String *>(*member);
-            if (key == nullptr) {
-                return std::nullopt;
-            }
-            const auto field =
-                tt::as_ptr<const StructType>(type)->findField(std::string(key->view()));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            const int64_t at = camel::core::rtdata::fromSlot<int64_t>(*member);
-            if (at < 0 || static_cast<uint64_t>(at) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-            index = static_cast<size_t>(at);
-        }
-    } else {
+    // The member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
+    // and which of the two reads it is says itself: `:op/access_key` names a field and
+    // `:op/access` a place. `memberReadOf` answers it from the node's operands -- the value as the
+    // ordinary operand, the member as the `with` constant -- whether the builder resolved the
+    // declaration for the call or a pass wrote the call by operator alone.
+    const auto member = camel::runtime::memberReadOf(*nodeDraftOf(node), nodeIdOf(node));
+    if (!member.has_value()) {
         return std::nullopt;
+    }
+    // The aggregate and the member are two statements of one read: a struct's members are named, a
+    // tuple's are placed. A pair that disagrees is no read this helper can name.
+    if ((member->kind == runtime::MemberKind::StructKey) != structType) {
+        return std::nullopt;
+    }
+    size_t index = 0;
+    if (structType) {
+        const auto field = tt::as_ptr<const StructType>(type)->findField(member->key);
+        if (!field.has_value()) {
+            return std::nullopt;
+        }
+        index = *field;
+    } else {
+        if (static_cast<uint64_t>(member->place) >= tt::as_ptr<const TupleType>(type)->size()) {
+            return std::nullopt;
+        }
+        index = member->place;
     }
     Type *part = aggregatePartType(type, index);
     Type *read = valueTypeOf(nodeTypeOf(node));
@@ -1012,7 +975,7 @@ Builder::arm_ptr_t Builder::buildArm(
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
     // What this arm writes is its own until it ends: `SsaEnv` puts the value a branch was entered
-    // with back where the arm replaced it, so a sibling arm reads that value and the JOIN reads
+    // with back where the arm replaced it, so a sibling arm reads that value and the merge reads
     // what the arm recorded, not the binding.
     ssa_.beginArm();
     // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
@@ -1047,7 +1010,7 @@ Builder::arm_ptr_t Builder::buildArm(
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
         // The arm is over before its scope is left: what it wrote goes back into the bindings it
-        // replaced, and the JOIN reads the record it kept rather than the binding.
+        // replaced, and the merge reads the record it kept rather than the binding.
         ssa_.endArm();
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
@@ -2145,14 +2108,16 @@ node_handle_t Builder::buildBranch(
     if (arms == nullptr && hasGuardedCase(gct, 1)) {
         return buildGuardedMatch(gct, condNode);
     }
-    node_handle_t joinNode = currGraph_->addJoinNode(nullptr, nullptr, 0);
-    node_handle_t brchNode = currGraph_->addBrchNode(Type::Int64(), joinNode, 0);
-    registerNodeOrigin(context_, brchNode, gct, "gir.brch");
+    // The branch is one node: it owns the arms, its inputs are the selector, the values the cases
+    // compare with and the value each arm gives, and its value is the value of the arm taken. It
+    // is typed from the arms as they are added (`joinType`), and written once all of them are.
+    node_handle_t brchNode = currGraph_->addBrchNode(nullptr, 0);
+    node_handle_t joinNode = brchNode; // the node that carries the branch's value
     registerNodeOrigin(
         context_,
-        joinNode,
+        brchNode,
         gct,
-        "gir.join",
+        "gir.brch",
         {semanticPart(
             camel::source::SemanticRole::ValueProducer,
             camel::source::kInvalidOriginId,
@@ -2373,7 +2338,7 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // A `var` an arm writes as a value is carried by the branch's merge. The join carries one value
     // slot: what the branch brings out is one thing -- its own value when one is used, followed by
     // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
     // things are a tuple of them, the way a loop with several states hands its round on. An arm
@@ -2447,15 +2412,15 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // The SSA lowering hands each arm's value to the JOIN's single slot, and the graph it builds
+    // The SSA lowering hands each arm's value to the merge's single slot, and the graph it builds
     // carries the type the slot declares: an arm whose value does not fit that type builds a graph
     // that breaks its own edge invariants, which is a defect of the compiler and not a report a
     // reader can act on. The shape is a program a reader can write -- the default lowering builds
     // it -- so it is refused by name before the graph is written, at the branch's own place.
-    // The JOIN's type is settled from the arms, and every arm's value has to fit it: an arm that
+    //  merge's type is settled from the arms, and every arm's value has to fit it: an arm that
     // hands the slot a value of another type builds a graph that breaks its own edge invariants,
     // which is a defect of the compiler and not a report a reader can act on. The shape is one a
-    // program can write -- a statement-position `if` whose arms hand the JOIN values of different
+    // program can write -- a statement-position `if` whose arms hand the merge values of different
     // types, where the slot is declared from the arm that writes a `var` and the other arm hands
     // it a value of another type -- so it is refused by name before the graph is written.
     if (lowering_ == LoweringMode::Ssa && joinType != nullptr && !absentElse &&
@@ -2472,49 +2437,25 @@ node_handle_t Builder::buildBranch(
             throw BuildAbortException();
         }
     }
-    // The JOIN takes what each arm gives; each arm is the region it was built in, which the
+    // The merge takes what each arm gives; each arm is the region it was built in, which the
     // BRCH owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
+    // What each arm gives, in arm order: the value the branch takes when that arm is taken.
+    std::vector<draft_node_ref_t> joinWithInputs;
     for (size_t i = 0; i < armList.size(); ++i) {
-        linkNodes(LinkType::With, armList[i]->output, joinNode);
+        joinWithInputs.push_back(nodeIdOf(armList[i]->output));
         draft.setRegionOwner(armList[i]->region, nodeIdOf(brchNode), static_cast<uint32_t>(i));
         draft.setRegionResult(armList[i]->region, nodeIdOf(armList[i]->output));
     }
     const size_t armCount = armList.size();
-    runtime::DraftBrchPayload payload{
-        .join     = nodeIdOf(joinNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<std::byte> brchBytes(sizeof(runtime::DraftBrchPayload));
-    std::memcpy(brchBytes.data(), &payload, sizeof(payload));
+    // The selector is the branch's one normal input so far; the arms' values follow it.
     std::vector<draft_node_ref_t> brchNormInputs(
         normInputsOf(brchNode).begin(),
         normInputsOf(brchNode).end());
+    const size_t selectorCount = brchNormInputs.size();
     std::vector<draft_node_ref_t> brchWithInputs(
         withInputsOf(brchNode).begin(),
         withInputsOf(brchNode).end());
-    const auto *brchHeader   = nodeHeaderOf(brchNode);
-    const auto brchDataIndex = brchHeader->dataIndex != 0
-                                   ? brchHeader->dataIndex
-                                   : currGraph_->addRuntimeSlot(Type::Int64());
-    currGraph_->edit().rewriteNode(
-        nodeIdOf(brchNode),
-        runtime::DraftNodeInit{
-            .dataIndex    = brchDataIndex,
-            .dataType     = Type::Int64(),
-            .runtimeFlags = brchHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Brch,
-            .payload      = std::span<const std::byte>(brchBytes.data(), brchBytes.size()),
-            .normInputs   = brchNormInputs,
-            .withInputs   = brchWithInputs});
-    runtime::GCJoinBody joinBody{
-        .brch     = nodeIdOf(brchNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<draft_node_ref_t> joinNormInputs(
-        normInputsOf(joinNode).begin(),
-        normInputsOf(joinNode).end());
-    std::vector<draft_node_ref_t> joinWithInputs(
-        withInputsOf(joinNode).begin(),
-        withInputsOf(joinNode).end());
     // A `var` is a name for values, so a write inside a branch is the branch's result. A statement
     // branch joins no value, but the arms' writes are still that branch's value: each arm gives
     // what it wrote, which already stands in the join's WITH slot, and an arm that did not write
@@ -2528,7 +2469,7 @@ node_handle_t Builder::buildBranch(
     // variable: a branch whose arms write two or more `var`s has no slot to merge them in and keeps
     // its cells. A `var` that escapes through a closure or a `var` argument keeps its cell too, and
     // so does a `var` parameter. A write inside a loop is carried state, the third of the places
-    // the rule names: this path sees a JOIN, never a LOOP.
+    // the rule names: this path sees a merge, never a LOOP.
     node_handle_t mergeVariable{};
     if (joinsNoValue && joinWithInputs.size() == armList.size() && !armList.empty()) {
         // For each distinct `var` the arms wrote: one entry per arm, holding the value that arm's
@@ -2553,12 +2494,12 @@ node_handle_t Builder::buildBranch(
                 }
                 CarriedArm &arm = perArm[variable][a];
                 // The last write of the arm, and the value it stored. A write written here stores
-                // its value in the operator's second operand; a JOIN stores nothing and hands out
-                // its arms' value, so the JOIN is the value itself. A branch built inside the arm
-                // is that second shape -- its JOIN has the BRCH as its only norm input -- and
+                // its value in the operator's second operand; a merge stores nothing and hands out
+                // its arms' value, so the merge is the value itself. A branch built inside the arm
+                // is that second shape -- its merge has the BRCH as its only norm input -- and
                 // reading the stored value as `operands[1]` found nothing, so the arm was taken for
                 // one that wrote nothing: the branch handed out the value the name had before it
-                // and the inner JOIN's value reached no reader (an arm written inside an arm
+                // and the inner merge's value reached no reader (an arm written inside an arm
                 // answered `0 -1 -1` where the program says `0 1 2`; design principles 3.5, a write
                 // inside a branch is the branch's result).
                 //
@@ -2574,10 +2515,10 @@ node_handle_t Builder::buildBranch(
                 const camel::runtime::GCNodeKind kind = nodeKindOf(writer);
                 // A version whose type is the `var`'s value type carries the value itself and not a
                 // cell of it -- a loop's carried state is handed out that way -- so it stands for
-                // the value the arm wrote, as the JOIN does.
+                // the value the arm wrote, as the merge does.
                 Type *writerType = nodeTypeOf(writer);
                 const bool writerIsTheValue =
-                    kind == camel::runtime::GCNodeKind::Join ||
+                    kind == camel::runtime::GCNodeKind::Brch ||
                     (kind != camel::runtime::GCNodeKind::Loop && writerType != nullptr &&
                      valueTypeOf(writerType) == writerType);
                 if (writerIsTheValue) {
@@ -2689,7 +2630,11 @@ node_handle_t Builder::buildBranch(
                         }
                         return node == nodeIdOf(nodeDraftOf(variable)->ref(*arms[a].value));
                     }();
-                    if (result == 0 || holdsOnlyTheWrite) {
+                    // The branch carries a write and so joins no value of its own: the arm's result
+                    // is the write, whatever the arm ended with (a loop, a branch, a constant), because
+                    // the branch reads its arm results and the two must be one value. An arm that
+                    // returned keeps what it hands the caller.
+                    if (result == 0 || holdsOnlyTheWrite || !armList[a]->returned) {
                         mergeDraft.setRegionResult(armList[a]->region, nodeIdOf(value));
                     }
                 }
@@ -2701,21 +2646,24 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    const auto *joinHeader = nodeHeaderOf(joinNode);
-    const auto joinDataIndex =
-        joinHeader->dataIndex != 0 ? joinHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
+    // The branch is written once, with its type, its arms' values and the slot that keeps the arm
+    // taken between the choice and the merge.
+    brchNormInputs.resize(selectorCount);
+    brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
+    const auto *brchHeader   = nodeHeaderOf(brchNode);
+    const auto brchDataIndex = brchHeader->dataIndex != 0 ? brchHeader->dataIndex
+                                                          : currGraph_->addRuntimeSlot(joinType);
+    runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
-        nodeIdOf(joinNode),
+        nodeIdOf(brchNode),
         runtime::DraftNodeInit{
-            .dataIndex    = joinDataIndex,
+            .dataIndex    = brchDataIndex,
             .dataType     = joinType,
-            .runtimeFlags = joinHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Join,
-            .payload      = std::as_bytes(std::span{&joinBody, 1}),
-            .normInputs   = joinNormInputs,
-            .withInputs   = joinWithInputs});
-
-    linkNodes(LinkType::Norm, brchNode, joinNode);
+            .runtimeFlags = brchHeader->runtimeFlags,
+            .kind         = runtime::GCNodeKind::Brch,
+            .payload      = std::as_bytes(std::span{&brchBody, 1}),
+            .normInputs   = brchNormInputs,
+            .withInputs   = brchWithInputs});
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2747,7 +2695,7 @@ node_handle_t Builder::buildBranch(
     // recorded here.
 
     // The branch is the user of the variables its arms used, and the writer of those they wrote;
-    // it begins at BRCH and is complete at JOIN, and the JOIN is the version of the variable an
+    // it begins at BRCH and is complete at merge, and the merge is the version of the variable an
     // arm wrote through its own value.
     attachRegionStatement(
         joinNode,
@@ -2805,11 +2753,11 @@ void Builder::attachRegionStatement(
     std::vector<node_handle_t> capturedWrites;
     mergeArmVariables(parts, node, capturedWrites);
     if (versionOf != nullptr) {
-        // The JOIN is this variable's version, not only the node its write was recorded through.
+        // The merge is this variable's version, not only the node its write was recorded through.
         // mergeArmVariables records the write through the callee path, which leaves the variable's
         // modifier alone, so a read written after the branch would still ask for the cell and take
         // the value the cell was made with (`[DBG-I] var=3 read=13 at-read-time=3` while
-        // `[DBG-H] var=3 recorded=4` says the JOIN was recorded). The JOIN carries the value now,
+        // `[DBG-H] var=3 recorded=4` says the merge was recorded). The merge carries the value now,
         // so it is the version, and what the read takes is what the branch gives.
         setModifier(versionOf, node);
         // The write is what marked this variable as escaping (requireMutableArgument: the first
@@ -2924,7 +2872,7 @@ void Builder::handCarriedStatesOut(
             noteLoopStateWrite(carried[j].name, value);
             ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
         } else {
-            // The loop is the cell's version, the way a branch's JOIN is the version of what its
+            // The loop is the cell's version, the way a branch's merge is the version of what its
             // arms wrote: what a read after the loop reads is the state the head hands out, and the
             // arm the loop is written in has to record the write as that arm's. Without the record
             // the arm's gather found no write of the cell at all -- the body's write is the loop's
@@ -3347,7 +3295,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     {
         // The names assigned by a statement of the body's block, in the order they are written; the
         // names assigned below it in a region this loop can hand the value back out of -- an arm of
-        // a statement branch (a JOIN) or a loop body (that head's value) -- in the order
+        // a statement branch (a merge) or a loop body (that head's value) -- in the order
         // they are first written there; and the names assigned in a region it cannot (a block of
         // its own, a closure's body, a static loop's), which are left to that region's own
         // lowering.
@@ -3501,7 +3449,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // write inside a block of the body is left to that block: the port is read where the
             // write stands, so a write the round may skip cannot be the state. A value has no cell
             // to fall back to, and the regions the scan lets such a name be used across (an arm,
-            // whose JOIN is the value, and a loop body, whose head is) are exactly the ones this
+            // whose merge is the value, and a loop body, whose head is) are exactly the ones this
             // scan hands over, so it is carried wherever one of them writes it.
             if (!asValue && (compoundWrites.contains(name) || !seenWrites.contains(name) ||
                              nestedWrites.contains(name))) {
@@ -5314,7 +5262,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     if (stateCount == 1) {
         next[0] = returned;
     } else {
-        if (!nodeIsKind(returned, runtime::GCNodeKind::Fill)) {
+        if (!isConstruction(returned)) {
             return {};
         }
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
@@ -5396,19 +5344,10 @@ std::vector<Type *> Builder::collectLoopAppends(
     // The tuple is a node of the body.
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(body->region);
-    node_handle_t result = currGraph_->addFillNode(
-        resultType,
-        runtime::makeFillPayload(runtime::GCFillKind::Tuple, slots));
     const slot_t empty = camel::core::rtdata::toSlot(
         ::Tuple::create(resultTypes.size(), camel::core::mm::autoSpace()));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
-    const std::array<runtime::gc_node_ref_t, 1> sourceInput{nodeIdOf(source)};
-    draft.setNormInputs(nodeIdOf(result), sourceInput);
-    std::vector<runtime::gc_node_ref_t> componentIds;
-    for (node_handle_t component : components) {
-        componentIds.push_back(nodeIdOf(component));
-    }
-    draft.setWithInputs(nodeIdOf(result), componentIds);
+    node_handle_t result = fillNodeOf(source, resultType, components);
     draft.setInsertRegion(outerRegion);
     body->output = result;
     body->value  = result;
@@ -5439,7 +5378,7 @@ void Builder::markLoopStateInPlace(
         return;
     }
     // The next value of each state, in state order, for each arm the body can end in: a body that
-    // ends in an `if` or `match` has one result per arm, behind the JOIN that forwards the one
+    // ends in an `if` or `match` has one result per arm, behind the merge that forwards the one
     // that ran, and only one arm runs, so a state each arm uses once is held once. One state
     // hands the append call back directly. Two or more return a tuple, a FILL whose With inputs
     // are the computed components and whose payload says which component each one fills; a
@@ -5505,7 +5444,7 @@ void Builder::markLoopStateInPlaceOne(
     // A component split out of a struct state is such a projection, and it is copied
     // below because the struct it comes from is the program's, not the loop's.
     if (!initialIsPrivate && !nodeIsKind(initial[index], runtime::GCNodeKind::Data) &&
-        !nodeIsKind(initial[index], runtime::GCNodeKind::Fill)) {
+        !isConstruction(initial[index])) {
         return;
     }
     const Type *stateType = valueTypeOf(nodeTypeOf(initial[index]));
@@ -5566,7 +5505,7 @@ void Builder::markLoopStateInPlaceOne(
         appends.emplace_back(next, *owned);
     }
     // The count to compare against is the number of arms, not the number of values `stateValues`
-    // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
+    // names: the walk that list comes from adds the merge and the GATEs it passes to the arms' own
     // results, so a body that ends in an `if` compares against more values than a use per arm
     // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
     const size_t armCount = loopArmResultsOf(body->value).size();
@@ -5614,9 +5553,8 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Join) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Fill) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Accs)) {
+                            nodeIsKind(user, runtime::GCNodeKind::Brch) ||
+                            isConstruction(user) || isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;
                         }

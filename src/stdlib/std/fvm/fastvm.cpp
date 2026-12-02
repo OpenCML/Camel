@@ -653,6 +653,7 @@ void FastVMSchedPass::precompile(
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
     offsetMap_ = std::move(linked.offsetMap);
+    loopPcs_   = std::move(linked.loopPcs);
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
         if (!runtimeGraph) {
             continue;

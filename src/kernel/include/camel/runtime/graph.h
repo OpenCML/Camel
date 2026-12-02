@@ -117,7 +117,9 @@ enum class GCCallKind : uint8_t {
     Indirect = 0,
 };
 
-enum class GCAccsKind : uint8_t {
+/// Which way a member read names its member: by place (an element of a tuple) or by name (a field
+/// of a struct).
+enum class MemberKind : uint8_t {
     TupleIndex = 0,
     StructKey  = 1,
 };
@@ -126,7 +128,6 @@ enum class GCFillKind : uint8_t {
     Tuple           = 0,
     Array           = 1,
     Struct          = 2,
-    FunctionClosure = 3,
 };
 
 /// The role of a data port (docs/design/effects/edges.cn.md 1.5): the ordinary argument of the
@@ -164,12 +165,6 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref);
 /// only reader is such a node be called dead (design principles 3.1, 9.7). Sorted by ref.
 std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph);
 
-/// The JOIN that closes the branch `brch` (`kInvalidNodeRef` for a node that is not a branch). It
-/// is the branch's other half -- the arm that is taken hands it the value -- and a walk that reads
-/// only data, control and sync edges keeps the two together because the edge between them is read
-/// through the payload.
-gc_node_ref_t branchJoinOf(const GCGraph &graph, gc_node_ref_t brch);
-
 /// The aggregate questions of `camel/runtime/draft.h`, asked of a frozen graph: how many members
 /// the aggregate has (0 when it is not one), and whether its last member may be dropped -- no root
 /// names it, nothing but the aggregate reads that member, and every reader of the aggregate reads a
@@ -177,10 +172,9 @@ gc_node_ref_t branchJoinOf(const GCGraph &graph, gc_node_ref_t brch);
 uint32_t aggregateArity(const GCGraph &graph, gc_node_ref_t ref);
 
 /// What may be said about an aggregate, and nothing more. Two values, both refusals: a member's
-/// lifetime cannot be judged here, because a member is a frame slot the payload names
-/// (`GCFillBody::slots` is a span of `gc_slot_idx_t`) and not one of the aggregate's ordinary
-/// inputs
-/// -- an aggregate with two members has one input. Guards on a root,
+/// lifetime cannot be judged here, because a member is a slot the construction's `with`
+/// arguments name (`FillPayload::slots`) and not necessarily one of the aggregate's ordinary
+/// inputs -- an aggregate with two members has one input. Guards on a root,
 /// a member with readers, a reader of the last member, or droppable would all judge "member =
 /// input", which that reading disproves; they would let the next reader believe this was covered.
 enum class AggregateTailVerdict : uint8_t {
@@ -194,11 +188,6 @@ const char *aggregateTailVerdictName(AggregateTailVerdict verdict);
 AggregateTailVerdict aggregateTailVerdict(const GCGraph &graph, gc_node_ref_t ref);
 
 namespace graph {
-/// The exit of the statement `ref` names: a branch's JOIN, or `ref` itself for every other kind.
-gc_node_ref_t chain_exit(const GCGraph &graph, gc_node_ref_t ref);
-/// Whether `ref` can hand a chain to the next statement, either as a statement or as the JOIN of a
-/// structural statement. A JOIN gets no independent chain place of its own.
-bool is_chain_exit(const GCGraph &graph, gc_node_ref_t ref);
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
@@ -505,65 +494,10 @@ struct GCCallBody {
 };
 static_assert(std::is_trivially_copyable_v<GCCallBody>);
 
-// Payload of an ACCS node: which member of its input it takes. Fixed size: a struct field is
-// named by its symbol (camel/core/symbol.h), not by characters stored in the node.
-struct GCAccsBody {
-    GCAccsKind accsKind = GCAccsKind::TupleIndex;
-    uint8_t reserved0   = 0;
-    uint16_t reserved1  = 0;
-    // TupleIndex: the element index. StructKey: the SymId of the field name.
-    uint32_t value = 0;
-
-    /// The field name of a StructKey access; empty for a TupleIndex access. The view is owned
-    /// by the symbol table and never invalidated.
-    std::string_view key() const {
-        return accsKind == GCAccsKind::StructKey ? camel::core::symbolText(value)
-                                                 : std::string_view{};
-    }
-};
-static_assert(std::is_trivially_copyable_v<GCAccsBody>);
-
-struct GCFillBody {
-    GCFillKind fillKind = GCFillKind::Tuple;
-    uint8_t reserved0   = 0;
-    uint16_t reserved1  = 0;
-    uint32_t slotCount  = 0;
-
-    std::span<const gc_slot_idx_t> slots() const {
-        const auto *data = reinterpret_cast<const gc_slot_idx_t *>(
-            reinterpret_cast<const std::byte *>(this) + sizeof(GCFillBody));
-        return {data, slotCount};
-    }
-};
-static_assert(std::is_trivially_copyable_v<GCFillBody>);
-
-inline std::vector<std::byte> makeFillPayload(GCFillKind kind, std::span<const size_t> slots) {
-    GCFillBody body{
-        .fillKind  = kind,
-        .reserved0 = 0,
-        .reserved1 = 0,
-        .slotCount = static_cast<uint32_t>(slots.size()),
-    };
-    std::vector<std::byte> bytes(sizeof(GCFillBody) + sizeof(gc_slot_idx_t) * slots.size());
-    std::memcpy(bytes.data(), &body, sizeof(body));
-    auto *encodedSlots = reinterpret_cast<gc_slot_idx_t *>(bytes.data() + sizeof(GCFillBody));
-    for (size_t i = 0; i < slots.size(); ++i) {
-        encodedSlots[i] = static_cast<gc_slot_idx_t>(slots[i]);
-    }
-    return bytes;
-}
-
 struct GCBrchBody {
-    gc_node_ref_t join = kInvalidNodeRef;
-    gc_cnt_t armCount  = 0;
+    gc_cnt_t armCount = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCBrchBody>);
-
-struct GCJoinBody {
-    gc_node_ref_t brch = kInvalidNodeRef;
-    gc_cnt_t armCount  = 0;
-};
-static_assert(std::is_trivially_copyable_v<GCJoinBody>);
 
 // Payload of an OPER node. Fixed size: the operator is named by its index in the operator
 // table (camel/core/operator_table.h), which holds the URI and the declared traits once per
@@ -878,6 +812,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     const camel::core::type::TupleType *runtimeDataType() const;
     const camel::core::type::TupleType *staticDataType() const;
     const camel::core::type::TupleType *closureType() const;
+    /// The tuple type of the closure a function value of this graph holds: `closureType()` when the
+    /// graph states one, otherwise the tuple of the types of its closure ports (`closureNodes`),
+    /// which is the layout a BIND of this graph fills. Made once, on the first ask.
+    const camel::core::type::TupleType *closureTupleType() const;
     bool hasFrameLayout() const;
     size_t frameSize() const;
     /// The frame's view of this graph, the record a frame holds instead of the graph
@@ -1064,43 +1002,19 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1
-    /// are the bounds (the FILL's Norm input is the static template of the pair). Nothing when
+    /// are the bounds (a construction whose template is the static pair). Nothing when
     /// `ref` is not such a pair. The interval's value in any other position is an `int[]`
     /// (design principles 4.2), not this pair.
     std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
-    intervalBoundsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        if (n == nullptr || n->kind != GCNodeKind::Fill) {
-            return std::nullopt;
-        }
-        const auto *fill = nodeBodyAs<GCFillBody>(ref);
-        if (fill == nullptr || fill->slots().size() != 2) {
-            return std::nullopt;
-        }
-        std::optional<gc_node_ref_t> from, to;
-        size_t seen = 0;
-        for (gc_node_ref_t input : withInputsOf(ref)) {
-            const size_t component = fill->slots()[seen++];
-            if (component == 0) {
-                from = input;
-            } else if (component == 1) {
-                to = input;
-            }
-        }
-        if (!from.has_value() || !to.has_value()) {
-            return std::nullopt;
-        }
-        return std::pair{*from, *to};
-    }
+    intervalBoundsOf(gc_node_ref_t ref) const;
     /// The two integers of the interval pair `intervalBoundsOf` reads, when a pass wrote that pair
-    /// as the constant holding the same two values instead of the FILL that builds it: the pair is
-    /// the value, not the form, so a loop's bounds are read the same from either. The first bound
-    /// first. Nothing when `ref` is not such a constant.
+    /// as the constant holding the same two values instead of the construction that builds it: the
+    /// pair is the value, not the form, so a loop's bounds are read the same from either. The first
+    /// bound first. Nothing when `ref` is not such a constant.
     std::optional<std::pair<int64_t, int64_t>> intervalPairValuesOf(gc_node_ref_t ref) const;
-    gc_node_ref_t matchedJoinOutputOf(gc_node_ref_t ref) const;
 
     /// The payload of node `ref` as a `Body` (see the payload structs above). The node must
-    /// have one: every node of the kinds FUNC, CALL, ACCS, FILL, BRCH, JOIN, OPER and LOOP does.
+    /// have one: every node of the kinds FUNC, CALL, BRCH, OPER and LOOP does.
     template <typename Body> const Body *nodeBodyAs(gc_node_ref_t ref) const {
         static_assert(
             std::is_trivially_copyable_v<Body>,
@@ -1244,6 +1158,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const gc_node_ref_t> closureNodes() const;
     /// The number of arms of the BRCH `brchRef` (0 for another node).
     gc_cnt_t armCountOf(gc_node_ref_t brchRef) const;
+    /// The frame slot in which a run keeps the arm each branch took, per branch (by node reference,
+    /// in node order). They are the last slots of the frame, one per branch: the frame is the
+    /// graph's, but which arm ran is state of a run, so no node's payload names its slot.
+    std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> branchChoiceSlots() const;
 
     class NodeIterator {
       public:
@@ -1361,6 +1279,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     camel::core::type::TupleType *runtimeDataType_ = nullptr;
     camel::core::type::TupleType *staticDataType_  = nullptr;
     camel::core::type::TupleType *closureType_     = nullptr;
+    mutable std::atomic<const camel::core::type::TupleType *> closureTupleCache_{nullptr};
     GraphId outerGraphId_                          = kInvalidGraphId;
     uint64_t revision_                             = 0; // see revision()
     GraphId *refs_                                 = nullptr;

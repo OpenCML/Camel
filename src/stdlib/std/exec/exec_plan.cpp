@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/node_operator.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
@@ -76,10 +77,10 @@ IntervalBound boundOf(const GCGraph &graph, gc_node_ref_t ref) {
     return IntervalBound{.slot = dataIndexOf(graph, ref), .value = 0, .isConstant = false};
 }
 
-/// The two bounds of the interval, in order: the pair is a value, so the FILL the front end builds
-/// for `for i in a..b` and the constant holding the same two integers (a pass may fold the pair)
-/// are read alike (GCGraph::intervalBoundsOf, intervalPairValuesOf). Nothing when `ref` is not
-/// such a pair.
+/// The two bounds of the interval, in order: the pair is a value, so the construction the front end
+/// builds for `for i in a..b` and the constant holding the same two integers (a pass may fold the
+/// pair) are read alike (GCGraph::intervalBoundsOf, intervalPairValuesOf). Nothing when `ref` is
+/// not such a pair.
 std::optional<std::pair<IntervalBound, IntervalBound>>
 intervalBoundsOf(const GCGraph &graph, gc_node_ref_t ref) {
     if (const auto pair = graph.intervalBoundsOf(ref)) {
@@ -104,18 +105,28 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         en.ref                  = ref;
         en.node                 = graph->node(ref);
         ASSERT(en.node != nullptr, "Execution plan node lookup resolved to null.");
-        const auto norm = graph->normInputsOf(ref);
-        const auto with = graph->withInputsOf(ref);
-        en.norm         = norm.data();
-        en.normCount    = static_cast<uint32_t>(norm.size());
-        en.with         = with.data();
-        en.withCount    = static_cast<uint32_t>(with.size());
+        auto norm = graph->normInputsOf(ref);
+        auto with = graph->withInputsOf(ref);
+        if (step[idx] == ExecStep::BranchHead) {
+            // The head reads the selector (the first normal input) and the values the cases
+            // compare with.
+            norm = norm.first(1);
+        } else if (step[idx] == ExecStep::BranchMerge) {
+            // The merge reads the value of each arm (the normal inputs after the selector).
+            with = norm.subspan(1);
+            norm = {};
+        }
+        en.norm      = norm.data();
+        en.normCount = static_cast<uint32_t>(norm.size());
+        en.with      = with.data();
+        en.withCount = static_cast<uint32_t>(with.size());
         if (en.node->hasPayload()) {
             en.body = graph->nodePayloadBytes(ref).data();
         }
         if (en.node->kind == GCNodeKind::Brch) {
             en.armCount = graph->armCountOf(ref);
         }
+        en.shape = camel::runtime::inlineShapeOf(*graph, ref);
     }
     return nodes;
 }
@@ -156,10 +167,10 @@ bool readOnlyBy(
 }
 
 /// Plans a loop of several values of state as its k components (ExecLoop::stateComponents): the
-/// body ends in a tuple FILL whose only reader is the LOOP node, and every component is a value a
-/// node of the body writes. Then the FILL is not run (plan.elidedAt, whose index `elidedTopo`
-/// is) and the state lives in the body's own slots: the tuple that is the loop's value was made
-/// once, when the loop started.
+/// body ends in a tuple construction whose only reader is the LOOP node, and every component is a
+/// value a node of the body writes. Then the construction is not run (plan.elidedAt, whose index
+/// `elidedTopo` is) and the state lives in the body's own slots: the tuple that is the loop's value
+/// was made once, when the loop started.
 ///
 /// The question this asks is about the *body*: is the tuple it returns an artefact of the state
 /// being several values (design principles 3.10) or a value in its own right? Only when nothing
@@ -175,8 +186,8 @@ bool planStateComponents(
     ASSERT(!results.empty(), "A LOOP node has the result of its body region.");
     const gc_node_ref_t bodyValue = valueBehindGates(graph, results.front());
     const GCNode *fill            = graph.node(bodyValue);
-    if (fill == nullptr ||
-        camel::execute::shapeOfKind(fill->kind) != camel::execute::OperShape::Construction) {
+    if (fill == nullptr || camel::execute::shapeOfOperation(graph, bodyValue) !=
+                               camel::execute::OperShape::Construction) {
         return false;
     }
     const camel::core::type::Type *fillType = fill->dataType();
@@ -193,15 +204,17 @@ bool planStateComponents(
             return false;
         }
     }
-    // The template of the FILL is a constant: the tuple is made from it, so it holds no value of
-    // the body's.
-    const auto norm      = graph.view().inputs(bodyValue, camel::graph::PortGroup::Normal);
-    const GCNode *source = norm.empty() ? nullptr : graph.node(norm.front());
+    // The template of the construction is a constant: the tuple is made from it, so it holds no
+    // value of the body's.
+    const auto made = camel::runtime::fillPayloadOf(graph, bodyValue);
+    if (!made.has_value()) {
+        return false;
+    }
+    const GCNode *source = graph.node(made->tmpl);
     if (source == nullptr || source->kind != GCNodeKind::Data) {
         return false;
     }
-    const auto *fillBody = graph.nodeBodyAs<camel::runtime::GCFillBody>(bodyValue);
-    if (fillBody == nullptr || fillBody->slots().size() != loop.stateCount) {
+    if (made->slots.size() != loop.stateCount) {
         return false;
     }
     if (!readOnlyBy(graph.view(), plan.topo, bodyValue, loopRef)) {
@@ -211,13 +224,13 @@ bool planStateComponents(
     // written into the ports every round) and not a constant of the static area.
     std::vector<gc_data_idx_t> stateSlots(loop.stateCount, 0);
     size_t seen = 0;
-    for (gc_node_ref_t input : graph.view().inputs(bodyValue, camel::graph::PortGroup::Context)) {
+    for (gc_node_ref_t input : made->values) {
         const GCNode *node = graph.node(input);
-        if (node == nullptr || node->kind == GCNodeKind::Port || node->dataIndex == 0 ||
-            !regions.within(regions.controlOf(input), bodyRegion)) {
+        if (seen >= made->slots.size() || node == nullptr || node->kind == GCNodeKind::Port ||
+            node->dataIndex == 0 || !regions.within(regions.controlOf(input), bodyRegion)) {
             return false;
         }
-        const size_t component = fillBody->slots()[seen];
+        const size_t component = static_cast<size_t>(made->slots[seen]);
         if (component >= loop.stateCount || stateSlots[component] != 0) {
             return false;
         }
@@ -232,7 +245,7 @@ bool planStateComponents(
             return false;
         }
     }
-    // Where the FILL is in the plan, so that a back end that walks the plan skips it.
+    // Where the construction is in the plan, so that a back end that walks the plan skips it.
     elidedTopo = plan.topo.size();
     for (size_t i = 0; i < plan.topo.size(); ++i) {
         if (plan.topo[i] == bodyValue) {
@@ -374,7 +387,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                         std::format(
                             "Runtime graph '{}' iterates an interval with no pair of bounds behind "
                             "node {} ({}): the two bounds of `for i in a..b` are the pair the loop "
-                            "node reads first -- a FILL or the constant holding the same two "
+                            "node reads first -- a construction or the constant holding the same "
+                            "two "
                             "integers -- and a pass removed it. This is a defect of the compiler, "
                             "not an error of the program.",
                             view.name(),
@@ -754,9 +768,9 @@ bool cellValueMayBeKept(
         if (graph.kindOf(user) != ViewKind::Oper) {
             return true;
         }
-        // A node the view folds into `Oper` and that names no record is a CAST, a COPY, a FILL or
-        // an ACCS (`isOperRecord`): not an operator of the graph's, so what it keeps is not this
-        // proof's to see -- the same answer the missing payload gave.
+        // A node the view folds into `Oper` and that names no record is a CAST, a COPY, a
+        // construction or an ACCS (`isOperRecord`): not an operator of the graph's, so what it
+        // keeps is not this proof's to see -- the same answer the missing payload gave.
         if (!graph.isOperRecord(user)) {
             return true;
         }
@@ -857,7 +871,7 @@ bool valueMadeHere(
 /// as "already done" is the misreading `laterUsersAreOrderedAfter` exists for. No other reader is
 /// a fact the edges cannot take away, so nothing here asks about order.
 ///
-/// "Reads it" counts the nodes that *carry* the value as well as the value itself: a JOIN hands on
+/// "Reads it" counts the nodes that *carry* the value as well as the value itself: a merge hands on
 /// the arm's value, a GATE passes its input through, a port hands on what it was given
 /// (Builder-level facts: `carried` in planValueUses, `forwardsItsValue`).
 /// A carrier's reader is therefore not yet a reader of the value, and the walk follows them until
@@ -952,6 +966,9 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     };
     std::vector<size_t> position(nodeCount, count);
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at < position.size()) {
             position[at] = idx;
@@ -980,7 +997,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
             noteSuccessor(edge.pred, edge.user);
         }
     }
-    // Who carries a value: the value's own node and every node that only hands it on (a JOIN, a
+    // Who carries a value: the value's own node and every node that only hands it on (a merge, a
     // GATE, a port, `:enum/field`, an element read outside an array). A value's readers are read
     // off the carriers one step further out, which is what `nothingElseReadsIt` walks. Built once,
     // in one pass over the carriers the uses walk already found.
@@ -1007,6 +1024,9 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
                         owned[c] = static_cast<uint8_t>(owned[c] | loopEntry[li][c]);
                     }
                 }
+            }
+            if (plan.step[idx] == ExecStep::BranchHead) {
+                continue; // the branch is read and written once, at its merge
             }
             const gc_node_ref_t at = plan.topo[idx];
             const GCNode *node     = graph.node(at);
@@ -1135,13 +1155,13 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     planRefRows(graph, plan, valueUses);
 }
 
-/// A node that only carries a value on: a JOIN hands on the value of the arm that ran, a GATE
+/// A node that only carries a value on: a merge hands on the value of the arm that ran, a GATE
 /// passes its input through, a port hands on what it was given (an exit port, its input's value),
 /// and an operator whose result is a value an operand already holds -- `:enum/field` hands on the
 /// field it read out of the variant -- hands on that operand's value. It produces nothing of its
 /// own, so a reference to what it "holds" is a reference to the value behind it.
 ///
-/// The three graph kinds are the fact themselves (a program cannot name a JOIN, a GATE or a port),
+/// The three graph kinds are the fact themselves (a program cannot name a merge, a GATE or a port),
 /// and the operator is asked for its declaration (`OperatorTable::handsOnOperandValue`):
 /// one list of the names, not a second one beside the operator table's, so the two cannot say
 /// different things.
@@ -1173,11 +1193,11 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
 /// its own (a view that shares the block, or a copy for an array of references), so the plan counts
 /// it as a producer's, as it counts any operator's output.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
-    // The three carriers a graph is built with, not operators: a JOIN hands on the arm's value, a
+    // The three carriers a graph is built with, not operators: a merge hands on the arm's value, a
     // GATE passes its input through and a port hands on what it was given. Their node kind is the
     // fact -- there is no operator record for one, because a program cannot name one.
     //
-    // The view folds a JOIN into the kind of the BRCH it merges (`graph_view.h`: one kind for a
+    // The view folds a merge into the kind of the BRCH it merges (`graph_view.h`: one kind for a
     // branch and its merge point) and answers "not a node of this graph" for it, because a
     // merge point takes no place of the numbering's own. So the two are told apart by
     // `isBranchValue`: the node that carries the branch's value hands one on.
@@ -1191,8 +1211,8 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     if (kind != ViewKind::Oper) {
         return false;
     }
-    // `isOperRecord` is "an OPER node whose payload names one": a CAST, a COPY, a FILL and an ACCS
-    // carry the kind and name none, which is what "no body" said before this read moved.
+    // `isOperRecord` is "an OPER node whose payload names one": a CAST, a COPY, a construction and
+    // an ACCS carry the kind and name none, which is what "no body" said before this read moved.
     if (!graph.isOperRecord(at)) {
         return false;
     }
@@ -1212,29 +1232,30 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
 }
 
-/// A node that packs the values it is given into the value it makes: a FILL builds a closure tuple
-/// (GCFillKind::FunctionClosure) or an aggregate (Tuple, Array, Struct) out of its inputs, and
+/// A node that packs the values it is given into the value it makes: a BIND builds a closure and a
+/// construction an aggregate (Tuple, Array, Struct) out of its inputs, and
 /// `:enum/make` builds the variant it is given the tag and the fields of. The values they are given
 /// do not stop being held when the node has run -- the value it made holds them -- so their
 /// reference comes back where that value dies, not here.
 ///
-/// `:enum/make` belongs on this list for the same reason a FILL does, and it was left off it: the
-/// operator stores the fields it is given in the variant (`__enum_make__`,
+/// `:enum/make` belongs on this list for the same reason a construction does, and it was left off
+/// it: the operator stores the fields it is given in the variant (`__enum_make__`,
 /// src/builtin/operators/enum.cpp), so a counted handle among them is held by the enum. Read as an
 /// ordinary use, its reference came back at the node that made the enum, and a handle no other node
 /// read was released while the enum still held it -- the next operator to reach it through the
 /// variant read "the value is not a reference" (a `Ref` captured by a function the defunctionalizer
 /// lowered, read after the closure was made).
 ///
-/// A call that answers a stream or a closure belongs here for the reason the FILL does: the callee
-/// has not finished with the values it was handed. A generator's body runs on the pull, and the
-/// stream the call answered is the closure over the state the body writes, so the `box` a generator
-/// was given outlives the call that gave it -- `reading(box: state::Ref<int>)` answers `int..`, and
-/// the second pull's `state::set` on it read "the value is not a reference" while the first pull
-/// had worked. Read as an ordinary use, the one use of `state::ref(0)` in `main` was that call, so
-/// the box's only reference came back at it (`stream.generator`: `std::nvm`, `std::fvm` and
-/// `std::prl` failed; `std::jit` applied no row at that position and left the box alive, which is
-/// why the four disagreed). A `Func` node is a direct call and its value is the callee's return
+/// A call that answers a stream or a closure belongs here for the reason the construction does: the
+/// callee has not finished with the values it was handed. A generator's body runs on the pull, and
+/// the stream the call answered is the closure over the state the body writes, so the `box` a
+/// generator was given outlives the call that gave it -- `reading(box: state::Ref<int>)` answers
+/// `int..`, and the second pull's `state::set` on it read "the value is not a reference" while the
+/// first pull had worked. Read as an ordinary use, the one use of `state::ref(0)` in `main` was
+/// that call, so the box's only reference came back at it (`stream.generator`: `std::nvm`,
+/// `std::fvm` and `std::prl` failed; `std::jit` applied no row at that position and left the box
+/// alive, which is why the four disagreed). A `Func` node is a direct call and its value is the
+/// callee's return
 /// (`GCFuncBody`), which is what the test asks.
 ///
 /// A call that answers an ordinary value does not belong here: the callee has finished, so what it
@@ -1246,7 +1267,8 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
     if (node == nullptr) {
         return false;
     }
-    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction) {
+    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction ||
+        node->kind == GCNodeKind::Bind) {
         return true;
     }
     if (node->kind == GCNodeKind::Func) {
@@ -1428,7 +1450,7 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 /// The uses of every value, and route 4's "position of the last use" column.
 ///
 /// The rule is written out in the header; what this function adds is the one thing the edges have
-/// to be walked for: a JOIN's uses belong to the arms' values, because the JOIN hands on one of
+/// to be walked for: a merge's uses belong to the arms' values, because the merge hands on one of
 /// them, and only that arm's value is the one whose reference comes back.
 ///
 /// It is called from planStorageReuse, so that the last use
@@ -1451,11 +1473,14 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
 
     // The values each node carries: `{its own}` for a producer, the union of its inputs for a node
-    // that only carries a value on (a JOIN, a GATE, a port). A constant carries nothing: the
+    // that only carries a value on (a merge, a GATE, a port). A constant carries nothing: the
     // program holds it, and the graph neither takes nor gives it. A region's exit GATE carries only
     // what its **first** input carries: the normal inputs after it are the writes it waits on, and
     // `dataPredecessorsReadAsValues` says why that is not a use.
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1513,6 +1538,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // *that* dies. A read a gate takes to order a write is not one of these
     // (`dataPredecessorsReadAsValues`).
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1539,6 +1567,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // not a reference". Read in reverse topo order, because a packing node comes later in the order
     // than the values it packs, so a chain of packings settles in one pass.
     for (size_t idx = count; idx-- > 0;) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount || keptByProgram[value] != 0) {
             continue;
@@ -1559,6 +1590,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // Read in reverse topo order, so a packing node (later in the order than the values it packs)
     // has its own end computed first.
     for (size_t idx = count; idx-- > 0;) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t at = plan.topo[idx];
         if (at >= nodeCount) {
             continue;
@@ -1578,6 +1612,9 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     // packed, which is why `endOf` is read in reverse above; a value nothing reads has no such
     // position and says so instead of naming its own.
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount || carried[value].empty() || carried[value].front() != value) {
             continue;
@@ -1613,12 +1650,11 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
 /// whose round runs the use and does not make the value, because that is the last round the value
 /// must live through -- and `nullopt` when the use is not inside such a loop.
 ///
-/// A value a CALL or a FILL makes, whose hold has to be taken inside a loop's round, has a position
-/// before the loop that writes a row of it: the position is the loop's own (the paragraph above),
-/// so the shape is closed:
-/// `test/probe/refleak/call_box_loop_outer.cml` makes a box by a call *before* a loop, reads it on
-/// every round and by nothing after, and reads `created=1 released=1 live=0` on nvm, fvm, jit and
-/// prl (`call_box.cml` covers the call *inside* a round,
+/// A value a CALL or a construction makes, whose hold has to be taken inside a loop's round, has a
+/// position before the loop that writes a row of it: the position is the loop's own (the paragraph
+/// above), so the shape is closed: `test/probe/refleak/call_box_loop_outer.cml` makes a box by a
+/// call *before* a loop, reads it on every round and by nothing after, and reads `created=1
+/// released=1 live=0` on nvm, fvm, jit and prl (`call_box.cml` covers the call *inside* a round,
 /// `released=10 live=0`).
 ///
 /// What this function cannot answer, and what it leaves to the representation: a value a *round*
@@ -1749,12 +1785,15 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // The holds, one per reference taken beyond a value's own, by the position that takes it.
     std::vector<std::vector<gc_node_ref_t>> holds(count);
     for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
         const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount) {
             continue; // a node the plan does not run
         }
         // The values the table carries: `{its own}` for a producer, the union of its inputs for a
-        // carrier (a JOIN, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value can
+        // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value can
         // still be a counted handle that is a further holder of what it handed on
         // (`takesTheReferenceForItsValue`): `carried` says whose *uses* these are, and that is the
         // array for an element read, but the read holds the box too and the plan is where that
@@ -1965,26 +2004,22 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // The slot-to-node half of the same table, for the back ends that run bytecode: an instruction
     // has a destination slot where the node form has the node. The entry is the node whose rows run
     // where the instruction that writes `slot` runs, so it is filled for the kinds that have an
-    // instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    // COPY, an ACCS and a JOIN -- and not for a port or a GATE: both only carry another node's slot
-    // (the bytecode compile gives a GATE its producer's pc and compiles a PORT into nothing), so a
-    // lookup that found one of them would apply a row at the wrong place. Built once with the rows,
-    // and only for the positions that have one, so the run pays one array read on the operator's
-    // path and an empty table everywhere else.
+    // instruction of their own writing their own slot -- the operator, the two calls, a
+    // construction, a COPY, an ACCS and a merge -- and not for a port or a GATE: both only carry
+    // another node's slot (the bytecode compile gives a GATE its producer's pc and compiles a PORT
+    // into nothing), so a lookup that found one of them would apply a row at the wrong place. Built
+    // once with the rows, and only for the positions that have one, so the run pays one array read
+    // on the operator's path and an empty table everywhere else.
     const auto runsItsOwnInstruction = [&plan](size_t idx, GCNodeKind kind) {
         // The merge of a branch writes the branch's value; its head writes nothing of the value.
         if (plan.step[idx] != ExecStep::Node) {
             return plan.step[idx] == ExecStep::BranchMerge;
         }
-        // The four shaped operators each have an instruction of their own that writes their own
-        // slot, so they answer yes by shape (plan 2.3); the kinds below are the rest.
-        if (camel::execute::shapeOfKind(kind) != camel::execute::OperShape::None) {
-            return true;
-        }
         switch (kind) {
         case GCNodeKind::Oper:
         case GCNodeKind::Call:
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
             return true;
         default:
             return false;
@@ -2086,11 +2121,11 @@ bool isCountedHandle(camel::core::type::TypeCode code) noexcept {
 }
 
 /// Whether the plan says a back end runs the rows of `value`: the value is one the plan counts, so
-/// it has rows to run. The kind of node that makes it is not part of the answer: a CALL and a FILL
-/// make a value as an operator does, and every back end runs their position's rows where it runs
-/// the node (camel/execute/operator_call.h, `runNode`; exec_plan.cpp, `planRefRows`). The question
-/// this must *not* ask is the producing node's kind -- that was a leak: the rows of
-/// a box a call made were in the table, the balance read them, `found` counted the box, and no back
+/// it has rows to run. The kind of node that makes it is not part of the answer: a CALL and a
+/// construction make a value as an operator does, and every back end runs their position's rows
+/// where it runs the node (camel/execute/operator_call.h, `runNode`; exec_plan.cpp, `planRefRows`).
+/// The question this must *not* ask is the producing node's kind -- that was a leak: the rows of a
+/// box a call made were in the table, the balance read them, `found` counted the box, and no back
 /// end ever applied them.
 ///
 /// Two columns answer it and they are the two ways a value comes into this table: `refProducedAt`,
@@ -2322,6 +2357,52 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     plan->directCallArgOffsets.resize(count + 1, 0);
     plan->step.assign(count, ExecStep::Node);
     plan->branchAt.assign(count, ExecPlan::kNoBranch);
+    // A branch is in the order twice, with its arms between: where the arm is chosen (the head)
+    // and where the arms meet (the merge). The first position of a BRCH is its head, the last its
+    // merge.
+    {
+        // The slot in which a run keeps the arm each branch took: the plan's, found from the
+        // branches' order in the frame.
+        std::unordered_map<gc_node_ref_t, gc_slot_idx_t> choiceSlots;
+        for (const auto &[brch, slot] : graph.branchChoiceSlots()) {
+            choiceSlots.emplace(brch, slot);
+        }
+        std::unordered_map<gc_node_ref_t, uint32_t> branchOfHead;
+        for (size_t idx = 0; idx < count; ++idx) {
+            const gc_node_ref_t ref = plan->topo[idx];
+            const GCNode *node      = graph.node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Brch) {
+                continue;
+            }
+            const auto at = branchOfHead.find(ref);
+            if (at == branchOfHead.end()) {
+                branchOfHead.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
+                ExecBranch branch;
+                branch.brch       = ref;
+                branch.value      = ref;
+                branch.head       = static_cast<uint32_t>(idx);
+                branch.armCount   = graph.armCountOf(ref);
+                branch.choiceSlot = choiceSlots.at(ref);
+                plan->step[idx]   = ExecStep::BranchHead;
+                plan->branchIndexByNode.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
+                plan->branches.push_back(branch);
+            } else {
+                // The last position wins: an arm may hold a nested copy of the same node only if
+                // the graph is malformed, and the layout never makes one.
+                ExecBranch &branch = plan->branches[at->second];
+                branch.merge       = static_cast<uint32_t>(idx);
+                plan->step[idx]    = ExecStep::BranchMerge;
+            }
+        }
+        for (uint32_t at = 0; at < plan->branches.size(); ++at) {
+            const ExecBranch &branch = plan->branches[at];
+            ASSERT(
+                plan->step[branch.merge] == ExecStep::BranchMerge && branch.merge > branch.head,
+                "A branch in the execution plan must have its head and its merge.");
+            plan->branchAt[branch.head]  = at;
+            plan->branchAt[branch.merge] = at;
+        }
+    }
     plan->dataIndexByRef.resize(graph.nodeCount(), 0);
     plan->topoIndexByRef.assign(graph.nodeCount(), ExecPlan::kNotInPlan);
     for (size_t idx = 0; idx < count; ++idx) {
@@ -2338,11 +2419,10 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     plan->tailValueIsBranch =
         tailValueNode != nullptr && graph.view().isBranchValue(plan->tailValueRef);
     plan->tailValueTopoIndex = count;
-    for (size_t idx = 0; idx < count; ++idx) {
-        if (plan->topo[idx] == plan->tailValueRef) {
-            plan->tailValueTopoIndex = idx;
-            break;
-        }
+    if (plan->tailValueRef != kInvalidNodeRef &&
+        plan->topoIndexByRef[plan->tailValueRef] != ExecPlan::kNotInPlan) {
+        // The last position of the node: where its value is made.
+        plan->tailValueTopoIndex = plan->topoIndexByRef[plan->tailValueRef];
     }
     const bool anchorOk =
         plan->tailValueTopoIndex < count && camel::execute::hasOnlyTrivialRuntimeTailSuffixAfter(
@@ -2350,7 +2430,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
                                                 plan->topo,
                                                 plan->tailValueTopoIndex);
 
-    // A call whose result reaches the tail JOIN only through forwarding GATEs and nested JOINs
+    // A call whose result reaches the tail merge only through forwarding GATEs and nested merges
     // is still in tail position.
     const std::vector<gc_node_ref_t> tailBranchArmValues =
         anchorOk && plan->tailValueIsBranch
@@ -2358,6 +2438,13 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
             : std::vector<gc_node_ref_t>{};
 
     const camel::execute::BranchArmEntries armEntries(graph, plan->topo);
+    for (ExecBranch &branch : plan->branches) {
+        branch.armBegin = static_cast<uint32_t>(plan->branchArmEntries.size());
+        for (size_t arm = 0; arm < branch.armCount; ++arm) {
+            plan->branchArmEntries.push_back(armEntries.entry(branch.brch, arm));
+            plan->branchArmTails.push_back(armEntries.tail(branch.brch, arm));
+        }
+    }
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t ref = plan->topo[idx];
         const GCNode *node      = graph.node(ref);
@@ -2365,31 +2452,6 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
             plan->dataIndexByRef[ref] = node->dataIndex;
         }
         plan->directCallArgOffsets[idx]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-        if (node && node->kind == GCNodeKind::Brch) {
-            const camel::graph::NodeRef value = graph.view().branchValueOf(ref);
-            ASSERT(
-                value != camel::graph::kNoNode &&
-                    plan->topoIndexByRef[value] != ExecPlan::kNotInPlan,
-                "A branch in the execution plan must have its value node in the plan too.");
-            ExecBranch branch;
-            branch.brch       = ref;
-            branch.value      = value;
-            branch.head       = static_cast<uint32_t>(idx);
-            branch.merge      = plan->topoIndexByRef[value];
-            branch.armCount   = graph.armCountOf(ref);
-            branch.armBegin   = static_cast<uint32_t>(plan->branchArmEntries.size());
-            branch.choiceSlot = node->dataIndex;
-            for (size_t arm = 0; arm < branch.armCount; ++arm) {
-                plan->branchArmEntries.push_back(armEntries.entry(ref, arm));
-                plan->branchArmTails.push_back(armEntries.tail(ref, arm));
-            }
-            const uint32_t at            = static_cast<uint32_t>(plan->branches.size());
-            plan->step[branch.head]      = ExecStep::BranchHead;
-            plan->step[branch.merge]     = ExecStep::BranchMerge;
-            plan->branchAt[branch.head]  = at;
-            plan->branchAt[branch.merge] = at;
-            plan->branches.push_back(branch);
-        }
         if (!node || node->kind != GCNodeKind::Func) {
             continue;
         }

@@ -540,7 +540,7 @@ expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
-desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an order edge -- the front end's own, which a splice copies and a commit asks about."
+desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an edge -- an order edge, or the data edge of the value an arm hands on: the front end's own, which a splice copies and a commit asks about."
 kind = "behavior"
 case = "../../../cases/opt/effects/statement_before_branch_is_ordered.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -558,7 +558,9 @@ verify_script = '''
   assert(prints.length === 2, 'expected the body print and the arm print: ' + JSON.stringify(prints.map(n => n.label)))
   const statement = prints.find(n => n.region === undefined)
   assert(statement !== undefined, 'no print stands in the body block: ' + JSON.stringify(prints.map(n => [n.id, n.region])))
-  const orders = (graph.edges || []).filter(e => e.kind === 'order')
+  // The branch is one node that reads the value of each arm, so a statement whose value an arm
+  // hands on is joined to it by that data edge; any other statement by an order edge.
+  const orders = (graph.edges || []).filter(e => e.kind === 'order' || e.kind === 'normal')
   const joined = orders.some(e =>
     (e.source === statement.id && e.target === branch.id) ||
     (e.source === branch.id && e.target === statement.id))

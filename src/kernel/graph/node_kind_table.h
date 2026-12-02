@@ -52,6 +52,9 @@ enum class PortGroupId : uint8_t {
     Callee,
     /// What a BRCH chooses by: a bool, or the value a `match` is matched against.
     Selector,
+    /// The value each arm of a BRCH hands it, in the arms' order: the branch's value is the one of
+    /// the arm taken.
+    ArmResults,
     /// The values the cases of a `match` compare with, in the order they are written.
     CaseValues,
     /// The collection a For or ForWhile loop walks.
@@ -148,7 +151,8 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
     case NodeKind::Oper:
     case NodeKind::Func:
         return makeInfo(
-            false, {{PortGroupId::Args, N, kPortRest}, {PortGroupId::ContextArgs, C, kPortRest}});
+            false,
+            {{PortGroupId::Args, N, kPortRest}, {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Call:
         return makeInfo(
             false,
@@ -157,7 +161,10 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Brch:
         return makeInfo(
-            true, {{PortGroupId::Selector, N, 1}, {PortGroupId::CaseValues, C, kPortRest}});
+            true,
+            {{PortGroupId::Selector, N, 1},
+             {PortGroupId::ArmResults, N, kPortRest},
+             {PortGroupId::CaseValues, C, kPortRest}});
     case NodeKind::Loop:
         return makeInfo(
             true,
@@ -168,10 +175,12 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::RoundPort, C, 1}});
     case NodeKind::Each:
         return makeInfo(
-            true, {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}});
+            true,
+            {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}});
     case NodeKind::Gate:
         return makeInfo(
-            false, {{PortGroupId::Value, N, 1}, {PortGroupId::RegionWrites, N, kPortRest}});
+            false,
+            {{PortGroupId::Value, N, 1}, {PortGroupId::RegionWrites, N, kPortRest}});
     case NodeKind::Data:
     case NodeKind::Port:
     case NodeKind::Bind:
@@ -192,8 +201,8 @@ struct PortRange {
 
 /// The range of `group` in a node of `kind` whose two runs hold `normCount` and `withCount`
 /// inputs. The rest group of a run takes what the fixed groups leave.
-constexpr PortRange portRangeOf(
-    NodeKind kind, PortGroupId group, size_t normCount, size_t withCount, PortShape shape) {
+constexpr PortRange
+portRangeOf(NodeKind kind, PortGroupId group, size_t normCount, size_t withCount, PortShape shape) {
     const NodeKindInfo info = kindInfo(kind);
     PortRange result;
     for (const PortGroup run : {PortGroup::Normal, PortGroup::Context}) {
@@ -209,9 +218,9 @@ constexpr PortRange portRangeOf(
             if (decl.run != run || !detail::groupIsThere(decl, shape)) {
                 continue;
             }
-            const size_t count =
-                decl.count != kPortRest ? decl.count
-                                        : (runLength > fixedTotal ? runLength - fixedTotal : 0);
+            const size_t count = decl.count != kPortRest
+                                     ? decl.count
+                                     : (runLength > fixedTotal ? runLength - fixedTotal : 0);
             if (decl.id == group) {
                 result.run     = run;
                 result.first   = at;
@@ -227,10 +236,7 @@ constexpr PortRange portRangeOf(
 
 /// The group `group` of the two runs `norm` and `with` of a node of `kind`.
 inline std::span<const NodeRef> portsIn(
-    NodeKind kind,
-    PortGroupId group,
-    std::span<const NodeRef> norm,
-    std::span<const NodeRef> with,
+    NodeKind kind, PortGroupId group, std::span<const NodeRef> norm, std::span<const NodeRef> with,
     PortShape shape = {}) {
     const PortRange range = portRangeOf(kind, group, norm.size(), with.size(), shape);
     if (!range.present) {
@@ -251,7 +257,11 @@ inline std::span<const NodeRef> portsOf(const GraphView &view, NodeRef ref, Port
     const PortShape shape =
         kind == NodeKind::Loop ? PortShape::ofLoop(view.loopFormOf(ref).kind) : PortShape{};
     return portsIn(
-        kind, group, view.inputs(ref, PortGroup::Normal), view.inputs(ref, PortGroup::Context), shape);
+        kind,
+        group,
+        view.inputs(ref, PortGroup::Normal),
+        view.inputs(ref, PortGroup::Context),
+        shape);
 }
 
 } // namespace camel::graph

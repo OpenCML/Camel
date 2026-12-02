@@ -14,6 +14,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 
 #include <algorithm>
@@ -131,25 +132,22 @@ std::optional<type::Type *> operResultType(const GraphDraft &draft, gc_node_ref_
     }
 }
 
-std::optional<type::Type *> accsResultType(const GraphDraft &draft, gc_node_ref_t id) {
-    const auto inputs = draft.normInputsOf(id);
-    if (inputs.empty()) {
-        return std::nullopt;
-    }
-    type::Type *source = typeOf(draft, inputs.front());
-    const auto *accs   = reinterpret_cast<const GCAccsBody *>(draft.payloadOf(id).data());
+/// The type a member read has when the value it reads has the type it has now.
+std::optional<type::Type *>
+memberReadResultType(const GraphDraft &draft, const camel::runtime::MemberRead &read) {
+    type::Type *source = typeOf(draft, read.value);
     if (!source) {
         return std::nullopt;
     }
-    if (accs->accsKind == GCAccsKind::TupleIndex && source->code() == type::TypeCode::Tuple) {
+    if (read.kind == MemberKind::TupleIndex && source->code() == type::TypeCode::Tuple) {
         auto *tuple = static_cast<type::TupleType *>(source);
-        if (accs->value < tuple->size()) {
-            return tuple->typeAt(accs->value);
+        if (read.place < tuple->size()) {
+            return tuple->typeAt(read.place);
         }
     }
-    if (accs->accsKind == GCAccsKind::StructKey && source->code() == type::TypeCode::Struct) {
+    if (read.kind == MemberKind::StructKey && source->code() == type::TypeCode::Struct) {
         auto *strct = static_cast<type::StructType *>(source);
-        if (const auto field = strct->findField(accs->key())) {
+        if (const auto field = strct->findField(read.key)) {
             return strct->typeAt(*field);
         }
     }
@@ -158,12 +156,6 @@ std::optional<type::Type *> accsResultType(const GraphDraft &draft, gc_node_ref_
 
 std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_t id) {
     const auto *h = draft.header(id);
-    // A copy has the type of the value it copies; asked of its shape rather than its kind
-    // (`camel/runtime/oper_shape.h`).
-    if (camel::runtime::shapeOfKind(h->kind) == camel::ops::OperShape::Clone) {
-        const auto inputs = draft.normInputsOf(id);
-        return inputs.empty() ? std::nullopt : std::optional(typeOf(draft, inputs.front()));
-    }
     switch (h->kind) {
     case GCNodeKind::Data: {
         const auto value = staticSlotOf(draft, id);
@@ -173,6 +165,11 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         return camel::core::ValueTypeRefinerRegistry::instance().refine(*value, h->dataType);
     }
     case GCNodeKind::Oper:
+        // A member read's type is the member's, which the operator's signature cannot say (its
+        // result is a type variable the `with` argument settles).
+        if (const auto read = camel::runtime::memberReadOf(draft, id)) {
+            return memberReadResultType(draft, *read);
+        }
         return operResultType(draft, id);
     case GCNodeKind::Gate: {
         // The **first** input is the value a gate forwards (design principles 3.1).
@@ -182,13 +179,13 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         const auto inputs = draft.normInputsOf(id);
         return inputs.empty() ? std::nullopt : std::optional(typeOf(draft, inputs.front()));
     }
-    case GCNodeKind::Accs:
-        return accsResultType(draft, id);
-    case GCNodeKind::Join: {
-        const auto arms = draft.withInputsOf(id);
-        if (arms.empty()) {
+    case GCNodeKind::Brch: {
+        // The arms' values follow the selector in the branch's norm inputs.
+        const auto inputs = draft.normInputsOf(id);
+        if (inputs.size() < 2) {
             return std::nullopt;
         }
+        const auto arms   = inputs.subspan(1);
         type::Type *first = typeOf(draft, arms.front());
         for (gc_node_ref_t arm : arms) {
             if (typeOf(draft, arm) != first) {

@@ -57,16 +57,6 @@ const char *shapeText(camel::execute::OperShape shape) {
     return "none";
 }
 
-/// The kind's name as the reading prints it, or nullptr for a kind this pass does not read. The
-/// name is the shape's own (`shapeName`), which is what the rest of the tree prints for the four:
-/// the kind a node was built as and the operator a call names are the same four names.
-std::string_view kindFormName(GCNodeKind kind) {
-    const camel::execute::OperShape shape = camel::execute::shapeOfKind(kind);
-    return shape == camel::execute::OperShape::None
-               ? std::string_view{}
-               : std::string_view{camel::execute::shapeName(shape)};
-}
-
 /// The form of an OPER node, when it calls one of the four operations. The shape is the one the
 /// operator's record states, asked by the operator the node names: a name table here would be a
 /// second reading of the registrations that state the shapes.
@@ -193,9 +183,7 @@ OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             }
             const gc_node_ref_t ref = it.ref();
             std::string form;
-            if (const std::string_view kindForm = kindFormName(node->kind); !kindForm.empty()) {
-                form = std::format("kind={}", kindForm);
-            } else if (node->kind == GCNodeKind::Oper) {
+            if (node->kind == GCNodeKind::Oper) {
                 form = operFormOf(*graph, ref, node);
             }
             if (form.empty()) {

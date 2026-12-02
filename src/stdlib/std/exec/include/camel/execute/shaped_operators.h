@@ -10,21 +10,14 @@
  * header to ask it. This header re-exports those names, so the back ends, the analyses and the
  * passes that already ask `camel::execute::shapeOfOperation` keep asking it, of one implementation.
  *
- * The two questions, and why they are two:
+ * `shapeOfOperation` answers *which of the four operations a node performs*: it asks the operator
+ * record an OPER node names (`:op/cast`, `:op/copy`, `:op/fill`, `:op/access`, `:op/access_key`,
+ * whose shapes are stated where those operators are registered). A classification, an analysis and
+ * a plan ask this. A reader about to take a construction's template and values or a member read's
+ * place out of the operands asks `fillPayloadOf` / `memberReadOf` (camel/runtime/node_operator.h),
+ * which also say whether the call has the declared layout.
  *
- *   - `shapeOfOperation` answers *which of the four operations a node performs*, for both forms: it
- *     asks the operator record an OPER node names (`:op/cast`, `:op/copy`, `:op/fill`,
- * `:op/access`,
- *     `:op/access_key`, whose shapes are stated where those operators are registered), and reads
- * the kind for a node of one of the four kinds, which is what the front end still builds. A
- *     classification, an analysis and a plan ask this.
- *   - `shapeOfKind` / `shapeOfNode` answer the other question: which kind's body a node carries.
- *     That is what a reader of the payload is asking, since those bytes are the kinds' payloads
- *     (a construction's `GCFillBody`, an access's `GCAccsBody`). An OPER node answers None there,
- *     and that is not a gap: its payload is the operator's record. Asking `shapeOfOperation` and
- *     then reading a fill body is how a `:op/fill` call comes to be read as a construction: its
- *     slot count is then taken from an operator id and its `slots()` points anywhere.
- *   - `runShapedOperator` is the fast path a frame-running back end takes for one of the four:
+ * `runShapedOperator` is the fast path a frame-running back end takes for one of the four:
  *     the node VM, the macro evaluator and the parallel scheduler's linear path all call it
  *     instead of writing their own arm. What it does with the value -- compute it, write the
  *     node's slot and return it -- is the same in all three, and that is the operator's
@@ -32,8 +25,8 @@
  *     failed checked conversion at the node) keeps that policy in its own call site, around this
  *     call.
  *
- * A back end that emits code rather than running a frame (std::fvm, std::cpp) asks `shapeOfNode`
- * for the shape and emits from it; the emitted bytes are that back end's own, because only it
+ * A back end that emits code rather than running a frame (std::fvm, std::cpp) asks the shape and
+ * emits from it; the emitted bytes are that back end's own, because only it
  * knows its instruction set.
  *
  * **No name table.** Every reader asks the record (`camel/runtime/oper_shape.h`), by the operator a
@@ -50,6 +43,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/oper_shape.h"
+#include "camel/runtime/program.h"
 
 #include <string_view>
 
@@ -58,8 +52,6 @@ namespace camel::execute {
 using camel::ops::OperShape;
 using camel::ops::shapeName;
 using camel::ops::takesItsOperandAsItsType;
-using camel::runtime::shapeOfKind;
-using camel::runtime::shapeOfNode;
 using camel::runtime::shapeOfOperation;
 
 /// What a back end does with a fault a conversion raises is the back end's own failure model and
@@ -88,5 +80,17 @@ slot_t runShapedOperator(
 slot_t runShapedOperator(
     const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t node,
     camel::core::context::Frame &frame);
+
+/// Runs a BIND node: creates the function value of the graph the node names, closed over the
+/// values of its context inputs (capture k fills slot k of the closure), writes it to the node's
+/// slot and returns it. `program` is the program the running graph belongs to.
+slot_t runBind(
+    const camel::runtime::Program &program, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecNode &node, camel::core::context::Frame &frame);
+
+/// The same for a caller that walks the graph's nodes itself rather than the plan's records.
+slot_t runBind(
+    const camel::runtime::Program &program, const camel::runtime::GCGraph &graph,
+    camel::runtime::gc_node_ref_t ref, camel::core::context::Frame &frame);
 
 } // namespace camel::execute

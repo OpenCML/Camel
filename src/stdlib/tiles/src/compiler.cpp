@@ -20,6 +20,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/ops/registry.h"
@@ -605,20 +606,14 @@ class Compiler {
                 if (!ins.empty())
                     out = eval(f, ins.front());
                 break;
-            case rt::GCNodeKind::Brch:
+            case rt::GCNodeKind::Brch: {
                 if (!g->withInputsOf(id).empty())
                     throw UnsupportedComputation("tiles match lowering is not implemented");
-                out = eval(f, ins.front());
-                if (!out.constant || !std::holds_alternative<bool>(*out.constant))
-                    throw UnsupportedComputation(
-                        "tiles branch condition must be a boolean known when specializing");
-                break;
-            case rt::GCNodeKind::Join: {
                 const auto condition = eval(f, ins.front());
                 if (!condition.constant || !std::holds_alternative<bool>(*condition.constant))
                     throw UnsupportedComputation(
-                        "tiles join requires a specialized boolean branch");
-                const auto arms  = g->withInputsOf(id);
+                        "tiles branch condition must be a boolean known when specializing");
+                const auto arms  = g->view().armResultsOf(id);
                 const size_t arm = std::get<bool>(*condition.constant) ? 0 : 1;
                 if (arms.size() != 2)
                     throw std::runtime_error("tiles boolean branch needs two arms");
@@ -650,38 +645,6 @@ class Compiler {
                 for (auto input : ins)
                     norm.push_back(eval(f, input));
                 out = call(fn.function, with, norm, fn.fields, fn.functionProgram);
-                break;
-            }
-            case rt::GCNodeKind::Fill: {
-                if (node->dataType()->code() != ty::TypeCode::Tuple &&
-                    node->dataType()->code() != ty::TypeCode::Struct &&
-                    node->dataType()->code() != ty::TypeCode::Function)
-                    throw std::runtime_error(
-                        "tiles supports only tuple/struct aggregate construction");
-                out               = eval(f, ins.front());
-                const auto slots  = g->nodeBodyAs<rt::GCFillBody>(id)->slots();
-                const auto values = g->withInputsOf(id);
-                if (slots.size() != values.size())
-                    throw std::runtime_error("aggregate fill arity mismatch");
-                for (size_t i = 0; i < slots.size(); ++i)
-                    out.fields.at(slots[i]) = eval(f, values[i]);
-                out.type = node->dataType();
-                break;
-            }
-            case rt::GCNodeKind::Accs: {
-                auto value         = eval(f, ins.front());
-                const auto *access = g->nodeBodyAs<rt::GCAccsBody>(id);
-                size_t index       = access->value;
-                if (access->accsKind == rt::GCAccsKind::StructKey) {
-                    if (value.type->code() != ty::TypeCode::Struct)
-                        throw std::runtime_error("expected struct aggregate");
-                    auto field =
-                        static_cast<ty::StructType *>(value.type)->findField(access->key());
-                    if (!field)
-                        throw std::runtime_error("missing struct field");
-                    index = *field;
-                }
-                out = value.fields.at(index);
                 break;
             }
             case rt::GCNodeKind::Oper: {
@@ -727,8 +690,7 @@ class Compiler {
                 // template the value is made from, and the i-th operand after it fills component
                 // i of that template (builder_helpers.h, constructionValuesOf). No element is
                 // computed, so this is a value the region already holds.
-                if (shape == camel::ops::OperShape::Construction &&
-                    kernelArguments.with.empty() && !kernelArguments.norm.empty()) {
+                if (shape == camel::ops::OperShape::Construction) {
                     if (node->dataType()->code() != ty::TypeCode::Tuple &&
                         node->dataType()->code() != ty::TypeCode::Struct &&
                         node->dataType()->code() != ty::TypeCode::Function)
@@ -737,11 +699,15 @@ class Compiler {
                                 "' constructs an aggregate this back end does not have",
                             std::string(uri),
                             UnsupportedComputation::Reason::Shape);
-                    Value constructed = eval(f, kernelArguments.norm.front());
-                    for (size_t i = 1; i < kernelArguments.norm.size(); ++i) {
-                        if (i - 1 >= constructed.fields.size())
+                    const auto built = rt::fillPayloadOf(*g, id);
+                    if (!built)
+                        throw std::runtime_error("aggregate fill without a template");
+                    Value constructed = eval(f, built->tmpl);
+                    for (size_t i = 0; i < built->values.size(); ++i) {
+                        const size_t slot = static_cast<size_t>(built->slots[i]);
+                        if (slot >= constructed.fields.size())
                             throw std::runtime_error("aggregate fill arity mismatch");
-                        constructed.fields[i - 1] = eval(f, kernelArguments.norm[i]);
+                        constructed.fields[slot] = eval(f, built->values[i]);
                     }
                     constructed.type = node->dataType();
                     out              = constructed;

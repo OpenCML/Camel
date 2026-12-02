@@ -91,13 +91,6 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
     if (header && header->kind == GCNodeKind::Port) {
         j["portName"] = graph->nodePortName(node);
     }
-    if (header && header->kind == GCNodeKind::Accs) {
-        const auto *body = reinterpret_cast<const camel::runtime::GCAccsBody *>(
-            graph->view().payloadOf(nodeId).data());
-        if (body->accsKind == camel::runtime::GCAccsKind::StructKey) {
-            j["accsKey"] = std::string(body->key());
-        }
-    }
     if (header && header->kind == GCNodeKind::Func) {
         if (auto callee = graph->funcTarget(node)) {
             j["funcGraphId"] = camel::runtime::toText(callee->graphId());

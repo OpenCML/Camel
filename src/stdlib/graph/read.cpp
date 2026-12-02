@@ -43,6 +43,7 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <map>
@@ -342,7 +343,7 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The node the graph hands its value out of: the node a graph returns, a port for a function that
-/// returns a parameter, the `JOIN` a body's branches end at. A graph that hands nothing out has no
+/// returns a parameter, the `merge` a body's branches end at. A graph that hands nothing out has no
 /// node to put anything in the place of, so there is nothing to read there: that is a fault where
 /// `exit` is written (a step that fails where it is written produces a fault, and the block
 /// boundary of an `edit` turns it into an error value), not a null a caller has to remember to
@@ -1234,8 +1235,9 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
                  {graph.normInputsOf(at), graph.withInputsOf(at)}) {
                 work.insert(work.end(), run.begin(), run.end());
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(at)) {
-                work.push_back(edge.pred);
+            for (const camel::graph::NodeRef pred :
+                 graph.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+                work.push_back(pred);
             }
         }
     }

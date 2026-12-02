@@ -102,7 +102,7 @@ subgraph main {
     FILL (d: int) => int!;                        // the closure: the graph with the callee
     DATA 0;
     CALL : int!;                                  // calls the closure, which calls the marked node
-    ...                                           // BRCH/JOIN of `!! -1` (29, section 3.1)
+    ...                                           // BRCH of `!! -1` (29, section 3.1)
 }
 ```
 

@@ -15,7 +15,7 @@
  * `(float, (float) => float)` pair -- a value and the pullback that goes with it -- is rebuilt
  * with that tuple replaced by an `enum` type that has one variant carrying the same tuple. Only
  * types change; no node is added, removed or rewritten. The commit's validators are what proves
- * the JOIN of a branch and its two arms, the signature of the function and the call that reads it
+ * the merge of a branch and its two arms, the signature of the function and the call that reads it
  * all agree after the swap: a substitution that reached only some of them is refused there.
  */
 

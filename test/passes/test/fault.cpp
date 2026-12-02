@@ -60,10 +60,8 @@ const camel::runtime::Program *breakFirstBranchOfMain(
             if (!header || header->kind != GCNodeKind::Brch) {
                 continue;
             }
-            const auto join = reinterpret_cast<const camel::runtime::DraftBrchPayload *>(
-                                  draft.payloadOf(id).data())
-                                  ->join;
-            breakBranch(transaction, id, join);
+            // The branch is its own value node: the two arguments name one node.
+            breakBranch(transaction, id, id);
             return session.commit();
         }
     }
@@ -81,8 +79,10 @@ LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostrea
            camel::runtime::gc_node_ref_t brch,
            camel::runtime::gc_node_ref_t join) {
             auto &draft = transaction.edit();
-            // A node that runs because of the BRCH and that no arm's result depends on.
+            // A node of the first arm that waits on the BRCH, which in turn waits on it: the branch
+            // reads the results of its arms, so nothing in an arm may wait on the branch.
             const auto stray = anchorNode(transaction);
+            draft.setNodeRegion(stray, draft.armRegionOf(brch, 0));
             draft.appendInput(camel::runtime::DraftEdgeKind::Order, stray, brch);
             draft.appendInput(camel::runtime::DraftEdgeKind::Order, join, stray);
         });
@@ -98,7 +98,7 @@ ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostre
            camel::runtime::gc_node_ref_t join) {
             auto &draft = transaction.edit();
             // The second arm's result now depends on the first arm's.
-            const auto tails = draft.withInputsOf(join);
+            const auto tails = draft.view().armResultsOf(join);
             if (tails.size() >= 2 && tails[0] != tails[1]) {
                 const auto first = tails[0], second = tails[1];
                 draft.appendInput(camel::runtime::DraftEdgeKind::Order, second, first);

@@ -161,23 +161,60 @@ function Get-CamelEnvAssignments {
     return @{ Text = $text; Problem = '' }
 }
 
-# The base a `-AsMerge` run reads against: the merge base of the branch's HEAD and the integration
-# tip, which must be that tip itself. A branch not rebased on the current tip reads a tree the merge
-# would not have, so its reading cannot stand for the merge's: it is refused here, before anything is
-# sent to the host (which holds the branch's commits, not a tip the branch does not contain).
-# Returns `@{ Base = <commit>; Problem = '' }`, or an empty Base and the reason.
+# The tree a `-AsMerge` run reads: the branch's tip when the integration tip is already under it, and
+# otherwise a merge of that branch onto that tip, made here as a commit and read on the host.
+#
+# `-AsMerge` means "read on the tree the merge would have". The tip moves every few minutes and a mirror
+# is always a step behind, so "the branch must already contain the tip" cannot be met for long and is not
+# required: the merge is made by this function, on the tip as it stands when the run starts, and only a
+# conflict or a branch left more than a day behind refuses. The merge is made in the object database, not
+# in the checkout -- `merge-tree --write-tree` gives the tree the merge would have, `commit-tree` makes
+# it a merge commit with the tip as first parent and the branch as second -- so the checkout is never
+# moved and nothing has to be reset afterwards.
+#
+# Returns `@{ Base; Merge; Reading; Problem }`: `Base` is the tip the reading is measured against,
+# `Merge` the commit the reading is taken on ('' when the branch already has the tip), `Reading` the one
+# phrase a transcript can show for which tree was read, and `Problem` the sentence that refuses.
 function Get-CamelAsMergeBase {
     param([string]$Path, [string]$Ref)
     $tip = (@(git -C $Path rev-parse --verify --quiet "$Ref^{commit}" 2>$null) | Select-Object -First 1)
     if (-not $tip) {
-        return @{ Base = ''; Problem = "-AsMerge: cannot read $Ref here; fetch it, then rebase onto it. What a merge would read is unknown, so nothing is selected." }
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: cannot read $Ref here; fetch it. What a merge would read is unknown, so nothing is selected." }
     }
-    $mergeBase = (@(git -C $Path merge-base HEAD $tip 2>$null) | Select-Object -First 1)
-    if ($mergeBase -ne $tip) {
-        $shown = if ($mergeBase) { $mergeBase.Substring(0, 12) } else { 'none' }
-        return @{ Base = ''; Problem = "-AsMerge: rebase onto the current integration tip first (base $shown, tip $($tip.Substring(0, 12))). A branch that is not on the tip reads a tree the merge would not have." }
+    $head = (@(git -C $Path rev-parse HEAD 2>$null) | Select-Object -First 1)
+    if (-not $head) {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = '-AsMerge: HEAD does not resolve to a commit here, so there is no branch side of the merge to read.' }
     }
-    return @{ Base = $tip; Problem = '' }
+    git -C $Path merge-base --is-ancestor $tip $head 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        return @{ Base = $tip; Merge = ''; Reading = "the branch tip $($head.Substring(0, 12)) (it already contains $($tip.Substring(0, 12)))"; Problem = '' }
+    }
+    $tipTime = [long](@(git -C $Path log -1 --format=%ct $tip 2>$null) | Select-Object -First 1)
+    $headTime = [long](@(git -C $Path log -1 --format=%ct $head 2>$null) | Select-Object -First 1)
+    if ($tipTime -gt 0 -and $headTime -gt 0 -and ($tipTime - $headTime) -gt 86400) {
+        $behind = [math]::Floor(($tipTime - $headTime) / 86400)
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the branch tip $($head.Substring(0, 12)) is $behind day(s) older than the tip $($tip.Substring(0, 12)); rebase onto the current tip and read again. A merge of a branch that far behind reads a tree nobody would land." }
+    }
+    $merged = @(git -C $Path merge-tree --write-tree --name-only $tip $head 2>&1)
+    $tree = if ($merged.Count -gt 0) { "$($merged[0])".Trim() } else { '' }
+    if ($LASTEXITCODE -ne 0) {
+        $conflicts = @()
+        for ($k = 1; $k -lt $merged.Count; $k += 1) {
+            $line = "$($merged[$k])".Trim()
+            if ($line -eq '') { break }
+            $conflicts += $line
+        }
+        $named = if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { 'none named' }
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the branch does not merge onto the tip $($tip.Substring(0, 12)); the conflicted path(s): $named. Resolve them, then read again." }
+    }
+    if ($tree -notmatch '^[0-9a-f]{40}$') {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: git merge-tree named no tree for the merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)), so what the merge would read is unknown." }
+    }
+    $merge = (@(git -C $Path commit-tree $tree -p $tip -p $head -m "Merge $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)): the tree a -AsMerge reading is taken on" 2>$null) | Select-Object -First 1)
+    if (-not $merge) {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)) could not be written, so what it would read is unknown." }
+    }
+    return @{ Base = $tip; Merge = "$merge".Trim(); Reading = "merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12))"; Problem = '' }
 }
 
 # The base a `-Changed` run (and the change-scoped checks of a plan run) measure against.
@@ -212,6 +249,32 @@ function Get-CamelChangedBase {
     return @{ Ref = ''; Problem = '' }
 }
 
+# A run that ends with nothing built has no reading to show, and `state=read` in its summary said
+# otherwise: `read` is the state of a run that got its readings, and a run whose plan never started
+# because nothing was built must not borrow the word. The three ways "nothing was built" differ in what
+# a caller does next, so the state names which one it was:
+#
+#   build-failed        the build ran and failed -- the exit code is the build's, the plan never ran;
+#   build-cancelled     a build was running or waiting and the run was ended before it finished;
+#   build-not-requested -NoBuild asked for no build, and there was no earlier build of this tree to read;
+#   build-not-made      nothing built by this run, and none of the above said why.
+#
+# Answers `@{ State; Sentence }`: the state goes where `state=read` used to, and the sentence says the
+# same thing in words, because a state word alone is what misled two lanes in one night.
+function Get-CamelNotBuiltState {
+    param([switch]$BuildFailed, [int]$BuildExit = -1, [switch]$Cancelled, [switch]$NotRequested)
+    if ($BuildFailed) {
+        $why = if ($BuildExit -ge 0) { "exit $BuildExit" } else { 'no exit code read' }
+        return @{ State = 'build-failed'; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
+    }
+    if ($Cancelled) {
+        return @{ State = 'build-cancelled'; Sentence = 'state=build-cancelled: a build was running or waiting and this run ended before it finished, so no plan ran and nothing here is a reading' }
+    }
+    if ($NotRequested) {
+        return @{ State = 'build-not-requested'; Sentence = 'state=build-not-requested: -NoBuild asked for no build and this tree has no build to read, so no plan ran and nothing here is a reading' }
+    }
+    return @{ State = 'build-not-made'; Sentence = 'state=build-not-made: this run built nothing, so no plan ran and nothing here is a reading' }
+}
 # The layer a `-AsMerge` run reads: the merge selection's own, asked of the file that owns it
 # (`scripts/lib/merge-selection.mjs`, `MERGE_TIER`) rather than written here a second time. A copy of
 # the layer in this script would be a second authority for it, and a merge reading is exactly the
