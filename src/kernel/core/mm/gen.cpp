@@ -733,12 +733,18 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
         anyFreshOld_.store(true, std::memory_order_release);
     }
     // Large objects never exhaust a space, so pace their reclamation by volume:
-    // once the budget is spent, ask for a major collection at the next safepoint.
+    // once the budget is spent, ask for a major collection at the next safepoint. The request is
+    // made once per pending collection, as allocElderUnlocked() makes it: a program whose arrays
+    // are hundreds of megabytes spends the budget on every large allocation after the first, and
+    // asking again for a collection that is already pending asks for nothing new -- it only counts
+    // the same pressure again in deferredCollections.
     largeBytesSinceSweep_ += payloadSize;
     stats_.largeBytesAllocated += payloadSize;
     stats_.largeHighWaterMark =
         std::max(stats_.largeHighWaterMark, largeLiveBytes_ + largeBytesSinceSweep_);
-    if (largeBytesSinceSweep_ + blockBytesGrowthUnlocked() >= largeObjBudget_) {
+    if (largeBytesSinceSweep_ + blockBytesGrowthUnlocked() >= largeObjBudget_ &&
+        pendingSafepointCollection_ != CollectionKind::Major &&
+        pendingSafepointCollection_ != CollectionKind::MinorAndMajor) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseLargeBudget);
     }
     return ptr;

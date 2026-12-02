@@ -87,16 +87,23 @@ void installStatsAtExit() {
     });
 }
 
+// The floor under the volume-paced large-object budget and under the block bytes promoted to the
+// elder space (--gc large_budget_mb). It is a floor: a program whose live volume is large already
+// collects on `growth_percent` of it. On a program that allocates hundreds of megabytes a second
+// into arrays the birth space never holds, the floor is the trigger by itself, and at 4 MB it asks
+// for a world stop every handful of milliseconds.
 size_t largeObjectBudget() {
     const size_t megabytes = selectedSizing.largeBudgetMb;
-    return (megabytes != 0 ? megabytes : 4) * 1024 * 1024;
+    return (megabytes != 0 ? megabytes : 64) * 1024 * 1024;
 }
 
-// Growth of the large-object space between two collections, in percent of what the last sweep
-// left (--gc growth_percent).
+// Growth of a paced space between two collections, in percent of what the last sweep left alive
+// (--gc growth_percent): the budget above its floor is this share of the live volume, so a program
+// is collected once per that share of what it allocates and holds at most that share more than it
+// holds alive.
 size_t largeObjectGrowthPercent() {
     const size_t percent = selectedSizing.growthPercent;
-    return percent != 0 ? percent : 100;
+    return percent != 0 ? percent : 400;
 }
 
 /// The collection a stress point performs, as `--gc-stress kind=...` names it.
@@ -246,11 +253,14 @@ GenerationalAllocatorWithGC &autoSpace() {
         // Safepoint poisoning is a mode of the moving collector, so it turns it on.
         const bool youngCopying = collectorMode() == CollectorMode::Generational;
         autoSpaceCreated.store(true, std::memory_order_release);
-        // The birth space (--gc nursery_mb, default 4). Untouched pages cost nothing, so the
-        // mark-sweep collector, which does not use it, does not pay for it.
+        // The birth space (--gc nursery_mb, default 64). Untouched pages cost nothing, so the
+        // mark-sweep collector, which does not use it, does not pay for it. The minor trigger fires
+        // at `minorGCTriggerRatio` of this size, so the birth space is also the floor under how
+        // often a minor collection happens: a few megabytes of it is a world stop every few
+        // milliseconds on a program that allocates a gigabyte a second.
         const size_t nurseryMb = selectedSizing.nurseryMb;
         const size_t nurseryBytes =
-            std::clamp<size_t>(nurseryMb != 0 ? nurseryMb : 4, 1, 1024) * MB;
+            std::clamp<size_t>(nurseryMb != 0 ? nurseryMb : 64, 1, 1024) * MB;
         // What counts as a large object (--gc large_threshold_kb). Large objects get a
         // block of their own and never move. With mark-sweep the threshold is 4 KB. With the
         // generational collector it is 64 KB: an object born outside the birth space is old
