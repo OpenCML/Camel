@@ -2,8 +2,8 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:09418584098fed77378d5f1f17d73ac658d1a4f939f12a1b2475db1fae3b28d4","files":"sha256:e76cba1c8009cd10abc41a346ad1794c5ba70840d9c1b8261f50c3974970f312","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:778506bd6b8ae47b088e9eb91dedc27c8dc7d2cc17527b85fa144a499f507bff"},
-    "totals": {"files":8862,"rows":2088,"dirRows":880,"fileRows":996,"noneRows":212,"uncoveredRows":172,"excludedRows":40,"uncoveredNotAllowlisted":20,"planFiles":538,"casesInLayer":7562},
+    "inputs": {"selection":"sha256:09418584098fed77378d5f1f17d73ac658d1a4f939f12a1b2475db1fae3b28d4","files":"sha256:4b422abc2e3b42fb196dd8dbbd0c45d5c25588a33d13594bdf511f9dbca97582","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:778506bd6b8ae47b088e9eb91dedc27c8dc7d2cc17527b85fa144a499f507bff"},
+    "totals": {"files":8863,"rows":2089,"dirRows":881,"fileRows":996,"noneRows":212,"uncoveredRows":172,"excludedRows":40,"uncoveredNotAllowlisted":20,"planFiles":538,"casesInLayer":7562},
     "groups": [
         {"group":"marketing","files":80,"excludedByRule":0,"allowlisted":true},
         {"group":"showcase","files":45,"excludedByRule":0,"allowlisted":true},
@@ -454,6 +454,7 @@
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/defunctionalization","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/effects","files":6,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/generic-structure","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
+        {"kind":"dir","pattern":"docs/design/","scope":"docs/design/generic-values","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/gpu","files":5,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/graph-editing","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
         {"kind":"dir","pattern":"docs/design/","scope":"docs/design/graph-model","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":3},
