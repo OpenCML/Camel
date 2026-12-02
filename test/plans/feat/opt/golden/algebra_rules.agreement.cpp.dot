@@ -13,7 +13,6 @@ digraph GraphIR {
             N03 -> O02 [label="0", type="EXIT"];
             N00 -> N01 [label="0|0", type="NORM"];
             N02 -> N03 [label="0|0", type="NORM"];
-            N01 -> N03 [label="0|0", type="CTRL"];
             N01 -> N03 [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F03 {
@@ -28,7 +27,6 @@ digraph GraphIR {
             N07 -> O03 [label="0", type="EXIT"];
             N04 -> N05 [label="0|0", type="NORM"];
             N06 -> N07 [label="0|0", type="NORM"];
-            N05 -> N07 [label="0|0", type="CTRL"];
             N05 -> N07 [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F04 {
@@ -43,7 +41,6 @@ digraph GraphIR {
             N0B -> O04 [label="0", type="EXIT"];
             N08 -> N09 [label="0|0", type="NORM"];
             N0A -> N0B [label="0|0", type="NORM"];
-            N09 -> N0B [label="0|0", type="CTRL"];
             N09 -> N0B [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F05 {
@@ -58,7 +55,6 @@ digraph GraphIR {
             N0F -> O05 [label="0", type="EXIT"];
             N0C -> N0D [label="0|0", type="NORM"];
             N0E -> N0F [label="0|0", type="NORM"];
-            N0D -> N0F [label="0|0", type="CTRL"];
             N0D -> N0F [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F06 {
@@ -73,7 +69,6 @@ digraph GraphIR {
             N13 -> O06 [label="0", type="EXIT"];
             N10 -> N11 [label="0|0", type="NORM"];
             N12 -> N13 [label="0|0", type="NORM"];
-            N11 -> N13 [label="0|0", type="CTRL"];
             N11 -> N13 [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F07 {
@@ -88,7 +83,6 @@ digraph GraphIR {
             N17 -> O07 [label="0", type="EXIT"];
             N14 -> N15 [label="0|0", type="NORM"];
             N16 -> N17 [label="0|0", type="NORM"];
-            N15 -> N17 [label="0|0", type="CTRL"];
             N15 -> N17 [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F08 {
@@ -103,7 +97,6 @@ digraph GraphIR {
             N1B -> O08 [label="0", type="EXIT"];
             N18 -> N19 [label="0|0", type="NORM"];
             N1A -> N1B [label="0|0", type="NORM"];
-            N19 -> N1B [label="0|0", type="CTRL"];
             N19 -> N1B [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F09 {
@@ -118,7 +111,6 @@ digraph GraphIR {
             N1F -> O09 [label="0", type="EXIT"];
             N1C -> N1D [label="0|0", type="NORM"];
             N1E -> N1F [label="0|0", type="NORM"];
-            N1D -> N1F [label="0|0", type="CTRL"];
             N1D -> N1F [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F0A {
@@ -133,7 +125,6 @@ digraph GraphIR {
             N23 -> O0A [label="0", type="EXIT"];
             N20 -> N21 [label="0|0", type="NORM"];
             N22 -> N23 [label="0|0", type="NORM"];
-            N21 -> N23 [label="0|0", type="CTRL"];
             N21 -> N23 [label="SYNC", type="SYNC"];
         }
         subgraph cluster_F0B {
@@ -148,7 +139,6 @@ digraph GraphIR {
             N27 -> O0B [label="0", type="EXIT"];
             N24 -> N25 [label="0|0", type="NORM"];
             N26 -> N27 [label="0|0", type="NORM"];
-            N25 -> N27 [label="0|0", type="CTRL"];
             N25 -> N27 [label="SYNC", type="SYNC"];
         }
         O01 [label="EXIT", type="EXIT"];
@@ -186,73 +176,53 @@ digraph GraphIR {
         N46 -> O01 [label="0", type="EXIT"];
         N28 -> N29 [label="0|0", type="NORM"];
         N29 -> N2A [label="0|0", type="NORM"];
-        N29 -> N2A [label="0|0", type="CTRL"];
         N29 -> N2A [label="SYNC", type="SYNC"];
         N2B -> N2C [label="0|0", type="NORM"];
-        N2A -> N2C [label="0|0", type="CTRL"];
         N2A -> N2C [label="ORDER", type="ORDER"];
         N2A -> N2C [label="SYNC", type="SYNC"];
         N2C -> N2D [label="0|0", type="NORM"];
-        N2C -> N2D [label="0|0", type="CTRL"];
         N2C -> N2D [label="SYNC", type="SYNC"];
         N2E -> N2F [label="0|0", type="NORM"];
-        N2D -> N2F [label="0|0", type="CTRL"];
         N2D -> N2F [label="ORDER", type="ORDER"];
         N2D -> N2F [label="SYNC", type="SYNC"];
         N2F -> N30 [label="0|0", type="NORM"];
-        N2F -> N30 [label="0|0", type="CTRL"];
         N2F -> N30 [label="SYNC", type="SYNC"];
         N31 -> N32 [label="0|0", type="NORM"];
-        N30 -> N32 [label="0|0", type="CTRL"];
         N30 -> N32 [label="ORDER", type="ORDER"];
         N30 -> N32 [label="SYNC", type="SYNC"];
         N32 -> N33 [label="0|0", type="NORM"];
-        N32 -> N33 [label="0|0", type="CTRL"];
         N32 -> N33 [label="SYNC", type="SYNC"];
         N34 -> N35 [label="0|0", type="NORM"];
-        N33 -> N35 [label="0|0", type="CTRL"];
         N33 -> N35 [label="ORDER", type="ORDER"];
         N33 -> N35 [label="SYNC", type="SYNC"];
         N35 -> N36 [label="0|0", type="NORM"];
-        N35 -> N36 [label="0|0", type="CTRL"];
         N35 -> N36 [label="SYNC", type="SYNC"];
         N38 -> N37 [label="0|0", type="NORM"];
-        N36 -> N37 [label="0|0", type="CTRL"];
         N36 -> N37 [label="ORDER", type="ORDER"];
         N36 -> N37 [label="SYNC", type="SYNC"];
         N37 -> N39 [label="0|0", type="NORM"];
-        N37 -> N39 [label="0|0", type="CTRL"];
         N37 -> N39 [label="SYNC", type="SYNC"];
         N3B -> N3A [label="0|0", type="NORM"];
-        N39 -> N3A [label="0|0", type="CTRL"];
         N39 -> N3A [label="ORDER", type="ORDER"];
         N39 -> N3A [label="SYNC", type="SYNC"];
         N3A -> N3C [label="0|0", type="NORM"];
-        N3A -> N3C [label="0|0", type="CTRL"];
         N3A -> N3C [label="SYNC", type="SYNC"];
         N3E -> N3D [label="0|0", type="NORM"];
-        N3C -> N3D [label="0|0", type="CTRL"];
         N3C -> N3D [label="ORDER", type="ORDER"];
         N3C -> N3D [label="SYNC", type="SYNC"];
         N3D -> N3F [label="0|0", type="NORM"];
-        N3D -> N3F [label="0|0", type="CTRL"];
         N3D -> N3F [label="SYNC", type="SYNC"];
         N41 -> N40 [label="0|0", type="NORM"];
-        N3F -> N40 [label="0|0", type="CTRL"];
         N3F -> N40 [label="ORDER", type="ORDER"];
         N3F -> N40 [label="SYNC", type="SYNC"];
         N40 -> N42 [label="0|0", type="NORM"];
-        N40 -> N42 [label="0|0", type="CTRL"];
         N40 -> N42 [label="SYNC", type="SYNC"];
         N44 -> N43 [label="0|0", type="NORM"];
-        N42 -> N43 [label="0|0", type="CTRL"];
         N42 -> N43 [label="ORDER", type="ORDER"];
         N42 -> N43 [label="SYNC", type="SYNC"];
         N43 -> N45 [label="0|0", type="NORM"];
-        N43 -> N45 [label="0|0", type="CTRL"];
         N43 -> N45 [label="SYNC", type="SYNC"];
         N45 -> N46 [label="0|0", type="NORM"];
-        N45 -> N46 [label="0|0", type="CTRL"];
         N45 -> N46 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

@@ -103,13 +103,6 @@
           "targetIndex": 0
         },
         {
-          "kind": "control",
-          "source": "g1n4",
-          "sourceIndex": 0,
-          "target": "g1n5",
-          "targetIndex": 0
-        },
-        {
           "kind": "order",
           "source": "g1n4",
           "target": "g1n5"
@@ -118,13 +111,6 @@
           "kind": "sync",
           "source": "g1n4",
           "target": "g1n5"
-        },
-        {
-          "kind": "control",
-          "source": "g1n5",
-          "sourceIndex": 0,
-          "target": "g1n6",
-          "targetIndex": 0
         },
         {
           "kind": "order",
@@ -138,13 +124,6 @@
         },
         {
           "kind": "normal",
-          "source": "g1n6",
-          "sourceIndex": 0,
-          "target": "g1n7",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
           "source": "g1n6",
           "sourceIndex": 0,
           "target": "g1n7",
@@ -157,13 +136,6 @@
         },
         {
           "kind": "normal",
-          "source": "g1n7",
-          "sourceIndex": 0,
-          "target": "g1n8",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
           "source": "g1n7",
           "sourceIndex": 0,
           "target": "g1n8",
@@ -597,13 +569,6 @@
           "targetIndex": 0
         },
         {
-          "kind": "control",
-          "source": "g4n2",
-          "sourceIndex": 0,
-          "target": "g4n5",
-          "targetIndex": 0
-        },
-        {
           "kind": "sync",
           "source": "g4n2",
           "target": "g4n5"
@@ -611,13 +576,6 @@
         {
           "kind": "normal",
           "source": "g4n0",
-          "sourceIndex": 0,
-          "target": "g4n6",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
-          "source": "g4n5",
           "sourceIndex": 0,
           "target": "g4n6",
           "targetIndex": 0
