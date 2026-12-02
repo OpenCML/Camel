@@ -996,7 +996,7 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.promotion_number_develop_history"
 tier = "slow"
-desc = "`test/tools/promotion-number.test.mjs positive`: the number a promotion takes is read from develop's history -- the `promotion/<n>` tag every publish writes -- so promotion 120 named on the tip develop is at gives the next promotion 121; a tag develop does not carry (a `promotion/130` on another line) is not counted, the three readings are reported, and the ref parsers read a tag and a record branch."
+desc = "`test/tools/promotion-number.test.mjs positive`: the number a promotion takes is read from develop's history -- the `promotion/<n>` tag every publish writes -- so promotion 120 named on the tip develop is at gives the next promotion 121; a tag develop does not carry (a `promotion/130` on another line) is not counted, the two readings are reported, and `tagNumber` reads a tag ref and refuses anything else."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/promotion-number.test.mjs"
@@ -1009,7 +1009,7 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.promotion_number_previous_record_not_landed"
 tier = "slow"
-desc = "`test/tools/promotion-number.test.mjs not-landed`: the defect -- the previous promotion's records are committed above the tip they name, so they reach `integration` after the promotion and the reports directory of the measured tip still stops at 119. The reports directory alone answers 120 again (the number already taken); the number is still 121, and a checkout that carries no tag counts from the record branch of the tip develop is at, the reports directory being the named last resort."
+desc = "`test/tools/promotion-number.test.mjs not-landed`: the defect -- the previous promotion's records are committed above the tip they name, so they reach `integration` after the promotion and the reports directory of the measured tip still stops at 119. The reports directory alone answers 120 again (the number already taken); the tag on develop still answers 121, a `record/promotion-<n>-<tip>` branch on the remote is not a source, and a checkout that carries no tag falls back to the reports directory as the named last resort."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/promotion-number.test.mjs"
