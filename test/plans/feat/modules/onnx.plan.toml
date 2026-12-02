@@ -80,6 +80,166 @@ assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `un
 timeout_ms = 10000
 
 [[tests]]
+name = "export_array_fold"
+desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->reduce<add, 0.0>`), which the export rewrites into the loop of it -- `reduceLoopOf` (`transforms/reduce_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in), and its only other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_array_fold.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_array_fold.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["10.0", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_array_fold.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `the fold is the loop it is, got ${model.ops}`)
+assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is the array's length, read at run time, got ${model.ops}`)
+assert(model.ops.length === 4, `one loop, its trip count and its output, got ${model.ops}`)
+assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "ort_array_fold"
+tier = "slow"
+desc = "The loop the fold is exported as, run on ONNX Runtime: the model of export_array_fold.cml folds an array of four elements, one of seven and one of three negative ones, and each sum is compared with the analytic sum of the array within 1e-6. The first axis is dynamic, so the same model runs at three lengths -- which is what the `Shape` and `Gather` the trip count is read from are for -- and the comparison does not go through Camel's own fold."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_array_fold.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort array fold: 0 failing", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "export_each_map"
+desc = "A comprehension lowered to one EACH node exports: with `--comprehension each` the round of `[x * 2.0 for x in xs]` is a region of the EACH node rather than the `filter`-then-`map` call pair the default lowering writes, and the export emits every round once -- a `Gather` of the element and the round's own nodes -- and joins the results into the array the node's value is. The array states its length, so the model is a static subgraph and no `Loop` is emitted."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_each_map.cml"
+args = ["--comprehension", "each", "${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_each_map.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 0, `the array states its length: no loop, got ${model.ops}`)
+assert(count('Mul') === 4, `one multiply per round, got ${model.ops}`)
+assert(count('Gather') === 4, `one element per round, got ${model.ops}`)
+assert(count('Unsqueeze') === 4 && count('Concat') === 1, `the rounds joined into the array, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "export_each_map_dynamic"
+desc = "A comprehension whose array states no length exports as an ONNX Loop. `f32[]` is a dimension the model does not state, so the rounds are not known when the model is written and cannot be emitted one by one: the EACH node becomes one `Loop` whose trip count is `Shape(xs)` gathered at 0 -- read when the model runs -- and whose scan output, the rounds' values stacked along the new first axis, is the array the node's value is. The body gathers the round's element and multiplies it, so the loop carries nothing between rounds."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_each_map_dynamic.cml"
+args = ["--comprehension", "each", "${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_each_map_dynamic.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map_dynamic.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `one loop for the rounds, got ${model.ops}`)
+assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is read from the array's shape, got ${model.ops}`)
+assert(count('Mul') === 0, `the round's multiply is inside the loop body, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "ort_each_map_dynamic"
+tier = "slow"
+desc = "The Loop the dynamic-length comprehension is exported as, run on ONNX Runtime at two lengths with the same model file: the model of export_each_map_dynamic.cml doubles an array whose length the model was never told, so running it on four elements and on seven says the round count is read at run time. Each result is compared with the analytic `2 * x` within 1e-6, not through Camel's own run of the comprehension."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_each_map_dynamic.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort each map dynamic: 0 failing", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "refuse_each_if"
+desc = "A comprehension with an `if` is refused by name. `[x for x in xs if x > 0.0]` keeps only the rounds its condition accepts, so its length is decided while the model runs, and an ONNX array is one value on one axis whose length the model states or a Loop decides. Under `--comprehension each` the front end writes that as a non-`collect` join (the condition's rounds contribute no element), and the refusal says so at the position of the comprehension."
+kind = "behavior"
+case = "../../../cases/modules/onnx/refuse_each_if.cml"
+backends = false
+args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_if.onnx", "std::nop"]
+expect_exit = 1
+expect_stderr_contains = ["a comprehension whose join is not `collect` hands out one round's result"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "refuse_each_range"
+desc = "A comprehension over a range is refused by name. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), while the export lowers a comprehension whose rounds are the elements of an array. The bound comes from the model input, so the interval cannot be folded away before the export sees it."
+kind = "behavior"
+case = "../../../cases/modules/onnx/refuse_each_range.cml"
+backends = false
+args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_range.onnx", "std::nop"]
+expect_exit = 1
+expect_stderr_contains = ["a comprehension over a range is not translated"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "refuse_each_string_element"
+desc = "A comprehension whose rounds give a value the model cannot state is refused by name. `[s for s in ss]` over a `string[4]` written in the program has no tensor dtype and no shape to be the element of an array, which is one tensor of one dtype. The array is written in the program rather than taken from the input, because a string array as a model input is refused earlier and for another reason."
+kind = "behavior"
+case = "../../../cases/modules/onnx/refuse_each_string_element.cml"
+backends = false
+args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx", "std::nop"]
+expect_exit = 1
+expect_stderr_contains = ["the array a comprehension walks has no element type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ort_each_map"
+tier = "slow"
+desc = "The rounds the EACH node is exported as, run on ONNX Runtime: the model of export_each_map.cml doubles an array of four elements and the result is compared with the analytic `2 * x` within 1e-6, for the program's own array, one with negative elements and one with fractions. The comparison does not go through Camel's own run of the comprehension."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_each_map.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort each map: 0 failing", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
 name = "export_member_read_by_name"
 desc = "A member read by name (`access_key::<Params, f32><'bias'>(p)`) exports as the field's value: no node of its own, and the field the call names is the one that reaches the model, folded to one constant. The read names its field where a tuple read names a place, and the two are one shape and two operators, so the export tells them apart by what the call hands over -- a name is a string, a place is an int. The export succeeding at all is what pins the name branch: the other branch demands an int place and refuses the string this call carries."
 kind = "behavior"

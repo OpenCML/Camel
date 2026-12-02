@@ -37,6 +37,12 @@
             "from": "kernel/diagnostics/registry.tsv"
         },
         {
+            "file": "docs/diagnostics.md",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --write",
+            "check": "node scripts/diagnostics-catalog.mjs --verify-doc",
+            "from": "the diagnostic registry (kernel/diagnostics/registry.tsv), as regenerated above"
+        },
+        {
             "file": "internal/reports/README.md",
             "regenerate": "node scripts/reports-index.mjs --write",
             "check": "node scripts/reports-index.mjs --check"

@@ -1617,11 +1617,14 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
             : self(b), outer(std::exchange(b.fieldTagOwner_, owner)) {}
         ~FieldTagOwner() { self.fieldTagOwner_ = outer; }
     } fieldTagOwner(*this, declNode);
-    if (!typeNode && !typeLoad->params().empty() && module_->name() == "types" &&
-        TypeCallType::isTypeFunction(typeLoad->ref().toString())) {
-        // `export type PayloadOf<T>`: a primitive type function (design principles 5.6),
+    if (!typeNode && !typeLoad->params().empty() &&
+        camel::core::type::findNativeType(module_->name(), typeLoad->ref().toString()) == nullptr) {
+        // `export type PayloadOf<T>`: a type function (design principles 5.6) -- any parameterised
+        // type declared without a body that no native module provides, in any module --
         // declared here without a body; the compiler answers it, because what it answers is a field
-        // of the type that a `match type` case cannot name. A type function that only takes a type
+        // of the type that a `match type` case cannot name. A module may answer one too (`Jvp<F>`,
+        // which the transforms module registers): a call of a name nobody answers stays a type call
+        // and is reported where the type is used. A type function that only takes a type
         // apart or puts one back together is written in the library as a `match type` instead.
         const string typeName = typeLoad->ref().toString();
         struct TypeScopeGuard {

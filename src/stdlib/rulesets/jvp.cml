@@ -44,6 +44,14 @@ import { shape as array_shape } from array
 /// @example is_same::<Lift<int>, (int, ())>()    // true
 export type Lift<T> = (T, Tangent<T>)
 
+/// The type of the rule set this module is: what `reinterp<H>` takes, and the one nominal type its
+/// transform recognises (`src/stdlib/transforms/reinterp_operator.h`).
+export type RuleSet = {}
+
+/// The rule set this module is, as a value: `import { rules as jvp } from rulesets.jvp` and
+/// `reinterp<jvp>(f)`.
+export let rules: RuleSet = {}
+
 /// `x` lifted: the value, and the zero tangent of its type -- the zero of a number or a `bool`
 /// (which are their own tangent space), a tensor of zeros for a tensor, and each member's own zero
 /// for a tuple or a struct whose members all have one. A `string` and a function have no tangent
@@ -757,6 +765,18 @@ export rule jvp_log_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { lo
     )
 } }
 
+/// `log_softmax(x)` with the axis left out: the last one, as `softmax(x)` reads it
+/// (`jvp_softmax_axis_omitted`). The same tangent as `jvp_log_softmax` at the axis -1, written out
+/// because the operator at one operand is a key of its own.
+export rule jvp_log_softmax_axis_omitted::<T>(x: T[...]) when is_float::<T>() { log_softmax(x) => func (dx: T[...]) {
+    subtract_stated(
+        dx,
+        sum_axis_stated(mul_stated(softmax_probabilities(x, -1), dx, shape(x), shape(x)), -1, true, shape(x)),
+        shape(x),
+        lane_extents(x, -1)
+    )
+} }
+
 /// `exp(log_softmax<axis>(x))`, the probabilities the tangent of `jvp_log_softmax` weights by.
 /// @example softmax_probabilities([1.0, 2.0] as float[], 0)    // [0.2689414213699951, 0.7310585786300049]
 export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
@@ -1249,16 +1269,19 @@ export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis
 ///
 /// Private, like the two declarations above and for the same reason: a family cannot read another
 /// module's private function, so each family that files a law for this key spells it itself.
+/// `positions` is `int[...]` and not `int[]`: the operand a program hands the operator is the array
+/// it read rows from, which may be a field declared open rank (`i64[...]`), and the walk compares the
+/// operator's operand types against this signature -- so `int[]` refused that call as a missing rule.
 /// @example index_take([[1.0, 2.0], [3.0, 4.0]], [1])    // [[3.0, 4.0]]
 #op(':op/idx_take')
-func index_take::<T>(x: T[...], positions: int[]) => T[...] panic
+func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic
 
 /// `d(xs[positions]) = dxs[positions]`: the tangent of a take is the take of the tangent. It is written
 /// as `take_stated`, which reads the same rows of the first dimension and states the extents of `xs`
 /// beside the positions for the law that transposes it (`take_stated_t`): a take forgets how many rows
 /// it read from.
 /// @example index_take([[0.5, 0.25], [3.0, 4.0]], [1])    // the tangent of `xs[[1]]` when `dxs` is that array
-export rule jvp_idx_take::<T>(xs: T[...], positions: int[]) { index_take(xs, positions) => func (dxs: T[...]) {
+export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, positions) => func (dxs: T[...]) {
     take_stated(dxs, positions, shape(xs))
 } }
 
@@ -1519,7 +1542,7 @@ func pow::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 export rule jvp_pow_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { pow(x, w) => func (dx: T[...], dw: T[...]) {
     add_stated(
         mul_stated(mul_stated(dx, w, shape(x), shape(w)), x ^ (w - 1.0), shape(x * w), shape(x * w)),
-        mul_stated(mul_stated(x ^ w, log(x), shape(x * w), shape(x * w)), dw, shape(x * w), shape(w)),
+        mul_stated(mul_stated(x ^ w, log(x), shape(x * w), shape(x)), dw, shape(x * w), shape(w)),
         shape(x * w),
         shape(x * w)
     )
@@ -2484,7 +2507,7 @@ export rule jvp_avg_pool2d_stated::<T>(x: T[...], extents: int[], kernel: int, s
 
 /// `d(embedding(table, indices)) = embedding(dtable, indices)`: a gather is a choice of rows, so it
 /// is linear in the table and the indices are a discrete operand with no tangent.
-export rule jvp_embedding::<T>(table: T[...], indices: int[]) when is_float::<T>() {
+export rule jvp_embedding::<T>(table: T[...], indices: int[...]) when is_float::<T>() {
     embedding(table, indices) => func (dtable: T[...]) {
         embedding(dtable, indices)
     }
@@ -2504,6 +2527,17 @@ export rule jvp_softmax_cross_entropy::<T>(logits: T[...], target: T[...]) when 
     softmax_cross_entropy(logits, target) => func (dlogits: T[...], dtarget: T[...]) {
         float(sum_stated(
             mul_stated(softmax_cross_entropy_grad(logits, target, 1.0), dlogits, shape(logits), shape(logits)),
+            shape(logits)))
+    }
+}
+
+/// `d(softmax_cross_entropy(logits, labels)) = <g, dlogits>`: the label form of the rule above. The
+/// labels are class numbers, an integer operand with no tangent, and the gradient at a unit upstream
+/// gradient is the engine's own label-form operator, so the two legs are one arithmetic.
+export rule jvp_softmax_cross_entropy_labels::<T>(logits: T[...], labels: int[...]) when is_float::<T>() {
+    softmax_cross_entropy(logits, labels) => func (dlogits: T[...]) {
+        float(sum_stated(
+            mul_stated(softmax_cross_entropy_grad(logits, labels, 1.0), dlogits, shape(logits), shape(logits)),
             shape(logits)))
     }
 }

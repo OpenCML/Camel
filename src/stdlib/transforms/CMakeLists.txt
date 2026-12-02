@@ -10,6 +10,8 @@ add_camel_module(
     jvp_operator.cpp
     lift.cpp
     node_order.cpp
+    reinterp_operator.cpp
+    reinterp_walk.cpp
     remat_operator.cpp
     rule_expand.cpp
     fold_loop.cpp
@@ -28,6 +30,4 @@ add_camel_module(
     transpose_operator.cpp
     vmap.cpp
     vmap_operator.cpp
-  LINK_MODULES
-    autodiff
 )

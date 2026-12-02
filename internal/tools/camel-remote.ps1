@@ -129,6 +129,27 @@
 # checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
 #
+# --- which install `-NoBuild` reads ----------------------------------------
+# out/<tag> in this checkout is the first place the guard looks, and it is not the only one. A tree
+# that was renamed, or removed and cloned again, keeps the install of the same sources under its old
+# checkout name -- the worktree pool is where that happens (`~/camel-work/*`). So when out/<tag> does
+# not hold a build of these sources, the guard searches every other checkout's out/<tag> and takes the
+# one whose stamp matches this tree's content (`scripts/build-info.js check --install <dir> --root
+# $R`), which is what makes an install this tree's: the bytes it was built from, never its directory
+# or its branch name. Nothing found is exit 4, and the message lists every path searched and what was
+# wrong with it -- a search nobody can audit is a search that did not happen.
+#
+# An install found that way is read for the whole run: the plan is handed `--camel <path>/bin/camel`
+# (so the provenance line names the install its reading belongs to), out/<tag> is pointed at it while
+# the run lasts so the checkers that name out/<tag> read the same install, and the link is removed
+# with the run. The run's header names the path and says the match was by fingerprint.
+#
+# --- a build that makes no step is not a failed build ----------------------
+# A `-Build` run on a tree that is already the latest compiles nothing, and that is a reading, not a
+# failure: the build says `BUILD_STEPS steps=0`, the run prints that the tree is already the latest,
+# the plan runs against the install already there, and the exit code is the plan's and the checkers'.
+# `state=build-not-made` is for a run that has nothing to read; this one has its plan.
+#
 # --- the build configuration is the profile build unless a caller says otherwise -------
 # `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
 # `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
@@ -2473,6 +2494,12 @@ $run = @{
     tokens          = $null
     tokensPeak      = $null
     pool            = @{ size = $null; inUse = $null }
+    # Set when the build ran and made no step: the tree is already the latest and the install below it
+    # is this tree's own, so a run that ends without its plan is not a build that failed to happen.
+    buildUptodate   = $false
+    # The install a `-NoBuild` run read when its own out/<tag> held none of these sources: found by
+    # fingerprint in another checkout, and the one path the reading belongs to.
+    install         = $null
     # Seconds the current stage has been running; the number a heartbeat row can change every time.
     stageSeconds    = $null
 }
@@ -2915,6 +2942,13 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
     # three branches cannot drift into recording in one and not in another. Empty when the channel
     # was not asked for, which is what keeps the block out of an ordinary run's output.
     $listKnownArg = if ($ListKnown) { ' --list-known' } else { '' }
+    # A `-NoBuild` run reads an install this tree's own out/<tag> may not hold: the guard looks for a
+    # build of these sources (by fingerprint) and exports the path it found as `CAMEL_PLAN_INSTALL`.
+    # The plan then names that install rather than letting the runner default to out/<tag>, so the
+    # run's own provenance line carries the path its reading belongs to instead of a path that does
+    # not exist in this checkout. Unset -- every run that built, and every `-NoBuild` whose own
+    # out/<tag> was the tree's build -- expands to nothing, so the command is unchanged.
+    $installArg = '${CAMEL_PLAN_INSTALL:+ --camel "$CAMEL_PLAN_INSTALL/bin/camel"}'
     # A plan can carry a case whose check reads a diff (`--changed` inside the case, e.g. the record's
     # fast case). On the host that base branch does not exist: the host has this checkout's commits,
     # not `origin/develop`, so the checker falls back to `HEAD~1` -- the last commit only -- and on a
@@ -2954,11 +2988,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
             # with the layer named, which is the one form the runner does not have to guess a layer
             # for. No `--changed-files`: the change is what selected nothing, and reading the layer
             # through it would be the widening this fallback is not.
-            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg"
+            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
         } else {
             $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
             $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
         }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
@@ -2969,7 +3003,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }
@@ -4178,14 +4212,93 @@ echo '__CAMEL_REMOTE_SYNCED__'
 ) 6>&- &
 tokens_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
+    # --- which install this run reads ---------------------------------------
+    # A `-NoBuild` run reads a build of *these sources*, and this tree's own out/<tag> is the first
+    # place to look. It is not the only place: a checkout that was renamed, or removed and cloned
+    # again, leaves the install of the same sources under its old name, and a run that refuses there
+    # is refusing an install it already has. What makes an install this tree's is the stamp inside it
+    # checked against these sources (`build-info.js check --install <dir> --root $R`) -- never its
+    # directory name or its branch, because two checkouts of one commit are the same sources and two
+    # branches of one checkout are not.
+    #
+    # Every path looked at is kept: "no install of this tree" is only useful with the paths that were
+    # searched beside it, and a lane that has to build anyway needs to see that the search happened
+    # before it gives up an hour.
+    verify_dir="out/$verifyTag"
+    install_found=''
+    install_searched=''
+    own_real=`$(cd "out/$verifyTag" 2>/dev/null && pwd -P)
+    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag"; do
+        cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
+        # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
+        if [ -n "`$cand_real" ] && [ -n "`$own_real" ] && [ "`$cand_real" = "`$own_real" ] && [ "`$cand" != "out/$verifyTag" ]; then
+            continue
+        fi
+        if [ ! -d "`$cand" ]; then
+            install_searched="`$install_searched`$cand: no such directory
+"
+            continue
+        fi
+        if [ ! -f "`$cand/build-info.json" ]; then
+            install_searched="`$install_searched`$cand: no build-info.json, so it does not say which sources it was built from
+"
+            continue
+        fi
+        cand_out=`$(node scripts/build-info.js check --install "`$cand" --root "`$R" $guardArgs 2>&1)
+        cand_rc=`$?
+        if [ "`$cand_rc" -eq 0 ]; then
+            verify_dir="`$cand"
+            install_found="`$cand"
+            break
+        fi
+        # One line per path, not the checker's whole comparison: what the refusal has to answer is
+        # "where did you look, and what was wrong there", and ten candidates' worth of per-file
+        # differences buries that in a wall nobody reads. The one-line reason is the checker's own
+        # summary of the difference; the comparison itself is one command away, and the last line of
+        # the refusal names it.
+        cand_reason=`$(printf '%s\n' "`$cand_out" | sed -n 's/^\[camel-remote\] *//; s/^ *//; s/ *$//; /^changed since the build: /p' | head -1)
+        if [ -z "`$cand_reason" ]; then
+            cand_reason=`$(printf '%s\n' "`$cand_out" | sed -n 's/^ *//; /^fingerprint [0-9a-f][0-9a-f]* /p' | head -1)
+        fi
+        if [ -z "`$cand_reason" ]; then
+            cand_reason=`$(printf '%s\n' "`$cand_out" | grep -v '^$' | head -1 | sed 's/^\[camel-remote\] *//; s/^ *//')`
+        fi
+        install_searched="`$install_searched`$cand: built from other sources -- `$cand_reason
+"
+    done
+    if [ -z "`$install_found" ]; then
+        echo "[camel-remote] -NoBuild refused: no install of these sources was found, so this run has nothing to read. The paths searched, in this order:"
+        printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
+        echo '[camel-remote] the full comparison for one of those paths: node scripts/build-info.js check --install <path> --root <this checkout>'
+        echo "[camel-remote] -NoBuild reads a build of this tree's own sources: run the same command with -Build once, and this case has an install to read"
+        echo '__CAMEL_REMOTE_STALE_BINARY__'
+        exit 4
+    fi
+    if [ "`$verify_dir" != "out/$verifyTag" ]; then
+        echo "[camel-remote] -NoBuild: out/$verifyTag in this tree holds no install of these sources; found this tree's build by fingerprint at `$verify_dir"
+        echo "[camel-remote] -NoBuild: install=`$verify_dir (found by fingerprint -- not by a directory or branch name -- so the plan and the checkers of this run read this path)"
+        export CAMEL_PLAN_INSTALL="`$verify_dir"
+        # The plan command, the checkers and the product notes below all name the install as
+        # out/<tag>. One symlink is how one install answers every one of them, so no path in this run
+        # reads a directory this run did not find.
+        mkdir -p out
+        rm -f "out/$verifyTag"
+        ln -s "`$verify_dir" "out/$verifyTag"
+        symlinked_install='True'
+    else
+        # The first candidate answers, which is the ordinary case: the reading says so, so that
+        # "which install did this run read" has one answer in every -NoBuild run, found here or found
+        # in another checkout.
+        echo "[camel-remote] -NoBuild: install=out/$verifyTag (this tree's own out/$verifyTag; its stamp was checked against these sources)"
+    fi
     # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
     # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
     # the install the first one produced. The stamp agrees with the tree in that case -- it was written
     # from the same commit -- while the binary below it is another build's, and the reading that comes
     # out belongs to a tree that is not this run's. So the products are read: their own mtime and hash,
     # and whether any source this run sent is newer than them.
-    art_bin="out/$verifyTag/bin/camel"
-    art_lib="out/$verifyTag/libs/libcamel.so"
+    art_bin="`$verify_dir/bin/camel"
+    art_lib="`$verify_dir/libs/libcamel.so"
     art_note=''
     for art in "`$art_bin" "`$art_lib"; do
         if [ -f "`$art" ]; then
@@ -4199,7 +4312,7 @@ if [ '$NoBuild' = 'True' ]; then
     # half-copied collect, another tree's build landed on top) or merely touched, and either way its
     # mtime stops answering "is this the product that build made". The record beside the install is
     # what answers that, so it is read before anything below trusts the numbers.
-    art_rec="out/$verifyTag/.camel-artefacts"
+    art_rec="`$verify_dir/.camel-artefacts"
     art_replaced=''
     art_touched=''
     if [ -f "`$art_rec" ]; then
@@ -4247,7 +4360,13 @@ if [ '$NoBuild' = 'True' ]; then
         fi
     fi
     art_newer=''
-    if [ -f "`$art_bin" ]; then
+    if [ "`$verify_dir" != "out/$verifyTag" ]; then
+        # An install found in another checkout carries that checkout's file times, not this run's
+        # transfer's, so "a source is newer than the product" answers a question about two machines'
+        # clocks here instead of about these sources. The stamp above and the product record below
+        # are what this run read; the mtime comparison is left out and said so.
+        echo "[camel-remote] out/${verifyTag}: the source-newer-than-product comparison is not read for an install found in another checkout (its times are that checkout's); the stamp and the product record are this run's reading"
+    elif [ -f "`$art_bin" ]; then
         art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
     fi
     if [ -n "`$art_newer" ]; then
@@ -4282,6 +4401,14 @@ if [ '$NoBuild' = 'True' ]; then
     fi
 fi
 if [ '$NoBuild' != 'True' ]; then
+    # A `-NoBuild` run that read an install from another checkout leaves out/<tag> as a symlink to it,
+    # and this run must build nowhere near that: `collect-out` writes into out/<tag>, which through a
+    # link is the other checkout's install. A link left behind by a run that died before its cleanup
+    # is removed here, before anything writes below it.
+    if [ -L "out/$verifyTag" ]; then
+        echo "[camel-remote] out/$verifyTag is a symlink left by an earlier -NoBuild run (it points at `$(readlink "out/$verifyTag")); removing the link, so this build writes its own install"
+        rm -f "out/$verifyTag"
+    fi
     # --- the build, on the token pool ----------------------------------------
     # A build is a set of worker processes like anything else this host runs, so it takes tokens
     # instead of one of two fixed slots: one token per compile, held while that compile runs. Its
@@ -4350,7 +4477,17 @@ if [ '$NoBuild' != 'True' ]; then
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
-    node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true
+    # Captured so the number of steps this build ran can be read here. Zero steps on a clean tree is
+    # "nothing to rebuild": the tree is already the latest, and the install below it is this tree's
+    # own. Treating that as a build that failed to happen sends the caller to look at a build with
+    # nothing wrong with it, and at a plan that was never the thing that stopped.
+    build_report=`$(node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true)
+    printf '%s\n' "`$build_report"
+    build_steps=`$(printf '%s\n' "`$build_report" | sed -n 's/^BUILD_STEPS steps=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+    if [ "`$code" -eq 0 ] && [ "`${build_steps:-x}" = "0" ]; then
+        echo "[camel-remote] build: nothing to rebuild -- this tree is already the latest, so this run reads the install already in out/$verifyTag; a build that makes no step is not a failure"
+        echo 'BUILD_UPTODATE=1'
+    fi
     if [ `$code -ne 0 ] || [ -n "`$build_errors" ]; then
         if [ -n "`$build_errors" ]; then
             echo "[camel-remote] the build printed a compile error while exiting `$code:"
@@ -4471,6 +4608,14 @@ $generateStage
 # thing it does not do is touch `code` -- `checkfail` is untouched by it, so no reading it prints can
 # decide this run.
 $gpuBlock
+# A `-NoBuild` run that read an install found in another checkout pointed out/<tag> at it for the
+# length of the reading (the plan command and the checkers name that path). The link goes with the
+# run: a checkout left holding it would answer the next run's out/<tag> with another tree's install,
+# which is exactly the "a reading of a tree that is not this run's" the guard exists to refuse.
+if [ -n "`${symlinked_install:-}" ]; then
+    rm -f "`$R/out/$verifyTag"
+    echo "[camel-remote] out/${verifyTag}: the symlink to `$install_found is removed with this run (until the next build, this checkout's out/$verifyTag is empty)"
+fi
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (`/tmp/camel-remote-<name>-<stamp>`, made above by `scp -r`), so this is the one
 # `rm -rf` here that removes a directory this run created -- a run that dies before this line
@@ -4985,6 +5130,26 @@ exit `$code
                 Write-Host $line
                 return
             }
+            # A build that ran and made no step: the tree is already the latest, and the install
+            # below it is this tree's own. Recorded as its own reading rather than inferred from the
+            # exit code, because the state of a run that ends without its plan is decided from what
+            # the build said, and "nothing to rebuild" has to arrive as a reading, not as a silence.
+            if ($line -match '^BUILD_UPTODATE=1\s*$') {
+                $run.buildUptodate = $true
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            # The install a `-NoBuild` run reads, when the guard found it by fingerprint somewhere
+            # other than this checkout's own out/<tag>. Kept on the row, because a reading is only
+            # comparable with another from the same install and its own lines are the only place the
+            # path is said.
+            if ($line -match '^\[camel-remote\] -NoBuild: install=(\S+)') {
+                $run.install = $Matches[1]
+                Publish-Run
+                Write-Host $line
+                return
+            }
             # The build's wait, which is now a wait for tokens: the taker prints its own waiting line
             # and the pool's record names who holds them, so this side only records that a queue
             # began here. Nothing waits for a build slot, so there is no line to match for one.
@@ -5172,7 +5337,18 @@ exit `$code
     # way nothing was built (see `Get-CamelNotBuiltState`), and the sentence below the summary says it in
     # words.
     $notBuilt = $null
-    if ($null -eq $run.buildJobs -and $code -ne 0) {
+    # A build that ran and made no step is not a run with nothing built: the tree was already the
+    # latest, the install under it is this tree's own, and the plan reads the install that is there.
+    # So this case is never one of the not-built states, whatever the exit code says -- the exit code
+    # of such a run is the plan's and the checkers', not a verdict about a build that had nothing left
+    # to do.
+    #
+    # "Nothing was built" also has to mean "and nothing was read": `-NoBuild` runs never build, so
+    # their exit code is the plan's and the checkers' -- and reading a red checker as `build-not-made`
+    # told a reader with a plan's [SUMMARY] above them that no plan had run. The plan stage's own
+    # start is what says a reading exists; without it, and with nothing built, the state names the
+    # way the run had nothing to read.
+    if ($null -eq $run.buildJobs -and $code -ne 0 -and $null -eq $planStartedAt -and -not $run.buildUptodate) {
         $notBuilt = Get-CamelNotBuiltState -BuildFailed:($null -ne $buildExit -and $buildExit -ne 0) `
             -BuildExit $(if ($null -ne $buildExit) { [int]$buildExit } else { -1 }) `
             -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit)

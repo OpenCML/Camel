@@ -15,6 +15,7 @@
 #include "../tensor/ops/support.h"
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"
+#include "../transforms/reduce_loop.h"
 #include "capability.h"
 #include "emitter.h"
 #include "lowering.h"
@@ -44,6 +45,7 @@
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/passes/trans/dot/graphviz.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
@@ -431,6 +433,10 @@ class Evaluator {
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
     /// the values the rounds are collected into are its scan outputs (see evalLoopNode).
     Value evalLoopNode(Activation &act, gc_node_ref_t ref);
+    /// The source's EACH node, whose rounds are the elements of the array it walks (a
+    /// comprehension): every round's body is emitted once, on its own element, and the array that
+    /// value is written into. See evalEachNode.
+    Value evalEachNode(Activation &act, gc_node_ref_t ref);
     Value translateLinear(Activation &act, GCGraph *fn, std::vector<Value> args);
     Value
     linearBody(const LinearFrame &f, std::span<const Value> state, size_t arm, const Value *hole);
@@ -554,6 +560,40 @@ bool growsArrayExtent(camel::core::OperId id) {
            id == concatArrOper();
 }
 
+/// `graph` as the loop the fold it holds is (`transforms/reduce_loop.h`), or null when it holds no
+/// fold that rewrite covers -- `why`, when asked for, is that rewrite's own sentence saying what it
+/// would not rewrite. `live` keeps the program holding the loop alive for as long as the export
+/// reads it. Nothing here names an operator: the rewrite reads the fold's shape (a sequence, the
+/// step it is handed, a first value) and answers the loop form or the sentence. A fold is a
+/// repetition of an array, which ONNX has as `Loop` and not as an operator, so the export needs
+/// the loop form of it before it translates anything.
+camel::runtime::GCGraph *foldLoopOf(
+    const core::context::context_ptr_t &context, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph, std::vector<camel::runtime::ProgramHold> &live,
+    std::string *why = nullptr) {
+    camel::transforms::ReduceLoop form = camel::transforms::reduceLoopOf(context, program, graph);
+    if (form.graph == nullptr) {
+        if (why != nullptr) {
+            *why = std::move(form.why);
+        }
+        return nullptr;
+    }
+    live.push_back(std::move(form.program));
+    return form.graph;
+}
+
+/// Whether the export lowers a fold `graph` holds into the loop it is (see `foldLoopOf`): asked by
+/// the refusal the export makes before its simplification, so that a fold is not refused as an
+/// operator ONNX has no counterpart for when the export's own preparation rewrites it first. The
+/// rewrite is `reduceLoopOf`'s, the one place a fold is read as a loop; the answer here is only
+/// whether that rewrite answered a graph.
+bool holdsALowerableFold(
+    core::context::Context &ctx, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph) {
+    std::vector<camel::runtime::ProgramHold> live;
+    return foldLoopOf(ctx.shared_from_this(), program, graph, live) != nullptr;
+}
+
 /// Refuses when an impure operator is reachable from `root`'s exit through data, control or sync
 /// edges, in that graph or in a function it calls or holds as a constant. `beforeSimplification`
 /// is the check the export makes on the graph it received, before its own simplification ran: it
@@ -590,6 +630,23 @@ void refuseEffectsOf(
                     (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri));
                 if (!lowerableBySimplification && core::OperatorTable::instance().effectOf(
                                                       body->oper) != core::sem::Effect::Pure) {
+                    // A fold is impure as an operator -- it runs the function it is handed, once
+                    // per element -- and the export lowers it into the loop it is before it
+                    // translates anything (`foldLoopOf`). Asked here, on the graph the export
+                    // received, because this check runs before that preparation: what is left
+                    // after it is refused by `translatePrepared` with the rewrite's own sentence,
+                    // so a fold the export cannot lower is still never silently passed on.
+                    if (beforeSimplification && holdsALowerableFold(ctx, &programOf(ctx, g), *g)) {
+                        for (const auto inputs :
+                             {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                            for (gc_node_ref_t input : inputs) {
+                                if (seen.insert(input).second) {
+                                    work.push_back(input);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     const uint64_t origin = g->nodeOrigin(ref);
                     const std::string what =
                         std::format("impure operator '{}' cannot be exported", uri);
@@ -879,6 +936,10 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // The source's structured loop is an ONNX Loop (design principles 3.10): its state is
         // what the Loop carries, its sequence is the trip count (see evalLoopNode).
         return evalLoopNode(act, ref);
+    case GCNodeKind::Each:
+        // The source's repetition over an array's elements -- a comprehension, once the array
+        // kernels are gone -- is emitted round by round (see evalEachNode).
+        return evalEachNode(act, ref);
     default:
         unsupported(
             act,
@@ -3253,6 +3314,207 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // Several state values: the loop's value is their tuple, which is what its consumers read
     // component by component (a struct state is one component, rebuilt as its own type).
     return Value::aggregate(loop.valueType(), std::move(fields));
+}
+
+Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
+    GCGraph *g                            = act.graph;
+    const camel::runtime::GCEachBody each = g->eachBodyOf(ref);
+    // A comprehension is one EACH node: the rounds are the elements of the array its space names,
+    // the body is a region of this graph (so a round is not a call), and the round port is the
+    // node's `with` input (`graph_runtime_support.cpp` lays the plan out by that). Only the form
+    // whose value is what every round gives is lowered here: the array of the rounds' results.
+    if (each.join != camel::runtime::EachJoin::Collect) {
+        unsupported(
+            act,
+            "a comprehension whose join is not `collect` hands out one round's result, and "
+            "the export lowers a comprehension whose value is every round's result");
+    }
+    const camel::runtime::ControlRegions regions(*g);
+    const uint32_t bodyRegion = regions.eachBodyOf(ref);
+    if (bodyRegion == 0) {
+        unsupported(act, "a comprehension has no body region, so it has no round to translate");
+    }
+    // The condition comes first: a comprehension with an `if` keeps only the rounds its condition
+    // accepts, so its length is decided while the model runs -- and that is also why its join is
+    // not `collect`. Naming the condition says what the program wrote; naming the join would name a
+    // consequence of it.
+    //
+    // No test reaches this branch today: the front end writes an `if` comprehension as a `keep`
+    // join and no condition region, which `refuse_each_if` measures. It is kept because it names a
+    // shape the lowering cannot express, not because a case covers it.
+    if (regions.eachCondOf(ref) != 0) {
+        unsupported(
+            act,
+            "a comprehension with an `if` collects only the rounds its condition accepts: its "
+            "length is decided while the model runs, and the export lowers a comprehension "
+            "whose every round contributes a value");
+    }
+    if (each.spaceForm != 0) {
+        unsupported(
+            act,
+            "a comprehension over a range is not translated: the export lowers one over an "
+            "array, whose elements are the rounds");
+    }
+    const auto norm = g->normInputsOf(ref);
+    const auto with = g->withInputsOf(ref);
+    if (norm.size() != 1 || with.empty()) {
+        unsupported(
+            act,
+            std::format(
+                "a comprehension over an array takes one iteration space and the port the "
+                "round is counted in (this one takes {} and {})",
+                norm.size(),
+                with.size()));
+    }
+    const Value xs          = eval(act, norm.front());
+    const TensorFacts array = factsOf(xs);
+    if (!array.dtype) {
+        unsupported(
+            act,
+            "the array a comprehension walks has no element type, and a round's value is stated "
+            "by it");
+    }
+    // One port per component of the element: the round's element is what the body reads by those
+    // ports (`builder_control.cpp` declares them from the element's type).
+    const auto ports = g->regionPorts(bodyRegion);
+    // No test reaches this branch either: an aggregate element's array has no tensor dtype, so the
+    // element-type refusal below is the one that fires (`refuse_each_string_element` measures that
+    // shape's message). Kept for the same reason as the condition branch above.
+    if (ports.size() != 1) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {} values, and the export lowers a round "
+                "that gives one",
+                ports.size()));
+    }
+    const auto *elementNode = g->node(ports.front());
+    type::Type *elementType = elementNode == nullptr ? nullptr : elementNode->dataType();
+    if (elementType == nullptr) {
+        unsupported(act, "the element a comprehension walks has no type");
+    }
+    const camel::runtime::GCRegion *eachBody = g->region(bodyRegion);
+    if (eachBody == nullptr || eachBody->result == camel::runtime::kInvalidNodeRef) {
+        unsupported(act, "the body of a comprehension gives no value");
+    }
+    // What one round gives: the array's element type, and the element's shape, which the array
+    // states by dropping the iterated axis (`f32[4]` says a round gives one f32; an open rank
+    // leaves the shape to the element's own type).
+    const auto roundFacts = [&]() -> TensorFacts {
+        switch (elementType->code()) {
+        case TypeCode::Bool:
+        case TypeCode::Int32:
+        case TypeCode::Int64:
+        case TypeCode::Float32:
+        case TypeCode::Float64:
+            return TensorFacts{array.dtype, tensor::StaticShape{}};
+        default:
+            break;
+        }
+        TensorFacts facts = tensor::tensorFactsOf(elementType);
+        if (!facts.shape && array.shape && array.shape->size() > 1) {
+            facts.shape = tensor::StaticShape(array.shape->begin() + 1, array.shape->end());
+        }
+        return facts;
+    };
+    const TensorFacts perRound = roundFacts();
+    if (!perRound.dtype) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {}, which the model cannot state: the array it "
+                "is collected into is one tensor of one dtype",
+                elementType->toString()));
+    }
+    // The element of a round is `Gather(xs, round)` -- the element the interpreter takes -- and the
+    // round it is counted in is the node's last `with` input (`builder_control.cpp`: the body's
+    // result, then the condition's, then the slot the rounds are counted in).
+    const auto roundOf = [&](const std::string &index) {
+        const std::string name = emitter_.node(
+            "Gather",
+            {emitter_.operand(xs, array.dtype), index},
+            {Attribute::makeInt("axis", 0)},
+            "each_element");
+        return elementValueOf(name, elementType, array);
+    };
+    const auto roundActivation = [&]() {
+        // The round is a region of this graph, so its activation is this one with a memo layer of
+        // its own: what a round computes lives in the subgraph that round is emitted in.
+        Activation round;
+        round.graph = g;
+        round.ports = act.ports;
+        round.memo  = act.memo;
+        round.memo.emplace_back();
+        return round;
+    };
+    if (array.shape && !array.shape->empty() && (*array.shape)[0].has_value()) {
+        // The length is known when the model is written, so the rounds are too: each is emitted
+        // once, on its own element, and the array is the rounds' values in round order (a rank-0
+        // element is unsqueezed to the length-1 row `Concat` joins). No Loop is needed.
+        const int64_t rounds = *(*array.shape)[0];
+        std::vector<Value> results;
+        results.reserve(static_cast<size_t>(rounds));
+        for (int64_t round = 0; round < rounds; ++round) {
+            Activation each = roundActivation();
+            each.ports.insert_or_assign(
+                ports.front(),
+                roundOf(int64ScalarOperand(emitter_, round)));
+            each.ports.insert_or_assign(
+                with.back(),
+                Value::symbolicScalar(int64ScalarOperand(emitter_, round), type::Type::Int64()));
+            results.push_back(eval(each, eachBody->result));
+        }
+        std::vector<std::string> rows;
+        rows.reserve(results.size());
+        for (const Value &result : results) {
+            rows.push_back(emitter_.node(
+                "Unsqueeze",
+                {emitter_.operand(result, array.dtype), emitter_.int64s(std::vector<int64_t>{0})},
+                {},
+                "each_round"));
+        }
+        const std::string collected =
+            emitter_.node("Concat", rows, {Attribute::makeInt("axis", 0)}, "each_collect");
+        tensor::StaticShape shape{rounds};
+        if (perRound.shape) {
+            shape.insert(shape.end(), perRound.shape->begin(), perRound.shape->end());
+        }
+        return Value::symbolic(collected, array.dtype, shape);
+    }
+    // The length is not known when the model is written: the rounds are an ONNX Loop whose trip
+    // count is read from the array's shape at run time (`Shape` + `Gather`), the mechanism the
+    // source's own loops are emitted through (evalLoopNode), so there is one loop lowering and not
+    // a second. One scan output per tensor of a round's value; the rounds' values stacked along the
+    // new first axis are the array the node's value is, and their number is the dimension the model
+    // does not state.
+    const std::string shapeName = emitter_.node("Shape", {emitter_.operand(xs)}, {}, "each_shape");
+    const std::string trip      = emitter_.node(
+        "Gather",
+        {shapeName, int64ScalarOperand(emitter_, 0)},
+        {Attribute::makeInt("axis", 0)},
+        "each_trip");
+    std::vector<ScanColumn> columns(1);
+    columns.front().facts       = perRound;
+    columns.front().slot        = 0;
+    columns.front().ordinal     = 0;
+    const LoopEmission emission = emitLoopScanning(
+        act,
+        trip,
+        {},
+        [&](const Value &round, const std::vector<Value> &) {
+            Activation one = roundActivation();
+            one.ports.insert_or_assign(
+                ports.front(),
+                roundOf(emitter_.operand(round, TypeCode::Int64)));
+            one.ports.insert_or_assign(with.back(), round);
+            return std::pair<std::optional<std::string>, std::vector<Value>>{
+                std::nullopt,
+                {eval(one, eachBody->result)}};
+        },
+        columns,
+        std::nullopt,
+        std::nullopt);
+    return emission.scans.front();
 }
 
 namespace {
@@ -5920,6 +6182,10 @@ Model translatePrepared(
     // program`, a defect of the compiler blamed on the program). The operators whose verdict the
     // simplification can still change are left to the check after it (defect A5).
     refuseEffectsOf(ctx, ctx.sourceContext(), root, /*beforeSimplification=*/true);
+    // The loop forms the export makes of the folds it finds: each is a program of its own, and the
+    // export reads it afterwards, so they live as long as this function does.
+    std::vector<camel::runtime::ProgramHold> foldForms;
+    std::string foldWhy;
     try {
         // One export, one count of the runs that changed a graph: the engine requires the state,
         // and a run given none is refused (engine.cpp).
@@ -5943,6 +6209,17 @@ Model translatePrepared(
         }
         root = program->root();
         collectProgramNames(*program, names);
+        // The folds the simplified function holds are the loops they are: ONNX has a `Loop` and no
+        // fold, and a loop is what the export translates (`evalLoopNode`). The rewrite is
+        // `reduceLoopOf`, the one place a fold is read as a loop (`transforms/reduce_loop.h`); a
+        // function with several folds loses one per call, so the question is asked again of the
+        // graph the answer is written in. A fold the rewrite declines leaves its reason in
+        // `foldWhy`, and the export refuses with that sentence rather than handing the translator
+        // an operator it cannot read.
+        while (camel::runtime::GCGraph *loop =
+                   foldLoopOf(context, program, *root, foldForms, &foldWhy)) {
+            root = loop;
+        }
     } catch (const ExportError &) {
         throw;
     } catch (const std::exception &e) {
@@ -5991,6 +6268,16 @@ Model translatePrepared(
     }
     if (prepStats) {
         std::cerr << "ONNX_PREP_STATS simplified " << reachableStats(*program, root) << std::endl;
+    }
+    // A fold the loop rewrite declined: the sentence is that rewrite's (`reduce_loop.h`), and it
+    // names what stopped it -- the fold's function captures values, the function it folds has an
+    // effect, and so on. The export does not add a reading of its own to it.
+    if (!foldWhy.empty()) {
+        throw ExportError(
+            std::format("an array fold cannot be exported: {}", foldWhy),
+            std::string(),
+            camel::source::kInvalidOriginId,
+            ExportError::Kind::Other);
     }
     if (options.dump) {
         GraphVizDumpPass(context).apply(program, std::cerr);

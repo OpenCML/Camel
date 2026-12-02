@@ -1759,17 +1759,32 @@ leaf of `tree` at a leaf of the reference is a tuple of the same length.
 
 ## `transforms`: program transforms
 
-#### `jvp`
+#### `reinterp`
 
 ```camel
-jvp: (f: F) => Jvp<F> when is_function::<F>()
+reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
 ```
 
-Forward mode: `jvp(f)` gives a function that takes the parameters of `f` followed by their
-tangents and returns the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value `f(2.0)`
-together with the derivative of `f` at 2 in the direction 1.
+The one entry of the program transforms: `reinterp<H>(f)` replaces every primitive of `f` by the
+meaning the rule set `H` gives it, and keeps the structure (calls, branches, loops, effects). `H` is
+the `rules` value a ruleset module exports -- its type is that module's own `RuleSet` -- and it
+decides what `Lift<T>` is and the layout of the lifted signature, so the result type is the rule
+set's: `Jvp<F>` for `rulesets.jvp`, `Vmap<F>` for `rulesets.vmap` (`lib/types/types.cml`). A value
+that is not some ruleset module's `rules` is refused at the call. `jvp(f)` and `vmap(f)` are the
+library's one-line definitions over it (`lib/transforms.cml`).
 
-- Example: `let forward = jvp(func (x: float) { x * x })`
+Forward mode, `jvp(f)`: a function that takes the parameters of `f` followed by their tangents and
+returns the pair `(value, tangent)`; `jvp(f)(2.0, 1.0)` is the value `f(2.0)` together with the
+derivative of `f` at 2 in the direction 1. Batching, `vmap(f)`: the function that applies `f` to every
+row of a batch (`Lift<T> = RowsOf<T>`, one dimension of unknown length in front); an operator with
+no rule is refused by name at the primitive, never batched by a guess.
+
+- Example:
+
+```camel
+import { rules as jvp_rules } from rulesets.jvp
+let forward = reinterp<jvp_rules>(func (x: float) { x * x })
+```
 
 #### `split`
 
@@ -1833,27 +1848,6 @@ residuals that call's `lin` carries.
 
 - Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
 
-#### `vmap`
-
-```camel
-vmap: (f: F) => Vmap<F> when is_function::<F>()
-```
-
-Batching: `vmap(f)` gives the function that applies `f` to every row of a batch. A row is one
-dimension less than the batch: for `f: (f32) => f32` it is `(f32[]) => f32[]`, and for
-`f: (f32[3]) => f32` it is `(f32[?, 3]) => f32[]` -- `Lift<T> = RowsOf<T>`, the value with one
-dimension of unknown length in front of it (`lib/types/types.cml`). The arithmetic of every
-elementwise primitive is that primitive (`bx + bw` is `x + w` element by element), which is why
-`vmap(f)(xs)` and the row-by-row `map` answer the same bits.
-
-The rules come from `lib/rulesets/vmap.cml`: the transform asks that family, by the operator's
-key, for every primitive of `f`, and calls the function the rule names with the batches. An
-operator with no rule is refused by name at the primitive, never batched by a guess; a call, a
-branch or a loop in the body is refused the same way, because the elementwise tier batches
-straight-line bodies.
-
-- Example: `let batched = vmap(func (x: f32) { x * 2.0 })`
-
 #### `remat`
 
 ```camel
@@ -1910,21 +1904,28 @@ let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
 ```
 - Gives: `9.0: w is the first parameter now, and 3 * 2 + 3 is 9`
 
-#### `reinterp`
+#### `jvp`
 
 ```camel
-reinterp: (f: F) => F! when is_function::<F>()
+jvp: (f: F) => Jvp<F> when is_function::<F>()
 ```
 
-Builds the transform's own graph for every function of the program that is made of operators and
-prints what it built, one line per function:
-`REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
-the operator nodes a replacement has to replace; `other` is everything else in the function. The
-graph is the transform's own (a member of one draft group), not the function's.
+Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml`; a result that holds a function lifts member by
+member), the function that takes the parameters of `f`
+followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
+`f(2.0)` together with the derivative of `f` at 2 in the direction 1.
 
-    camel f.cml transforms::reinterp std::nvm
+- Example: `let forward = jvp(func (x: float) { x * x })`
 
-- Example: `reinterp(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
+#### `vmap`
+
+```camel
+vmap: (f: F) => Vmap<F> when is_function::<F>()
+```
+
+Batching: `vmap(f)` is `reinterp<vmap>(f)`, the function that applies `f` to every row of a batch.
+
+- Example: `let batched = vmap(func (x: f32) { x * 2.0 })`
 
 <a id="vjp"></a>
 
@@ -2115,6 +2116,27 @@ let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
     has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)
 ```
 - Gives: `((6.0, 3.0), 2.0)`
+
+#### `grad`
+
+```camel
+grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+```
+
+The gradient and the auxiliary value of a function whose result is the pair `(value, aux)`:
+`grad(f, has_aux: true)` answers `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`, and the
+engine's `grad(f, has_aux: true)`. It is `has_aux(f)` with the value member dropped, so the cut
+and the seed are that one's: the value member is seeded with 1 and the auxiliary member with its
+own zero. `has_aux` is the constant `true`; the plain form is `grad(f)`.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
 
 <a id="tensor"></a>
 
@@ -3061,7 +3083,7 @@ fit the element count
 #### `take_stated`
 
 ```camel
-take_stated: (t: T[...], indices: int[], extents: int[]) => T[...] when is_numeric::<T>()
+take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] when is_numeric::<T>()
 ```
 
 The rows `take` reads, with the indices it reads **and** the operand's extents stated:
@@ -3071,6 +3093,8 @@ The value is that take. `rulesets.transpose`'s `take_stated_t` reads `extents` t
 array the scatter-add writes into, which is the operand's shape and therefore has to come from a
 known operand. The two lists are told apart by their parameters, not by a count written into the
 first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
+`indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
+declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
 outside the first dimension
 
 - Pure.
