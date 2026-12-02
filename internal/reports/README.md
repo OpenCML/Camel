@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：485 页（`<日期>-<主题>.cn.md`）
+## 索引：486 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -27,6 +27,7 @@
 | 2026-12-02 | [`2026-12-02-paper-window-facts.cn`](2026-12-02-paper-window-facts.cn.md) — 2026-12-02 论文窗口：已核读数合集（初稿） |
 | 2026-12-02 | [`2026-12-02-paper-window-rewrite-eqsat.cn`](2026-12-02-paper-window-rewrite-eqsat.cn.md) — 窗口读数 · 段 7：`rewrite-eqsat` —— 计时三列（表 A）+ 计数两列（表 B，比值；表 C，原始数） |
 | 2026-12-02 | [`2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn`](2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn.md) — 纯 Camel 分治在 prl 默认宽度下比 fvm 慢 4 倍：281 s 花在哪（既有缺陷，不属宽判据） |
+| 2026-12-02 | [`2026-12-02-prl-leaf-waits-and-what-slows-it.cn`](2026-12-02-prl-leaf-waits-and-what-slows-it.cn.md) — 63 个任务图、28 个 worker，为什么 `cpu/wall` 只有 2.0：叶子在等，不是核在闲 |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
 | 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
