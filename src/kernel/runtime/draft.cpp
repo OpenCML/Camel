@@ -2130,10 +2130,39 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
         const gc_node_ref_t input  = inNorm ? norm.front() : (with.empty() ? kInvalidNodeRef : with.front());
         const DraftNodeHeader *inputHeader = input == kInvalidNodeRef ? nullptr : header(input);
         if (inputHeader != nullptr && input != pred) {
-            // The GATE a previous wait put there, read by this node alone, takes the wait too.
+            // The GATE a previous wait put there, read by this node alone, takes the wait too -- but
+            // not when `pred` already reads that gate: a gate cannot wait on a node that waits on
+            // it, so the wait goes through a gate of its own on the one already there.
+            const auto readsGate = [&](gc_node_ref_t from, gc_node_ref_t target) {
+                std::vector<gc_node_ref_t> work{from};
+                std::unordered_set<gc_node_ref_t> seen;
+                size_t budget = size_t{1} << 14;
+                while (!work.empty()) {
+                    const gc_node_ref_t current = work.back();
+                    work.pop_back();
+                    if (current == target || budget == 0) {
+                        return true;
+                    }
+                    if (!seen.insert(current).second) {
+                        continue;
+                    }
+                    for (const auto &group :
+                         {normInputsOf(current),
+                          withInputsOf(current),
+                          syncInputsOf(current),
+                          orderInputsOf(current)}) {
+                        for (gc_node_ref_t in : group) {
+                            --budget;
+                            work.push_back(in);
+                        }
+                    }
+                }
+                return false;
+            };
             if (inputHeader->kind == GCNodeKind::Gate && normUsersOf(input).size() +
                                                                  withUsersOf(input).size() == 1 &&
-                controlRegionOf(*this, input) == controlRegionOf(*this, user)) {
+                controlRegionOf(*this, input) == controlRegionOf(*this, user) &&
+                !readsGate(pred, input)) {
                 if (std::ranges::find(syncInputsOf(input), pred) != syncInputsOf(input).end()) {
                     return false;
                 }
