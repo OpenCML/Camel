@@ -429,7 +429,7 @@ void setResult(rt::GraphTransaction &transaction, gc_node_ref_t result) {
     if (oldExit != kInvalidNodeRef && oldExit != oldOutput && oldExit != result) {
         exit = draft.addGateNode(typeOf(transaction, result));
         draft.setNormInputs(exit, std::span<const gc_node_ref_t>(&result, 1));
-        draft.setCtrlInputs(exit, std::span<const gc_node_ref_t>(&oldExit, 1));
+        (void)draft.appendWait(exit, oldExit);
     }
     draft.setOutputNode(exit);
     draft.setExitNode(exit);
@@ -574,7 +574,7 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         // only the control kind would answer "no order" for a statement its block's chain holds,
         // and the GATE that keeps a gradient behind the function's own effects would not be built
         // at all (below, where the gradient's result is waited on).
-        if (!draft.ctrlInputsOf(current).empty() || !draft.syncInputsOf(current).empty()) {
+        if (!draft.syncInputsOf(current).empty()) {
             return true;
         }
         for (auto inputs : {draft.normInputsOf(current), draft.withInputsOf(current)}) {
@@ -616,7 +616,6 @@ void pruneUnreachable(rt::GraphTransaction &transaction) {
         for (auto inputs :
              {draft.normInputsOf(node),
               draft.withInputsOf(node),
-              draft.ctrlInputsOf(node),
               draft.syncInputsOf(node)}) {
             for (gc_node_ref_t input : inputs) {
                 if (!live[input]) {
@@ -1054,7 +1053,7 @@ class ForwardRewrite {
     std::vector<gc_node_ref_t> orderingOf(gc_node_ref_t node) const {
         std::vector<gc_node_ref_t> ctrl;
         while (true) {
-            for (auto waits : {draft().ctrlInputsOf(node), draft().syncInputsOf(node)}) {
+            for (auto waits : {draft().syncInputsOf(node)}) {
                 for (gc_node_ref_t before : waits) {
                     if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
                         ctrl.push_back(before);
@@ -1901,12 +1900,8 @@ void ForwardRewrite::expandKernelBodies() {
         draft().setNodeOrigin(direct, draft().nodeOrigin(id));
         draft().setWithInputs(direct, withInputs);
         draft().setNormInputs(direct, normInputs);
-        draft().setCtrlInputs(direct, copyOf(draft().ctrlInputsOf(id)));
         takeSyncPlace(id, direct);
         draft().replaceAllValueUses(id, direct);
-        for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(id))) {
-            draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, id, direct);
-        }
         if (draft().outputNode() == id) {
             draft().setOutputNode(direct);
         }
@@ -2047,12 +2042,6 @@ void ForwardRewrite::redirectAnchors(gc_node_ref_t node, gc_node_ref_t value) {
                 input = value;
             }
         }
-    }
-    // Control users (e.g. a later BRCH that must run after the values its arms capture) now wait
-    // for the value, which itself waits for the call.
-    // (Only the edges: the branch structure, e.g. BRCH -> JOIN, still names the JOIN itself.)
-    for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(node))) {
-        draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, node, value);
     }
     if (draft().outputNode() == node) {
         draft().setOutputNode(value);
@@ -2546,7 +2535,6 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
             for (const std::span<const gc_node_ref_t> users :
                  {draft().normUsersOf(value),
                   draft().withUsersOf(value),
-                  draft().ctrlUsersOf(value),
                   draft().syncUsersOf(value)}) {
                 for (gc_node_ref_t user : users) {
                     if (reach_.insert(user).second) {
@@ -2929,18 +2917,11 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, copyOf(draft().normInputsOf(call)));
     // The call ran after its callee value was there; keep what that value waited for.
-    std::vector<gc_node_ref_t> ctrl = copyOf(draft().ctrlInputsOf(call));
-    for (gc_node_ref_t before : orderingOf(withInputs.front())) {
-        if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-            ctrl.push_back(before);
-        }
-    }
-    draft().setCtrlInputs(direct, ctrl);
     takeSyncPlace(call, direct);
-    draft().replaceAllValueUses(call, direct);
-    for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(call))) {
-        draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, call, direct);
+    for (gc_node_ref_t before : orderingOf(withInputs.front())) {
+        (void)draft().appendWait(direct, before);
     }
+    draft().replaceAllValueUses(call, direct);
     if (draft().outputNode() == call) {
         draft().setOutputNode(direct);
     }
@@ -3003,14 +2984,10 @@ void ForwardRewrite::rewriteClosureCall(
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, norm);
     // The call ran after the closure was built; keep what the closure waited for.
-    std::vector<gc_node_ref_t> ctrl = copyOf(draft().ctrlInputsOf(call));
-    for (gc_node_ref_t before : orderingOf(calleeValue)) {
-        if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-            ctrl.push_back(before);
-        }
-    }
-    draft().setCtrlInputs(direct, ctrl);
     takeSyncPlace(call, direct);
+    for (gc_node_ref_t before : orderingOf(calleeValue)) {
+        (void)draft().appendWait(direct, before);
+    }
     // Everything that named the call names the direct call now: its users, the site records that
     // already read its value, the graph's own result, and the region whose result it is (a loop
     // body or an arm whose value is the closure call). `split` then carries the same uses to the
@@ -3330,7 +3307,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         if (oldResult != kInvalidNodeRef && oldResult != result) {
             armResult = draft().addGateNode(typeOf(transaction_, result));
             draft().setNormInputs(armResult, std::span<const gc_node_ref_t>(&result, 1));
-            draft().setCtrlInputs(armResult, std::span<const gc_node_ref_t>(&oldResult, 1));
+            (void)draft().appendWait(armResult, oldResult);
         }
         draft().setRegionResult(region, armResult);
         armResults.push_back(armResult);
@@ -4324,7 +4301,6 @@ void Backward::checkVariableReads(const std::vector<gc_node_ref_t> &order) {
             for (auto users :
                  {forward().normUsersOf(node),
                   forward().withUsersOf(node),
-                  forward().ctrlUsersOf(node),
                   forward().syncUsersOf(node)}) {
                 for (gc_node_ref_t user : users) {
                     if (after.insert(user).second) {
@@ -5291,7 +5267,7 @@ LoopBodyPlan Engine::buildLoopBody(
     if (oldResult != kInvalidNodeRef && oldResult != fill) {
         bodyResult = draft.addGateNode(typeOf(transaction, fill));
         draft.setNormInputs(bodyResult, std::span<const gc_node_ref_t>(&fill, 1));
-        draft.setCtrlInputs(bodyResult, std::span<const gc_node_ref_t>(&oldResult, 1));
+        (void)draft.appendWait(bodyResult, oldResult);
     }
     draft.setRegionResult(bodyRegion, bodyResult);
     std::vector<gc_node_ref_t> with = copyOf(draft.withInputsOf(loop));
@@ -5416,7 +5392,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     if (ran != kInvalidNodeRef && ran != result && hasOrdering(*transaction, ran)) {
         const gc_node_ref_t gate = draft.addGateNode(typeOf(*transaction, result));
         draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&result, 1));
-        draft.setCtrlInputs(gate, std::span<const gc_node_ref_t>(&ran, 1));
+        (void)draft.appendWait(gate, ran);
         result = gate;
     }
     setResult(*transaction, result);

@@ -683,7 +683,7 @@ bool runsBefore(const GCGraph *g, gc_node_ref_t from, gc_node_ref_t to) {
         if (ref == from) {
             return true;
         }
-        for (const auto preds : {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+        for (const auto preds : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
             for (gc_node_ref_t pred : preds) {
                 if (seen.insert(pred).second) {
                     work.push_back(pred);
@@ -786,7 +786,7 @@ void refuseEffectsOf(
                 graphs.push_back(referenced);
             }
             for (const auto inputs :
-                 {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                 {g->normInputsOf(ref), g->withInputsOf(ref)}) {
                 for (gc_node_ref_t input : inputs) {
                     if (seen.insert(input).second) {
                         work.push_back(input);

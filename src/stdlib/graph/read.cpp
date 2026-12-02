@@ -570,17 +570,13 @@ slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
     std::vector<gc_node_ref_t> users;
     if (view.isDraft()) {
         for (auto refs :
-             {view.draft().normUsersOf(view.ref),
-              view.draft().withUsersOf(view.ref),
-              view.draft().ctrlUsersOf(view.ref)}) {
+             {view.draft().normUsersOf(view.ref), view.draft().withUsersOf(view.ref)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     } else {
         const GCGraph &graph = graphOf(handle, "graph.users");
         for (auto refs :
-             {graph.normOutputsOf(handle->index()),
-              graph.withOutputsOf(handle->index()),
-              graph.ctrlOutputsOf(handle->index())}) {
+             {graph.normOutputsOf(handle->index()), graph.withOutputsOf(handle->index())}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     }
@@ -1226,7 +1222,7 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
         if (from.isDraft()) {
             const auto &draft = from.draft();
             for (auto run :
-                 {draft.normInputsOf(at), draft.withInputsOf(at), draft.ctrlInputsOf(at)}) {
+                 {draft.normInputsOf(at), draft.withInputsOf(at)}) {
                 work.insert(work.end(), run.begin(), run.end());
             }
             for (const gc_node_ref_t in : draft.syncInputsOf(at)) {
@@ -1235,7 +1231,7 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
         } else {
             const GCGraph &graph = graphOf(a, "graph.reaches");
             for (auto run :
-                 {graph.normInputsOf(at), graph.withInputsOf(at), graph.ctrlInputsOf(at)}) {
+                 {graph.normInputsOf(at), graph.withInputsOf(at)}) {
                 work.insert(work.end(), run.begin(), run.end());
             }
             for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(at)) {
@@ -1315,10 +1311,7 @@ slot_t constantKernel(ArgsView &, ArgsView &norm, Context &) {
               : graphOf(handle, "graph.constant").normInputsOf(handle->index()).empty()) ||
         !(node.isDraft()
               ? node.draft().withInputsOf(node.ref).empty()
-              : graphOf(handle, "graph.constant").withInputsOf(handle->index()).empty()) ||
-        !(node.isDraft()
-              ? node.draft().ctrlInputsOf(node.ref).empty()
-              : graphOf(handle, "graph.constant").ctrlInputsOf(handle->index()).empty())) {
+              : graphOf(handle, "graph.constant").withInputsOf(handle->index()).empty())) {
         return NullSlot;
     }
     if (node.isDraft()) {

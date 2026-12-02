@@ -85,7 +85,7 @@ void dumpOperatorReuse(
             // statements that have to run after this node, not values read from it, so neither is
             // a use; the three port groups are.
             const size_t uses =
-                users.norm(ref).size() + users.with(ref).size() + users.ctrl(ref).size();
+                users.norm(ref).size() + users.with(ref).size();
             const uint32_t lastUse = plan.lastUseOf(ref);
             ++operators;
             os << "REUSE " << placeOf(*graph, ref, sources) << " "

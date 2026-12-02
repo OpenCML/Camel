@@ -580,7 +580,6 @@ bool runsBefore(
         for (auto group :
              {draft.normInputsOf(node),
               draft.withInputsOf(node),
-              draft.ctrlInputsOf(node),
               draft.syncInputsOf(node),
               draft.orderInputsOf(node)}) {
             work.insert(work.end(), group.begin(), group.end());
@@ -1128,7 +1127,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
         // The statement is gone and the body's value is what it held: the node `at` named is
         // replaced by the code the body became.
         draft.replaceAllValueUses(atRef, inlined.valueExit);
-        draft.replaceAllCtrlUses(atRef, inlined.valueExit);
+        draft.replaceCompletionRefs(atRef, inlined.valueExit);
         draft.eraseNode(atRef);
     } else {
         // `at` stands in no chain, so the body's value has no reader and nothing in the block

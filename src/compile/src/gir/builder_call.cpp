@@ -3323,7 +3323,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         passed.push_back(arg);
     }
     for (const Passed &arg : passed) {
-        tryRemoveCtrlLink(arg.node, targetNode);
         linkNodes(arg.link, arg.node, targetNode);
         if (arg.readsVersion) {
             // The port carries the nearest write's version, and that data edge is what runs the
@@ -3337,13 +3336,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // would be a transitive one, which the contract of the control edges leaves out.
             const bool chainedAfterModifier = synced_ && lastSyncedNode_ != nullptr &&
                                               sameGraph(lastSyncedNode_, currGraph_) &&
-                                              runtime::hasControlDependency(
+                                              runtime::hasWaitPath(
                                                   *nodeTransactionOf(lastSyncedNode_),
                                                   nodeIdOf(*modifierNode),
                                                   nodeIdOf(lastSyncedNode_));
             if (sameGraph(*modifierNode, currGraph_) && !chainedAfterModifier &&
                 shouldAddSyncCtrlLink(*modifierNode, targetNode)) {
-                writeControlLink(*modifierNode, targetNode);
+                writeOrderLink(*modifierNode, targetNode);
             }
         }
     }
@@ -3635,7 +3634,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (synced_) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
-            writeControlLink(targetNode, gate);
+            writeOrderLink(targetNode, gate);
         }
         LEAVE("LINK");
         return gate;
@@ -3665,7 +3664,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (synced_) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
-            writeControlLink(targetNode, gate);
+            writeOrderLink(targetNode, gate);
         }
         LEAVE("LINK");
         return gate;

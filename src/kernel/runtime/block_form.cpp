@@ -377,9 +377,6 @@ class Walker {
         for (gc_node_ref_t in : graph.withInputsOf(ref)) {
             children.push_back(in);
         }
-        for (gc_node_ref_t in : graph.ctrlInputsOf(ref)) {
-            children.push_back(in);
-        }
         h.u64(children.size());
         for (gc_node_ref_t child : children) {
             h.u64(hashNode(graph, child, memo));

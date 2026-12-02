@@ -62,10 +62,9 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
             // Earlier replacements in this owner may already have forwarded the
             // current call's inputs. The frozen owner still names erased nodes.
             draft.setNormInputs(call, draft.normInputsOf(id));
-            draft.setCtrlInputs(call, draft.ctrlInputsOf(id));
             draft.setNodeOrigin(call, owner->nodeOrigin(id));
             draft.replaceAllValueUses(id, call);
-            draft.replaceAllCtrlUses(id, call);
+            draft.replaceCompletionRefs(id, call);
             if (draft.outputNode() == id)
                 draft.setOutputNode(call);
             if (draft.exitNode() == id)

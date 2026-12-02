@@ -44,7 +44,6 @@ inline bool isComputedAfter(
     for (auto group :
          {draft.normInputsOf(node),
           draft.withInputsOf(node),
-          draft.ctrlInputsOf(node),
           draft.syncInputsOf(node)}) {
         work.insert(work.end(), group.begin(), group.end());
     }
@@ -61,7 +60,6 @@ inline bool isComputedAfter(
         for (auto group :
              {draft.normInputsOf(n),
               draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
               draft.syncInputsOf(n)}) {
             for (gc_node_ref_t input : group) {
                 --maxWork;
@@ -101,10 +99,6 @@ inline bool handOverSyncWait(
     }
     const gc_node_ref_t only[1] = {pred};
     draft.setSyncInputs(user, only);
-    const auto ctrl = draft.ctrlInputsOf(user);
-    if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, user, pred);
-    }
     return true;
 }
 
@@ -114,11 +108,6 @@ inline bool handOverSyncWait(
 /// library has no neutral-only mode, and does nothing without `neutralOnly`.
 size_t algebraDraft(
     camel::runtime::GraphTransaction &transaction, bool safeFp = false, bool neutralOnly = false);
-
-/// Bypass a non-anchor forwarding gate by putting its waits on mandatory consumers.
-/// Conditional value consumers and costly shared barriers stay gates; edgeBudget bounds growth.
-bool bypassValueGate(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t &edgeBudget);
 
 /// URI of an OPER node, or an empty view for other nodes. For messages: passes recognise an
 /// operator by operIdOf.

@@ -69,8 +69,6 @@ class FrozenCycleEdges {
             return graph_.normInputsOf(ref);
         case CycleEdgeKind::With:
             return graph_.withInputsOf(ref);
-        case CycleEdgeKind::Ctrl:
-            return graph_.ctrlInputsOf(ref);
         case CycleEdgeKind::Sync:
             sideEdges_.clear();
             for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
@@ -495,7 +493,11 @@ class EdgeChecker {
                 bad("chains a node to itself");
                 continue;
             }
-            if (!canEndSyncEdge(graph_, edge.user)) {
+            // A GATE is where a block or a region hands its value on, and what it waits for is the
+            // block's or the region's own affair: it takes sync edges from any statement of its
+            // region, in any number, and it is not a link of a statement chain.
+            const bool toGate = user->kind == GCNodeKind::Gate;
+            if (!toGate && !canEndSyncEdge(graph_, edge.user)) {
                 bad(std::format(
                     "ends on a node that is not a statement, a chain GATE, or the block's value "
                     "(kind {}, data type '{}')",
@@ -514,7 +516,8 @@ class EdgeChecker {
             const bool terminalValueGate = user->kind == GCNodeKind::Gate &&
                                            graph_.syncUsersOf(edge.user).empty() &&
                                            ownBlockValueRegion(edge.user).has_value();
-            if (controlBlockOf(edge.user) != controlBlockOf(edge.pred) && !terminalValueGate) {
+            if (!toGate && controlBlockOf(edge.user) != controlBlockOf(edge.pred) &&
+                !terminalValueGate) {
                 bad(std::format(
                     "joins two blocks: {} is in the block of region {} and {} in region {}",
                     edge.pred,
@@ -523,11 +526,7 @@ class EdgeChecker {
                     controlBlockOf(edge.user)));
                 continue;
             }
-            // A GATE that ends its chain is where a block or a region hands its value on, and it
-            // waits for as many nodes as the block or region owes; every other node of the chain
-            // follows one statement.
-            const bool endsChain = user->kind == GCNodeKind::Gate && graph_.syncUsersOf(edge.user).empty();
-            if (!endsChain && graph_.syncPredsOf(edge.user).size() > 1) {
+            if (!toGate && graph_.syncPredsOf(edge.user).size() > 1) {
                 bad("is the second predecessor of one statement");
             }
         }
@@ -589,7 +588,8 @@ class EdgeChecker {
             if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
                 continue; // reported by checkSyncEdges
             }
-            if (!continuesSyncChain(graph_, edge.user) || !canStartSyncEdge(graph_, edge.pred)) {
+            if (user->kind == GCNodeKind::Gate || !continuesSyncChain(graph_, edge.user) ||
+                !canStartSyncEdge(graph_, edge.pred)) {
                 continue; // a block value receives the tail but does not continue the chain
             }
             if (controlBlockOf(edge.user) != controlBlockOf(edge.pred)) {
@@ -1368,10 +1368,9 @@ std::vector<std::string> checkGraphCrossReferences(const GCGraph &graph) {
         if (region == 0) {
             continue;
         }
-        std::array<std::span<const gc_node_ref_t>, 3> readGroups{
+        std::array<std::span<const gc_node_ref_t>, 2> readGroups{
             graph.normInputsOf(ref),
-            graph.withInputsOf(ref),
-            graph.ctrlInputsOf(ref)};
+            graph.withInputsOf(ref)};
         for (const std::span<const gc_node_ref_t> &reads : readGroups) {
             for (gc_node_ref_t input : reads) {
                 if (!inRange(input) || input == kInvalidNodeRef ||

@@ -2297,8 +2297,8 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // the two are then one graph (design principles 2.1, 3.4).
             const bool waitsOnTail =
                 nodeIsKind(res, runtime::GCNodeKind::Gate) &&
-                std::ranges::find(ctrlInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
-                    ctrlInputsOf(res).end();
+                std::ranges::find(syncInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
+                    syncInputsOf(res).end();
             if (waitsOnTail) {
                 linkNodes(LinkType::Sync, lastSyncedNode_, res);
             } else {

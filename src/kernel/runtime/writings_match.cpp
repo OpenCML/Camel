@@ -346,7 +346,7 @@ bool DraftWritings::matchFrom(
                     const bool inChain =
                         ih != nullptr && draft_.alive(in) && ih->kind == GCNodeKind::Oper &&
                         ih->permissions == matchPerms_ && takesPart(in) &&
-                        draft_.withInputsOf(in).empty() && draft_.ctrlInputsOf(in).empty() &&
+                        draft_.withInputsOf(in).empty() &&
                         draft_.syncInputsOf(in).empty() && draft_.normInputsOf(in).size() == 2 &&
                         reinterpret_cast<const GCOperBody *>(draft_.payloadOf(in).data())->oper ==
                             p.oper;

@@ -1596,11 +1596,9 @@ bool liftGraph(
                                        gc_node_ref_t forwarded,
                                        std::vector<gc_node_ref_t> &norm,
                                        std::vector<gc_node_ref_t> &with,
-                                       std::vector<gc_node_ref_t> &ctrl,
                                        std::vector<gc_node_ref_t> &sync) -> bool {
             norm.clear();
             with.clear();
-            ctrl.clear();
             sync.clear();
             norm.push_back(forwarded);
             const auto copyOne = [&](gc_node_ref_t node, std::vector<gc_node_ref_t> &into) -> bool {
@@ -1627,17 +1625,12 @@ bool liftGraph(
                     return false;
                 }
             }
-            for (gc_node_ref_t input : function.ctrlInputsOf(sourceGate)) {
-                if (!copyOne(input, ctrl)) {
-                    return false;
-                }
-            }
             for (const camel::runtime::GCGraphSyncEdge &edge : function.syncPredsOf(sourceGate)) {
                 if (!copyOne(edge.pred, sync)) {
                     return false;
                 }
             }
-            return norm.size() > 1 || !with.empty() || !ctrl.empty() || !sync.empty();
+            return norm.size() > 1 || !with.empty() || !sync.empty();
         };
         // A gate whose order was copied: the node itself, or `kInvalidNodeRef` when the order could
         // not be copied (the caller refuses the body it was building rather than running it in an
@@ -1648,9 +1641,8 @@ bool liftGraph(
                                        gc_node_ref_t forwarded) -> gc_node_ref_t {
             std::vector<gc_node_ref_t> norm;
             std::vector<gc_node_ref_t> with;
-            std::vector<gc_node_ref_t> ctrl;
             std::vector<gc_node_ref_t> sync;
-            if (!copyGateOrder(sourceGate, forwarded, norm, with, ctrl, sync)) {
+            if (!copyGateOrder(sourceGate, forwarded, norm, with, sync)) {
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t gate =
@@ -1658,9 +1650,6 @@ bool liftGraph(
             draft.setNormInputs(gate, norm);
             if (!with.empty()) {
                 draft.setWithInputs(gate, with);
-            }
-            if (!ctrl.empty()) {
-                draft.setCtrlInputs(gate, ctrl);
             }
             if (!sync.empty()) {
                 draft.setSyncInputs(gate, sync);
@@ -2176,8 +2165,7 @@ bool liftGraph(
                 }
                 return false;
             };
-            bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref)) ||
-                         reads(function.ctrlInputsOf(ref));
+            bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref));
             for (const camel::graph::NodeRef edge :
                  function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 moves = moves || (edge < function.nodeCount() && rankOf[edge] < rankOf[ref] &&
@@ -4890,7 +4878,7 @@ bool liftGraph(
             // loop runs and they never do -- an effect nobody reads is dropped at run time without
             // its place on the chain.
             {
-                std::vector<gc_node_ref_t> order, sync, ctrl;
+                std::vector<gc_node_ref_t> order, sync;
                 for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
                     if (edge.pred < function.nodeCount() && copied[edge.pred]) {
                         order.push_back(copyOf[edge.pred]);
@@ -4901,22 +4889,11 @@ bool liftGraph(
                         sync.push_back(copyOf[edge.pred]);
                     }
                 }
-                for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {
-                    const rt::GCNode *predNode =
-                        pred < function.nodeCount() ? nodeOf(function, pred) : nullptr;
-                    if (predNode != nullptr && predNode->kind != rt::GCNodeKind::Brch &&
-                        copied[pred]) {
-                        ctrl.push_back(copyOf[pred]);
-                    }
-                }
                 if (!order.empty()) {
                     draft.setOrderInputs(loopCopy, order);
                 }
                 if (!sync.empty()) {
                     draft.setSyncInputs(loopCopy, sync);
-                }
-                if (!ctrl.empty()) {
-                    draft.setCtrlInputs(loopCopy, ctrl);
                 }
             }
             // How many values this loop collects into arrays each round: the shape of its value and

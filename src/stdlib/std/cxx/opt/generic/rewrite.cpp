@@ -162,7 +162,6 @@ bool reaches(
         for (auto users :
              {draft.normUsersOf(n),
               draft.withUsersOf(n),
-              draft.ctrlUsersOf(n),
               draft.syncUsersOf(n)}) {
             work.insert(work.end(), users.begin(), users.end());
         }
@@ -191,7 +190,6 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
         for (auto inputs :
              {draft.normInputsOf(at),
               draft.withInputsOf(at),
-              draft.ctrlInputsOf(at),
               draft.syncInputsOf(at)}) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
@@ -224,7 +222,6 @@ orderedSources(const camel::runtime::GraphTransaction &transaction, gc_node_ref_
         for (auto inputs :
              {draft.normInputsOf(n),
               draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
               draft.syncInputsOf(n)}) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
@@ -330,7 +327,6 @@ std::vector<gc_node_ref_t> lastReadsGoingOut(
         for (auto group :
              {draft.normUsersOf(source),
               draft.withUsersOf(source),
-              draft.ctrlUsersOf(source),
               draft.syncUsersOf(source)}) {
             for (gc_node_ref_t user : group) {
                 if (user == source || user == removed) {
@@ -438,7 +434,7 @@ void replaceNode(
     // Users keep running after what `id` ran after: its control predecessors, the statement it was
     // written after in its `sync` block, and the ordered nodes its value came from (a use of a
     // value implies its producer's ordering; a constant replacing it does not carry that).
-    auto preds = copy(draft.ctrlInputsOf(id));
+    auto preds = copy(draft.syncInputsOf(id));
     for (gc_node_ref_t source : draft.syncInputsOf(id)) {
         if (std::ranges::find(preds, source) == preds.end()) {
             preds.push_back(source);
@@ -449,16 +445,15 @@ void replaceNode(
             preds.push_back(source);
         }
     }
-    preds = camel::runtime::controlFrontier(transaction, preds);
+    preds = camel::runtime::waitFrontier(transaction, preds);
     std::vector<gc_node_ref_t> users;
-    for (auto group : {draft.normUsersOf(id), draft.withUsersOf(id), draft.ctrlUsersOf(id)}) {
+    for (auto group : {draft.normUsersOf(id), draft.withUsersOf(id)}) {
         for (gc_node_ref_t u : group) {
             if (std::ranges::find(users, u) == users.end()) {
                 users.push_back(u);
             }
         }
     }
-    const auto ctrlUsers = copy(draft.ctrlUsersOf(id));
     // The statements written directly after the removed one keep their place in the chain: the
     // chain is an ordering of its own (docs/design/effects/edges.cn.md 1.5 and 4.6), so a successor
     // follows what the removed node followed rather than only being ordered by it. eraseNode closes
@@ -493,7 +488,7 @@ void replaceNode(
             inheritedWait.push_back(pred);
         }
     };
-    for (auto waits : {draft.ctrlInputsOf(id), draft.syncInputsOf(id)}) {
+    for (auto waits : {draft.syncInputsOf(id)}) {
         for (gc_node_ref_t pred : waits) {
             addInheritedWait(pred);
         }
@@ -534,9 +529,6 @@ void replaceNode(
             draft.setReturnNode(stood, draft.returnKind());
         }
     }
-    for (gc_node_ref_t user : ctrlUsers) {
-        draft.unlinkInput(camel::runtime::DraftEdgeKind::Ctrl, user, id);
-    }
     for (gc_node_ref_t user : users) {
         if (std::ranges::find(syncUsers, user) != syncUsers.end()) {
             // Its place in the chain orders it, and eraseNode writes the edge that says so.
@@ -549,7 +541,7 @@ void replaceNode(
                 handOverSyncWait(transaction, pred, user)) {
                 continue;
             }
-            camel::runtime::appendControlDependency(transaction, pred, user);
+            camel::runtime::appendWait(transaction, pred, user);
         }
     }
     // An effect this node was the last reader of keeps running where the node stood (design
@@ -570,7 +562,6 @@ void replaceNode(
             for (auto group :
                  {draft.normUsersOf(source),
                   draft.withUsersOf(source),
-                  draft.ctrlUsersOf(source),
                   draft.syncUsersOf(source)}) {
                 for (gc_node_ref_t user : group) {
                     readElsewhere = readElsewhere || (user != id && user != source);
@@ -650,7 +641,7 @@ void replaceNode(
             // which is what the block's value does: it waits on the statement written before it
             // (docs/design/effects/edges.cn.md 4.6, 5.3 item 3). Otherwise the wait is control.
             if (!handOverSyncWait(transaction, pred, user)) {
-                camel::runtime::appendControlDependency(transaction, pred, user);
+                camel::runtime::appendWait(transaction, pred, user);
             }
         }
     }

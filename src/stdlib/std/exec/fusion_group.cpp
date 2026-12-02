@@ -105,7 +105,7 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
             }
         }
     }
-    const bool isWaitedOn = !graph_->ctrlOutputsOf(node).empty();
+    const bool isWaitedOn = !graph_->waitUsersOf(node).empty();
     return camel::runtime::effectStandingOf(facts) == camel::runtime::EffectStanding::HasNoCredential &&
            !isWaitedOn;
 }

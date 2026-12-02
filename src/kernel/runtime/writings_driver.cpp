@@ -158,7 +158,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         const auto kept   = [&](gc_node_ref_t node) { return draft_.namesNode(node); };
         const auto unused = [&](gc_node_ref_t node) {
             return draft_.normUsersOf(node).empty() && draft_.withUsersOf(node).empty() &&
-                   draft_.ctrlUsersOf(node).empty() && draft_.syncUsersOf(node).empty();
+                   draft_.syncUsersOf(node).empty();
         };
         // Remove unread nodes admitted by the selected guards, then their unread inputs. Named
         // anchors and remaining users independently keep a node. No keeper restores a guard the
@@ -178,7 +178,6 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 for (auto part :
                      {draft_.normInputsOf(node),
                       draft_.withInputsOf(node),
-                      draft_.ctrlInputsOf(node),
                       draft_.syncInputsOf(node)}) {
                     inputs.insert(inputs.end(), part.begin(), part.end());
                 }
@@ -218,9 +217,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     std::vector<Item> work{{&rule.lhs, node}};
                     std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
                     std::vector<uint8_t> bound(varCount, 0);
-                    std::vector<gc_node_ref_t> matchedWaits(
-                        draft_.ctrlInputsOf(node).begin(),
-                        draft_.ctrlInputsOf(node).end());
+                    std::vector<gc_node_ref_t> matchedWaits;
                     // The operator terms the left side read below its root. The replacement takes
                     // the left side's place, and the terms it no longer reads have to leave the
                     // block's chain with it (below, before the place is handed over).
@@ -337,10 +334,10 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     }
                     draft_.takeStatementPlace(node, made);
                     draft_.replaceAllValueUses(node, made);
-                    draft_.replaceAllCtrlUses(node, made);
+                    draft_.replaceCompletionRefs(node, made);
                     for (gc_node_ref_t wait : waits) {
                         if (wait != made) {
-                            draft_.appendControlEdge(made, wait);
+                            (void)draft_.appendWait(made, wait);
                         }
                     }
                     if (draft_.entryNode() == node)
@@ -403,27 +400,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                             if (readOutside) {
                                 continue;
                             }
-                            const std::vector<gc_node_ref_t> ctrlUsers(
-                                draft_.ctrlUsersOf(inside).begin(),
-                                draft_.ctrlUsersOf(inside).end());
                             draft_.closeChainOver(inside);
-                            // The control kind names the same pair beside the sync edge until the
-                            // edges go (src/kernel/runtime/graph_edges.cpp, `checkSyncEdges` reads
-                            // the sync edge back), so the pairs that named this term are taken away
-                            // here -- the replacement's wait on it included, which the closing
-                            // above has already turned into a wait on what the term waited for.
-                            for (gc_node_ref_t user : ctrlUsers) {
-                                if (user == inside || !draft_.alive(user)) {
-                                    continue;
-                                }
-                                std::vector<gc_node_ref_t> kept;
-                                for (gc_node_ref_t in : draft_.ctrlInputsOf(user)) {
-                                    if (in != inside) {
-                                        kept.push_back(in);
-                                    }
-                                }
-                                draft_.setCtrlInputs(user, kept);
-                            }
                         }
                     }
                     eraseUnused(node, recorded);

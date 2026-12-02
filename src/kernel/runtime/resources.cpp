@@ -1039,7 +1039,6 @@ bool reaches(const GCGraph &graph, gc_node_ref_t from, gc_node_ref_t to, bool ct
         visit(graph.normInputsOf(ref));
         visit(graph.withInputsOf(ref));
         if (ctrl) {
-            visit(graph.ctrlInputsOf(ref));
             // A sync edge carries the order of the statement written directly before it, and an
             // order edge only orders: both say "this runs after that", which is the question here.
             for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {

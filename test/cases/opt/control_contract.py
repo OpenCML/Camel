@@ -1,4 +1,4 @@
-"""Exercise control-edge construction, source rewrites, and bounded cleanup through the CLI."""
+"""Exercise the construction of the waits (sync and order edges), source rewrites, and bounded cleanup through the CLI."""
 import json
 import os
 from pathlib import Path
@@ -21,31 +21,9 @@ def export(source, *passes):
     # program's own output.
     return json.loads(run(source, *passes, "std::jgir", "std::nop"))
 
-def redundant(graph):
-    kinds = {n["id"]: n["kind"] for n in graph["nodes"]}
-    parents = {n: set() for n in kinds}
-    for edge in graph["edges"]:
-        if edge["kind"] == "control":
-            parents[edge["target"]].add(edge["source"])
-    found = []
-    for target, preds in parents.items():
-        for pred in preds:
-            seen = set()
-            work = list(preds - {pred})
-            while work:
-                n = work.pop()
-                if n == pred:
-                    found.append((pred, target))
-                    break
-                if n in seen or kinds[n] in ("BRCH", "JOIN"):
-                    continue
-                seen.add(n)
-                work.extend(parents[n])
-    return found
-
 chain = CASES / "opt/generic/control_chain.cml"
 raw = export(chain)
-assert all(not redundant(g) for g in raw["graphs"]), "compiler left a redundant control edge"
+assert all(e["kind"] != "control" for g in raw["graphs"] for e in g["edges"]), "a control edge is back"
 assert any(n["kind"] == "GATE" for g in raw["graphs"] for n in g["nodes"])
 for pipeline in ([], ["std::cxx::inline"], ["std::opt"], ["std::cxx::order"]):
     for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl"):
@@ -53,8 +31,7 @@ for pipeline in ([], ["std::cxx::inline"], ["std::opt"], ["std::cxx::order"]):
 
 sample = CASES / "opt/inline/consecutive_sync_calls.cml"
 graph = next(g for g in export(sample, "std::opt")["graphs"] if g["name"] == "main")
-assert sum(e["kind"] == "control" for e in graph["edges"]) == 4
-assert not redundant(graph), "integrated optimizer left transitive controls"
+assert all(e["kind"] != "control" for e in graph["edges"]), "integrated optimizer wrote a control edge"
 
 branch = CASES / "opt/progen/findings/inline_untaken_arm_fault.cml"
 before = export(branch, "std::cxx::inline")
@@ -62,17 +39,13 @@ after = export(branch, "std::cxx::inline", "std::cxx::order")
 assert after == export(branch, "std::cxx::inline", "std::cxx::order", "std::cxx::order"), "cleanup is not idempotent"
 for old, new in zip(before["graphs"], after["graphs"]):
     assert old["nodes"] == new["nodes"], "cleanup changed nodes or branch metadata"
-    assert [e for e in old["edges"] if e["kind"] != "control"] == [
-        e for e in new["edges"] if e["kind"] != "control"], "cleanup changed value edges"
+    assert [e for e in old["edges"] if e["kind"] not in ("order",)] == [
+        e for e in new["edges"] if e["kind"] not in ("order",)], "cleanup changed value edges"
     boundaries = {n["id"] for n in old["nodes"] if n["kind"] in ("BRCH", "JOIN")}
-    # The graph has three kinds of edge -- data, sync and order -- and "control" is not one of them
-    # (docs/design/effects/edges.cn.md sections 1, 5.3 and 5.4: the builder stopped spelling ordering
-    # with control edges, and `GATE` has no control input). The document still carries a `control`
-    # kind, and `std::cxx::order` (`OrderReductionPass`, registered in
-    # `src/stdlib/std/cxx/opt/generic/generic.cpp`) exists to drop the ones a data path already
-    # implies -- the removal `runtime::control`'s reduction is written for. So a boundary edge of
-    # one of the three kinds may not move, and a `control` edge that touches a branch boundary is
-    # allowed to go; the failure names every edge that moved (kind and both ends) rather than saying
+    # The graph has three kinds of edge -- data, sync and order (docs/design/effects/edges.cn.md
+    # sections 1, 5.3 and 5.4) -- and `std::cxx::order` drops only the order edges a path of edges
+    # that order already implies. So an edge of the other kinds that touches a branch boundary may
+    # not move, and the failure names every edge that moved (kind and both ends) rather than saying
     # that some set differs.
     def boundary_edges(g):
         return sorted(
@@ -83,11 +56,11 @@ for old, new in zip(before["graphs"], after["graphs"]):
     old_boundary, new_boundary = boundary_edges(old), boundary_edges(new)
     lost = [e for e in old_boundary if e not in new_boundary]
     gained = [e for e in new_boundary if e not in old_boundary]
-    moved = [e for e in lost if e[0] != "control"] + gained
+    moved = [e for e in lost if e[0] != "order"] + gained
     if moved:
         raise AssertionError(
             "branch boundary edges changed: dropped %r, added %r"
-            % ([e for e in lost if e[0] != "control"], gained))
+            % ([e for e in lost if e[0] != "order"], gained))
 for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl"):
     assert run(branch, "std::cxx::inline", "std::cxx::order", backend).strip() == ""
 
@@ -96,5 +69,5 @@ with tempfile.TemporaryDirectory() as folder:
     source.write_text("func main() => int sync {\n" +
                       "".join(f"println({i})\n" for i in range(256)) + "return 0\n}\n")
     main = next(g for g in export(source)["graphs"] if g["name"] == "main")
-    assert sum(e["kind"] == "control" for e in main["edges"]) == 256
-print("Control construction, rewrites, branch protection and linear chain: PASS")
+    assert sum(e["kind"] == "sync" for e in main["edges"]) >= 256
+print("Wait construction, rewrites, branch protection and linear chain: PASS")

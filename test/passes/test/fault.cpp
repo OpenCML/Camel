@@ -83,8 +83,8 @@ LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostrea
             auto &draft = transaction.edit();
             // A node that runs because of the BRCH and that no arm's result depends on.
             const auto stray = anchorNode(transaction);
-            draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, stray, brch);
-            draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, join, stray);
+            draft.appendInput(camel::runtime::DraftEdgeKind::Order, stray, brch);
+            draft.appendInput(camel::runtime::DraftEdgeKind::Order, join, stray);
         });
 }
 
@@ -101,7 +101,7 @@ ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostre
             const auto tails = draft.withInputsOf(join);
             if (tails.size() >= 2 && tails[0] != tails[1]) {
                 const auto first = tails[0], second = tails[1];
-                draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, second, first);
+                draft.appendInput(camel::runtime::DraftEdgeKind::Order, second, first);
             }
         });
 }
@@ -153,9 +153,6 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             for (camel::runtime::gc_node_ref_t pred : draft.withInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, id, pred, camel::runtime::PortRole::Context);
             }
-            for (camel::runtime::gc_node_ref_t pred : draft.ctrlInputsOf(id)) {
-                draft.unlinkInput(DraftEdgeKind::Ctrl, id, pred);
-            }
             for (camel::runtime::gc_node_ref_t pred : draft.syncInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Sync, id, pred);
             }
@@ -166,9 +163,6 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             }
             for (camel::runtime::gc_node_ref_t user : draft.withUsersOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, user, id, camel::runtime::PortRole::Context);
-            }
-            for (camel::runtime::gc_node_ref_t user : draft.ctrlUsersOf(id)) {
-                draft.unlinkInput(DraftEdgeKind::Ctrl, user, id);
             }
             for (camel::runtime::gc_node_ref_t user : draft.syncUsersOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Sync, user, id);

@@ -512,7 +512,6 @@ GCGraph *encodeDraftGraph(
             for (const std::span<const gc_node_ref_t> readers :
                  {draft.normUsersOf(id),
                   draft.withUsersOf(id),
-                  draft.ctrlUsersOf(id),
                   draft.orderUsersOf(id),
                   draft.syncUsersOf(id)}) {
                 stale.insert(stale.end(), readers.begin(), readers.end());

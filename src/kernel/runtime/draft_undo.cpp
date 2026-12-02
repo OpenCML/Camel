@@ -45,8 +45,8 @@ bool sameHeader(const DraftNodeHeader &a, const DraftNodeHeader &b) {
     return a.owner == b.owner && a.selfId == b.selfId && a.dataIndex == b.dataIndex &&
            a.payloadBytes == b.payloadBytes && a.capacityBytes == b.capacityBytes &&
            a.dataType == b.dataType && a.normInputCount == b.normInputCount &&
-           a.withInputCount == b.withInputCount && a.ctrlInputCount == b.ctrlInputCount &&
-           a.orderInputCount == b.orderInputCount && a.syncInputCount == b.syncInputCount &&
+           a.withInputCount == b.withInputCount && a.orderInputCount == b.orderInputCount &&
+           a.syncInputCount == b.syncInputCount &&
            a.kind == b.kind && a.runtimeFlags == b.runtimeFlags && a.tangentArgs == b.tangentArgs &&
            a.storageCls == b.storageCls && a.permissions == b.permissions && a.attrs == b.attrs &&
            a.name == b.name && a.origin == b.origin && a.region == b.region;
@@ -64,7 +64,6 @@ std::array<std::span<const gc_node_ref_t>, 5> userListsOf(const GraphDraft &draf
     return {
         draft.normUsersOf(id),
         draft.withUsersOf(id),
-        draft.ctrlUsersOf(id),
         draft.orderUsersOf(id),
         draft.syncUsersOf(id),
     };

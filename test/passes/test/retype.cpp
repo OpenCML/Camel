@@ -56,8 +56,7 @@ GraphShape shapeOf(const GCGraph &graph) {
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const camel::runtime::GCNode &node = **it;
         shape.types[it.ref()]              = node.typeId;
-        shape.edges += graph.normInputsOf(it.ref()).size() + graph.withInputsOf(it.ref()).size() +
-                       graph.ctrlInputsOf(it.ref()).size();
+        shape.edges += graph.normInputsOf(it.ref()).size() + graph.withInputsOf(it.ref()).size();
     }
     shape.edges += graph.orderEdges().size() + graph.syncEdges().size();
     return shape;

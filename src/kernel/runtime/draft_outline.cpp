@@ -158,15 +158,6 @@ DraftOutlineBoundary draftOutlineBoundary(const GraphDraft &draft, std::span<con
                 nodeName(id),
                 body.uri()));
         }
-        for (const gc_node_ref_t pred : draft.ctrlInputsOf(id)) {
-            if (!inGroup(pred)) {
-                refuse(std::format(
-                    "{} stands in a chain: {} is read before it, so the group has no place to "
-                    "become a call of its own",
-                    nodeName(id),
-                    nodeName(pred)));
-            }
-        }
         for (const gc_node_ref_t pred : draft.orderInputsOf(id)) {
             if (!inGroup(pred)) {
                 refuse(std::format(

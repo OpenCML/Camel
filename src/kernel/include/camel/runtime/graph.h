@@ -12,8 +12,8 @@
  * 1. A node is a fixed 28-byte record (GCNode) in one array; its NodeId (gc_node_ref_t) is its
  *    index in that array, from 0 to nodeCount() - 1. A sentinel record follows the last node.
  * 2. Each edge is stored once, as an entry of the input table: a node's inputs are one run of
- *    it, its Norm inputs, then its With inputs, then its Ctrl inputs; the record keeps the
- *    three starts and the next record's start ends the run.
+ *    it, its Norm inputs, then its With inputs; the record keeps the starts and the next
+ *    record's start ends the run.
  * 3. What a node of a kind carries beyond the record (the callee of a FUNC, the operator of an
  *    OPER, the positions of a FILL, ...) is in the payload area, in 8-byte words, at the word
  *    offset the record names.
@@ -729,15 +729,14 @@ class GCUseIndex {
 
     std::span<const gc_node_ref_t> norm(gc_node_ref_t ref) const { return group(ref, 0); }
     std::span<const gc_node_ref_t> with(gc_node_ref_t ref) const { return group(ref, 1); }
-    std::span<const gc_node_ref_t> ctrl(gc_node_ref_t ref) const { return group(ref, 2); }
     /// The users a sync edge names: the statements written after `ref` in its `sync` block
     /// (docs/design/effects/edges.cn.md 1.5). Kept beside the input runs' groups because a sync
     /// edge is not a port.
-    std::span<const gc_node_ref_t> sync(gc_node_ref_t ref) const { return group(ref, 3); }
+    std::span<const gc_node_ref_t> sync(gc_node_ref_t ref) const { return group(ref, 2); }
     /// The users an order edge names: the nodes `ref` must run before when both run, along an edge
     /// that carries no "used" (GCGraphOrderEdge). Also a side array, so also beside the port
     /// groups.
-    std::span<const gc_node_ref_t> order(gc_node_ref_t ref) const { return group(ref, 4); }
+    std::span<const gc_node_ref_t> order(gc_node_ref_t ref) const { return group(ref, 3); }
 
   private:
     std::span<const gc_node_ref_t> group(gc_node_ref_t ref, size_t kind) const {
@@ -745,7 +744,7 @@ class GCUseIndex {
         return {users_.data() + begins_[at], begins_[at + 1] - begins_[at]};
     }
 
-    static constexpr size_t kGroups = 5;
+    static constexpr size_t kGroups = 4;
     std::vector<gc_node_ref_t> users_;
     std::vector<uint32_t> begins_; // kGroups per node, then the end
 };
@@ -1146,37 +1145,26 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         const GCNode *n = node(ref);
         return n ? inputRun(ref, n->withBegin, n->ctrlBegin) : std::span<const gc_node_ref_t>();
     }
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        if (!n) {
-            return {};
-        }
-        // The run ends where the next node's begins; the last node of a chunk ends at its end.
-        const GCNodeChunk &chunk = chunkOf(ref);
-        const gc_off_t end = (ref & (kNodeChunkNodes - 1)) + 1 < chunk.nodeCount ? (n + 1)->inBegin
-                                                                                 : chunk.edgeCount;
-        return inputRun(ref, n->ctrlBegin, end);
-    }
 
-    /// What the chain makes `ref` wait for, in either kind it is written in: the control inputs and
-    /// the sync predecessors, a pair the two kinds both name counted once (control inputs first,
-    /// then the sync ones not already named). A consumer asking "does this node wait for that one"
-    /// reads this, so that the answer does not depend on which kind carries the wait
-    /// (docs/design/effects/edges.cn.md 1, 1.5).
+    /// What makes `ref` run after another node, in the two kinds that order: the sync
+    /// predecessors, then the order predecessors not already named
+    /// (`GraphDraft::waitInputsOf`).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const {
-        std::vector<gc_node_ref_t> waits(ctrlInputsOf(ref).begin(), ctrlInputsOf(ref).end());
+        std::vector<gc_node_ref_t> waits;
         for (const GCGraphSyncEdge &edge : syncPredsOf(ref)) {
+            waits.push_back(edge.pred);
+        }
+        for (const GCGraphOrderEdge &edge : orderPredsOf(ref)) {
             if (std::find(waits.begin(), waits.end(), edge.pred) == waits.end()) {
                 waits.push_back(edge.pred);
             }
         }
         return waits;
     }
-    /// The nodes the chain makes wait for `ref`, in either kind, a pair counted once (control users
-    /// first, then the users of a sync edge).
+    /// The nodes that run after `ref` through either of those kinds, a pair counted once.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t ref) const {
-        std::vector<gc_node_ref_t> users(uses().ctrl(ref).begin(), uses().ctrl(ref).end());
-        for (gc_node_ref_t user : uses().sync(ref)) {
+        std::vector<gc_node_ref_t> users(uses().sync(ref).begin(), uses().sync(ref).end());
+        for (gc_node_ref_t user : uses().order(ref)) {
             if (std::find(users.begin(), users.end(), user) == users.end()) {
                 users.push_back(user);
             }
@@ -1241,10 +1229,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     const class ExecPlan &execPlan() const;
     std::span<const gc_node_ref_t> normOutputsOf(gc_node_ref_t ref) const;
     std::span<const gc_node_ref_t> withOutputsOf(gc_node_ref_t ref) const;
-    std::span<const gc_node_ref_t> ctrlOutputsOf(gc_node_ref_t ref) const;
 
-    /// The five user sets of `ref`, under the names the draft side gives them (`normUsersOf`,
-    /// `withUsersOf`, `ctrlUsersOf`, `syncUsersOf`, `orderUsersOf` of camel/runtime/draft.h): the
+    /// The four user sets of `ref`, under the names the draft side gives them (`normUsersOf`,
+    /// `withUsersOf`, `syncUsersOf`, `orderUsersOf` of camel/runtime/draft.h): the
     /// nodes that read a value of it in each kind, and the two kinds that are not ports -- the
     /// statements that follow it in a `sync` block's chain, and the nodes it is ordered before
     /// (docs/design/effects/edges.cn.md 1.5, where an edge kind is one notion on both sides of a
@@ -1253,7 +1240,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// `normOutputsOf` and its two siblings are the same three runs, so a reader of a graph asks
     /// either name and gets the same list. The last two have no sibling because neither a sync nor
     /// an order edge is a port: both are kept beside the input runs' groups (`GCUseIndex::sync`,
-    /// `GCUseIndex::order`), and `waitUsersOf` is the union of the control and the sync users.
+    /// `GCUseIndex::order`).
     ///
     /// They exist so that a question about what observes a node -- the liveness question of
     /// camel/runtime/effect_liveness.h reads a data user and a wait, `isUnanchoredPure` reads all
@@ -1261,7 +1248,6 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// rather than every caller spelling the traversal again.
     std::span<const gc_node_ref_t> normUsersOf(gc_node_ref_t ref) const;
     std::span<const gc_node_ref_t> withUsersOf(gc_node_ref_t ref) const;
-    std::span<const gc_node_ref_t> ctrlUsersOf(gc_node_ref_t ref) const;
     std::span<const gc_node_ref_t> syncUsersOf(gc_node_ref_t ref) const;
     std::span<const gc_node_ref_t> orderUsersOf(gc_node_ref_t ref) const;
 

@@ -1201,7 +1201,6 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             for (auto outputs :
                  {graph->normOutputsOf(ref),
                   graph->withOutputsOf(ref),
-                  graph->ctrlOutputsOf(ref),
                   graph->uses().sync(ref)}) {
                 for (gc_node_ref_t out : outputs) {
                     if (out >= blocks || seen[out] != 0) {

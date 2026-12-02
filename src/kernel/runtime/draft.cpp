@@ -66,11 +66,9 @@ uint32_t capacityBytesForStorageClass(DraftNodeStorageClass storageClass, size_t
 }
 
 size_t adjacencyBytes(
-    gc_cnt_t normInputs, gc_cnt_t withInputs, gc_cnt_t ctrlInputs, gc_cnt_t orderInputs,
-    gc_cnt_t syncInputs) {
+    gc_cnt_t normInputs, gc_cnt_t withInputs, gc_cnt_t orderInputs, gc_cnt_t syncInputs) {
     return (static_cast<size_t>(normInputs) + static_cast<size_t>(withInputs) +
-            static_cast<size_t>(ctrlInputs) + static_cast<size_t>(orderInputs) +
-            static_cast<size_t>(syncInputs)) *
+            static_cast<size_t>(orderInputs) + static_cast<size_t>(syncInputs)) *
            sizeof(gc_node_ref_t);
 }
 
@@ -127,7 +125,6 @@ DraftNodeInit makeInitFromNode(const DraftNode *node) {
     init.payload      = DraftNodeView::payload(node);
     init.normInputs   = DraftNodeView::normInputs(node);
     init.withInputs   = DraftNodeView::withInputs(node);
-    init.ctrlInputs   = DraftNodeView::ctrlInputs(node);
     init.orderInputs  = DraftNodeView::orderInputs(node);
     init.syncInputs   = DraftNodeView::syncInputs(node);
     return init;
@@ -145,7 +142,6 @@ void initializeNodeStorage(
     draftNode->header.dataType        = init.dataType;
     draftNode->header.normInputCount  = static_cast<gc_cnt_t>(init.normInputs.size());
     draftNode->header.withInputCount  = static_cast<gc_cnt_t>(init.withInputs.size());
-    draftNode->header.ctrlInputCount  = static_cast<gc_cnt_t>(init.ctrlInputs.size());
     draftNode->header.orderInputCount = static_cast<gc_cnt_t>(init.orderInputs.size());
     draftNode->header.syncInputCount  = static_cast<gc_cnt_t>(init.syncInputs.size());
     draftNode->header.kind            = init.kind;
@@ -171,9 +167,6 @@ void initializeNodeStorage(
     }
     if (!init.withInputs.empty()) {
         std::ranges::copy(init.withInputs, DraftNodeView::withInputs(draftNode).begin());
-    }
-    if (!init.ctrlInputs.empty()) {
-        std::ranges::copy(init.ctrlInputs, DraftNodeView::ctrlInputs(draftNode).begin());
     }
     if (!init.orderInputs.empty()) {
         std::ranges::copy(init.orderInputs, DraftNodeView::orderInputs(draftNode).begin());
@@ -202,7 +195,7 @@ std::span<const gc_node_ref_t> edgeSpan(const std::byte *base, gc_cnt_t count) {
 }
 
 /// The byte offset of a slot's run in the tail: the payload, then the runs in the order
-/// DraftEdgeSlot names (`[payload][normal ports][context ports][ctrl][order][sync]`).
+/// DraftEdgeSlot names (`[payload][normal ports][context ports][order][sync]`).
 size_t slotOffset(const DraftNodeHeader &header, DraftEdgeSlot slot) {
     const size_t step = sizeof(gc_node_ref_t);
     size_t at         = header.payloadBytes;
@@ -214,10 +207,6 @@ size_t slotOffset(const DraftNodeHeader &header, DraftEdgeSlot slot) {
         return at;
     }
     at += static_cast<size_t>(header.withInputCount) * step;
-    if (slot == DraftEdgeSlot::Ctrl) {
-        return at;
-    }
-    at += static_cast<size_t>(header.ctrlInputCount) * step;
     if (slot == DraftEdgeSlot::Order) {
         return at;
     }
@@ -232,8 +221,6 @@ gc_cnt_t slotCount(const DraftNodeHeader &header, DraftEdgeSlot slot) {
         return header.normInputCount;
     case DraftEdgeSlot::ContextPorts:
         return header.withInputCount;
-    case DraftEdgeSlot::Ctrl:
-        return header.ctrlInputCount;
     case DraftEdgeSlot::Order:
         return header.orderInputCount;
     case DraftEdgeSlot::Sync:
@@ -257,8 +244,6 @@ gc_cnt_t &slotCountRef(DraftNodeHeader &header, DraftEdgeSlot slot) {
         return header.normInputCount;
     case DraftEdgeSlot::ContextPorts:
         return header.withInputCount;
-    case DraftEdgeSlot::Ctrl:
-        return header.ctrlInputCount;
     case DraftEdgeSlot::Order:
         return header.orderInputCount;
     case DraftEdgeSlot::Sync:
@@ -274,8 +259,6 @@ std::span<const gc_node_ref_t> &initSlot(DraftNodeInit &init, DraftEdgeSlot slot
         return init.normInputs;
     case DraftEdgeSlot::ContextPorts:
         return init.withInputs;
-    case DraftEdgeSlot::Ctrl:
-        return init.ctrlInputs;
     case DraftEdgeSlot::Order:
         return init.orderInputs;
     case DraftEdgeSlot::Sync:
@@ -318,14 +301,6 @@ std::span<gc_node_ref_t> DraftNodeView::withInputs(DraftNode *node) {
 
 std::span<const gc_node_ref_t> DraftNodeView::withInputs(const DraftNode *node) {
     return edgeSpan(slotBase(node, DraftEdgeSlot::ContextPorts), node->header.withInputCount);
-}
-
-std::span<gc_node_ref_t> DraftNodeView::ctrlInputs(DraftNode *node) {
-    return edgeSpan(slotBase(node, DraftEdgeSlot::Ctrl), node->header.ctrlInputCount);
-}
-
-std::span<const gc_node_ref_t> DraftNodeView::ctrlInputs(const DraftNode *node) {
-    return edgeSpan(slotBase(node, DraftEdgeSlot::Ctrl), node->header.ctrlInputCount);
 }
 
 std::span<gc_node_ref_t> DraftNodeView::orderInputs(DraftNode *node) {
@@ -533,16 +508,6 @@ std::span<const gc_node_ref_t> GraphDraft::contextPortsOf(const DraftNode *nodeP
                                  : std::span<const gc_node_ref_t>{};
 }
 
-std::span<const gc_node_ref_t> GraphDraft::ctrlInputsOf(gc_node_ref_t id) const {
-    const DraftNode *draftNode = node(id);
-    return draftNode ? DraftNodeView::ctrlInputs(draftNode) : std::span<const gc_node_ref_t>{};
-}
-
-std::span<const gc_node_ref_t> GraphDraft::ctrlInputsOf(const DraftNode *nodePtr) const {
-    return containsNode(nodePtr) ? DraftNodeView::ctrlInputs(nodePtr)
-                                 : std::span<const gc_node_ref_t>{};
-}
-
 std::span<const gc_node_ref_t> GraphDraft::orderInputsOf(gc_node_ref_t id) const {
     const DraftNode *draftNode = node(id);
     return draftNode ? DraftNodeView::orderInputs(draftNode) : std::span<const gc_node_ref_t>{};
@@ -573,19 +538,19 @@ static void appendUnnamed(std::vector<gc_node_ref_t> &into, std::span<const gc_n
 }
 
 std::vector<gc_node_ref_t> GraphDraft::waitInputsOf(gc_node_ref_t id) const {
-    std::vector<gc_node_ref_t> waits(ctrlInputsOf(id).begin(), ctrlInputsOf(id).end());
-    appendUnnamed(waits, syncInputsOf(id));
+    std::vector<gc_node_ref_t> waits(syncInputsOf(id).begin(), syncInputsOf(id).end());
+    appendUnnamed(waits, orderInputsOf(id));
     return waits;
 }
 
 std::vector<gc_node_ref_t> GraphDraft::waitUsersOf(gc_node_ref_t id) const {
-    std::vector<gc_node_ref_t> users(ctrlUsersOf(id).begin(), ctrlUsersOf(id).end());
-    appendUnnamed(users, syncUsersOf(id));
+    std::vector<gc_node_ref_t> users(syncUsersOf(id).begin(), syncUsersOf(id).end());
+    appendUnnamed(users, orderUsersOf(id));
     return users;
 }
 
 bool GraphDraft::hasWaiters(gc_node_ref_t id) const {
-    return !ctrlUsersOf(id).empty() || !syncUsersOf(id).empty();
+    return !orderUsersOf(id).empty() || !syncUsersOf(id).empty();
 }
 
 std::span<const gc_node_ref_t> GraphDraft::dataPortsOf(const DraftNode *nodePtr) const {
@@ -597,7 +562,7 @@ std::span<const gc_node_ref_t> GraphDraft::dataPortsOf(const DraftNode *nodePtr)
         return ports;
     }
     // The ports are stored normal first, context second, and are contiguous: the frozen graph
-    // stores one data run with the same role boundary (GCNode::inBegin .. withBegin .. ctrlBegin).
+    // stores one data run with the same role boundary (GCNode::inBegin .. withBegin).
     const auto all = edgeSpan(
         slotBase(nodePtr),
         nodePtr->header.normInputCount + nodePtr->header.withInputCount);
@@ -659,15 +624,6 @@ std::span<const gc_node_ref_t> GraphDraft::withUsersOf(const DraftNode *nodePtr)
                                  : std::span<const gc_node_ref_t>{};
 }
 
-std::span<const gc_node_ref_t> GraphDraft::ctrlUsersOf(gc_node_ref_t id) const {
-    return usersOf(id, DraftEdgeSlot::Ctrl);
-}
-
-std::span<const gc_node_ref_t> GraphDraft::ctrlUsersOf(const DraftNode *nodePtr) const {
-    return containsNode(nodePtr) ? usersOf(nodePtr->header.selfId, DraftEdgeSlot::Ctrl)
-                                 : std::span<const gc_node_ref_t>{};
-}
-
 std::span<const gc_node_ref_t> GraphDraft::orderUsersOf(gc_node_ref_t id) const {
     return usersOf(id, DraftEdgeSlot::Order);
 }
@@ -693,8 +649,6 @@ GraphDraft::inputsOf(gc_node_ref_t id, DraftEdgeKind kind, PortRole role) const 
         return normInputsOf(id);
     case DraftEdgeSlot::ContextPorts:
         return withInputsOf(id);
-    case DraftEdgeSlot::Ctrl:
-        return ctrlInputsOf(id);
     case DraftEdgeSlot::Order:
         return orderInputsOf(id);
     case DraftEdgeSlot::Sync:
@@ -712,9 +666,6 @@ void GraphDraft::setInputs(
     case DraftEdgeSlot::ContextPorts:
         setWithInputs(id, inputs);
         return;
-    case DraftEdgeSlot::Ctrl:
-        setCtrlInputs(id, inputs);
-        return;
     case DraftEdgeSlot::Order:
         setOrderInputs(id, inputs);
         return;
@@ -731,8 +682,6 @@ std::span<gc_node_ref_t> GraphDraft::mutableInputs(DraftNode *node, DraftEdgeSlo
         return DraftNodeView::normInputs(node);
     case DraftEdgeSlot::ContextPorts:
         return DraftNodeView::withInputs(node);
-    case DraftEdgeSlot::Ctrl:
-        return DraftNodeView::ctrlInputs(node);
     case DraftEdgeSlot::Order:
         return DraftNodeView::orderInputs(node);
     case DraftEdgeSlot::Sync:
@@ -769,11 +718,10 @@ gc_node_ref_t GraphDraft::resolveForwardedValueRef(gc_node_ref_t id) const {
         if (draftHeader->kind != GCNodeKind::Gate) {
             return current;
         }
-        if (!waitInputsOf(current).empty()) {
+        if (!syncInputsOf(current).empty()) {
             // A gate with predecessors that order it is an observable completion anchor, not a
-            // transparent value-only forwarding node: the chain it waits on is a sync edge in the
-            // model and a control input in the transitional kind, and either one makes it an
-            // anchor (docs/design/effects/edges.cn.md 5.3).
+            // transparent value-only forwarding node: what it waits on is a sync edge, and that
+            // makes it an anchor (docs/design/effects/edges.cn.md 5.3).
             return current;
         }
         const auto normInputs = normInputsOf(current);
@@ -787,17 +735,6 @@ gc_node_ref_t GraphDraft::resolveForwardedValueRef(gc_node_ref_t id) const {
         if (!withInputs.empty()) {
             current = withInputs.front();
             continue;
-        }
-        return kInvalidNodeRef;
-    }
-    return kInvalidNodeRef;
-}
-
-gc_node_ref_t GraphDraft::resolveForwardedCtrlRef(gc_node_ref_t id) const {
-    gc_node_ref_t current = id;
-    while (current != kInvalidNodeRef) {
-        if (alive(current)) {
-            return current;
         }
         return kInvalidNodeRef;
     }
@@ -855,7 +792,6 @@ DraftNode *GraphDraft::createDecodedNode(
 
     const auto normInputs = graph->normInputsOf(sourceRef);
     const auto withInputs = graph->withInputsOf(sourceRef);
-    const auto ctrlInputs = graph->ctrlInputsOf(sourceRef);
 
     // Order edges are a side array of the graph (GCGraph::orderPredsOf); a draft holds them in
     // the tail of the user, like its other predecessors.
@@ -880,7 +816,6 @@ DraftNode *GraphDraft::createDecodedNode(
         static_cast<size_t>(payloadBytes) + adjacencyBytes(
                                                 static_cast<gc_cnt_t>(normInputs.size()),
                                                 static_cast<gc_cnt_t>(withInputs.size()),
-                                                static_cast<gc_cnt_t>(ctrlInputs.size()),
                                                 static_cast<gc_cnt_t>(orderInputs.size()),
                                                 static_cast<gc_cnt_t>(syncInputs.size()));
 
@@ -895,7 +830,6 @@ DraftNode *GraphDraft::createDecodedNode(
     draftNode->header.dataType         = resolveDraftNodeDataType(graph, sourceNode);
     draftNode->header.normInputCount   = static_cast<gc_cnt_t>(normInputs.size());
     draftNode->header.withInputCount   = static_cast<gc_cnt_t>(withInputs.size());
-    draftNode->header.ctrlInputCount   = static_cast<gc_cnt_t>(ctrlInputs.size());
     draftNode->header.orderInputCount  = static_cast<gc_cnt_t>(orderInputs.size());
     draftNode->header.syncInputCount   = static_cast<gc_cnt_t>(syncInputs.size());
     draftNode->header.kind             = sourceNode->kind;
@@ -928,7 +862,6 @@ DraftNode *GraphDraft::createDecodedNode(
     };
     copyTranslated(DraftNodeView::normInputs(draftNode), normInputs);
     copyTranslated(DraftNodeView::withInputs(draftNode), withInputs);
-    copyTranslated(DraftNodeView::ctrlInputs(draftNode), ctrlInputs);
     copyTranslated(DraftNodeView::orderInputs(draftNode), orderInputs);
     copyTranslated(DraftNodeView::syncInputs(draftNode), syncInputs);
 
@@ -1023,7 +956,6 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
         };
         decodeUsers(DraftEdgeKind::Data, graph->normOutputsOf(sourceRef));
         decodeUsers(DraftEdgeKind::Data, graph->withOutputsOf(sourceRef), PortRole::Context);
-        decodeUsers(DraftEdgeKind::Ctrl, graph->ctrlOutputsOf(sourceRef));
         draft->noteNodeKind(draftId, draft->nodesById_[draftId]->header.kind);
         draft->liveNodeCount_++;
     }
@@ -1102,7 +1034,6 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
         init.payload.size_bytes() + adjacencyBytes(
                                         static_cast<gc_cnt_t>(init.normInputs.size()),
                                         static_cast<gc_cnt_t>(init.withInputs.size()),
-                                        static_cast<gc_cnt_t>(init.ctrlInputs.size()),
                                         static_cast<gc_cnt_t>(init.orderInputs.size()),
                                         static_cast<gc_cnt_t>(init.syncInputs.size()));
 
@@ -1115,7 +1046,6 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
         std::vector<std::byte> payloadCopy(init.payload.begin(), init.payload.end());
         std::vector<gc_node_ref_t> normInputsCopy(init.normInputs.begin(), init.normInputs.end());
         std::vector<gc_node_ref_t> withInputsCopy(init.withInputs.begin(), init.withInputs.end());
-        std::vector<gc_node_ref_t> ctrlInputsCopy(init.ctrlInputs.begin(), init.ctrlInputs.end());
         std::vector<gc_node_ref_t> orderInputsCopy(
             init.orderInputs.begin(),
             init.orderInputs.end());
@@ -1132,7 +1062,6 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
             .payload      = payloadCopy,
             .normInputs   = normInputsCopy,
             .withInputs   = withInputsCopy,
-            .ctrlInputs   = ctrlInputsCopy,
             .orderInputs  = orderInputsCopy,
             .syncInputs   = syncInputsCopy,
         };
@@ -1390,9 +1319,6 @@ gc_node_ref_t GraphDraft::addNode(const DraftNodeInit &init) {
     for (gc_node_ref_t input : init.withInputs) {
         appendUserRef(input, id, DraftEdgeSlot::ContextPorts);
     }
-    for (gc_node_ref_t input : init.ctrlInputs) {
-        appendUserRef(input, id, DraftEdgeSlot::Ctrl);
-    }
     for (gc_node_ref_t input : init.orderInputs) {
         appendUserRef(input, id, DraftEdgeSlot::Order);
     }
@@ -1450,7 +1376,7 @@ void GraphDraft::appendInputEntry(gc_node_ref_t userId, DraftEdgeSlot slot, gc_n
     const size_t at    = (slotOffset(h, slot) - h.payloadBytes) / sizeof(gc_node_ref_t) +
                          static_cast<size_t>(slotCount(h, slot));
     const size_t total = static_cast<size_t>(h.normInputCount) + h.withInputCount +
-                         h.ctrlInputCount + h.orderInputCount + h.syncInputCount;
+                         h.orderInputCount + h.syncInputCount;
     std::memmove(base + at + 1, base + at, (total - at) * sizeof(gc_node_ref_t));
     base[at] = inputId;
     slotCountRef(h, slot)++;
@@ -1546,9 +1472,7 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
     requireOneWriting("closeChainOver");
     ++mutations_;
     const std::vector<gc_node_ref_t> syncInputs(syncInputsOf(id).begin(), syncInputsOf(id).end());
-    const std::vector<gc_node_ref_t> ctrlInputs(ctrlInputsOf(id).begin(), ctrlInputsOf(id).end());
     const std::vector<gc_node_ref_t> syncUsers(syncUsersOf(id).begin(), syncUsersOf(id).end());
-    const std::vector<gc_node_ref_t> ctrlUsers(ctrlUsersOf(id).begin(), ctrlUsersOf(id).end());
     // A predecessor of the node this chain closes over that belongs to another block cannot become
     // the successor's predecessor, that is not the successor itself and that is gone altogether
     // cannot either: an ordering joins two statements of one block, so the successor heads its own
@@ -1564,24 +1488,6 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
     // held keeps only the ORDER edge to the statement written after it, an order edge carries no
     // place, and the effects it carried fall out of the execution while the graph still passes the
     // seal check. That is how a fold after an inline lost the callee's `println` under `std::opt`.
-    const auto survives = [&](gc_node_ref_t pred, gc_node_ref_t user) {
-        pred = chainExitOf(*this, pred);
-        if (header(id)->kind == GCNodeKind::Join && chainEntryOf(*this, id) == pred) {
-            return false;
-        }
-        return pred != user && pred != id && alive(pred) && sameSyncBlock(*this, pred, user);
-    };
-    // While the control kind still exists it names the same pair beside the sync edge: the two
-    // orderings have to agree until the control edges go (src/kernel/runtime/graph_edges.cpp,
-    // `checkSyncEdges` is what reads the sync edge back). The edge is written rather than
-    // inferred, because the path through the node this chain closes over is the one about to
-    // disappear.
-    const auto nameControlPair = [&](gc_node_ref_t user, gc_node_ref_t pred) {
-        const auto ctrl = ctrlInputsOf(user);
-        if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-            appendControlEdge(user, pred);
-        }
-    };
     for (gc_node_ref_t user : syncUsers) {
         if (user == id || !alive(user)) {
             continue;
@@ -1623,79 +1529,7 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
                 const gc_node_ref_t only[1] = {pred};
                 setSyncInputs(place.entry, only);
             }
-            nameControlPair(place.entry, pred);
         }
-    }
-    // An ordering is not lost when the node that carried it goes: what the node this chain closes
-    // over waited on is what the nodes that waited on it wait for -- the statement written before
-    // it, and the shortcut beside the path the graph already had (`pred -> id -> user`). That is
-    // the design's rule for deleting a node, which reconnects the order edges through it
-    // (docs/design/effects/edges.cn.md 4: `A -> B -> C` keeps `A -> C` once `B` goes). It is
-    // written in the control kind for the paths that have not moved onto the sync edge yet.
-    //
-    // The wait goes to a successor in one of two cases and to no other: the successor waited on
-    // this node -- the wait it had here is the one about to evaporate, and `A -> C` is what
-    // replaces it -- or the successor waited on nothing at all. A GATE is what the second case was
-    // first needed for: the commit refuses one that waits for nothing
-    // (src/kernel/runtime/graph.cpp, the GATE check). A successor that waits on something else and
-    // never waited on this node is left alone: its wait is the block's chain, and this node was not
-    // part of it.
-    //
-    // The first case is what the two-case reading adds. The test is not "no wait of its own",
-    // which answers the same question only while a successor has one wait or none. A successor can
-    // have two -- the inlined body's completion *and* the call whose gate is going -- and then that
-    // test would leave it alone and the wait the erased gate carried would go to nobody. That is
-    // the splice: the gate standing for the call carries the statement written before the call, the
-    // statement written after it waits on the body's tail, and `1 -> 13 -> 15` lost its `1 -> 15`.
-    // The effect then stood on nothing while the graph still passed every other check.
-    //
-    // What the node waited on through neither kind -- a read of a `var` reads its writer through
-    // the data port alone -- is not here to hand on: the fold that would remove such a read keeps
-    // it instead (src/compile/src/gir/builder_variables.cpp, `collapseNonEscapingVariableReads`).
-    const auto keepWaiting = [&](gc_node_ref_t user) {
-        if (user == id || !alive(user)) {
-            return;
-        }
-        if (header(user) == nullptr) {
-            return;
-        }
-        // Whether `user` names the node being erased as one of its waits, and whether it waits on
-        // anything else. Asked of both kinds, because a node half-way through the migration from
-        // control edges to sync edges can carry the same pair in either.
-        bool waitedOnId      = false;
-        bool waitedElsewhere = false;
-        const auto noteWait  = [&](gc_node_ref_t pred) {
-            if (pred == id) {
-                waitedOnId = true;
-            } else {
-                waitedElsewhere = true;
-            }
-        };
-        for (gc_node_ref_t pred : ctrlInputsOf(user)) {
-            noteWait(pred);
-        }
-        for (gc_node_ref_t pred : syncInputsOf(user)) {
-            noteWait(pred);
-        }
-        if (!waitedOnId && waitedElsewhere) {
-            return;
-        }
-        for (gc_node_ref_t pred : syncInputs) {
-            if (survives(pred, user)) {
-                nameControlPair(user, pred);
-            }
-        }
-        for (gc_node_ref_t pred : ctrlInputs) {
-            if (survives(pred, user)) {
-                nameControlPair(user, pred);
-            }
-        }
-    };
-    for (gc_node_ref_t user : ctrlUsers) {
-        keepWaiting(user);
-    }
-    for (gc_node_ref_t user : syncUsers) {
-        keepWaiting(user);
     }
 }
 
@@ -1773,12 +1607,6 @@ size_t GraphDraft::normalizeChainPlaces() {
         if (place.entry == id || place.entry != place.exit) {
             continue;
         }
-        for (gc_node_ref_t pred : predecessors) {
-            appendControlEdge(place.entry, pred);
-        }
-        for (gc_node_ref_t user : users) {
-            appendControlEdge(user, place.exit);
-        }
         ++made;
     }
     made += eraseOrphanedChainGates();
@@ -1802,10 +1630,6 @@ gc_node_ref_t GraphDraft::appendChainStatement(gc_node_ref_t id, gc_node_ref_t p
     }
     const gc_node_ref_t only[1] = {place.exit};
     setSyncInputs(id, only);
-    const auto ctrl = ctrlInputsOf(id);
-    if (std::ranges::find(ctrl, place.exit) == ctrl.end()) {
-        appendControlEdge(id, place.exit);
-    }
     return place.exit;
 }
 
@@ -1827,10 +1651,6 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
     const auto chainTo         = [&](gc_node_ref_t user, gc_node_ref_t pred) {
         const gc_node_ref_t only[1] = {pred};
         setSyncInputs(user, only);
-        const auto ctrl = ctrlInputsOf(user);
-        if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-            appendControlEdge(user, pred);
-        }
     };
     const bool keepsItsBlock = how == PlaceHandover::KeepsItsBlock;
     for (gc_node_ref_t user : users) {
@@ -1980,12 +1800,6 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         }
     }
     setSyncInputs(place.entry, kept);
-    for (gc_node_ref_t pred : kept) {
-        const auto ctrl = ctrlInputsOf(place.entry);
-        if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-            appendControlEdge(place.entry, pred);
-        }
-    }
     for (gc_node_ref_t user : users) {
         if (user == place.entry || user == place.exit || !alive(user) ||
             !sameSyncBlock(*this, user, place.exit)) {
@@ -1993,10 +1807,6 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         }
         const gc_node_ref_t only[1] = {place.exit};
         setSyncInputs(user, only);
-        const auto ctrl = ctrlInputsOf(user);
-        if (std::ranges::find(ctrl, place.exit) == ctrl.end()) {
-            appendControlEdge(user, place.exit);
-        }
     }
 }
 
@@ -2032,12 +1842,10 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     };
     const std::vector<gc_node_ref_t> normInputs  = copy(DraftNodeView::normInputs(draftNode));
     const std::vector<gc_node_ref_t> withInputs  = copy(DraftNodeView::withInputs(draftNode));
-    const std::vector<gc_node_ref_t> ctrlInputs  = copy(DraftNodeView::ctrlInputs(draftNode));
     const std::vector<gc_node_ref_t> orderInputs = copy(DraftNodeView::orderInputs(draftNode));
     const std::vector<gc_node_ref_t> syncInputs  = copy(DraftNodeView::syncInputs(draftNode));
     const std::vector<gc_node_ref_t> normUsers   = copy(usersOf(id, DraftEdgeSlot::NormalPorts));
     const std::vector<gc_node_ref_t> withUsers   = copy(usersOf(id, DraftEdgeSlot::ContextPorts));
-    const std::vector<gc_node_ref_t> ctrlUsers   = copy(usersOf(id, DraftEdgeSlot::Ctrl));
     const std::vector<gc_node_ref_t> orderUsers  = copy(usersOf(id, DraftEdgeSlot::Order));
     const std::vector<gc_node_ref_t> syncUsers   = copy(usersOf(id, DraftEdgeSlot::Sync));
     // The block's chain closes over a statement the graph loses: its successors follow what it
@@ -2052,9 +1860,6 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     }
     for (gc_node_ref_t input : withInputs) {
         removeUserRef(input, id, DraftEdgeSlot::ContextPorts);
-    }
-    for (gc_node_ref_t input : ctrlInputs) {
-        removeUserRef(input, id, DraftEdgeSlot::Ctrl);
     }
     for (gc_node_ref_t input : orderInputs) {
         removeUserRef(input, id, DraftEdgeSlot::Order);
@@ -2076,7 +1881,6 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     };
     unlinkAll(DraftEdgeKind::Data, normUsers);
     unlinkAll(DraftEdgeKind::Data, withUsers, PortRole::Context);
-    unlinkAll(DraftEdgeKind::Ctrl, ctrlUsers);
     unlinkAll(DraftEdgeKind::Order, orderUsers);
     unlinkAll(DraftEdgeKind::Sync, syncUsers);
     if (id < users_.size()) {
@@ -2229,32 +2033,6 @@ void GraphDraft::setWithInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> 
     }
 }
 
-void GraphDraft::setCtrlInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs) {
-    requireOneWriting("setCtrlInputs");
-    ++mutations_;
-    DraftNode *draftNode = node(id);
-    GUARD(
-        draftNode != nullptr,
-        std::format(
-            "set ctrl inputs for draft node {}, which this graph does not have (it holds {} nodes)",
-            id,
-            nodesById_.size()));
-    if (!edgesUnchanged(DraftNodeView::ctrlInputs(draftNode), inputs)) {
-        noteLowLevelEdit(id);
-    }
-    for (gc_node_ref_t oldInput : DraftNodeView::ctrlInputs(draftNode)) {
-        removeUserRef(oldInput, id, DraftEdgeSlot::Ctrl);
-    }
-
-    DraftNodeInit init = makeInitFromNode(draftNode);
-    init.ctrlInputs    = inputs;
-    replaceNodeStorage(id, rebuildNode(id, init));
-
-    for (gc_node_ref_t input : inputs) {
-        appendUserRef(input, id, DraftEdgeSlot::Ctrl);
-    }
-}
-
 void GraphDraft::setOrderInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs) {
     requireOneWriting("setOrderInputs");
     ++mutations_;
@@ -2336,6 +2114,37 @@ bool GraphDraft::setSyncPredecessor(gc_node_ref_t id, gc_node_ref_t predecessor)
     const gc_node_ref_t only[1] = {predecessor};
     setSyncInputs(id, only);
     return true;
+}
+
+bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
+    if (user == pred || !alive(user) || !alive(pred)) {
+        return false;
+    }
+    if (std::ranges::find(syncInputsOf(user), pred) != syncInputsOf(user).end()) {
+        return false;
+    }
+    // What waits on a BRCH is in one of its arms, and an arm is a region of the branch: the
+    // membership is the place, so there is no edge to write.
+    if (header(pred)->kind == GCNodeKind::Brch) {
+        return false;
+    }
+    // A GATE waits through sync edges, from any statement of its own region and in any number: it
+    // is where a block or a region hands its value on, and the sync edge is what keeps the
+    // statement it waits for used.
+    if (header(user)->kind == GCNodeKind::Gate && controlRegionOf(*this, pred) == controlRegionOf(*this, user) &&
+        (isChainStatement(*this, pred) || isChainExit(*this, pred))) {
+        appendInput(DraftEdgeKind::Sync, user, pred);
+        return true;
+    }
+    // A statement of a block that has no place in the chain yet and waits for the statement that
+    // ends one takes the place: the wait is the chain link, which also keeps `pred` used.
+    if (isChainStatement(*this, user) && syncInputsOf(user).empty() && syncUsersOf(pred).empty() &&
+        (isChainStatement(*this, pred) || isChainExit(*this, pred)) &&
+        sameSyncBlock(*this, user, pred) &&
+        appendChainStatement(user, pred) != kInvalidNodeRef) {
+        return true;
+    }
+    return appendOrderDependency(user, pred);
 }
 
 bool GraphDraft::appendOrderDependency(gc_node_ref_t id, gc_node_ref_t predecessor) {
@@ -2439,7 +2248,7 @@ void GraphDraft::replaceValueStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t n
     }
 }
 
-void GraphDraft::replaceCtrlStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t newId) {
+void GraphDraft::replaceCompletionRefs(gc_node_ref_t oldId, gc_node_ref_t newId) {
     noteOriginalScalars();
     ++mutations_;
     auto replaceOne = [&](gc_node_ref_t &ref) {
@@ -2487,14 +2296,6 @@ void GraphDraft::replaceAllWithUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
     replaceValueStructuralRefs(oldId, newId);
 }
 
-void GraphDraft::replaceAllCtrlUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
-    requireOneWriting("replaceAllCtrlUses");
-    ++mutations_;
-    std::vector<gc_node_ref_t> users(ctrlUsersOf(oldId).begin(), ctrlUsersOf(oldId).end());
-    replaceUsesInList(oldId, users, oldId, newId, DraftEdgeSlot::Ctrl);
-    replaceCtrlStructuralRefs(oldId, newId);
-}
-
 void GraphDraft::replaceAllOrderUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
     requireOneWriting("replaceAllOrderUses");
     ++mutations_;
@@ -2531,30 +2332,6 @@ size_t GraphDraft::eraseOrphanedChainGates() {
     size_t removed = 0;
     for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
         const DraftNodeHeader *header = this->header(id);
-        if (header != nullptr && header->kind == GCNodeKind::Gate && syncInputsOf(id).size() == 1 &&
-            syncUsersOf(id).empty()) {
-            const gc_node_ref_t pred = syncInputsOf(id).front();
-            gc_node_ref_t duplicate  = kInvalidNodeRef;
-            for (gc_node_ref_t user : ctrlUsersOf(id)) {
-                const DraftNodeHeader *userHeader = this->header(user);
-                if (userHeader == nullptr || userHeader->kind != GCNodeKind::Gate ||
-                    !syncUsersOf(user).empty() || !isBlockValue(*this, user) ||
-                    !sameSyncBlock(*this, id, user) || syncInputsOf(user).size() != 1 ||
-                    syncInputsOf(user).front() != pred) {
-                    continue;
-                }
-                if (duplicate != kInvalidNodeRef) {
-                    duplicate = kInvalidNodeRef;
-                    break;
-                }
-                duplicate = user;
-            }
-            if (duplicate != kInvalidNodeRef) {
-                const gc_node_ref_t only[1] = {id};
-                setSyncInputs(duplicate, only);
-                continue;
-            }
-        }
         if (header == nullptr || header->kind != GCNodeKind::Gate || syncInputsOf(id).empty() ||
             !syncUsersOf(id).empty() || reachesBlockValue(*this, id)) {
             continue;
@@ -2565,7 +2342,7 @@ size_t GraphDraft::eraseOrphanedChainGates() {
             syncInputsOf(id).begin(),
             syncInputsOf(id).end());
         std::vector<gc_node_ref_t> users;
-        for (auto group : {normUsersOf(id), withUsersOf(id), ctrlUsersOf(id)}) {
+        for (auto group : {normUsersOf(id), withUsersOf(id)}) {
             for (gc_node_ref_t user : group) {
                 if (user != id && alive(user) && std::ranges::find(users, user) == users.end()) {
                     users.push_back(user);
@@ -2604,10 +2381,7 @@ size_t GraphDraft::eraseOrphanedChainGates() {
                     (void)appendChainStatement(user, pred);
                     continue;
                 }
-                const auto ctrl = ctrlInputsOf(user);
-                if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-                    appendControlEdge(user, pred);
-                }
+                (void)appendWait(user, pred);
             }
         }
         if (value != kInvalidNodeRef) {
@@ -2675,7 +2449,7 @@ size_t GraphDraft::dissolveUnorderedGates() {
             // and may not be replaced by its input, unless its sync predecessor is already gone".
             // A gate whose wait is a control input keeps the old condition. A gate with
             // neither waits on nothing, and is plain forwarding.
-            if (!syncInputsOf(id).empty() || !ctrlInputsOf(id).empty()) {
+            if (!syncInputsOf(id).empty()) {
                 continue;
             }
             // A gate that reads more than the value it forwards is not plain forwarding: the inputs
@@ -2739,7 +2513,7 @@ size_t GraphDraft::dissolveUnorderedGates() {
                 carriesOrdering(*this, value);
             std::vector<gc_node_ref_t> successors;
             if (holdsEffectPlace) {
-                for (auto group : {ctrlUsersOf(id), syncUsersOf(id)}) {
+                for (auto group : {syncUsersOf(id)}) {
                     for (gc_node_ref_t user : group) {
                         if (user != id && std::ranges::find(successors, user) == successors.end()) {
                             successors.push_back(user);
@@ -2765,9 +2539,9 @@ size_t GraphDraft::dissolveUnorderedGates() {
             for (gc_node_ref_t user : successors) {
                 // The place is handed on only to a successor the erase left waiting on nothing:
                 // one that already waits somewhere keeps waiting there.
-                if (user != value && alive(user) && ctrlInputsOf(user).empty() &&
-                    syncInputsOf(user).empty()) {
-                    appendControlEdge(user, value);
+                if (user != value && alive(user) && syncInputsOf(user).empty() &&
+                    orderInputsOf(user).empty()) {
+                    (void)appendWait(user, value);
                 }
             }
             ++removed;

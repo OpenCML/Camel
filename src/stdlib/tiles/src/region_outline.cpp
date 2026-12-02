@@ -195,7 +195,6 @@ class EffectOrder {
             };
             visit(draft.normInputsOf(here));
             visit(draft.withInputsOf(here));
-            visit(draft.ctrlInputsOf(here));
             if (keepsOrder(draft, here))
                 visit(draft.orderInputsOf(here));
             visit(draft.syncInputsOf(here));
@@ -915,7 +914,7 @@ const runtime::Program *outlineRegions(
             members.reserve(region.members.size());
             for (auto member : region.members)
                 members.push_back(static_cast<rt::gc_node_ref_t>(member));
-            runtime::moveStatementPlaceOnto(txn, *graph, members, call);
+            runtime::moveStatementPlaceOnto(txn, members, call);
             for (size_t i = 0; i < region.outputs.size(); ++i) {
                 const auto old   = static_cast<rt::gc_node_ref_t>(region.outputs[i]);
                 auto replacement = call;

@@ -301,7 +301,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
                 return true;
             }
             for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+                 {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5).
@@ -596,7 +596,6 @@ void Builder::layRegionWriteEdges() {
                         for (std::span<const runtime::gc_node_ref_t> inputs :
                              {draft.normInputsOf(at),
                               draft.withInputsOf(at),
-                              draft.ctrlInputsOf(at),
                               draft.syncInputsOf(at)}) {
                             for (runtime::gc_node_ref_t input : inputs) {
                                 if (seen.insert(input).second) {
@@ -1230,7 +1229,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
             const draft_node_ref_t id = work.back();
             work.pop_back();
             for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+                 {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 for (draft_node_ref_t input : inputs) {
                     if (needed.insert(input).second) {
                         work.push_back(input);
@@ -1363,7 +1362,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
             return false;
         }
         for (auto users :
-             {draft.normUsersOf(cell), draft.withUsersOf(cell), draft.ctrlUsersOf(cell)}) {
+             {draft.normUsersOf(cell), draft.withUsersOf(cell)}) {
             for (draft_node_ref_t user : users) {
                 if (!draft.alive(user)) {
                     continue;
@@ -1978,8 +1977,8 @@ void Builder::reportUnusedFallibleValues() {
                 continue; // not the result of an evaluation
             }
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
-            // sync edge, and the old control edge still carries it where one is left.
-            const bool ordered = !draft.ctrlUsersOf(id).empty() || !draft.syncUsersOf(id).empty();
+            // sync edge.
+            const bool ordered = !draft.syncUsersOf(id).empty();
             // The arms of a JOIN that joins nothing that actually give a value: the written arm
             // of an `if` without `else` and the `null` the empty arm hands over are two WITH
             // inputs, so the number of inputs says nothing -- the `null` placeholder is a void

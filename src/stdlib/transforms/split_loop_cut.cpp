@@ -1461,7 +1461,7 @@ SplitGraph cutLoopGraph(
             // before it) run in the forward half, before the loop, as they were written.
             if (waitsOnAStatement(*function, cut.loop)) {
                 const StatementPreds preds = statementPredsOf(*function, cut.loop);
-                std::vector<gc_node_ref_t> order, sync, ctrl;
+                std::vector<gc_node_ref_t> order, sync;
                 const auto carry = [&](const std::vector<gc_node_ref_t> &from,
                                        std::vector<gc_node_ref_t> &into) {
                     for (gc_node_ref_t pred : from) {
@@ -1472,8 +1472,7 @@ SplitGraph cutLoopGraph(
                     }
                     return true;
                 };
-                if (!carry(preds.order, order) || !carry(preds.sync, sync) ||
-                    !carry(preds.ctrl, ctrl)) {
+                if (!carry(preds.order, order) || !carry(preds.sync, sync)) {
                     stopForward();
                     return false;
                 }
@@ -1482,9 +1481,6 @@ SplitGraph cutLoopGraph(
                 }
                 if (!sync.empty()) {
                     draft.setSyncInputs(forwardLoop, sync);
-                }
-                if (!ctrl.empty()) {
-                    draft.setCtrlInputs(forwardLoop, ctrl);
                 }
             }
             std::vector<gc_node_ref_t> forwardWith{bodyResult};
@@ -1625,7 +1621,7 @@ SplitGraph cutLoopGraph(
             if (forward.copyOf[cut.loop] == rt::kInvalidNodeRef) {
                 forward.copyOf[cut.loop] = mainOut.loop;
             }
-            std::vector<gc_node_ref_t> order, sync, ctrl;
+            std::vector<gc_node_ref_t> order, sync;
             const auto carry = [&](const std::vector<gc_node_ref_t> &from,
                                    std::vector<gc_node_ref_t> &into) {
                 for (gc_node_ref_t pred : from) {
@@ -1636,8 +1632,7 @@ SplitGraph cutLoopGraph(
                 }
                 return true;
             };
-            if (!carry(preds.order, order) || !carry(preds.sync, sync) ||
-                !carry(preds.ctrl, ctrl)) {
+            if (!carry(preds.order, order) || !carry(preds.sync, sync)) {
                 stopForward();
                 return built;
             }
@@ -1650,9 +1645,6 @@ SplitGraph cutLoopGraph(
             }
             if (!sync.empty()) {
                 draft.setSyncInputs(gate, sync);
-            }
-            if (!ctrl.empty()) {
-                draft.setCtrlInputs(gate, ctrl);
             }
             result = gate;
         }

@@ -342,7 +342,6 @@ std::vector<bool> upstreamOf(
     for (auto inputs :
          {draft.normInputsOf(id),
           draft.withInputsOf(id),
-          draft.ctrlInputsOf(id),
           draft.syncInputsOf(id)}) {
         work.insert(work.end(), inputs.begin(), inputs.end());
     }
@@ -356,7 +355,6 @@ std::vector<bool> upstreamOf(
         for (auto inputs :
              {draft.normInputsOf(n),
               draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
               draft.syncInputsOf(n)}) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
@@ -1405,7 +1403,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             continue;
         }
         if (draft.alive(source)) {
-            camel::runtime::appendControlDependency(transaction, source, funcNodeId);
+            camel::runtime::appendWait(transaction, source, funcNodeId);
         }
     }
     for (gc_node_ref_t pred : draft.waitInputsOf(funcNodeId)) {
@@ -1418,7 +1416,6 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         for (auto group :
              {draft.normUsersOf(funcNodeId),
               draft.withUsersOf(funcNodeId),
-              draft.ctrlUsersOf(funcNodeId),
               draft.syncUsersOf(funcNodeId)}) {
             for (gc_node_ref_t user : group) {
                 if (std::ranges::find(callUsers, user, &decltype(callUsers)::value_type::first) !=
@@ -1498,15 +1495,17 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .runtimeFlags = 0,
                         .region       = brch != kInvalidNodeRef ? draft.armRegionOf(brch, arm) : 0,
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
-                        .ctrlInputs   = sources,
                     });
+                for (gc_node_ref_t source : sources) {
+                    (void)camel::runtime::appendWait(transaction, source, gated);
+                }
                 results[arm] = gated;
                 draft.setWithInputs(user, results);
             }
             continue;
         }
         for (gc_node_ref_t source : sources) {
-            camel::runtime::appendControlDependency(transaction, source, user);
+            camel::runtime::appendWait(transaction, source, user);
         }
     }
     (void)draft.eraseOrphanedChainGates();

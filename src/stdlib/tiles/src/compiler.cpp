@@ -589,8 +589,6 @@ class Compiler {
         const auto *node = g->node(id);
         try {
             checkAttributeFates(*g, id);
-            for (auto dep : g->ctrlInputsOf(id))
-                eval(f, dep);
             Value out;
             const auto ins = g->normInputsOf(id);
             switch (node->kind) {

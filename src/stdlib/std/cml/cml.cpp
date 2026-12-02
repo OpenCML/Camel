@@ -1223,9 +1223,6 @@ class CmlPrinter {
             for (const gc_node_ref_t input : graph_->withInputsOf(ref)) {
                 depend(input);
             }
-            for (const gc_node_ref_t input : graph_->ctrlInputsOf(ref)) {
-                depend(input);
-            }
             for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncPredsOf(ref)) {
                 depend(edge.pred);
             }
@@ -1322,8 +1319,7 @@ class CmlPrinter {
                         if (node == nullptr) {
                             continue;
                         }
-                        if (!candidate->ctrlInputsOf(ref).empty() ||
-                            !candidate->syncPredsOf(ref).empty()) {
+                        if (!candidate->syncPredsOf(ref).empty()) {
                             effect = true;
                             break;
                         }

@@ -1324,7 +1324,6 @@ class CanonicalDocument {
         } else {
             add("context", graph->withInputsOf(ref));
         }
-        add("control", graph->ctrlInputsOf(ref));
         // The two ordering edges are not ports and have no role (edges.cn.md 1.5), so what they
         // carry is the kind and, as the slot, their place in the graph's own list. They are the
         // reduced ones: what equivalence is defined on is the order no data path or other
@@ -1589,8 +1588,6 @@ class CanonicalDocument {
             for (gc_node_ref_t input : root_->normInputsOf(ref))
                 work.push_back(input);
             for (gc_node_ref_t input : root_->withInputsOf(ref))
-                work.push_back(input);
-            for (gc_node_ref_t input : root_->ctrlInputsOf(ref))
                 work.push_back(input);
         }
         return nullptr;

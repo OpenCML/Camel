@@ -236,7 +236,7 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
     if (isSyncWaitingGate(transaction, id)) {
         return false;
     }
-    const bool waits       = !draft.ctrlInputsOf(id).empty() || !draft.syncInputsOf(id).empty();
+    const bool waits       = !draft.syncInputsOf(id).empty();
     const bool valueAnchor = isReplaceable(transaction, id) || (id == draft.returnNode() && !waits);
     return valueAnchor && !isWrittenInPlace(draft, id) && readsNoWrittenSlot(transaction, id);
 }
@@ -492,7 +492,6 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
             for (const auto &group :
                  {draft.normInputsOf(node),
                   draft.withInputsOf(node),
-                  draft.ctrlInputsOf(node),
                   draft.syncInputsOf(node)}) {
                 for (gc_node_ref_t input : group) {
                     if (budget == 0) {
@@ -551,7 +550,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             for (auto users :
                  {draft.normUsersOf(n),
                   draft.withUsersOf(n),
-                  draft.ctrlUsersOf(n),
                   draft.syncUsersOf(n)}) {
                 for (gc_node_ref_t u : users) {
                     if (u != join && std::ranges::find(region, u) == region.end()) {
@@ -841,7 +839,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             for (auto inputs :
                  {draft.normInputsOf(n),
                   draft.withInputsOf(n),
-                  draft.ctrlInputsOf(n),
                   draft.orderInputsOf(n),
                   draft.syncInputsOf(n)}) {
                 for (gc_node_ref_t input : inputs) {
@@ -874,9 +871,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         if (user == join || removed(user)) {
             continue;
         }
-        draft.unlinkInput(camel::runtime::DraftEdgeKind::Ctrl, user, brch);
         for (gc_node_ref_t pred : preds) {
-            camel::runtime::appendControlDependency(transaction, pred, user);
+            camel::runtime::appendWait(transaction, pred, user);
         }
     }
 
@@ -921,16 +917,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         for (gc_node_ref_t user : joinValueUsers) {
             for (gc_node_ref_t pred : after) {
                 if (pred != result && pred != stood && !removed(pred)) {
-                    camel::runtime::appendControlDependency(transaction, pred, user);
+                    camel::runtime::appendWait(transaction, pred, user);
                 }
             }
         }
     }
     for (gc_node_ref_t user : joinCtrlUsers) {
-        draft.unlinkInput(camel::runtime::DraftEdgeKind::Ctrl, user, join);
         for (gc_node_ref_t pred : after) {
             if (!removed(pred)) {
-                camel::runtime::appendControlDependency(transaction, pred, user);
+                camel::runtime::appendWait(transaction, pred, user);
             }
         }
     }
@@ -1030,7 +1025,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 for (auto group :
                      {draft.normInputsOf(n),
                       draft.withInputsOf(n),
-                      draft.ctrlInputsOf(n),
                       draft.syncInputsOf(n)}) {
                     work.insert(work.end(), group.begin(), group.end());
                 }
@@ -1059,7 +1053,6 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 for (auto group :
                      {draft.normInputsOf(n),
                       draft.withInputsOf(n),
-                      draft.ctrlInputsOf(n),
                       draft.syncInputsOf(n)}) {
                     work.insert(work.end(), group.begin(), group.end());
                 }
@@ -1107,7 +1100,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 isComputedAfter(transaction, stood, user)) {
                 continue;
             }
-            camel::runtime::appendControlDependency(transaction, stood, user);
+            camel::runtime::appendWait(transaction, stood, user);
         }
     }
     // An effect among those reads that only the dropped arm used runs where the branch stood,
@@ -1190,7 +1183,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                     isComputedAfter(transaction, source, target)) {
                     continue;
                 }
-                camel::runtime::appendControlDependency(transaction, source, target);
+                camel::runtime::appendWait(transaction, source, target);
             }
         }
     }
@@ -1461,7 +1454,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
         }
         const gc_node_ref_t only[1] = {id};
         draft.setSyncInputs(next, only);
-        camel::runtime::appendControlDependency(transaction, id, next);
+        camel::runtime::appendWait(transaction, id, next);
     }
     return plan.size();
 }
@@ -1837,7 +1830,6 @@ bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_n
     for (auto inputs :
          {draft.normInputsOf(gate),
           draft.withInputsOf(gate),
-          draft.ctrlInputsOf(gate),
           draft.syncInputsOf(gate)}) {
         for (gc_node_ref_t in : inputs) {
             if (isValueOnly(transaction, in)) {
@@ -1847,7 +1839,6 @@ bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_n
             for (auto group :
                  {draft.normUsersOf(in),
                   draft.withUsersOf(in),
-                  draft.ctrlUsersOf(in),
                   draft.syncUsersOf(in)}) {
                 for (gc_node_ref_t user : group) {
                     users += user != gate ? 1 : 0;
@@ -1866,15 +1857,9 @@ bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_n
 size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly = false) {
     auto &draft           = transaction.edit();
     size_t removed        = 0;
-    size_t gateEdgeBudget = std::min<size_t>(8192, draft.nodeSlotCount() * 8);
     for (bool changed = true; changed;) {
         changed = false;
         for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-            if (!valuesOnly && bypassValueGate(transaction, id, gateEdgeBudget)) {
-                ++removed;
-                changed = true;
-                continue;
-            }
             // A GATE only forwards its value once its control inputs ran. When no node reads the
             // value it is a wait that also depends on a value, and it goes the same way: the
             // nodes that wait on it wait on what it waited on instead (its control inputs and
@@ -2063,8 +2048,7 @@ OrderReductionPass::apply(const camel::runtime::Program *program, std::ostream &
         program,
         "std::cxx::order",
         [](camel::runtime::GraphTransaction &transaction) {
-            return camel::runtime::reduceOrderDependencies(transaction) +
-                   camel::runtime::reduceControlDependencies(transaction);
+            return camel::runtime::reduceOrderDependencies(transaction);
         },
         nullptr,
         nullptr,
@@ -2116,8 +2100,7 @@ const camel::runtime::Program *simplifyGraph(
             result,
             "std::cxx::order",
             [](camel::runtime::GraphTransaction &transaction) {
-                return camel::runtime::reduceOrderDependencies(transaction) +
-                       camel::runtime::reduceControlDependencies(transaction);
+                return camel::runtime::reduceOrderDependencies(transaction);
             },
             nullptr,
             &memo,

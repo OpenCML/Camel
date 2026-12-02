@@ -87,7 +87,6 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
         }
         h.refs(graph.normInputsOf(ref));
         h.refs(graph.withInputsOf(ref));
-        h.refs(graph.ctrlInputsOf(ref));
         switch (node.kind) {
         case GCNodeKind::Oper: {
             const camel::core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;

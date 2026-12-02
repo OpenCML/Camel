@@ -51,8 +51,8 @@ const Program *commitEdit(
     case Edit::Cycle: {
         const gc_node_ref_t a = blankNode(transaction);
         const gc_node_ref_t b = blankNode(transaction);
-        draft.setCtrlInputs(a, std::span<const gc_node_ref_t>(&b, 1));
-        draft.setCtrlInputs(b, std::span<const gc_node_ref_t>(&a, 1));
+        draft.setNormInputs(a, std::span<const gc_node_ref_t>(&b, 1));
+        draft.setNormInputs(b, std::span<const gc_node_ref_t>(&a, 1));
         break;
     }
     case Edit::Type: {
@@ -257,7 +257,7 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction        = session.edit(program->root());
     auto &draft              = transaction.edit();
-    const gc_node_ref_t exit = draft.exitNode();
+    const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
     if (exit == kInvalidNodeRef) {
         os << "ORDER no_exit=1\n";
         return program;
@@ -268,9 +268,9 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     const gc_node_ref_t second = anchorNode(transaction);
     const gc_node_ref_t never  = anchorNode(transaction);
     const gc_node_ref_t late   = anchorNode(transaction);
-    draft.appendControlEdge(exit, first);
-    draft.appendControlEdge(exit, second);
-    draft.appendControlEdge(exit, late);
+    (void)draft.appendWait(exit, first);
+    (void)draft.appendWait(exit, second);
+    (void)draft.appendWait(exit, late);
     // `second` orders `first` after it: the layout must put `second` first even though the exit
     // lists `first` first. `never` orders the exit after itself and must not enter the layout.
     const bool wroteOrdered = draft.appendOrderDependency(first, second);
@@ -666,8 +666,7 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
     // The wait is the chain's tail, written as a sync edge (docs/design/effects/edges.cn.md 5.3: a
     // GATE has one data port and one sync predecessor, and no control input at all).
     const bool wrote = draft.setSyncPredecessor(gate, tail);
-    os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << " ctrl=" << draft.ctrlInputsOf(gate).size()
-       << "\n";
+    os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << "\n";
     if (!wrote) {
         return program;
     }
@@ -680,7 +679,6 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
         size_t syncEdges   = 0;
         size_t gates       = 0;
         size_t gatesWaited = 0;
-        size_t gatesCtrl   = 0;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
             const auto preds = root->syncPredsOf(it.ref());
             syncEdges += preds.size();
@@ -689,10 +687,9 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
             }
             ++gates;
             gatesWaited += preds.empty() ? 0 : 1;
-            gatesCtrl += root->ctrlInputsOf(it.ref()).empty() ? 0 : 1;
         }
         os << "SYNCGATE frozen_sync_edges=" << syncEdges << " gates=" << gates
-           << " gates_waiting_on_the_chain=" << gatesWaited << " gates_with_ctrl=" << gatesCtrl
+           << " gates_waiting_on_the_chain=" << gatesWaited
            << "\n";
 
         RuntimeGraphDraftSession handover(context_, next);
@@ -888,7 +885,6 @@ EdgePair findEdgePair(const Program *program) {
         for (auto users :
              {target->normUsersOf(from),
               target->withUsersOf(from),
-              target->ctrlUsersOf(from),
               target->syncUsersOf(from),
               target->orderUsersOf(from)}) {
             for (const gc_node_ref_t next : users) {
@@ -945,9 +941,6 @@ std::string spelledEdges(const GCGraph &graph) {
         }
         for (const gc_node_ref_t pred : graph.withInputsOf(ref)) {
             add("with:", ref, pred);
-        }
-        for (const gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-            add("ctrl:", ref, pred);
         }
         for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
             add("order:", edge.user, edge.pred);
@@ -1188,7 +1181,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":op/copy");
         draft.setNormInputs(reader, std::span<const gc_node_ref_t>(&source, 1));
     }
-    // A GATE reads a value of its own and a context port of `source`; its wait is a control input,
+    // A GATE reads a value of its own and a context port of `source`; its wait is a sync edge,
     // the kind the seal accepts on a gate.
     const gc_node_ref_t wait     = anchorNode(transaction);
     const gc_node_ref_t constant = draft.materializeStaticValue(
@@ -1196,10 +1189,10 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         camel::core::type::Type::Float32());
     const gc_node_ref_t contextual = draft.addGateNode(camel::core::type::Type::Float32());
     draft.setNormInputs(contextual, std::span<const gc_node_ref_t>(&constant, 1));
-    draft.setCtrlInputs(contextual, std::span<const gc_node_ref_t>(&wait, 1));
+    (void)draft.appendWait(contextual, wait);
     draft.setWithInputs(contextual, std::span<const gc_node_ref_t>(&source, 1));
     const gc_node_ref_t controller = anchorNode(transaction);
-    draft.setCtrlInputs(controller, std::span<const gc_node_ref_t>(&source, 1));
+    (void)draft.appendOrderDependency(controller, source);
     const gc_node_ref_t follower = chainAnchorNode(transaction);
     if (!draft.setSyncPredecessor(follower, source)) {
         os << "EDGE_USERS wrote=0\n";
@@ -1231,17 +1224,16 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
         return ordered(std::move(refs));
     };
-    std::vector<std::array<std::vector<gc_node_ref_t>, 5>> draftUsers(committed.size());
+    std::vector<std::array<std::vector<gc_node_ref_t>, 4>> draftUsers(committed.size());
     for (gc_node_ref_t id = 0; id < committed.size(); ++id) {
         if (committed[id] == kInvalidNodeRef) {
             continue;
         }
-        std::array<std::vector<gc_node_ref_t>, 5> &sets = draftUsers[id];
+        std::array<std::vector<gc_node_ref_t>, 4> &sets = draftUsers[id];
         sets[0]                                         = draftReading(draft.normUsersOf(id));
         sets[1]                                         = draftReading(draft.withUsersOf(id));
-        sets[2]                                         = draftReading(draft.ctrlUsersOf(id));
-        sets[3]                                         = draftReading(draft.syncUsersOf(id));
-        sets[4]                                         = draftReading(draft.orderUsersOf(id));
+        sets[2]                                         = draftReading(draft.syncUsersOf(id));
+        sets[3]                                         = draftReading(draft.orderUsersOf(id));
     }
     const Program *next = nullptr;
     try {
@@ -1258,10 +1250,9 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         if (ref == kInvalidNodeRef) {
             continue;
         }
-        const std::array<std::span<const gc_node_ref_t>, 5> graphReading{
+        const std::array<std::span<const gc_node_ref_t>, 4> graphReading{
             root->normUsersOf(ref),
             root->withUsersOf(ref),
-            root->ctrlUsersOf(ref),
             root->syncUsersOf(ref),
             root->orderUsersOf(ref)};
         for (size_t kind = 0; kind < graphReading.size(); ++kind) {
@@ -1277,7 +1268,6 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     const gc_node_ref_t sourceRef = runtimeRefOf(source);
     os << "EDGE_USERS norm=" << root->normUsersOf(sourceRef).size()
        << " with=" << root->withUsersOf(sourceRef).size()
-       << " ctrl=" << root->ctrlUsersOf(sourceRef).size()
        << " sync=" << root->syncUsersOf(sourceRef).size()
        << " order=" << root->orderUsersOf(sourceRef).size() << " nodes=" << committed.size()
        << " disagree=" << disagreeingNodes << "\n";

@@ -1536,7 +1536,6 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
             push(draft.normInputsOf(here));
             push(draft.withInputsOf(here));
-            push(draft.ctrlInputsOf(here));
             push(draft.syncInputsOf(here));
             push(draft.orderInputsOf(here));
         }

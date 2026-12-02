@@ -204,9 +204,6 @@ class CanonicalWalk {
             for (gc_node_ref_t input : graph_.withInputsOf(ref)) {
                 note(input);
             }
-            for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-                note(input);
-            }
             for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
                 note(edge.pred);
             }
@@ -297,9 +294,6 @@ class CanonicalWalk {
             for (gc_node_ref_t input : withs) {
                 number(input);
             }
-        }
-        for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-            number(input);
         }
         for (uint32_t offset = 0; offset < regionCount(); ++offset) {
             const uint32_t id     = regions_[offset];
@@ -416,9 +410,6 @@ class CanonicalWalk {
                     visit(next);
                 }
                 for (gc_node_ref_t next : graph_.withUsersOf(at)) {
-                    visit(next);
-                }
-                for (gc_node_ref_t next : graph_.ctrlUsersOf(at)) {
                     visit(next);
                 }
                 for (gc_node_ref_t next : graph_.syncUsersOf(at)) {
@@ -661,9 +652,6 @@ class CanonicalWalk {
         for (gc_node_ref_t user : graph_.withUsersOf(ref)) {
             collect(user);
         }
-        for (gc_node_ref_t user : graph_.ctrlUsersOf(ref)) {
-            collect(user);
-        }
         for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
             collect(user);
         }
@@ -852,9 +840,6 @@ class CanonicalWalk {
                 note('w', port++, input);
             }
             port = 0;
-            for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-                note('c', port++, input);
-            }
             port = 0;
             for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
                 note('s', port++, edge.pred);
@@ -884,9 +869,6 @@ class CanonicalWalk {
                     (user < shapeLabels_.size() ? shapeLabels_[user] : std::string("-")));
             }
             port = 0;
-            for (gc_node_ref_t user : graph_.ctrlUsersOf(ref)) {
-                note('C', port++, user);
-            }
             port = 0;
             for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
                 note('S', port++, user);

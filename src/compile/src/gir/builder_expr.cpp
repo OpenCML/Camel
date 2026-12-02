@@ -712,7 +712,7 @@ void Builder::recordWrite(node_handle_t variable, node_handle_t exit, bool throu
             }
             if (regionExit) {
                 if (!hasDirectDataDependency(use.node, exit) && !dataPathReaches(use.node, exit)) {
-                    writeControlLink(use.node, exit);
+                    writeOrderLink(use.node, exit);
                     continue;
                 }
                 pending.push_back(use);
@@ -952,7 +952,7 @@ void Builder::orderAfterLastWriter(node_handle_t variable, node_handle_t node) {
     }
     if (auto modifier = modifierOf(variable); modifier.has_value()) {
         if (sameGraph(*modifier, currGraph_) && shouldAddSyncCtrlLink(*modifier, node)) {
-            writeControlLink(*modifier, node);
+            writeOrderLink(*modifier, node);
         }
     }
 }

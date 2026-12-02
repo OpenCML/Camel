@@ -92,7 +92,6 @@ DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             os << "FUNC graph=" << graph->name() << " node=" << ref
                << " normUsers=" << graph->normUsersOf(ref).size()
                << " withUsers=" << graph->withUsersOf(ref).size()
-               << " ctrl=" << (graph->ctrlInputsOf(ref).size() + graph->ctrlUsersOf(ref).size())
                << " order=" << (graph->orderPredsOf(ref).size() + graph->orderUsersOf(ref).size())
                << " sync=" << (graph->syncPredsOf(ref).size() + graph->syncUsersOf(ref).size())
                << " closureNode=" << (named ? 1 : 0)

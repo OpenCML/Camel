@@ -322,7 +322,6 @@ template <class Draft> DraftNodeInit snapshotOf(const Draft &draft, gc_node_ref_
     init.payload      = draft.payloadOf(id);
     init.normInputs   = draft.normInputsOf(id);
     init.withInputs   = draft.withInputsOf(id);
-    init.ctrlInputs   = draft.ctrlInputsOf(id);
     init.orderInputs  = draft.orderInputsOf(id);
     init.syncInputs   = draft.syncInputsOf(id);
     return init;
@@ -1120,7 +1119,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             };
             checkReader(graph->normInputsOf(ref));
             checkReader(graph->withInputsOf(ref));
-            checkReader(graph->ctrlInputsOf(ref));
         }
     }
 
@@ -1810,7 +1808,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                     if (!norms.empty()) {
                         const gc_node_ref_t base = draftIdOf(draft, norms.front());
                         if (draft.alive(base) && draft.normUsersOf(base).empty() &&
-                            draft.withUsersOf(base).empty() && draft.ctrlUsersOf(base).empty() &&
+                            draft.withUsersOf(base).empty() &&
                             draft.orderUsersOf(base).empty() && draft.syncUsersOf(base).empty()) {
                             draft.eraseNode(base);
                         }

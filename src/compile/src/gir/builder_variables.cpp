@@ -300,7 +300,7 @@ node_handle_t Builder::readVariableThrough(node_handle_t variable, camel::core::
     if (version == variable) {
         if (auto modifier = modifierOf(variable); modifier.has_value()) {
             if (sameGraph(*modifier, currGraph_) && linkCheek(*modifier, value)) {
-                writeControlLink(*modifier, value);
+                writeOrderLink(*modifier, value);
             }
         }
     }
@@ -329,7 +329,7 @@ node_handle_t Builder::readVariableThrough(node_handle_t variable, camel::core::
         const bool hasCaptureVersion = version != variable && captureOriginOf_.contains(variable);
         if (nodeKindOf(variable) == camel::runtime::GCNodeKind::Port && !hasCaptureVersion) {
             if (lastSyncedNode_ != nullptr && shouldAddSyncCtrlLink(lastSyncedNode_, value)) {
-                writeControlLink(lastSyncedNode_, value);
+                writeOrderLink(lastSyncedNode_, value);
             }
         }
     }
@@ -380,7 +380,6 @@ void Builder::collapseNonEscapingVariableReads() {
             for (const auto &users :
                  {graphDraft.normUsersOf(readId),
                   graphDraft.withUsersOf(readId),
-                  graphDraft.ctrlUsersOf(readId),
                   graphDraft.syncUsersOf(readId)}) {
                 used = used || !users.empty();
             }
@@ -486,7 +485,7 @@ void Builder::collapseNonEscapingVariableReads() {
         // stores. Any other user -- a `:var/take`, a call the `var` was handed to, a capture port
         // -- is a use the fold does not model, so the variable keeps its cell.
         bool known = true;
-        for (auto users : {normUsersOf(cell), withUsersOf(cell), ctrlUsersOf(cell)}) {
+        for (auto users : {normUsersOf(cell), withUsersOf(cell)}) {
             for (draft_node_ref_t user : users) {
                 if (!knownCellUsers_.contains(nodeDraftOf(cell)->ref(user))) {
                     known = false;
@@ -679,7 +678,7 @@ void Builder::collapseNonEscapingVariableReads() {
             // GATE check; docs/design/effects/edges.cn.md 5.3 gives the GATE the statement before
             // it as its wait). The read stays, and it reads what it read before.
             bool waitedOnByGate = false;
-            for (const auto &users : {draft.ctrlUsersOf(readId), draft.syncUsersOf(readId)}) {
+            for (const auto &users : {draft.syncUsersOf(readId)}) {
                 for (camel::runtime::gc_node_ref_t user : users) {
                     const camel::runtime::DraftNodeHeader *userHeader = draft.header(user);
                     if (userHeader != nullptr &&
@@ -725,7 +724,6 @@ void Builder::dropCarriedVariableUnits() {
         for (auto users :
              {draft.normUsersOf(id),
               draft.withUsersOf(id),
-              draft.ctrlUsersOf(id),
               draft.syncUsersOf(id),
               draft.orderUsersOf(id)}) {
             any = any || !users.empty();

@@ -104,16 +104,13 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
         return sourceToNode[input];
     };
     for (auto ref : nodes) {
-        std::vector<rt::gc_node_ref_t> norm, with, ctrl;
+        std::vector<rt::gc_node_ref_t> norm, with;
         for (auto input : source.normInputsOf(ref))
             norm.push_back(mappedInput(input));
         for (auto input : source.withInputsOf(ref))
             with.push_back(mappedInput(input));
-        for (auto input : source.ctrlInputsOf(ref))
-            ctrl.push_back(mappedInput(input));
         draft.setNormInputs(sourceToNode[ref], norm);
         draft.setWithInputs(sourceToNode[ref], with);
-        draft.setCtrlInputs(sourceToNode[ref], ctrl);
     }
     return nodes;
 }

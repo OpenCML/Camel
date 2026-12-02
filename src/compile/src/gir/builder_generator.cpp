@@ -453,7 +453,7 @@ void Builder::buildGeneratorBody(
             // GATE that waits for the statement it wrote.
             node_handle_t gate = currGraph_->addGateNode(roundStateType);
             linkNodes(LinkType::Norm, round, gate);
-            linkNodes(LinkType::Ctrl, written, gate);
+            linkNodes(LinkType::Order, written, gate);
             linkNodes(LinkType::Sync, written, gate);
             return gate;
         };
@@ -509,7 +509,7 @@ void Builder::buildGeneratorBody(
                 node_handle_t pointPart  = memberReadNodeOf(dispatch, pcType, 1);
                 node_handle_t round =
                     fillNodeOf(roundStateTemplate(0), roundStateType, {answerPart, pointPart});
-                linkNodes(LinkType::Ctrl, dispatch, round);
+                linkNodes(LinkType::Order, dispatch, round);
                 return round;
             },
             runtime::GCRegionKind::LoopBody,
@@ -552,7 +552,7 @@ void Builder::buildGeneratorBody(
         // loop -- the same GATE a sync block of any other function ends in.
         node_handle_t exitGate = currGraph_->addGateNode(answerType);
         linkNodes(LinkType::Norm, pull, exitGate);
-        linkNodes(LinkType::Ctrl, loopNode, exitGate);
+        linkNodes(LinkType::Order, loopNode, exitGate);
         linkNodes(LinkType::Sync, loopNode, exitGate);
         setBodyResult(stepGraph, exitGate);
     }

@@ -390,10 +390,8 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
     // is a predicate, a sync edge a predecessor), which is the same six-way question either side.
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        graph.ctrlInputsOf(ref),
         graph.orderPredsOf(ref),
         graph.syncPredsOf(ref),
-        graph.ctrlUsersOf(ref),
         graph.orderUsersOf(ref),
         graph.syncUsersOf(ref));
 }
@@ -875,9 +873,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         for (gc_node_ref_t input : graph->withInputsOf(ref)) {
             validateRef(input, "with-input");
         }
-        for (gc_node_ref_t input : graph->ctrlInputsOf(ref)) {
-            validateRef(input, "ctrl-input");
-        }
         if (node->kind == GCNodeKind::Func) {
             // A graph names another graph only through its reference table (I12/I13).
             const auto *body = graph->nodeBodyAs<GCFuncRef>(ref);
@@ -925,7 +920,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // `EffectLivenessFacts` does not carry it (camel/runtime/effect_liveness.h says why --
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
-            const bool hasWaitEdge     = !graph->ctrlInputsOf(ref).empty();
             const bool isSyncStatement = !graph->syncPredsOf(ref).empty();
             // A gate may also wait through **what it reads**: the inputs after the value are nodes
             // whose running the gate's own value depends on, so it is an order of its own and not a
@@ -949,11 +943,11 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // test/plans/feat/opt/inline_use.plan.toml is the case that found it). If this ever
             // fires, one of those two removals stopped working or the builder started writing a
             // gate that nothing waits on.
-            if (!hasWaitEdge && !isSyncStatement && !holdsReads) {
+            if (!isSyncStatement && !holdsReads) {
                 throw std::runtime_error(
                     std::format(
                         "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor "
-                        "and no control input.",
+                        "and no read after its value.",
                         graph->name(),
                         ref));
             }
@@ -1204,9 +1198,6 @@ DraftPayloadPlan planDraftPayload(
         for (gc_node_ref_t ref : draft.withInputsOf(draftId)) {
             requireAlive(draftId, ref, "with-input");
         }
-        for (gc_node_ref_t ref : draft.ctrlInputsOf(draftId)) {
-            requireAlive(draftId, ref, "ctrl-input");
-        }
         // The finished node answers for itself here: the payload the graph will hold is the one the
         // draft holds, so the question the seal check asks of the frozen graph (nodeTakesNoOrder,
         // graph_edges.cpp) is asked of this node before it is written, and the answer decides both
@@ -1245,8 +1236,7 @@ DraftPayloadPlan planDraftPayload(
         plan.runtimeRefsByDraftId[draftId] = static_cast<gc_node_ref_t>(nodeCount);
         ++nodeCount;
         payloadWords += words;
-        edgeCount += draft.normInputsOf(draftId).size() + draft.withInputsOf(draftId).size() +
-                     draft.ctrlInputsOf(draftId).size();
+        edgeCount += draft.normInputsOf(draftId).size() + draft.withInputsOf(draftId).size();
         orderEdgeCount += keptOrderInputs;
         syncEdgeCount += draft.syncInputsOf(draftId).size();
     }
@@ -1418,8 +1408,7 @@ void emitDraftPayload(
         record.typeId      = typeIdOf(effectiveDraftNodeType(draft, *draftHeader));
         record.inBegin     = appendInputs(planned.ref, draft.normInputsOf(planned.draftId), "norm");
         record.withBegin   = appendInputs(planned.ref, draft.withInputsOf(planned.draftId), "with");
-        record.ctrlBegin =
-            appendInputs(planned.ref, draft.ctrlInputsOf(planned.draftId), "control");
+        record.ctrlBegin = static_cast<gc_off_t>(inputCursor);
         record.payload = planned.payload;
         // Origin ids index the origin table of the source manager, a vector of records: they
         // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
@@ -1891,12 +1880,6 @@ void verifyDraftDelivery(
             "context",
             mappedInputs(id, draft.withInputsOf(id), "context"),
             graph.withInputsOf(ref));
-        sameRun(
-            id,
-            ref,
-            "control",
-            mappedInputs(id, draft.ctrlInputsOf(id), "control"),
-            graph.ctrlInputsOf(ref));
         const std::vector<gc_node_ref_t> order = sidePreds(ref, true);
         if (takesNoOrder(draft, id)) {
             if (!order.empty()) {
@@ -2114,10 +2097,8 @@ bool isUnanchoredPure(const GraphDraft &draft, gc_node_ref_t node) {
     }
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        draft.ctrlInputsOf(node),
         draft.orderInputsOf(node),
         draft.syncInputsOf(node),
-        draft.ctrlUsersOf(node),
         draft.orderUsersOf(node),
         draft.syncUsersOf(node));
 }
@@ -2161,9 +2142,6 @@ struct DraftLiveFace {
 
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         return draft.withInputsOf(ref);
-    }
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const {
-        return draft.ctrlInputsOf(ref);
     }
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
         return draft.syncInputsOf(ref);
@@ -2227,9 +2205,6 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         return graph.withInputsOf(ref);
     }
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const {
-        return graph.ctrlInputsOf(ref);
-    }
     /// The frozen graph carries a sync edge as an edge record that names its node; the walk wants
     /// the node, so the shim unwraps it here rather than making the walk know two spellings.
     std::vector<gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
@@ -2278,9 +2253,6 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                 pushRoot(input);
             }
             for (gc_node_ref_t input : face.withInputsOf(current)) {
-                pushRoot(input);
-            }
-            for (gc_node_ref_t input : face.ctrlInputsOf(current)) {
                 pushRoot(input);
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
@@ -2354,10 +2326,8 @@ bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
     }
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        draft.ctrlInputsOf(node),
         draft.orderInputsOf(node),
         draft.syncInputsOf(node),
-        draft.ctrlUsersOf(node),
         draft.orderUsersOf(node),
         draft.syncUsersOf(node));
 }
@@ -2433,10 +2403,9 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     case GCNodeKind::Loop:
         return true;
     case GCNodeKind::Gate:
-        // Either kind of wait is what makes a gate more than plain forwarding: the sync edge is
-        // what the chain of a `sync` block writes, and the control input is the other kind of wait
-        // such a gate was written with.
-        return !draft.ctrlInputsOf(node).empty() || !draft.syncInputsOf(node).empty();
+        // The wait is what makes a gate more than plain forwarding: the sync edge a `sync`
+        // block's chain writes, or what the gate waits on as a region's exit.
+        return !draft.syncInputsOf(node).empty();
     case GCNodeKind::Dead:
     case GCNodeKind::Bind:
         return false; // not nodes of a graph a pass works on
@@ -3513,7 +3482,6 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     mixValue(camel::core::type::TypeTable::instance().canonicalIdOf(n->typeId));
     mixInputs(normInputsOf(ref));
     mixInputs(withInputsOf(ref));
-    mixInputs(ctrlInputsOf(ref));
     // The order predecessors: part of what the node is, so two nodes that differ only in their
     // resource order are not the same node (they live in the graph's own array, not in the run).
     const auto orderEdges = orderPredsOf(ref);
@@ -3661,10 +3629,9 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // edges.cn.md 1.5).
     const size_t count  = graph.nodeCount();
     const auto groupsOf = [&](gc_node_ref_t user) {
-        return std::array<std::span<const gc_node_ref_t>, 3>{
+        return std::array<std::span<const gc_node_ref_t>, 2>{
             graph.normInputsOf(user),
-            graph.withInputsOf(user),
-            graph.ctrlInputsOf(user)};
+            graph.withInputsOf(user)};
     };
     // A user reading one source twice in one group is listed once: it is skipped when the
     // previous entry placed for that (source, group) is the same user.
@@ -3672,7 +3639,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::vector<gc_node_ref_t> lastUser(count * kGroups, kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 3; ++kind) {
+        for (size_t kind = 0; kind < 2; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3698,8 +3665,8 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     };
-    countSide(graph.syncEdges(), 3);
-    countSide(graph.orderEdges(), 4);
+    countSide(graph.syncEdges(), 2);
+    countSide(graph.orderEdges(), 3);
     begins_.resize(count * kGroups + 1);
     uint32_t total = 0;
     for (size_t at = 0; at < count * kGroups; ++at) {
@@ -3712,7 +3679,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::fill(lastUser.begin(), lastUser.end(), kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 3; ++kind) {
+        for (size_t kind = 0; kind < 2; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3734,8 +3701,8 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     };
-    placeSide(graph.syncEdges(), 3);
-    placeSide(graph.orderEdges(), 4);
+    placeSide(graph.syncEdges(), 2);
+    placeSide(graph.orderEdges(), 3);
 }
 
 const GCUseIndex &GCGraph::uses() const {
@@ -4101,9 +4068,6 @@ std::span<const gc_node_ref_t> GCGraph::withOutputsOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
 }
 
-std::span<const gc_node_ref_t> GCGraph::ctrlOutputsOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().ctrl(ref) : std::span<const gc_node_ref_t>();
-}
 
 // The draft's five names for the same lists (camel/runtime/draft.h): a frozen graph reads them
 // where the table already is, so a pass asks it the question it asks of its own draft.
@@ -4115,9 +4079,6 @@ std::span<const gc_node_ref_t> GCGraph::withUsersOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
 }
 
-std::span<const gc_node_ref_t> GCGraph::ctrlUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().ctrl(ref) : std::span<const gc_node_ref_t>();
-}
 
 std::span<const gc_node_ref_t> GCGraph::syncUsersOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().sync(ref) : std::span<const gc_node_ref_t>();
@@ -4348,18 +4309,6 @@ gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
         const auto syncInputs = graph->syncPredsOf(current);
         if (!syncInputs.empty()) {
             current = syncInputs.back().pred;
-            continue;
-        }
-        // A legacy picture: a graph encoded before a GATE's wait was a sync predecessor carries
-        // that wait as a control input and has no sync edge to follow, so the control kind is read
-        // here and nowhere else. The fallback can go when no stored picture and no cached program
-        // predates the sync form -- the same condition that lets the encoder stop writing the kind,
-        // which is the `control` row of the table in docs/technical/gir-interchange.md, "Ordering
-        // edges in the two versions": version 1 (default) and version 2 (`canonical=true`) both
-        // write the control waits today, so the fallback ends with the version that stops.
-        const auto ctrlInputs = graph->ctrlInputsOf(current);
-        if (!ctrlInputs.empty()) {
-            current = ctrlInputs.back();
             continue;
         }
         return kInvalidNodeRef;

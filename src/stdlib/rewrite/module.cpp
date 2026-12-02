@@ -2836,7 +2836,7 @@ class RefEvaluator {
     RefValue operate(camel::runtime::gc_node_ref_t ref) {
         const camel::runtime::KernelArguments arguments =
             camel::runtime::kernelArgumentsOf(graph_, ref);
-        if (!arguments.with.empty() || !graph_.ctrlInputsOf(ref).empty()) {
+        if (!arguments.with.empty()) {
             throw std::runtime_error(
                 "the reference cannot read an operator with a context argument");
         }

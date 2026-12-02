@@ -43,6 +43,7 @@
  * the order check's, and the draft's record must have given the write a place to point at.
  */
 
+#include "camel/passes/test/anchor.h"
 #include "camel/passes/test/each.h"
 
 #include "camel/core/mm.h"
@@ -298,13 +299,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
         draft.setSyncInputs(stop.shown, std::span<const gc_node_ref_t>(&keep.shown, 1));
         draft.setSyncInputs(none.shown, std::span<const gc_node_ref_t>(&stop.shown, 1));
-        const gc_node_ref_t exit = draft.exitNode();
-        if (exit != kInvalidNodeRef) {
-            draft.appendControlEdge(exit, collect.shown);
-            draft.appendControlEdge(exit, keep.shown);
-            draft.appendControlEdge(exit, stop.shown);
-            draft.appendControlEdge(exit, none.shown);
-        }
         // Where the two statements stand, asked last: the region a node is in is what the check of
         // the sync edges reads, and these two are statements of the graph's body, like the case's
         // own statement they are ordered against.
@@ -312,6 +306,13 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setNodeRegion(keep.shown, 0);
         draft.setNodeRegion(stop.shown, 0);
         draft.setNodeRegion(none.shown, 0);
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
+        if (exit != kInvalidNodeRef) {
+            (void)draft.appendWait(exit, collect.shown);
+            (void)draft.appendWait(exit, keep.shown);
+            (void)draft.appendWait(exit, stop.shown);
+            (void)draft.appendWait(exit, none.shown);
+        }
         os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
            << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
 
@@ -431,9 +432,9 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (lastWrite != kInvalidNodeRef) {
             draft.setSyncInputs(shown, std::span<const gc_node_ref_t>(&lastWrite, 1));
         }
-        const gc_node_ref_t exit = draft.exitNode();
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
         if (exit != kInvalidNodeRef) {
-            draft.appendControlEdge(exit, shown);
+            (void)draft.appendWait(exit, shown);
         }
         try {
             const auto committed      = session.commitChecked();

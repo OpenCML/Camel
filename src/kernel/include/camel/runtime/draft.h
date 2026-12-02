@@ -58,27 +58,20 @@ class GraphTransaction;
 /// orders: when both run the predecessor runs first, and nothing travels along it (the
 /// same-resource order between two effects and the order between two writes of one `var`).
 ///
-/// **Ctrl** is the fourth entry and is not one of the design's three: it is the old "control
-/// edge", kept only for the read-use edges the design wants as data edges and cannot have yet
-/// (the var initializer's write and the capture order edge, design principles 3.1 and 3.5). It
-/// carries "used" like a data port and orders like an order edge, which is exactly why it must
-/// go: no pass can treat it as either. Every remaining producer is marked where it is made.
 enum class DraftEdgeKind : uint8_t {
     Data,
     Sync,
     Order,
-    Ctrl,
 };
 
 /// Where an edge is stored in a node's tail, in the order the tail holds them:
-/// `[payload][normal ports][context ports][ctrl inputs][order inputs][sync inputs]`. The data
+/// `[payload][normal ports][context ports][order inputs][sync inputs]`. The data
 /// ports are one list, stored as its two role runs, which is also how the frozen graph stores
-/// them (GCNode::inBegin .. GCNode::withBegin .. GCNode::ctrlBegin); the sync run comes last so
+/// them (GCNode::inBegin .. GCNode::withBegin .. the end of the data inputs); the sync run comes last so
 /// that adding it moved no run that was there before.
 enum class DraftEdgeSlot : uint8_t {
     NormalPorts,
     ContextPorts,
-    Ctrl,
     Order,
     Sync,
 };
@@ -92,8 +85,6 @@ inline DraftEdgeSlot edgeSlotOf(DraftEdgeKind kind, PortRole role = PortRole::No
         return DraftEdgeSlot::Sync;
     case DraftEdgeKind::Order:
         return DraftEdgeSlot::Order;
-    case DraftEdgeKind::Ctrl:
-        return DraftEdgeSlot::Ctrl;
     }
     return DraftEdgeSlot::NormalPorts;
 }
@@ -126,9 +117,8 @@ struct DraftNodeHeader {
 
     gc_cnt_t normInputCount = 0;
     gc_cnt_t withInputCount = 0;
-    gc_cnt_t ctrlInputCount = 0;
-    /// Order inputs (DraftEdgeKind::Order): predecessors that only order. Stored after the
-    /// control run in the tail, so adding them moves no existing offset.
+    /// Order inputs (DraftEdgeKind::Order): predecessors that only order. Stored after the data
+    /// ports in the tail.
     gc_cnt_t orderInputCount = 0;
     /// Sync inputs (DraftEdgeKind::Sync): the statement written before this one in the same
     /// `sync` block, whose "used" reaches this node. Stored last in the tail, after the order
@@ -173,7 +163,7 @@ struct DraftNodeHeader {
     constexpr size_t usedBytes() const {
         return static_cast<size_t>(payloadBytes) +
                (static_cast<size_t>(normInputCount) + static_cast<size_t>(withInputCount) +
-                static_cast<size_t>(ctrlInputCount) + static_cast<size_t>(orderInputCount) +
+                static_cast<size_t>(orderInputCount) +
                 static_cast<size_t>(syncInputCount)) *
                    sizeof(gc_node_ref_t);
     }
@@ -198,7 +188,6 @@ struct DraftNodeInit {
     /// The ports of the one data edge kind, by role (the normal ports, then the context ports).
     std::span<const gc_node_ref_t> normInputs{};
     std::span<const gc_node_ref_t> withInputs{};
-    std::span<const gc_node_ref_t> ctrlInputs{};
     std::span<const gc_node_ref_t> orderInputs{};
     /// The statement written before this node in the same `sync` block (DraftEdgeKind::Sync).
     std::span<const gc_node_ref_t> syncInputs{};
@@ -213,8 +202,6 @@ class DraftNodeView {
     static std::span<const gc_node_ref_t> normInputs(const DraftNode *node);
     static std::span<gc_node_ref_t> withInputs(DraftNode *node);
     static std::span<const gc_node_ref_t> withInputs(const DraftNode *node);
-    static std::span<gc_node_ref_t> ctrlInputs(DraftNode *node);
-    static std::span<const gc_node_ref_t> ctrlInputs(const DraftNode *node);
     static std::span<gc_node_ref_t> orderInputs(DraftNode *node);
     static std::span<const gc_node_ref_t> orderInputs(const DraftNode *node);
     static std::span<gc_node_ref_t> syncInputs(DraftNode *node);
@@ -277,10 +264,9 @@ struct DraftUserLists {
 
     std::vector<gc_node_ref_t> norm;
     std::vector<gc_node_ref_t> with;
-    std::vector<gc_node_ref_t> ctrl;
     std::vector<gc_node_ref_t> order;
     std::vector<gc_node_ref_t> sync;
-    std::unique_ptr<std::unordered_map<gc_node_ref_t, uint32_t>> places[5];
+    std::unique_ptr<std::unordered_map<gc_node_ref_t, uint32_t>> places[4];
 
     std::vector<gc_node_ref_t> &of(DraftEdgeSlot slot) {
         switch (slot) {
@@ -288,8 +274,6 @@ struct DraftUserLists {
             return norm;
         case DraftEdgeSlot::ContextPorts:
             return with;
-        case DraftEdgeSlot::Ctrl:
-            return ctrl;
         case DraftEdgeSlot::Order:
             return order;
         case DraftEdgeSlot::Sync:
@@ -725,8 +709,6 @@ class GraphDraft : public camel::graph::Graph {
     /// The context-role (`with`) view: the same list `contextPortsOf` answers.
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> withInputsOf(const DraftNode *node) const;
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t id) const;
-    std::span<const gc_node_ref_t> ctrlInputsOf(const DraftNode *node) const;
     /// Order inputs: predecessors that only order (DraftEdgeKind::Order).
     std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> orderInputsOf(const DraftNode *node) const;
@@ -734,14 +716,12 @@ class GraphDraft : public camel::graph::Graph {
     /// reaches it (DraftEdgeKind::Sync).
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> syncInputsOf(const DraftNode *node) const;
-    /// What the chain makes `id` wait for, in either kind it is written in: the control inputs and
-    /// the sync inputs, a pair the two kinds both name counted once (control inputs first, then the
-    /// sync ones not already named). A consumer asking "does this node wait for that one" reads
-    /// this, so that the answer does not depend on which kind carries the wait
-    /// (docs/design/effects/edges.cn.md 1, 1.5). A node that waits for nothing gives an empty list.
+    /// What makes `id` run after another node, in the two kinds that order: the sync inputs, then
+    /// the order inputs not already named. A consumer asking "does this node wait for that one"
+    /// reads this, so that the answer does not depend on which kind carries the wait
+    /// (docs/design/effects/edges.cn.md 1). A node that waits for nothing gives an empty list.
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t id) const;
-    /// The nodes the chain makes wait for `id`, in either kind, a pair counted once (control users
-    /// first, then the sync users not already named).
+    /// The nodes that run after `id` through either of those kinds, a pair counted once.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t id) const;
     /// Whether something waits for `id` in either kind (`waitUsersOf` without the list).
     bool hasWaiters(gc_node_ref_t id) const;
@@ -749,8 +729,6 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> normUsersOf(const DraftNode *node) const;
     std::span<const gc_node_ref_t> withUsersOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> withUsersOf(const DraftNode *node) const;
-    std::span<const gc_node_ref_t> ctrlUsersOf(gc_node_ref_t id) const;
-    std::span<const gc_node_ref_t> ctrlUsersOf(const DraftNode *node) const;
     std::span<const gc_node_ref_t> orderUsersOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> orderUsersOf(const DraftNode *node) const;
     std::span<const gc_node_ref_t> syncUsersOf(gc_node_ref_t id) const;
@@ -758,7 +736,6 @@ class GraphDraft : public camel::graph::Graph {
     bool isControlAnchor(gc_node_ref_t id) const;
     bool isControlAnchor(const DraftNode *node) const;
     gc_node_ref_t resolveForwardedValueRef(gc_node_ref_t id) const;
-    gc_node_ref_t resolveForwardedCtrlRef(gc_node_ref_t id) const;
     std::span<std::byte> mutablePayloadOf(gc_node_ref_t id);
     std::span<std::byte> mutablePayloadOf(DraftNode *node);
     /// Writes the record of the call an OPER node is (`GCOperBody::signature`) from the
@@ -1092,7 +1069,6 @@ class GraphDraft : public camel::graph::Graph {
     void spliceOrderEdgesOver(gc_node_ref_t id);
     void setNormInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
     void setWithInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
-    void setCtrlInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
     /// The edit surface of a node's port list (docs/design/effects/edges.cn.md 1.5): the ports of
     /// a node are one ordered list whose `withStart` first port has the context role, so the only
     /// edit that can express "insert or replace port 2" is the whole list. Value-based edits
@@ -1126,14 +1102,14 @@ class GraphDraft : public camel::graph::Graph {
     void appendInput(
         DraftEdgeKind kind, gc_node_ref_t userId, gc_node_ref_t inputId,
         PortRole role = PortRole::Normal);
-    /// The one place a control edge is written: every rewrite that keeps the kind alive beside a
-    /// sync edge calls this, so what a control edge means is decided in one function instead of at
-    /// a dozen call sites. The kind is on its way out (docs/design/effects/edges.cn.md 1: a graph's
-    /// edges are data, sync and order); when the read side stops asking for it, this function is
-    /// what goes, not its callers.
-    void appendControlEdge(gc_node_ref_t userId, gc_node_ref_t inputId) {
-        appendInput(DraftEdgeKind::Ctrl, userId, inputId);
-    }
+    /// Makes `user` run after `pred` without a chain of its own to put the wait on: a rewrite that
+    /// removes a node hands its waits to the nodes that waited on it with this. A GATE waits on a
+    /// statement of its block with a sync edge (the gate is where a block or a region hands its
+    /// value on, and the wait is what keeps `pred` used); any other node is ordered after `pred`
+    /// with an order edge, which says nothing when the two ends are not both effects or faulting
+    /// nodes (the encoder drops it there) and is moved onto the owners of the regions it crosses at
+    /// commit. False when the wait is already there or `user` is `pred`.
+    bool appendWait(gc_node_ref_t user, gc_node_ref_t pred);
     bool unlinkInput(
         DraftEdgeKind kind, gc_node_ref_t userId, gc_node_ref_t inputId,
         PortRole role = PortRole::Normal);
@@ -1142,8 +1118,12 @@ class GraphDraft : public camel::graph::Graph {
         gc_node_ref_t newInputId, PortRole role = PortRole::Normal);
     void replaceAllNormUses(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceAllWithUses(gc_node_ref_t oldId, gc_node_ref_t newId);
-    void replaceAllCtrlUses(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceAllOrderUses(gc_node_ref_t oldId, gc_node_ref_t newId);
+    /// The graph's own names for the point where a computation completes -- its entry and exit,
+    /// and the BRCH/JOIN pairing -- move from `oldId` to `newId`, for a node that stands where
+    /// another one stood. The value names (`output`, `return`, a region's result) are
+    /// `replaceAllValueUses`'s.
+    void replaceCompletionRefs(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceAllValueUses(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// Removes GATEs that wait on nothing (no control input): such a gate only forwards its value,
     /// so its users read the value directly. Rewrites that remove what a gate waited on (a pruned
@@ -1416,7 +1396,6 @@ class GraphDraft : public camel::graph::Graph {
     /// storage has room.
     void appendInputEntry(gc_node_ref_t userId, DraftEdgeSlot slot, gc_node_ref_t inputId);
     void replaceValueStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t newId);
-    void replaceCtrlStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceUsesInList(
         gc_node_ref_t ownerId, std::span<const gc_node_ref_t> users, gc_node_ref_t oldId,
         gc_node_ref_t newId, DraftEdgeSlot slot);

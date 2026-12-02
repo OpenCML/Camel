@@ -117,7 +117,7 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
             const auto *node = *it;
             ++stats.nodes;
             const size_t inputs = graph->normInputsOf(ref).size() +
-                                  graph->withInputsOf(ref).size() + graph->ctrlInputsOf(ref).size();
+                                  graph->withInputsOf(ref).size();
             stats.edges += inputs;
             stats.bytes += sizeof(camel::runtime::GCNode) +
                            inputs * sizeof(camel::runtime::gc_node_ref_t) +

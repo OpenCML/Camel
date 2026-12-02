@@ -1166,7 +1166,6 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
         waited += std::to_string(wait);
     }
     const gc_node_ref_t noChain[] = {};
-    draft.setCtrlInputs(bodyWrite, std::span<const gc_node_ref_t>(noChain, 0));
     draft.setSyncInputs(bodyWrite, std::span<const gc_node_ref_t>(noChain, 0));
     // A print written inside the arm, on a value written inside the arm: the arm is the region it
     // landed in, and the branch node is what stands for it in the region outside. Nothing this commit
@@ -1345,7 +1344,6 @@ CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostrea
     const auto clearTheChain = [&](const ChainedPrints &pair) -> bool {
         RuntimeGraphDraftSession session(context_, program);
         auto &draft = session.edit(const_cast<GCGraph *>(pair.graph)).edit();
-        draft.setCtrlInputs(pair.second, none);
         draft.setSyncInputs(pair.second, none);
         draft.setOrderInputs(pair.second, none);
         out << "commit_inplace: graph '" << pair.graph->name() << "': node " << pair.second
@@ -1397,7 +1395,6 @@ CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostrea
         RuntimeGraphDraftSession session(context_, program);
         auto &draft = session.edit(const_cast<GCGraph *>(pair.graph)).edit();
         const gc_node_ref_t waits = pair.second;
-        draft.setCtrlInputs(pair.second, none);
         draft.setSyncInputs(pair.second, none);
         draft.setOrderInputs(pair.second, none);
         draft.setOrderInputs(pair.first, std::span<const gc_node_ref_t>(&waits, 1));

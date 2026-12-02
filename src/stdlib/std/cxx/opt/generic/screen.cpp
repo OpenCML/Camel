@@ -249,7 +249,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         // read in either kind: a gate the block's chain runs through waits through the sync edge.
         if (node->kind == GCNodeKind::Gate && graph.normInputsOf(ref).size() == 1 &&
             graph.withInputsOf(ref).empty() &&
-            (!graph.ctrlInputsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) &&
+            !graph.syncPredsOf(ref).empty() &&
             valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
             return true;
         }
@@ -299,13 +299,6 @@ bool mayReduceOrder(const GCGraph &graph) {
         // Several order edges meeting in one node: one of them may be implied by a path of order
         // and sync edges (docs/design/effects/edges.cn.md 5.4). The pass reads the same condition.
         if (graph.orderPredsOf(ref).size() >= 2) {
-            return true;
-        }
-        const size_t ctrl = graph.ctrlInputsOf(ref).size();
-        // Redundant control inputs: several, or one that a value input makes unnecessary. The
-        // control-edge kind is still in the graph, so the pass still reduces it.
-        if (ctrl >= 2 ||
-            (ctrl == 1 && (!graph.normInputsOf(ref).empty() || !graph.withInputsOf(ref).empty()))) {
             return true;
         }
     }

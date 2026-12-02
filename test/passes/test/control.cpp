@@ -21,8 +21,8 @@ gc_node_ref_t node(GraphTransaction &transaction, std::initializer_list<gc_node_
     auto &draft = transaction.edit();
     return draft.addNode(
         DraftNodeInit{
-            .kind       = GCNodeKind::Oper,
-            .ctrlInputs = std::span<const gc_node_ref_t>(predecessors.begin(), predecessors.size()),
+            .kind        = GCNodeKind::Oper,
+            .orderInputs = std::span<const gc_node_ref_t>(predecessors.begin(), predecessors.size()),
         });
 }
 void check(bool condition, const char *message) {
@@ -35,207 +35,72 @@ void chainAndBudget() {
     auto &draft = owner->edit();
     const auto a = node(*owner), b = node(*owner, {a}), c = node(*owner, {b});
     const auto d = node(*owner, {a, c});
-    check(!hasControlDependency(*owner, a, c, 0), "zero-budget query must be conservative");
-    check(reduceControlDependencies(*owner, 0) == 0, "zero-budget reduction changed edges");
-    check(reduceControlDependencies(*owner, 1) == 0, "incomplete search removed an unproven edge");
+    check(!hasWaitPath(*owner, a, c, 0), "zero-budget query must be conservative");
+    check(hasWaitPath(*owner, a, c), "a path of two order edges was not found");
     const std::vector<gc_node_ref_t> before{a, b, c};
-    const auto frontier = controlFrontier(*owner, before);
+    const auto frontier = waitFrontier(*owner, before);
     check(frontier.size() == 1 && frontier.front() == c, "rewrite frontier retained ancestors");
-    check(reduceControlDependencies(*owner) == 1, "transitive CTRL edge was not removed");
-    check(
-        draft.ctrlInputsOf(d).size() == 1 && draft.ctrlInputsOf(d).front() == c,
-        "latest predecessor was not retained");
-    check(!appendControlDependency(*owner, a, d), "rewrite reinserted an implied edge");
-    check(reduceControlDependencies(*owner) == 0, "small graph reduction is not idempotent");
+    check(!appendWait(*owner, a, d), "rewrite reinserted an implied edge");
+    check(draft.orderInputsOf(d).size() == 2, "an implied wait changed the order run");
 }
 void mandatoryDataPaths() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
     const auto a = node(*owner), b = node(*owner);
     draft.setNormInputs(b, std::span<const gc_node_ref_t>(&a, 1));
-    const auto c = node(*owner, {a, b});
-    check(reduceControlDependencies(*owner) == 1, "mandatory data path was not used as proof");
-    check(
-        draft.ctrlInputsOf(c).size() == 1 && draft.ctrlInputsOf(c).front() == b,
-        "data/control path lost its required predecessor");
-    const auto d = node(*owner, {a});
-    draft.setWithInputs(d, std::span<const gc_node_ref_t>(&b, 1));
-    check(
-        reduceControlDependencies(*owner) == 1 && draft.ctrlInputsOf(d).empty(),
-        "context data path did not cover a single control");
     const auto e = node(*owner);
     draft.setNormInputs(e, std::span<const gc_node_ref_t>(&a, 1));
-    check(!appendControlDependency(*owner, a, e), "rewrite added a direct data-covered control");
+    check(!appendWait(*owner, a, e), "rewrite added a wait a direct data input already gives");
     const auto call = draft.addNode(
         DraftNodeInit{
             .kind       = GCNodeKind::Func,
             .normInputs = std::span<const gc_node_ref_t>(&a, 1),
         });
     check(
-        appendControlDependency(*owner, a, call),
+        appendWait(*owner, a, call),
         "argument ordering needed by an imminent inline was skipped");
-    // The explicit edge can be reduced on a stable graph, but not skipped before splicing.
-    draft.setCtrlInputs(call, {});
-    const auto gate = draft.addNode(
+    check(
+        draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a,
+        "a wait on a call was not written as an order edge");
+}
+void waitsOnAGate() {
+    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+    auto &draft = owner->edit();
+    const auto a     = draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":io/println");
+    const auto value = node(*owner);
+    const auto gate  = draft.addNode(
         DraftNodeInit{
             .kind       = GCNodeKind::Gate,
-            .normInputs = std::span<const gc_node_ref_t>(&a, 1),
+            .normInputs = std::span<const gc_node_ref_t>(&value, 1),
         });
-    check(appendControlDependency(*owner, a, gate), "GATE lost its required first control");
-    // The wait is the builder's to place, not this reduction's to repair: a gate whose control
-    // edge is covered by its value path loses it here, and the sync predecessor the builder writes
-    // where the block's chain ends (docs/design/effects/edges.cn.md 5.3) is where the wait lives.
-    // A hand-built graph like this one, with no sync predecessor, is what the runtime refuses at
-    // commit ("GATE node without a wait", src/runtime/graph.cpp) -- which is why nothing the builder
-    // makes reaches it.
+    check(appendWait(*owner, a, gate), "a gate did not take a wait");
+    // A gate waits through the sync edge: that is what keeps what it waits for used.
     check(
-        reduceControlDependencies(*owner) == 1 && draft.ctrlInputsOf(gate).empty(),
-        "a covered control edge on a GATE survived the reduction");
-}
-void conditionalDataIsNotMandatory() {
-    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
-    auto &draft = owner->edit();
-    const auto a = node(*owner), b = node(*owner);
-    const gc_node_ref_t alternatives[] = {a, b};
-    const auto join                    = draft.addNode(
-        DraftNodeInit{
-            .kind       = GCNodeKind::Join,
-            .withInputs = alternatives,
-        });
-    const auto user = node(*owner, {a, join});
-    draft.setNormInputs(user, std::span<const gc_node_ref_t>(&join, 1));
-    check(reduceControlDependencies(*owner) == 1, "completed JOIN was not an endpoint proof");
-    check(
-        draft.ctrlInputsOf(user).size() == 1 && draft.ctrlInputsOf(user).front() == a,
-        "an unselected JOIN arm was treated as mandatory");
-}
-void dataBudget() {
-    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
-    auto &draft = owner->edit();
-    const auto first = node(*owner);
-    auto previous    = first;
-    for (size_t i = 0; i < 300; ++i) {
-        const auto current = node(*owner);
-        draft.setNormInputs(current, std::span<const gc_node_ref_t>(&previous, 1));
-        previous = current;
-    }
-    const auto last = node(*owner, {first});
-    draft.setNormInputs(last, std::span<const gc_node_ref_t>(&previous, 1));
-    check(
-        reduceControlDependencies(*owner) == 0 && draft.ctrlInputsOf(last).size() == 1,
-        "data search exceeded its per-target budget");
+        draft.syncInputsOf(gate).size() == 1 && draft.syncInputsOf(gate).front() == a &&
+            draft.orderInputsOf(gate).empty(),
+        "the wait of a gate is not a sync edge");
+    const auto b = draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":io/println");
+    check(appendWait(*owner, b, gate), "a gate that ends its chain took one wait only");
+    check(draft.syncInputsOf(gate).size() == 2, "a gate that ends its chain waits for several nodes");
 }
 void branchBoundaries() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
-    const auto a = node(*owner);
     DraftBrchPayload body{.armCount = 1};
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
     const auto branch = draft.addNode(
         DraftNodeInit{
-            .kind       = GCNodeKind::Brch,
-            .payload    = bytes,
-            .ctrlInputs = std::span<const gc_node_ref_t>(&a, 1),
+            .kind    = GCNodeKind::Brch,
+            .payload = bytes,
         });
-    const auto other = node(*owner, {a});
-    const auto head  = node(*owner, {branch, a, other});
-    draft.setNormInputs(head, std::span<const gc_node_ref_t>(&other, 1));
-    const auto tail = node(*owner, {a, head});
-    draft.setNormInputs(tail, std::span<const gc_node_ref_t>(&head, 1));
-    (void)tail;
-    (void)reduceControlDependencies(*owner);
-    // The BRCH keeps what it waits on, and what waits on it keeps waiting.
-    check(draft.ctrlInputsOf(branch).size() == 1, "the controls of a boundary were reduced");
+    const auto inArm = node(*owner);
+    // What waits on a BRCH is in one of its arms: the arm is a region of the branch, and that
+    // membership is the place, so there is no edge to write.
+    check(!appendWait(*owner, branch, inArm), "a wait on a BRCH was written as an edge");
     check(
-        std::ranges::find(draft.ctrlInputsOf(head), branch) != draft.ctrlInputsOf(head).end(),
-        "the wait on a BRCH was reduced");
-}
-void denseChain() {
-    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
-    auto &draft = owner->edit();
-    std::vector<gc_node_ref_t> predecessors;
-    constexpr size_t count = 128;
-    for (size_t i = 0; i < count; ++i) {
-        const auto current = draft.addNode(
-            DraftNodeInit{
-                .kind       = GCNodeKind::Oper,
-                .ctrlInputs = predecessors,
-            });
-        predecessors.push_back(current);
-    }
-    check(reduceControlDependencies(*owner) == 8001, "dense CTRL chain did not reduce to its spine");
-    for (size_t i = 1; i < count; ++i) {
-        check(
-            draft.ctrlInputsOf(predecessors[i]).size() == 1 &&
-                draft.ctrlInputsOf(predecessors[i]).front() == predecessors[i - 1],
-            "dense chain lost its immediate predecessor");
-    }
-}
-void denseDataChain() {
-    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
-    auto &draft = owner->edit();
-    std::vector<gc_node_ref_t> predecessors;
-    for (size_t i = 0; i < 128; ++i) {
-        const auto current = node(*owner);
-        draft.setCtrlInputs(current, predecessors);
-        if (!predecessors.empty()) {
-            draft.setNormInputs(current, std::span<const gc_node_ref_t>(&predecessors.back(), 1));
-        }
-        predecessors.push_back(current);
-    }
-    check(reduceControlDependencies(*owner) == 8128, "dense data chain retained covered controls");
-}
-void forwardingGateConsumers() {
-    using camel::passes::generic::bypassValueGate;
-    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
-    auto &draft = owner->edit();
-    const auto value = node(*owner), wait = node(*owner);
-    const auto gate = draft.addGateNode(nullptr);
-    draft.setNormInputs(gate, std::span(&value, 1));
-    draft.setCtrlInputs(gate, std::span(&wait, 1));
-    const auto reader = node(*owner), control = node(*owner, {gate});
-    draft.setNormInputs(reader, std::span(&gate, 1));
-    size_t budget = 0;
-    check(!bypassValueGate(*owner, gate, budget), "zero budget bypassed a gate");
-    budget = 64;
-    check(bypassValueGate(*owner, gate, budget), "ordinary forwarding gate survived");
-    check(
-        !draft.header(gate) && draft.normInputsOf(reader).front() == value,
-        "reader did not receive the original value");
-    check(hasControlDependency(*owner, wait, reader), "reader lost its wait");
-    check(
-        hasControlDependency(*owner, wait, control) && hasControlDependency(*owner, value, control),
-        "control-only consumer lost value completion or explicit wait");
-    check(draft.ctrlInputsOf(value).empty(), "wait moved onto the value producer");
-
-    const auto conditional = draft.addGateNode(nullptr);
-    draft.setNormInputs(conditional, std::span(&value, 1));
-    draft.setCtrlInputs(conditional, std::span(&wait, 1));
-    const auto join = draft.addNode(DraftNodeInit{.kind = GCNodeKind::Join});
-    draft.setWithInputs(join, std::span(&conditional, 1));
-    check(!bypassValueGate(*owner, conditional, budget), "arm-local wait moved to JOIN");
-    check(draft.ctrlInputsOf(join).empty(), "JOIN acquired an unconditional arm dependency");
-
-    const auto barrier = draft.addGateNode(nullptr);
-    draft.setNormInputs(barrier, std::span(&value, 1));
-    std::vector<gc_node_ref_t> waits;
-    for (size_t i = 0; i < 4; ++i)
-        waits.push_back(node(*owner));
-    draft.setCtrlInputs(barrier, waits);
-    for (size_t i = 0; i < 4; ++i) {
-        const auto user = node(*owner);
-        draft.setNormInputs(user, std::span(&barrier, 1));
-    }
-    check(!bypassValueGate(*owner, barrier, budget), "shared barrier caused excess edge growth");
-
-    const auto output = draft.addGateNode(nullptr);
-    draft.setNormInputs(output, std::span(&value, 1));
-    draft.setCtrlInputs(output, std::span(&wait, 1));
-    const auto outputReader = node(*owner);
-    draft.setNormInputs(outputReader, std::span(&output, 1));
-    draft.setOutputNode(output);
-    check(!bypassValueGate(*owner, output, budget), "output anchor lost its identity");
+        draft.orderInputsOf(inArm).empty() && draft.syncInputsOf(inArm).empty(),
+        "a node of an arm was ordered after its own branch");
 }
 /// A node with many readers: the readers are added and erased in an order unlike the order they
 /// were added in, as dead code is after inlining. Each step costs the reader, not the readers
@@ -283,8 +148,7 @@ void manyReaders() {
 /// the chain through a node that carries none. Both are what the generic rewrite pass asks before
 /// it replaces a node (src/passes/opt/generic/rewrite.cpp, `carriesOrdering` and `orderedSources`).
 void syncChainOrdering() {
-    // A gate whose only wait is the chain's tail: one data port, one sync predecessor and no
-    // control input at all (5.3).
+    // A gate whose only wait is the chain's tail: one data port and one sync predecessor (5.3).
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();
@@ -301,7 +165,7 @@ void syncChainOrdering() {
             "a gate that waits only on the sync chain does not carry the order");
     }
     // A node that carries no order of its own: the walk reaches what ordered it through the chain
-    // it stands in, not only through a control edge written for it.
+    // it stands in.
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();
@@ -375,17 +239,14 @@ void documentOrdering() {
         check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a sync edge");
         check(draft.syncInputsOf(next).empty(), "the covered sync edge was kept");
     }
-    // What nothing implies stays, and a pair two kinds spell is one ordering rather than two: the
-    // builder writes a control wait beside the sync link it makes, and neither covers the other.
+    // What nothing implies stays: a direct pair is one ordering, and the reduction needs a path of
+    // at least two edges to drop one.
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();
         const auto first = node(*owner), second = node(*owner, {first});
-        check(draft.setSyncPredecessor(second, first), "a node did not take a sync predecessor");
         check(reduceDocumentOrdering(*owner) == 0, "a direct pair was reduced away");
-        check(
-            draft.syncInputsOf(second).size() == 1 && draft.ctrlInputsOf(second).size() == 1,
-            "one pair lost one of the kinds that spell it");
+        check(draft.orderInputsOf(second).size() == 1, "a direct pair lost its edge");
     }
 }
 } // namespace
@@ -394,16 +255,12 @@ const camel::runtime::Program *
 ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     chainAndBudget();
     mandatoryDataPaths();
-    conditionalDataIsNotMandatory();
-    dataBudget();
+    waitsOnAGate();
     branchBoundaries();
-    denseChain();
-    denseDataChain();
-    forwardingGateConsumers();
     manyReaders();
     syncChainOrdering();
     documentOrdering();
-    os << "CONTROL topology, budgets, branches, dense chain: PASS\n";
+    os << "CONTROL topology, budgets, branches, gate waits: PASS\n";
     return program;
 }
 
