@@ -19,8 +19,8 @@
  * What is *not* here: the page's "compilation cost +70-80 ms" is a time reading; this script does not
  * take it and does not repeat it. That number waits for the workstation window.
  *
- * Run:  node benchmarks/cc/perf-w/w8-field-equality.mjs [--bin <camel>]
- * Out:  benchmarks/cc/perf-w/w8-field-equality.csv
+ * Run:  node benchmarks/cc/paper-data/w8-field-equality.mjs [--bin <camel>]
+ * Out:  benchmarks/cc/paper-data/w8-field-equality.csv
  */
 
 import { execFileSync } from 'node:child_process'

@@ -451,7 +451,7 @@ const GENERATORS = {
         rules: 'decl_count where decl_kind is rule'
       },
       unreadable: {
-        operators: 'the run-time operator count is per module (benchmarks/cc/perf-w/w9-module-operators.mjs) and these rows are per file group; the two key spaces differ',
+        operators: 'the run-time operator count is per module (benchmarks/cc/paper-data/w9-module-operators.mjs) and these rows are per file group; the two key spaces differ',
         contract: 'the meaning of this column is written nowhere in this tree',
         metric: 'as contract',
         value: 'as contract',
@@ -653,7 +653,7 @@ function main() {
     backends: argValue(argv, '--backends'),
     matrixBench: argValue(argv, '--matrix-bench', path.join(ROOT, 'benchmarks', 'rq1', 'matrix', 'matrix-bench.csv')),
     ablation: argValue(argv, '--ablation', path.join(ROOT, 'benchmarks', 'rq2', 'matrix.csv')),
-    w8: argValue(argv, '--w8', path.join(ROOT, 'benchmarks', 'cc', 'perf-w', 'w8-field-equality.csv')),
+    w8: argValue(argv, '--w8', path.join(ROOT, 'benchmarks', 'cc', 'paper-data', 'w8-field-equality.csv')),
     rewriteQuality: argValue(argv, '--rewrite-quality', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'B-rewrite-quality.csv')),
     libraries: argValue(argv, '--libraries', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'A-libraries.csv')),
     stageFaults: argValue(argv, '--stage-faults', path.join(ROOT, 'internal', 'reports', 'cc-eval-prelim', '2026-11-28', 'C-stage-faults.csv')),

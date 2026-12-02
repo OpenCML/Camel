@@ -1,0 +1,71 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * 逐层计时变体：与 `test/cases/para/core/merge_sort.cml` **同形状**（n=1e8、叶 1e6、同一条递归、
+ * 同一种 merge），只多打两行：
+ *   - 每一层照旧打 `MergeSorted {n} elements in {t} seconds.`（**与 10-14 那份一字不差**，两边可直接对）
+ *   - 叶层多打 `Layer leaf n=… leaf=…`；合并层多打 `Layer node n=… slice=… merge=…`
+ * 时间全部是程序内 `now()` 的差，打乱、生成、打印都在区间外。
+ * 这份在树里：`benchmarks/cc/paper-data/msort-layer-timed.cml`。它与 `test/cases/para/core/merge_sort.cml` 同形状，所以进树要跟着 parse 金表的那一行走；读数就是用这份程序跑出来的。
+ */
+
+import { sort, merge_sorted } from array
+import { seed, rand, shuffle, next_key } from random
+import { now } from time
+
+/** 叶层：一次 `array::sort`，单独计时。 */
+func leaf_timed(arr: int[]) => int[] sync {
+    let t0 = now()
+    let out = sort(arr)
+    let t1 = now()
+    'Layer leaf n={} leaf={:.3f}'->format<len(arr), t1 - t0>->println
+    return out
+}
+
+func mergesort(arr: int[]) => int[] sync {
+    let start = now()
+    let res = if len(arr) <= 1000000 then leaf_timed(arr) else {
+        let mid = len(arr) / 2
+        let s0 = now()
+        let lhs = arr[0..mid]
+        let rhs = arr[mid..len(arr)]
+        let s1 = now()
+        let l = lhs->mergesort
+        let r = rhs->mergesort
+        let m0 = now()
+        let merged = merge_sorted(l, r)
+        let m1 = now()
+        let duration = now() - start
+        'MergeSorted {} elements in {:.2f} seconds.'->format<len(arr), duration>->println
+        'Layer node n={} slice={:.3f} merge={:.3f}'->format<len(arr), s1 - s0, m1 - m0>->println
+        return merged
+    }
+    let duration = now() - start
+    'MergeSorted {} elements in {:.2f} seconds.'->format<len(arr), duration>->println
+    return res
+}
+
+func main() sync {
+    let n = 100000000
+    let m = 100
+    let s = 1
+
+    seed(s)
+
+    'Generating {} values (seed={})...'->format<n, s>->println
+    let arr = to_array(0 .. n)->shuffle<next_key()>
+
+    'First {} values (unsorted):'->format<m>->println
+    arr[0..m]->println
+
+    'Start sorting {} numbers...'->format<n>->println
+    let start = now()
+    let sorted = mergesort(arr)
+    let duration = now() - start
+
+    'Sorted (first {} shown):'->format<m>->println
+    sorted[0..m]->println
+
+    'Mergesort completed in {:.2f} seconds'->format<duration>->println
+}
