@@ -2932,6 +2932,7 @@ ccde508be9ab98e8 ok test/cases/feat/mm/writings/congruence.cml
 26821e508335abc5 ok test/cases/feat/mm/writings/empty.cml
 9e54b356f091f27a ok test/cases/feat/mm/writings/rules_int.cml
 ea676c43f41e23ee ok test/cases/feat/mm/writings/saturate_draw.cml
+e3e71fd810234827 ok test/cases/feat/runtime/attempt_in_loop.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml
 e355c39de5450d65 ok test/cases/format/comments_after_tokens.cml
 0acdc598fe943edd ok test/cases/format/comments_block.cml
