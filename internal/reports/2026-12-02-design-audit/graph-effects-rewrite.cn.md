@@ -27,7 +27,7 @@
 - 效应分析"唯一一份"没做：设计列的七种算法一种都没并掉，另多了 `core.arrangeable`（B 表 B3 第 1 行）；`nodeMayFault`、"是不是语句"、`isEffectful` 各自另写（B3 第 2-6 行）。`observed` 语义层、`debug` 命名空间整套未实现（B1 第 15-24 行）。
 - 规则集按模块名认族而非显式交值：`kernel/core/forward.cpp:165-167` 写死 `rulesets.jvp/transpose/vmap`（C 表 T2）。
 - `fact` 的 `meet/widen/narrow` 只存不用；程序级事实（0-CFA）整块没做；去虚化仍在 C++（C 表 §5.1）。
-- `protect_faults` 两个删除保护开关仍在 8 个文件（A 表 GE-37，设计说没有）。
+- `protect_faults` 删除保护开关仍在 4 个文件 8 处（本树实数；A 表原写 8 个文件，已更正）（A 表 GE-37，设计说没有）。
 - 往返打印：优化后的图一律打不了（A 表 PL-13、RT-4），打印器按"点名拒绝"拒块区域、节点标签、宏图、规则声明（PL-10）。
 - 增量计算（`std::incremental`）整块未实现，页首自述暂不施工（C 表 IN）。
 
