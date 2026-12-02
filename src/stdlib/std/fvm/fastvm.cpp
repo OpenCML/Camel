@@ -358,6 +358,15 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
+    if (freedGraphs_ == nullptr) {
+        freedGraphs_ = context_->watchFreedGraphs();
+    }
+    if (freedGraphs_->pending()) [[unlikely]] {
+        for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
+            costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+        }
+        freedGraphs_->settled();
+    }
     const auto known = costIsUnbounded_.find(graph);
     if (known != costIsUnbounded_.end()) [[likely]] {
         return known->second;
