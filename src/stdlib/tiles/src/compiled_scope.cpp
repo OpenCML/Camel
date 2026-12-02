@@ -36,7 +36,8 @@ rt::fact::KindId queuedRegionKind() {
         {.key   = "tiles.queued_region",
          .owner = "tiles",
          .cls   = rt::fact::FactClass::Target,
-         .scope = rt::fact::Scope::Graph});
+         .scope = rt::fact::Scope::Graph,
+         .print = [](bool queued) { return queued ? "queued" : "synchronous"; }});
     return kind;
 }
 } // namespace
