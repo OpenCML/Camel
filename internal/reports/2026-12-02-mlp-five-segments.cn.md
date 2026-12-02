@@ -76,6 +76,7 @@ KERNEL32.dll  MSVCP140.dll  MSVCP140_ATOMIC_WAIT.dll  VCRUNTIME140.dll  VCRUNTIM
 ```
 只有内核与 C/C++ 运行时：**无 MKL / OpenBLAS / CBLAS / DNNL / oneDNN**。本次 RelWithDebInfo 配置阶段同一句话：
 `-- Could NOT find BLAS (missing: BLAS_LIBRARIES)`、`CAMEL_TENSOR_BLAS: no CBLAS found …; the builtin GEMM is the library path`。
+（**后记（12-02 晚）**：`CAMEL_TENSOR_BLAS` 这个编译期选项已删——它在 Linux 上会找到系统 `libopenblas` 却从未被产物引用（`nm -D` 无 `cblas_*`、`ldd` 无 NEEDED），是**从未生效的配置**；本页这行读数记的是当时的配置名，与后来的运行时加载无关。本页所有读数都是**内置内核**算出来的，两个平台同一个口径。）
 `@` → `src/stdlib/tensor/kernels/gemm_blocked.inl`（inline）；`relu`/`mean`/`sgd` 都是 `src/stdlib` 内算子。
 
 ### (c) 解释层不是瓶颈——不推翻，两条证据
