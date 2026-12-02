@@ -9,7 +9,7 @@ func main() sync {
     let kept = values->filter<func (x: int) => bool {
         x % 3 == 0
     }>
-    let total = kept->reduce<func (acc: int, cur: int) => int {
+    let total = kept->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     println(len(kept))

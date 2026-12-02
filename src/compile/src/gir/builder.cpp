@@ -2165,7 +2165,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // closure written as an argument of the initializer a body that drops its value
             // (that is what a position taking no value means, design principles 3.9), and the
             // unused-pure-value rule then refused the body's own expression:
-            //     func f() => void { let total = xs->reduce<func (acc: int, x: int) { acc + x }, 0>
+            //     func f() => void { let total = xs->fold<func (acc: int, x: int) { acc + x }, 0>
             //     }
             // was UnusedPureResult at `acc + x`, while the same statement with the value read
             // afterwards, or with a typed sink, was not -- and the reduction's element function

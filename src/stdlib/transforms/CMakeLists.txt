@@ -16,7 +16,6 @@ add_camel_module(
     split_loop_cut.cpp
     split_operator.cpp
     split_recursion.cpp
-    reduce_loop.cpp
     tail_loop.cpp
     transpose/walk.cpp
     transpose/cotangent.cpp

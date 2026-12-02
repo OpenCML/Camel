@@ -119,7 +119,7 @@ func main() sync {
     let total = (1..6)
         ->map<func (x) { x * x }>
         ->filter<func (x) { x % 2 == 1 }>
-        ->reduce<func (acc: int, x: int) => int { acc + x }, 0>
+        ->fold<func (acc: int, x: int) => int { acc + x }, 0>
     println(`total = ${total}`)
 }
 ```
@@ -764,7 +764,7 @@ func main() sync {
 - **A function value has no identity**: the value of a function is decided only by what it computes, and there is no "which object is it", so two function values cannot be compared for equality ([6.7.3](#673-comparison)) and have no address; two function bodies that differ only in parameter names may be shared by the compiler, and no program can tell. **The text of a function value is its signature**: `println` of a function value writes its function type (`with` parameters and parameters as the type writes them), the same text the printing of that function type gives, and no implementation detail such as a graph name or a slot. So two functions with the same signature print the same: `inc` and `dbl` above have the same signature, and `println(inc)` and `println(dbl)` write the same line.
 - A library operator with one signature that does not vary with its arguments is a function value like a user function: `xs->map<trim>`, `let t = trim`.
 - A name that stands for a group of overloads (several user functions of one name, or an operator with several signatures such as `abs`) is, where the callee has one signature and its parameter there is a function type, the one whose signature is exactly that type: the call `on_int(abs, -3)` of `func on_int(f: (x: int) => int, v: int)`. Anywhere else it has no single function value, and using it as a value is `SemanticDiag::FunctionNameAsValue`, which lists the signatures; write a lambda that spells out the parameter types. An operator whose signature varies with its arguments (`println`, `len`, `map`, `append`) has no function value either. The same goes for the name of a generic function (`SemanticDiag::GenericFunctionAsValue`).
-- When such a name is handed to a built-in higher-order operator (`xs->map<abs>`, `xs->reduce<max, 0>`, `xs->filter<is_even>`), the operator cannot say which function it expects, so the compiler asks it about each: when exactly one is accepted, that one is meant; when none or several are, the name has no value (`SemanticDiag::FunctionNameAsValue`, which lists the candidates).
+- When such a name is handed to a built-in higher-order operator (`xs->map<abs>`, `xs->fold<max, 0>`, `xs->filter<is_even>`), the operator cannot say which function it expects, so the compiler asks it about each: when exactly one is accepted, that one is meant; when none or several are, the name has no value (`SemanticDiag::FunctionNameAsValue`, which lists the candidates).
 - A binding with a function type, `let f: (x: int) => int = inc`, checks its value against the type written; a lambda's parameter types can come from that type too (above).
 - The inference does not change overload resolution: a typed lambda still picks the overload its own type picks, and an untyped one facing a group of overloads has no single expected type, so it is the error above rather than a choice of overload.
 - A generic higher-order function (`tree_reduce`, `map`: a parameter type that mentions a type variable) does not infer yet: the expected type of the argument waits for the generic instantiation, and the lambda is always lowered before it. Write the parameter types there (`tree_reduce<func (acc: int, x: int) { acc + x }>(...)`); this is still undecided.
@@ -775,7 +775,7 @@ func main() sync {
 |---|---|---|
 | `xs->map<f>` | A new array of each element passed through `f`; `f` must be `pure` | No order between elements, may run in parallel; results arranged by position |
 | `xs->filter<p>` | The elements for which `p` is true; `p` must be `pure` | Same as above |
-| `xs->reduce<f, init>` | All elements merged with `f`: the two halves each reduced, then merged; `init` for an empty array | The merge tree is fixed by the number of elements, so the result is determinate; the halves may run in parallel |
+| `xs->fold<f, init>` | All elements merged with `f`: the two halves each reduced, then merged; `init` for an empty array | The merge tree is fixed by the number of elements, so the result is determinate; the halves may run in parallel |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
 
 ```cml
@@ -783,7 +783,7 @@ func main() sync {
     let xs = 1..6
     println(xs->map<func (x) { x * x }>)
     println(xs->filter<func (x) { x % 2 == 0 }>)
-    println(xs->reduce<func (acc: int, x: int) => int { acc + x }, 0>)
+    println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
     xs->filter<func (x) { x > 3 }>->foreach<func (x) sync { println('item', x) }>
 }
 ```

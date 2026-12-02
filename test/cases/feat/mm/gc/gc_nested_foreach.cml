@@ -41,13 +41,13 @@ func lasts(n: int, k: int) => int[] sync {
 func probe(t: Row[], n: int) => int {
     return (0 .. n)->map<func (i: int) => int {
         t[i][0] + t[i][i] + t[i][n - 1]
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }
 
 func total_of(xs: int[]) => int {
-    return xs->reduce<func (acc: int, x: int) => int {
+    return xs->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

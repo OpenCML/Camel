@@ -15,14 +15,14 @@ func row(i: int) => int {
     let ys = attempt(func () {
         (lo .. (lo + 8))->map<inv>
     })() !! [0 - i]
-    return ys->reduce<func (a: int, x: int) => int {
+    return ys->fold<func (a: int, x: int) => int {
         a + x
     }, 0>
 }
 
 func main() sync {
     println((0 .. 40)->map<row>)
-    println((0 .. 40)->map<row>->reduce<func (a: int, x: int) => int {
+    println((0 .. 40)->map<row>->fold<func (a: int, x: int) => int {
         a + x
     }, 0>)
     println('end')

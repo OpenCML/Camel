@@ -135,7 +135,7 @@ ${calls.join('\n')}
     let accumulate = func (spans: float[], index: int) => float[] {
         spans->append<commit_once(index)>
     }
-    let spans = (0 .. ${reps})->reduce<accumulate, []>
+    let spans = (0 .. ${reps})->fold<accumulate, []>
     'E8-DONE reps={}'->format<spans->len>->println
 }
 `

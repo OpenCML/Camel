@@ -1274,6 +1274,10 @@ bool Builder::genericCandidateBinds(
     // and `reduce::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
     for (size_t i = 0; i < signature->withTypesCount() && i < withTypes.size(); ++i) {
+        // A with-argument the call has not built yet (a callback waiting for its types) has no type.
+        if (withTypes[i] == nullptr) {
+            continue;
+        }
         // A generic function written as the argument has no function type yet: the instance made
         // for the parameter it is passed to gives it one (`waiting` in the instantiation), so it
         // binds nothing here and is not held to the parameter either.
@@ -1340,6 +1344,9 @@ bool Builder::genericCandidateBinds(
             // defaulted one in the middle (`x->gg<2, scale: 5>` beside `keepdims = false`).
             continue;
         }
+        if (withTypes[i] == nullptr) {
+            continue;
+        }
         if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
             continue;
         }
@@ -1357,7 +1364,7 @@ bool Builder::genericCandidateBinds(
             continue;
         }
         // A literal enters the parameter's type as it does at the call (design principles 5.1):
-        // `reduce<f, 0>` with `U` bound to `float` has `initial: float`.
+        // `fold<f, 0>` with `U` bound to `float` has `initial: float`.
         if (i < withInputs.size()) {
             const std::optional<literal::Value> written = literalValueOfExpr(withInputs[i].expr);
             if (written.has_value() && wanted->isPrimitive() &&
@@ -1594,7 +1601,7 @@ compile_graph_ptr_t Builder::instantiateForCall(
         // The candidate that has just refused this call is not one of the bodies the retry is
         // asking about, and asking it again is asking the question it has answered: the set is the
         // prelude's own declarations of the name, so the declaration that refused above is in it,
-        // and the retry would hand it back. Measured on `(0 .. 3)->reduce<keep, 0 .. 3>`: the set
+        // and the retry would hand it back. Measured on `(0 .. 3)->fold<keep, 0 .. 3>`: the set
         // held that one template, `genericCandidateBinds` and `instantiateForCallBinding` read the
         // `with` arguments differently, and the retry answered itself -- `chooseOperatorOverload`
         // chose it, `instantiateForCallBinding` refused it, `instantiateForCall` asked again --
@@ -2241,7 +2248,7 @@ void Builder::settleGenericOperatorArguments(
         return false;
     };
     // A name with several functions: the one the operator accepts, when it is exactly one
-    // (`xs->map<abs>`, `xs->reduce<max, 0>`). The operator is asked about each candidate's
+    // (`xs->map<abs>`, `xs->fold<max, 0>`). The operator is asked about each candidate's
     // type; none or several accepted leave the name without a value, and the diagnostic of
     // that lists the candidates.
     const auto settleOverloaded = [&](Argument &arg, Type *&type) {

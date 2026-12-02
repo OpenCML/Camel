@@ -24,7 +24,7 @@ func window(i: int) => Rec {
 }
 
 func weight(r: Rec) => int {
-    return r.words->reduce<func (acc: int, s: string) => int {
+    return r.words->fold<func (acc: int, s: string) => int {
         acc + len(s)
     }, len(r.tag)> + r.id % 7
 }

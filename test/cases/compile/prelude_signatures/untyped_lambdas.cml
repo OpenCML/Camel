@@ -11,7 +11,7 @@ func main() sync {
     xs->foreach<func (x) {
         println(x)
     }>
-    let total: int = xs->reduce<func (a, x) {
+    let total: int = xs->fold<func (a, x) {
         a + x
     }, 0>
     println(total)

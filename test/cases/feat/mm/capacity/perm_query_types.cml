@@ -47,7 +47,7 @@ func r5(a6: int, a7: float, a8: float) => float {
     return if (a6 <= 1) then a8 else {
         let n9 = r5(a6 - 1, 0.25, a8)
         let n10 = r5(a6 - 2, r1(9, -4.75), a8)
-        return [3, a6, 10]->reduce<func (p11: float, p12: int) => float {
+        return [3, a6, 10]->fold<func (p11: float, p12: int) => float {
             if false then n10 else n9
         }, a8>
     }
@@ -61,7 +61,7 @@ func e16(var c17: int[]) => float sync {
     c17 = (if true then {
         let n18 = r5(2, 1.5, 2.0)
         return [3, 1, 12, 4]
-    } else [4, 4, 3])->reduce<func (q36: int[], p19: int) => int[] {
+    } else [4, 4, 3])->fold<func (q36: int[], p19: int) => int[] {
         concat(q36, [f13([10, p19], func (p20: bool, p21: float) => float {
             r1(6, p21)
         })])
@@ -69,8 +69,8 @@ func e16(var c17: int[]) => float sync {
     func g22(a23: int, a24: bool) => int sync {
         println('L1 {}'->format<a24>)
         let n51 = concat(c17, [c17[1] + (if (len(c17) > 1) then c17[1] else 4)])
-        return (if a24 then ['cd', 'yz'] else ['b'])->reduce<func (p25: int, p26: string) => int {
-            [-0.5, 3.0]->reduce<func (p27: int, p28: float) => int {
+        return (if a24 then ['cd', 'yz'] else ['b'])->fold<func (p25: int, p26: string) => int {
+            [-0.5, 3.0]->fold<func (p27: int, p28: float) => int {
                 if a24 then 100 else p25
             }, 31>
         }, a23>

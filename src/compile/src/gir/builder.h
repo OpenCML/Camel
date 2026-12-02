@@ -1752,7 +1752,7 @@ class Builder {
     // Set while the callee of a call is visited, when that callee is a `WITH`: the arguments
     // bound there are arguments of this call, so one whose parameter type is only known after
     // the ordinary arguments are typed can be built at the call instead (design principles 5.9:
-    // a lambda's parameter types come from the parameter it is passed to, and `reduce<f, 0>`
+    // a lambda's parameter types come from the parameter it is passed to, and `fold<f, 0>`
     // binds the element type from the array it reduces).
     bool withArgsOfCall_ = false;
     // The type of the position the expression being built stands at: the value the expression

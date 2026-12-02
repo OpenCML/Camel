@@ -887,7 +887,7 @@ The integers of r combined from left to right with initial:
 f(...f(f(initial, start), start + step)..., the last one). Both are written in the angle
 brackets, as `reduce` on an array writes them.
 
-- Example: `(0 .. 3)->reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
+- Example: `(0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
 
 #### `len`
 
@@ -1073,7 +1073,7 @@ reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
 
 The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
 
-- Example: `[1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
+- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
 #### `foreach`
 

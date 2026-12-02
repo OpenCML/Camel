@@ -9,7 +9,7 @@
 
 func main() sync {
     var v51 = ''
-    if [false]->reduce<func (p63: bool, p64: bool) => bool {
+    if [false]->fold<func (p63: bool, p64: bool) => bool {
         false
     }, false> then sync {
         null

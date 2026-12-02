@@ -158,8 +158,8 @@ ${calls.join('\n')}
     let run_aborts = func (spans: float[], index: int) => float[] {
         spans->append<abort_span(index)>
     }
-    let commits = (0 .. ${reps})->reduce<run_commits, []>
-    let aborts = (0 .. ${reps})->reduce<run_aborts, []>
+    let commits = (0 .. ${reps})->fold<run_commits, []>
+    let aborts = (0 .. ${reps})->fold<run_aborts, []>
     'E8-DONE reps=${reps} A={} B={}'->format<commits->len, aborts->len>->println
 }
 `

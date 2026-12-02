@@ -50,7 +50,7 @@
 //   * an exact argument position of a call whose declaration is in the tree -- `numel(ct)` reads an
 //     array because `src/stdlib/tensor.cml#numel` says `t: T[...]`, `spread_over(ct, at)` takes an element
 //     because `src/stdlib/rulesets/transpose.cml#spread_over` says `ct: T`;
-//   * an index or an arrow -- `ct[i]`, `ct->reduce<...>` read an array, whatever the callee says;
+//   * an index or an arrow -- `ct[i]`, `ct->fold<...>` read an array, whatever the callee says;
 //   * a companion of the same shape -- `ct * exp(x)` and `ct - sum<0, true>(ct)` are one array wide
 //     because `exp` and the three-operand `sum` answer arrays.
 //
@@ -920,7 +920,7 @@ const PROBES = {
         '}',
         '',
         'func extent_product(extents: int[]): int {',
-        '    return extents->reduce<(acc: int, d: int) => acc * d, 1>',
+        '    return extents->fold<(acc: int, d: int) => acc * d, 1>',
         '}',
         '',
         'export rule element_port_open_rank::<T, X, A>(t: X, at: A) when is_float::<T>() {',
@@ -944,7 +944,7 @@ const PROBES = {
         '}',
         '',
         'func extent_product(extents: int[]): int {',
-        '    return extents->reduce<(acc: int, d: int) => acc * d, 1>',
+        '    return extents->fold<(acc: int, d: int) => acc * d, 1>',
         '}',
         '',
         'export rule sum_stated_t::<T, X, A>(t: X, at: A) when is_float::<T>() {',

@@ -10,7 +10,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "overload_guard.retry_range_reduce"
-desc = "`(0 .. 3)->reduce<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so no candidate takes the call; it is reported at the call (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
+desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so no candidate takes the call; it is reported at the call (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
 kind = "negative"
 case = "../../../cases/compile/overload_guard/err_range_reduce_initial.cml"
 args = ["${case}"]
@@ -37,7 +37,7 @@ expect_stdout_exact = "[0, 0, 1, 2]\n"
 
 [[tests]]
 name = "overload_guard.range_reduce_literal_initial"
-desc = "`reduce<addf, 0>` with `U = float`: the int literal `0` enters the `float` position, so the candidate still fits and the call resolves and runs (printing `true`)."
+desc = "`fold<addf, 0>` with `U = float`: the int literal `0` enters the `float` position, so the candidate still fits and the call resolves and runs (printing `true`)."
 kind = "behavior"
 case = "../../../cases/compile/overload_guard/range_reduce_literal_initial.cml"
 args = ["${case}"]

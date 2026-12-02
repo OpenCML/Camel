@@ -123,7 +123,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     // Whether the value bound here is the callee of the call being built (`withArgsOfCall_`).
     const bool inCall = std::exchange(withArgsOfCall_, false);
     // A callee with a signature of its own: the only kind whose with-parameter types the call
-    // itself completes. `reduce<(a, b) => a + b, 0>`: the element type comes from the array,
+    // itself completes. `fold<(a, b) => a + b, 0>`: the element type comes from the array,
     // and the type of the result of the reduction from the position the call stands at, so the
     // lambda and the literal take their types there. A name is not deferred: a generic function
     // or a set of overloads bound as a with-argument stays a name until the callee resolves it.
@@ -243,7 +243,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
         if (!restCall) {
             const GCT::NodeKind kind = gct->at(i)->type();
             // A literal whose type the signature still leaves open takes its type from the
-            // position (`reduce<(a, b) => a + b, 0>`), and a lambda that writes no parameter
+            // position (`fold<(a, b) => a + b, 0>`), and a lambda that writes no parameter
             // type needs the completed signature for it; both are built at the call, after the
             // ordinary arguments are typed. A lambda that writes every type is built here, as
             // before: nothing about it waits for the call.

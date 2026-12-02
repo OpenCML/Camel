@@ -209,7 +209,7 @@ built and cannot report errors for types the program does not mean. The first in
 operator accepts is taken. An instance that was built and then refused (its result type is
 not what the operator needs) stands for the name, so that the operator's own diagnostic says
 what does not fit. A name with several ordinary functions (`xs->map<abs>`,
-`xs->reduce<max, 0>`) is settled the same way: the operator is asked about the type of each
+`xs->fold<max, 0>`) is settled the same way: the operator is asked about the type of each
 function of the name (for an operator with a computed signature, about its signatures for
 the candidate types), and exactly one accepted is the argument; none or several leave the
 name without a value (`FunctionNameAsValue`, listing the candidates). Not covered: an

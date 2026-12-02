@@ -72,10 +72,10 @@ func main() sync {
         (0 .. 8)->filter<keep>
     })() !! [-2])
     println(attempt(func () {
-        (4 .. 8)->reduce<step, 0>
+        (4 .. 8)->fold<step, 0>
     })() !! -3)
     println(attempt(func () {
-        (0 .. 8)->reduce<step, 0>
+        (0 .. 8)->fold<step, 0>
     })() !! -3)
     
     println(kind(attempt(spin)(0, 400, 0)))

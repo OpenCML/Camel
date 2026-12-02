@@ -242,7 +242,7 @@ func fill_pairs(m: Map<(int, string), string>, i: int, n: int, a: int, b: int) =
 }}
 
 func count_words(words: string[]) => Map<string, int> {{
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> {{ acc->put<w, (acc[w] ?? 0) + 1> }}, [] as Map<string, int>>
+    return words->fold<func (acc: Map<string, int>, w: string) => Map<string, int> {{ acc->put<w, (acc[w] ?? 0) + 1> }}, [] as Map<string, int>>
 }}
 
 func main() sync {{
@@ -524,10 +524,10 @@ class Program:
             name, m = self.pick(MAP_II)
             self.show(
                 [
-                    (f"keys({name})->reduce<func (acc: int, k: int) => int {{ acc + k }}, 0>", INT, sum(m)),
-                    (f"values({name})->reduce<func (acc: int, v: int) => int {{ acc + v }}, 0>", INT, sum(m.values())),
+                    (f"keys({name})->fold<func (acc: int, k: int) => int {{ acc + k }}, 0>", INT, sum(m)),
+                    (f"values({name})->fold<func (acc: int, v: int) => int {{ acc + v }}, 0>", INT, sum(m.values())),
                     (
-                        f"items({name})->map<func (kv: (int, int)) => int {{ kv.0 * 2 + kv.1 }}>->reduce<func (acc: int, x: int) => int {{ acc + x }}, 0>",
+                        f"items({name})->map<func (kv: (int, int)) => int {{ kv.0 * 2 + kv.1 }}>->fold<func (acc: int, x: int) => int {{ acc + x }}, 0>",
                         INT,
                         sum(2 * k + v for k, v in m.items()),
                     ),
@@ -542,7 +542,7 @@ class Program:
                 self.declare(MAP_SI, f"count_words({TArr(STR).lit(words)})", counts)
         else:
             name, s = self.pick(SET_INT)
-            self.show([(f"items({name})->reduce<func (acc: int, k: int) => int {{ acc + k }}, 0>", INT, sum(s)), (f"len({name})", INT, len(s))])
+            self.show([(f"items({name})->fold<func (acc: int, k: int) => int {{ acc + k }}, 0>", INT, sum(s)), (f"len({name})", INT, len(s))])
 
     def op_nested(self):
         """Read a map out of a map, change it, and put it back."""

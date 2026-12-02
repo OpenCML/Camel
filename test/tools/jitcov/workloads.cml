@@ -78,7 +78,7 @@ func calls(n: int, acc: int) => int {
 func scaled(xs: int[], k: int) => int {
     return xs->map<func (x: int) => int {
         x * k
-    }>->reduce<func (a: int, b: int) => int {
+    }>->fold<func (a: int, b: int) => int {
         a + b
     }, 0>
 }

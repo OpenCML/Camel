@@ -1184,11 +1184,11 @@ export func find(r: Range) => int? {
 
 /// The integers of r combined from left to right with initial:
 /// f(...f(f(initial, start), start + step)..., the last one). Both are written in the angle
-/// brackets, as `reduce` on an array writes them.
-/// @example (0 .. 3)->reduce<func (acc: int, x: int) => int { acc + x }, 0>    // 3
+/// brackets, as `fold` on an array writes them.
+/// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
 with <f: (acc: U, item: int) => U, initial: U>
-export func reduce::<U>(r: Range) => U {
-    return to_array(r)->reduce<f, initial>
+export func fold::<U, R>(r: R) => U when is_same::<R, Range>() {
+    return loop acc = initial for x in r do f(acc, x)
 }
 
 /// How many integers r names.
@@ -1366,10 +1366,30 @@ export func filter::<T>(xs: T[]) => T[] when is_array::<T[]>() {
 }
 
 /// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
-/// @example [1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>    // 6
-#op(':mark/reduce_arr')
+/// @example [1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
 with <f: (acc: U, item: T) => U, initial: U>
-export func reduce::<U, T>(xs: T[]) => U
+export func fold::<U, T>(xs: T[]) => U when is_array::<T[]>() {
+    return loop acc = initial for x in xs do f(acc, x)
+}
+
+/// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are reduced
+/// on their own and then combined, an empty range gives unit. What `reduce` is written with.
+func reduce_between::<T>(xs: T[], op: (a: T, b: T) => T, unit: T, lo: int, hi: int) => T {
+    return if hi - lo == 0 then unit else if hi - lo == 1 then xs[lo] else op(
+        reduce_between(xs, op, unit, lo, lo + (hi - lo) / 2),
+        reduce_between(xs, op, unit, lo + (hi - lo) / 2, hi)
+    )
+}
+
+/// The elements combined by op as a balanced tree the number of elements fixes: the two halves of
+/// the array are reduced on their own and then combined, and an empty array gives unit. The tree is
+/// the same on every back end, so the result is, floats included; op need not be associative, and
+/// the result then differs from the left to right of `fold`. The calls on the two halves do not
+/// depend on each other.
+/// @example reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)    // 10
+export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>() {
+    return reduce_between(xs, op, unit, 0, len(xs))
+}
 
 /// Calls f for every element, in order.
 /// @example [1, 2, 3]->foreach<func (x) { println(x) }>

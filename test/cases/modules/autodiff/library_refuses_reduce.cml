@@ -12,7 +12,7 @@ import { grad } from vjp
 
 with <w: float[], f: (acc: float, x: float) => float>
 func total() => float {
-    return w->reduce<f, 0.0>
+    return w->fold<f, 0.0>
 }
 
 func add(acc: float, x: float) => float {

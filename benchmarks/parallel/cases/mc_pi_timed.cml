@@ -21,7 +21,7 @@ func main(repeat: int) sync {
     let samples_per_worker = 2000000
     let sample = func (u: int) => int {
         let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, i * 7919)
-        hits->reduce<func (acc: int, cur: int) => int {
+        hits->fold<func (acc: int, cur: int) => int {
             acc + cur
         }, 0>
     }

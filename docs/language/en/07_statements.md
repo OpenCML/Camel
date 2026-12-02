@@ -312,7 +312,7 @@ The types of `with` parameters use the names declared at the head too:
 ```cml
 with <f: (acc: U, x: T) => U, init: U>
 func my_fold::<T, U>(xs: T[]) => U {
-    return xs->reduce<f, init>
+    return xs->fold<f, init>
 }
 
 func main() sync {

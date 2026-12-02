@@ -23,7 +23,7 @@ func churn(n: int) => int {
 func good(xs: string[]) => int {
     return xs->map<func (s: string) => int {
         if len(s) >= 6 then 1 else 0
-    }>->reduce<func (a: int, b: int) => int {
+    }>->fold<func (a: int, b: int) => int {
         a + b
     }, 0>
 }

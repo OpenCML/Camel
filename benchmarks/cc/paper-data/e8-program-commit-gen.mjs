@@ -99,7 +99,7 @@ const spanBody = (ending, label) => `func ${label}(index: int) => float sync {
             replace(ns[ns->len / 2], a)
             return done + 1
         }
-        let edited = (0 .. gs->len)->reduce<edit, 0>
+        let edited = (0 .. gs->len)->fold<edit, 0>
         ${ending}
         '${label === 'commit_span' ? 'E8P-COMMITTED' : 'E8P-ABANDONED'} edited={}'->format<edited>->println
     }, index)
@@ -141,7 +141,7 @@ ${spanBody('abort(d)', 'abort_span')}
 // commit closes the draft it was given.
 func main() sync {
     let gs = graphs_of(prog)
-    let total = gs->reduce<sum_nodes, 0>
+    let total = gs->fold<sum_nodes, 0>
     'E8P-SIZE steps=${totalSteps} functions=${partCount} calls=${partCount} graphs={} nodes={}'->format<gs->len, total>->println
 
     let run_commits = func (spans: float[], index: int) => float[] {
@@ -150,8 +150,8 @@ func main() sync {
     let run_aborts = func (spans: float[], index: int) => float[] {
         spans->append<abort_span(index)>
     }
-    let commits = (0 .. ${reps})->reduce<run_commits, []>
-    let aborts = (0 .. ${reps})->reduce<run_aborts, []>
+    let commits = (0 .. ${reps})->fold<run_commits, []>
+    let aborts = (0 .. ${reps})->fold<run_aborts, []>
     'E8P-DONE reps=${reps} A={} B={}'->format<${reps}, commits->len, aborts->len>->println
 }
 `

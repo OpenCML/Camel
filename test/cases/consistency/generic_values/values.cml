@@ -56,7 +56,7 @@ func main() sync {
     // handed to the built-in higher-order operators
     let xss = [[1, 2], [3, 4]]
     println(xss->map<reverse>, xss->map<first>, [1, 2]->map<id>, [1, 2]->map<pair>)
-    println([1, 2, 3]->reduce<add, 0>, ['a', 'b']->reduce<add, ''>, [1, 2]->reduce<longer, [0]>)
+    println([1, 2, 3]->fold<add, 0>, ['a', 'b']->fold<add, ''>, [1, 2]->fold<longer, [0]>)
     println([1, 5, 2]->filter<is_small>)
     // a generic function that hands its argument on to an operator
     println(each([1, 2], pair), each(['a'], id))

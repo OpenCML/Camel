@@ -51,7 +51,7 @@ Array<T> filter(Depth depth, const Site &site, const Array<T> &xs, const F &f) {
     return out;
 }
 
-/// `xs->reduce<f, init>` (:mark/reduce_arr): `f(f(f(init, x0), x1), ...)`. The generated code
+/// `xs->fold<f, init>` (:mark/reduce_arr): `f(f(f(init, x0), x1), ...)`. The generated code
 /// names A, the type of the result (`init` may be a literal of another C++ type).
 template <typename A, typename T, typename F>
 A reduce(Depth depth, const Site &site, const Array<T> &xs, const F &f,

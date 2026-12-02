@@ -92,7 +92,7 @@ func words_of(text: string) => string[] {
 }
 
 func tally(words: string[]) => Map<string, int> {
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
+    return words->fold<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
 }
 
 func main(path: string) sync {
@@ -147,7 +147,7 @@ func words_of(text: string) => string[] {
 
 func tally(path: string) => Map<string, int> {
     let words = words_of(path->read_text !! '')
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
+    return words->fold<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
 }
 
 func main(path: string) sync {

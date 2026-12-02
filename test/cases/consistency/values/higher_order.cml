@@ -13,7 +13,7 @@ func main() sync {
     }>
     println(squares)
     println(evens)
-    println(xs->reduce<func (acc: int, x: int) => int {
+    println(xs->fold<func (acc: int, x: int) => int {
         acc * 3 + x
     }, 0>)
     xs->filter<func (x: int) => bool {

@@ -40,10 +40,10 @@ func sum(x: int, y: int) => int {
 func graph_height::<F>(f: F) => int {
     return nodes(graph_of(f))->map<func (n: Node) => int {
         height(n)
-    }>->reduce<max, 0>
+    }>->fold<max, 0>
 }
 func height_cost(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->reduce<max, 0.0>
+    return 1.0 + inputs->fold<max, 0.0>
 }
 with <ordered: bool>
 func report::<F>(f: F, rules: Rule[], label: string) => int sync {

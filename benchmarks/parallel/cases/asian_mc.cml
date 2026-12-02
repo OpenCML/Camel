@@ -8,7 +8,7 @@ func main() sync {
     let paths_per_worker = 5000
     let steps = 256
     let prices = each for i in 0 .. workers do asian_call_price(paths_per_worker, steps, 20260309 + i * 7919)
-    let total = prices->reduce<func (acc: float, cur: float) => float {
+    let total = prices->fold<func (acc: float, cur: float) => float {
         acc + cur
     }, 0.0>
     println(format<total>('Sum of worker prices = {:.6f}'))

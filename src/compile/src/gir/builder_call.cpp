@@ -690,7 +690,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
 
     // A with-argument whose parameter still had type variables when the callee was visited was
     // left for this point (visitWithNode): the ordinary arguments are typed now, so the
-    // signature's variables have their types. `reduce<(a, b) => a + b, 0>`: the element type
+    // signature's variables have their types. `fold<(a, b) => a + b, 0>`: the element type
     // comes from the array and the accumulator type from the position the call stands at. A
     // variable that nothing binds stays open, and the argument is built without an expected
     // type, as it was before.
@@ -725,6 +725,23 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // parameter, and templates that disagree give nothing.
     const auto genericWithParameterAt = [&](size_t index) -> Type * {
         Type *chosen = nullptr;
+        // The with-arguments built so far give their types to the variables they bind: the value
+        // of `initial` fixes `U` in `<f: (acc: U, item: T) => U, initial: U>` before `f` is built.
+        type_vec_t builtWith(withInputs.size(), nullptr);
+        for (size_t at = 0; at < withInputs.size(); ++at) {
+            const node_handle_t built = withInputs[at].node;
+            // A name that stands for several functions (or a generic one) has no function type
+            // yet: the template the call selects gives it one.
+            const bool waiting =
+                built != nullptr && isDrefNode(built) &&
+                (genericDrefs_.contains(built) ||
+                 (std::holds_alternative<graph_vec_ptr_t>(nodeGraphOf(built)->drefTarget(built)) &&
+                  asCompileGraphVec(nodeGraphOf(built)->drefTarget(built))->size() != 1) ||
+                 std::holds_alternative<oper_group_ptr_t>(nodeGraphOf(built)->drefTarget(built)));
+            if (built != nullptr && !waiting) {
+                builtWith[at] = valueTypeOf(nodeTypeOf(built));
+            }
+        }
         const auto generic = genericDrefs_.find(targetNode);
         if (generic == genericDrefs_.end() || generic->second.group() == nullptr) {
             return nullptr;
@@ -737,7 +754,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             type_bindings_t entryBindings;
             std::vector<std::string> unmet;
             if (!genericCandidateBinds(
-                    tmpl, withInputs, normInputs, {}, normInputTypes, &unmet, &entryBindings)) {
+                    tmpl, withInputs, normInputs, builtWith, normInputTypes, &unmet, &entryBindings)) {
                 continue;
             }
             Type *candidate = substituteTypeVars(signature->withTypeAt(index), entryBindings);
@@ -766,7 +783,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // The type of the position the call stands at is one more source for a variable the
             // arguments left open, but a position that takes the value by putting it into the
             // form does not say which of the two forms the value has (design principles 3.8,
-            // 5.2, `determinedByPosition`). `let v: int? = [1, 2]->reduce<(a: int, b: int):
+            // 5.2, `determinedByPosition`). `let v: int? = [1, 2]->fold<(a: int, b: int):
             // int => a + b, 0>` stands in an `int?` position and the reduction is an `int`, put
             // into the form there; reading the position as the result type made the deferred
             // initial value an `int?` too (`(a: int, b: int) => int, int?`), and the call was
@@ -849,7 +866,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         };
         // A value that is not a function (the initial value of a reduction, a shape literal)
         // can be built before the function is: its own type binds the variables the signature
-        // still leaves open (`reduce<(a, b) => a + b, 0>` with nothing else fixing the
+        // still leaves open (`fold<(a, b) => a + b, 0>` with nothing else fixing the
         // accumulator type takes it from the `0`). Then the functions follow, with their
         // parameter types known.
         for (const bool functionsPass : {false, true}) {
@@ -2066,7 +2083,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             if (!res.has_value()) {
-                // A name the call did not settle has no value: `reduce<add, 0>` over an array is a
+                // A name the call did not settle has no value: `fold<add, 0>` over an array is a
                 // name the operator turns into the function its parameter names, and a name whose
                 // parameter does not name a function is refused here, at the use. Asking before
                 // the rules run would refuse a name the rules are about to settle (`add` keeps its

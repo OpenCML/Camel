@@ -18,7 +18,7 @@ func churn(i: int, n: int, acc: int) => int {
 
 func inner_sum(seed: int) => int {
     let parts = each for i in 0 .. 16 do fib(18 + (seed + i) % 3)
-    return parts->reduce<func (acc: int, cur: int) => int {
+    return parts->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
 }

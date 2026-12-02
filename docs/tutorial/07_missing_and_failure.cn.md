@@ -202,7 +202,7 @@ func main() sync {
 // Run: camel docs/tutorial/examples/07_exercise.cml
 
 func sum_ints(words: string[]) => int {
-    return words->map<func (s) { parse_int(s) !! 0 }>->reduce<func (acc: int, x: int) => int { acc + x }, 0>
+    return words->map<func (s) { parse_int(s) !! 0 }>->fold<func (acc: int, x: int) => int { acc + x }, 0>
 }
 
 func main() sync {
