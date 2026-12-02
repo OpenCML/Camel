@@ -16,7 +16,7 @@
  * `report` prints the number of products before and after `apply`, and `main` the values, which
  * are the same before and after the rewrite.
  */
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 import { max } from math
 import { rewrite } from rewrite
 
@@ -43,18 +43,20 @@ func opText(n: Node) => string {
     }
 }
 
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
 }
 
 func mulsOf::<F>(p: F, function: string) => int spelling {
-    let muls = nodesOf(p, function)->filter<func (n: Node) => bool {
-        opText(n) == ':op/mul_l'
-    }>
-    return loop total = 0 for n in muls do total + 1
+    return view d = p {
+        let muls = nodesIn(d, function)->filter<func (n: Node) => bool {
+            opText(n) == ':op/mul_l'
+        }>
+        loop total = 0 for n in muls do total + 1
+    }
 }
 
 func one(x: int) => int {

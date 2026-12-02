@@ -1583,6 +1583,16 @@ BeyondCoverage beyondCoverage(
             }
             continue;
         }
+        // A handle a body reaches without taking it as a parameter -- one it captured from the
+        // block around it, as the body of an inner `view` captures the root of the outer one -- is
+        // named where it is made, not in a `uses` clause: the clause names resources by parameter.
+        // It is counted with the other handles the analysis knows by class and passed.
+        if (access.resource.cls == ResourceClass::Handle) {
+            if (report != nullptr) {
+                ++report->anyHandle;
+            }
+            continue;
+        }
         const bool unnamed = access.resource.cls == ResourceClass::Unknown;
         if (unnamed && report != nullptr) {
             ++report->anyUnknown;

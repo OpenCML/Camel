@@ -4,7 +4,7 @@
 // the call's value unread -- is not what the writer asked for, and an operator that guesses which
 // place was meant is an operator whose edit cannot be read back.
 
-import { Node, callee, name, nodes, open, inline } from graph
+import { Node, callee, name, nodes, inline } from graph
 
 // The body the operator would splice in.
 func answer() => int {
@@ -32,10 +32,15 @@ func isIncCall(n: Node) => bool spelling {
 }
 
 func main() spelling sync {
-    let d = open(subject)
-    let calls = nodes(d)->filter<isIncCall>
-    println(`calls: ${len(calls)}`)
-    // The second call of `inc`: a call of another function than the value handed in, so there is no
-    // place of its own for the body to take over.
-    inline(calls[1], answer)
+    println(`calls: ${view d = subject { len(nodes(d)->filter<isIncCall>) }}`)
+    let made = edit d = subject {
+        let calls = nodes(d)->filter<isIncCall>
+        // The second call of `inc`: a call of another function than the value handed in, so there is no
+        // place of its own for the body to take over.
+        let placed = inline(calls[1], answer)
+    }
+    println(match made {
+        case error e => `refused: ${e.message}`
+        case f => 'applied'
+    })
 }

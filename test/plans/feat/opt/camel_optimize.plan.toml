@@ -39,3 +39,58 @@ case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"
+# A program one round of the stages does not finish: the algebra writes `x + 1 + 1` as `x + 2`
+# only after the sweep of its round, so the two additions become one node in the next round.
+[[tests]]
+name = "camel_optimize.rounds.by_cpp"
+desc = "The reference: `std::opt` runs rounds until the program stops changing and leaves nine nodes."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rounds.cml"
+args = ["${case}", "std::opt", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"nodes\":9,"]
+
+[[tests]]
+name = "camel_optimize.rounds.by_camel"
+desc = "`opt::optimize` repeats its stages until a round leaves the function as it was, and reaches the same nine nodes."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rounds.cml"
+args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"nodes\":9,"]
+
+[[tests]]
+name = "camel_optimize.rounds.one_round_is_not_enough"
+desc = "The stages once each leave thirteen nodes: the second round is what removes the repeated addition."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rounds.cml"
+args = ["${case}", "opt::inline", "opt::fold", "opt::cse", "opt::algebra", "opt::dce", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"nodes\":13,"]
+
+[[tests]]
+name = "camel_optimize.rounds.max_rounds"
+desc = "`max_rounds=1` is one round of the stages: the same thirteen nodes."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rounds.cml"
+args = ["${case}", "opt::optimize max_rounds=1", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"nodes\":13,"]
+
+[[tests]]
+name = "camel_optimize.growth_budget_reaches_the_inliner"
+desc = "`growth_budget=0` given to `opt::optimize` reaches its inline stage: both calls of `inc` stay calls, where the default inlines them."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
+args = ["${case}", "opt::optimize growth_budget=0", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"direct_calls\":2,"]
+
+[[tests]]
+name = "camel_optimize.default_inlines"
+desc = "The control for the case above: with the default budget no direct call is left."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
+args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"direct_calls\":0,"]

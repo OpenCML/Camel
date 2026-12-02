@@ -1,0 +1,19 @@
+// A view inside a view that prints: the call of the inner block carries the read of the graph it
+// does, so the program is accepted by a pass that checks each call against its type.
+import { nodes } from graph
+
+func f(x: int) => int {
+    return x + 1
+}
+
+func g(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    view a = f {
+        view b = g {
+            println(len(nodes(a)) > 0, len(nodes(b)) > 0)
+        }
+    }
+}

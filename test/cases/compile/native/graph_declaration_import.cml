@@ -7,18 +7,19 @@
  * calls it declares the capability in its clause -- the `spelling` after `main`'s return type.
  */
 
-import { name, nodes, id, type_of, type_name, graph_of } from graph
+import { name, nodes, id, type_of, type_name } from graph
 import { Graph, Node } from graph
 
 func main() spelling sync {
-    let g: Graph = graph_of(main)
-    println(name(g))
-    let ns = nodes(g)
-    println(len(ns) > 0)
-    let n: Node = ns[0]
-    println(id(n) == id(n))
-    println(match type_of(n) {
-        case null => 'none'
-        case t => type_name(t)
-    })
+    view g = main {
+        println(name(g))
+        let ns = nodes(g)
+        println(len(ns) > 0)
+        let n: Node = ns[0]
+        println(id(n) == id(n))
+        println(match type_of(n) {
+            case null => 'none'
+            case t => type_name(t)
+        })
+    }
 }

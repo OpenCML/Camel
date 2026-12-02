@@ -4,7 +4,7 @@
  * after a pass, it is the cost of the rewrite, not a count of source sites.
  */
 
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 
 func opText(n: Node) => string {
     return match op(n) {
@@ -43,12 +43,12 @@ func reportGraph(g: Graph) spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    let gs = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) != 'main' && name(g) != '__root__'
-    }>
-    let _ = loop n = 0 for g in gs do sync {
-        reportGraph(g)
-        return n + 1
+    view d = p {
+        graphs(d)->filter<func (g: Graph) => bool {
+            name(g) != 'main' && name(g) != '__root__'
+        }>->foreach<func (g: Graph) => void {
+            reportGraph(g)
+        }>
     }
     return p
 }

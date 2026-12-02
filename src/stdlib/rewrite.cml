@@ -215,13 +215,12 @@ export let coverage_table: string
 /// rewrites were made.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function; error value `NoChain` when no rewrite connects the two values
 /// @example-context import { int_add_zero } from rules
-/// @example-context import { graph_of, nodes } from graph
+/// @example-context import { nodes } from graph
 /// @example let f = func (x: int) => int { x + 0 }
 ///     match f->run<[int_add_zero], rounds: 8, explain: true> {
 ///         case error e => { }
-///         case r => {
-///             let ns = nodes(graph_of(r.result))
-///             r->explain<ns[0], ns[0]>    // the chain from a value to itself
+///         case r => view d = r.result {
+///             r->explain<nodes(d)[0], nodes(d)[0]>    // the chain from a value to itself
 ///         }
 ///     }
 #op('rewrite:explain')
@@ -233,7 +232,7 @@ export func explain::<F>(r: Run<F>) => Proof!
 /// `explain` narrows to one chain.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function
 /// @example-context import { int_add_zero } from rules
-/// @example-context import { graph_of, nodes } from graph
+/// @example-context import { nodes } from graph
 /// @example let f = func (x: int) => int { x + 0 }
 ///     match f->run<[int_add_zero], rounds: 8, explain: true> {
 ///         case error e => { }
@@ -248,13 +247,12 @@ export func explain_all::<F>(r: Run<F>) => Proof!
 /// at `v` is reported as such.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function
 /// @example-context import { int_add_zero } from rules
-/// @example-context import { graph_of, nodes } from graph
+/// @example-context import { nodes } from graph
 /// @example let f = func (x: int) => int { x + 0 }
 ///     match f->run<[int_add_zero], rounds: 8, explain: true> {
 ///         case error e => { }
-///         case r => {
-///             let ns = nodes(graph_of(r.result))
-///             r->why_not<int_add_zero, ns[0]>    // whether the rule fired there, or why not
+///         case r => view d = r.result {
+///             r->why_not<int_add_zero, nodes(d)[0]>    // whether the rule fired there, or why not
 ///         }
 ///     }
 #op('rewrite:why_not')

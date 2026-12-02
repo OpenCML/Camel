@@ -8,7 +8,8 @@
 // `.cml` file is covered by the front-end AST golden, and a fixture must not move that golden for a
 // reason that has nothing to do with the front end.
 //
-// What it does: `nodes(g)` names the graph's nodes in the order the build keeps them. Take the
+// What it does: `nodes_before_edits(g)` names the graph's nodes in the canonical order of the program
+// the pass was handed, read before the first edit. Take the
 // multiplications among them, in that order, and pair them two at a time -- the first with the
 // second, the third with the fourth, and the odd one out left alone. Each pair is **fused into one
 // node**.
@@ -25,7 +26,7 @@
 // quantity the criterion is about.
 
 import { starts_with } from str
-import { Node, Graph, nodes, graphs, op, op_name, open, replace, commit } from graph
+import { Node, Graph, nodes_before_edits, graphs, op, op_name, replace } from graph
 
 func isMul(n: Node) => bool {
     return match op(n) {
@@ -34,24 +35,20 @@ func isMul(n: Node) => bool {
     }
 }
 
-/// Fuses the pairs of `ms` from index `i` on, two at a time, and answers how many it fused.
-func fuseFrom(ms: Node[], i: int) => int sync {
-    if i + 1 >= len(ms) then 0 else sync {
+/// Fuses the pairs of `ms` from index `i` on, two at a time.
+func fuseFrom(ms: Node[], i: int) => void {
+    if i + 1 < len(ms) then {
         replace(ms[i + 1], ms[i])
-        1 + fuseFrom(ms, i + 2)
+        fuseFrom(ms, i + 2)
     }
 }
 
-func fuseAll(gs: Graph[], i: int) => int sync {
-    if i >= len(gs) then 0 else sync {
-        fuseFrom(nodes(gs[i])->filter<isMul>, 0) + fuseAll(gs, i + 1)
-    }
-}
 
 /// The greedy fusion of one program: every graph's multiplications paired in `nodes` order.
-export func fuse::<F>(p: F) => F! sync {
-    let d = open(p)
-    let gs = graphs(d)
-    let _ = fuseAll(gs, 0)
-    return commit::<F, F>(d)
+export func fuse::<F>(p: F) => F! {
+    return edit d = p {
+        graphs(d)->foreach<func (g: Graph) => void {
+            fuseFrom(nodes_before_edits(g)->filter<isMul>, 0)
+        }>
+    }
 }

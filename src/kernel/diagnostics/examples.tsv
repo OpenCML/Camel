@@ -99,6 +99,7 @@ SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type
 SemanticDiag::EachBodyGivesNoValue	test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 SemanticDiag::EachFallbackToOrderedLoop	test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 SemanticDiag::EditBlockTypeNotAFunction	test/cases/probe/editview/block_type_not_a_function.cml
+SemanticDiag::EditNeedsEditBlock	test/cases/modules/graph_scope/edit_in_view.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
@@ -135,6 +136,8 @@ SemanticDiag::GenericFunctionUnsupported	test/cases/compile/generics/err_decorat
 SemanticDiag::GenericInstantiationCycle	test/cases/compile/generics/err_recursive_untyped.cml
 SemanticDiag::GenericInstantiationTooDeep	test/cases/compile/generics/err_deep_types.cml
 SemanticDiag::GenericTypeArgumentGrows	test/cases/compile/generics/err_deep.cml
+SemanticDiag::HandleLeavesBlock	test/cases/modules/graph_scope/leaves_as_value.cml
+SemanticDiag::HandleOutsideBlock	test/cases/modules/graph_scope/held_outside.cml
 SemanticDiag::HandleTypeNotNominal	test/cases/effects/err_handle_not_nominal.cml
 SemanticDiag::IdentifierPatternNeedsNullableOrErrorType	test/cases/compile/not_supported/pattern_identifier.cml
 SemanticDiag::IfWithoutElseAsValue	test/cases/consistency/if_without_else/as_value_let.cml

@@ -29,7 +29,7 @@
  * nothing, on a pair that differs, and on a `rearranged` count that did not fall.
  */
 import { flatten } from array
-import { Graph, Node, graphs_of, nodes } from graph
+import { Graph, Node, graphs, nodes } from graph
 import { Rule, run, saturate, extract } from rewrite
 import { nodes as node_cost } from rules
 import {
@@ -210,7 +210,7 @@ func pair_line(
 }
 
 func nodes_of::<F>(f: F) => int when is_function::<F>() {
-    return len(flatten(graphs_of(f)->map<nodes>))
+    return view d = f { len(flatten(graphs(d)->map<nodes>)) }
 }
 
 with <rules: Rule[]>

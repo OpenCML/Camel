@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // A run's diagnostic reuses its ordered choice, including generic rules.
-import { Node, graph_of, nodes, is_anchor } from graph
+import { Node, nodes, is_anchor } from graph
 import { Rule, run, why_not } from rewrite
 
 rule nested(a: int, b: int) { (a + 0) * b => a * b }
@@ -15,8 +15,10 @@ func check() => string {
     return match target->run<[law], rounds: 0, explain: true, ordered: ordered> {
         case error e => e.message
         case r => {
-            let anchors = nodes(graph_of(r.result))->filter<is_anchor>
-            return r->why_not<law, anchors[0]> !! 'diagnostic failed'
+            return view d = r.result {
+                let anchors = nodes(d)->filter<is_anchor>
+                r->why_not<law, anchors[0]> !! 'diagnostic failed'
+            }
         }
     }
 }

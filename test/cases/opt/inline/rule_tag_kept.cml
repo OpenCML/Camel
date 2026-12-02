@@ -11,10 +11,10 @@
 //   - the graph: after `opt::inline` / `std::cxx::inline`, `main` still holds a FUNC node naming
 //     `scale` and `use` still holds its own, so the call was not spliced into its caller;
 //   - the value and the tag: `grad(use)` answers 5.0 (the rule), and the tag is still on the
-//     function -- `declaration_tags(graph_of(scale))` is one tag, `vjp`, so a stage that reads the
+//     function -- the declaration tags of `scale` are one tag, `vjp`, so a stage that reads the
 //     tag still finds it. Both sides must print the same bytes.
 
-import { declaration_tags, graph_of, tag_name } from graph
+import { declaration_tags, tag_name } from graph
 import { grad } from autodiff
 import { vjp } from prelude
 
@@ -35,7 +35,9 @@ func use() => float {
 func main() sync {
     let v = scale(3.0)
     let d = grad(use)<2.0>()
-    let tags = declaration_tags(graph_of(scale))
-    let names = if len(tags) == 0 then "none" else tag_name(tags[0])
+    let names = view s = scale {
+        let tags = declaration_tags(s)
+        if len(tags) == 0 then "none" else tag_name(tags[0])
+    }
     'rule_tag_kept value={} grad={} tags={}'->format<v, d, names>->println
 }

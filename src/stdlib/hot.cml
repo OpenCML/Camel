@@ -22,7 +22,6 @@
 import { find_index } from array
 import { read_text } from fs
 import { Json, decode, get, as_array, as_int, as_string } from json
-import { graph_of, name } from graph
 import { optimize } from opt
 import { is_function } from types
 
@@ -71,7 +70,7 @@ export func executed(profile: Profile, graph_name: string) => int {
 /// @example kernel->is_hot<profile: empty, threshold: 1>    // false
 with <profile: Profile, threshold: int>
 export func is_hot::<F>(f: F) => bool spelling when is_function::<F>() {
-    return executed(profile, name(graph_of(f))) >= threshold
+    return executed(profile, view d = f { name(d) }) >= threshold
 }
 
 /// The function run through the standard optimization pipeline (`opt::optimize`) when it is hot,

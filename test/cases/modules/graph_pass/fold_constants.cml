@@ -1,12 +1,22 @@
 import { flat_map } from array
 import { any } from array
-import { Graph, Node, nodes, inputs, constant, add_constant, open, commit, replace, op, op_name, graphs, graphs_of } from graph
+import { Graph, Node, nodes, inputs, constant, add_constant, replace, op, op_name, graphs } from graph
 import { starts_with } from str
 
-func allNodes::<F>(p: F) => Node[] {
-    return graphs_of(p)->flat_map<func (g: Graph) => Node[] {
+func allNodes(d: Graph) => Node[] {
+    return graphs(d)->flat_map<func (g: Graph) => Node[] {
         nodes(g)
     }>
+}
+
+/// How many integer additions the function value's graphs hold, and whether one holds the golden
+/// string, each read in a block.
+func addsLeft::<F>(p: F) => int {
+    return view d = p { len(allNodes(d)->filter<isIntAdd>) }
+}
+
+func hasGolden::<F>(p: F) => bool {
+    return view d = p { allNodes(d)->any<isGolden> }
 }
 
 func valueAt(n: Node) => int {
@@ -48,18 +58,19 @@ func isGolden(n: Node) => bool {
 }
 
 export func fold::<F>(p: F) => F! sync {
-    let d = open(p)
-    graphs(d)->foreach<func (g: Graph) {
-        nodes(g)->foreach<func (n: Node) {
-            foldAdd(g, n)
+    let made = edit d = p {
+        graphs(d)->foreach<func (g: Graph) {
+            nodes(g)->foreach<func (n: Node) {
+                foldAdd(g, n)
+            }>
         }>
-    }>
-    let g0 = graphs(d)[0]
-    let golden = add_constant(g0, 'h36-golden')
-    let junk = churn(200)
-    let next = commit::<F, F>(d) !! p
-    let left = len(allNodes(next)->filter<isIntAdd>)
-    let ok = allNodes(next)->any<isGolden>
+        let g0 = graphs(d)[0]
+        let golden = add_constant(g0, 'h36-golden')
+        let junk = churn(200)
+    }
+    let next = made !! p
+    let left = addsLeft(next)
+    let ok = hasGolden(next)
     if ok && left == 0 then {
         return next
     } else {

@@ -4,12 +4,14 @@
  * (design principles 9.5). This one compiles, and it prints the name it read.
  */
 
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func entry_name(g: Graph) => string spelling {
     return name(g)
 }
 
 func main() spelling {
-    println(entry_name(graph_of(main)))
+    view d = main {
+        println(entry_name(d))
+    }
 }

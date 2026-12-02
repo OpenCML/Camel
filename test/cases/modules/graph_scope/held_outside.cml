@@ -1,0 +1,9 @@
+// A box that would keep a node for after the block ended is made in a function that is no block's
+// body and names no handle in its signature.
+import { Node } from graph
+import { Ref, ref, get } from state
+
+func main() sync {
+    let box: Ref<Node?> = ref::<Node?>(null)
+    println(get(box) == null)
+}

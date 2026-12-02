@@ -4,7 +4,7 @@
  * the program it inspects.
  */
 
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 
 func opText(n: Node) => string {
     return match op(n) {
@@ -14,12 +14,14 @@ func opText(n: Node) => string {
 }
 
 func countOf::<F>(p: F, function: string, operator: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    return len(nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == operator
-    }>)
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
 }
 
 /// `i64_self <adds> <multiplies>`: the doubling law turns the add into a multiply.

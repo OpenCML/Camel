@@ -13,7 +13,7 @@
  * The rule `drop_deep` rewrites `x + y` to `x` only where `depth(y) > 1`, which is where `y` is
  * itself an addition: `target` loses its outer addition and `keep` keeps its one.
  */
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 import { max } from math
 import { rewrite } from rewrite
 
@@ -34,14 +34,16 @@ func opText(n: Node) => string {
 }
 
 func addsOf::<F>(p: F, function: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    let adds = nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == ':op/add_l'
-    }>
-    // A node read out of a graph states no value type, so the query writes the type argument.
-    return loop total = 0 for n in adds do total + depth::<int>(n)
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        let adds = nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == ':op/add_l'
+        }>
+        // A node read out of a graph states no value type, so the query writes the type argument.
+        loop total = 0 for n in adds do total + depth::<int>(n)
+    }
 }
 
 export func apply::<F>(p: F) => F! {

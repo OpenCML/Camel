@@ -1974,6 +1974,30 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::HandleLeavesBlock,
+            {
+                "HandleLeavesBlock",
+                "A graph handle cannot leave the block it belongs to: the value of this block has the type {0}.",
+                "A graph, a node, a region, a type, an operator, a tag and a draft are handles that a `view` or `edit` block gives its body, and they are good for as long as the block runs. What a view block hands on is a plain value -- a number, a text, a list of them -- so a handle, or a closure that took one, cannot be its value. Ask the question inside the block and hand on the answer, for instance `view d = f {{ len(nodes(d)) }}` and not `view d = f {{ nodes(d) }}`.",
+            },
+        },
+        {
+            SemanticDiag::HandleOutsideBlock,
+            {
+                "HandleOutsideBlock",
+                "A graph handle is held where no block is running: this value has the type {0}.",
+                "Handles come from the head of a `view` or `edit` block, so a function that is neither the body of a block nor takes or gives a handle in its signature can hold none: a box, a list, a record or a local of such a type would keep the handle for after the block has ended. Do the work that needs the handle inside the block, or write the function with the handle in its signature, which makes it a graph operator that only a block calls.",
+            },
+        },
+        {
+            SemanticDiag::EditNeedsEditBlock,
+            {
+                "EditNeedsEditBlock",
+                "{0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited.",
+                "A `view` block reads the graph of a function and changes nothing; the operators that replace, erase, evaluate, order, inline or outline a node, or add to a graph, are written in an `edit` block, whose handles name the draft they change. Change the head of the block to `edit`, or do the reading in the view and the change in an edit.",
+            },
+        },
+        {
             SemanticDiag::TopLevelVarMutable,
             {
                 "TopLevelVarMutable",

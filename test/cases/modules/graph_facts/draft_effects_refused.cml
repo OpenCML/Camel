@@ -7,14 +7,14 @@
 // the refusal existed, the last line below printed `true`).
 //
 // The first half is the published reading, which must keep answering; the second half is the
-// draft, which must fault with the reason.
+// draft, whose block ends as the error value that carries the reason.
 //
 // The plan asserts the reason on **stdout**, and that is a transitional fact, not a decision: this
 // CLI prints a runtime fault on stdout while diagnostics still go there. When they move to stderr,
 // this plan's assertion moves with them -- the reason stays the same string, its stream does
 // not, so do not read the current `expect_stdout_contains` as "the fault belongs on stdout".
 
-import { graph_of, open, effects } from graph
+import { effects } from graph
 
 func loud(x: int) => int sync {
     println(x)
@@ -23,8 +23,13 @@ func loud(x: int) => int sync {
 
 func main() spelling sync {
     println('published effects external')
-    println(effects(graph_of(loud)).external)
-    let draft = open(loud)
+    println(view g = loud { effects(g).external })
     println('draft effects external')
-    println(effects(draft).external)
+    let made = edit draft = loud {
+        println(effects(draft).external)
+    }
+    println(match made {
+        case error e => `refused: ${e.message}`
+        case f => 'answered'
+    })
 }

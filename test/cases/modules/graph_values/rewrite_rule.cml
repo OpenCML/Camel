@@ -3,7 +3,7 @@
  * (`user->rewrite<rules>`): the result drops the `+ 1`; the function it was given and the running
  * `target` stay as they were (design principles 9.1).
  */
-import { Graph, Node, constant, graph_of, inputs, name, nodes, op, op_name, graphs_of } from graph
+import { Graph, Node, constant, inputs, name, nodes, op, op_name, graphs } from graph
 import { Rule, rewrite } from rewrite
 import { ends_with } from str
 
@@ -47,9 +47,24 @@ func isTarget(g: Graph) => bool spelling {
     return name(g)->ends_with<'target'>
 }
 
-func targetIn::<F>(p: F) => Graph {
-    let found = graphs_of(p)->filter<isTarget>
+func targetIn(d: Graph) => Graph {
+    let found = graphs(d)->filter<isTarget>
     return found[0]
+}
+
+/// The `+ 1` nodes of the target graph a function value reaches, read in a block.
+func onesOfTarget::<F>(p: F) => int spelling {
+    return view d = p { addOnes(targetIn(d)) }
+}
+
+/// The `+ 1` nodes of the graph of the function value itself.
+func onesOf::<F>(p: F) => int {
+    return view d = p { addOnes(d) }
+}
+
+/// The name of the graph of the function value.
+func nameOf::<F>(p: F) => string spelling {
+    return view d = p { name(d) }
 }
 
 /// The function the rule is applied to: it reaches `target`, so the rewrite reaches it too.
@@ -61,12 +76,12 @@ func main() spelling sync {
     let p = user
     let rules: Rule[] = [drop_one]
     let q = p->rewrite<rules> !! p
-    println(`rewritten: ${addOnes(targetIn(q))}`)
-    println(`given: ${addOnes(targetIn(p))}`)
-    println(`running: ${target(5)} ${addOnes(graph_of(target))}`)
+    println(`rewritten: ${onesOfTarget(q)}`)
+    println(`given: ${onesOfTarget(p)}`)
+    println(`running: ${target(5)} ${onesOf(target)}`)
     let later = func (x: int) => int {
         target(x) + 1000
     }
     println(`made after: ${later(5)}`)
-    println(`current: ${addOnes(targetIn(main))}`)
+    println(`current: ${onesOfTarget(main)}`)
 }

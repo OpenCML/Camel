@@ -1,6 +1,4 @@
-import { open, abort } from graph
-
 func main() sync {
-    let d = open(5)
+    let made = edit d = 5 {
+    }
 }
-

@@ -19,7 +19,7 @@
  * rewriting.
  */
 
-import { Graph, nodes, graphs_of, name } from graph
+import { Graph, nodes, graphs, name } from graph
 import { rewrite } from rewrite
 
 /// Its right side cannot be built: `2 * 3` is a node the engine makes, and the constant `1 / 0`
@@ -38,10 +38,12 @@ export func apply_drops::<F>(p: F) => F! {
 }
 
 func countOf::<F>(p: F, function: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    return len(nodes(found[0]))
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0]))
+    }
 }
 
 /// The node count of both functions, so the same reading can be taken before and after each pass.

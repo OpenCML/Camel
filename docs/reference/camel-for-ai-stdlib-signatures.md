@@ -665,11 +665,9 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 70 name(s)
+**`graph`** — import { ... } from graph — 65 name(s)
 
 ```text
-graph_of: (f: F) => Graph when is_function::<F>()
-graphs_of: (f: F) => Graph[] when is_function::<F>()
 nodes: (d: Graph) => Node[]
 nodes_before_edits: (d: Graph) => Node[]
 graphs: (d: Graph) => Graph[]
@@ -724,7 +722,6 @@ shape_text: (n: Node) => string?
 permissions: (n: Node) => int
 writes_captures: (n: Node) => int
 relative_cost: (n: Node) => float
-open: (f: F) => Draft<F> when is_function::<F>()
 replace: (old: Node, new: Node) => void
 erase: (n: Node) => void
 merge_attributes: (kept: Node, other: Node) => bool
@@ -736,8 +733,6 @@ callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
-commit: (d: Draft<F>) => G! when is_function::<F>()
-abort: (d: Graph) => void
 probe_handle: (f: F) => F! when is_function::<F>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```

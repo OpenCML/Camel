@@ -1,0 +1,12 @@
+// The value of a view block is a plain value: a node is a handle, and a handle does not leave the
+// block it belongs to.
+import { nodes } from graph
+
+func f(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let n = view d = f { nodes(d)[0] }
+    println(n == n)
+}

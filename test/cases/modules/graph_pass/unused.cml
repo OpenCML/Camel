@@ -1,5 +1,5 @@
 import { flatten } from array
-import { Node, Graph, Draft, NodeKind, nodes, graphs, kind, is_pure, is_constant, is_anchor, value_users, open, erase, abort, commit } from graph
+import { Node, Graph, NodeKind, nodes, graphs, kind, is_pure, is_constant, is_anchor, value_users, erase } from graph
 import { is_function } from types
 
 /// Whether the node is no more than its value: a constant, a closure or a pure operation.
@@ -21,24 +21,21 @@ func allNodes(d: Graph) => Node[] {
     }>)
 }
 
-func eraseAll::<F>(d: Draft<F>, hits: Node[]) => F! sync {
-    hits->foreach<func (n: Node) {
-        erase(n)
-    }>
-    return commit::<F, F>(d)
+func anyUnused::<F>(p: F) => bool {
+    return view d = p { len(allNodes(d)->filter<isUnused>) > 0 }
 }
 
-// A round that found nothing commits nothing: the draft is dropped and the function it started
-// from is the answer.
-func abandon::<F>(d: Graph, p: F) => F! sync {
-    abort(d)
-    return p
+func eraseAll::<F>(p: F) => F! {
+    return edit d = p {
+        allNodes(d)->filter<isUnused>->foreach<func (n: Node) {
+            erase(n)
+        }>
+    }
 }
 
-func settle::<F>(p: F) => F! when is_function::<F>() sync {
-    let d = open(p)
-    let hits = allNodes(d)->filter<isUnused>
-    return if len(hits) == 0 then abandon(d, p) else eraseAll(d, hits)->settle
+// A round that finds nothing edits nothing: the function it started from is the answer.
+func settle::<F>(p: F) => F! when is_function::<F>() {
+    return if anyUnused(p) then eraseAll(p)->settle else p
 }
 
 /// The constants and pure operations that no node reads, removed until none is left.

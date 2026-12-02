@@ -28,7 +28,7 @@
  */
 
 import { all, sort_by } from array
-import { Graph, Node, commit, constant, creation_id, graphs, inputs, is_constant, nodes, nodes_before_edits, op, op_name, open, replace, type_name, type_of } from graph
+import { Graph, Node, constant, creation_id, graphs, inputs, is_constant, nodes, nodes_before_edits, op, op_name, replace, type_name, type_of } from graph
 import { is_function } from types
 
 // ---- reading a node as the key of a comparison ----
@@ -128,30 +128,30 @@ func muls_in_nodes_order(g: Graph) => Node[] {
     return nodes_before_edits(g)->filter<is_multiplication>
 }
 
-// One round of the greedy fusion over the canonical order: the transaction and the commit, and a
-// `sync` block because the closure that walks the graphs writes through the draft. Every graph's
+// One round of the greedy fusion over the canonical order: an edit block, whose body
+// writes through the draft. Every graph's
 // order is read before the first edit: an edit removes nodes an order names, and the reading
 // answers the whole order or refuses, never half of one.
-func fuse_round::<F>(f: F) => F! sync {
-    let d = open(f)
-    let orders = graphs(d)->map<func (g: Graph) => Node[] {
-        muls_in_nodes_order(g)
-    }>
-    orders->foreach<func (muls: Node[]) => void {
-        fuse_of(muls)
-    }>
-    return commit::<F, F>(d)
+func fuse_round::<F>(f: F) => F! {
+    return edit d = f {
+        let orders = graphs(d)->map<func (g: Graph) => Node[] {
+            muls_in_nodes_order(g)
+        }>
+        orders->foreach<func (muls: Node[]) => void {
+            fuse_of(muls)
+        }>
+    }
 }
 
 // The same round read against the spelling. It calls the spelling query, so its own declaration
 // writes the capability -- and so does the pass below, and only that one: `fuse` writes nothing of
 // the kind and could not call this function.
-func fuse_round_by_creation::<F>(f: F) => F! spelling sync {
-    let d = open(f)
-    graphs(d)->foreach<func (g: Graph) => void {
-        fuse_of(by_creation(g))
-    }>
-    return commit::<F, F>(d)
+func fuse_round_by_creation::<F>(f: F) => F! spelling {
+    return edit d = f {
+        graphs(d)->foreach<func (g: Graph) => void {
+            fuse_of(by_creation(g))
+        }>
+    }
 }
 
 /// The greedy fusion: pairs the multiplications two at a time in the canonical order the opened
