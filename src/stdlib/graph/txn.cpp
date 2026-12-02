@@ -820,7 +820,8 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
             camel::facts::nodeIsFreelyArrangeable(draft, id)) {
             continue;
         }
-        const std::span<const gc_node_ref_t> waits = draft.syncInputsOf(exit);
+        const std::vector<camel::graph::NodeRef> waits =
+            draft.view().predecessors(exit, camel::graph::EdgeKind::Sync);
         if (std::ranges::find(waits, id) == waits.end()) {
             carried.push_back(id);
         }
