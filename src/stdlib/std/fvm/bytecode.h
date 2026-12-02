@@ -37,7 +37,7 @@ enum class OpCode : uint8_t {
     // Variable-arity instructions
     BRCH,
     JOIN,
-    FILL,
+    CONSTRUCT,
     CALL,
     FUNC,
     TAIL, // Mark tail calls.
@@ -130,7 +130,7 @@ inline bool hasDynamicOperands(OpCode opcode) {
         [[fallthrough]];
     case OpCode::JOIN:
         [[fallthrough]];
-    case OpCode::FILL:
+    case OpCode::CONSTRUCT:
         [[fallthrough]];
     case OpCode::CALL:
         [[fallthrough]];
@@ -309,7 +309,7 @@ struct BytecodeHeader {                  // 16 bytes
             return 1;
         case OpCode::OPER: // Native function pointer, its OperId, and the node's attribute set.
             return 3;
-        case OpCode::FILL:
+        case OpCode::CONSTRUCT:
             return 2;
         case OpCode::FUNC:
             [[fallthrough]];
@@ -343,7 +343,7 @@ struct BytecodeHeader {                  // 16 bytes
             reinterpret_cast<const uint64_t *>(this + opsize) - extraWords);
     }
 
-    // FILL uses two extra words. OPER uses three: its function pointer, its OperId, and the
+    // CONSTRUCT uses two extra words. OPER uses three: its function pointer, its OperId, and the
     // attribute set of the node it runs (camel/core/operator.h, ArgsView::attrs). FUNC/TAIL use
     // four, in every build. extra() returns the first word.
     inline uint64_t *extra2() {
@@ -431,8 +431,8 @@ using Bytecode = BytecodeHeader;
 union BytecodeExtra {                           // 8 bytes
     type::Type *pType;                          // for CAST
     camel::runtime::GCGraph *runtimeGraph;      // runtime FUNC/TAIL target
-    const std::vector<camel::runtime::gc_slot_idx_t> *fillSlots; // FILL slot table (internFillSlots)
-    const void *bindTarget; // FILL without ordinary operands: a BIND (camel::execute::BindTarget)
+    const std::vector<camel::runtime::gc_slot_idx_t> *fillSlots; // CONSTRUCT slot table (internFillSlots)
+    const void *bindTarget; // CONSTRUCT without ordinary operands: a BIND (camel::execute::BindTarget)
     const camel::runtime::ExecLoop *loop;       // LBEG, LTST, LEND
     operator_t func;                            // for OPER
     MarkOpCode mark;                            // for SCHD

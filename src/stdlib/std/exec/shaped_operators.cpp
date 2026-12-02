@@ -4,7 +4,7 @@
 /*
  * The four shaped operators' fast paths (see camel/execute/shaped_operators.h). One function per
  * shape, written next to the operator it runs and shared by every back end that runs a frame, so
- * that no back end writes a branch of its own for CAST, COPY, FILL or ACCS.
+ * that no back end writes a branch of its own for a conversion, a copy, a construction or a member read.
  *
  * The bodies are the ones the node VM, the macro evaluator and the parallel scheduler each carried
  * a copy of. A caller that reports a failed conversion differently (the parallel scheduler reports

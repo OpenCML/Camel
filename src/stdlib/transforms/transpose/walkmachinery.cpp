@@ -17,6 +17,7 @@
  * cotangent could not be summed and the tables the bookkeeping reads.
  */
 
+#include "camel/runtime/oper_shape.h"
 #include "camel/core/derivative.h"
 #include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
@@ -1107,7 +1108,8 @@ gc_node_ref_t componentReadOf(
 std::string describeNodeValue(const WalkContext &ctx, gc_node_ref_t value) {
     const camel::runtime::GCNode *node = ctx.function->node(value);
     return std::to_string(value) + ':' +
-           std::to_string(node != nullptr ? static_cast<int>(node->kind) : -1);
+           (node != nullptr ? std::string(camel::runtime::nodeKindName(node->kind))
+                            : std::string("-"));
 }
 
 void noteUnforwardedCause(

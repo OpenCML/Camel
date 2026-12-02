@@ -13,8 +13,8 @@ std::string to_string(const OpCode &op) {
         return "CAST";
     case OpCode::COPY:
         return "COPY";
-    case OpCode::FILL:
-        return "FILL";
+    case OpCode::CONSTRUCT:
+        return "CONSTRUCT";
     case OpCode::ACCS:
         return "ACCS";
     case OpCode::BRCH:
@@ -184,7 +184,7 @@ std::string BytecodeExtra::toString(OpCode opcode) const {
         return std::format("{}", reinterpret_cast<void *>(func));
     case OpCode::SCHD:
         return std::format("{}", to_string(mark));
-    case OpCode::FILL:
+    case OpCode::CONSTRUCT:
         return std::format("{}", pType ? pType->toString() : "null");
     default:
         return "";

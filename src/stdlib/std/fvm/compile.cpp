@@ -326,7 +326,7 @@ static bytecode_vec_t compileRuntimeGraph(
             }
         }
 
-        // The body's tuple FILL of a loop whose state is kept as its components is not run:
+        // The body tuple construction of a loop whose state is kept as its components is not run:
         // the loop reads the components themselves and nothing else reads the tuple
         // (ExecLoop::stateComponents, ExecPlan::elidedAt).
         if (!plan.elidedAt.empty() && plan.elidedAt[i]) {
@@ -384,7 +384,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 }
                 auto *bc = appendBytecode(
                     bytecodes,
-                    OpCode::FILL,
+                    OpCode::CONSTRUCT,
                     record->dataIndex,
                     {},
                     templateOp,
@@ -470,13 +470,13 @@ static bytecode_vec_t compileRuntimeGraph(
         };
 
         if (record->kind == camel::runtime::GCNodeKind::Bind) {
-            // A bind is the FILL instruction with no ordinary operand: its context operands are the
+            // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands are the
             // captured values and its extra operand names the target graph.
             const camel::runtime::GCGraph *target = program.calleeOf(*graph, runtimeNodeIndex);
             GUARD(target != nullptr, "a bind names a graph that is not in the program.");
             auto *bc = appendBytecode(
                 bytecodes,
-                OpCode::FILL,
+                OpCode::CONSTRUCT,
                 record->dataIndex,
                 {},
                 {},
@@ -782,7 +782,7 @@ static bytecode_vec_t compileRuntimeGraph(
             const size_t position =
                 ref < plan.topoIndexByRef.size() ? plan.topoIndexByRef[ref] : plan.topo.size();
             // The holds are refHoldsAt, the plan's only column of them: a second column at the value's own
-            // position would disagree for a value a CALL or a FILL makes.
+            // position would disagree for a value a CALL or a CONSTRUCT makes.
             const uint32_t taken =
                 position < plan.refHoldsAt.size() ? plan.refHoldsAt[position] : 0;
             const uint32_t given =

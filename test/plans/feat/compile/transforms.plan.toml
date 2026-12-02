@@ -1384,7 +1384,7 @@ const pin = (stream, line) => {
   return hits[0]
 }
 const field = (text, name) => Number(text.split(name + '=')[1].split(/[ :,\]]/)[0])
-const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:0 with=<>:9 reason=function-closure')
+const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:DATA with=<>:BIND reason=function-closure')
 const call = field(line, 'node')
 const argument = field(line, 'value')
 const closure = field(line, 'with')
@@ -1440,7 +1440,7 @@ const pin = (stream, line) => {
   return hits[0]
 }
 const field = (text, name) => Number(text.split(name + '=')[1].split(/[ :,\]]/)[0])
-const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:0 with=<>:9 reason=function-closure')
+const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:DATA with=<>:BIND reason=function-closure')
 const call = field(line, 'node')
 const argument = field(line, 'value')
 const closure = field(line, 'with')

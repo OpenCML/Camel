@@ -254,7 +254,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             &&label_JUMP, // 4
             &&label_BRCH, // 5
             &&label_JOIN, // 6
-            &&label_FILL, // 7
+            &&label_CONSTRUCT, // 7
             &&label_CALL, // 8
             &&label_FUNC, // 9
             &&label_TAIL, // 10
@@ -563,7 +563,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         NEXT();
     }
 
-    label_FILL: {
+    label_CONSTRUCT: {
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
@@ -596,17 +596,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         Type *srcType  = bc->extra()->pType;
         auto *fillSlots =
             *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(bc->extra2());
-        GUARD(isGCTraced(srcType->code()), "FILL target type is not GC-traced in FastVM.");
+        GUARD(isGCTraced(srcType->code()), "CONSTRUCT target type is not GC-traced in FastVM.");
         Object *sourceObj = currFrame->get<Object *>(nargs[0]);
-        GUARD(sourceObj != nullptr, "FILL source object is null in FastVM.");
+        GUARD(sourceObj != nullptr, "CONSTRUCT source object is null in FastVM.");
         Object *srcObj = sourceObj->clone(mm::autoSpace(), srcType, false);
 
-        GUARD(srcObj != nullptr, "FILL target data is null.");
+        GUARD(srcObj != nullptr, "CONSTRUCT target data is null.");
         writeComputedGotoFillSlots(currFrame, bc, srcObj, srcType, fillSlots);
 
         currFrame->set(bc->result, srcObj);
-        // The rows the plan has at this FILL's position, in the place the node ran
-        // (camel/execute/operator_call.h, `runNode`): a FILL makes a value and reads the values it
+        // The rows the plan has at this CONSTRUCT position, in the place the node ran
+        // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads the values it
         // packs, and its position is the one the plan laid its rows out at.
         (void)camel::execute::runNode(
             camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),

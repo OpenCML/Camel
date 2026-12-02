@@ -41,6 +41,7 @@
 // front end writes says it in its operands.
 #include "node_operator.h"
 
+#include <cstdio>
 #include <algorithm>
 #include <atomic>
 #include <deque>
@@ -3867,6 +3868,23 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 if (!controlInput(node, input)) {
                     inputTainted |= tainted_.contains(input);
                 }
+            }
+        }
+        // A member read of an aggregate that carries a gradient as a whole depends on the member's
+        // own producer, not on the aggregate: reading a field that has no channel from a record
+        // whose other fields are active loses nothing the field did not already carry.
+        if (const auto read = transforms::memberReadOf(forward, node);
+            read.has_value() && structural(read->value, typeOf(forwardTransaction_, read->value))) {
+            const auto built = transforms::fillPayloadOf(forward, read->value);
+            const auto at = built.has_value()
+                                ? std::find(built->slots.begin(), built->slots.end(),
+                                            static_cast<rt::gc_slot_idx_t>(read->place))
+                                : std::vector<rt::gc_slot_idx_t>::const_iterator{};
+            if (built.has_value() && at != built->slots.end() &&
+                static_cast<size_t>(at - built->slots.begin()) < built->values.size()) {
+                const gc_node_ref_t member = built->values[static_cast<size_t>(at - built->slots.begin())];
+                inputActive  = active_.contains(member);
+                inputTainted = tainted_.contains(member);
             }
         }
         if (kindOf(forwardTransaction_, node) == GCNodeKind::Join) {
