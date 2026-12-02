@@ -1039,3 +1039,55 @@ verify_script = '''
   assert(text.includes('Ref<{ a: int, b: int }>'), 'the report names the type: ' + text)
 }
 '''
+
+[[tests]]
+name = "ref.tuple_member_read_twice"
+desc = "Two reads of one element of a tuple that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. The second read used to find the box released (`a Ref box that is still read has been released`) on every back end, because the plan gave a reference back for each read and took none."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.struct_field_read_twice"
+desc = "Two reads of one field of a struct that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. The second read used to find the box released (`a Ref box that is still read has been released`) on every back end, because the plan gave a reference back for each read and took none."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_struct_field_read_twice.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.two_tuples_one_box"
+desc = "Two tuples that hold one box, each read through its element once: each member read is a further holder, so the plan takes a hold for each and the box is released once, after the last of them."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_two_tuples_one_box.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.member_read_in_arm_and_after"
+desc = "A member read of a tuple that holds a box inside an if arm and another after it: each member read is a further holder, so the plan takes a hold for each and the box is released once, after the last of them."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_member_read_in_arm_and_after.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

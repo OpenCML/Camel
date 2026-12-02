@@ -1,0 +1,10 @@
+/** One box held by two tuples, each read once through its element: the plan takes a hold for each member read and the box comes back once. */
+
+import state
+func main() sync {
+    let r = state::ref(5)
+    let p = (r, 2)
+    let q = (r, 3)
+    println(state::get(p.0))
+    println(state::get(q.0))
+}

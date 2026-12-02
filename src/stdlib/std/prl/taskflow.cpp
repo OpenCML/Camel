@@ -767,6 +767,7 @@ TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
     case GCNodeKind::Data:
     case GCNodeKind::Port:
     case GCNodeKind::Loop:
+    case GCNodeKind::Each:
         return LinearAction::Skip;
     case GCNodeKind::Brch:
         // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
@@ -2300,6 +2301,7 @@ void TaskflowExecSchedPass::runLinearBody(
         case GCNodeKind::Port:
             break;
         case GCNodeKind::Loop:
+        case GCNodeKind::Each:
             // The rounds ran at the events of the plan; the state is the value.
             break;
         case GCNodeKind::Oper:
@@ -3080,9 +3082,9 @@ slot_t TaskflowExecSchedPass::executeLinearNode(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan,
     TaskflowGcRegion *region) {
     // The same rows as the task path's, at the same place: the node, then its position's rows
-    // (`executePreparedNode`). The two kinds that keep theirs elsewhere are the same two.
+    // (`executePreparedNode`). The kinds that keep theirs elsewhere are the same.
     const auto *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop) {
+    if (camel::runtime::rowsRunAtRegionExit(node->kind)) {
         return executeLinearNodeBody(graph, nodeRef, frame, plan, region);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
@@ -3100,20 +3102,28 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     }
 
     // The shaped operators run through their own fast path, and this scheduler reads no node
-    // kind for them (camel/execute/shaped_operators.h).
+    // kind for them (camel/execute/shaped_operators.h). The path writes the node's slot itself, so
+    // its value goes to the count's rows here, at the node's own position, exactly as an
+    // operator's does through `callOperator`: a member read is a further holder of what it read
+    // (`takesTheReferenceForItsValue`), and a hold the plan laid at a position no back end applies
+    // is a box released while a later read still names it.
     if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
         shape != camel::execute::OperShape::None) {
-        if (shape == camel::execute::OperShape::Conversion) {
-            // A checked conversion (`x as T` into a module type) that fails is an error of the
-            // program, reported at the conversion like the fault of an operator: the failure model
-            // is this back end's, so it stays here and not in the operator.
-            try {
+        return camel::execute::callOperator(
+            camel::execute::siteOfNode(graph, *frame, nodeRef),
+            [&]() -> slot_t {
+                if (shape == camel::execute::OperShape::Conversion) {
+                    // A checked conversion (`x as T` into a module type) that fails is an error of
+                    // the program, reported at the conversion like the fault of an operator: the
+                    // failure model is this back end's, so it stays here and not in the operator.
+                    try {
+                        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+                    } catch (const RuntimeFault &fault) {
+                        raiseFault(fault, graph, nodeRef);
+                    }
+                }
                 return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            } catch (const RuntimeFault &fault) {
-                raiseFault(fault, graph, nodeRef);
-            }
-        }
-        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+            });
     }
 
     if (const camel::runtime::ExecBranch *merge =
@@ -3436,11 +3446,12 @@ slot_t TaskflowExecSchedPass::executePreparedNode(
     // scheduler runs every other kind of node. A CALL and a FILL are nodes here too, so the count a
     // value a call made is born with is taken where that call ran -- before every reader, because
     // the edge from the call to each reader is the graph's, and the task graph is built from those
-    // edges alone (`connectRuntimeDependencies`). Two kinds keep their rows where they were: an
+    // edges alone (`connectRuntimeDependencies`). Three kinds keep their rows where they were: an
     // operator, because `callOperator` has already run them by the time the body returns, and a
-    // LOOP node, whose position runs every round and whose rows run at its exit (`loopEnd`).
+    // LOOP or EACH node, whose position runs every round and whose rows run at its exit
+    // (`loopEnd`).
     const GCNode *node = requireNode(graph, nodeRef);
-    if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop) {
+    if (camel::runtime::rowsRunAtRegionExit(node->kind)) {
         return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
