@@ -78,8 +78,8 @@ struct SegmentAnalysis {
 /// segment of that region. Without `scopes` — every graph outside a device scope — the analysis
 /// is the one the pass has always taken.
 SegmentAnalysis analyzeRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph,
-    runtime::fact::FactStore &facts, const GpuScopes *scopes = nullptr);
+    const runtime::Program &program, const runtime::GCGraph &graph, runtime::fact::FactStore &facts,
+    const GpuScopes *scopes = nullptr, bool specializeShapes = false);
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
     runtime::fact::FactStore &facts);

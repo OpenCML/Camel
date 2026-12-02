@@ -186,9 +186,13 @@ std::string segmentEntry(const RegionSegment &segment, const std::string &field,
     // The plan of a type-only template: `Deferred` reading, because the values its inputs take
     // are the ones the call that runs the segment binds, and a report made before that call has
     // none. Everything else is the plan the outline generated for the segment.
-    return "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" +
-           jsonString(segment.graph->graph()->name()) + ",\"" + field + "\":" +
-           inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
+    const auto &graph = *segment.graph->graph();
+    const auto entry =
+        "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" + jsonString(graph.name());
+    if (!canCompileRegionTemplate(graph))
+        return entry + ",\"specialization\":\"at_invocation\"}";
+    return entry + ",\"" + field +
+           "\":" + inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
 }
 // What a segment report does not have: the values of the segment's inputs, which the call that
 // runs it binds while the scope runs. Saying it keeps the reading from being taken for a run.
@@ -203,10 +207,14 @@ std::string segmentPlanReport(const std::vector<RegionSegment> &segments, Contex
 std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Context &ctx) {
     std::string text;
     for (size_t i = 0; i < segments.size(); ++i) {
-        const auto program = compileTypes(segments[i].graph, ctx.facts());
-        text += "// segment " + std::to_string(i) + ": " + segments[i].graph->graph()->name() +
-                " (call " + std::to_string(segments[i].call) +
-                "), inputs unbound: the call that runs it binds them\n" + program.source + "\n";
+        const auto &graph = *segments[i].graph->graph();
+        text += "// segment " + std::to_string(i) + ": " + graph.name() + " (call " +
+                std::to_string(segments[i].call) +
+                "), inputs unbound: the call that runs it binds them\n";
+        if (canCompileRegionTemplate(graph))
+            text += compileTypes(segments[i].graph, ctx.facts()).source + "\n";
+        else
+            text += "// CUDA source specializes from the invocation shapes\n";
     }
     return text;
 }
@@ -500,7 +508,7 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::shared_ptr<Program> program;
-    std::string refusalOper;
+    std::string refusalOper, refusalDetail;
     bool refusalShape = false;
     // Whether the run has a device at all. A run without one is not a missing program: the host
     // runs the program, and `--devices cpu` names that on purpose.
@@ -520,20 +528,20 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
     if (device) {
         auto *segment = with.get<::Function *>(0);
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
-            try {
-                program = std::make_shared<Program>(prepare(with, norm, ctx, true));
-            } catch (const UnsupportedComputation &) {
-                // The graph-bound template is the reusable form, but it needs the parameter
-                // types to fix the shapes. When the call site is the only place that knows
-                // them, specialize from the actual arguments instead of sending the work to
-                // the host: the host path is a different execution of the same graph, and it
-                // neither raises a Tile's own fault nor uses a granted contraction.
+            if (canCompileRegionTemplate(*segment->graph())) {
                 try {
-                    program = std::make_shared<Program>(prepare(with, norm, ctx));
-                } catch (const UnsupportedComputation &e) {
-                    refusalOper  = e.oper();
-                    refusalShape = e.reason() == UnsupportedComputation::Reason::Shape;
+                    program = std::make_shared<Program>(prepare(with, norm, ctx, true));
+                    return slot_t{};
+                } catch (const UnsupportedComputation &) {
+                    // A direct call can still specialize from values used as attributes.
                 }
+            }
+            try {
+                program = std::make_shared<Program>(prepare(with, norm, ctx));
+            } catch (const UnsupportedComputation &e) {
+                refusalOper   = e.oper();
+                refusalDetail = e.what();
+                refusalShape  = e.reason() == UnsupportedComputation::Reason::Shape;
             }
             return slot_t{};
         });
@@ -547,9 +555,7 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
         // The first scope of a run that wanted a device and found none: the host runs it, and the
         // run says so once (design principles 13.4). Reaching this call is what says the scope is
         // there -- the pass writes it in place of a `#gpu` scope and leaves an untagged program
-        // alone -- while the segment's own graph no longer carries the fact, so it is the call and
-        // not a placement read here. `--devices cpu` chose the host, so it never falls back and
-        // never says this.
+        // alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
             warnHostFallback(probeMiss);
         if (device && bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
@@ -563,7 +569,10 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
                 std::string(fn->graph()->name()),
                 // The message takes the whole predicate, as the compile-time report does.
                 "operator '" + who + "' has no device program",
-                shape ? "no device program for this shape" : "no device program for this operator");
+                std::string(
+                    shape ? "no device program for this shape"
+                          : "no device program for this operator") +
+                    ": " + refusalDetail);
         }
         return runHostResidentKernel(with, norm, ctx);
     }

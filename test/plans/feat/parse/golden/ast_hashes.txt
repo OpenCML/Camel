@@ -4286,6 +4286,7 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 0ec284b65351618e ok test/cases/modules/tiles/device_tree_invalid.cml
 1a73290cd0344c56 ok test/cases/modules/tiles/devices_fallback.cml
 7dafdff582c0c7f6 ok test/cases/modules/tiles/devices_ordinal.cml
+a6ab67edb8b539f5 ok test/cases/modules/tiles/dynamic_gpu_shapes.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 73c4d8f9a3e7edfd ok test/cases/modules/tiles/f32_gemm_dispatch.cml

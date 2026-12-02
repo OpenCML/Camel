@@ -55,7 +55,7 @@ std::optional<DType> narrowElementType(ty::Type *type) {
 
 std::string eligibility(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool device) {
+    rt::fact::FactStore &facts, bool device, bool invocationShapes) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
@@ -84,7 +84,7 @@ std::string eligibility(
     const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     if (!touchesNothing(oper))
         return "effect";
-    return operatorEligibility(graphs, graph, id, facts);
+    return operatorEligibility(graphs, graph, id, facts, invocationShapes);
 }
 
 void ids(std::ostream &out, const std::vector<size_t> &values) {
@@ -266,7 +266,7 @@ ResidencyPlan planResidency(
 
 SegmentAnalysis analyzeRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
-    const GpuScopes *scopes) {
+    const GpuScopes *scopes, bool specializeShapes) {
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
     // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
@@ -294,8 +294,8 @@ SegmentAnalysis analyzeRegions(
             reasons[id] = "inside_loop";
             continue;
         }
-        const bool device  = scopes != nullptr && scopes->covers(graph, id);
-        reasons[id]        = eligibility(graphs, graph, id, facts, device);
+        const bool device = scopes != nullptr && scopes->covers(graph, id);
+        reasons[id] = eligibility(graphs, graph, id, facts, device, specializeShapes && device);
         nodes[id].eligible = reasons[id].empty();
         nodes[id].embedded =
             graph.node(id)->kind == rt::GCNodeKind::Data && graph.node(id)->dataIndex < 0;

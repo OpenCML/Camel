@@ -139,27 +139,29 @@ bool allowsLibraryMatmul(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
 }
 
 namespace {
-bool supportsStaticParameterLeaf(ty::Type *type) {
+bool supportsParameterLeaf(ty::Type *type, bool staticShape) {
     if (deviceScalarDType(type))
         return true;
     const auto facts = tensor::tensorFactsOf(type);
-    return deviceArrayType(type) && facts.isStaticShape() &&
+    return deviceArrayType(type) && (!staticShape || facts.isStaticShape()) &&
            (facts.dtype == ty::TypeCode::Float32 || facts.dtype == ty::TypeCode::Int64 ||
             facts.dtype == ty::TypeCode::Bool);
 }
-} // namespace
-
-bool supportsStaticParameter(ty::Type *type) {
+bool supportsParameter(ty::Type *type, bool staticShape) {
     if (!type || !ty::tree::isInternal(type))
-        return supportsStaticParameterLeaf(type);
+        return supportsParameterLeaf(type, staticShape);
     const size_t count = *ty::tree::arity(type);
     if (count == 0)
         return false;
     for (size_t i = 0; i < count; ++i)
-        if (!supportsStaticParameter(ty::tree::childType(type, i)))
+        if (!supportsParameter(ty::tree::childType(type, i), staticShape))
             return false;
     return true;
 }
+} // namespace
+
+bool supportsStaticParameter(ty::Type *type) { return supportsParameter(type, true); }
+bool supportsRuntimeParameter(ty::Type *type) { return supportsParameter(type, false); }
 
 namespace {
 thread_local size_t extractions = 0;
@@ -677,7 +679,7 @@ class Compiler {
                 aggregate.fields.push_back(parameterPlaceholder(ty::tree::childType(type, i)));
             return aggregate;
         }
-        if (!supportsStaticParameterLeaf(type))
+        if (!supportsParameterLeaf(type, true))
             throw UnsupportedComputation(
                 "type-only compilation requires a supported scalar or a static tensor shape",
                 {},
@@ -1732,7 +1734,7 @@ class Compiler {
 
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts) {
+    rt::fact::FactStore &facts, bool invocationShapes) {
     using Kind           = LoweringKind;
     const auto *lowering = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
     if (!lowering || !lowering->supported())
@@ -1743,7 +1745,8 @@ std::string operatorEligibility(
     const auto narrow = [](const tensor::TensorFacts &value) {
         return value.dtype == ty::TypeCode::Float16 || value.dtype == ty::TypeCode::BFloat16;
     };
-    const auto output = tensor::tensorFactsOf(graph.node(id)->dataType());
+    auto *outputType  = graph.node(id)->dataType();
+    const auto output = tensor::tensorFactsOf(outputType);
     if (narrow(output))
         return "device_element_kernel_missing";
 
@@ -1765,8 +1768,10 @@ std::string operatorEligibility(
                 std::string(core::OperatorTable::instance().uri(oper)),
                 lowering->kind == Kind::CastLike);
         }
-        if (!output.isStaticShape())
+        if (!output.isStaticShape() &&
+            (!invocationShapes || !supportsParameterLeaf(outputType, false)))
             return "unresolved_type";
+        bool deferred = false;
         for (size_t i = 0; i < inputs.size(); ++i) {
             const auto ref   = inputs[i];
             const auto *node = graph.node(ref);
@@ -1786,8 +1791,25 @@ std::string operatorEligibility(
                     compiler.host(graph.staticArea()->get<slot_t>(size_t(-node->dataIndex)), type));
                 continue;
             }
-            if (!input.isStaticShape())
-                return "unresolved_input_type";
+            if (invocationShapes) {
+                const bool attribute =
+                    (lowering->kind == Kind::CoreSlice && i != 0) ||
+                    (definition && i < definition->params.size() &&
+                     (definition->params[i].kind == tensor::ops::ParamKind::Int ||
+                      definition->params[i].kind == tensor::ops::ParamKind::Bool ||
+                      integerListParameter(definition, i)));
+                if (attribute)
+                    return "unresolved_index_instance";
+                if (isTensor && input.shape && input.shape->size() < 2 &&
+                    (lowering->kind == Kind::Matmul || lowering->kind == Kind::MatmulGradient))
+                    return "matrix_rank";
+            }
+            if (!input.isStaticShape()) {
+                if (!invocationShapes || !supportsParameterLeaf(type, false))
+                    return "unresolved_input_type";
+                deferred = true;
+                continue;
+            }
             if (input.dtype == ty::TypeCode::Int64 && isTensor) {
                 if (integerListParameter(definition, i))
                     return "unresolved_index_instance";
@@ -1801,6 +1823,8 @@ std::string operatorEligibility(
             }
             args.push_back(compiler.placeholder(type));
         }
+        if (deferred)
+            return {};
         const auto result = compiler.lowerOperator(graph, id, args);
         if (result.tensor == SIZE_MAX)
             return "static_query";

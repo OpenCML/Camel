@@ -67,10 +67,11 @@ bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
 
 /// Whether all leaves of a nonempty static parameter can be bound to device inputs.
 bool supportsStaticParameter(core::type::Type *type);
+bool supportsRuntimeParameter(core::type::Type *type);
 
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    runtime::fact::FactStore &facts);
+    runtime::fact::FactStore &facts, bool invocationShapes = false);
 } // namespace camel::tiles

@@ -7,7 +7,9 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/runtime/facts.h"
+#include "camel/runtime/graph.h"
 #include "tiles/internal/capability.h"
+#include "tiles/internal/lowering.h"
 
 namespace camel::tiles {
 namespace rt = runtime;
@@ -30,6 +32,14 @@ rt::fact::KindId compiledScopeKind() {
     return kind;
 }
 } // namespace
+bool canCompileRegionTemplate(const rt::GCGraph &graph) {
+    const auto *type = graph.funcType();
+    for (size_t i = 0; i < type->normTypesCount(); ++i)
+        if (!supportsStaticParameter(type->normTypeAt(i)))
+            return false;
+    return true;
+}
+
 bool hasCompiledScope(Function *function, rt::fact::FactStore &facts) {
     return function && function->graph() &&
            facts.get<std::shared_ptr<const Program>>(

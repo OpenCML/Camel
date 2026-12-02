@@ -6,6 +6,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm/gen.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
@@ -22,6 +23,7 @@
 #include "src/stdlib/transforms/node_operator.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
+#include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
@@ -491,7 +493,9 @@ const runtime::Program *outlineRegions(
     const GpuScopes analysisScopes(*program, outlinesForDevice);
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
-        analyses.emplace(graph, analyzeRegions(*program, *graph, context.facts(), &analysisScopes));
+        analyses.emplace(
+            graph,
+            analyzeRegions(*program, *graph, context.facts(), &analysisScopes, refuseGpuScopes));
     }
     // Whether `id` is inside a `#gpu` scope: a device answer places it there directly, and a graph
     // the scope reaches places every node it did not explicitly tag for the host. A `#cpu` fact
@@ -791,7 +795,15 @@ const runtime::Program *outlineRegions(
         }
         std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> replacements;
         for (const auto &region : analysis.regions) {
-            auto extracted  = extractRegion(*graph, region, context.graphIds().allocate(), safeFp);
+            auto extracted = extractRegion(*graph, region, context.graphIds().allocate(), safeFp);
+            const bool required = regionInScope(*graph, region);
+            if (required) {
+                // The synthetic callee represents the same device promise as its source region.
+                namespace attr = core::attr;
+                extracted.graph->edit().setRegionAttrs(
+                    0,
+                    attr::single(attr::key("tiles.placement"), attr::symbol("gpu")));
+            }
             const auto name = graph->name() + "/tiles.region/" + std::to_string(count++);
             auto *callee    = extracted.graph->edit().encode(name, name);
             auto *fn        = ::Function::create(
@@ -799,17 +811,20 @@ const runtime::Program *outlineRegions(
                 callee->id(),
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),
                 core::mm::autoSpace());
-            if (run) {
+            const bool deferShapes =
+                required && !canCompileRegionTemplate(*callee) &&
+                std::ranges::all_of(extracted.parameters, [&](size_t input) {
+                    return supportsRuntimeParameter(graph->node(input)->dataType());
+                });
+            if (run && !deferShapes) {
                 // Publish the owned compiled template as a graph fact. Draft commit
                 // preserves this unedited callee's id and revision, including copies.
                 try {
                     (void)compileTypes(fn, context.facts());
                 } catch (const UnsupportedComputation &e) {
-                    // A region is compiled from the static types its nodes carry; unlike a direct
-                    // call there is no later run with actual shapes that could fix it. Inside a
-                    // `#gpu` scope that is the refusal the design asks for; outside one the host
-                    // may still run the region, which is what the pass did before.
-                    if (!regionInScope(*graph, region))
+                    // Once the boundary types suffice, a template refusal is a real refusal
+                    // of this use. Untagged regions still use the ordinary host graph.
+                    if (!required)
                         continue;
                     const auto origin =
                         graph->nodeOrigin(static_cast<rt::gc_node_ref_t>(region.members.front()));

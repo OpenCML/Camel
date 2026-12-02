@@ -162,6 +162,16 @@ expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplifi
 timeout_ms = 10000
 
 [[tests]]
+name = "dynamic_gpu_shapes"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/dynamic_gpu_shapes.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["dynamic GPU shapes passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "f32_gemm_dispatch_plans"
 kind = "behavior"
 tool = "python"
