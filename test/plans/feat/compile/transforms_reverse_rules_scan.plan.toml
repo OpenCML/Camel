@@ -14,11 +14,7 @@ case = "../../../cases/compile/transforms/reverse_rules_scan.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = [
-  "rule=matmul shape=vector_x_matrix_3x3 max_rel_err=0.000e+00 verdict=ok",
-  "rule=reshape shape=2x3_to_3x2 max_rel_err=0.000e+00 verdict=ok",
-  "scan_summary rows=12 add_err=0.000e+00 add_ok=true subtract_err=0.000e+00 subtract_ok=true",
-]
+expect_output_contains = ["rule=matmul shape=vector_x_matrix_3x3 max_rel_err=0.000e+00 verdict=ok", "rule=reshape shape=2x3_to_3x2 max_rel_err=0.000e+00 verdict=ok", "scan_summary rows=12 add_err=0.000e+00 add_ok=true subtract_err=0.000e+00 subtract_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -30,10 +26,6 @@ case = "../../../cases/compile/transforms/matmul_transpose_outer_product.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = [
-  "outer narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
-  "outer32 square max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
-  "outer32 narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
-]
+expect_output_contains = ["outer narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00", "outer32 square max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00", "outer32 narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
