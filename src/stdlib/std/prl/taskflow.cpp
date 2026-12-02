@@ -1182,6 +1182,122 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         return waitsFor[ref];
     };
 
+    // The halves of a divide-and-conquer recursion are siblings whose values do not feed each
+    // other, and a graph with no heavy body is otherwise light: the language says such halves
+    // run concurrently (design 3.6, the `reduce` tree), so two self calls of this graph that
+    // feed neither each other and receive a piece of a value are worth a task each. Granularity
+    // above that split is the depth ceiling's business, not this test's: a recursion with one
+    // call, or a chain where one call feeds the next, still feeds the other call and stays light,
+    // and so does a recursion that passes scalars (`fib`), whose per-call work does not shrink
+    // with anything.
+    //
+    // "Feed" means a value or a control input. The statement order (`Sync`) and an edge that only
+    // orders (`Order`) say which of two items runs first, not which reads whose result: the two
+    // calls of `let lhs = ... ; let rhs = ...` are halves even though the block writes them in
+    // sequence, and the order edge between them must not then chain them either.
+    std::unordered_map<gc_node_ref_t, std::unordered_set<gc_node_ref_t>> feeds;
+    for (gc_node_ref_t ref : topo) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(*graph, ref)) {
+            if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Sync ||
+                predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Order) {
+                continue;
+            }
+            feeds[predecessor.node].insert(ref);
+        }
+    }
+    // The pairs of calls this rule split (both directions), so that the order edge between them
+    // can be left out of the item graph below.
+    std::unordered_set<uint64_t> halvedPairs;
+    const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
+        return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
+    };
+    // A divide hands each half a piece of a value. A recursion whose two calls pass scalars --
+    // `fib` is the canonical one -- divides nothing: the work per call does not shrink with the
+    // argument, and a task per call costs more than the call (docs/design-principles.cn.md 231), so
+    // the old judgement stands for it.
+    const auto takesAPiece = [&](gc_node_ref_t callRef) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(*graph, callRef)) {
+            if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
+                continue;
+            }
+            if (predecessor.node >= graph->nodeCount()) {
+                continue;
+            }
+            const camel::graph::NodeRef piece = predecessor.node;
+            if (graph->view().kindOf(piece) != camel::graph::NodeKind::Oper ||
+                !graph->view().isOperRecord(piece)) {
+                continue;
+            }
+            const camel::core::OperId oper = graph->view().operatorOf(piece);
+            if (OperatorTable::instance().isBuiltin(oper) &&
+                OperatorTable::instance().uri(oper) == ":op/slice_sub") {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::vector<std::vector<uint8_t>> selfCallSplit(plan.scopes.size());
+    for (size_t s = 0; s < plan.scopes.size(); ++s) {
+        const PlanScope &scope = *plan.scopes[s];
+        const size_t n         = scope.items.size();
+        selfCallSplit[s].assign(n, 0);
+        std::vector<uint32_t> selfCalls;
+        for (size_t i = 0; i < n; ++i) {
+            const PlanItem &item = scope.items[i];
+            if (item.kind != ItemKind::Call) {
+                continue;
+            }
+            if (requireNode(graph, item.node)->kind != GCNodeKind::Func) {
+                continue; // an indirect call is worth a task whether or not it recurses
+            }
+            if (programs_.of(graph).calleeOf(*graph, item.node) == graph) {
+                selfCalls.push_back(static_cast<uint32_t>(i));
+            }
+        }
+        if (selfCalls.size() < 2) {
+            continue;
+        }
+        // Which self calls feed which: two that feed neither way are halves that can run at the
+        // same time.
+        std::unordered_set<gc_node_ref_t> reached;
+        std::vector<gc_node_ref_t> stack;
+        for (const uint32_t from : selfCalls) {
+            reached.clear();
+            const gc_node_ref_t fromNode = scope.items[from].node;
+            reached.insert(fromNode);
+            stack.assign(1, fromNode);
+            while (!stack.empty()) {
+                const gc_node_ref_t at = stack.back();
+                stack.pop_back();
+                if (auto it = feeds.find(at); it != feeds.end()) {
+                    for (const gc_node_ref_t next : it->second) {
+                        if (reached.insert(next).second) {
+                            stack.push_back(next);
+                        }
+                    }
+                }
+            }
+            for (const uint32_t other : selfCalls) {
+                if (other == from) {
+                    continue;
+                }
+                const gc_node_ref_t otherNode = scope.items[other].node;
+                if (reached.contains(otherNode)) {
+                    continue;
+                }
+                if (!takesAPiece(fromNode) || !takesAPiece(otherNode)) {
+                    continue; // a scalar recursion: nothing is divided, the calls stay inline
+                }
+                selfCallSplit[s][from]  = 1;
+                selfCallSplit[s][other] = 1;
+                halvedPairs.insert(pairKey(fromNode, otherNode));
+                halvedPairs.insert(pairKey(otherNode, fromNode));
+            }
+        }
+    }
+
     // Every edge orders two items of the innermost scope that contains both of its ends.
     std::vector<std::vector<std::vector<uint32_t>>> succs(plan.scopes.size());
     for (size_t s = 0; s < plan.scopes.size(); ++s) {
@@ -1197,6 +1313,18 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             continue;
         }
         for (gc_node_ref_t input : collectWaits(ref)) {
+            // Two halves of a recursion are independent by value, so the record of the block's
+            // statement order between them must not chain them: it says which is written first,
+            // not which reads whose result. A value or a control input between them is kept.
+            if (halvedPairs.contains(pairKey(input, ref))) {
+                bool fed = false;
+                if (auto it = feeds.find(input); it != feeds.end()) {
+                    fed = it->second.contains(ref);
+                }
+                if (!fed) {
+                    continue;
+                }
+            }
             Loc from = loc[input];
             Loc to   = loc[ref];
             while (depthOf(from) > depthOf(to)) {
@@ -1236,6 +1364,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 break;
             case ItemKind::Call:
                 worth = requireNode(graph, item.node)->kind != GCNodeKind::Func ||
+                        selfCallSplit[s][i] != 0 ||
                         graphIsHeavy(programs_.of(graph).calleeOf(*graph, item.node));
                 break;
             case ItemKind::Branch:
