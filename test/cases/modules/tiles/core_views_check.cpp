@@ -96,6 +96,54 @@ void checkIntegerView() {
     }
     throw std::runtime_error("accepted i64 arithmetic in a tensor launch");
 }
+
+void checkTakeFaultOrder() {
+    constexpr int64_t firstFault = -9007199254740993LL;
+    sem::OperatorSemantics contract;
+    contract.faults = std::vector<sem::FaultSpec>{{sem::FaultKind::IndexOutOfRange, 1}};
+    for (const int64_t width : {0, 1}) {
+        auto instance = domain({4, width});
+        instance.domain.params.push_back(
+            {.name = "rows", .source = sem::ParamSource::Extent, .operand = 0, .axis = 0, .value = 2});
+        instance.norm = {
+            {.kind = sem::AccessKind::Indirect,
+             .coords = {sem::kNoExpr, instance.output.coords[1]},
+             .onInvalid = sem::OnInvalid::Fault,
+             .indirect = sem::Indirect{.indexOperand = 1,
+                                       .indexCoords = {instance.output.coords[0]},
+                                       .axis = 0}},
+            {.kind = sem::AccessKind::Affine, .coords = {instance.output.coords[0]}}};
+        Program p;
+        p.contracts = {{.declaration = &contract}};
+        p.nodes = {
+            {.op = "input",
+             .shape = {2, width},
+             .integerData = std::vector<int64_t>(static_cast<size_t>(2 * width)),
+             .dtype = DType::I64},
+            {.op = "input",
+             .shape = {4},
+             .integerData = {0, firstFault, INT64_MAX, 1},
+             .dtype = DType::I64},
+            {.op = "take",
+             .shape = {4, width},
+             .inputs = {0, 1},
+             .dtype = DType::I64,
+             .semantic = 0,
+             .indexing = std::move(instance)}};
+        Launch launch{
+            .node = 2, .members = {2}, .elements = elements(p.nodes[2].shape), .blockX = 2};
+        const auto body = kernel::takeBody(p, launch);
+        std::vector<kernel::SerialBuffer> buffers{
+            {DType::I64, hostStorage(p.nodes[0])},
+            {DType::I64, hostStorage(p.nodes[1])},
+            {DType::I64, std::vector<std::byte>(bytes(p.nodes[2]))}};
+        // The serial grid runs lane 0's rows 0 and 2 before lane 1 sees row 1.
+        const auto run = kernel::serialExecute(body, {2, 1, 1, 1}, std::move(buffers));
+        if (!run.faulted || run.fault != launch.node || run.faultIndex != firstFault)
+            throw std::runtime_error("take reports the first bad index in input order");
+    }
+    std::cout << "tiles take faults: the winning lane preserves the earliest i64 index even at zero width\n";
+}
 }
 void checkCoreViews() {
     auto instance = domain({2, 4, 3});
@@ -132,5 +180,6 @@ void checkCoreViews() {
         i.norm[0].coords[0] = i.exprs.add(i.exprs.constant(INT64_MAX), i.exprs.dim(0));
     }, "addition overflow");
     checkIntegerView();
+    checkTakeFaultOrder();
     std::cout << "tiles core views: quasi-affine maps, strided simplification, empty domains and rejected mutations passed\n";
 }

@@ -4,6 +4,9 @@
 // Finalize CUDA work exactly once, retaining executable, inputs and faults until completion.
 
 #include "tiles/internal/cuda_submission.h"
+#include "camel/core/error/runtime.h"
+#include "tiles/internal/kernel_fault.h"
+#include "tiles/program.h"
 
 #include <memory>
 #include <mutex>
@@ -11,6 +14,26 @@
 #include <climits>
 #include <stdexcept>
 #include <utility>
+
+namespace camel::tiles::kernel {
+void checkFault(const Program &program, const FaultRecord &fault) {
+    if (fault.source == UINT32_MAX)
+        return;
+    const auto &node = program.nodes.at(fault.source);
+    if (node.op == "take") {
+        const auto extent = program.nodes.at(node.inputs.at(0)).shape.at(0);
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::IndexOutOfRange,
+            {std::to_string(fault.index),
+             "the first dimension of the input tensor",
+             std::to_string(extent)},
+            "",
+            nullptr,
+            core::error::ExecutionSiteHint{.cachedOrigin = node.origin, .keepRaiseSite = true});
+    }
+    throw std::runtime_error("division by zero at Tiles node " + std::to_string(fault.source));
+}
+} // namespace camel::tiles::kernel
 
 namespace camel::tiles::cuda_detail {
 Submission::Submission(
@@ -108,12 +131,13 @@ void Submission::finish(CUdeviceptr fault) {
         throw std::logic_error("CUDA submission finish called twice");
     try {
         if (fault) {
-            faultHost_ = static_cast<unsigned *>(resources_->allocateHost(sizeof(unsigned)));
+            faultHost_ =
+                static_cast<kernel::FaultRecord *>(resources_->allocateHost(sizeof(*faultHost_)));
             Current current(backend_->api, backend_->context);
             backend_->api.check(
                 backend_->api
-                    .cuMemcpyDtoHAsync(faultHost_, fault, sizeof(unsigned), resources_->stream),
-                "read scalar fault asynchronously");
+                    .cuMemcpyDtoHAsync(faultHost_, fault, sizeof(*faultHost_), resources_->stream),
+                "read kernel fault asynchronously");
         }
         // Record even when there are no launches or no output elements: stream
         // dependencies and the fault copy are part of completion in every case.
@@ -168,9 +192,8 @@ bool Submission::settle(bool blocking) const {
                 }
             }
         }
-        if (complete && faultHost_ && *faultHost_ != UINT_MAX)
-            throw std::runtime_error(
-                "division by zero at Tiles node " + std::to_string(*faultHost_));
+        if (complete && faultHost_)
+            kernel::checkFault(*program_, *faultHost_);
     } catch (...) {
         failure = std::current_exception();
     }

@@ -196,16 +196,21 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
             node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop ||
                 node->kind == rt::GCNodeKind::Accs,
             "unsupported region member");
-        // A member may be a statement of its block (an operator written in an arm, or a loop
-        // written in the body). Its control edges order it and carry no value, so the extracted
-        // graph does not copy them: a region holds the code, not the place in a chain, and the
-        // call node the pass writes where the member was takes that place (docs/design/gpu/plan.cn.md 2.5).
+        // The enclosing call takes the segment's place in the outer block. Waits between
+        // members still order their computations, including which fault is observed first.
         require(
             node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty(),
             "context arguments in region");
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))
             inputs.push_back(mapped(input));
+        std::vector<rt::gc_node_ref_t> control, sync;
+        for (auto pred : source.ctrlInputsOf(ref))
+            if (members.contains(pred))
+                control.push_back(mapped(pred));
+        for (const auto &edge : source.syncPredsOf(ref))
+            if (members.contains(edge.pred))
+                sync.push_back(mapped(edge.pred));
         std::vector<rt::gc_node_ref_t> captures;
         // The condition and the body of a loop are regions of the graph: their nodes are copied
         // into the draft first, the LOOP node takes their results as its With inputs.
@@ -233,6 +238,8 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
              .payload      = source.nodePayloadBytes(ref),
              .normInputs   = inputs,
              .withInputs   = captures});
+        draft.setCtrlInputs(result.sourceToNode[id], control);
+        draft.setSyncInputs(result.sourceToNode[id], sync);
         if (node->kind == rt::GCNodeKind::Loop) {
             makeLoopRegions(source, draft, result.sourceToNode, ref);
         }

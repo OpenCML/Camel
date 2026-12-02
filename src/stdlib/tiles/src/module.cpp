@@ -88,6 +88,8 @@ template <class F> slot_t checked(Ask ask, F &&body) {
         // the other shape of this: there the run named a device that must exist.
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::DeviceNotSelected, ask.oper, e.what());
+    } catch (const core::error::RuntimeFault &) {
+        throw;
     } catch (const std::exception &e) {
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::RuntimeError,

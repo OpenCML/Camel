@@ -162,6 +162,16 @@ expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplifi
 timeout_ms = 10000
 
 [[tests]]
+name = "take_rows_reference"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/take_rows.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["take: 8 input cases passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "i64_slice_plan_and_values"
 kind = "behavior"
 case = "../../../cases/modules/tiles/i64_slice_resident.cml"

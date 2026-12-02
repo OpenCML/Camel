@@ -7,6 +7,7 @@
 
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/source/ids.h"
 #include "tiles/dtype.h"
 #include <cstddef>
 #include <cstdint>
@@ -65,6 +66,7 @@ struct Node {
         resident;                           // Borrowed immutable input, retained through execution.
     std::shared_ptr<const LoopRegion> loop; // Owned recurrence; its body is compiled once.
     std::vector<ResultType> results;        // Nonempty only on multi-result operation producers.
+    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
 };
 
 struct Launch {

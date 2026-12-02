@@ -281,6 +281,9 @@ captured tensors and supported numeric/static attributes; broadcasting arithmeti
 (`+`, `-`, `*`, `/`, minimum, maximum); negation, abs, exp, log, sqrt, rsqrt, relu;
 axis sum/max/mean/argmax/argmin with static attributes; reshape with static shape;
 f32 matrix multiplication over compatible batch axes.
+For f32 and i64 data, `take` gathers first-axis rows using a rank-one i64
+index array. It preserves index order and repeated rows. The first invalid
+index faults even when the rows have no elements.
 Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.

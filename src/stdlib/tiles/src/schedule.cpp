@@ -5,8 +5,9 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/half.h"
-#include "tiles/dtype.h"
 #include "tiles/device.h"
+#include "tiles/dtype.h"
+#include "tiles/internal/access.h"
 #include "tiles/internal/kernel_ir.h"
 #include "tiles/internal/row_kernel.h"
 #include "tiles/program.h"
@@ -192,6 +193,76 @@ bool elementwise(const std::string &op) { return unary(op) || binary(op); }
 // The two reductions whose result is a position rather than an accumulated value.
 bool positional(const std::string &op) { return op == "argmax_axis" || op == "argmin_axis"; }
 
+kernel::TakeGeometry kernel::takeGeometry(const Program &p, const Node &n) {
+    namespace sem = core::sem;
+    require(
+        n.op == "take" && n.inputs.size() == 2 && n.indexing && n.semantic < p.contracts.size() &&
+            n.attributes.empty() && n.offset == 0 && n.strides.empty(),
+        "take requires its core gather contract");
+    const auto &input   = p.nodes.at(n.inputs[0]);
+    const auto &indices = p.nodes.at(n.inputs[1]);
+    require(
+        (n.dtype == DType::F32 || n.dtype == DType::I64) && input.dtype == n.dtype &&
+            indices.dtype == DType::I64 && indices.shape.size() == 1 && !input.shape.empty(),
+        "take requires f32 or i64 data and rank-1 i64 indices");
+    auto output    = input.shape;
+    output.front() = indices.shape.front();
+    require(n.shape == output, "take output shape");
+
+    const auto &instance = *n.indexing;
+    const auto *decl     = p.contracts[n.semantic].declaration;
+    require(
+        decl && decl->faults &&
+            *decl->faults == std::vector<sem::FaultSpec>{{sem::FaultKind::IndexOutOfRange, 1}} &&
+            instance.extents() == std::optional<Shape>(output) && instance.domain.guard.empty() &&
+            instance.domain.constraints.empty() && instance.checks.empty() &&
+            instance.norm.size() == 2 && instance.with.empty() && instance.law == sem::kNoLaw,
+        "unsupported take iteration or entry-fault contract");
+    const auto &read  = instance.norm[0];
+    const auto &index = instance.norm[1];
+    const auto &write = instance.output;
+    require(
+        read.kind == sem::AccessKind::Indirect && read.onInvalid == sem::OnInvalid::Fault &&
+            read.valid.empty() && read.indirect && read.indirect->axis == 0 &&
+            read.indirect->indexOperand == 1 && read.coords.size() == output.size() &&
+            read.coords[0] == sem::kNoExpr && index.kind == sem::AccessKind::Affine &&
+            index.valid.empty() && !index.indirect &&
+            index.onInvalid == sem::OnInvalid::Unreachable && index.coords.size() == 1 &&
+            read.indirect->indexCoords == index.coords && write.mode == sem::WriteMode::Unique &&
+            !write.indirect && write.valid.empty() && write.coords.size() == output.size(),
+        "unsupported take gather access");
+    const auto isDim = [&](sem::ExprId coordinate, size_t axis) {
+        if (coordinate >= instance.exprs.size())
+            return false;
+        const auto &expr = instance.exprs[coordinate];
+        return expr.op == sem::ExprOp::Dim && expr.value == static_cast<int64_t>(axis);
+    };
+    require(isDim(index.coords[0], 0), "unsupported take index map");
+    for (size_t axis = 0; axis < output.size(); ++axis)
+        require(
+            instance.domain.dims[axis].role == sem::DimRole::Parallel &&
+                isDim(write.coords[axis], axis) && (!axis || isDim(read.coords[axis], axis)),
+            "unsupported take row map");
+    const auto extent = std::ranges::find_if(instance.domain.params, [](const sem::Param &param) {
+        return param.source == sem::ParamSource::Extent && param.operand == 0 && param.axis == 0;
+    });
+    require(
+        extent != instance.domain.params.end() && extent->value == input.shape.front(),
+        "take source bounds disagree with its core contract");
+    return {
+        .rows      = static_cast<size_t>(indices.shape.front()),
+        .inputRows = static_cast<size_t>(*extent->value),
+        .rowWidth  = elements(Shape(output.begin() + 1, output.end()))};
+}
+
+namespace {
+unsigned takeGrid(const Program &p, const Launch &launch) {
+    const auto items  = kernel::launchWorkItems(p, launch);
+    const auto blocks = items / launch.blockX + (items % launch.blockX != 0);
+    return static_cast<unsigned>(std::clamp(blocks, size_t{1}, size_t{65535}));
+}
+} // namespace
+
 void validate(const Program &p, InputBindings bindings) {
     require(!p.nodes.empty() && !p.outputs.empty(), "missing output");
     auto &table                 = core::OperatorTable::instance();
@@ -340,6 +411,10 @@ void validate(const Program &p, InputBindings bindings) {
                 n.dtype == DType::F64 && n.shape.empty() && n.inputs.size() == 1 &&
                     p.nodes[n.inputs[0]].dtype == DType::F32,
                 "scalar conversion type");
+            continue;
+        }
+        if (n.op == "take") {
+            (void)kernel::takeGeometry(p, n);
             continue;
         }
         const bool view     = n.op == "reindex" || n.op == "reshape";
@@ -493,6 +568,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         }
         launch.implementation = "standard";
         const auto &n         = p.nodes[id];
+        if (n.op == "take") {
+            launch.implementation = "take";
+            launch.gridX          = takeGrid(p, launch);
+        }
         constexpr auto mixed =
             core::sem::kReassociate | core::sem::kChangePrecision | core::sem::kFiniteMath;
         if (n.op == "matmul" && (n.permissions & mixed) == mixed && launch.elements &&
@@ -602,8 +681,17 @@ void validatePlan(const Program &p, InputBindings bindings) {
         require(
             launch.implementation == "standard" || launch.implementation == "parallel_max" ||
                 launch.implementation == "ordered_reduce" ||
-                launch.implementation == "row_region" || launch.implementation == "cublas_bf16",
+                launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
+                launch.implementation == "take",
             "unknown implementation");
+        require(
+            (producer.op == "take") == (launch.implementation == "take"),
+            "take requires its own stage");
+        if (producer.op == "take")
+            require(
+                launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
+                    launch.gridY == 1 && launch.gridX == takeGrid(p, launch),
+                "invalid take launch geometry");
         if (launch.implementation == "cublas_bf16") {
             // The mixed GEMM is the one computation the compiler moves to a lower precision on its
             // own, so its refusal names the permission the node is missing instead of saying "mixed

@@ -28,6 +28,14 @@ IndexExpr affineAddress(
 // authoritative; strided views are only an optional physical simplification.
 IndexExpr coreViewAddress(const Program &program, const Node &node, const IndexExpr &linear);
 
+// The row gather geometry proved from the call's core index and entry-fault contract.
+struct TakeGeometry {
+    size_t rows;
+    size_t inputRows;
+    size_t rowWidth;
+};
+TakeGeometry takeGeometry(const Program &program, const Node &node);
+
 class Predicate {
     struct Node;
     std::shared_ptr<const Node> node;

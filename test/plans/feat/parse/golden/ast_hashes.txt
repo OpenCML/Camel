@@ -4361,6 +4361,8 @@ e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml
 d7866311d3cdf2a0 ok test/cases/modules/tiles/slice_bounds.cml
 2ceccb7bf55dc23f ok test/cases/modules/tiles/softmax.cml
 af330cf952c07787 ok test/cases/modules/tiles/source.cml
+b853243ee3986bac ok test/cases/modules/tiles/take_rows.cml
+f7ab2e143bd0f2c9 ok test/cases/modules/tiles/take_wait_only.cml
 a5f6e1309d8466f3 ok test/cases/modules/tiles/upload_large.cml
 663fc15d78629048 ok test/cases/modules/tiles/value_gradient.cml
 ea790e13f3540baa ok test/cases/modules/tiles/vector_add.cml

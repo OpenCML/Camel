@@ -74,6 +74,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         tensor(Kind::AxisReduction, {"sum_axis", "mean_axis", "max_axis"});
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
         tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
+        add("tensor:take", Kind::Take, "take");
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         tensor(Kind::StaticQuery, {"shape", "numel"});
@@ -112,6 +113,7 @@ thread_local size_t extractions = 0;
 struct IntegerArrayInput {
     slot_t slot;
     size_t node = SIZE_MAX;
+    bool embedded = true;
 };
 struct Value {
     ty::Type *type = nullptr;
@@ -409,9 +411,9 @@ class Compiler {
             auto *exact = tensor::ops::tensorOf(t->dtype(), tensor::knownShape(t->shapeVector()));
             if (*dtype == DType::I64)
                 return {
-                    .type = exact,
-                    .integerArrayInput =
-                        std::make_shared<IntegerArrayInput>(IntegerArrayInput{slot})};
+                    .type              = exact,
+                    .integerArrayInput = std::make_shared<IntegerArrayInput>(
+                        IntegerArrayInput{.slot = slot, .embedded = !runtimeInput})};
             // The host copy holds each element's value, widened exactly: bf16 and f16 widen to f32
             // without losing a bit, which is why a narrow constant can sit beside f32 ones here.
             // The bytes the device reads are `bytes(node)` of `node.dtype`; they are built from
@@ -726,7 +728,7 @@ class Compiler {
         const auto *node = g->node(id);
         try {
             checkAttributeFates(*g, id);
-            for (auto dep : g->ctrlInputsOf(id))
+            for (auto dep : g->waitInputsOf(id))
                 eval(f, dep);
             Value out;
             const auto ins = g->normInputsOf(id);
@@ -972,6 +974,7 @@ class Compiler {
             core::sem::NumericPolicy::explicitOnly());
         for (size_t i = first; i < program.nodes.size(); ++i) {
             program.nodes[i].permissions = permissions;
+            program.nodes[i].origin      = graph.nodeOrigin(id);
             if (program.nodes[i].semantic == SIZE_MAX)
                 program.nodes[i].semantic = semantic;
         }
@@ -1323,15 +1326,18 @@ class Compiler {
         for (size_t i = 0; i < args.size(); ++i) {
             const auto &v = args[i];
             types.push_back(v.type);
-            if (integerListParameter(def, i))
+            const bool embeddedTakeIndices = kind == Kind::Take && i == 1 && v.integerArrayInput &&
+                                             v.integerArrayInput->embedded;
+            if (integerListParameter(def, i) || embeddedTakeIndices)
                 constants.push_back(integerList(v));
             else
                 constants.push_back(v.constant);
         }
         // Static graph types have already run the module's resolver. Read their
         // core shape fact; only invocation specialization needs to infer again.
-        auto inferred = knownResult ? std::optional<ty::Type *>(knownResult)
-                                    : def->infer(tensor::ops::InferContext(types, constants));
+        auto inferred = knownResult && kind != Kind::Take
+                            ? std::optional<ty::Type *>(knownResult)
+                            : def->infer(tensor::ops::InferContext(types, constants));
         // A whole-tensor reduction answers in its elements' own type (design principles 7.3), so
         // the device accumulates in f64 and rounds into the annotation once: the reduction kernel
         // casts its f64 accumulator to the node's dtype, and `mean_all` divides by the count
@@ -1357,8 +1363,8 @@ class Compiler {
         // A position is a tensor of indices, so an i64 result is as statically known as an f32 one.
         // The node carries the element type it was inferred with; nothing is read at f32 width.
         const bool positionalResult = kind == Kind::PositionReduction;
-        const bool carriesInteger =
-            kind == Kind::View || kind == Kind::Reshape || kind == Kind::AliasConversion;
+        const bool carriesInteger   = kind == Kind::View || kind == Kind::Reshape ||
+                                      kind == Kind::AliasConversion || kind == Kind::Take;
         const bool supportedType = result.dtype == ty::TypeCode::Int64
                                        ? positionalResult || carriesInteger
                                        : !positionalResult && result.dtype == ty::TypeCode::Float32;
@@ -1371,6 +1377,15 @@ class Compiler {
             .op    = std::string(opcode),
             .shape = tensor::extentsOf(*result.shape),
             .dtype = *dtypeOfElementType(*result.dtype)};
+        if (kind == Kind::Take) {
+            if (args.size() != 2 || !indexed)
+                throw UnsupportedComputation(
+                    "take requires a concrete core index instance",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+            n.inputs = {tensorValue(args[0]), tensorValue(args[1])};
+            return {.type = *inferred, .tensor = append(std::move(n))};
+        }
         if (kind == Kind::SumTo) {
             n.inputs = {tensorValue(args.at(0))};
             if (program.nodes[n.inputs[0]].shape == n.shape)

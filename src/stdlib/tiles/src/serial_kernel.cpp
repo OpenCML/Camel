@@ -243,4 +243,93 @@ KernelBody serialBody(const Program &p, Launch &launch) {
     validateBody(kernel);
     return kernel;
 }
+
+size_t launchWorkItems(const Program &p, const Launch &launch) {
+    const auto &root = p.nodes.at(launch.node);
+    // A zero-width take still has to check every index in its first dimension.
+    return root.op == "take" ? std::max(launch.elements, static_cast<size_t>(root.shape.at(0)))
+                             : launch.elements;
+}
+
+KernelBody takeBody(const Program &p, Launch &launch) {
+    const auto &root     = p.nodes.at(launch.node);
+    const auto geometry  = takeGeometry(p, root);
+    const auto inputRows = static_cast<int64_t>(geometry.inputRows);
+    const auto source = root.inputs.at(0), indices = root.inputs.at(1);
+    const auto item      = IndexExpr::variable("k_item");
+    const auto width     = IndexExpr(geometry.rowWidth);
+    const auto row       = geometry.rowWidth ? item / width : item;
+    const auto column    = geometry.rowWidth ? item % width : IndexExpr(0);
+    const auto zero      = ScalarValue{root.dtype, 0};
+    const auto indexZero = ScalarValue::i64(0);
+    const auto selected  = ScalarExpr::symbol("k_selected", DType::I64);
+    const auto candidate = ScalarExpr::symbol("k_candidate", DType::I64);
+    const auto found     = ScalarExpr::symbol("k_found", ScalarType::I32);
+
+    KernelBody kernel;
+    kernel.faultSlot = p.nodes.size();
+    for (size_t id = 0; id < p.nodes.size(); ++id)
+        kernel.buffers.push_back(
+            {MemorySpace::Global,
+             p.nodes[id].dtype,
+             id,
+             elements(p.nodes[id].shape),
+             id == launch.node});
+
+    // Only the lane that wins the fault slot scans. Its own row is invalid, so no row after it
+    // can be the first bad one. The good path does one checked load per element.
+    Block readEarlier{
+        Load{"k_candidate", {indices, IndexExpr::variable("k_scan"), Predicate(true)}, indexZero},
+        CheckedIndex{
+            "k_unused_candidate_row",
+            candidate,
+            inputRows,
+            {},
+            {Assignment{"k_bad_index", candidate},
+             Assignment{"k_found", ScalarExpr::literal(ScalarValue::i32(1))}}}};
+    const auto notFound = ScalarExpr::literal(ScalarValue::i32(0));
+    ReportFault fault{
+        static_cast<uint32_t>(launch.node),
+        {ScalarBinding{"k_bad_index", selected},
+         ScalarBinding{"k_found", notFound},
+         Loop{
+             "k_scan",
+             IndexExpr(0),
+             row,
+             1,
+             {Conditional{
+                 ScalarPredicate{ScalarCompare::Equal, found, notFound},
+                 std::move(readEarlier)}}},
+         StoreFaultIndex{ScalarExpr::symbol("k_bad_index", DType::I64)}}};
+
+    Block inBounds, otherwise;
+    if (geometry.rowWidth) {
+        const auto address = IndexExpr::variable("k_source_row") * width + column;
+        inBounds           = {
+            Load{"k_value", {source, address, Predicate(true)}, zero},
+            Store{{launch.node, item, Predicate(true)}, ScalarExpr::symbol("k_value", root.dtype)}};
+        otherwise = {
+            Conditional{Predicate::equal(column, IndexExpr(0)), {std::move(fault)}},
+            Store{{launch.node, item, Predicate(true)}, ScalarExpr::literal(zero)}};
+    } else {
+        otherwise.push_back(std::move(fault));
+    }
+    const auto begin =
+        IndexExpr::variable("block_x") * IndexExpr(launch.blockX) + IndexExpr::variable("thread_x");
+    kernel.statements.push_back(
+        Loop{
+            "k_item",
+            begin,
+            IndexExpr(launchWorkItems(p, launch)),
+            size_t(launch.blockX) * launch.gridX,
+            {Load{"k_selected", {indices, row, Predicate(true)}, indexZero},
+             CheckedIndex{
+                 "k_source_row",
+                 selected,
+                 inputRows,
+                 std::move(inBounds),
+                 std::move(otherwise)}}});
+    validateBody(kernel);
+    return kernel;
+}
 } // namespace camel::tiles::kernel

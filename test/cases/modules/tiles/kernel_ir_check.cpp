@@ -4,13 +4,14 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 16, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 02, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
 // Structural mutation tests for physical kernel types, scopes and convergence.
 #include "tiles/internal/kernel_ir.h"
 #include "tiles/internal/codegen_cache.h"
+#include "tiles/internal/serial_execute.h"
 #include "tiles/program.h"
 #include "tiles/internal/regions.h"
 #include "camel/core/operator_table.h"
@@ -258,6 +259,25 @@ void checkKernelIR() {
     faultBad=fault;faultBad.statements.push_back(Barrier{});rejected(faultBad,"reconvergence proof");
     faultBad=fault;faultBad.statements.push_back(Conditional{ScalarPredicate{ScalarCompare::Equal,x,zero},{}});rejected(faultBad,"comparison type mismatch");
     faultBad=fault;faultBad.statements.push_back(Conditional{ScalarPredicate{ScalarCompare::Less,ScalarExpr::symbol("k_missing",DType::F64),f64zero},{}});rejected(faultBad,"unbound scalar");
+
+    constexpr int64_t badValue = -9007199254740993LL;
+    const auto badIndex = ScalarExpr::literal(ScalarValue::i64(badValue));
+    KernelBody indexedFault{
+        {},
+        {CheckedIndex{
+             "k_address", badIndex, 3, {}, {ReportFault{0, {StoreFaultIndex{badIndex}}}}},
+         ReportFault{0, {StoreFaultIndex{ScalarExpr::literal(ScalarValue::i64(7))}}}},
+        0};
+    validateBody(indexedFault);
+    const auto run = serialExecute(indexedFault, {2, 1, 1, 1}, {});
+    if (!run.faulted || run.fault != 0 || run.faultIndex != badValue)
+        throw std::runtime_error("the first winning report did not preserve the i64 index");
+    faultBad = indexedFault;
+    faultBad.statements.push_back(ReportFault{1});
+    rejected(faultBad, "multiple sources");
+    faultBad = indexedFault;
+    faultBad.statements.push_back(StoreFaultIndex{badIndex});
+    rejected(faultBad, "requires a winning report");
     std::cout<<"tiles kernel faults: IEEE conditions, resources and early-exit convergence passed\n";
     std::cout<<"tiles kernel bodies: scopes, typed memory and uniform barriers passed\n";
 }

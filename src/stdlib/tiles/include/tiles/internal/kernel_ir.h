@@ -63,16 +63,26 @@ struct Conditional {
     // Both arms have independent lexical scopes and share the incoming bindings.
     Block otherwise;
 };
+// Keep the check in the address conversion: only the success block can use the unsigned index.
+struct CheckedIndex {
+    std::string name;
+    ScalarExpr value;
+    int64_t extent;
+    Block inBounds, otherwise;
+};
 struct Barrier {};
-// Device faults use a separately declared unsigned status word. Smaller source
-// ordinals win; reporting and termination are separate structured operations.
+// A fault ordinal competes for the status record. Only the winning lane runs onWin.
 struct ReportFault {
     uint32_t source;
+    Block onWin;
+};
+struct StoreFaultIndex {
+    ScalarExpr value;
 };
 struct Return {};
 struct Statement : std::variant<
                        IndexBinding, ScalarBinding, Assignment, Load, Store, Loop, Conditional,
-                       Barrier, ReportFault, Return> {
+                       CheckedIndex, Barrier, ReportFault, StoreFaultIndex, Return> {
     using variant::variant;
 };
 struct KernelBody {
@@ -100,5 +110,7 @@ KernelBody loopBody(const Program &program, Launch &launch);
 void validateLoopRegion(const Program &program, const Node &node);
 KernelBody parallelMaxBody(const Program &program, Launch &launch);
 KernelBody serialBody(const Program &program, Launch &launch);
+size_t launchWorkItems(const Program &program, const Launch &launch);
+KernelBody takeBody(const Program &program, Launch &launch);
 KernelBody matmulBody(const Program &program, Launch &launch);
 } // namespace camel::tiles::kernel

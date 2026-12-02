@@ -60,8 +60,8 @@ class Thread {
   public:
     Thread(
         const KernelBody &body, std::vector<SerialBuffer> &buffers,
-        std::vector<SerialWrite> &writes, uint32_t &fault)
-        : body(body), buffers(buffers), writes(writes), fault(fault) {}
+        std::vector<SerialWrite> &writes, uint32_t &fault, std::optional<int64_t> &faultIndex)
+        : body(body), buffers(buffers), writes(writes), fault(fault), faultIndex(faultIndex) {}
 
     void run(const Index &start) {
         index = start;
@@ -73,6 +73,7 @@ class Thread {
     std::vector<SerialBuffer> &buffers;
     std::vector<SerialWrite> &writes;
     uint32_t &fault;
+    std::optional<int64_t> &faultIndex;
     Index index;
     Registers registers;
     bool returned = false;
@@ -146,13 +147,29 @@ class Thread {
         block(taken ? s.body : s.otherwise);
     }
 
+    void execute(const CheckedIndex &s) {
+        const int64_t value = s.value.evaluate(bindings()).asI64();
+        if (value >= 0 && value < s.extent) {
+            index.insert_or_assign(s.name, static_cast<uint64_t>(value));
+            block(s.inBounds);
+        } else {
+            block(s.otherwise);
+        }
+    }
+
     // A serial run executes one thread to completion before the next, so a barrier is already
     // satisfied: there is no other thread between the store before it and the load after it.
     void execute(const Barrier &) {}
 
     void execute(const ReportFault &s) {
-        fault = fault == 0 || s.source < fault ? s.source : fault;
+        if (s.source < fault) {
+            fault = s.source;
+            faultIndex.reset();
+            block(s.onWin);
+        }
     }
+
+    void execute(const StoreFaultIndex &s) { faultIndex = s.value.evaluate(bindings()).asI64(); }
 
     void execute(const Return &) { returned = true; }
 
@@ -230,6 +247,7 @@ SerialRun serialExecute(
     }
     SerialRun run;
     run.buffers = std::move(buffers);
+    run.fault   = UINT32_MAX;
     for (unsigned by = 0; by < grid.gridY; ++by)
         for (unsigned bx = 0; bx < grid.gridX; ++bx)
             for (unsigned ty = 0; ty < grid.blockY; ++ty)
@@ -241,11 +259,13 @@ SerialRun serialExecute(
                         {"thread_x", tx},
                         {"thread_y", ty},
                         {"thread_z", 0}};
-                    Thread thread(body, run.buffers, run.writes, run.fault);
+                    Thread thread(body, run.buffers, run.writes, run.fault, run.faultIndex);
                     thread.run(index);
                     ++run.threads;
                 }
-    run.faulted = run.fault != 0;
+    run.faulted = run.fault != UINT32_MAX;
+    if (!run.faulted)
+        run.fault = 0;
     return run;
 }
 } // namespace camel::tiles::kernel

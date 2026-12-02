@@ -13,6 +13,17 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "take_rows"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/take_rows.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["take: 8 input cases passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
 name = "i64_slice_resident_roundtrip"
 kind = "behavior"
 case = "../../cases/modules/tiles/i64_slice_resident.cml"
@@ -1188,7 +1199,7 @@ tool = "python"
 case = "../../cases/modules/tiles/async_submission.py"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
+expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles async take: wait and ready preserve the first invalid i64 index on empty rows", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1726,3 +1737,26 @@ compare_to = "devices.ordinal_runs_on_device_zero"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "take_wait_only_reports_fault"
+desc = "The sync block waits for an out-of-bounds take whose result has no data reader."
+kind = "negative"
+case = "../../cases/modules/tiles/take_wait_only.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "index=9", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::IndexOutOfRange", "Index 9 is out of range for the first dimension of the input tensor of length 3", "let _ = take(xs, indices)"]
+expect_stdout_not_contains = ["after take"]
+timeout_ms = 60000
+
+[[tests]]
+name = "take_wait_only_valid_continues"
+desc = "A valid take whose result is discarded leaves the following sync statement reachable."
+kind = "behavior"
+case = "../../cases/modules/tiles/take_wait_only.cml"
+args = ["--devices", "0", "--arg", "index=1", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["after take"]
+timeout_ms = 60000

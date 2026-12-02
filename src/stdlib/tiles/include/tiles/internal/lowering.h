@@ -37,6 +37,7 @@ enum class LoweringKind {
     SumTo,
     AliasConversion,
     View,
+    Take,
     Fill,
     MatmulGradient,
     Unary,

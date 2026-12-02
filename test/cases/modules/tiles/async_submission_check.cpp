@@ -4,11 +4,13 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 02, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
 // Execute real asynchronous native chains without publishing pending Camel values.
+#include "camel/core/error/runtime.h"
+#include "camel/core/operator_table.h"
 #include "tiles/device.h"
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_submission.h"
@@ -168,6 +170,63 @@ void testFaultChain() {
     std::cout << "tiles async faults: two identity consumers preserve ancestor failures passed\n";
 }
 
+void testTakeFaultCompletion() {
+    constexpr int64_t count = 1025;
+    std::vector<int64_t> indices(count, 0);
+    indices[1]   = -9007199254740995LL;
+    indices[768] = 9007199254740993LL;
+
+    // No element can be gathered from a zero-width row, but all indices must be checked.
+    // Both bad indices fit i64. They differ in sign and may be visited by different CUDA blocks.
+    Program p;
+    p.nodes = {
+        {.op = "input", .shape = {3, 0}, .dtype = DType::I64},
+        {.op = "input", .shape = {count}, .integerData = std::move(indices), .dtype = DType::I64},
+        {.op = "take", .shape = {count, 0}, .inputs = {0, 1}, .dtype = DType::I64}};
+    namespace sem = camel::core::sem;
+    const std::string uri = "tilestest:async_take";
+    sem::OperatorSemantics declaration{.key = sem::OperatorKey::of(uri)};
+    declaration.faults = std::vector<sem::FaultSpec>{{sem::FaultKind::IndexOutOfRange, 1}};
+    auto &table = camel::core::OperatorTable::instance();
+    const auto id = table.intern(uri);
+    table.declareSemantics(uri, declaration);
+    p.contracts.push_back({.uri = uri, .key = declaration.key, .declaration = table.semantics(id)});
+    auto &take = p.nodes.back();
+    take.semantic = 0;
+    auto &map = take.indexing.emplace();
+    const auto row = map.exprs.dim(0), column = map.exprs.dim(1);
+    map.domain.params = {{.name = "source_rows", .operand = 0, .axis = 0, .value = 3}};
+    map.domain.dims = {{"row", map.exprs.constant(count), sem::DimRole::Parallel},
+                       {"column", map.exprs.constant(0), sem::DimRole::Parallel}};
+    map.norm = {{.kind = sem::AccessKind::Indirect, .coords = {sem::kNoExpr, column},
+                 .onInvalid = sem::OnInvalid::Fault,
+                 .indirect = sem::Indirect{.indexOperand = 1, .indexCoords = {row}, .axis = 0}},
+                {.kind = sem::AccessKind::Affine, .coords = {row}}};
+    map.output.coords = {row, column};
+    p.outputs = {2};
+    auto gather = submitProgram(generated(std::move(p)));
+    auto consumer = submitProgram(generated(identity(gather.outputs.at(0))));
+    gather.outputs.clear();
+    gather.completion.reset();
+
+    const auto expectFirstIndex = [](auto observe) {
+        try {
+            observe();
+        } catch (const camel::core::error::RuntimeFault &fault) {
+            require(fault.diag() == camel::core::error::RuntimeDiag::IndexOutOfRange,
+                    "take completion reported the wrong fault");
+            const std::vector<std::string> expected = {
+                "-9007199254740995", "the first dimension of the input tensor", "3"};
+            require(fault.formatArgs() == expected, "take completion lost the first bad index or extent");
+            return;
+        }
+        throw std::runtime_error("take completion did not report its ancestor's bounds fault");
+    };
+    expectFirstIndex([&] { consumer.completion->wait(); });
+    expectFirstIndex([&] { (void)consumer.completion->ready(); });
+    std::cout << "tiles async take: wait and ready preserve the first invalid i64 index on empty rows\n";
+}
+
 // Function-pointer probes apply only to this test's private Backend. Each thread
 // explicitly binds its probe; no process/shared-backend API is changed.
 struct CleanupProbe {
@@ -236,18 +295,21 @@ void testOwnershipAndFaultWithoutOutputs() {
         return backend->module("extern \"C\" __global__ void fault_probe(unsigned* p){*p=17;}");
     }();
     std::weak_ptr<Compiled> moduleLifetime       = module.compiled;
-    auto program                                 = std::make_shared<const Program>();
+    Program faultProgram;
+    faultProgram.nodes.resize(18);
+    faultProgram.nodes.back().op = "scalar_div";
+    auto program = std::make_shared<const Program>(std::move(faultProgram));
     std::weak_ptr<const Program> programLifetime = program;
     auto marker                                  = std::make_shared<int>(42);
     std::weak_ptr<int> ownerLifetime             = marker;
     auto resources                               = std::make_unique<Resources>(backend);
-    auto fault                                   = resources->allocate(sizeof(unsigned));
-    auto initial = static_cast<unsigned *>(resources->allocateHost(sizeof(unsigned)));
-    *initial     = UINT_MAX;
+    auto fault = resources->allocate(sizeof(kernel::FaultRecord));
+    auto initial = static_cast<kernel::FaultRecord *>(resources->allocateHost(sizeof(kernel::FaultRecord)));
+    *initial = {};
     {
         Current current(api, backend->context);
         api.check(
-            api.cuMemcpyHtoDAsync(fault, initial, sizeof(unsigned), resources->stream),
+            api.cuMemcpyHtoDAsync(fault, initial, sizeof(*initial), resources->stream),
             "initialize pending scalar fault");
         CUfunction kernel;
         api.check(
@@ -323,6 +385,7 @@ int main() {
         runMemoryPoolChecks();
         testNativeChain();
         testFaultChain();
+        testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();
         testAsyncFailuresAndConcurrency();
         return 0;

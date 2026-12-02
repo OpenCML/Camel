@@ -10,6 +10,7 @@
 #ifdef CAMEL_TILES_CUDA
 #include "tiles/device.h"
 #include "tiles/internal/cuda_resources.h"
+#include "tiles/internal/kernel_fault.h"
 #include <condition_variable>
 #include <exception>
 #include <mutex>
@@ -32,7 +33,7 @@ class Submission final : public DeviceCompletion {
     mutable std::vector<std::shared_ptr<void>> owners_;
     mutable State state_ = State::Open;
     bool recorded_       = false;
-    unsigned *faultHost_ = nullptr;
+    kernel::FaultRecord *faultHost_ = nullptr;
     mutable std::exception_ptr failure_;
 
     // Only one caller finalizes. No submission mutex is held while visiting

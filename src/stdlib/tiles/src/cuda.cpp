@@ -30,6 +30,7 @@
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_resources.h"
 #include "tiles/internal/cuda_submission.h"
+#include "tiles/internal/kernel_ir.h"
 
 namespace camel::tiles {
 using namespace cuda_detail;
@@ -38,7 +39,8 @@ namespace {
 // Allocation and the host-only shortcut must inspect owned bodies as well.
 bool programMayFault(const Program &program) {
     return std::any_of(program.nodes.begin(), program.nodes.end(), [](const Node &node) {
-        return node.op == "scalar_div" || (node.loop && programMayFault(node.loop->body));
+        return node.op == "scalar_div" || node.op == "take" ||
+               (node.loop && programMayFault(node.loop->body));
     });
 }
 
@@ -191,7 +193,7 @@ class DeviceRun {
     std::vector<void *> hostInputs;
     CUdeviceptr table;
     CUdeviceptr fault = 0;
-    void *clearFault  = nullptr;
+    kernel::FaultRecord *clearFault = nullptr;
 
   public:
     DeviceRun(
@@ -225,9 +227,10 @@ class DeviceRun {
             } else if (p.storage.slots[id] != SIZE_MAX)
                 pointers[id] = allocations[p.storage.slots[id]];
         if (programMayFault(p)) {
-            fault                                = resources.allocate(sizeof(unsigned));
-            clearFault                           = resources.allocateHost(sizeof(unsigned));
-            *static_cast<unsigned *>(clearFault) = UINT_MAX;
+            fault = resources.allocate(sizeof(*clearFault));
+            clearFault =
+                static_cast<kernel::FaultRecord *>(resources.allocateHost(sizeof(*clearFault)));
+            *clearFault = {};
             pointers.push_back(fault);
         }
         table                   = resources.allocate(pointers.size() * sizeof(CUdeviceptr));
@@ -286,8 +289,8 @@ class DeviceRun {
     void upload(bool complete = true) {
         if (fault)
             api.check(
-                api.cuMemcpyHtoDAsync(fault, clearFault, sizeof(unsigned), resources.stream),
-                "clear scalar fault");
+                api.cuMemcpyHtoDAsync(fault, clearFault, sizeof(*clearFault), resources.stream),
+                "clear kernel fault");
         for (size_t id = 0; id < program.nodes.size(); ++id) {
             const auto &n = program.nodes[id];
             if (hostInputs[id]) {
@@ -309,7 +312,7 @@ class DeviceRun {
         void *args[] = {&table};
         for (size_t i = 0; i < program.launches.size(); ++i) {
             const auto &s = program.launches[i];
-            if (!s.elements)
+            if (!kernel::launchWorkItems(program, s))
                 continue;
             if (s.implementation == "cublas_bf16") {
                 mixedGemm->run(program, program.nodes[s.node], pointers);
@@ -340,10 +343,9 @@ class DeviceRun {
             profile_hooks::synchronise("tiles stream");
         }
         if (fault) {
-            unsigned node;
-            api.check(api.cuMemcpyDtoH(&node, fault, sizeof(node)), "read scalar fault");
-            if (node != UINT_MAX)
-                throw std::runtime_error("division by zero at Tiles node " + std::to_string(node));
+            kernel::FaultRecord status;
+            api.check(api.cuMemcpyDtoH(&status, fault, sizeof(status)), "read kernel fault");
+            kernel::checkFault(program, status);
         }
     }
     std::vector<std::byte> download() {

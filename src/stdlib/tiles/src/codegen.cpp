@@ -40,6 +40,8 @@ void kernel::emitCUDA(Program &p) {
             if (!region)
                 throw std::runtime_error("invalid row region");
             code << emitBody(rowBody(p, *region, launch));
+        } else if (launch.implementation == "take") {
+            code << emitBody(takeBody(p, launch));
         } else if (n.op == "loop") {
             code << emitBody(loopBody(p, launch));
         } else if (n.op.starts_with("scalar_")) {

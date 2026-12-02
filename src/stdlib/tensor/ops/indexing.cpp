@@ -335,6 +335,32 @@ std::optional<IndexedInstance> permuteIndexing(const InferContext &ctx) {
     return permuted(*in, axes, 1);
 }
 
+/// `take` reads the index list along the first output axis and uses each value as a source
+/// row. The source-row extent is declared even for an empty row: the entry fault on a bad
+/// index still applies.
+std::optional<IndexedInstance> takeIndexing(const InferContext &ctx) {
+    const auto data    = shapeOf(ctx, 0);
+    const auto indices = shapeOf(ctx, 1);
+    if (!data || data->empty() || !indices || indices->size() != 1)
+        return std::nullopt;
+
+    IndexBuilder b;
+    b.extent(0, 0, data->front());
+    std::vector<ExprId> coords{b.dim(b.extent(1, 0, indices->front()))};
+    for (size_t axis = 1; axis < data->size(); ++axis)
+        coords.push_back(b.dim(b.extent(0, axis, (*data)[axis])));
+    auto source     = coords;
+    source.front()  = kNoExpr;
+    b.instance.norm = {
+        {.kind      = AccessKind::Indirect,
+         .coords    = std::move(source),
+         .onInvalid = OnInvalid::Fault,
+         .indirect  = Indirect{.indexOperand = 1, .indexCoords = {coords.front()}, .axis = 0}},
+        IndexBuilder::affine({coords.front()}),
+    };
+    return b.finish(std::move(coords));
+}
+
 /**
  * slice(t, axis, start, end, step = 1, written = 3): the core's own slice node -- `:op/slice_sub`
  * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 5.4),
@@ -978,6 +1004,7 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         t.emplace("unsqueeze", Indexing{unsqueezeIndexing, {}});
         t.emplace("broadcast_like", Indexing{broadcastLikeIndexing, {}});
         t.emplace("expand_axis", Indexing{expandAxisIndexing, {}});
+        t.emplace("take", Indexing{takeIndexing, {}});
 
         // sum and mean of everything: f32 elements are added in f64 and rounded into the
         // element type once; int64 and bool elements exactly in int64, wrapping (design

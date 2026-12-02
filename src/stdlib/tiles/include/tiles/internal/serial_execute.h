@@ -14,6 +14,7 @@
 #include "tiles/internal/kernel_ir.h"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,11 +46,12 @@ struct SerialWrite {
 struct SerialRun {
     std::vector<SerialBuffer> buffers;
     std::vector<SerialWrite> writes;
-    /// Threads that executed the body, and the first fault source a thread reported (0 when none):
-    /// a serial run is a reading, so it reports the fault instead of failing the caller's process.
+    /// Threads that executed the body and the winning fault, if any. Source zero is valid when
+    /// `faulted` is true. Index faults also carry the original signed index.
     size_t threads = 0;
     bool faulted   = false;
     uint32_t fault = 0;
+    std::optional<int64_t> faultIndex;
 };
 
 /// Runs `body` on the host with `grid`, writing into `buffers` (which must match the body's buffers

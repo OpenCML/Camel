@@ -255,6 +255,10 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
         t.emplace("slice", layout("the elements start, start + step, ... before stop of one axis"));
         t.emplace("broadcast_like", layout("the elements repeated along broadcast axes"));
         t.emplace("expand_axis", layout("the elements repeated along a reduced axis"));
+        auto take = layout(
+            "checks the indices in order, then copies the named first-axis rows in that order");
+        take.faults = std::vector<FaultSpec>{{FaultKind::IndexOutOfRange, 1}};
+        t.emplace("take", std::move(take));
         return t;
     }();
     return table;
