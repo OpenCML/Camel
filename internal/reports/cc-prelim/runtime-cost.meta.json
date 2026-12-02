@@ -3,24 +3,33 @@
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
   "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
   "units": "ns for the commit rows, counts for the count rows, ratio elsewhere",
-  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "tree": "28d89986de for item 3 (this batch); 0e32202727057cc1a68fc3a601f3895aa87c06b3 for items 1-2 (the 06:24 window, unchanged)",
   "binary_sha256_16": "243c52618bbb34f8 (the commit rows)",
   "filled": [
     "items 1 and 2 at 10^2..10^5 (eight cells, from the quiet window of 06:24)",
-    "the program-level commit counts at 10^2..10^6"
+    "the program-level commit counts at 10^2..10^6",
+    "item 3 (version survival): graph_versions_max/final, graph_collections, graph_sweep_ms on tree 28d89986de at the build host",
+    "the non-measurement cells of every row (unit, reps, take): a prescribed repetition count and statistic where the reading waits for the window, and `absent:` plus its reason where no reading exists"
   ],
   "empty": {
-    "items 1/2 at 10^6": "waits for the 17:00 window; the file says so in the cell",
-    "items 3-8": "no reading in this batch"
+    "value, row 10 (1/2 commit 10^6 nodes)": "absent: the 10^6 commit cost waits for the 17:20 quiet window; the command is in the row's meta cell (e8-commit-cost.mjs --sizes 1000000 --reps 5)",
+    "value, rows 13-15 (items 4, 5 and 6)": "absent: all three are timing rows; each names its command and program in the meta cell and is re-taken in the 17:20 window",
+    "value, row 16 (items 7/8 front end share)": "absent: the instrument is missing -- std::profile does not print a front-end stage line yet, so the reading cannot be taken in any window",
+    "value, row 17 (total share)": "absent: it is the sum of items 3-6, so it waits for rows 12-15",
+    "reps, row 11": "absent: a count the program prints once is not a statistic, so it has no repetition",
+    "take, row 10 and rows 13-15": "the statistic is prescribed (median of 4 after the warm-up, reps 5) even though the number is absent: the window run repeats it, so the take is known before the reading",
+    "take, rows 16-17": "absent: no reading exists, so no statistic is taken"
   },
   "sources": [
     "internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
-    "D:\\Temp\\2026-12-02-program-commit-cost.cn.md sec.2 (program-level counts)"
+    "D:\\Temp\\2026-12-02-program-commit-cost.cn.md sec.2 (program-level counts)",
+    "benchmarks/cc/probes/v1_version_live.cml, its header names the exact command (item 3); run of 2026-12-02 on the build host, output kept at /tmp/v1-version-live.log on tangshan88"
   ],
   "window": "2026-12-02 06:24:23 -> 06:24:37, one camel.exe, gate _Total 12.3 % at start, three samples 25.0/16.7/8.9 % after; not pinned, no -t",
   "timing": "in-program time::timed spans around open, edit, commit (A) and open, edit, abort (B); cost = median(A) - median(B) after the first repetition; the driver load gauge column is blank by decision",
   "commands": [
-    "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 100,1000,10000,100000 --reps 5 --camel <bin> --out <csv>"
+    "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 100,1000,10000,100000 --reps 5 --camel <bin> --out <csv>",
+    "camel --gc graph_mb=1 benchmarks/cc/probes/v1_version_live.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm  (item 3, counters)"
   ],
   "columns_from": "internal/plans/paper-data-mock/runtime-cost.csv (names and order only; the mock rows are invented and no number is taken from them)",
   "rows": 16,
@@ -30,5 +39,79 @@
   "implementation": {
     "std::nvm": "the node VM of that tree; the commit spans are measured inside the program with time::timed",
     "std::profile": "the profile build counters of that tree; the default build compiles the commit-check counter path out, which is why the counts here come from the program itself"
-  }
+  },
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
+  "reading_item3": {
+    "tree": "28d89986de",
+    "machine": "build host tangshan88 (ssh 88zjwei), load(1m) 12.7 at start",
+    "window": "window=prelim-not-quiet: counters are load-insensitive, so the build host is allowed (contract section 3)",
+    "command": "camel --gc graph_mb=1 benchmarks/cc/probes/v1_version_live.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm",
+    "read": "the exit report spaces line",
+    "values": {
+      "graph_versions_max": 44,
+      "graph_versions_final": 44,
+      "graph_collections": 19,
+      "graph_sweep_ms": 122.161,
+      "graph_programs_max": 5,
+      "graph_programs_final": 5
+    },
+    "program": "benchmarks/cc/probes/v1_version_live.cml; prints v1 rounds=10000 total=57500.000000",
+    "graph_versions_live_max": {
+      "value": null,
+      "reason": "the pin's spaces line has no such counter: it prints graph_versions_max and graph_versions_final (the versions marked alive, i.e. reachable, which is the bounded quantity) but not the count of versions still held in the graph space with garbage not yet collected",
+      "where_it_exists": "the integration tip since 5709bcf07648 (\"mm: count the versions a graph space holds where they are bound and freed\", followed by dc5dfc68cfb1): src/kernel/core/mm/mm.cpp:453-454 prints graph_versions_live_max and graph_versions_live_final in the spaces line, so both live counts are on the tip and no longer on an unmerged branch. The binary this batch's item-3 reading used predates them.",
+      "when_it_is_read": "after 16:40, when a binary that carries the counter is available (or at 15:20 if a 28d89986de build appears); the tree of that read is recorded then and the pin stays the pin. The 13:10 workstation window runs 2e9c7ee4f1, which has no such counter, so it cannot fill them.",
+      "not_written_as_a_guess": "the growth the decision note describes (one version per round, 1.89 KB per round, against a 64 MB threshold, so about 3.4e4 at the threshold) is arithmetic on that note, not a reading, so it stays out of the CSV"
+    },
+    "note": "max 44 and final 44: the versions do not fall back after the run; the counters alone say how many stay live, not who pins them"
+  },
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
+  },
+  "reps": "5 for the commit rows (items 1-2, `reps=5`); 1 run for the counters (item 3, load-insensitive)",
+  "take": "commit rows: median of 4 after the warm-up (the file says so in `take`); item 3: the exit report's spaces line, one run",
+  "deferred_cells": [
+    {
+      "cells": "row 10 value",
+      "window": "17:20-18:00",
+      "command": "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 1000000 --reps 5 --camel <bin> --out <csv>, one run per --commit-check tier",
+      "unit": "ns"
+    },
+    {
+      "cells": "row 13 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/probes/v1_version_live.cml std::profile gc_stats=1 (exec:plan and fvm:bytecode lines)",
+      "unit": "ms/version"
+    },
+    {
+      "cells": "row 14 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm (chain_ns / step_ns)",
+      "unit": "ratio"
+    },
+    {
+      "cells": "row 15 value",
+      "window": "17:20-18:00",
+      "command": "camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm (chain_ns / the timed main body)",
+      "unit": "ratio"
+    }
+  ],
+  "empty_reasons": {
+    "row 16": "the instrument is missing, not the window: std::profile needs a per-front-end line before this can be read",
+    "row 17": "depends on rows 12-15, so it is filled after them",
+    "absent form": "`absent: <reason>` is written in the cell itself, so a reader of the CSV alone sees why the number is not there"
+  },
+  "cited_readings": [
+    "rows 2-9: internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
+    "row 11: the program's own prints (program-level counts), 2026-12-02",
+    "row 12: benchmarks/cc/probes/v1_version_live.cml at tree 28d89986de on the build host, counters only"
+  ]
 }
