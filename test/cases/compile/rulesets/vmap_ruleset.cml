@@ -7,7 +7,7 @@
  * pins it: `vmap(f)(xs)` on the batch and `xs->map(f)` written out row by row are the same numbers,
  * bit for bit, because they are the same arithmetic -- only the writing differs.
  */
-import { map, vmap } from array
+import { vmap } from array
 import { lift } from rulesets.vmap
 
 func f(x: f32) => f32 {

@@ -67,7 +67,7 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.graph_comprehension"
-desc = "The graph of `[x * x for x in xs if x % 2 == 0]`, against the golden graph of the next test."
+desc = "The graph of `[x * x for x in xs if x % 2 == 0]`: one repetition node and no call of a library function."
 case = "../../../cases/consistency/comprehension/graph_comprehension.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
@@ -76,12 +76,12 @@ golden = "golden/comprehension_graph.dot"
 
 [[tests]]
 name = "comprehension.graph_written_out"
-desc = "The graph of `xs->filter<(x: int) => x % 2 == 0>->map<(x: int) => x * x>`: the same golden graph."
+desc = "The graph of the written-out chain `xs->filter<..>->map<..>`: the two library calls, each its own instance, where the comprehension above is one repetition node."
 case = "../../../cases/consistency/comprehension/graph_written_out.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/comprehension_graph.dot"
+golden = "golden/comprehension_written_out_graph.dot"
 
 [[tests]]
 name = "comprehension.err_not_an_array"

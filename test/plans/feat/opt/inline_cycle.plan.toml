@@ -101,13 +101,13 @@ verify_script = """
 #      a reason unrelated to what this plan was written to guard.
 #
 # What is still guardable is the half that is live: the pair inlines at all. The two entries below
-# read that number -- `direct_calls` 24 with no pass and 3 under the pair.
+# read that number -- `direct_calls` 30 with no pass and 3 under the pair.
 # Slow layer: over the 2 s the fast layer allows -- 2.50 s of
 # child wall clock.
 tier = "slow"
 [[tests]]
 name = "inline_cycle.within_call_no_pass"
-desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 24 direct calls -- the number the entry below must move. This is the reading that is still alive in this shape; the place decision that was added is not on this program's path (see the note above). What made this half legal had to change with the rule: the closure used to write `v37`, which the withdrawn state rule allowed and `ClosureAssignsCapturedName` (0x03000213) refuses, so the write is now the line before the closure is made and the closure only reads `v37`. The value is the same and so are both readings (sixteen lines, 24 direct calls)."
+desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 30 direct calls -- the number the entry below must move. This is the reading that is still alive in this shape; the place decision that was added is not on this program's path (see the note above). What made this half legal had to change with the rule: the closure used to write `v37`, which the withdrawn state rule allowed and `ClosureAssignsCapturedName` (0x03000213) refuses, so the write is now the line before the closure is made and the closure only reads `v37`. The value is the same and so are both readings (sixteen lines, 30 direct calls: the library functions map, filter and foreach are calls of their own, written in Camel)."
 kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline_within_call.cml"
 args = ["${case}", "std::stats", "std::nvm"]
@@ -118,7 +118,7 @@ verify_script = """
     const m = out.match(/GRAPH_STATS (\{[^}]*\})/)
     assert(m, 'the stats line is printed: ' + out)
     const stats = JSON.parse(m[1])
-    assert(stats.direct_calls === 24, 'no pass: 24 direct calls read, got ' + stats.direct_calls)
+    assert(stats.direct_calls === 30, 'no pass: 30 direct calls read, got ' + stats.direct_calls)
     const lines = out.split('\n').filter((l) => l.length && !l.startsWith('GRAPH_STATS'))
     assert(lines.length === 16, 'the program prints its sixteen lines, read ' + lines.length)
 }

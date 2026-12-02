@@ -24,4 +24,4 @@ kind = "behavior"
 case = "../../../cases/compile/var_param_function/called_with_values.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
-expect_stderr_contains = ["must be given a variable", "an operator calls a function argument with values"]
+expect_stderr_contains = ["must be given a variable", "calls a function argument with values"]

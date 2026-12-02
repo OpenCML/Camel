@@ -5,7 +5,6 @@
  * batched -- the transform still asks `rulesets.vmap` for every primitive of `f`, and the same rule
  * names the function it calls.
  */
-import { map } from array
 import rulesets.vmap
 import { vmap } from transforms
 

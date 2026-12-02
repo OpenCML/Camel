@@ -296,12 +296,12 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 [[tests]]
 name = "limit.map.fits"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "Limit 100, recursion inside a map element (one more call open): depth(98) runs."
+desc = "Limit 100, recursion inside a map element (the library function and the element function are open calls): depth(97) runs."
 case = "../../../cases/consistency/limits/depth_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-envs = ["N=98"]
+envs = ["N=97"]
 expect_exit = 0
-expect_stdout_starts_with = "start\n[98, 3, 1]\ndone\n"
+expect_stdout_starts_with = "start\n[97, 3, 1]\ndone\n"
 
 [[tests]]
 name = "limit.map.exceeds"
@@ -381,11 +381,11 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 [[tests]]
 name = "limit.default.map"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "The default limit inside a map element (one more call open; on std::prl the count follows the element onto the worker thread that runs it): depth(998) runs."
+desc = "The default limit inside a map element (the library function and the element function are open calls; on std::prl the count follows the element onto the worker thread that runs it): depth(997) runs."
 case = "../../../cases/consistency/limits/depth_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "${backend}"]
-envs = ["N=998"]
+envs = ["N=997"]
 expect_exit = 0
 
 [[tests]]

@@ -1148,14 +1148,14 @@ export func is_empty(r: Range) => bool {
 /// @example (0 .. 3)->map<func (x: int) => int { x * 2 }>    // [0, 2, 4]
 with <f: (item: int) => U>
 export func map::<U>(r: Range) => U[] when !is_array::<Range>() {
-    return each for x in r do f(x)
+    return [f(x) for x in r]
 }
 
 /// The integers of r for which f is true, in order; the calls of f have no order among them.
 /// @example (0 .. 5)->filter<func (x: int) => bool { x % 2 == 0 }>    // [0, 2, 4]
 with <f: (item: int) => bool>
 export func filter::<R>(r: R) => int[] when is_same::<R, Range>() {
-    return each for x in r if f(x) do x
+    return [x for x in r if f(x)]
 }
 
 /// Calls f for every integer r names, in order, as `foreach` on the array the range names.
@@ -1355,14 +1355,14 @@ export func append::<T>(xs: T[]) => T[]
 /// @example [1, 2, 3]->map<func (x) { x * 2 }>    // [2, 4, 6]
 with <f: (item: T) => U>
 export func map::<T, U>(xs: T[]) => U[] when is_array::<T[]>() {
-    return each for x in xs do f(x)
+    return [f(x) for x in xs]
 }
 
 /// The elements for which f is true, in order; the calls of f have no order among them.
 /// @example [1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>    // [2, 4]
 with <f: (item: T) => bool>
 export func filter::<T>(xs: T[]) => T[] when is_array::<T[]>() {
-    return each for x in xs if f(x) do x
+    return [x for x in xs if f(x)]
 }
 
 /// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
