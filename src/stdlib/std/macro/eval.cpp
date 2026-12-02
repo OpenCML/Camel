@@ -10,6 +10,7 @@
  * writes cannot leak back into the source runtime closure.
  */
 
+#include "graph/graph_view.h"
 #include "runtime.h"
 
 #include "camel/core/effect_trace.h"
@@ -815,13 +816,14 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         throw MacroExecutionError(tooManyNestedCalls(maxDepth_, runtimeGraph->name()));
     }
     const auto &runtimeTopoIndices = runtimeGraph->execPlan().topo;
-    std::optional<uint32_t> tillRuntimeIndex;
-    std::optional<uint32_t> skipRuntimeIndex;
-    std::optional<uint32_t> joinRuntimeIndex;
-    // Same as the schedulers: the (tail, join) pairs of the arms that enclose a nested branch.
-    std::vector<std::pair<uint32_t, std::optional<uint32_t>>> enclosingArms;
+    // Positions of the plan, as in the schedulers.
+    std::optional<size_t> tillRuntimeIndex;
+    std::optional<size_t> skipRuntimeIndex;
+    std::optional<size_t> joinRuntimeIndex;
+    // Same as the schedulers: the (tail, merge) pairs of the arms that enclose a nested branch.
+    std::vector<std::pair<size_t, std::optional<size_t>>> enclosingArms;
 
-    auto executeNode = [&](uint32_t runtimeNodeIndex) {
+    auto executeNode = [&](uint32_t runtimeNodeIndex, size_t at) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
         // The four shaped operators run through their own fast path; this evaluator reads no node
@@ -829,42 +831,16 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         if (const camel::execute::OperShape shape = camel::execute::shapeOfKind(node->kind);
             shape != camel::execute::OperShape::None) {
             camel::execute::runShapedOperator(*runtimeGraph, runtimeNodeIndex, *frame);
+        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchHead) {
+            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
+            const size_t jumpIdx =
+                camel::execute::selectRuntimeBranchArm(runtimeGraph, runtimeNodeIndex, frame);
+            frame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
+        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchMerge) {
+            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
+            (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
         } else
             switch (node->kind) {
-            case GCNodeKind::Brch: {
-                const size_t jumpIdx =
-                    camel::execute::selectRuntimeBranchArm(runtimeGraph, runtimeNodeIndex, frame);
-                frame->set(node->dataIndex, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
-            } break;
-
-            case GCNodeKind::Join: {
-                std::vector<gc_data_idx_t> nargs;
-                std::vector<gc_data_idx_t> wargs;
-                for (uint32_t inputIndex : runtimeGraph->normInputsOf(runtimeNodeIndex)) {
-                    const auto *inputRecord = runtimeGraph->node(inputIndex);
-                    GUARD(
-                        inputRecord != nullptr,
-                        "Macro runtime JOIN norm input record is missing.");
-                    nargs.push_back(inputRecord->dataIndex);
-                }
-                for (uint32_t inputIndex : runtimeGraph->withInputsOf(runtimeNodeIndex)) {
-                    const auto *inputRecord = runtimeGraph->node(inputIndex);
-                    GUARD(
-                        inputRecord != nullptr,
-                        "Macro runtime JOIN with input record is missing.");
-                    wargs.push_back(inputRecord->dataIndex);
-                }
-                int32_t brIndex = frame->get<int32_t>(nargs.front());
-                if (node->dataIndex == 0) {
-                    break;
-                }
-                if (node->dataType() == Type::Void()) {
-                    frame->set(node->dataIndex, NullSlot);
-                    break;
-                }
-                slot_t branchData = frame->get<slot_t>(wargs[static_cast<size_t>(brIndex)]);
-                frame->set(node->dataIndex, branchData);
-            } break;
 
             case GCNodeKind::Call: {
                 const auto withInputs = runtimeGraph->withInputsOf(runtimeNodeIndex);
@@ -1017,7 +993,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         const uint32_t runtimeNodeIndex = runtimeTopoIndices[at];
         mm::safepoint("macro node boundary");
         if (tillRuntimeIndex.has_value()) {
-            if (*tillRuntimeIndex == runtimeNodeIndex) {
+            if (*tillRuntimeIndex == at) {
                 tillRuntimeIndex.reset();
             } else {
                 continue;
@@ -1048,40 +1024,34 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             }
         }
         if (!skipRuntimeIndex.has_value() && !enclosingArms.empty() &&
-            joinRuntimeIndex.has_value() && *joinRuntimeIndex == runtimeNodeIndex) {
+            joinRuntimeIndex.has_value() && *joinRuntimeIndex == at) {
             skipRuntimeIndex = enclosingArms.back().first;
             joinRuntimeIndex = enclosingArms.back().second;
             enclosingArms.pop_back();
         }
-        if (skipRuntimeIndex.has_value() && *skipRuntimeIndex == runtimeNodeIndex) {
+        if (skipRuntimeIndex.has_value() && *skipRuntimeIndex == at) {
             skipRuntimeIndex.reset();
             tillRuntimeIndex = joinRuntimeIndex;
         }
 
-        executeNode(runtimeNodeIndex);
-        const auto *record = runtimeGraph->node(runtimeNodeIndex);
-        if (record != nullptr && record->kind == camel::runtime::GCNodeKind::Brch) {
+        executeNode(runtimeNodeIndex, at);
+        if (plan.step[at] == camel::runtime::ExecStep::BranchHead) {
             // Same arm range as the schedulers: from the arm's first executable node in the
             // linear order (nodes of an inlined arm can precede its recorded head) through
-            // its tail; an arm with nothing to execute resumes at the JOIN.
-            size_t jumpIdx = static_cast<size_t>(frame->get<Int32>(record->dataIndex));
-            const auto *body =
-                runtimeGraph->nodeBodyAs<camel::runtime::GCBrchBody>(runtimeNodeIndex);
-            GUARD(
-                jumpIdx < runtimeGraph->armCountOf(runtimeNodeIndex),
-                "Macro BRCH arm index is out of range.");
-            const auto entry =
-                runtimeGraph->execPlan().branchArmEntriesOfNode(runtimeNodeIndex)[jumpIdx];
+            // its tail; an arm with nothing to execute resumes at the merge.
+            const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
+            size_t jumpIdx = static_cast<size_t>(frame->get<Int32>(branch.choiceSlot));
+            GUARD(jumpIdx < branch.armCount, "Macro BRCH arm index is out of range.");
+            const size_t entry = plan.armEntriesOf(branch)[jumpIdx];
             if (skipRuntimeIndex.has_value()) {
                 enclosingArms.emplace_back(*skipRuntimeIndex, joinRuntimeIndex);
             }
-            joinRuntimeIndex = body->join;
+            joinRuntimeIndex = branch.merge;
             tillRuntimeIndex = entry;
-            if (entry == body->join) {
+            if (entry == branch.merge) {
                 skipRuntimeIndex.reset();
             } else {
-                skipRuntimeIndex =
-                    runtimeGraph->execPlan().branchArmTailsOfNode(runtimeNodeIndex)[jumpIdx];
+                skipRuntimeIndex = plan.armTailsOf(branch)[jumpIdx];
             }
         }
     }

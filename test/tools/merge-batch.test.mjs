@@ -377,6 +377,15 @@ write(
     'internal/reports/2026-01-02-promotion-3-reds.tsv',
     '# newest\nplan_a\tknown_red\nlegacy_red\ttest/plans/feat/compile.plan.toml\tfast\t\n',
 );
+// The daily table of the all-layer reading: the baseline of the slow layer. It is what a slow red
+// is compared with -- the promotion's table has no slow row at all -- and it makes no claim about
+// the fast layer.
+write(readMaker, 'internal/reports/2026-01-03-daily-all-abc123-reds.tsv', '# all layers\nplan_a\tslow_known\n');
+write(
+    readMaker,
+    'internal/reports/2026-01-03-daily-all-abc123.record.json',
+    JSON.stringify({ red_table: '2026-01-03-daily-all-abc123-reds.tsv', comparison: { with: '2026-01-01-daily-all-0000000-reds.tsv', comparable: true } }) + '\n',
+);
 write(readMaker, 'internal/reports/2026-01-02-promotion-3-reds-extra.tsv', 'plan_a\tnot_a_table\n');
 // Promotions 2 and 3 published develop; promotion 4 found new reds and did not, so its table (which
 // lists the reds it found, here every name the plan run reports) is not a baseline.
@@ -454,11 +463,12 @@ check(
 );
 const record = knownTip && fs.existsSync(path.join(common, 'camel-read', knownTip)) ? fs.readFileSync(path.join(common, 'camel-read', knownTip), 'utf8') : '';
 check(
-    'the reading record is written for the tip: scope, plans, back ends, red count, the newest table as baseline, new=0',
+    'the reading record is written for the tip: scope, plans, back ends, red count, both tables as baselines, both layers, new=0',
     record.includes('scope=selected\nplans=test/plans/smoke,test/plans/feat/compile\nbackends=fvm\n') &&
         record.includes('reds=2\n') &&
-        record.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') &&
-        record.includes('tier=fast\nnew=0\n'),
+        record.includes('baseline=2026-01-02-promotion-3-reds.tsv') &&
+        record.includes('2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n') &&
+        record.includes('tier=fast,slow\nnew=0\n'),
     record,
 );
 
@@ -489,8 +499,10 @@ const fromBranchRecord =
 check(
     'a red the newest promotion already listed is not new when that promotion\'s records are still on their own branch: the newest table is compared against, and the answer names it and where it came from',
     fromBranch.status === 0 &&
-        fromBranch.out.includes('not in 2026-01-04-promotion-5-reds.tsv (from record/promotion-5-abc123)') &&
-        fromBranchRecord.includes('baseline=2026-01-04-promotion-5-reds.tsv\n') &&
+        fromBranch.out.includes('fast red (baseline 2026-01-04-promotion-5-reds.tsv from record/promotion-5-abc123)') &&
+        fromBranchRecord.includes(
+            'baseline=2026-01-04-promotion-5-reds.tsv (from record/promotion-5-abc123) and 2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n',
+        ) &&
         !fromBranch.out.includes('new red'),
     `${fromBranch.out}${fromBranchRecord}`,
 );
@@ -542,24 +554,36 @@ check(
     held.out,
 );
 
-// A plan file named as a target runs its slow cases too, and the table is measured on the fast tier:
-// a slow-tier red the table does not list is not compared, and a fast-tier one is.
+// A plan file named as a target runs its slow cases too. The reading asks for both layers, and each
+// red is compared with the table that measures its layer: the fast entries with the promotion's
+// table, the slow ones with the daily all-layer table, which is the only one with a slow row. A slow
+// red the daily table does not list is new -- the promotion's silence about it says nothing -- and a
+// slow red it lists is known.
 fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
 const slow = runRead(
     [row('plan_a', 'known_red', 'fail'), row('plan_a', 'slow_new', 'fail', 'slow'), row('plan_a', 'slow_ok', 'pass', 'slow')],
     ['--base', readBase, '--no-fetch'],
 );
-const slowTip = slow.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
-const slowRecord = slowTip && fs.existsSync(path.join(common, 'camel-read', slowTip)) ? fs.readFileSync(path.join(common, 'camel-read', slowTip), 'utf8') : '';
 check(
-    'a slow-tier red that the table does not list is not a new red: exit 0, and the record counts only the fast tier',
-    slow.status === 0 && !slow.out.includes('new red') && slowRecord.includes('reds=1\n') && slowRecord.includes('tier=fast\n'),
-    `${slow.out}${slowRecord}`,
+    'a slow-tier red the daily table does not list is new: exit 5, named, and no reading record',
+    slow.status === 5 && slow.out.includes('new red  plan_a  slow_new\n') && !fs.existsSync(path.join(common, 'camel-read')),
+    slow.out,
+);
+const slowKnown = runRead([row('plan_a', 'known_red', 'fail'), row('plan_a', 'slow_known', 'fail', 'slow')], ['--base', readBase, '--no-fetch']);
+const slowKnownTip = slowKnown.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const slowKnownRecord = slowKnownTip && fs.existsSync(path.join(common, 'camel-read', slowKnownTip)) ? fs.readFileSync(path.join(common, 'camel-read', slowKnownTip), 'utf8') : '';
+check(
+    'a slow-tier red the daily table lists is known: exit 0, and the record says both layers and both tables',
+    slowKnown.status === 0 &&
+        slowKnownRecord.includes('reds=2\n') &&
+        slowKnownRecord.includes('tier=fast,slow\n') &&
+        /^baseline=.*2026-01-02-promotion-3-reds\.tsv.*2026-01-03-daily-all-abc123-reds\.tsv \(comparable=true\)/m.test(slowKnownRecord),
+    `${slowKnown.out}${slowKnownRecord}`,
 );
 const mixed = runRead([row('plan_a', 'slow_new', 'fail', 'slow'), row('plan_a', 'fast_new', 'fail', 'fast')], ['--base', readBase, '--no-fetch']);
 check(
-    'a fast-tier red that the table does not list is new beside a slow one, and only it is named',
-    mixed.status === 5 && mixed.out.includes('new red  plan_a  fast_new\n') && !mixed.out.includes('slow_new'),
+    'a fast red and a slow red outside their own tables are both new, and both are named',
+    mixed.status === 5 && mixed.out.includes('new red  plan_a  fast_new\n') && mixed.out.includes('new red  plan_a  slow_new\n'),
     mixed.out,
 );
 // A red outside the table on a case whose plan declares it flaky is printed and recorded, and does
@@ -716,15 +740,28 @@ check(
 );
 
 // A page that arrives meanwhile and conflicts with the batch's own change to it is refused, not forced.
+// A batch of pages and records builds nothing and reads nothing, so nothing of the batch runs while it
+// runs: the arrival is pushed before the batch starts, the batch's push from the moved tip is refused,
+// and the re-merge it would need conflicts -- which is a refusal, not a force.
 laneFrom('lane/conflict', 'internal/contested.md', 'the batch side\n');
 const conflictBefore = remoteTip();
-const conflictArrive = runArrival('lane/conflict', 'internal/contested.md');
+const conflictArrival = spawnSync(process.execPath, [arrivalStub, readMaker, 'internal/contested.md'], { encoding: 'utf8', timeout: 60000 });
+const conflictPush = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/conflict=adds a unit; plan smoke green',
+        '--build', 'node -e 0', '--base', 'origin/integration', '--no-fetch', '--push',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+const conflictArrive = { status: conflictPush.status ?? -1, out: `${conflictPush.stdout ?? ''}${conflictPush.stderr ?? ''}` };
 check(
     'a page that arrives meanwhile and conflicts with the batch: the push is refused and nothing of the batch lands',
-    conflictArrive.status === 3 &&
+    conflictArrival.status === 0 &&
+        conflictArrive.status === 3 &&
         conflictArrive.out.includes('the batch does not merge onto') &&
         !git(readRemote, ['log', '--format=%s', `${conflictBefore}..integration`]).includes('lane/conflict'),
-    conflictArrive.out,
+    `${conflictArrival.stdout || ''}${conflictArrival.stderr || ''}\n${conflictArrive.stdout || ''}${conflictArrive.stderr || ''}`,
 );
 
 // A batch that changes cases and no path the build reads is read through the plans the selector maps
@@ -941,7 +978,7 @@ function sameRecord(sha, over = {}, built = true) {
         dirty: 0,
         plans: ['test/plans/smoke', 'test/plans/feat'],
         backends: ['fvm', 'nvm'],
-        tier: 'fast',
+        tier: 'fast,slow',
         total: 10,
         pass: 9,
         fail: 1,
@@ -989,7 +1026,9 @@ const sameRead = fs.existsSync(path.join(common, 'camel-read', sameRun.tip ?? 'n
 const sameBuilt = fs.existsSync(path.join(common, 'camel-built', sameRun.tip ?? 'none')) ? fs.readFileSync(path.join(common, 'camel-built', sameRun.tip), 'utf8') : '';
 check(
     'the build and reading records the hook asks for are written on the merge commit, naming where they came from',
-    sameRead.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') && sameRead.includes(`same-tree-as=${sameA}\n`) && sameRead.includes('new=0\n') && sameBuilt.includes(`carried-from=${sameA}\n`),
+    sameRead.includes(
+        'baseline=2026-01-02-promotion-3-reds.tsv (from the seat tree) and 2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n',
+    ) && sameRead.includes(`same-tree-as=${sameA}\n`) && sameRead.includes('new=0\n') && sameBuilt.includes(`carried-from=${sameA}\n`),
     `${sameRead}${sameBuilt}`,
 );
 

@@ -2146,6 +2146,7 @@ dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cm
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
 ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
+e1eee171c5094013 ok test/cases/compile/transforms/matmul_transpose_outer_product.cml
 b06c4cbe27372f60 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
 51e5c542a9c19b0c ok test/cases/compile/transforms/matmul_transpose_two_layers.cml
 282871e1b2c06c95 ok test/cases/compile/transforms/matmul_transpose_vector_lhs.cml
@@ -2180,6 +2181,7 @@ a4a36916c462e6be ok test/cases/compile/transforms/relu_gradient_of_a_stated_shap
 479f57e9fc8b9c46 ok test/cases/compile/transforms/relu_gradient_through_the_engine.cml
 34beeb27c73e4b8f ok test/cases/compile/transforms/relu_gradient_through_the_library.cml
 64d299e99ee3aa59 ok test/cases/compile/transforms/remat_capture_is_a_constant.cml
+dc56f491f6a31250 ok test/cases/compile/transforms/reverse_rules_scan.cml
 4e63b35be0730188 ok test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
 827ecc1d91bb869a ok test/cases/compile/transforms/rules_angle_args_reshape_shape.cml
 755177e24f74916d ok test/cases/compile/transforms/rulesets_probe_missing.cml

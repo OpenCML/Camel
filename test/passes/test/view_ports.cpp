@@ -164,7 +164,7 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             note(view.permissionsOf(ref) == target->nodePermissions(ref), permsCompared);
             note(view.predecessors(ref, EdgeKind::Wait) == target->waitInputsOf(ref), waitsCompared);
             note(view.successors(ref, EdgeKind::Wait) == target->waitUsersOf(ref), succsCompared);
-            if (target->node(ref)->kind == camel::runtime::GCNodeKind::Join) {
+            if (target->view().isBranchValue(ref)) {
                 ++joins;
                 joinPorts += graphPorts.size();
                 os << "[VP] graph=" << g << " join ref=" << ref << " graph=" << graphPorts.size()

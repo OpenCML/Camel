@@ -165,7 +165,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.process_traces"
 tier = "slow"
-desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, and a run that read nothing is red rather than green."
+desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, a run that read nothing is red rather than green, and the commits a range carries are read by the same rule: a dated ruling in a message body is refused while the page a reading is recorded on and the tree it was measured at are not, and a merge subject may name the lane it merged."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-process-traces.test.mjs"
@@ -897,3 +897,98 @@ expect_exit = 0
 expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
+
+# The self-checks the merge gate's own work landed with (`scripts/merge-batch.mjs`, its configuration
+# and its two stubbed-batch shapes, `internal/tools/camel-remote.ps1`'s host-checkout refusal, the
+# generated-file step, and the `-AsMerge` parameter gate). Each entry starts its file with `node` and
+# asserts the file's own summary line: the count is the file's business and a pinned number goes red
+# for a reason that says nothing about the tool. Two of them name a host they need and skip with the
+# reason on the line elsewhere: the build-configuration entry (its stub `pwsh` is a `.cmd`) and the
+# checkout-update entry (the git failure it reads is reported differently by each platform).
+
+# The checkout this file makes fail is a bare remote whose `HEAD` names no branch, cloned on the
+# seat; git reports that differently on Windows and on Linux (the Linux clone prints its own warning
+# and exits 0, so the failure the fixture stands on never happens, and four of its checks read the
+# text of the host it was written on). The entry skips with the platform on the line there.
+[[tests]]
+name = "selfchecks.camel_remote_checkout_update"
+tier = "slow"
+desc = "`internal/tools/camel-remote-checkout-update.test.mjs`: a host checkout that cannot be updated says so as itself, over real git checkouts made to fail the way the host's did."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-checkout-update.test.mjs"
+args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote-checkout-update: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.host_generate"
+tier = "slow"
+desc = "`test/tools/host-generate.test.mjs`: what the generated-file step asks the build host with `-NoBuild`, and what it does with a guard refusal (`__CAMEL_REMOTE_STALE_BINARY__`) or a checkout another run holds."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/host-generate.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["host-generate: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+# The stub `pwsh` this file puts first on PATH is a `.cmd`, which is an argv recorder on Windows and
+# an unreadable file elsewhere: the entry skips with the platform on the line rather than failing on
+# a host the stub cannot stand in for.
+[[tests]]
+name = "selfchecks.merge_batch_build_config"
+tier = "slow"
+desc = "`test/tools/merge-batch-build-config.test.mjs`: the configuration the merge builds is named and it is the profile one, read off the argv the tool hands (the stub `pwsh`)."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-build-config.test.mjs"
+args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-build-config: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.merge_batch_docs_only"
+tier = "slow"
+desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge (`Lane-Reading: docs-only`), builds nothing and reads no plan."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-docs-only.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-docs-only: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_slow_reds"
+tier = "slow"
+desc = "`test/tools/merge-batch-slow-reds.test.mjs`: a merge reads the fast and the slow entries of the plans its change selects, and the two layers are compared by their own tables."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-slow-reds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-slow-reds: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.as_merge_args"
+tier = "slow"
+desc = "`test/tools/as-merge-args.test.mjs`: what `-AsMerge` refuses beside it -- another selection, another layer, a recording, another file to fetch, a maintenance mode -- and what it lets through, including the layer the merge selection names."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/as-merge-args.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["as-merge-args: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

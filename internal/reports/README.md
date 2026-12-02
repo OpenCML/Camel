@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：494 页（`<日期>-<主题>.cn.md`）
+## 索引：497 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | 2026-12-02 | [`2026-12-02-b7-ref-release-point.cn`](2026-12-02-b7-ref-release-point.cn.md) — B7 地基：`each` 里读同一个 `Ref`、之后再读它，在 `std::prl` 上的不变式违约 |
 | 2026-12-02 | [`2026-12-02-copynodeof-and-arm-gate-are-two-things.cn`](2026-12-02-copynodeof-and-arm-gate-are-two-things.cn.md) — `copyNodeOf` 的四个调用点与臂闸门的错副本是两件事 |
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
+| 2026-12-02 | [`2026-12-02-cpp-standalone-bridge-ops.cn`](2026-12-02-cpp-standalone-bridge-ops.cn.md) — 哪些算子会让 `std::cpp` 回调运行时桥（cpp-standalone 修补清单） |
 | 2026-12-02 | [`2026-12-02-debug-reds-verdict.cn`](2026-12-02-debug-reds-verdict.cn.md) — Debug 层 127 条红的判定（只判定，不修代码） |
 | 2026-12-02 | [`2026-12-02-design-audit.cn`](2026-12-02-design-audit.cn.md) — 设计与实现的审计：总表 |
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
@@ -30,6 +31,7 @@
 | 2026-12-02 | [`2026-12-02-paper-window-facts.cn`](2026-12-02-paper-window-facts.cn.md) — 2026-12-02 论文窗口：已核读数合集（初稿） |
 | 2026-12-02 | [`2026-12-02-paper-window-rewrite-eqsat.cn`](2026-12-02-paper-window-rewrite-eqsat.cn.md) — 窗口读数 · 段 7：`rewrite-eqsat` —— 计时三列（表 A）+ 计数两列（表 B，比值；表 C，原始数） |
 | 2026-12-02 | [`2026-12-02-pre-freeze-ten-audit.cn`](2026-12-02-pre-freeze-ten-audit.cn.md) — 冻结前十项对账（12-02 09:05–09:25） |
+| 2026-12-02 | [`2026-12-02-prl-each-body-entry.cn`](2026-12-02-prl-each-body-entry.cn.md) — `prl` 的 EACH 体：让调度器直接跑父图字节码里那个区域（设计定稿） |
 | 2026-12-02 | [`2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn`](2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn.md) — 纯 Camel 分治在 prl 默认宽度下比 fvm 慢 4 倍：281 s 花在哪（既有缺陷，不属宽判据） |
 | 2026-12-02 | [`2026-12-02-prl-leaf-waits-and-what-slows-it.cn`](2026-12-02-prl-leaf-waits-and-what-slows-it.cn.md) — 63 个任务图、28 个 worker，为什么 `cpu/wall` 只有 2.0：叶子在等，不是核在闲 |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
@@ -39,6 +41,7 @@
 | 2026-12-02 | [`2026-12-02-ssa-refusal-list.cn`](2026-12-02-ssa-refusal-list.cn.md) — `--lowering ssa` 的拒绝名单（12-02） |
 | 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
 | 2026-12-02 | [`2026-12-02-vjp-migration-failures.cn`](2026-12-02-vjp-migration-failures.cn.md) — 把语料导到 `vjp` 库：机械改导入 + 五项检查的失败清单 |
+| 2026-12-02 | [`2026-12-02-vjp-transform-74.cn`](2026-12-02-vjp-transform-74.cn.md) — 类别 2：74 条图结构失败，按变换自己打的 cause 分组 |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-citable-readings.cn`](2026-12-01-citable-readings.cn.md) — 论文可复现性 · 可引读数清单 |
