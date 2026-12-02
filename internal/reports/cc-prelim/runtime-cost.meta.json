@@ -113,5 +113,6 @@
     "rows 2-9: internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
     "row 11: the program's own prints (program-level counts), 2026-12-02",
     "row 12: benchmarks/cc/probes/v1_version_live.cml at tree 28d89986de on the build host, counters only"
-  ]
+  ],
+  "ten_to_the_sixth": "the 10^6 column is counts only: 2,004,001 commits were counted, and the commit cost is never timed at that size by ruling"
 }
