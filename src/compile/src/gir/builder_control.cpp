@@ -2669,7 +2669,11 @@ node_handle_t Builder::buildBranch(
                         }
                         return node == nodeIdOf(nodeDraftOf(variable)->ref(*arms[a].value));
                     }();
-                    if (result == 0 || holdsOnlyTheWrite) {
+                    // The branch carries a write and so joins no value of its own: the arm's result
+                    // is the write, whatever the arm ended with (a loop, a branch, a constant), because
+                    // the branch reads its arm results and the two must be one value. An arm that
+                    // returned keeps what it hands the caller.
+                    if (result == 0 || holdsOnlyTheWrite || !armList[a]->returned) {
                         mergeDraft.setRegionResult(armList[a]->region, nodeIdOf(value));
                     }
                 }
