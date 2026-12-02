@@ -3669,6 +3669,7 @@ dab558015b1a5e8f ok test/cases/modules/onnx/export_train_step_vjp_model.cml
 d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 577f404b27129672 ok test/cases/modules/onnx/export_unclassified.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml
+5446df951812d6c1 ok test/cases/modules/onnx/export_transform_refused.cml
 a9c32d4387b89062 ok test/cases/modules/onnx/export_var_append.cml
 70b839fdd6f7f5f4 ok test/cases/modules/onnx/export_var_compound.cml
 f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml
@@ -4771,6 +4772,8 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
+d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
+2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml

@@ -1,0 +1,37 @@
+/**
+ * A gradient the *library* builds does not export, and the refusal says which wall it is.
+ * `vjp`'s `grad` answers the derivative as `transpose(lin)(cotangent)`, where `lin` is the linear
+ * map `split(jvp(f))` returns -- a value, not a function written in the program -- so transposing
+ * it reaches the graph as the run-time operator `transforms:transpose` (the call-closure branch of
+ * the transpose walk). That operator takes and answers a *function*, so no ONNX lowering can
+ * express it: what a static rewriting leaves behind is a tensor graph, and that is what an export
+ * can lower.
+ *
+ * The case pins the sentence: "has no ONNX lowering at opset 17" would send the reader after a
+ * lowering that cannot exist, so the refusal must say that the node is a run-time transform.
+ */
+import { grad } from vjp
+import { get_env } from env
+import { export_model } from onnx
+import { mean } from tensor
+
+with <w: f32[2]>
+func loss(x: f32[2]) => float {
+    let y = x * w
+    return float(mean(y * y))
+}
+
+func main() => string! sync {
+    let x = [1.0, -2.0] as f32[2]
+    let w = [0.5, 1.5] as f32[2]
+    let d = grad(loss)
+    let gfn = func (xx: f32[2]) => f32[2] { d<w>(xx) }
+    'lang_gradient {}'->format<float(mean(gfn(x)))>->println
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(gfn, x) {
+        case error e => {
+            println('export_refused:', e)
+            'refused'
+        }
+        case _ => 'exported'
+    }
+}
