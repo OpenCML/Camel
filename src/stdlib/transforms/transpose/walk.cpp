@@ -4141,8 +4141,9 @@ bool buildTransposeMember(
                     if (holdsTheStates) {
                         results = holdsTheStates->values;
                     } else {
-                        const auto with = function->withInputsOf(oldBodyResult);
-                        results.assign(with.begin(), with.end());
+                        // The body's value is a branch: one result per arm.
+                        const auto arms = function->view().armResultsOf(oldBodyResult);
+                        results.assign(arms.begin(), arms.end());
                     }
                     // A round answers the tuple of its states, and the body answers it through
                     // the arms of a branch: one entry of `results` per arm, each of them the whole

@@ -192,7 +192,7 @@ staticValueOf(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t
         return std::nullopt;
     }
     std::optional<std::pair<slot_t, type::Type *>> common;
-    for (auto arm : draft.withInputsOf(id)) {
+    for (auto arm : draft.view().armResultsOf(id)) {
         const auto value = dataValue(ungate(arm));
         // Slot equality preserves signed zero and NaN payloads; floating-point == would not.
         if (!value || value->second != h->dataType || (common && *common != *value)) {
@@ -320,8 +320,9 @@ std::optional<StaticArgsView> staticArgs(
 std::optional<size_t>
 staticArmOf(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t brch) {
     const auto &draft = transaction.graph();
-    const auto conds  = draft.normInputsOf(brch);
-    if (conds.size() != 1) {
+    // The selector is the branch's first normal input; the others are the values its arms give.
+    const auto conds = draft.normInputsOf(brch);
+    if (conds.empty()) {
         return std::nullopt;
     }
     const auto cond = staticValueOf(transaction, conds[0]);
@@ -874,6 +875,21 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             camel::runtime::appendControlDependency(transaction, pred, user);
         }
     }
+    // An arm is not entered by an edge from its branch: the statements of the arm that is kept
+    // first run after what the branch waited for, written here where they become statements of the
+    // block.
+    for (gc_node_ref_t root : armRoots) {
+        if (!draft.alive(root) || removed(root)) {
+            continue;
+        }
+        for (gc_node_ref_t pred : preds) {
+            if (pred == root || !draft.alive(pred) || removed(pred) || pred == brch ||
+                pred == join || inArmRegion(pred) || isComputedAfter(transaction, pred, root)) {
+                continue;
+            }
+            camel::runtime::appendControlDependency(transaction, pred, root);
+        }
+    }
 
     // The JOIN's value users read the taken result. Its control users ran after the whole
     // branch: they now wait for the result, for what the JOIN itself waited on, and for what the
@@ -952,6 +968,11 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // arm value with a lambda call in the arm, whose effect stopped running). The call runs before
     // the erases so that eraseNode's own chain closing finds no successor left to close over.
     if (armTail != kInvalidNodeRef && draft.alive(armTail) && draft.alive(join)) {
+        // The branch is one node, so it holds the place on both sides of the chain: what it waited
+        // for (`branchChainPreds`, kept above, which the arm's chain head is entered from below) and
+        // what waits on it. Only the second goes to the arm's tail; handing the first over as well
+        // would make the statement before the branch the predecessor of two statements.
+        draft.setSyncInputs(join, {});
         draft.handChainPlaceTo(join, armTail, camel::runtime::PlaceHandover::DissolvedIntoIdsBlock);
     }
     // The joined chain's head stands where the branch stood: `handChainPlaceTo` gave the place to
@@ -1010,6 +1031,24 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 draft.setSyncInputs(heir, {});
                 (void)draft.appendChainStatement(heir, armChainTail);
                 chainTo(armChainHead, slot);
+            } else {
+                // The statement the branch ran after ends its chain (nothing follows it by a sync
+                // edge): the arm's chain continues it, so the arm's statements keep their place
+                // after it.
+                for (gc_node_ref_t pred : brchPreds) {
+                    if (!placeablePred(pred) || !carriesOrdering(draft, pred) ||
+                        pred == armChainTail || inArm(pred)) {
+                        continue;
+                    }
+                    bool open = true;
+                    for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
+                        open = open && (user == brch || removed(user));
+                    }
+                    if (open) {
+                        chainTo(armChainHead, pred);
+                        break;
+                    }
+                }
             }
         }
     }
