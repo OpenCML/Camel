@@ -4869,6 +4869,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 24fd456e260c3caa ok test/cases/trans/cml_canon_name_b.cml
 4a9d2897bb837b01 ok test/cases/trans/cml_comprehension.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
+540da4debd08c0ad ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
