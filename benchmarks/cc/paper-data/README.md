@@ -34,6 +34,32 @@ The runtime-cost paragraph of the paper has no mock file — the contract names 
 when the contract left no column list: `item,program,backend,metric,value,unit,reps,take,meta`, one
 row per number the paragraph quotes, each row carrying its own provenance in `meta`.
 
+## The scripts that produced the paper's numbers
+
+The contract's fifth rule: **every script that produces a number the paper quotes lives in this
+directory.** A number whose instrument is not in the table below is not citable — not because the
+number is wrong, but because nobody else can run it.
+
+| script | the numbers it produces | what it needs | how to run it |
+|---|---|---|---|
+| `mlp-cpu-wall-runner.ps1` | the MLP row at one width: the in-program `train_ns` segment on both sides, the process's wall clock, its CPU time, and `cpu/wall` | a built `camel` (`out\latest\bin\camel.exe`), a Python that can import torch, `mlp-e-size.pytorch.py` beside this file, a quiet window | `pwsh -NoProfile -File mlp-cpu-wall-runner.ps1 -DryRun` to see the commands, then `-Run -N 1024 -Reps 3` |
+| `merge-sort-window-run.ps1` | the per-layer table (`MergeSorted <n> elements in <t> seconds` for every node of the recursion), the 8e6 `-t 8` against `-t 1` leg with `task_graphs` / `fork: calls` / offered-taken, `T_S/T_1`, the shape that cannot fork | a built tree (`-Tree`), an installed older root plus the older case for the old-installation legs (`-OldRoot`, `-OldCase`; that installation needs `<root>\libs` on `PATH`), a quiet window | `pwsh -NoProfile -File merge-sort-window-run.ps1 -Blocks L,A,B,C` (it refuses to start when the binary's sha is not the one it expects) |
+| `merge-sort-analyze-layers.ps1` | the per-layer medians the layered table is read from, aggregated from the raw stdout of the window above | nothing but the raw directory the window wrote (`-RawDir`) | `pwsh -NoProfile -File merge-sort-analyze-layers.ps1 -RawDir <the window's raw dir> -OutDir <where the csv goes>` |
+| `merge-sort-run-legs.ps1` | one merge-sort leg per invocation: the program's own sort span, wall and CPU time, and the scheduler counters (`task_graphs`, mentioned-taken, `fork: calls`, budget, ceiling) | a built tree at the path in its body, ProcessorAffinity 0-15, High priority; it refuses to start while a camel process runs | `pwsh -NoProfile -File merge-sort-run-legs.ps1 -Tag <tag> -Reps 3` |
+| `prl-poison-300.ps1` | the poisoned-handoff gate: 300 runs, the count that printed the wrong number, the count that exited non-zero | a built tree and `--gc-check` support in that binary | `pwsh -NoProfile -File prl-poison-300.ps1` |
+| `e3-recount.py` | the per-stage line counts of one tip, by the same counter the archive's eval script used (the fold stage's two columns) | three source files as arguments; it never runs the compiler | `python e3-recount.py <cml> <generic.cpp> <opt.cpp>` |
+
+The instruments that already had a home here keep it: `paper-data.mjs`, `check-headers.mjs`,
+`e8-commit-cost.mjs`, `e8-commit-diff.mjs`, `e8-commit-gen.mjs`, `size-sweep.mjs` and its `ps1`
+wrapper, `rewrite-eqsat.mjs`, `startup-reading.mjs`, and the `.cml` programmes they time.
+
+Three instruments are **not** here and the numbers they produced are cited with that stated:
+`msort-layer-timed.cml` is the per-layer timing variant of the merge-sort case; it says in its own
+header that it does not enter the tree, and a new `.cml` here would also have to be added to the
+parser's hash golden. The `w8-field-equality.mjs`, `w9-module-operators.mjs` and `w10-gt10k.mjs`
+readers live under `benchmarks/cc/perf-w/` and are cited there. The RQ1 matrix cell runner lives
+under `benchmarks/rq1/matrix/`.
+
 ## Three rules that decide every cell
 
 **It never times anything itself.** A time cell is copied from a reading the program took *inside*
