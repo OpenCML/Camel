@@ -336,7 +336,7 @@ def compare(args):
         raise ValueError(f'existing partial report at {partial}')
     unavailable = {}
     engines = ['camel', 'torch']
-    with tempfile.TemporaryDirectory() as scratch:
+    with tempfile.TemporaryDirectory(dir=args.out.parent.resolve()) as scratch:
         case = Path(scratch, 'c2_timed.cml')
         case.write_text(camel_source(args.form, args.phase), encoding='utf8')
         cuda = [str(args.camel), '--devices', str(args.device), '-t', '1']
@@ -399,18 +399,24 @@ def compare(args):
         if args.profile_camel and 'camel' in engines:
             # Keep instrumentation out of all reported timings. Profile equal-length children;
             # Camel counts the entire run including setup. Kineto starts at the first input gather.
-            cuda_profile = Path(scratch, 'cuda-profile.json')
             profile_exe = args.profile_camel.resolve()
             profile_installation = installation(profile_exe)
             profile_env = dict(env, CAMEL_HOME=str(profile_exe.parents[1]),
                                PATH=str(profile_exe.parent) + os.pathsep + env['PATH'])
-            profile_cmd = [str(profile_exe), *cuda[1:-len(pipeline)], 'std::profile', f'json={cuda_profile}', *pipeline]
-            run_leg(profile_cmd, profile_env, args.steps)
-            if not cuda_profile.exists():
-                raise ValueError('--profile-camel must name a profiling build')
-            work = json.loads(cuda_profile.read_text())['device_work']
-            if work['kernels'] < 1:
-                raise ValueError(f'Camel profile recorded no device kernels: {work}')
+            def read_device_work(steps):
+                path = Path(scratch, f'cuda-profile-{steps}.json')
+                profile_args = [f'steps={steps}' if arg.startswith('steps=') else arg
+                                for arg in cuda[1:-len(pipeline)]]
+                cmd = [str(profile_exe), *profile_args, 'std::profile', f'json={path}', *pipeline]
+                run_leg(cmd, profile_env, steps)
+                if not path.exists():
+                    raise ValueError('--profile-camel must name a profiling build')
+                counters = json.loads(path.read_text())['device_work']
+                if counters['kernels'] < 1:
+                    raise ValueError(f'Camel profile recorded no device kernels: {counters}')
+                return counters
+
+            work = read_device_work(args.steps)
             chrome = Path(scratch, 'torch-trace.json')
             run_leg([*torch_cmd, '--torch-trace', str(chrome)], env, args.steps)
             copies = {'HtoD': [], 'DtoH': [], 'DtoD': []}
@@ -421,11 +427,19 @@ def compare(args):
                         size = event.get('args', {}).get('bytes')
                         if isinstance(size, int):
                             copies[direction].append(size)
-            if installation(profile_exe) != profile_installation:
-                raise ValueError('profiling installation changed during measurement')
             traffic = {'camel_installation': profile_installation,
                        'camel_whole_process': work, 'torch_training_only_copy_sizes_bytes': copies,
                        'torch_cuda_copies_observed': bool(copies['HtoD'])}
+            if args.phase == 'step':
+                shorter = read_device_work(args.steps - 1)
+                fields = ('transfers', 'to_host_bytes', 'to_device_bytes', 'kernels', 'syncs', 'compiles')
+                traffic['camel_last_step'] = {
+                    'shorter_run_steps': args.steps - 1,
+                    'shorter_run_counters': {k: shorter[k] for k in fields},
+                    'process_counter_difference': {k: work[k] - shorter[k] for k in fields},
+                }
+            if installation(profile_exe) != profile_installation:
+                raise ValueError('profiling installation changed during measurement')
     summary = {}
     for metric in ['startup_ms', 'setup_ms', 'first_ms', 'steady_ms']:
         series = {k: [row[k][metric] for row in raw[1:]] for k in engines}
