@@ -41,6 +41,13 @@ through the current scheduler. Compiled CPU kernels, device cost-based placement
 and shape-polymorphic compilation are not yet implemented. Use `tiles::compile std::gir`
 or `tiles::compile std::jgir` to inspect the rewritten graph.
 
+`tiles::census` lists the distinct `tensor` and `nn` operators in the graphs the program reaches.
+`TILES_CENSUS_DEVICE` names an operator with a device lowering recipe, while `TILES_CENSUS_GAP`
+names one without a recipe. `TILES_CENSUS_STATIC` lists queries such as `shape` and `numel` that
+specialization answers from known operand shapes. When static queries occur, the summary includes
+their count in `static=` and in the total `ops=`. Eligibility at each call site also depends on
+its operand types, shapes, and index contract. Use `tiles::regions` to inspect those decisions.
+
 A `#gpu` label asks for the device explicitly (design principles 13.4):
 
 ```cml
@@ -265,14 +272,22 @@ the body by executing it and never silently falls back to CPU execution.
 
 ## Supported subset
 
-Contiguous f32 tensor inputs and outputs, including nested tuple/struct
+Contiguous f32 tensor inputs, f32 tensor outputs and i64 position-reduction
+outputs, including nested tuple/struct
 construction and field access; direct nonrecursive function calls;
 captured tensors and supported numeric/static attributes; broadcasting arithmetic
 (`+`, `-`, `*`, `/`, minimum, maximum); negation, abs, exp, log, sqrt, rsqrt, relu;
-axis sum/max/mean with static attributes; reshape with static shape; rank-2 matmul.
+axis sum/max/mean/argmax/argmin with static attributes; reshape with static shape;
+f32 matrix multiplication over compatible batch axes.
 Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.
+
+Region analysis, scope refusals and direct compilation share the operator
+lowering table. `tiles::census` reports which operators have a lowering. Region
+analysis also checks the call's concrete types, static attributes and index
+contract. Shape and element-count queries supply static attributes to
+specialization.
 
 Boolean `if` conditions already known at specialization (for example, a captured
 configuration flag) select exactly one arm. Only that arm is translated; an

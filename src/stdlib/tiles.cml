@@ -66,14 +66,12 @@ with <constant_budget: int = 8388608>
 /// @example (func (x: int) => int { x + 1 })->compile    // the pass as a value in a composition; its type carries the `uses var driver` this declaration writes
 export func compile::<F>(f: F) => F! uses var driver when is_function::<F>()
 
-/// Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
-/// with the number of surface operators, how many the device's capability table names and how many
-/// it does not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one
-/// `TILES_CENSUS_GAP` line per operator no device program exists for. The surface is what a `#gpu`
-/// scope asks the device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator
-/// of the gap, so the list is the work the support surface has left. It reads the program where the
-/// pipeline stands, which is why `std::macro` is written before it when a derived graph's operators
-/// are to be counted.
+/// Prints a `TILES_CENSUS` count and lists the distinct `tensor` and `nn` operators before handing
+/// the program back unchanged. `TILES_CENSUS_DEVICE` names operators with a device lowering recipe,
+/// `TILES_CENSUS_GAP` names operators without one, and `TILES_CENSUS_STATIC` lists queries answered
+/// from operand shapes during specialization. The summary includes `static=` when there are static
+/// queries, and `ops=` counts all three groups. A device recipe can require particular types and
+/// shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 /// @example census(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
 export func census::<F>(f: F) => F! when is_function::<F>()
 /// The outline pass the tests drive directly, with the readings they assert as parameters rather

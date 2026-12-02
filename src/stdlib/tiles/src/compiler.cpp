@@ -4,6 +4,7 @@
 // Translate the supported pure tensor subgraphs without running user operators on the host.
 
 #include "camel/core/context/context.h"
+#include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/array.h"
@@ -32,12 +33,13 @@
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/dtype_map.h"
 #include "tiles/internal/kernel_ir.h"
+#include "tiles/internal/lowering.h"
 #include "tiles/program.h"
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
@@ -48,6 +50,61 @@ namespace rt = runtime;
 namespace ty = core::type;
 namespace td = core::rtdata;
 using tensor::ops::ConstArg;
+
+const OperatorLowering *operatorLowering(core::OperId oper) {
+    using Kind                  = LoweringKind;
+    static const auto lowerings = [] {
+        std::unordered_map<core::OperId, OperatorLowering> table;
+        auto &operators = core::OperatorTable::instance();
+        const auto add  = [&](std::string_view uri,
+                              Kind kind,
+                              std::string_view opcode = {},
+                              DType width             = DType::F32) {
+            table.emplace(
+                operators.intern(std::string(uri)),
+                OperatorLowering{kind, opcode, width});
+        };
+        const auto tensor = [&](Kind kind, std::initializer_list<std::string_view> names) {
+            for (auto name : names)
+                add(std::string("tensor:") + std::string(name), kind, name);
+        };
+        tensor(Kind::Unary, {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu"});
+        tensor(Kind::Binary, {"add", "subtract", "multiply", "divide", "maximum", "minimum"});
+        tensor(Kind::AxisReduction, {"sum_axis", "mean_axis", "max_axis"});
+        tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
+        tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
+        tensor(Kind::Fill, {"zeros_like", "ones_like"});
+        tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
+        tensor(Kind::StaticQuery, {"shape", "numel"});
+        tensor(Kind::AliasConversion, {"cast_like"});
+        add("tensor:matmul", Kind::Matmul, "matmul");
+        add("tensor:sum_to", Kind::SumTo, "sum_to");
+        add("tensor:reshape", Kind::Reshape, "reshape");
+        add("tensor:permute_inverse", Kind::InversePermutation);
+        add("tensor:sum", Kind::WholeReduction, "sum_all");
+        add("tensor:mean", Kind::WholeReduction, "mean_all");
+        add(":op/slice_sub", Kind::CoreSlice, "reindex");
+        add(":op/atof", Kind::ArrayConversion);
+        for (const char *uri : {":op/atoi", ":op/atol", ":op/atod", ":op/atobf", ":op/atof6"})
+            add(uri, Kind::UnsupportedArrayConversion);
+        add(":op/ltod", Kind::IntegerToDouble);
+        add(":op/ftod", Kind::FloatToDouble);
+        add(":op/dtof", Kind::DoubleToFloat);
+        add(":op/add_d", Kind::ScalarArithmetic, "scalar_add", DType::F64);
+        add(":op/sub_d", Kind::ScalarArithmetic, "scalar_sub", DType::F64);
+        add(":op/mul_d", Kind::ScalarArithmetic, "scalar_mul", DType::F64);
+        add(":op/div_d", Kind::ScalarArithmetic, "scalar_div", DType::F64);
+        add(":op/neg_d", Kind::ScalarArithmetic, "scalar_neg", DType::F64);
+        add(":op/add_f", Kind::ScalarArithmetic, "scalar_add");
+        add(":op/sub_f", Kind::ScalarArithmetic, "scalar_sub");
+        add(":op/mul_f", Kind::ScalarArithmetic, "scalar_mul");
+        add(":op/div_f", Kind::ScalarArithmetic, "scalar_div");
+        add(":op/neg_f", Kind::ScalarArithmetic, "scalar_neg");
+        return table;
+    }();
+    const auto found = lowerings.find(oper);
+    return found == lowerings.end() ? nullptr : &found->second;
+}
 
 namespace {
 thread_local size_t extractions = 0;
@@ -71,6 +128,20 @@ struct Frame {
     std::unordered_map<rt::gc_node_ref_t, Value> values;
     std::unordered_set<rt::gc_node_ref_t> visiting;
 };
+
+void checkArrayAlias(ty::Type *source, const tensor::TensorFacts &target, const std::string &uri) {
+    if (!tensor::isTensorType(source))
+        throw UnsupportedComputation(
+            "'" + uri + "' needs a tensor operand here",
+            uri,
+            UnsupportedComputation::Reason::Shape);
+    const auto input = tensor::tensorFactsOf(source);
+    if (input.dtype && target.dtype && input.dtype != target.dtype)
+        throw UnsupportedComputation(
+            "element type conversion in '" + uri + "' is not supported",
+            uri,
+            UnsupportedComputation::Reason::Shape);
+}
 
 /// A node attribute Tiles has no fate for is a choice the compiled kernel would not honour:
 /// refuse it by name instead of running a program that means something else (the fate table,
@@ -164,8 +235,9 @@ class Compiler {
         Program::OperatorContract snapshot{.uri = std::string(table.uri(id))};
         if (const auto *semantics = table.semantics(id)) {
             if (semantics->key.major != 1)
-                throw std::runtime_error(
-                    "unsupported operator semantic version " + semantics->key.toString());
+                throw UnsupportedComputation(
+                    "unsupported operator semantic version " + semantics->key.toString(),
+                    snapshot.uri);
             snapshot.key         = semantics->key;
             snapshot.declaration = semantics;
         }
@@ -791,45 +863,7 @@ class Compiler {
                 }
                 for (auto in : kernelArguments.norm)
                     args.push_back(eval(f, in));
-                const auto first      = program.nodes.size();
-                const auto semantic   = contract(oper);
-                auto indexed          = graphInstance(*g, id, args);
-                ty::Type *knownResult = nullptr;
-                const bool sameTypes  = sameOperandTypes(*g, id, args);
-                if (sameTypes) {
-                    // The node the anchor used to name, asked of the store that keeps this kind
-                    // (`camel/facts/core_values.h`): a shape is the type of the node it is anchored
-                    // on, which is the one reading both registries compute (test::facts_compare,
-                    // the `core.kinds` shape row).
-                    const auto shape =
-                        camel::facts::shapeOf(*g, static_cast<camel::facts::NodeId>(id));
-                    if (shape && shape->dtype == ty::TypeCode::Float32 && shape->dims &&
-                        std::all_of(
-                            shape->dims->begin(),
-                            shape->dims->end(),
-                            [](const std::optional<int64_t> &extent) { return extent.has_value(); }))
-                        knownResult = node->dataType();
-                }
-                out = operation(oper, args, indexed, knownResult);
-                // Only this operator's lowering inherits its lexical grant.
-                // Arguments and separately called functions have already been
-                // lowered with their own permissions and must remain unchanged.
-                const camel::core::sem::PermissionMask permissions =
-                    camel::core::tag::effectivePermissions(
-                        *g,
-                        id,
-                        camel::core::sem::NumericPolicy::explicitOnly());
-                for (size_t i = first; i < program.nodes.size(); ++i) {
-                    program.nodes[i].permissions = permissions;
-                    if (program.nodes[i].semantic == SIZE_MAX)
-                        program.nodes[i].semantic = semantic;
-                }
-                // An operator's instance describes its result, never synthetic
-                // casts or constants introduced while lowering its arguments.
-                if (out.tensor != SIZE_MAX && out.tensor >= first &&
-                    !program.nodes[out.tensor].indexing) {
-                    program.nodes[out.tensor].indexing = std::move(indexed);
-                }
+                out = lowerOperator(*g, id, args);
                 break;
             }
             default:
@@ -847,6 +881,38 @@ class Compiler {
         } catch (const std::exception &e) {
             throw std::runtime_error(g->name() + " node " + std::to_string(id) + ": " + e.what());
         }
+    }
+
+    Value
+    lowerOperator(const rt::GCGraph &graph, rt::gc_node_ref_t id, const std::vector<Value> &args) {
+        const auto oper       = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+        const auto first      = program.nodes.size();
+        const auto semantic   = contract(oper);
+        auto indexed          = graphInstance(graph, id, args);
+        ty::Type *knownResult = nullptr;
+        if (sameOperandTypes(graph, id, args)) {
+            const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
+            if (shape && shape->dtype == ty::TypeCode::Float32 && shape->dims &&
+                std::ranges::all_of(*shape->dims, [](const auto &extent) {
+                    return extent.has_value();
+                }))
+                knownResult = graph.node(id)->dataType();
+        }
+        auto out = operation(oper, args, indexed, knownResult);
+        // Only the nodes synthesized for this operator inherit its lexical grant.
+        const auto permissions = camel::core::tag::effectivePermissions(
+            graph,
+            id,
+            core::sem::NumericPolicy::explicitOnly());
+        for (size_t i = first; i < program.nodes.size(); ++i) {
+            program.nodes[i].permissions = permissions;
+            if (program.nodes[i].semantic == SIZE_MAX)
+                program.nodes[i].semantic = semantic;
+        }
+        // The operator's instance describes its result, never a synthetic argument.
+        if (out.tensor != SIZE_MAX && out.tensor >= first && !program.nodes[out.tensor].indexing)
+            program.nodes[out.tensor].indexing = std::move(indexed);
+        return out;
     }
 
     std::optional<core::sem::IndexedInstance> graphInstance(
@@ -944,22 +1010,26 @@ class Compiler {
     Value operation(
         core::OperId id, const std::vector<Value> &args,
         const std::optional<core::sem::IndexedInstance> &indexed, ty::Type *knownResult = nullptr) {
-        static const auto shapeQuery = core::OperatorTable::instance().intern("tensor:shape");
-        if (id == shapeQuery && args.size() == 1) {
+        using Kind           = LoweringKind;
+        const auto uri       = [&] { return std::string(core::OperatorTable::instance().uri(id)); };
+        const auto *lowering = operatorLowering(id);
+        if (!lowering)
+            throw UnsupportedComputation(
+                "unsupported or effectful operator '" + uri() + "'",
+                uri());
+        const auto kind   = lowering->kind;
+        const auto opcode = lowering->opcode;
+        if (kind == Kind::StaticQuery && args.size() == 1) {
             const auto input = tensorValue(args[0]);
-            return integerArray(program.nodes[input].shape);
-        }
-        static const auto numel = core::OperatorTable::instance().intern("tensor:numel");
-        if (id == numel && args.size() == 1) {
             // Invocation specialization already knows the concrete tensor domain.
             // Keep shape queries as integer attributes, not device tensor results.
-            const auto input = tensorValue(args[0]);
+            if (opcode == "shape")
+                return integerArray(program.nodes[input].shape);
             return {
                 .type     = ty::Type::Int64(),
                 .constant = static_cast<int64_t>(elements(program.nodes[input].shape))};
         }
-        static const auto intToFloat = core::OperatorTable::instance().intern(":op/ltod");
-        if (id == intToFloat && args.size() == 1) {
+        if (kind == Kind::IntegerToDouble && args.size() == 1) {
             if (args[0].loopElement)
                 return {
                     .type   = ty::Type::Float64(),
@@ -977,8 +1047,7 @@ class Compiler {
         // The two float widths convert both ways. A whole-tensor `sum` or `mean` answers in its
         // elements' type (design principles 7.3), so a region that reads it as a float widens,
         // and the narrowing is the conversion the tensor path already carries as `cast_f32`.
-        static const auto floatToDouble = core::OperatorTable::instance().intern(":op/ftod");
-        if (id == floatToDouble && args.size() == 1) {
+        if (kind == Kind::FloatToDouble && args.size() == 1) {
             const Value &arg = args[0];
             if (!arg.type || arg.type->code() != ty::TypeCode::Float32)
                 throw std::runtime_error("float widening requires an f32 operand");
@@ -1005,8 +1074,7 @@ class Compiler {
             }
             throw std::runtime_error("scalar operand is unavailable");
         }
-        static const auto doubleToFloat = core::OperatorTable::instance().intern(":op/dtof");
-        if (id == doubleToFloat && args.size() == 1) {
+        if (kind == Kind::DoubleToFloat && args.size() == 1) {
             const Value &arg = args[0];
             if (!arg.type || arg.type->code() != ty::TypeCode::Float64)
                 throw std::runtime_error("float narrowing requires an f64 operand");
@@ -1024,32 +1092,16 @@ class Compiler {
                     .constant = static_cast<double>(static_cast<float>(std::get<double>(*arg.constant)))};
             throw std::runtime_error("scalar operand is unavailable");
         }
-        static const auto scalarOps = [] {
-            auto &table = core::OperatorTable::instance();
-            return std::unordered_map<core::OperId, std::pair<std::string, DType>>{
-                {table.intern(":op/add_d"), {"scalar_add", DType::F64}},
-                {table.intern(":op/sub_d"), {"scalar_sub", DType::F64}},
-                {table.intern(":op/mul_d"), {"scalar_mul", DType::F64}},
-                {table.intern(":op/div_d"), {"scalar_div", DType::F64}},
-                {table.intern(":op/neg_d"), {"scalar_neg", DType::F64}},
-                {table.intern(":op/add_f"), {"scalar_add", DType::F32}},
-                {table.intern(":op/sub_f"), {"scalar_sub", DType::F32}},
-                {table.intern(":op/mul_f"), {"scalar_mul", DType::F32}},
-                {table.intern(":op/div_f"), {"scalar_div", DType::F32}},
-                {table.intern(":op/neg_f"), {"scalar_neg", DType::F32}}};
-        }();
-        auto uri = [&] { return std::string(core::OperatorTable::instance().uri(id)); };
-        if (auto op = scalarOps.find(id); op != scalarOps.end()) {
+        if (kind == Kind::ScalarArithmetic) {
             // One scalar operation per width: the element type a whole-tensor reduction answers is
             // as much a scalar as the f64 one, so `div_f` divides a gradient by a count at the
             // element width and its operands are that width.
-            const std::string opName = op->second.first;
-            const DType width        = op->second.second;
-            const size_t arity       = opName == "scalar_neg" ? 1 : 2;
+            const DType width  = lowering->scalarWidth;
+            const size_t arity = opcode == "scalar_neg" ? 1 : 2;
             if (args.size() != arity)
                 throw std::runtime_error("scalar operation arity");
             const auto code = elementTypeOf(width);
-            Node node{.op = opName, .shape = {}, .dtype = width};
+            Node node{.op = std::string(opcode), .shape = {}, .dtype = width};
             for (const auto &arg : args) {
                 if (!arg.type || arg.type->code() != code)
                     throw std::runtime_error("scalar operation operand type");
@@ -1086,8 +1138,7 @@ class Compiler {
         // of its input, mapped as the layout operators below are. It is no module's definition:
         // what it is comes from the core's table, where the tensor module publishes its index
         // declaration, and its result type from the core's own resolver.
-        static const auto coreSlice = core::OperatorTable::instance().intern(":op/slice_sub");
-        if (id == coreSlice) {
+        if (kind == Kind::CoreSlice) {
             const auto declared = core::OperatorTable::instance().find(id);
             if (!declared || !declared->pure)
                 throw UnsupportedComputation("'slice' is not declared pure", uri());
@@ -1107,7 +1158,7 @@ class Compiler {
                     uri(),
                     UnsupportedComputation::Reason::Shape);
             }
-            Node n{.op = "reindex", .shape = tensor::extentsOf(*result.shape)};
+            Node n{.op = std::string(opcode), .shape = tensor::extentsOf(*result.shape)};
             n.inputs   = {tensorValue(args.at(0))};
             n.indexing = indexed;
             if (!n.indexing)
@@ -1133,47 +1184,39 @@ class Compiler {
         // module's definition. Converting to the element type the input already has does nothing;
         // any other element type would have to convert, which this backend cannot represent, so
         // the region stays on the CPU, where the kernel converts.
-        {
-            static const std::array<core::OperId, 6> coreConversions = {
-                core::OperatorTable::instance().intern(":op/atoi"),
-                core::OperatorTable::instance().intern(":op/atol"),
-                core::OperatorTable::instance().intern(":op/atof"),
-                core::OperatorTable::instance().intern(":op/atod"),
-                core::OperatorTable::instance().intern(":op/atobf"),
-                core::OperatorTable::instance().intern(":op/atof6")};
-            if (std::ranges::find(coreConversions, id) != coreConversions.end()) {
-                ty::Type *inferred = knownResult != nullptr ? knownResult : coreResult(id, args);
-                const tensor::TensorFacts result =
-                    inferred != nullptr ? tensor::tensorFactsOf(inferred) : tensor::TensorFacts{};
-                if (inferred == nullptr || result.dtype != ty::TypeCode::Float32 ||
-                    !result.isStaticShape())
-                    throw UnsupportedComputation(
-                        "operator '" + uri() + "' needs a statically known f32 tensor result",
-                        uri(),
-                        UnsupportedComputation::Reason::Shape);
-                if (!tensor::isTensorType(args.at(0).type))
-                    throw UnsupportedComputation(
-                        "'" + uri() + "' needs a tensor operand here",
-                        uri(),
-                        UnsupportedComputation::Reason::Shape);
-                const size_t input = tensorValue(args.at(0));
-                const Node &source = program.nodes[input];
-                if (source.shape != tensor::extentsOf(*result.shape))
-                    throw std::runtime_error("array conversion shape mismatch");
-                if (source.dtype == DType::F32)
-                    return {.type = inferred, .tensor = input};
+        if (kind == Kind::UnsupportedArrayConversion)
+            throw UnsupportedComputation(
+                "operator '" + uri() + "' needs a statically known f32 tensor result",
+                uri(),
+                UnsupportedComputation::Reason::Shape);
+        if (kind == Kind::ArrayConversion) {
+            ty::Type *inferred = knownResult != nullptr ? knownResult : coreResult(id, args);
+            const tensor::TensorFacts result =
+                inferred != nullptr ? tensor::tensorFactsOf(inferred) : tensor::TensorFacts{};
+            if (inferred == nullptr || result.dtype != ty::TypeCode::Float32 ||
+                !result.isStaticShape())
                 throw UnsupportedComputation(
-                    "element type conversion in '" + uri() + "' is not supported",
+                    "operator '" + uri() + "' needs a statically known f32 tensor result",
                     uri(),
                     UnsupportedComputation::Reason::Shape);
-            }
+            checkArrayAlias(args.at(0).type, result, uri());
+            const size_t input = tensorValue(args.at(0));
+            const Node &source = program.nodes[input];
+            if (source.shape != tensor::extentsOf(*result.shape))
+                throw std::runtime_error("array conversion shape mismatch");
+            if (source.dtype == DType::F32)
+                return {.type = inferred, .tensor = input};
+            throw UnsupportedComputation(
+                "element type conversion in '" + uri() + "' is not supported",
+                uri(),
+                UnsupportedComputation::Reason::Shape);
         }
         const auto *def = tensor::ops::OpRegistry::instance().find(id);
         if (!def || !def->traits.pure)
             throw UnsupportedComputation(
                 "unsupported or effectful operator '" + uri() + "'",
                 uri());
-        if (def->name == "permute_inverse" && args.size() == 2) {
+        if (kind == Kind::InversePermutation && args.size() == 2) {
             const auto input = tensorValue(args[0]);
             const auto rank  = program.nodes[input].shape.size();
             if (!args[1].constant ||
@@ -1215,7 +1258,7 @@ class Compiler {
         // there, which is the definition's own sum-then-divide. Only the two float widths this
         // device has are represented here; an integer or bool reduction -- whose exact int64
         // accumulator the device does not have -- is refused below and stays on the CPU.
-        if (inferred && (def->name == "sum" || def->name == "mean") &&
+        if (inferred && kind == Kind::WholeReduction &&
             ((*inferred)->code() == ty::TypeCode::Float32 ||
              (*inferred)->code() == ty::TypeCode::Float64)) {
             const bool wide = (*inferred)->code() == ty::TypeCode::Float64;
@@ -1224,7 +1267,7 @@ class Compiler {
                 .type   = *inferred,
                 .tensor = append(
                     Node{
-                        .op     = def->name == "sum" ? "sum_all" : "mean_all",
+                        .op     = std::string(opcode),
                         .shape  = {},
                         .inputs = {input},
                         .dtype  = wide ? DType::F64 : DType::F32})};
@@ -1233,18 +1276,18 @@ class Compiler {
             inferred ? tensor::tensorFactsOf(*inferred) : tensor::TensorFacts{};
         // A position is a tensor of indices, so an i64 result is as statically known as an f32 one.
         // The node carries the element type it was inferred with; nothing is read at f32 width.
-        const bool positionalResult = result.dtype == ty::TypeCode::Int64 && def->name == "argmax_axis";
-        if ((result.dtype != ty::TypeCode::Float32 && !positionalResult) ||
+        const bool positionalResult = kind == Kind::PositionReduction;
+        if (result.dtype != (positionalResult ? ty::TypeCode::Int64 : ty::TypeCode::Float32) ||
             !result.isStaticShape())
             throw UnsupportedComputation(
                 "operator '" + uri() + "' needs a statically known f32 tensor result",
                 uri(),
                 UnsupportedComputation::Reason::Shape);
         Node n{
-            .op = std::string(def->name),
+            .op    = std::string(opcode),
             .shape = tensor::extentsOf(*result.shape),
             .dtype = positionalResult ? DType::I64 : DType::F32};
-        if (n.op == "sum_to") {
+        if (kind == Kind::SumTo) {
             n.inputs = {tensorValue(args.at(0))};
             if (program.nodes[n.inputs[0]].shape == n.shape)
                 return {.type = *inferred, .tensor = n.inputs[0]};
@@ -1253,11 +1296,8 @@ class Compiler {
         // What makes a conversion an alias is the element type, not the spelling: the target
         // either equals the source's element type -- return the source -- or it does not, and
         // this backend converts nothing, so the region stays on the CPU. A type-name conversion
-        // is the core's and is read above; the module keeps the transitional `cast` beside the
-        // `cast_like` a conversion's VJP emitted.
-        static const std::string conversions =
-            "|cast|cast_like|";
-        if (conversions.find("|" + n.op + "|") != std::string::npos) {
+        // is the core's and is read above; `cast_like` takes its target from the second operand.
+        if (kind == Kind::AliasConversion) {
             // `cast_like` keeps the source's shape but takes `like`'s element type; `cast`
             // names its target type in the second argument, and a type-name conversion names
             // it in the operator itself. The check above leaves only f32
@@ -1268,11 +1308,7 @@ class Compiler {
             // stays on the CPU, where the tensor kernel converts
             // (notes/core-semantics-map.md, "cast_like"). A scalar source is not the same
             // value as the 0-d tensor this result has: keep that on the CPU as well.
-            if (!tensor::isTensorType(args.at(0).type))
-                throw UnsupportedComputation(
-                    "'" + n.op + "' needs a tensor operand here",
-                    uri(),
-                    UnsupportedComputation::Reason::Shape);
+            checkArrayAlias(args.at(0).type, result, uri());
             n.inputs           = {tensorValue(args.at(0))};
             const Node &source = program.nodes[n.inputs[0]];
             if (source.shape != n.shape)
@@ -1284,7 +1320,7 @@ class Compiler {
                 uri(),
                 UnsupportedComputation::Reason::Shape);
         }
-        if (n.op == "broadcast_like" || n.op == "expand_axis") {
+        if (kind == Kind::View) {
             n.inputs   = {tensorValue(args.at(0))};
             n.op       = "reindex";
             n.indexing = indexed;
@@ -1296,7 +1332,7 @@ class Compiler {
             (void)kernel::coreViewAddress(program, n, kernel::IndexExpr(0));
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
-        if (n.op == "ones_like" || n.op == "zeros_like") {
+        if (kind == Kind::Fill) {
             // These source operators do not yet declare index instances. Their
             // scalar-fill physical primitive reads the one embedded constant.
             const auto input =
@@ -1306,7 +1342,7 @@ class Compiler {
             n.strides.assign(n.shape.size(), 0);
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
-        if (n.op == "matmul_grad_lhs" || n.op == "matmul_grad_rhs") {
+        if (kind == Kind::MatmulGradient) {
             const auto a = program.nodes[tensorValue(args.at(1))].shape;
             const auto b = program.nodes[tensorValue(args.at(2))].shape;
             if (a.size() < 2 || b.size() < 2)
@@ -1350,19 +1386,17 @@ class Compiler {
             // leading-axis one and reads no value for its shape.
             return apply("tensor:sum_to", {product, integerArray(left ? a : b)});
         }
-        const std::string unary  = "|neg|abs|exp|log|sqrt|rsqrt|relu|";
-        const std::string binary = "|add|subtract|multiply|divide|maximum|minimum|";
-        if (unary.find("|" + n.op + "|") != std::string::npos) {
+        if (kind == Kind::Unary) {
             n.inputs = {tensorValue(args.at(0))};
-        } else if (binary.find("|" + n.op + "|") != std::string::npos || n.op == "matmul") {
+        } else if (kind == Kind::Binary || kind == Kind::Matmul) {
             n.inputs = {tensorValue(args.at(0)), tensorValue(args.at(1))};
-            if (n.op == "matmul" && (program.nodes[n.inputs[0]].shape.size() < 2 ||
-                                     program.nodes[n.inputs[1]].shape.size() < 2))
+            if (kind == Kind::Matmul && (program.nodes[n.inputs[0]].shape.size() < 2 ||
+                                         program.nodes[n.inputs[1]].shape.size() < 2))
                 throw UnsupportedComputation(
                     "tiles matmul requires tensors with rank >= 2",
                     uri(),
                     UnsupportedComputation::Reason::Shape);
-        } else if (n.op == "sum_axis" || n.op == "max_axis" || n.op == "mean_axis") {
+        } else if (kind == Kind::AxisReduction || kind == Kind::PositionReduction) {
             n.inputs          = {tensorValue(args.at(0))};
             int64_t axis      = integer(args.at(1));
             const auto &shape = program.nodes[n.inputs[0]].shape;
@@ -1373,17 +1407,7 @@ class Compiler {
             if (n.op == "max_axis" && shape[axis] == 0)
                 throw std::runtime_error("max over an empty axis");
             n.attributes = {axis};
-        } else if (n.op == "transpose" || n.op == "permute" || n.op == "slice") {
-            n.inputs   = {tensorValue(args.at(0))};
-            n.indexing = indexed;
-            n.op       = "reindex";
-            if (!n.indexing)
-                throw UnsupportedComputation(
-                    "layout operator lacks a concrete core index instance",
-                    uri(),
-                    UnsupportedComputation::Reason::Shape);
-            (void)kernel::coreViewAddress(program, n, kernel::IndexExpr(0));
-        } else if (n.op == "reshape") {
+        } else if (kind == Kind::Reshape) {
             n.inputs = {tensorValue(args.at(0))};
             if (elements(program.nodes[n.inputs[0]].shape) != elements(n.shape))
                 throw std::runtime_error("reshape changes the number of elements");
@@ -1394,6 +1418,83 @@ class Compiler {
     }
 };
 } // namespace
+
+std::string operatorEligibility(
+    const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
+    rt::fact::FactStore &facts) {
+    using Kind           = LoweringKind;
+    const auto *lowering = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
+    if (!lowering || !lowering->supported())
+        return "unsupported_operator";
+    if (lowering->kind == Kind::StaticQuery)
+        return "static_query";
+
+    const auto narrow = [](const tensor::TensorFacts &value) {
+        return value.dtype == ty::TypeCode::Float16 || value.dtype == ty::TypeCode::BFloat16;
+    };
+    const auto output = tensor::tensorFactsOf(graph.node(id)->dataType());
+    if (narrow(output))
+        return "device_element_kernel_missing";
+
+    // Reuse the direct compiler's shape and index validation, with payloads deferred.
+    // Embedded scalar and list attributes have their actual values in either path.
+    core::mm::NoCollectionScope noCollection;
+    Compiler compiler(facts, &program, program.context());
+    std::vector<Value> args;
+    try {
+        checkAttributeFates(graph, id);
+        const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
+        if ((lowering->kind == Kind::AliasConversion || lowering->kind == Kind::ArrayConversion) &&
+            !inputs.empty()) {
+            const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+            checkArrayAlias(
+                graph.node(inputs.front())->dataType(),
+                output,
+                std::string(core::OperatorTable::instance().uri(oper)));
+        }
+        if (!output.isStaticShape())
+            return "unresolved_type";
+        for (auto ref : inputs) {
+            const auto *node = graph.node(ref);
+            auto *type       = node->dataType();
+            const auto input = tensor::tensorFactsOf(type);
+            if (!type)
+                return "unresolved_input_type";
+            if (narrow(input))
+                return "device_element_kernel_missing";
+            const bool isTensor = tensor::isTensorType(type);
+            if (isTensor &&
+                (input.dtype == ty::TypeCode::Bool || input.dtype == ty::TypeCode::Float64))
+                return "unsupported_index_contract";
+            if (node->kind == rt::GCNodeKind::Data && node->dataIndex < 0 &&
+                (!isTensor || input.dtype == ty::TypeCode::Int32 ||
+                 input.dtype == ty::TypeCode::Int64)) {
+                args.push_back(
+                    compiler.host(graph.staticArea()->get<slot_t>(size_t(-node->dataIndex)), type));
+                continue;
+            }
+            if (!input.isStaticShape())
+                return "unresolved_input_type";
+            if (input.dtype != ty::TypeCode::Float32 && type->code() != ty::TypeCode::Float64)
+                return "unresolved_index_instance";
+            args.push_back(compiler.placeholder(type));
+        }
+        const auto result = compiler.lowerOperator(graph, id, args);
+        if (result.tensor == SIZE_MAX)
+            return "static_query";
+        compiler.program.outputs.push_back(result.tensor);
+        validate(compiler.program, InputBindings::Deferred);
+    } catch (const UnsupportedComputation &error) {
+        return error.reason() == UnsupportedComputation::Reason::Operator && !error.oper().empty()
+                   ? "semantic_declaration"
+                   : "unsupported_index_contract";
+    } catch (const std::runtime_error &) {
+        return "unsupported_index_contract";
+    } catch (const std::invalid_argument &) {
+        return "unsupported_index_contract";
+    }
+    return {};
+}
 
 // Read-only capability probing uses the very same recurrence compiler with deferred
 // boundary inputs. It creates no graph, function, CUDA context, or retained GC reference.

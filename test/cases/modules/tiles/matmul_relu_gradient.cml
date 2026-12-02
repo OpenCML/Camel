@@ -1,0 +1,15 @@
+import { grad } from autodiff
+import { relu, sum } from tensor
+
+type Pair = { x: f32[2, 3], w: f32[3, 2] }
+
+with <p: Pair>
+func loss() => f32 {
+    return sum(relu(p.x @ p.w))
+}
+
+func main() sync {
+    let x = [[-1.0, 2.0, 1.0], [0.0, -2.0, 3.0]] as f32[2, 3]
+    let w = [[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]] as f32[3, 2]
+    println(grad(loss)<{ x: x, w: w }>())
+}

@@ -1,0 +1,62 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The graph operators Tiles can lower and the recipes used to lower them.
+
+#pragma once
+
+#include "camel/core/oper_id.h"
+#include "camel/runtime/node_kind.h"
+#include "tiles/dtype.h"
+
+#include <string>
+#include <string_view>
+
+namespace camel::runtime {
+class GCGraph;
+class Program;
+namespace fact {
+class FactStore;
+}
+} // namespace camel::runtime
+
+namespace camel::tiles {
+enum class LoweringKind {
+    StaticQuery,
+    IntegerToDouble,
+    FloatToDouble,
+    DoubleToFloat,
+    ScalarArithmetic,
+    CoreSlice,
+    ArrayConversion,
+    UnsupportedArrayConversion,
+    InversePermutation,
+    WholeReduction,
+    AxisReduction,
+    PositionReduction,
+    SumTo,
+    AliasConversion,
+    View,
+    Fill,
+    MatmulGradient,
+    Unary,
+    Binary,
+    Matmul,
+    Reshape
+};
+
+struct OperatorLowering {
+    LoweringKind kind;
+    std::string_view opcode;
+    DType scalarWidth = DType::F32;
+    bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
+};
+
+const OperatorLowering *operatorLowering(core::OperId oper);
+
+/// The static lowering result for a candidate whose data operands are deferred inputs.
+/// Returns an empty string when the operator can be outlined.
+std::string operatorEligibility(
+    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
+    runtime::fact::FactStore &facts);
+} // namespace camel::tiles

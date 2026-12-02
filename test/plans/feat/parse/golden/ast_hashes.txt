@@ -4265,7 +4265,7 @@ dd74e3e75547ad9d ok test/cases/modules/tensor/subscript/slice_step_zero.cml
 d45ad3ddf48f8a77 ok test/cases/modules/tensor/subscript/slice_view.cml
 2c6775d4359e2b6f ok test/cases/modules/tensor/subscript/take_other_dimension.cml
 72a2f97eb4a410ef ok test/cases/modules/tensor/subscript/take_rows.cml
-f7f7a77afcdef48c ok test/cases/modules/tiles/argmax_axis_scope.cml
+6a0f3f4d5da25a6d ok test/cases/modules/tiles/argmax_axis_scope.cml
 c95de589e8617e20 ok test/cases/modules/tiles/arithmetic_bits.cml
 4a1c3e7ea61b9562 ok test/cases/modules/tiles/async_execution.cml
 be70eda6f975a680 ok test/cases/modules/tiles/async_execution_fault.cml
@@ -4318,6 +4318,7 @@ efe5cecff91a7210 ok test/cases/modules/tiles/mapped_fusion.cml
 a534d6a320733f49 ok test/cases/modules/tiles/math_ulp.cml
 1731faaddb04555f ok test/cases/modules/tiles/matmul.cml
 5509feac476ac012 ok test/cases/modules/tiles/matmul_edges.cml
+0b9d28bfb98cadde ok test/cases/modules/tiles/matmul_relu_gradient.cml
 9e0ae917a530dced ok test/cases/modules/tiles/matmul_rounding.cml
 d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
 63e6ef090e7d286c ok test/cases/modules/tiles/max_special.cml

@@ -23,6 +23,7 @@
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include <algorithm>
@@ -599,7 +600,8 @@ const runtime::Program *outlineRegions(
                 // and that is refused where the use is, as a shape.
                 if (structuralOperator(oper))
                     continue;
-                if (!deviceCapable(oper)) {
+                const auto *lowering = operatorLowering(oper);
+                if (!lowering || !lowering->supported()) {
                     // A device answer on the node itself is the operator having no device
                     // implementation; an untagged graph the scope reaches adds this operator to a
                     // device unit, and the module that provides it has no device program.

@@ -84,9 +84,6 @@ SegmentAnalysis analyzeRegions(
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
     runtime::fact::FactStore &facts);
-/// Whether the device back end has an implementation of `oper`: the declared capability list,
-/// the same one the region compiler lowers. A `#gpu` scope refuses an operator outside it.
-bool deviceCapable(core::OperId oper);
 /// Whether `oper` is one of the forms that computes nothing of its own: a conversion, a
 /// construction, and the two member reads the front end writes as operators (`:op/cast`,
 /// `:op/fill`, `:op/access`, `:op/access_key`). Their result is a value the region already holds,
@@ -106,8 +103,7 @@ bool touchesNothing(core::OperId oper);
 /// The reason a `#gpu` scope must refuse `id`, as the diagnostic prints it, or an empty string
 /// when it must not. `id`'s eligibility answer (`analysis.exclusions[id]`) decides: a shape or
 /// element type the back end refuses is `"no device program for this shape"`; an operator with
-/// no lowering at any shape is `"no device program for this operator"`; an operator no module
-/// offers a device program for is `"the module provides none"`. Unresolved types and index
+/// no lowering at any shape is `"no device program for this operator"`. Unresolved types and index
 /// instances are not refusals (a run with the actual arguments may still produce a program), and
 /// neither are host effects nor the structural host code (branches, calls, loop bodies).
 const char *gpuRefusal(
