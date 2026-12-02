@@ -1,0 +1,24 @@
+import { to_bytes } from tensor
+import { to_array } from bytes
+import { Device, upload, download, run_preferred_resident } from tiles
+
+func scale(x: f32[...], coefficient: f32) => f32[...] {
+    return x * coefficient
+}
+
+func sample(x: Device<f32[...]>, coefficient: f32) sync {
+    let y = download(run_preferred_resident<scale>((x, coefficient)))
+    println(to_array(to_bytes(y)))
+}
+
+func main(value: float = 2.0) sync {
+    let unit = upload([1.0, 1.0] as f32[])
+    let a = f32(value)
+    let zero = f32(value - value)
+    sample(unit, a)
+    sample(unit, a)
+    sample(unit, zero)
+    sample(unit, -zero)
+    sample(unit, zero)
+    sample(unit, a)
+}

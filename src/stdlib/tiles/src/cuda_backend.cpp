@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -211,8 +212,9 @@ Current::~Current() {
     api.cuCtxPopCurrent(&popped);
 }
 Backend::Backend(MemoryPolicy policy)
-    : devicePool_(api, PoolKind::Device, policy.device),
-      hostPool_(api, PoolKind::Host, policy.host) {
+    : devicePool_(api, PoolKind::Device, policy.device, this),
+      hostPool_(api, PoolKind::Host, policy.host),
+      scalarCacheOpen_(policy.device.maxEntries && policy.device.idleBytes) {
     // The selection is the run's configuration (design principles 13.4): without `--devices` a
     // missing device is a capability miss and the host runs the program; with it every named
     // device must be there, and a missing one is a diagnostic naming it, never a fallback.
@@ -298,9 +300,9 @@ Compiled::~Compiled() {
 ModuleLease::ModuleLease(std::shared_ptr<Backend> backend, std::shared_ptr<Compiled> compiled)
     : backend(std::move(backend)), compiled(std::move(compiled)) {}
 Backend::~Backend() {
-    // Free pooled idle blocks while the primary context is still valid. Pool
-    // slots hold no Backend reference, so nothing here can extend this object's
-    // lifetime; active leases have already dropped their references.
+    // Return the ready scalars and free pooled idle blocks while the primary
+    // context is still valid. Active submissions have dropped their references.
+    clearReadyScalars();
     devicePool_.trim();
     hostPool_.trim();
     if (context) {
@@ -312,12 +314,61 @@ Backend::~Backend() {
 MemoryPool &Backend::pool(PoolKind kind) noexcept {
     return kind == PoolKind::Device ? devicePool_ : hostPool_;
 }
+std::shared_ptr<ReadyScalar> Backend::readyScalar(ScalarUploadKey key) {
+    std::lock_guard lock(scalarMutex_);
+    if (scalarCacheOpen_)
+        for (auto entry = readyScalars_.begin(); entry != readyScalars_.end(); ++entry)
+            if (entry->value && entry->key == key) {
+                std::rotate(readyScalars_.begin(), entry, entry + 1);
+                return readyScalars_.front().value;
+            }
+    return {};
+}
+void Backend::rememberScalar(
+    ScalarUploadKey key, const std::shared_ptr<AllocationLease> &lease) noexcept {
+    if (!lease || lease->kind_ != PoolKind::Device || lease->backend_.get() != this ||
+        !lease->block_.handle || lease->capacity() > 4096)
+        return;
+    try {
+        auto value = std::make_shared<ReadyScalar>(devicePool_);
+        std::shared_ptr<ReadyScalar> evicted;
+        {
+            std::lock_guard lock(scalarMutex_);
+            if (!scalarCacheOpen_)
+                return;
+            for (auto entry = readyScalars_.begin(); entry != readyScalars_.end(); ++entry)
+                if (entry->value && entry->key == key) {
+                    std::rotate(readyScalars_.begin(), entry, entry + 1);
+                    return;
+                }
+            value->block_ = std::exchange(lease->block_, {});
+            evicted       = std::move(readyScalars_.back().value);
+            std::move_backward(readyScalars_.begin(), readyScalars_.end() - 1, readyScalars_.end());
+            readyScalars_.front() = {key, std::move(value)};
+        }
+        // Returning an evicted block may enter the driver and must be outside the mutex.
+    } catch (const std::bad_alloc &) {
+        // A cache miss retains the current allocation policy on a host allocation failure.
+    }
+}
+void Backend::clearReadyScalars() noexcept {
+    decltype(readyScalars_) retired;
+    {
+        std::lock_guard lock(scalarMutex_);
+        retired.swap(readyScalars_);
+    }
+}
 void Backend::disableReuse() noexcept {
     // Stop reuse on both pools before any owner drops a lease share, so a block
     // that may still be the target of pending work is abandoned rather than
     // cached or freed.
     devicePool_.disableReuse();
     hostPool_.disableReuse();
+    {
+        std::lock_guard lock(scalarMutex_);
+        scalarCacheOpen_ = false;
+    }
+    clearReadyScalars();
 }
 std::vector<std::string> Backend::compileOptions() const {
     // These are language defaults, not permissions to relax numerical semantics.

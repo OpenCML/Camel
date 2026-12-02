@@ -147,6 +147,29 @@ verify_script = """
 """
 timeout_ms = 120000
 
+[[tests]]
+name = "readonly_scalar_cache"
+kind = "behavior"
+desc = "A single kernel is called six times with an ordinary dynamic f32 coefficient and a resident array. Exact scalar bits determine reuse, including opposite zero signs."
+case = "../../cases/modules/tiles/readonly_scalar_cache.cml"
+args = ["--devices", "0", "--arg", "value=2.0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+verify_script = """
+async ({input, assert}) => {
+    const fs = await import('node:fs')
+    const rows = input.stdout.split(/\r?\n/).filter(line => line.startsWith('[')).map(line => JSON.parse(line))
+    const expected = [64, 64, 0, 128, 0, 64].map(high => [0, 0, 0, high, 0, 0, 0, high])
+    assert(JSON.stringify(rows) === JSON.stringify(expected), JSON.stringify(rows))
+    const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    // One eight-byte tensor upload and three distinct four-byte scalars. All six results are read.
+    assert(work.kernels === 6 && work.to_device_bytes === 20 && work.to_host_bytes === 48 &&
+           work.transfers === 10, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
+
 # The whole-program profile is not printed twice: without the pass, nothing changes.
 [[tests]]
 name = "off.nvm"

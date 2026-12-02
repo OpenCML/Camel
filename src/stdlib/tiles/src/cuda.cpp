@@ -37,6 +37,14 @@
 
 namespace camel::tiles {
 using namespace cuda_detail;
+ScalarUploadKey cuda_detail::scalarUploadKey(const Node &node) {
+    if (!node.shape.empty() || !hostData(node))
+        throw std::invalid_argument("CUDA scalar cache key requires one host element");
+    const auto storage = hostStorage(node);
+    ScalarUploadKey key{.dtype = node.dtype, .bits = 0};
+    std::memcpy(&key.bits, storage.data(), storage.size());
+    return key;
+}
 namespace {
 std::string tensorDescription(DType dtype, const Shape &shape) {
     std::ostringstream description;
@@ -223,6 +231,11 @@ class DeviceRun {
     std::vector<CUdeviceptr> pointers;
     std::vector<CUfunction> kernels;
     std::vector<void *> hostInputs;
+    struct ScalarMiss {
+        size_t node;
+        ScalarUploadKey key;
+    };
+    std::vector<ScalarMiss> scalarMisses;
     CUdeviceptr table;
     CUdeviceptr fault = 0;
     kernel::FaultRecord *clearFault = nullptr;
@@ -236,10 +249,41 @@ class DeviceRun {
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
           resources(submission ? submission->resources() : *ownedResources) {
         const auto &p = program;
+        std::vector<CUdeviceptr> scalarHits;
+        if (submission) {
+            scalarHits.resize(p.storage.bytes.size());
+            std::vector<size_t> uses(p.storage.bytes.size());
+            for (auto slot : p.storage.slots)
+                if (slot != SIZE_MAX)
+                    ++uses[slot];
+            for (size_t id = 0; id < p.nodes.size(); ++id) {
+                const auto &node = p.nodes[id];
+                const auto slot  = p.storage.slots[id];
+                // The plan never writes an input node, but it can recycle its
+                // physical slot for a later result. Such a slot and any input
+                // returned to callers must stay outside the immutable cache.
+                if (node.op != "input" || !node.shape.empty() || node.resident ||
+                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) ||
+                    std::ranges::find(p.outputs, id) != p.outputs.end())
+                    continue;
+                const auto key = scalarUploadKey(node);
+                if (auto hit = moduleLease.backend->readyScalar(key)) {
+                    scalarHits[slot] = hit->pointer();
+                    submission->keepAlive(std::move(hit));
+                } else {
+                    scalarMisses.push_back({id, key});
+                }
+            }
+        }
+        const auto hitAt = [&](size_t slot) {
+            return !scalarHits.empty() && slot != SIZE_MAX ? scalarHits[slot] : CUdeviceptr{0};
+        };
         std::vector<CUdeviceptr> allocations;
         allocations.reserve(p.storage.bytes.size());
-        for (size_t slot = 0; slot < p.storage.bytes.size(); ++slot)
-            allocations.push_back(resources.allocateStorage(p, slot));
+        for (size_t slot = 0; slot < p.storage.bytes.size(); ++slot) {
+            const auto hit = hitAt(slot);
+            allocations.push_back(hit ? hit : resources.allocateStorage(p, slot));
+        }
         pointers.assign(p.nodes.size(), 0);
         for (size_t id = 0; id < p.nodes.size(); ++id)
             if (p.nodes[id].resident) {
@@ -276,8 +320,9 @@ class DeviceRun {
         // the forest is copied into it once and every input reaches its own device
         // block on the same stream.
         size_t hostTotal = 0;
-        for (const auto &node : p.nodes) {
-            if (hostData(node)) {
+        for (size_t id = 0; id < p.nodes.size(); ++id) {
+            const auto &node = p.nodes[id];
+            if (hostData(node) && !hitAt(p.storage.slots[id])) {
                 if (bytes(node) > SIZE_MAX - hostTotal)
                     throw std::overflow_error("Tiles host input staging overflows");
                 hostTotal += bytes(node);
@@ -287,16 +332,24 @@ class DeviceRun {
         if (hostTotal) {
             void *hostStaging = resources.allocateHost(hostTotal, "kernel input staging");
             size_t hostOffset = 0;
+            auto miss         = scalarMisses.begin();
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
-                if (!hostData(node))
+                if (!hostData(node) || hitAt(p.storage.slots[id]))
                     continue;
                 // The bytes are the node's own element width: an f32 node copies its bits, a bf16
                 // or f16 node the value rounded once into the element type.
-                const std::vector<std::byte> storage = hostStorage(node);
                 hostInputs[id] = static_cast<std::byte *>(hostStaging) + hostOffset;
-                std::memcpy(hostInputs[id], storage.data(), storage.size());
-                hostOffset += storage.size();
+                const auto size = bytes(node);
+                if (miss != scalarMisses.end() && miss->node == id) {
+                    // The cache key is the same physical encoding sent to CUDA.
+                    std::memcpy(hostInputs[id], &miss->key.bits, size);
+                    ++miss;
+                } else {
+                    const auto storage = hostStorage(node);
+                    std::memcpy(hostInputs[id], storage.data(), storage.size());
+                }
+                hostOffset += size;
             }
         }
         const auto needsBf16 = std::ranges::any_of(p.launches, [](const Launch &s) {
@@ -327,6 +380,22 @@ class DeviceRun {
                 api.cuModuleGetFunction(&kernel, moduleLease.compiled->module, launch.name.c_str()),
                 "resolve kernel");
             kernels.push_back(kernel);
+        }
+    }
+    void cacheCompletedInputs() {
+        if (scalarMisses.empty())
+            return;
+        try {
+            std::vector<std::pair<ScalarUploadKey, std::shared_ptr<AllocationLease>>> leases;
+            leases.reserve(scalarMisses.size());
+            for (const auto &[node, key] : scalarMisses)
+                leases.emplace_back(key, resources.shareDevice(pointers[node]));
+            submission->afterSuccess([backend = moduleLease.backend, leases = std::move(leases)] {
+                for (const auto &[key, lease] : leases)
+                    backend->rememberScalar(key, lease);
+            });
+        } catch (const std::bad_alloc &) {
+            // Retaining an optional cache entry is not needed to execute the submission.
         }
     }
     CUstream stream() const { return resources.stream; }
@@ -784,6 +853,7 @@ SubmittedProgram cuda_detail::submitWithGemmFactory(
         output->offset     = 0;
         output->completion = completion;
     }
+    run.cacheCompletedInputs();
     completion->finish(run.faultSlot());
     return submitted;
 }

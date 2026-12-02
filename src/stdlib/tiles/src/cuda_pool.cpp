@@ -33,8 +33,8 @@ MemoryPolicy MemoryPolicy::uncached() {
     policy.host   = PoolPolicy{};
     return policy;
 }
-MemoryPool::MemoryPool(Api &api, PoolKind kind, PoolPolicy policy) noexcept
-    : api_(api), kind_(kind), policy_(policy) {
+MemoryPool::MemoryPool(Api &api, PoolKind kind, PoolPolicy policy, Backend *pressureOwner) noexcept
+    : api_(api), kind_(kind), policy_(policy), pressureOwner_(pressureOwner) {
     // Only kMaxIdleEntries slots exist; a larger request cannot be honored.
     policy_.maxEntries = std::min(policy_.maxEntries, kMaxIdleEntries);
 }
@@ -109,6 +109,8 @@ MemoryPool::Block MemoryPool::allocate(size_t wanted, size_t requested) {
             if (disabled_)
                 throw std::runtime_error("CUDA memory reuse is disabled after a drain failure");
         }
+        if (pressureOwner_)
+            pressureOwner_->clearReadyScalars();
         drainIdle();
         result = allocateRaw(&handle, wanted);
         if (result == CUDA_ERROR_OUT_OF_MEMORY)

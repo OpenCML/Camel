@@ -21,6 +21,7 @@
 namespace camel::tiles::cuda_detail {
 class MixedGemm;
 using GemmFactory = std::function<std::shared_ptr<MixedGemm>(std::shared_ptr<Backend>, CUstream)>;
+ScalarUploadKey scalarUploadKey(const Node &node);
 SubmittedProgram
 submitWithGemmFactory(std::shared_ptr<const Program> program, const GemmFactory &factory);
 
@@ -39,6 +40,7 @@ class Submission final : public DeviceCompletion {
     mutable std::condition_variable changed_;
     mutable std::vector<std::shared_ptr<DeviceCompletion>> dependencies_;
     mutable std::vector<std::shared_ptr<void>> owners_;
+    mutable std::function<void()> afterSuccess_;
     mutable State state_ = State::Open;
     bool recorded_       = false;
     kernel::FaultRecord *faultHost_ = nullptr;
@@ -69,6 +71,7 @@ class Submission final : public DeviceCompletion {
     void depend(std::shared_ptr<DeviceCompletion> dependency);
     void keepAlive(std::shared_ptr<void> owner);
     void keepGemm(std::shared_ptr<MixedGemm> gemm);
+    void afterSuccess(std::function<void()> action);
     void finish(CUdeviceptr fault = 0);
 
     // Concurrent observations are supported. ready never waits for an ancestor

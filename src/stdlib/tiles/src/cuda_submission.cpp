@@ -103,6 +103,7 @@ void Submission::release() const noexcept {
     resources_.reset();
     gemm_.reset();
     owners_.clear();
+    afterSuccess_ = nullptr;
     dependencies_.clear();
     program_.reset();
     module_.reset();
@@ -126,6 +127,12 @@ void Submission::keepGemm(std::shared_ptr<MixedGemm> gemm) {
     if (state_ != State::Open || gemm_)
         throw std::logic_error("cannot attach a second GEMM lease or change a finished submission");
     gemm_ = std::move(gemm);
+}
+void Submission::afterSuccess(std::function<void()> action) {
+    std::lock_guard lock(mutex_);
+    if (state_ != State::Open || afterSuccess_)
+        throw std::logic_error("cannot attach a second action or change a finished submission");
+    afterSuccess_ = std::move(action);
 }
 void Submission::depend(std::shared_ptr<DeviceCompletion> dependency) {
     {
@@ -245,6 +252,8 @@ bool Submission::settle(bool blocking) const {
         }
         if (complete && faultHost_)
             kernel::checkFault(*program_, *faultHost_);
+        if (complete && afterSuccess_)
+            afterSuccess_();
     } catch (...) {
         failure = std::current_exception();
     }

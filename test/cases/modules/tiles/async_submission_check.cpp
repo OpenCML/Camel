@@ -437,6 +437,67 @@ void testResidentView() {
     std::cout << "tiles resident view: native block identity, bounded readback and host fault passed\n";
 }
 
+void testScalarUploadCache() {
+    const auto backend = sharedBackend();
+    backend->clearReadyScalars();
+    RegionWaitProbe probe(backend->api);
+    for (const auto dtype : {DType::F16, DType::BF16}) {
+        // These f32 representations have identical low bits. The cache uses
+        // the two encoded narrow values, not that common input byte suffix.
+        const auto key = [&](float value) {
+            return scalarUploadKey(Node{.op = "input", .data = {value}, .dtype = dtype});
+        };
+        require(key(1.0f) != key(2.0f), "narrow scalar payloads made colliding cache keys");
+    }
+    constexpr uint64_t positiveZero = 0;
+    constexpr uint64_t negativeZero = uint64_t{1} << 63;
+    const auto submit = [](uint64_t payload) {
+        Program program;
+        program.nodes = {
+            {.op = "input", .scalarBits = payload, .dtype = DType::F64},
+            {.op = "scalar_neg", .inputs = {0}, .dtype = DType::F64}};
+        program.outputs = {1};
+        return submitProgram(generated(std::move(program)));
+    };
+    const auto read = [](const SubmittedProgram &job) {
+        job.completion->wait();
+        const auto value = downloadValue(*job.outputs.front());
+        uint64_t result = 0;
+        require(value.size() == sizeof(result), "scalar cache test returned a wrong-width value");
+        std::memcpy(&result, value.data(), sizeof(result));
+        return result;
+    };
+    const auto first = submit(positiveZero);
+    require(!backend->readyScalar({DType::F64, positiveZero}) && probe.uploaded == 8,
+            "the scalar cache published a pending input or missed the initial upload");
+    require(read(first) == negativeZero && backend->readyScalar({DType::F64, positiveZero}),
+            "the completed input was not published with its exact bits");
+
+    const auto reused = submit(positiveZero);
+    require(probe.uploaded == 8, "an identical scalar uploaded again");
+    backend->clearReadyScalars();
+    require(!backend->readyScalar({DType::F64, positiveZero}), "the scalar cache did not trim");
+    const auto changed = submit(negativeZero);
+    require(probe.uploaded == 16 && read(changed) == positiveZero,
+            "a changed sign bit did not bind a new scalar payload");
+    require(read(reused) == negativeZero,
+            "an evicted scalar allocation was reused before its consumer finished");
+    require(read(submit(negativeZero)) == positiveZero && probe.uploaded == 16,
+            "a second bit pattern was not independently reusable");
+
+    const auto before = probe.uploaded;
+    constexpr int fresh = 40;
+    for (int i = 1; i <= fresh; ++i) {
+        submit(negativeZero).completion->wait();
+        submit(std::bit_cast<uint64_t>(static_cast<double>(i))).completion->wait();
+    }
+    require(probe.uploaded == before + fresh * sizeof(double) &&
+                !backend->readyScalar({DType::F64, std::bit_cast<uint64_t>(1.0)}),
+            "cold scalar entries did not age out while the frequently read input stayed resident");
+    backend->clearReadyScalars();
+    std::cout << "tiles scalar cache: exact bits, completed publication and safe eviction passed\n";
+}
+
 void testRegionHandoff() {
     RegionWaitProbe probe(sharedBackend()->api);
     Program input;
@@ -747,14 +808,19 @@ int main(int argc, char **argv) {
             testResidentView();
             return 0;
         }
+        if (argc == 2 && std::string_view(argv[1]) == "--scalar-cache") {
+            testScalarUploadCache();
+            return 0;
+        }
         if (argc != 1)
-            throw std::invalid_argument("usage: tiles-async-check [--resident-view]");
+            throw std::invalid_argument("usage: tiles-async-check [--resident-view|--scalar-cache]");
         runMemoryPoolChecks();
         testNativeGemm();
         testMissingGemmLibrary();
         testNativeChain();
         testRegionHandoff();
         testResidentView();
+        testScalarUploadCache();
         testFaultChain();
         testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();

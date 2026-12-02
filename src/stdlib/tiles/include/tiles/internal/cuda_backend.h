@@ -6,6 +6,7 @@
 
 #pragma once
 #ifdef CAMEL_TILES_CUDA
+#include "tiles/dtype.h"
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -180,7 +181,8 @@ class MemoryPool {
         size_t capacity = 0;
     };
 
-    MemoryPool(Api &api, PoolKind kind, PoolPolicy policy) noexcept;
+    MemoryPool(
+        Api &api, PoolKind kind, PoolPolicy policy, Backend *pressureOwner = nullptr) noexcept;
     ~MemoryPool() noexcept;
     MemoryPool(const MemoryPool &)            = delete;
     MemoryPool &operator=(const MemoryPool &) = delete;
@@ -222,6 +224,7 @@ class MemoryPool {
     Api &api_;
     PoolKind kind_ = PoolKind::Device;
     PoolPolicy policy_;
+    Backend *pressureOwner_ = nullptr;
     CUcontext context_ = nullptr;
     mutable std::mutex mutex_;
     // Guarded by `mutex_` so a concurrent release either caches a block before
@@ -268,6 +271,7 @@ class AllocationLease {
     const std::shared_ptr<Backend> &backend() const noexcept { return backend_; }
 
   private:
+    friend class Backend;
     AllocationLease(
         std::shared_ptr<Backend> backend, PoolKind kind, MemoryPool::Block block) noexcept;
     static std::shared_ptr<AllocationLease>
@@ -275,6 +279,29 @@ class AllocationLease {
 
     std::shared_ptr<Backend> backend_;
     PoolKind kind_ = PoolKind::Device;
+    MemoryPool::Block block_{};
+};
+
+struct ScalarUploadKey {
+    DType dtype;
+    uint64_t bits;
+    bool operator==(const ScalarUploadKey &) const = default;
+};
+
+// A read-only pool block shared by one Backend and its active submissions.
+// Each submission separately retains that Backend, so the block can reach
+// its pool on release without owning the Backend through the cache.
+class ReadyScalar {
+  public:
+    explicit ReadyScalar(MemoryPool &pool) : pool_(pool) {}
+    ~ReadyScalar() { pool_.release(block_); }
+    ReadyScalar(const ReadyScalar &)            = delete;
+    ReadyScalar &operator=(const ReadyScalar &) = delete;
+    CUdeviceptr pointer() const { return reinterpret_cast<CUdeviceptr>(block_.handle); }
+
+  private:
+    friend class Backend;
+    MemoryPool &pool_;
     MemoryPool::Block block_{};
 };
 
@@ -304,15 +331,28 @@ class Backend : public std::enable_shared_from_this<Backend> {
     bool cached(const std::string &source);
     ModuleLease module(const std::string &source);
     MemoryPool &pool(PoolKind kind) noexcept;
+    std::shared_ptr<ReadyScalar> readyScalar(ScalarUploadKey key);
+    // Only after successful completion, and only for an input slot with no writer or output.
+    void
+    rememberScalar(ScalarUploadKey key, const std::shared_ptr<AllocationLease> &lease) noexcept;
+    void clearReadyScalars() noexcept;
     // Stop reuse on both pools. Called before any owner drops a lease, so a
     // failed drain can never let a pending block be cached or freed.
     void disableReuse() noexcept;
 
   private:
+    struct ScalarEntry {
+        ScalarUploadKey key{};
+        std::shared_ptr<ReadyScalar> value;
+    };
+    static constexpr size_t kReadyScalarCount = 32;
     friend class MixedGemm;
     std::shared_ptr<GemmHandles> gemmHandles_;
     MemoryPool devicePool_;
     MemoryPool hostPool_;
+    std::mutex scalarMutex_;
+    std::array<ScalarEntry, kReadyScalarCount> readyScalars_{};
+    bool scalarCacheOpen_;
 };
 std::shared_ptr<Backend> sharedBackend();
 Backend &backend();
