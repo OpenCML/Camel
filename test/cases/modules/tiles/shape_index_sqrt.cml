@@ -1,0 +1,30 @@
+import { shape, sum } from tensor
+import { sqrt } from math
+
+#gpu
+func static_scale(x: f32[2, 4]) => f32[2, 4] {
+    return x * f32(1.0 / sqrt(float(shape(x)[1])))
+}
+
+#gpu
+func dynamic_scale(x: f32[...]) => f32[...] {
+    return x * f32(1.0 / sqrt(float(shape(x)[1])))
+}
+
+#gpu
+func scalar_root(x: float) => float {
+    return sqrt(x)
+}
+
+func main(mode: int) sync {
+    if mode == 1 then sync {
+        println(float(sum(dynamic_scale([1.0, 2.0] as f32[2]))))
+    } else sync {
+        let x = [[2.0, 4.0, 6.0, 8.0], [-2.0, -4.0, -6.0, -8.0]] as f32[2, 4]
+        println(static_scale(x))
+        println(dynamic_scale(x))
+        println(scalar_root(9.0))
+        println(scalar_root(-0.0))
+        println(scalar_root(-1.0))
+    }
+}

@@ -1,0 +1,35 @@
+id = "gpu.transformer"
+tier = "slow"
+tags = ["gpu", "tiles", "training", "transformer"]
+
+[[tests]]
+name = "one_sgd_update"
+desc = "Run the benchmark Transformer's SGD step on identical f32 inputs and 16 parameter leaves on CPU and CUDA. The GPU variant adds four scope annotations to the benchmark source. cuBLAS must execute the four-head attention batches and the two feed-forward weight gradients."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/transformer_training_step.py"
+args = ["${case}", "--camel", "${camel}"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["cuBLAS executed attention batches and both FFN weight gradients", "both losses and all 16 parameter updates agree"]
+timeout_ms = 120000
+
+[[tests]]
+name = "shape_index_sqrt"
+kind = "behavior"
+case = "../../cases/modules/tiles/shape_index_sqrt.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+expect_stdout_contains = ["[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n3.0\n-0.0\nnan"]
+
+[[tests]]
+name = "shape_index_out_of_range"
+kind = "negative"
+case = "../../cases/modules/tiles/shape_index_sqrt.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:11:45"]

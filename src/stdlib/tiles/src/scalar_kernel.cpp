@@ -46,11 +46,12 @@ KernelBody scalarBody(const Program &p, Launch &launch) {
             result = ScalarExpr::literal({DType::F64, static_cast<uint64_t>(n.attributes.at(0))});
         else {
             auto a               = operand(n.inputs.at(0));
-            const auto operation = n.op == "scalar_add"   ? "add"
-                                   : n.op == "scalar_sub" ? "subtract"
-                                   : n.op == "scalar_mul" ? "multiply"
-                                   : n.op == "scalar_div" ? "divide"
-                                                          : "neg";
+            const auto operation = n.op == "scalar_add"    ? "add"
+                                   : n.op == "scalar_sub"  ? "subtract"
+                                   : n.op == "scalar_mul"  ? "multiply"
+                                   : n.op == "scalar_div"  ? "divide"
+                                   : n.op == "scalar_sqrt" ? "sqrt"
+                                                           : "neg";
             result               = elementwiseExpression(operation, n.dtype).substitute("a", a);
             if (n.inputs.size() == 2) {
                 auto b = operand(n.inputs[1]);

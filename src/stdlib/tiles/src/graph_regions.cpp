@@ -430,16 +430,33 @@ SegmentAnalysis analyzeRegions(
     std::vector<std::pair<size_t, size_t>> shapeAttributes;
     if (specializeShapes && scopes) {
         for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
-            if (!nodes[id].eligible || !scopes->covers(graph, id))
+            if (!scopes->covers(graph, id) || insideLoop[id])
                 continue;
-            const auto query = shapeQueryForSumTo(graph, id);
+            const auto index = staticIndexSource(graph, id, /*requireInRange=*/true);
+            // A literal is embedded by the region extractor. Only a shape query needs to
+            // travel with its consumer so the compiler can read the invocation's dimensions.
+            const auto shapeIndex =
+                index && !graph.view().constantOf(*index) ? index : std::nullopt;
+            const auto query = shapeIndex           ? shapeIndex
+                               : nodes[id].eligible ? shapeQueryForSumTo(graph, id)
+                                                    : std::nullopt;
             if (!query)
                 continue;
             if (!scopes->covers(graph, *query) || insideLoop[*query] ||
                 nodes[*query].control != nodes[id].control) {
                 nodes[id].eligible = false;
-                reasons[id]        = "unresolved_index_instance";
+                reasons[id]        = shapeIndex ? "static_query" : "unresolved_index_instance";
                 continue;
+            }
+            if (shapeIndex) {
+                // An escaping shape stays a host value. Only absorb a shape consumed by this
+                // read, and leave an unproven subscript to the host's checked array operator.
+                const auto users = graph.view().successors(*query, camel::graph::EdgeKind::Data);
+                if (users.size() != 1 || users.front() != id || *query == graph.outputNodeRef() ||
+                    *query == graph.exitNodeRef() || *query == graph.returnNodeRef())
+                    continue;
+                nodes[id].eligible = true;
+                reasons[id].clear();
             }
             nodes[*query].eligible = true;
             shapeAttributes.emplace_back(*query, id);
@@ -475,7 +492,8 @@ SegmentAnalysis analyzeRegions(
                 continue;
             nodes[query].eligible    = false;
             nodes[consumer].eligible = false;
-            reasons[consumer]        = "unresolved_index_instance";
+            reasons[consumer] =
+                staticIndexSource(graph, consumer) ? "static_query" : "unresolved_index_instance";
             repartition              = true;
         }
     } while (repartition);

@@ -619,7 +619,9 @@ const runtime::Program *outlineRegions(
                 if (structuralOperator(oper))
                     continue;
                 const auto *lowering = operatorLowering(oper);
-                if (!lowering || !lowering->supported()) {
+                if (!lowering || !lowering->supported() ||
+                    (lowering->kind == LoweringKind::StaticShapeIndex &&
+                     !staticIndexSource(*graph, id))) {
                     // A device answer on the node itself is the operator having no device
                     // implementation; an untagged graph the scope reaches adds this operator to a
                     // device unit, and the module that provides it has no device program.

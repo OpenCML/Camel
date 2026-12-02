@@ -136,7 +136,7 @@ bool indexedScalar(const std::string &op) {
 }
 bool scalar64(const std::string &op) {
     return op == "constant64" || op == "scalar_add" || op == "scalar_sub" || op == "scalar_mul" ||
-           op == "scalar_div" || op == "scalar_neg";
+           op == "scalar_div" || op == "scalar_neg" || op == "scalar_sqrt";
 }
 bool orderedAxis(const std::string &op) { return op == "sum_axis" || op == "mean_axis"; }
 bool parallelMaximum(const Program &p, const Node &n) {
@@ -576,14 +576,14 @@ void validate(const Program &p, InputBindings bindings) {
                 "loop element conversion type");
             continue;
         }
-        if (n.op == "scalar_add" || n.op == "scalar_sub" || n.op == "scalar_mul" ||
-            n.op == "scalar_div" || n.op == "scalar_neg") {
+        if (scalar64(n.op) && n.op != "constant64") {
             // A scalar operation is written at one width and its operands are that width: the
             // element type a whole-tensor reduction answers (`:op/div_f` divides a gradient by a
             // count) is as much a scalar as the f64 one.
             require(
                 (n.dtype == DType::F32 || n.dtype == DType::F64) && n.shape.empty() &&
-                    n.attributes.empty() && n.inputs.size() == (n.op == "scalar_neg" ? 1 : 2),
+                    (n.op != "scalar_sqrt" || n.dtype == DType::F64) && n.attributes.empty() &&
+                    n.inputs.size() == (n.op == "scalar_neg" || n.op == "scalar_sqrt" ? 1 : 2),
                 "scalar arithmetic type or arity");
             for (auto in : n.inputs)
                 require(

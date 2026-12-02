@@ -30,6 +30,7 @@ class FactStore;
 namespace camel::tiles {
 enum class LoweringKind {
     StaticQuery,
+    StaticShapeIndex,
     StaticIntegerEquality,
     ScalarIdentity,
     IntegerToDouble,
@@ -93,6 +94,11 @@ bool supportsAdamParameter(core::type::Type *type);
 /// A solely consumed tensor shape that can specialize a sum_to in the same device region.
 std::optional<runtime::gc_node_ref_t>
 shapeQueryForSumTo(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
+
+/// A declared shape query or embedded i64 array indexed by a static integer. When requested,
+/// also prove the position is in range before moving the read into a region.
+std::optional<runtime::gc_node_ref_t> staticIndexSource(
+    const runtime::GCGraph &graph, runtime::gc_node_ref_t node, bool requireInRange = false);
 
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.

@@ -5,6 +5,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
@@ -117,6 +118,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add(":op/mul_d", Kind::ScalarArithmetic, "scalar_mul", DType::F64);
         add(":op/div_d", Kind::ScalarArithmetic, "scalar_div", DType::F64);
         add(":op/neg_d", Kind::ScalarArithmetic, "scalar_neg", DType::F64);
+        add("math:sqrt_d", Kind::ScalarArithmetic, "scalar_sqrt", DType::F64);
         add(":op/add_f", Kind::ScalarArithmetic, "scalar_add");
         add(":op/sub_f", Kind::ScalarArithmetic, "scalar_sub");
         add(":op/mul_f", Kind::ScalarArithmetic, "scalar_mul");
@@ -129,6 +131,10 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         return &found->second;
 
     auto &operators       = core::OperatorTable::instance();
+    if (operators.subscriptFormOf(oper) == camel::ops::SubscriptForm::Index) {
+        static constexpr OperatorLowering shapeIndex{Kind::StaticShapeIndex, {}};
+        return &shapeIndex;
+    }
     const auto conversion = operators.conversionTypesOf(operators.uri(oper));
     if (!conversion || conversion->source != conversion->target)
         return nullptr;
@@ -224,6 +230,7 @@ struct Value {
     const rt::Program *functionProgram = nullptr; // the program `function` is a graph of
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
     bool invocationValue = false; // Data supplied as an ordinary argument, not an index constant.
+    bool shapeMetadata   = false; // The integer list came from a declared shape query.
 };
 template <class Visit> void forEachValueLeaf(const Value &value, Visit &&visit) {
     if (value.type && ty::tree::isInternal(value.type)) {
@@ -1132,6 +1139,8 @@ class Compiler {
                 g->name() + " node " + std::to_string(id) + ": " + e.what(),
                 e.oper(),
                 e.reason());
+        } catch (const core::error::RuntimeFault &) {
+            throw;
         } catch (const std::exception &e) {
             throw std::runtime_error(g->name() + " node " + std::to_string(id) + ": " + e.what());
         }
@@ -1709,10 +1718,35 @@ class Compiler {
             const auto shape = tensor::extentsOf(*facts.shape);
             // Invocation specialization already knows the concrete tensor domain.
             // Keep shape queries as integer attributes, not device tensor results.
-            if (opcode == "shape")
-                return integerArray(shape);
+            if (opcode == "shape") {
+                auto value          = integerArray(shape);
+                value.shapeMetadata = true;
+                return value;
+            }
             const auto count = static_cast<int64_t>(elements(shape));
             return {.type = ty::Type::Int64(), .constant = count, .staticSlot = td::toSlot(count)};
+        }
+        if (kind == Kind::StaticShapeIndex && args.size() == 2 &&
+            (args[0].shapeMetadata ||
+             (args[0].integerArrayInput && args[0].integerArrayInput->embedded)) &&
+            args[1].type == ty::Type::Int64() && !args[1].invocationValue && args[1].constant &&
+            std::holds_alternative<int64_t>(*args[1].constant)) {
+            const auto shape       = integerList(args[0]);
+            const auto *dimensions = shape ? std::get_if<std::vector<int64_t>>(&*shape) : nullptr;
+            if (!dimensions)
+                throw std::logic_error("static index source did not produce an integer list");
+            const auto at = integer(args[1]);
+            if (at < 0 || static_cast<uint64_t>(at) >= dimensions->size())
+                core::error::throwRuntimeFault(
+                    core::error::RuntimeDiag::IndexOutOfRange,
+                    at,
+                    "an array",
+                    dimensions->size());
+            const auto extent = dimensions->at(static_cast<size_t>(at));
+            return {
+                .type       = ty::Type::Int64(),
+                .constant   = extent,
+                .staticSlot = td::toSlot(extent)};
         }
         if (kind == Kind::IntegerToDouble && args.size() == 1) {
             if (args[0].loopElement)
@@ -1798,7 +1832,7 @@ class Compiler {
             // as much a scalar as the f64 one, so `div_f` divides a gradient by a count at the
             // element width and its operands are that width.
             const DType width  = lowering->scalarWidth;
-            const size_t arity = opcode == "scalar_neg" ? 1 : 2;
+            const size_t arity = opcode == "scalar_neg" || opcode == "scalar_sqrt" ? 1 : 2;
             if (args.size() != arity)
                 throw std::runtime_error("scalar operation arity");
             const auto code = elementTypeOf(width);
@@ -2284,6 +2318,54 @@ shapeQueryForSumTo(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
 
 bool supportsAdamParameter(ty::Type *type) { return supportsAdamTree(type); }
 
+std::optional<rt::gc_node_ref_t>
+staticIndexSource(const rt::GCGraph &graph, rt::gc_node_ref_t node, bool requireInRange) {
+    const auto recipe = [&](rt::gc_node_ref_t id) -> const OperatorLowering * {
+        if (graph.node(id)->kind != rt::GCNodeKind::Oper)
+            return nullptr;
+        return operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
+    };
+    const auto *read = recipe(node);
+    if (!read || read->kind != LoweringKind::StaticShapeIndex ||
+        graph.node(node)->dataType() != ty::Type::Int64())
+        return std::nullopt;
+    const auto index = rt::kernelArgumentsOf(graph, node);
+    if (!index.with.empty() || index.norm.size() != 2 ||
+        graph.node(index.norm[1])->dataType() != ty::Type::Int64())
+        return std::nullopt;
+    const auto position = graph.view().constantOf(index.norm[1]);
+    if (!position)
+        return std::nullopt;
+    const auto query = index.norm.front();
+    const auto at    = td::fromSlot<td::Int64>(*position);
+    // The type folder can replace a shape query with a literal before region analysis. Prove
+    // a compile-time read from the stored value itself, without inferring how it was produced.
+    if (const auto literal = graph.view().constantOf(query)) {
+        const auto *type = graph.node(query)->dataType();
+        if (!type || type->code() != ty::TypeCode::Array)
+            return std::nullopt;
+        const auto *array = td::fromSlot<Array *>(*literal);
+        if (!array || array->rank() != 1 || array->dtype() != ty::TypeCode::Int64 ||
+            (array->block() && array->block()->device().device_type != core::array::kDLCPU))
+            return std::nullopt;
+        if (requireInRange && (at < 0 || static_cast<uint64_t>(at) >= array->numel()))
+            return std::nullopt;
+        return query;
+    }
+    const auto *shape = recipe(query);
+    if (!shape || shape->kind != LoweringKind::StaticQuery || shape->opcode != "shape")
+        return std::nullopt;
+    if (requireInRange) {
+        const auto source = rt::kernelArgumentsOf(graph, query);
+        if (!source.with.empty() || source.norm.size() != 1)
+            return std::nullopt;
+        const auto facts = tensor::tensorFactsOf(graph.node(source.norm.front())->dataType());
+        if (!facts.shape || at < 0 || static_cast<uint64_t>(at) >= facts.shape->size())
+            return std::nullopt;
+    }
+    return query;
+}
+
 std::optional<size_t> runtimeShapeOperand(const rt::GCGraph &graph, rt::gc_node_ref_t id) {
     if (graph.node(id)->kind != rt::GCNodeKind::Oper)
         return std::nullopt;
@@ -2307,6 +2389,15 @@ std::string operatorEligibility(
         return "unsupported_operator";
     if (lowering->kind == Kind::StaticQuery)
         return "static_query";
+    if (lowering->kind == Kind::StaticShapeIndex) {
+        const auto source = staticIndexSource(graph, id);
+        if (!source)
+            return "unsupported_operator";
+        if (graph.view().constantOf(*source) &&
+            staticIndexSource(graph, id, /*requireInRange=*/true))
+            return {};
+        return "static_query";
+    }
     if (runtimeShapeOperand(graph, id))
         return std::string(runtimeShapeDependency);
 
