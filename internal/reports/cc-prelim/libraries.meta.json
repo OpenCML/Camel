@@ -1,0 +1,29 @@
+{
+  "csv": "libraries.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 libraries",
+  "shape": "columns copied verbatim from internal/plans/paper-data-mock/libraries.csv (mock used as layout only, no number taken from it)",
+  "batch": "cc-prelim-b first batch (assemble existing readings, no new measurement)",
+  "window": "prelim-not-quiet",
+  "machine": "build host (tangshan88, ssh 88zjwei); counts only, no timing in this CSV",
+  "source": {
+    "file": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries.csv",
+    "tip_of_that_reading": "353d36e3d1 (branch lane/cc-eval-prelim-2; sources identical to fd950804d6, git diff --name-only fd950804d6 353d36e3d1 -- src is empty)",
+    "instrument": "lines = wc -l (physical lines, blank lines and comments included); rules = export rule count; operators = export func count (Camel-side declarations, not the runtime operator table)"
+  },
+  "tree_of_this_commit": "see git log of this commit",
+  "cells": {
+    "library": "7 rows, category of A-libraries.csv",
+    "lines": "filled from lines_wc_l (same instrument as the contract's wc -l wording)",
+    "rules": "filled where the source page counts declarations (autodiff_rulesets_cml 187, quant_ruleset_cml 1, opt_cml 0); other rows empty: that page counts no rule declarations for C++ libraries",
+    "operators": "filled where the source page counts Camel func declarations (autodiff_rulesets_cml 43, quant_ruleset_cml 0, opt_cml 6); other rows empty: C++ libraries declare no Camel funcs",
+    "contract": "empty: contract column is the paper's contract name per library, not a measurement; no page pins it",
+    "metric": "empty: see metric2/value2 reasons",
+    "value": "empty: the two performance comparisons (metric/value, metric2/value2) are timing-like readings and are not measured yet",
+    "metric2": "empty: same as value",
+    "value2": "empty: same as value"
+  },
+  "empty_reasons": {
+    "contract": "the column names the cross-check (e.g. JAX) per library; no reading page defines it",
+    "metric/value/metric2/value2": "performance comparisons; timing requires the workstation window and a recipe that is not yet pinned"
+  }
+}
