@@ -4296,6 +4296,7 @@ fe59f6c641305a5a ok test/cases/modules/tiles/counted_while_device.cml
 7dafdff582c0c7f6 ok test/cases/modules/tiles/devices_ordinal.cml
 a6ab67edb8b539f5 ok test/cases/modules/tiles/dynamic_gpu_shapes.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
+dcdaf088a58b41f8 ok test/cases/modules/tiles/escaped_capture_write.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 2d5624882b14e1b7 ok test/cases/modules/tiles/f32_gemm_batched.cml
 73c4d8f9a3e7edfd ok test/cases/modules/tiles/f32_gemm_dispatch.cml

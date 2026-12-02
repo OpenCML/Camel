@@ -8,6 +8,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
+#include "tiles/internal/closure_targets.h"
 
 #include <algorithm>
 #include <set>
@@ -111,9 +112,14 @@ struct Change {
     std::vector<Node> inputs;
 };
 
+bool privateCaptureUse(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
+    Node closure);
+
 void rememberReuses(
     rt::RuntimeGraphDraftSession &session, const rt::Program &program, rt::GCGraph *base,
-    core::OperId retain, std::vector<Change> &changes, std::vector<BlockCaptureInputs> &overrides) {
+    core::OperId retain, const ClosureTargets &targets, std::vector<Change> &changes,
+    std::vector<BlockCaptureInputs> &overrides) {
     const auto *graph = program.graph(base->id());
     if (!graph)
         return;
@@ -138,7 +144,8 @@ void rememberReuses(
         if (!constructsClosure(*graph, capture))
             continue;
         auto next = reusedInputs(program, *graph, live, uploads, capture);
-        if (std::ranges::equal(next, graph->withInputsOf(capture)))
+        if (std::ranges::equal(next, graph->withInputsOf(capture)) ||
+            !privateCaptureUse(program, targets, *graph, capture))
             continue;
         const auto target = ref(capture);
         if (target == rt::kInvalidNodeRef)
@@ -162,6 +169,48 @@ std::set<Observation> key(std::span<const BlockObservation> observations) {
     return result;
 }
 
+bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node node) {
+    const auto effects = rt::resourcesOf(program, graph, node);
+    return std::ranges::any_of(effects.accesses, [](const auto &access) {
+        return sem::writes(access.mode) && (access.resource.cls == sem::ResourceClass::Object ||
+                                            access.resource.cls == sem::ResourceClass::Unknown);
+    });
+}
+
+bool privateCaptureUse(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
+    Node closure) {
+    const auto normal = owner.normInputsOf(closure);
+    if (normal.size() != 1)
+        return false;
+    const auto *callee = program.graph(owner.staticFunctionGraphOf(normal.front()).graph);
+    if (!callee || targets.escapes(*callee))
+        return false;
+    const auto reads = targets.callers(*callee);
+    if (reads.size() != 1 || targets.at(*reads.front().graph, reads.front().call) != callee ||
+        std::ranges::any_of(rt::liveNodesOf(*callee), [&](Node node) {
+            return writesObjects(program, *callee, node);
+        }))
+        return false;
+    const auto [reader, read] = reads.front();
+    if (reader == &owner)
+        return eagerInputs(owner, read)[closure];
+    // A private result may carry the closure one call up. Both calls must run
+    // in the same activation and the read must demand the producer's result.
+    // Across that boundary the full alias provenance is unknown, so reject any
+    // possible object writer between the calls.
+    const auto calls = targets.callers(owner);
+    if (calls.size() != 1 || calls.front().graph != reader ||
+        targets.at(*reader, calls.front().call) != &owner ||
+        !eagerInputs(*reader, read)[calls.front().call])
+        return false;
+    const auto write = calls.front().call;
+    return std::ranges::none_of(rt::liveNodesOf(*reader), [&](Node node) {
+        return node != write && node != read && !rt::orderedBefore(*reader, node, write) &&
+               !rt::orderedBefore(*reader, read, node) && writesObjects(program, *reader, node);
+    });
+}
+
 } // namespace
 
 std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
@@ -170,10 +219,11 @@ std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
     auto original = planBlockObservations(preview, root);
     if (!original)
         return std::nullopt;
+    const ClosureTargets targets(preview, root);
     std::vector<Change> changes;
     std::vector<BlockCaptureInputs> overrides;
     for (auto *graph : session.collectReachableRuntimeGraphs())
-        rememberReuses(session, preview, graph, retain, changes, overrides);
+        rememberReuses(session, preview, graph, retain, targets, changes, overrides);
     if (changes.empty())
         return original;
 

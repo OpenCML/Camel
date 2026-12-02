@@ -1,0 +1,19 @@
+import { sum } from tensor
+
+type Worker = () => f32 pure
+
+#gpu
+func maker(x: f32[...]) => (f32, Worker) {
+    let p = sum(x + x)
+    let work = func () => f32 { return p + sum(x) }
+    return (p, work)
+}
+
+func main(n: float) sync {
+    var x = [1.0, 2.0, 3.0, f32(n)] as f32[]
+    let result = maker(x)
+    println(result.0)
+    x[0] = f32(9)
+    println(sum(x))
+    println(result.1())
+}

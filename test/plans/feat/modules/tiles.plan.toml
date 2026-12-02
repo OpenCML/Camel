@@ -1761,3 +1761,23 @@ args = ["${case}", "--camel", "${camel}", "cpu"]
 expect_exit = 0
 expect_stdout_contains = ["Tiles synchronize passed on cpu"]
 timeout_ms = 30000
+
+[[tests]]
+name = "escaped_capture_crosses_array_write"
+desc = "A returned array capture keeps its ordinary input when the caller can write to an object before invoking the closure."
+kind = "behavior"
+case = "../../../cases/modules/tiles/escaped_capture_write.cml"
+args = ["--devices", "cpu", "--arg", "n=4", "${case}", "tiles::compile", "std::gir", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = [":op/set_index_in_place", "20.0\n18.0\n30.0"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.split(String.fromCharCode(10))
+    const node = label => lines.find(line => line.includes(label))?.trim().split(' ')[0]
+    const port = node('label="x", type="PORT", param_name="x"')
+    const closure = node('label="() => f32 pure", type="FILL"')
+    assert(port && closure && input.stdout.includes(port + ' -> ' + closure + ' [label="0|1", type="WITH"]'),
+           'the tape must capture the ordinary x port')
+}
+"""
+timeout_ms = 30000
