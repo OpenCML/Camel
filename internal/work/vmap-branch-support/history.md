@@ -64,3 +64,6 @@
 2. `rulesets/vmap.cml` **没有任何比较规则**（`gt/lt/ge/le/eq` 全无），`vmap` 又只收一元函数 ⇒ "条件是一批"今天**写不出来**（`if x > 0.0` 报 `vmap has no rule for ':op/gt_d'`）。按既有元素级形状补 `gt/lt/ge/le/eq`；右式 `bx > by` 必须真解析到既有算子，解析不到就报缺、不许在规则里自己 `zip` 一份。
 
 **验收（两条并存）**：体内比较条件走规则（float `x > 0.0` 钉 `[2.0, 4.0, 6.0]`、int `x < 8` 钉 `[7, 0]`）+ 体内常量条件/常量实参走老路；外加负例"规则集没有 `select_choice` 时具名拒绝"。
+- 2026-12-03 05:50（协调者） **换底发现：这条枝的活当尖已经吸收了大半**（判据：`merge-base(lane,tip)=78874dce01`，枝相对它改 81 个文件 ⇒ **52 个文件在当尖上逐字节相同**、27 个不同，含 3 个枝末尾删掉、当尖也没有的用例）。枝确有当尖没有的东西、且正是本事项：`src/stdlib/transforms/branch_walk.h`（当尖没有，188 行，"分支的臂住在同一张图的 region 里，先建臂再建 Brch"那张表）+ `reinterp_walk.cpp:537` 当尖仍是 `stopAt(ref, "a branch", …)` 遇到分支就停 + 读分支的节点等分支那段。
+- 决策者 `D-1202-413` 批 **(b)**：**只搬当尖没有的那块**，新枝 `lane/vmap-branch-support-branch-arms`，**旧枝不留逐笔历史**、新枝落地后删旧枝。车道交：`aaafeef9c6`（基 `0f107e8fa3`，4 files +991/−510，`branch_walk.h` 新 188 行 + `reinterp_walk.h/.cpp` 的分支支持 + `jvp.cpp` 读共享 region 表；`git cherry` 自证当尖不存在）；**不带**那两份 `internal/reports/…engine-vs-library-baseline.*`（读数页不进枝）；`-AsMerge` 读数待出。
+- 旧枝 `lane/vmap-branch-support-walk`（`5520db7f0c`）与 `lane/vmap-branch-support-arms`（已核 `walk..arms` = 0 笔、完全包含）**在新枝落进尖之后**存档标签→删（在那之前它们是搬 hunk 的来源）。
