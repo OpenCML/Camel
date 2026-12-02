@@ -134,11 +134,14 @@ await runTest(async (t) => {
         checkEq(shown('ratio'), 'float = 2.5', 'a float')
         checkEq(shown('ok'), 'bool = true', 'a bool')
         checkEq(shown('name'), "string = 'camel'", 'a string')
-        // A `var` is a name that a write rebinds, not a cell (design principles 3.5), and a write
-        // nothing has read yet is not computed (design principles 3.1): the write at :18 is read
-        // only at :28, below this stop, so the shape is the declaration's and the value is not
-        // there yet -- the same answer `table` and `later` get below.
-        checkEq(shown('counter'), 'var int = <not evaluated>', 'a var: the shape its declaration wrote, and no value below the stop')
+        // A `var` is a name that a write rebinds, not a cell (design principles 3.5). The value it
+        // shows below its declaration is the constant the declaration was written with: a constant
+        // in the graph is a value already there, which nothing has to run to know, and with
+        // `copyNodeOf` removed the name binds that constant directly -- so showing it is right. The
+        // write at :18 is read only at :28, below this stop, so what is shown here is the
+        // declaration's value, not the write's. `table` and `later` stay unevaluated below for the
+        // reason they always had: a node runs when a node that runs uses it (design principles 3.1).
+        checkEq(shown('counter'), 'var int = 10', 'a var: the shape its declaration wrote, and the constant it bound')
         checkEq(shown('some'), 'int? = 9', 'a nullable with a value')
         checkEq(shown('none'), 'int? = null', 'a nullable without one')
         checkEq(shown('good'), 'int! = 25', 'a fallible with a value')
