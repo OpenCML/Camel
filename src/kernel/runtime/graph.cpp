@@ -3039,6 +3039,7 @@ GCGraph::GCGraph(
     // frame can hold a pointer to it for a whole call. `onMoved` is what keeps its `graph` field
     // current; every other field is final as of here.
     frameLayout_                  = new FrameLayout{};
+    nativeBytesLedger().fetch_add(sizeof(FrameLayout), std::memory_order_relaxed);
     frameLayout_->graph           = this;
     frameLayout_->runtimeDataType = runtimeDataType;
     frameLayout_->staticDataType  = staticDataType;
@@ -3752,6 +3753,7 @@ const GCUseIndex &GCGraph::uses() const {
         delete built; // another thread was first
         return *expected;
     }
+    nativeBytesLedger().fetch_add(built->nativeBytes(), std::memory_order_relaxed);
     return *built;
 }
 
@@ -3773,6 +3775,12 @@ namespace {
 
 /// A table with `capacity` slots of both shapes. The columns are filled here rather than by their
 /// default constructor: an atomic's default constructor is not required to write a value.
+/// What a slot table and its two columns take.
+size_t slotTableBytes(std::uint32_t capacity) noexcept {
+    return sizeof(FactSlotTable) +
+           capacity * (sizeof(std::atomic<const void *>) + sizeof(std::atomic<FactNodeArray *>));
+}
+
 FactSlotTable *makeSlotTable(std::uint32_t capacity) noexcept {
     auto *table = new (std::nothrow) FactSlotTable();
     if (table == nullptr) {
@@ -3787,6 +3795,7 @@ FactSlotTable *makeSlotTable(std::uint32_t capacity) noexcept {
         delete table;
         return nullptr;
     }
+    nativeBytesLedger().fetch_add(slotTableBytes(capacity), std::memory_order_relaxed);
     for (std::uint32_t at = 0; at < capacity; ++at) {
         table->values[at].store(nullptr, std::memory_order_relaxed);
         table->nodeArrays[at].store(nullptr, std::memory_order_relaxed);
@@ -3800,6 +3809,7 @@ void freeSlotTable(FactSlotTable *table) noexcept {
     if (table == nullptr) {
         return;
     }
+    nativeBytesLedger().fetch_sub(slotTableBytes(table->capacity), std::memory_order_relaxed);
     delete[] table->values;
     delete[] table->nodeArrays;
     delete table;
@@ -3818,6 +3828,10 @@ FactNodeArray *makeNodeArray(gc_cnt_t nodeCount) noexcept {
     for (gc_cnt_t at = 0; at < nodeCount; ++at) {
         array->slots[at].store(nullptr, std::memory_order_relaxed);
     }
+    array->count = nodeCount;
+    nativeBytesLedger().fetch_add(
+        sizeof(FactNodeArray) + size_t(nodeCount) * sizeof(std::atomic<const void *>),
+        std::memory_order_relaxed);
     return array;
 }
 
@@ -3825,6 +3839,9 @@ void freeNodeArray(FactNodeArray *array) noexcept {
     if (array == nullptr) {
         return;
     }
+    nativeBytesLedger().fetch_sub(
+        sizeof(FactNodeArray) + size_t(array->count) * sizeof(std::atomic<const void *>),
+        std::memory_order_relaxed);
     delete[] array->slots;
     delete array;
 }
@@ -4055,6 +4072,9 @@ void setNodeFactSlotOf(
 GCGraph::~GCGraph() {
     // The frame's view of this graph goes with it (camel/runtime/frame_layout.h): it outlived every
     // frame that read it, so nothing points at it by now.
+    if (frameLayout_ != nullptr) {
+        nativeBytesLedger().fetch_sub(sizeof(FrameLayout), std::memory_order_relaxed);
+    }
     delete frameLayout_;
     frameLayout_ = nullptr;
     // The facts anchored on this graph end here: an address is a graph only while the graph is
@@ -4067,7 +4087,10 @@ GCGraph::~GCGraph() {
     // (graph/gc_graph_view.h), which is why the deleting is here rather than in the header.
     delete static_cast<const camel::graph::GraphView *>(viewCache_);
     viewCache_ = nullptr;
-    delete uses_.load(std::memory_order_acquire);
+    if (const GCUseIndex *index = uses_.load(std::memory_order_acquire)) {
+        nativeBytesLedger().fetch_sub(index->nativeBytes(), std::memory_order_relaxed);
+        delete index;
+    }
     // The slots are the graph's own memory: the table it reads now, every table a growth replaced
     // (a reader that loaded one before a growth still had a live table, which is why they were
     // kept), and each Node fact's dense array. The values they named are the store's, and

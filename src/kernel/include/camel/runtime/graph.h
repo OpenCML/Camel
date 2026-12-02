@@ -739,6 +739,13 @@ class GCUseIndex {
     /// groups.
     std::span<const gc_node_ref_t> order(gc_node_ref_t ref) const { return group(ref, 4); }
 
+  public:
+    /// The memory the index holds outside the graph space.
+    size_t nativeBytes() const {
+        return sizeof(*this) + users_.capacity() * sizeof(gc_node_ref_t) +
+               begins_.capacity() * sizeof(uint32_t);
+    }
+
   private:
     std::span<const gc_node_ref_t> group(gc_node_ref_t ref, size_t kind) const {
         const size_t at = static_cast<size_t>(ref) * kGroups + kind;
@@ -1528,6 +1535,13 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// it. The size after the last collection replaces it once it is larger.
 void setGraphCollectionFloorBytes(size_t bytes);
 
+/// The native memory the graphs and programs of the process keep outside the graph space: a
+/// graph's execution plan, use index, fact slots and frame record, and the tables of a program. Each
+/// owner adds the bytes it allocates and takes them off when it frees them, and the collection
+/// waits on the sum as much as on the space (`GCGraphManager::heldBytes`). What it leaves out is
+/// small and per run, not per version: a graph's debug record and the facts' values.
+std::atomic<size_t> &nativeBytesLedger();
+
 class GCGraphManager {
   public:
     GCGraphManager();
@@ -1663,6 +1677,7 @@ class GCGraphManager {
     /// The graph space is collected when it holds this much more than it did after the last
     /// collection (the floor, or its size then).
     size_t liveBytes_       = 0;
+    size_t heldBytes() const;
     size_t collectionFloor_ = size_t{64} << 20;
     void noteGrowth();
     void collectIfGrown();

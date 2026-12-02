@@ -218,6 +218,50 @@ enum class ExecLoopEvent : uint8_t {
 
 class ExecPlan {
   public:
+    /// The memory the plan holds: its own size and what its arrays have room for.
+    size_t nativeBytes() const {
+        size_t bytes = sizeof(*this);
+        const auto room = [&bytes](const auto &array) {
+            bytes += array.capacity() * sizeof(typename std::decay_t<decltype(array)>::value_type);
+        };
+        room(topo);
+        room(topoIndexByRef);
+        room(dataIndexByRef);
+        room(directCallTargetIds);
+        room(directCallTailEligible);
+        room(directCallFeedsTailBranch);
+        room(directCallArgOffsets);
+        room(directCallArgSlots);
+        room(step);
+        room(branches);
+        room(branchAt);
+        room(branchArmEntries);
+        room(branchArmTails);
+        room(tailCalls);
+        room(tailBranchValues);
+        room(calleePortSlots);
+        room(loops);
+        room(loopSlots);
+        room(elidedAt);
+        room(loopEventOffsets);
+        room(loopEvents);
+        room(storageReuseAt);
+        room(refProducedAt);
+        room(refTakesAt);
+        room(refHoldsAt);
+        room(refGiveBackAt);
+        room(refKeptAt);
+        room(refGiveBackOffsets);
+        room(refGiveBacks);
+        room(lastUseAt);
+        room(refEntryOffsets);
+        room(refEntries);
+        room(refActionOffsets);
+        room(refActions);
+        room(refRowNodeBySlot);
+        return bytes;
+    }
+
     /// The live nodes in the order they run (every node after its inputs; an arm of a branch is
     /// one range between the BRCH and its JOIN).
     std::vector<gc_node_ref_t> topo;

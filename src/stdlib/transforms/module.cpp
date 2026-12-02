@@ -210,12 +210,7 @@ class ReinterpPass : public RuntimeGraphRewritePass {
         // Every function of the program that is made of operators: those are the ones a
         // replacement has something to replace in. A function of calls and constants alone is
         // simply not visited.
-        for (size_t i = 0; i <= program->tableSize(); ++i) {
-            const camel::runtime::GraphId id = static_cast<camel::runtime::GraphId>(i);
-            auto *function                     = program->graph(id);
-            if (function == nullptr) {
-                continue;
-            }
+        for (camel::runtime::GCGraph *function : program->graphs()) {
             size_t primitives = 0;
             size_t other      = 0;
             for (auto it = function->nodes().begin(); it != function->nodes().end(); ++it) {

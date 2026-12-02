@@ -23,7 +23,10 @@
 #include "camel/runtime/graph_id.h"
 #include "camel/runtime/specializations.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_set>
 #include <vector>
@@ -42,13 +45,13 @@ class Program final : public camel::core::rtdata::Object {
     /// A copy holds the same graphs; it is the manager's only when the caller reserved it (a
     /// session's work table is a Program of the context's, so that what it binds is freed).
     Program(const Program &other)
-        : camel::core::rtdata::Object(), byId_(other.byId_), own_(other.own_),
+        : camel::core::rtdata::Object(), base_(other.base_), delta_(other.delta_),
           satellite_(other.satellite_), version_(other.version_), count_(other.count_),
           root_(other.root_), specializations_(other.specializations_), context_(other.context_) {}
     /// Assigning replaces the table and keeps whose program this is.
     Program &operator=(const Program &other) {
-        byId_            = other.byId_;
-        own_             = other.own_;
+        base_            = other.base_;
+        delta_           = other.delta_;
         satellite_       = other.satellite_;
         version_         = other.version_ + 1;
         count_           = other.count_;
@@ -58,6 +61,8 @@ class Program final : public camel::core::rtdata::Object {
         // A copy is a new program and made nothing itself: the commit that produces one records
         // what it made on it (setMadeGraphs). Carrying the source's record would let a work table
         // or a satellite claim graphs it did not make.
+        ownedTableBytes_ = 0;
+        chargeNative();
         made_.clear();
         madeRecorded_ = false;
         if (manager_ != nullptr) {
@@ -85,8 +90,8 @@ class Program final : public camel::core::rtdata::Object {
 
     /// The version of graph `id` this program holds; nullptr when it holds none.
     GCGraph *graph(GraphId id) const {
-        const size_t index = toValue(id);
-        return index < byId_.size() ? byId_[index] : nullptr;
+        const Slot *slot = slotOf(toValue(id));
+        return slot != nullptr ? slot->graph : nullptr;
     }
     /// The graphs a graph refers to, read in this program (graph.h, GCGraph::refs): the graph
     /// of FUNC node `ref`, and the graph a graph is written in. A loop names no graph -- it is its
@@ -162,11 +167,7 @@ class Program final : public camel::core::rtdata::Object {
     std::vector<GCGraph *> graphs() const {
         std::vector<GCGraph *> graphs;
         graphs.reserve(count_);
-        for (GCGraph *graph : byId_) {
-            if (graph != nullptr) {
-                graphs.push_back(graph);
-            }
-        }
+        forEachSlot([&](const Slot &slot) { graphs.push_back(slot.graph); });
         return graphs;
     }
     size_t size() const { return count_; }
@@ -176,15 +177,20 @@ class Program final : public camel::core::rtdata::Object {
     /// a dump of the root does not show them (design principles 10.4).
     std::vector<GCGraph *> implBodies() const {
         std::vector<GCGraph *> bodies;
-        for (GCGraph *graph : byId_) {
-            if (graph != nullptr && graph->isImplBody()) {
-                bodies.push_back(graph);
+        forEachSlot([&](const Slot &slot) {
+            if (slot.graph->isImplBody()) {
+                bodies.push_back(slot.graph);
             }
-        }
+        });
         return bodies;
     }
-    /// One more than the largest id the table has room for.
-    size_t tableSize() const { return byId_.size(); }
+    /// One more than the largest id of a graph the program holds (0 when it holds none).
+    size_t tableSize() const {
+        const bool hasBase = base_ != nullptr && !base_->slots.empty();
+        const uint32_t base  = hasBase ? base_->slots.back().id : 0;
+        const uint32_t delta = delta_.empty() ? 0 : delta_.back().id;
+        return hasBase || !delta_.empty() ? std::max(base, delta) + size_t{1} : 0;
+    }
     /// Advances with every bind: equal versions of one program mean the same table.
     uint64_t version() const { return version_; }
     /// A satellite is a program made outside a commit (makeProgram, a draft group): the graphs
@@ -197,8 +203,8 @@ class Program final : public camel::core::rtdata::Object {
         if (!satellite_) {
             return graph(id) != nullptr;
         }
-        const size_t index = toValue(id);
-        return index < own_.size() && own_[index] != 0;
+        const Slot *slot = slotOf(toValue(id));
+        return slot != nullptr && slot->own != 0;
     }
     /// Binds `graph` as one the satellite adds. A graph this program adds is one it made, and that
     /// identity travels with the graph: `adoptMissing` hands it on, and a session that adopts it
@@ -244,12 +250,16 @@ class Program final : public camel::core::rtdata::Object {
         if (&other == this) {
             return;
         }
-        for (size_t index = 0; index < other.byId_.size(); ++index) {
-            const GraphId id = static_cast<GraphId>(index);
-            if (other.byId_[index] != nullptr && other.owns(id) && graph(id) == nullptr) {
-                const uint32_t key = static_cast<uint32_t>(index);
-                bindTaken(id, other.byId_[index], other.made_.contains(key));
+        // The graphs are read first and bound after: binding changes the table the walk reads.
+        std::vector<Slot> taken;
+        other.forEachSlot([&](const Slot &slot) {
+            const GraphId id = static_cast<GraphId>(slot.id);
+            if (other.owns(id) && graph(id) == nullptr) {
+                taken.push_back(slot);
             }
+        });
+        for (const Slot &slot : taken) {
+            bindTaken(static_cast<GraphId>(slot.id), slot.graph, other.made_.contains(slot.id));
         }
     }
     /// Construction; see the file comment.
@@ -258,16 +268,7 @@ class Program final : public camel::core::rtdata::Object {
         if (manager_ != nullptr && graph != nullptr) {
             note(graph, id);
         }
-        const size_t index = toValue(id);
-        if (index >= byId_.size()) {
-            byId_.resize(index + 1, nullptr);
-        }
-        if (byId_[index] == nullptr && graph != nullptr) {
-            ++count_;
-        } else if (byId_[index] != nullptr && graph == nullptr) {
-            --count_;
-        }
-        byId_[index] = graph;
+        setSlot(toValue(id), graph, std::nullopt);
     }
     void setRoot(GCGraph *root) { root_ = root; }
     /// Gives up a construction that failed half way (the encoder ran out of memory): the program
@@ -325,32 +326,146 @@ class Program final : public camel::core::rtdata::Object {
         return runtime != nullptr ? heldGraph(*runtime) : nullptr;
     }
     /// The graph this program holds that *is* `graph`: a graph's identity is the value itself
-    /// (design principles 2.3), and `byId_` is "the graph this program holds sits at the value of
+    /// (design principles 2.3), and the table is "the graph this program holds sits at the value of
     /// its own id". So the answer is one cell of the table and one pointer comparison -- not a
     /// scan, and not the id alone: a graph of another program, a draft, or a version a commit
     /// replaced holds a cell that is empty or holds a different value, and nullptr is the answer
     /// those are owed, which is a real answer and not a miss to be searched for.
     const GCGraph *heldGraph(const GCGraph &graph) const {
-        const size_t index = toValue(graph.id());
-        return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
+        const Slot *slot = slotOf(toValue(graph.id()));
+        return slot != nullptr && slot->graph == &graph ? &graph : nullptr;
     }
     void note(GCGraph *graph, GraphId id);
     void noteAll();
-    /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
+    /// What a slot's `own` records of a graph a satellite owns: it adds it, or it took it in.
     static constexpr uint8_t kOwnAddedHere = 1;
     static constexpr uint8_t kOwnTakenIn   = 2;
-    /// Records that the satellite owns `graph` (own_ is indexed like byId_).
+    /// Records that the satellite owns the graph bound at `id`.
     void markOwn(GraphId id, uint8_t how) {
-        const size_t index = toValue(id);
-        if (index >= own_.size()) {
-            own_.resize(index + 1, 0);
+        const Slot *slot = slotOf(toValue(id));
+        if (slot != nullptr) {
+            setSlot(toValue(id), slot->graph, how);
         }
-        own_[index] = how;
     }
+
+    /// A graph the program holds: its id, the graph, and what a satellite records of it (1 where the
+    /// graph is one it adds, 2 where it took it in, 0 where it inherited it).
+    struct Slot {
+        uint32_t id    = 0;
+        uint8_t own    = 0;
+        GCGraph *graph = nullptr; // null only in `delta_`, where it says the graph left the base
+    };
+    /// The graphs a program holds, by id, kept apart from the program so that programs made over
+    /// one another share them: a copy of a program shares the table and copies only what it changed
+    /// (`delta_`). The table is sparse over the graphs held, never over the run's id counter -- ids
+    /// are never reused, so an array indexed by id would grow with every graph the context ever
+    /// made, in every program, and a program that adds one graph would pay for all of them.
+    struct Table {
+        std::vector<Slot> slots;       // ascending by id
+        std::vector<int32_t> position; // id -> index in `slots`, -1 where absent; empty when sparse
+        const Slot *find(uint32_t id) const {
+            if (!position.empty()) {
+                return id < position.size() && position[id] >= 0 ? &slots[size_t(position[id])]
+                                                                  : nullptr;
+            }
+            const auto it = std::lower_bound(
+                slots.begin(),
+                slots.end(),
+                id,
+                [](const Slot &slot, uint32_t key) { return slot.id < key; });
+            return it != slots.end() && it->id == id ? &*it : nullptr;
+        }
+    };
+    /// The slot at `id`, as the program holds it: what it changed, then the shared table.
+    const Slot *slotOf(uint32_t id) const {
+        if (!delta_.empty()) {
+            const auto it = std::lower_bound(
+                delta_.begin(),
+                delta_.end(),
+                id,
+                [](const Slot &slot, uint32_t key) { return slot.id < key; });
+            if (it != delta_.end() && it->id == id) {
+                return it->graph != nullptr ? &*it : nullptr;
+            }
+        }
+        return base_ != nullptr ? base_->find(id) : nullptr;
+    }
+    /// Calls `visit(slot)` for every graph held, in the order of the ids.
+    template <typename Visit> void forEachSlot(Visit &&visit) const {
+        const std::vector<Slot> none;
+        const std::vector<Slot> &base = base_ != nullptr ? base_->slots : none;
+        size_t i = 0, j = 0;
+        while (i < base.size() || j < delta_.size()) {
+            if (j == delta_.size() || (i < base.size() && base[i].id < delta_[j].id)) {
+                visit(base[i++]);
+            } else {
+                if (i < base.size() && base[i].id == delta_[j].id) {
+                    ++i;
+                }
+                if (delta_[j].graph != nullptr) {
+                    visit(delta_[j]);
+                }
+                ++j;
+            }
+        }
+    }
+    /// Binds `graph` at `id` (null removes it); `own` is kept when not given.
+    void setSlot(uint32_t id, GCGraph *graph, std::optional<uint8_t> own) {
+        const Slot *held = slotOf(id);
+        if (held == nullptr && graph != nullptr) {
+            ++count_;
+        } else if (held != nullptr && graph == nullptr) {
+            --count_;
+        }
+        const Slot next{id, own.value_or(held != nullptr ? held->own : uint8_t{0}), graph};
+        const bool inBase = base_ != nullptr && base_->find(id) != nullptr;
+        auto it           = std::lower_bound(
+            delta_.begin(),
+            delta_.end(),
+            id,
+            [](const Slot &slot, uint32_t key) { return slot.id < key; });
+        if (it != delta_.end() && it->id == id) {
+            if (graph == nullptr && !inBase) {
+                delta_.erase(it);
+            } else {
+                *it = next;
+            }
+        } else if (graph != nullptr || inBase) {
+            delta_.insert(it, next);
+        }
+        sealIfLarge();
+        chargeNative();
+    }
+    /// What the program changed becomes part of its table when it is no longer small beside it, so
+    /// a lookup stays a probe of a few slots and then one array read.
+    void sealIfLarge() {
+        const size_t baseSize = base_ != nullptr ? base_->slots.size() : 0;
+        if (delta_.size() <= std::max<size_t>(64, baseSize / 4)) {
+            return;
+        }
+        auto sealed = std::make_shared<Table>();
+        sealed->slots.reserve(count_);
+        forEachSlot([&](const Slot &slot) { sealed->slots.push_back(slot); });
+        const size_t span = sealed->slots.empty() ? 0 : size_t(sealed->slots.back().id) + 1;
+        if (span <= 4 * sealed->slots.size() + 256) {
+            sealed->position.assign(span, -1);
+            for (size_t k = 0; k < sealed->slots.size(); ++k) {
+                sealed->position[sealed->slots[k].id] = int32_t(k);
+            }
+        }
+        ownedTableBytes_ = sealed->slots.capacity() * sizeof(Slot) + sealed->position.capacity() * sizeof(int32_t);
+        base_ = std::move(sealed);
+        delta_.clear();
+        delta_.shrink_to_fit();
+    }
+    /// What the manager counts of this program toward the collection it asks for: the native memory
+    /// it owns (what it changed, and the table it sealed), which the graph space does not show.
+    void chargeNative();
+    size_t ownedTableBytes_ = 0;
+    size_t nativeCharged_   = 0;
     GCGraphManager *manager_ = nullptr; // set for a program the manager owns
-    std::vector<GCGraph *> byId_; // indexed by the value of the GraphId; nullptr where absent
-    // Satellite: 1 where the graph is one it adds, 2 where it took it in, 0 where it inherited it.
-    std::vector<uint8_t> own_;
+    std::shared_ptr<const Table> base_; // the graphs held when the program was last sealed, shared
+    std::vector<Slot> delta_;           // what changed since, ascending by id
     bool satellite_          = false;
     uint64_t version_        = 0;
     size_t count_            = 0;

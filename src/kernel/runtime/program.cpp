@@ -57,30 +57,36 @@ void Program::print(std::ostream &os, const camel::core::type::Type *type) const
 void Program::updateRefs(
     const camel::core::rtdata::Object::RefRelocator &relocate,
     const camel::core::type::Type *type) {
-    for (GCGraph *&graph : byId_) {
-        if (graph != nullptr) {
-            relocate(
-                static_cast<Object *>(graph),
-                nullptr,
-                RefTraceInfo{
-                    .owner     = this,
-                    .ownerType = type,
-                    .slotType  = nullptr,
-                    .ownerKind = "Program",
-                    .slotName  = "graph",
-                });
-        }
-    }
+    forEachSlot([&](const Slot &slot) {
+        relocate(
+            static_cast<Object *>(slot.graph),
+            nullptr,
+            RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "Program",
+                .slotName  = "graph",
+            });
+    });
 }
 
 void Program::note(GCGraph *graph, GraphId id) { manager_->noteGraph(graph, id); }
 
-void Program::noteAll() {
-    for (size_t index = 0; index < byId_.size(); ++index) {
-        if (byId_[index] != nullptr) {
-            manager_->noteGraph(byId_[index], static_cast<GraphId>(index));
-        }
+void Program::chargeNative() {
+    if (manager_ == nullptr) {
+        return;
     }
+    const size_t now = delta_.capacity() * sizeof(Slot) + ownedTableBytes_ +
+                       made_.size() * (sizeof(uint32_t) + 2 * sizeof(void *));
+    nativeBytesLedger().fetch_add(now - nativeCharged_, std::memory_order_relaxed);
+    nativeCharged_ = now;
+}
+
+void Program::noteAll() {
+    forEachSlot([&](const Slot &slot) {
+        manager_->noteGraph(slot.graph, static_cast<GraphId>(slot.id));
+    });
 }
 
 void GCGraphManager::freeGraph(GCGraph *graph) {
@@ -103,6 +109,7 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
 }
 
 void GCGraphManager::freeProgram(Program *program) {
+    nativeBytesLedger().fetch_sub(program->nativeCharged_, std::memory_order_relaxed);
     program->~Program();
     mm::graphSpace().free(program);
 }
@@ -154,17 +161,16 @@ void Program::abandonConstruction(std::span<GCGraph *const> unconstructed) {
             // The identity each block was bound under is the place the program holds it at: the
             // block itself is memory nothing was built in, and has no id to read.
             GraphId bound = kInvalidGraphId;
-            for (size_t index = 0; index < byId_.size(); ++index) {
-                if (byId_[index] == graph) {
-                    bound = static_cast<GraphId>(index);
-                    break;
+            forEachSlot([&](const Slot &slot) {
+                if (slot.graph == graph && bound == kInvalidGraphId) {
+                    bound = static_cast<GraphId>(slot.id);
                 }
-            }
+            });
             manager_->forget(graph, bound);
         }
     }
-    byId_.clear();
-    own_.clear();
+    base_.reset();
+    delta_.clear();
     count_ = 0;
     root_  = nullptr;
     ++version_;
@@ -245,19 +251,28 @@ void GCGraphManager::collectIfGrown() {
     // The graph space holds what the last collection left and what was made since: collecting
     // costs a walk over the static values of every live graph, so it waits until the space has
     // grown by a quarter (and a MB).
-    const size_t used = mm::graphSpace().usage().usedBytes;
+    const size_t used = heldBytes();
     if (used > liveBytes_ + std::max(liveBytes_ / 4, size_t{1} << 20)) {
         collect();
     }
 }
 
 void GCGraphManager::noteGrowth() {
-    if (mm::graphSpace().usage().usedBytes > liveBytes_ + std::max(liveBytes_, collectionFloor_)) {
+    if (heldBytes() > liveBytes_ + std::max(liveBytes_, collectionFloor_)) {
         mm::autoSpace().requestMajorCollection("graph space budget");
     }
 }
 
-void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedBytes; }
+std::atomic<size_t> &nativeBytesLedger() {
+    static std::atomic<size_t> bytes{0};
+    return bytes;
+}
+
+size_t GCGraphManager::heldBytes() const {
+    return mm::graphSpace().usage().usedBytes + nativeBytesLedger().load(std::memory_order_relaxed);
+}
+
+void GCGraphManager::noteSwept() { liveBytes_ = heldBytes(); }
 
 void GCGraphManager::adoptEntry(const Program *program) {
     {

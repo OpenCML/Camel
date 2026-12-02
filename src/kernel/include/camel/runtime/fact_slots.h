@@ -70,6 +70,8 @@ struct FactNodeArray {
     FactNodeArray *next = nullptr;
     /// The value of the fact of that kind at each node, or null where it has none.
     std::atomic<const void *> *slots = nullptr; // nodeCount() entries
+    /// How many entries `slots` has: what the array counts toward the native bytes of the process.
+    std::uint32_t count = 0;
 };
 
 /// One table of a frozen graph's fact slots, indexed by the kind's registration id: `capacity`

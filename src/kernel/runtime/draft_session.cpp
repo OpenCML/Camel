@@ -1513,15 +1513,10 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
 
     // Breadth first: the closure is the graphs in the order they are first reached. The queue is
     // of ids (a table holds one version of each), marked by id.
-    std::vector<uint8_t> visited(work_->tableSize(), 0);
+    std::unordered_set<uint32_t> visited;
     std::vector<GraphId> queue;
     const auto reach = [&](GraphId id) {
-        const size_t index = toValue(id);
-        if (index >= visited.size()) {
-            visited.resize(index + 1, 0);
-        }
-        if (!visited[index]) {
-            visited[index] = 1;
+        if (visited.insert(toValue(id)).second) {
             queue.push_back(id);
         }
     };

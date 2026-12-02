@@ -2492,7 +2492,13 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
             }
             const camel::profile::PhaseScope timed("exec:plan");
             std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen);
-            return std::shared_ptr<const void>(std::move(built));
+            // The plan's memory counts toward the collection while the plan lives.
+            const size_t bytes = built->nativeBytes();
+            camel::runtime::nativeBytesLedger().fetch_add(bytes, std::memory_order_relaxed);
+            return std::shared_ptr<const void>(built.release(), [bytes](const void *plan) {
+                camel::runtime::nativeBytesLedger().fetch_sub(bytes, std::memory_order_relaxed);
+                delete static_cast<const ExecPlan *>(plan);
+            });
         },
         .merge = {},
         .equal =
