@@ -820,13 +820,13 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
             camel::facts::nodeIsFreelyArrangeable(draft, id)) {
             continue;
         }
-        const std::span<const gc_node_ref_t> reads = draft.normInputsOf(exit);
-        if (std::ranges::find(reads, id) == reads.end()) {
+        const std::span<const gc_node_ref_t> waits = draft.syncInputsOf(exit);
+        if (std::ranges::find(waits, id) == waits.end()) {
             carried.push_back(id);
         }
     }
     for (const gc_node_ref_t id : carried) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Data, exit, id);
+        draft.appendInput(camel::runtime::DraftEdgeKind::Sync, exit, id);
     }
     return carried.size();
 }

@@ -506,7 +506,7 @@ class EdgeChecker {
                         user->dataType() != nullptr ? user->dataType()->toString() : "-"));
                     continue;
                 }
-                if (!canStartSyncEdge(graph_, edgePred)) {
+                if (!toGate && !canStartSyncEdge(graph_, edgePred)) {
                     bad(std::format(
                         "starts at a node that is not a statement, a structural statement's JOIN, "
                         "or "
@@ -528,12 +528,10 @@ class EdgeChecker {
                         controlBlockOf(edgeUser)));
                     continue;
                 }
-                // A GATE that ends its chain is where a block or a region hands its value on, and
-                // it waits for as many nodes as the block or region owes; every other node of the
+                // A GATE is where a block or a region hands its value on, and it waits for as many
+                // nodes as the block or region owes, writes included; every other node of the
                 // chain follows one statement.
-                const bool endsChain =
-                    user->kind == GCNodeKind::Gate && graph_.syncUsersOf(edgeUser).empty();
-                if (!endsChain && graph_.syncInputsOf(edgeUser).size() > 1) {
+                if (!toGate && graph_.syncInputsOf(edgeUser).size() > 1) {
                     bad("is the second predecessor of one statement");
                 }
             }

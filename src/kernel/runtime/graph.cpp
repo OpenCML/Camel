@@ -860,35 +860,26 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
             const bool isSyncStatement = !graph->syncInputsOf(ref).empty();
-            // A gate may also wait through **what it reads**: the inputs after the value are nodes
-            // whose running the gate's own value depends on, so it is an order of its own and not a
-            // wait that went missing (design principles 3.1: the
-            // region `GATE` is `[the value the region hands out, the region's writes...]`, one node
-            // per region, and it waits on nothing else).
-            const bool holdsReads = graph->normInputsOf(ref).size() > 1;
-            // This is an assertion, not a rule programs reach. Measured: payload validation does
-            // run on the execution path (three graphs validated for a small program, five with a
-            // fault-injection pass in the pipeline), but a gate whose waits are all taken away
-            // never gets here -- `dceDraft` removes it first
-            // (src/stdlib/std/cxx/opt/generic/generic.cpp, the dead-gate branch: no reader, and it
-            // waited on something). A fault-injection pass that stripped both the control input and
-            // the sync predecessor of the first gate committed and ran with no error, and that gate
-            // was gone afterwards (2 gates before it, 1 after). The other way a gate is left
-            // without a wait is a pass that erases the writes a region's GATE read (design
-            // principles 3.1: the region GATE is `[the value, the writes...]`, so erasing them all
-            // can empty the gate); that one the commit's own dissolve takes before this check sees
-            // it, gate with no wait and gate with no value input alike
-            // (src/kernel/runtime/draft.cpp, `dissolveUnorderedGates`; the `drop` row of
-            // test/plans/feat/opt/inline_use.plan.toml is the case that found it). If this ever
-            // fires, one of those two removals stopped working or the builder started writing a
-            // gate that nothing waits on.
-            if (!isSyncStatement && !holdsReads) {
+            // This is an assertion, not a rule programs reach: a gate whose waits are all taken away
+            // is dissolved by the commit (`dissolveUnorderedGates`) before this check sees it. If it
+            // ever fires, that removal stopped working or the builder started writing a gate that
+            // nothing waits on. A gate reads one value and nothing else: the writes a region owes
+            // are its sync predecessors (design principles 3.1).
+            if (!isSyncStatement) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor "
-                        "and no read after its value.",
+                        "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor.",
                         graph->name(),
                         ref));
+            }
+            if (graph->normInputsOf(ref).size() != 1) {
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' has GATE node {} with {} data inputs: a gate forwards "
+                        "one value.",
+                        graph->name(),
+                        ref,
+                        graph->normInputsOf(ref).size()));
             }
             if (graph->normInputsOf(ref).empty()) {
                 throw std::runtime_error(

@@ -899,20 +899,21 @@ void Builder::layRegionWriteEdges() {
                 // The value first, then the writes. A write the value already reaches is upstream
                 // of the exit, so it runs whenever the exit does: adding it back would only draw a
                 // second edge to what is already behind the value.
-                std::vector<runtime::gc_node_ref_t> norm;
-                norm.push_back(given);
+                std::vector<runtime::gc_node_ref_t> carried;
                 for (runtime::gc_node_ref_t write : writes) {
-                    if (!draft.alive(write) || std::ranges::find(norm, write) != norm.end()) {
+                    if (!draft.alive(write) || write == given ||
+                        std::ranges::find(carried, write) != carried.end()) {
                         continue;
                     }
                     if (reachesBack(given, write)) {
                         continue;
                     }
-                    norm.push_back(write);
+                    carried.push_back(write);
                 }
-                if (norm.size() < 2) {
+                if (carried.empty()) {
                     return runtime::kInvalidNodeRef; // nothing for the GATE to carry
                 }
+                const runtime::gc_node_ref_t valueInput = given;
                 if (region == 0) {
                     // The body has no region result (`setRegionResult` takes only ids above 0): its
                     // exit is the graph's own field, and every field naming the value the body
@@ -923,7 +924,8 @@ void Builder::layRegionWriteEdges() {
                     // and the draft is the place that wrote them.
                     const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                     draft.setNodeRegion(gate, 0);
-                    draft.setNormInputs(gate, norm);
+                    draft.setNormInputs(gate, std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                    draft.setSyncInputs(gate, carried);
                     const runtime::GCReturnKind kind = draft.returnKind();
                     if (draft.exitNode() == result) {
                         draft.setExitNode(gate);
@@ -965,7 +967,10 @@ void Builder::layRegionWriteEdges() {
                 }
                 const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                 draft.setNodeRegion(gate, region);
-                draft.setNormInputs(gate, norm);
+                draft.setNormInputs(gate, std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                // The writes the region owes are the gate's sync predecessors: they are used as
+                // long as the gate is, and nothing joins one write to another.
+                std::vector<runtime::gc_node_ref_t> gateSync = carried;
                 if (readerReadsGiven) {
                     for (runtime::gc_node_ref_t &input : readerNorm) {
                         if (input == given) {
@@ -979,6 +984,7 @@ void Builder::layRegionWriteEdges() {
                     }
                     draft.setNormInputs(reader, readerNorm);
                     draft.setWithInputs(reader, readerWith);
+                    draft.setSyncInputs(gate, gateSync);
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
                     // re-point and the GATE takes the JOIN's place in the block's chain instead:
@@ -997,9 +1003,12 @@ void Builder::layRegionWriteEdges() {
                     if (draft.nodeRegion(join) != region) {
                         return runtime::kInvalidNodeRef;
                     }
-                    if (!joinSync.empty()) {
-                        draft.setSyncInputs(gate, joinSync);
+                    for (runtime::gc_node_ref_t before : joinSync) {
+                        if (std::ranges::find(gateSync, before) == gateSync.end()) {
+                            gateSync.push_back(before);
+                        }
                     }
+                    draft.setSyncInputs(gate, gateSync);
                     const std::span<const runtime::gc_node_ref_t> one{&gate, 1};
                     draft.setSyncInputs(join, one);
                 }
