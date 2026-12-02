@@ -974,6 +974,10 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
+    // What this arm writes is its own until it ends: `SsaEnv` puts the value a branch was entered
+    // with back where the arm replaced it, so a sibling arm reads that value and the JOIN reads
+    // what the arm recorded, not the binding.
+    ssa_.beginArm();
     // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
     // write of such a name here makes the cell the declaration would have made.
     ++contextEpoch_;
@@ -1005,6 +1009,9 @@ Builder::arm_ptr_t Builder::buildArm(
         }
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
+        // The arm is over before its scope is left: what it wrote goes back into the bindings it
+        // replaced, and the JOIN reads the record it kept rather than the binding.
+        ssa_.endArm();
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
         leaveBlockScope();

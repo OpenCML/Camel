@@ -55,6 +55,23 @@ export function reachesCases(files) {
 }
 
 /**
+ * Whether every changed file is a page or an internal record: `docs/` anywhere, and `internal/`
+ * outside `internal/tools/`, because those tools run the plans and a change there can move a reading.
+ *
+ * A batch of this shape has no plan to read (the selector names plans whose cases are another layer,
+ * so a fast run of them starts nothing and exits 2) and changes nothing the build reads, so the merge
+ * lands it as a documentation merge -- `Lane-Reading: docs-only`, which the push hook documents -- and
+ * neither builds nor reads. The reports a promotion lands are the shape this exists for: a batch that only added
+ * reports used to schedule a reading that had nothing to read.
+ */
+export function docsOnly(files) {
+    return (
+        files.length > 0 &&
+        files.every((file) => file.startsWith('docs/') || (file.startsWith('internal/') && !file.startsWith('internal/tools/')))
+    )
+}
+
+/**
  * How a change that arrives on integration after a batch was read bears on that reading. 'build':
  * the build reads it. 'read': it is a case, a plan or part of the machinery that runs them, so the
  * reading no longer holds. 'cheap': it is only pages, internal records and the generated files named
