@@ -17,13 +17,11 @@
 # 10). `call_box_loop_outer` is that note's own shape -- a box a CALL makes *before* a loop, read on
 # every round, by nothing after -- and it is green: the give-back waits at the LOOP node's position
 # (item 6), so the note measures nothing on this tree. `box_of_a_round` is the shape beside it -- a
-# box a round makes and the cell keeps -- and it was the one entry here that was red on purpose: its
-# red was the measurement (`created=4 released=2 live=2`, and the read after the loop was
-# `state::get` on a released box), not a number this file grew used to. That cell gives the box back
-# now and the entry reads green: the script asserts `created=4`, `released=4`, `live=0` and
-# `missing=0` on the line the program prints after the loop, and the read there finds the last
-# round's box. So this entry is a guard now, and the red that was the measurement is the reading it
-# replaced.
+# box a round makes and the cell keeps: four boxes, the cell keeping the newest, and the read after
+# the loop taking it. Its numbers are the measurement of what is missing: the plan has one node where
+# the run makes three boxes, so `created=4 released=2 live=2`, the two superseded boxes stay counted,
+# and the read after the loop is `state::get` on a box the count already released (nvm/fvm/jit/prl
+# alike). This entry stays red until the representation can name the value a round made last time.
 
 id = "probe.refleak"
 order = 9990
@@ -196,7 +194,7 @@ verify_script = '''
 
 [[tests]]
 name = "probe.box_of_a_round.released"
-desc = "Four boxes a CALL makes -- one before the loop and one in each of its three rounds -- the cell keeping the newest and the read after the loop taking it. This entry is RED on purpose, and the red is the measurement: the plan has one node where the run makes three boxes, so the reading is `released=2` for four boxes made, the two superseded boxes stay counted, and the read after the loop is `state::get` on a box the count already released (`created=4 released=2 live=2`, nvm/fvm/jit/prl alike). Asserted here are the numbers the shape should read -- 4 created, 4 released, 0 live, program prints `2` -- so the red names exactly what is missing: a row that can name the value the node made in the *previous* round, which is a per-round version of the value in the representation and not a rule in the plan (src/execute/exec_plan.cpp, `loopRepeatingOver`)."
+desc = "Four boxes a CALL makes -- one before the loop and one in each of its three rounds -- the cell keeping the newest and the read after the loop taking it. This entry stays red until the representation can name the value a round made last time: the plan has one node where the run makes three boxes, so the reading is `created=4 released=2 live=2`, the two superseded boxes stay counted, and the read after the loop is `state::get` on a box the count already released (nvm/fvm/jit/prl alike). Asserted here are the numbers the shape should read -- 4 created, 4 released, 0 live, program prints `2` -- so the red names exactly what is missing: a row that can name the value the node made in the *previous* round, which is a per-round version of the value in the representation and not a rule in the plan (src/execute/exec_plan.cpp, `loopRepeatingOver`)."
 kind = "behavior"
 case = "../../probe/refleak/box_of_a_round.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
