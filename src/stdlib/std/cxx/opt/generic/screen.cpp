@@ -11,6 +11,7 @@
 #include "rewrite.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/string.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace camel::passes::generic {
@@ -189,6 +191,7 @@ bool mayMerge(const GCGraph &graph) {
     // expressions over separately written literals identical.
     constexpr uint64_t kClass = uint64_t{1} << 40;
     std::map<std::pair<type::TypeId, slot_t>, uint64_t> classes;
+    std::set<std::pair<type::TypeId, std::string>> texts;
     std::vector<uint64_t> classOf(graph.nodeCount(), 0);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
@@ -198,6 +201,17 @@ bool mayMerge(const GCGraph &graph) {
         const ConstantValue value = constantValue(graph, ref);
         if (value.maybe) {
             return true;
+        }
+        // Two strings, or two arrays of scalars, with the same content are one value too (the
+        // CSE merges them): the name a member read carries is one.
+        if (value.known && value.type) {
+            if (const auto key = immutableConstantKey(value.type, value.slot)) {
+                if (!texts.insert({type::TypeTable::instance().canonicalId(value.type), *key})
+                         .second) {
+                    return true; // two nodes with the same string or array of scalars
+                }
+                continue;
+            }
         }
         if (!value.known || !value.type || type::isGCTraced(value.type->code())) {
             continue;
