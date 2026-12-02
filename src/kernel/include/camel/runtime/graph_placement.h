@@ -59,7 +59,7 @@ bool shapesAreFixed(const camel::core::type::Type *type);
 
 /// Whether a node of this kind is a statement of a chain: an operator that has an effect or may
 /// fault, a cast whose conversion may fail, a CALL, a BRCH or LOOP that owns a control region, or a
-/// GATE. A JOIN is not an independent statement. A direct FUNC call has the same possible effects
+/// GATE. A merge is not an independent statement. A direct FUNC call has the same possible effects
 /// and faults as a CALL. A pure, infallible operator or cast is not one either;
 /// `core.arrangeable` answers the separate question of whether a pass may move it.
 /// `standsForRegion` is `nodeStandsForItsRegion` where the caller has a graph.

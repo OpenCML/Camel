@@ -11,7 +11,7 @@
 
 namespace camel::runtime {
 
-/// Proves an existing CTRL-only path from predecessor to user, without crossing BRCH/JOIN.
+/// Proves an existing CTRL-only path from predecessor to user, without crossing BRCH.
 /// Exhausting maxWork means "not proven", so callers must retain the edge.
 bool hasControlDependency(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t predecessor,
@@ -31,7 +31,7 @@ bool appendControlDependency(
 
 /// Removes CTRL edges implied by mandatory data paths, and the ones a `sync` block's chain already
 /// orders for the kinds that do not read the control kind themselves. Branch boundaries and arm
-/// anchors are retained; JOIN/LOOP results may prove completion but their interiors are not
+/// anchors are retained; merge/LOOP results may prove completion but their interiors are not
 /// traversed. One sweep can expose a proof the next one makes (a target's own list is read again),
 /// so a graph is swept until a sweep changes nothing. Work is limited per target, per graph size,
 /// and by maxWork; zero disables analysis.

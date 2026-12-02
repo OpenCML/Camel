@@ -49,7 +49,7 @@ Deviations from the proposal below:
    runtime subsystem.
 2. **After macros, the program is a static graph.** Python frameworks trace at
    runtime because `if`/`else` cannot be overloaded. In Camel, branches are
-   `BRCH`/`JOIN` nodes of a static graph, so derivatives of programs with
+   `BRCH` nodes of a static graph, so derivatives of programs with
    branches, calls, and recursion can be built by static analysis.
 3. **Macros run what can run.** A macro function is directly executable; code
    that can be evaluated at macro time (recursion over constants, calls through
@@ -210,7 +210,7 @@ closures *is* the tape, and it is managed by the GC like any other value.
 | `FILL` | unchanged | the tangent of each filled slot is read back out |
 | `FUNC` to `h` | call `D[h]`, get `(y, pb_h)` | call `pb_h(dy)` |
 | `CALL` of a value `f` | see §4.4 | call the returned pullback |
-| `BRCH`/`JOIN` | each arm yields `(y_i, pb_i)`; `JOIN` joins both | call the joined pullback (§4.3) |
+| `BRCH` | each arm yields `(y_i, pb_i)`; the `BRCH` joins both | call the joined pullback (§4.3) |
 | `SYNC`, control edges | kept as they are | the backward is pure |
 
 Recursion needs no special handling: `D[run]` calls `D[run]`, and the pullback
@@ -222,7 +222,7 @@ into straight-line code, which is what translation passes want.
 
 Arms are inline regions of their graph. The transform treats each arm as a
 nested region: its primal part yields `(value, pb_arm)`, where `pb_arm` maps the
-arm's output tangent to tangents of the outer values the arm reads. `JOIN`
+arm's output tangent to tangents of the outer values the arm reads. The `BRCH`
 merges the values and the pullbacks, which share one function type. The
 backward of the enclosing region calls the joined pullback and accumulates what
 it returns. The arm that was taken is recorded by the closure itself, so the
@@ -430,7 +430,7 @@ unrolling, branch selection, shape facts). These move to general passes:
 - **Static simplification:** `std::cxx::devirtualize` / `std::cxx::specialize` /
   `std::cxx::inline` / `std::cxx::fold` / branch pruning / `dce` until a fixpoint.
 - **`onnx::export_model` (a module-contributed translation pass):** lowers the
-  resulting graph node by node, `BRCH`/`JOIN` to `If`, reading shapes and
+  resulting graph node by node, `BRCH` to `If`, reading shapes and
   dtypes from node types. It reports anything left over (calls, unsupported
   operators) instead of evaluating it.
 

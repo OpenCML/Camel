@@ -1336,19 +1336,7 @@ class CanonicalDocument {
             const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *join = nodeIdOf(graph, graph->view().branchValueOf(ref));
-            return json{
-                {"arms", body->armCount},
-                {"pair", join == nullptr ? json(nullptr) : json(*join)}};
-        }
-        case GCNodeKind::Join: {
-            const auto *body = graph->nodeBodyAs<GCJoinBody>(ref);
-            if (body == nullptr)
-                return nullptr;
-            const std::string *brch = nodeIdOf(graph, graph->view().branchOf(ref));
-            return json{
-                {"arms", body->armCount},
-                {"pair", brch == nullptr ? json(nullptr) : json(*brch)}};
+            return json{{"arms", body->armCount}};
         }
         case GCNodeKind::Call:
             return json{{"call", "indirect"}};

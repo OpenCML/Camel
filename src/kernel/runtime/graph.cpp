@@ -175,7 +175,6 @@ bool nodeMayFault(
     case GCNodeKind::Data:
     case GCNodeKind::Port:
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
     case GCNodeKind::Bind:
         return false;
     case GCNodeKind::Oper: {
@@ -239,7 +238,7 @@ bool is_chain_statement(
                !camel::core::OperatorTable::instance().mayBeRecomputed(oper);
     }
     default:
-        // A `Data`, a `Port`, a `Join`, and the three of the four operators that cannot fail:
+        // A `Data`, a `Port`, and the three of the four operators that cannot fail:
         // computed from what it reads, with nothing to fail and nothing to order.
         //
         // An `Each` lands here too, and that is *not* the answer it deserves: an each runs a body
@@ -303,31 +302,6 @@ bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref) {
     }
 }
 
-gc_node_ref_t chain_exit(const GCGraph &graph, gc_node_ref_t ref) {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Brch) {
-        return ref;
-    }
-    const auto *body = graph.nodeBodyAs<GCBrchBody>(ref);
-    if (body == nullptr || body->join == kInvalidNodeRef || graph.node(body->join) == nullptr) {
-        return ref;
-    }
-    return body->join;
-}
-
-bool is_chain_exit(const GCGraph &graph, gc_node_ref_t ref) {
-    if (is_chain_statement(graph, ref)) {
-        return true;
-    }
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Join) {
-        return false;
-    }
-    const auto *body = graph.nodeBodyAs<GCJoinBody>(ref);
-    return body != nullptr && body->brch != kInvalidNodeRef &&
-           is_chain_statement(graph, body->brch) && chain_exit(graph, body->brch) == ref;
-}
-
 } // namespace graph
 
 bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
@@ -367,30 +341,6 @@ bool nodeMayFault(const GCGraph &graph, gc_node_ref_t ref) {
     default:
         return nodeMayFault(node->kind, camel::core::kNoOper);
     }
-}
-
-gc_node_ref_t branchJoinOf(const GCGraph &graph, gc_node_ref_t brch) {
-    if (brch == kInvalidNodeRef || !graph.containsNodeRef(brch)) {
-        return kInvalidNodeRef;
-    }
-    const GCNode *node = graph.node(brch);
-    if (node == nullptr || node->kind != GCNodeKind::Brch) {
-        return kInvalidNodeRef;
-    }
-    const auto *body = graph.nodeBodyAs<GCBrchBody>(brch);
-    return body != nullptr && graph.containsNodeRef(body->join) ? body->join : kInvalidNodeRef;
-}
-
-gc_node_ref_t branchJoinOf(const GraphDraft &draft, gc_node_ref_t brch) {
-    const DraftNodeHeader *header = draft.header(brch);
-    if (header == nullptr || !draft.alive(brch) || header->kind != GCNodeKind::Brch) {
-        return kInvalidNodeRef;
-    }
-    const std::span<const std::byte> payload = draft.payloadOf(brch);
-    if (payload.size() < sizeof(DraftBrchPayload)) {
-        return kInvalidNodeRef;
-    }
-    return reinterpret_cast<const DraftBrchPayload *>(payload.data())->join;
 }
 
 using camel::core::rtdata::fromSlot;
@@ -497,6 +447,17 @@ struct GraphArenaLayout {
     size_t totalBytes       = 0;
 };
 
+/// The frame of a graph: the slots of its values, then one slot per branch in which a run keeps the
+/// arm the branch took between its head and its merge. Which arm ran is state of a run, not part
+/// of what the program means, so the slots are not named by any node of the graph; they are found
+/// from the branches' order (`GCGraph::branchChoiceSlots`).
+std::vector<camel::core::type::Type *>
+frameWithBranchSlots(std::span<camel::core::type::Type *const> slots, gc_cnt_t branchCount) {
+    std::vector<camel::core::type::Type *> frame(slots.begin(), slots.end());
+    frame.insert(frame.end(), branchCount, camel::core::type::Type::Int64());
+    return frame;
+}
+
 GraphArenaLayout planGraphArenaLayout(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
@@ -549,8 +510,10 @@ GraphArenaLayout planGraphArenaLayout(
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
+        const std::vector<camel::core::type::Type *> frame =
+            frameWithBranchSlots(*frameSlots, payload.branchCount);
         layout.frameLayoutBytes = camel::core::mm::alignUp(beforeFrameLayout, alignof(TupleType)) -
-                                  beforeFrameLayout + TupleType::frameLayoutBytes(*frameSlots);
+                                  beforeFrameLayout + TupleType::frameLayoutBytes(frame);
     }
     layout.totalBytes = beforeFrameLayout + layout.frameLayoutBytes;
     return layout;
@@ -778,7 +741,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         case GCNodeKind::Bind:
         case GCNodeKind::Call:
         case GCNodeKind::Brch:
-        case GCNodeKind::Join:
         case GCNodeKind::Oper:
         case GCNodeKind::Loop:
             if (!node->hasPayload()) {
@@ -920,47 +882,17 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                         graph->name(),
                         ref));
             }
-            const auto selectorInputs = graph->normInputsOf(ref);
-            if (selectorInputs.size() != 1) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has BRCH node {} with {} selector inputs.",
-                        graph->name(),
-                        ref,
-                        selectorInputs.size()));
-            }
-            validateRef(body->join, "branch-join");
-        }
-        if (node->kind == GCNodeKind::Join) {
-            const auto *body = graph->nodeBodyAs<GCJoinBody>(ref);
-            if (!body) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has JOIN node {} without join payload.",
-                        graph->name(),
-                        ref));
-            }
-            if (body->brch != kInvalidNodeRef) {
-                validateRef(body->brch, "join-branch");
-            }
-            const auto armInputs = graph->withInputsOf(ref);
-            if (armInputs.size() != body->armCount) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has JOIN node {} with mismatched arm count: body={}, "
-                        "inputs={}.",
-                        graph->name(),
-                        ref,
-                        body->armCount,
-                        armInputs.size()));
-            }
+            // The selector, then the value each arm hands the branch.
             const auto normInputs = graph->normInputsOf(ref);
-            if (normInputs.empty()) {
+            if (normInputs.size() != 1u + body->armCount) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has JOIN node {} without branch-index input.",
+                        "Runtime graph '{}' has BRCH node {} with {} norm inputs for {} arms: a "
+                        "branch reads its selector and one result per arm.",
                         graph->name(),
-                        ref));
+                        ref,
+                        normInputs.size(),
+                        body->armCount));
             }
         }
     }
@@ -1017,9 +949,6 @@ size_t draftPayloadWords(const DraftNodeHeader &header) {
     case GCNodeKind::Brch:
         bodyBytes = sizeof(GCBrchBody);
         break;
-    case GCNodeKind::Join:
-        bodyBytes = sizeof(GCJoinBody);
-        break;
     case GCNodeKind::Loop:
         bodyBytes = sizeof(GCLoopRef);
         break;
@@ -1041,13 +970,6 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
     const DraftNodeHeader *header = draft.header(id);
     if (header == nullptr || header->kind == GCNodeKind::Dead) {
         return false;
-    }
-    // A JOIN is the exit marker of a branch and not a node the view of a graph has
-    // (`draft_view.cpp`, `viewHasNode`), so the fact cannot be asked about it and this plan answers
-    // for it alone, as it always did: the place it marks is the brch's, and an order edge on the
-    // marker orders nothing the brch's own edges do not already order.
-    if (header->kind == GCNodeKind::Join) {
-        return true;
     }
     // A conversion that was ordered when it could fail keeps its place: its record says it may
     // fault (`:op/cast` is declared `panic`), which is the answer the class question gives, and a
@@ -1264,6 +1186,13 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
         .writingCount    = static_cast<gc_cnt_t>(draft.writings().size()),
         .orderEdgeCount  = plan.orderEdgeCount,
         .syncEdgeCount   = plan.syncEdgeCount,
+        .branchCount     = static_cast<gc_cnt_t>(std::count_if(
+            plan.nodes.begin(),
+            plan.nodes.end(),
+            [&](const auto &planned) {
+                const DraftNodeHeader *header = draft.header(planned.draftId);
+                return !planned.dead && header != nullptr && header->kind == GCNodeKind::Brch;
+            })),
         .base            = draft.baseGraph(),
     };
 }
@@ -1454,28 +1383,14 @@ void emitDraftPayload(
             }
             break;
         case GCNodeKind::Brch: {
-            const auto *draftBody = reinterpret_cast<const DraftBrchPayload *>(payloadBytes.data());
             GUARD(
-                draftBody != nullptr,
+                payloadBytes.size_bytes() >= sizeof(GCBrchBody),
                 std::format(
-                    "emitting a BRCH node: its payload table holds no DraftBrchPayload, so the "
-                    "join "
-                    "and the arms it names cannot be read (it needs {} bytes of it)",
-                    sizeof(DraftBrchPayload)));
-            writeBody(
-                payload.payload,
-                header,
-                GCBrchBody{
-                    .join     = plan.runtimeRefsByDraftId[draftBody->join],
-                    .armCount = draftBody->armCount,
-                });
-        } break;
-        case GCNodeKind::Join: {
-            GCJoinBody body = payloadBytes.empty()
-                                  ? GCJoinBody{}
-                                  : *reinterpret_cast<const GCJoinBody *>(payloadBytes.data());
-            body.brch       = body.brch == kInvalidNodeRef ? kInvalidNodeRef
-                                                           : plan.runtimeRefsByDraftId[body.brch];
+                    "emitting a BRCH node: its payload holds no GCBrchBody, so the arms it owns "
+                    "cannot be read (it needs {} bytes of it)",
+                    sizeof(GCBrchBody)));
+            GCBrchBody body;
+            std::memcpy(&body, payloadBytes.data(), sizeof(body));
             writeBody(payload.payload, header, body);
         } break;
         default:
@@ -1627,21 +1542,21 @@ void emitDraftPayload(
 
     for (const PlannedDraftNode &planned : plan.nodes) {
         const DraftNodeHeader *draftHeader = draft.header(planned.draftId);
-        if (draftHeader == nullptr || draftHeader->kind != GCNodeKind::Join) {
+        if (draftHeader == nullptr || draftHeader->kind != GCNodeKind::Brch) {
             continue;
         }
         const auto payloadBytes = draft.payloadOf(planned.draftId);
-        if (payloadBytes.size_bytes() < sizeof(GCJoinBody)) {
+        if (payloadBytes.size_bytes() < sizeof(GCBrchBody)) {
             throw std::runtime_error(
-                "Draft JOIN payload became truncated during runtime payload verification.");
+                "Draft BRCH payload became truncated during runtime payload verification.");
         }
-        const auto *expected = reinterpret_cast<const GCJoinBody *>(payloadBytes.data());
-        const auto *written  = reinterpret_cast<const GCJoinBody *>(
+        const auto *expected = reinterpret_cast<const GCBrchBody *>(payloadBytes.data());
+        const auto *written  = reinterpret_cast<const GCBrchBody *>(
             payload.payload + payload.nodes[planned.ref].payload);
         if (expected->armCount != written->armCount) {
             throw std::runtime_error(
                 std::format(
-                    "JOIN payload corruption after emit: draftId={} runtimeRef={} "
+                    "BRCH payload corruption after emit: draftId={} runtimeRef={} "
                     "expectedArmCount={} writtenArmCount={}.",
                     planned.draftId,
                     planned.ref,
@@ -1948,44 +1863,6 @@ bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
     }
 }
 
-gc_node_ref_t chainEntryOf(const GraphDraft &draft, gc_node_ref_t id) {
-    const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind != GCNodeKind::Join) {
-        return id;
-    }
-    const std::span<const std::byte> payload = draft.payloadOf(id);
-    if (payload.size() < sizeof(GCJoinBody)) {
-        return id;
-    }
-    const auto *body = reinterpret_cast<const GCJoinBody *>(payload.data());
-    return body->brch != kInvalidNodeRef && draft.alive(body->brch) ? body->brch : id;
-}
-
-gc_node_ref_t chainExitOf(const GraphDraft &draft, gc_node_ref_t id) {
-    const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind != GCNodeKind::Brch) {
-        return id;
-    }
-    const std::span<const std::byte> payload = draft.payloadOf(id);
-    if (payload.size() < sizeof(DraftBrchPayload)) {
-        return id;
-    }
-    const auto *body = reinterpret_cast<const DraftBrchPayload *>(payload.data());
-    return body->join != kInvalidNodeRef && draft.alive(body->join) ? body->join : id;
-}
-
-bool isChainExit(const GraphDraft &draft, gc_node_ref_t id) {
-    if (isChainStatement(draft, id)) {
-        return true;
-    }
-    const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind != GCNodeKind::Join) {
-        return false;
-    }
-    const gc_node_ref_t owner = chainEntryOf(draft, id);
-    return owner != id && isChainStatement(draft, owner) && chainExitOf(draft, owner) == id;
-}
-
 bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id) {
     const DraftNodeHeader *header = draft.header(id);
     if (header == nullptr || !draft.alive(id)) {
@@ -1994,7 +1871,7 @@ bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id) {
     if (!draft.syncUsersOf(id).empty()) {
         return true;
     }
-    return header->kind != GCNodeKind::Gate && isChainExit(draft, id) &&
+    return header->kind != GCNodeKind::Gate && isChainStatement(draft, id) &&
            !draft.syncInputsOf(id).empty();
 }
 
@@ -2070,9 +1947,9 @@ namespace {
 
 /// The one walk behind both faces of a graph, with the smallest shim each side needs: a draft
 /// spells its edges with `syncInputsOf` and its region ports `regionPortsOf`, a frozen graph spells
-/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, and a branch's join lives in
-/// `DraftBrchPayload` on one side and in `GCBrchBody` on the other. Everything else -- what makes a
-/// node alive, what the roots are, which inputs carry reachability -- is written once, below.
+/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, Everything else -- what
+/// makes a node alive, what the roots are, which inputs carry reachability -- is written once,
+/// below.
 struct DraftLiveFace {
     const GraphDraft &draft;
 
@@ -2117,15 +1994,6 @@ struct DraftLiveFace {
     }
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return draft.regionPortsOf(region);
-    }
-    gc_node_ref_t joinOf(gc_node_ref_t ref) const {
-        const auto *payload =
-            reinterpret_cast<const DraftBrchPayload *>(draft.payloadOf(ref).data());
-        return payload != nullptr ? payload->join : kInvalidNodeRef;
-    }
-    gc_node_ref_t brchOf(gc_node_ref_t ref) const {
-        const auto *payload = reinterpret_cast<const GCJoinBody *>(draft.payloadOf(ref).data());
-        return payload != nullptr ? payload->brch : kInvalidNodeRef;
     }
 };
 
@@ -2189,14 +2057,6 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return graph.regionPorts(region);
     }
-    gc_node_ref_t joinOf(gc_node_ref_t ref) const {
-        const auto *body = graph.nodeBodyAs<GCBrchBody>(ref);
-        return body != nullptr ? body->join : kInvalidNodeRef;
-    }
-    gc_node_ref_t brchOf(gc_node_ref_t ref) const {
-        const auto *body = graph.nodeBodyAs<GCJoinBody>(ref);
-        return body != nullptr ? body->brch : kInvalidNodeRef;
-    }
 };
 
 template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &face) {
@@ -2259,11 +2119,6 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                         }
                     }
                 }
-            }
-            if (kind == GCNodeKind::Brch) {
-                pushRoot(face.joinOf(current));
-            } else if (kind == GCNodeKind::Join) {
-                pushRoot(face.brchOf(current));
             }
         }
     };
@@ -2386,7 +2241,6 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     switch (header->kind) {
     case GCNodeKind::Func:
     case GCNodeKind::Call:
-    case GCNodeKind::Join:
     case GCNodeKind::Brch:
     case GCNodeKind::Loop:
         return true;
@@ -2906,9 +2760,11 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     // planned for it lets it start aligned wherever the arrays before it ended.
     TupleType *runtimeDataType = nullptr;
     if (frameSlots) {
-        const size_t layoutBytes = TupleType::frameLayoutBytes(*frameSlots);
+        const std::vector<camel::core::type::Type *> frame =
+            frameWithBranchSlots(*frameSlots, payloadShape.branchCount);
+        const size_t layoutBytes = TupleType::frameLayoutBytes(frame);
         void *layoutMem          = arena.alloc(layoutBytes, alignof(TupleType));
-        runtimeDataType          = TupleType::constructFrameLayout(layoutMem, *frameSlots);
+        runtimeDataType          = TupleType::constructFrameLayout(layoutMem, frame);
     }
     CAMEL_LOG_INFO_S(
         "GCGraphBuild",
@@ -2943,23 +2799,6 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
         ownedPayload,
         staticArea);
 
-    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-        const GCNode *node = graph->node(ref);
-        if (node->kind == GCNodeKind::Join) {
-            const auto *body     = graph->nodeBodyAs<GCJoinBody>(ref);
-            const auto armInputs = graph->withInputsOf(ref);
-            if (body->armCount != armInputs.size()) {
-                throw std::runtime_error(
-                    std::format(
-                        "Constructed graph '{}' has corrupted JOIN node {} immediately after "
-                        "construction: armCount={} inputs={}.",
-                        graph->name(),
-                        ref,
-                        body->armCount,
-                        armInputs.size()));
-            }
-        }
-    }
     ASSERT(arena.available() == 0, "Graph arena planning did not match graph emission.");
     EXEC_WHEN_DEBUG(
         mm::graphSpace().validateFreeList(
@@ -3428,9 +3267,6 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
     case GCNodeKind::Brch:
         bytes = sizeof(GCBrchBody);
         break;
-    case GCNodeKind::Join:
-        bytes = sizeof(GCJoinBody);
-        break;
     case GCNodeKind::Loop:
         bytes = sizeof(GCLoopRef);
         break;
@@ -3604,17 +3440,25 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
     return {.reason = "not-a-static-reference"};
 }
 
-gc_node_ref_t GCGraph::matchedJoinOutputOf(gc_node_ref_t ref) const {
-    const auto outputs = withOutputsOf(ref);
-    if (outputs.size() != 1) {
-        return kInvalidNodeRef;
+std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> GCGraph::branchChoiceSlots() const {
+    std::vector<gc_node_ref_t> branches;
+    for (gc_node_ref_t ref = 0; ref < nodeCount(); ++ref) {
+        const GCNode *record = node(ref);
+        if (record != nullptr && record->kind == GCNodeKind::Brch) {
+            branches.push_back(ref);
+        }
     }
-    const gc_node_ref_t candidate = outputs.front();
-    const GCNode *joinNode        = node(candidate);
-    if (!joinNode || joinNode->kind != GCNodeKind::Join) {
-        return kInvalidNodeRef;
+    const camel::core::type::TupleType *frame = runtimeDataType();
+    std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> slots;
+    if (frame == nullptr) {
+        return slots;
     }
-    return candidate;
+    // The branches' slots are the last of the frame, in the order of the branches.
+    const size_t first = frame->size() - branches.size();
+    for (size_t k = 0; k < branches.size(); ++k) {
+        slots.emplace_back(branches[k], static_cast<gc_slot_idx_t>(first + k));
+    }
+    return slots;
 }
 
 GCUseIndex::GCUseIndex(const GCGraph &graph) {

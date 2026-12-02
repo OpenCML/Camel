@@ -45,7 +45,7 @@
     {
       "capturePorts": [],
       "contextPorts": [],
-      "exit": "n11",
+      "exit": "n10",
       "id": "g1",
       "nodes": [
         {
@@ -156,11 +156,6 @@
               "kind": "normal",
               "slot": 0,
               "source": "n3"
-            },
-            {
-              "kind": "control",
-              "slot": 0,
-              "source": "n9"
             }
           ],
           "kind": "OPER",
@@ -200,6 +195,16 @@
               "source": "n4"
             },
             {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n5"
+            },
+            {
+              "kind": "normal",
+              "slot": 2,
+              "source": "n8"
+            },
+            {
               "kind": "control",
               "slot": 0,
               "source": "n4"
@@ -212,8 +217,7 @@
           ],
           "kind": "BRCH",
           "payload": {
-            "arms": 2,
-            "pair": "n10"
+            "arms": 2
           },
           "type": 5
         },
@@ -226,40 +230,14 @@
               "source": "n9"
             },
             {
-              "kind": "context",
-              "slot": 0,
-              "source": "n5"
-            },
-            {
-              "kind": "context",
-              "slot": 1,
-              "source": "n8"
-            }
-          ],
-          "kind": "JOIN",
-          "payload": {
-            "arms": 2,
-            "pair": "n9"
-          },
-          "type": 5
-        },
-        {
-          "id": "n11",
-          "inputs": [
-            {
-              "kind": "normal",
-              "slot": 0,
-              "source": "n10"
-            },
-            {
               "kind": "control",
               "slot": 0,
-              "source": "n10"
+              "source": "n9"
             },
             {
               "kind": "sync",
               "slot": 0,
-              "source": "n10"
+              "source": "n9"
             }
           ],
           "kind": "GATE",

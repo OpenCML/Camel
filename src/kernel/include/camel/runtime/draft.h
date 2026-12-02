@@ -110,12 +110,6 @@ enum class DraftNodeStorageClass : uint8_t {
     Oversize,
 };
 
-struct DraftBrchPayload {
-    gc_node_ref_t join = kInvalidNodeRef;
-    gc_cnt_t armCount  = 0;
-};
-static_assert(std::is_trivially_copyable_v<DraftBrchPayload>);
-
 struct DraftNodeHeader {
     class GraphDraft *owner           = nullptr;
     gc_node_ref_t selfId              = kInvalidNodeRef;
@@ -862,12 +856,8 @@ class GraphDraft : public camel::graph::Graph {
     gc_node_ref_t addBindNode(
         GraphId target, camel::core::type::Type *type, std::span<const gc_node_ref_t> captures,
         gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t addBrchNode(
-        camel::core::type::Type *type, gc_node_ref_t joinRef, gc_cnt_t armCount,
-        gc_slot_idx_t dataIndex = 0);
-    gc_node_ref_t addJoinNode(
-        camel::core::type::Type *type, gc_node_ref_t brchRef, gc_cnt_t armCount,
-        gc_slot_idx_t dataIndex = 0);
+    gc_node_ref_t
+    addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addCallNode(
         camel::core::type::Type *type, const GCCallBody &body = {}, gc_slot_idx_t dataIndex = 0);
     /// The graph FUNC node `id` calls: its id (invalid while it names none), and the graph the
@@ -1270,27 +1260,17 @@ class GraphDraft : public camel::graph::Graph {
     /// Ends the region `id` (unless `keepRegion`) and the regions inside it; nodes that are still
     /// in them go to the region around.
     void retireRegion(uint32_t id, bool keepRegion = false);
-    /// The join a BRCH node names. **No validation**: a draft is allowed to be inconsistent while
-    /// it is being written -- a rewrite may move the branch before it moves the join, or build the
-    /// two in either order -- so the refusal happens where the graph is published, in
-    /// `encodeDraftGraph`, which runs `camel::runtime::checkGraphCrossReferences` on the graph the
-    /// draft produced (and `EdgeChecker` runs the same four checks on a frozen graph). A setter
-    /// that refused here would become a fifth answer to "is this join sound", and the draft needs
-    /// to be able to hold the state in between.
-    void setBrchJoin(gc_node_ref_t brch, gc_node_ref_t join);
-
-    /// A branch's `Brch` and the `Join` the close wrote into it, and the other ending: what the
-    /// editing primitive (`camel/runtime/branch_draft.h`) records when it begins a branch, when it
-    /// closes one and when it gives one up. The encoder reads all three: a branch that was begun
-    /// and is in neither ending list is refused. The begun list is what the question is asked
-    /// about -- a draft also holds branches the front end wrote, and those are not this primitive's
-    /// to account for.
-    void noteBegunBranch(gc_node_ref_t brch, gc_node_ref_t join);
-    void noteFinishedBranch(gc_node_ref_t brch, gc_node_ref_t join);
-    void noteDiscardedBranch(gc_node_ref_t brch, gc_node_ref_t join);
-    const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &begunBranches() const;
-    const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &finishedBranches() const;
-    const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &discardedBranches() const;
+    /// What the editing primitive (`camel/runtime/branch_draft.h`) records when it begins a branch,
+    /// when it closes one and when it gives one up. The encoder reads all three: a branch that was
+    /// begun and is in neither ending list is refused. The begun list is what the question is
+    /// asked about -- a draft also holds branches the front end wrote, and those are not this
+    /// primitive's to account for.
+    void noteBegunBranch(gc_node_ref_t brch);
+    void noteFinishedBranch(gc_node_ref_t brch);
+    void noteDiscardedBranch(gc_node_ref_t brch);
+    const std::vector<gc_node_ref_t> &begunBranches() const;
+    const std::vector<gc_node_ref_t> &finishedBranches() const;
+    const std::vector<gc_node_ref_t> &discardedBranches() const;
     /// The region a node is put in when it is added without one (0: the body). The front end
     /// sets it to the arm it is writing; passes leave it alone.
     uint32_t insertRegion() const { return insertRegion_; }
@@ -1407,7 +1387,7 @@ class GraphDraft : public camel::graph::Graph {
     void removeUserRef(gc_node_ref_t id, gc_node_ref_t userId, DraftEdgeSlot slot);
     void appendUserRef(gc_node_ref_t id, gc_node_ref_t userId, DraftEdgeSlot slot);
     /// A node that reads a node of a control region (an arm, a loop part) is in that region, or in
-    /// one inside it: it cannot run before what it reads. A JOIN reads the results of its arms and
+    /// one inside it: it cannot run before what it reads. A merge reads the results of its arms and
     /// a LOOP those of its parts; they stay where the branch or the loop is. Only a value read
     /// moves a node (docs/design/effects/edges.cn.md 4.6): an order or a control edge says when
     /// the user runs, not what it reads, so it leaves the user where it was written.
@@ -1489,12 +1469,10 @@ class GraphDraft : public camel::graph::Graph {
             ++*refsEpoch_;
         }
     }
-    // The nodes that are, or were, a GATE, a BRCH or a JOIN, by id, each once. Erased nodes stay
-    // in the lists (ids are not reused) and are skipped by whoever walks them. The rewrites that
-    // concern only these kinds walk the list instead of every node.
+    // The nodes that are, or were, a GATE, by id, each once. Erased nodes stay in the list (ids are
+    // not reused) and are skipped by whoever walks it. The rewrites that concern only this kind
+    // walk the list instead of every node.
     std::vector<gc_node_ref_t> gateIds_;
-    std::vector<gc_node_ref_t> brchIds_;
-    std::vector<gc_node_ref_t> joinIds_;
 
     /// One segment's undo journal: what it changed outside its own appends. The records are kept
     /// per kind, so a rollback takes the *first* record a mark has of each kind -- the state the
@@ -1645,9 +1623,9 @@ class GraphDraft : public camel::graph::Graph {
     bool namedEditDismissed_ = false;
     /// The edit record (see `editNotes`), and the listeners told about each entry.
     std::vector<EditNote> editNotes_;
-    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> begunBranches_;
-    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> finishedBranches_;
-    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> discardedBranches_;
+    std::vector<gc_node_ref_t> begunBranches_;
+    std::vector<gc_node_ref_t> finishedBranches_;
+    std::vector<gc_node_ref_t> discardedBranches_;
     size_t editCount_ = 0;
     /// The kinds used, one bit per `EditKind`: the record a region cannot answer for -- an edit
     /// that changed no region is still an edit of its kind, and the tier reads kinds.
@@ -1715,11 +1693,6 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
 /// from the node's payload, a cast's types from its input, and whether it owns a region from the
 /// draft's own regions.
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id);
-/// The entry and exit of the statement `id` names. A JOIN maps back to its BRCH at the entry; a
-/// BRCH maps to its JOIN at the exit. Every other node is its own entry and exit.
-gc_node_ref_t chainEntryOf(const GraphDraft &draft, gc_node_ref_t id);
-gc_node_ref_t chainExitOf(const GraphDraft &draft, gc_node_ref_t id);
-bool isChainExit(const GraphDraft &draft, gc_node_ref_t id);
 /// Whether `id` occupies a chain position rather than only receiving a chain tail as a block value.
 /// A terminal GATE is a block-value carrier, not a continuation of the chain.
 bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id);
@@ -1756,15 +1729,11 @@ bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node);
 
 /// The live set of a graph: the nodes backward reachable from its roots -- entry, exit, output,
 /// return, the norm and `with` ports, the closure nodes it exports -- over the norm, `with`,
-/// control and sync inputs, with a loop's region ports and a branch's join. A node outside it can
+/// control and sync inputs, with a loop's region ports. A node outside it can
 /// never be run or read by the program, so a value it reads is read by nobody. Sorted by ref.
 /// One implementation: `camel::compile::gir::liveDraftNodes` is this function, and every caller
 /// that needs the set asks it here rather than walking the graph again.
 std::vector<gc_node_ref_t> liveNodesOf(const GraphDraft &draft);
-
-/// The JOIN that closes the branch `brch`, read from the draft (`kInvalidNodeRef` for a node that
-/// is not a branch). The frozen graph's answer is `branchJoinOf(const GCGraph &, gc_node_ref_t)`.
-gc_node_ref_t branchJoinOf(const GraphDraft &draft, gc_node_ref_t brch);
 
 /// How many members an aggregate has (0 for a node that is not one): the `slotCount` of its
 /// payload. The members themselves are the frame slots the payload names, not the aggregate's

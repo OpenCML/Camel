@@ -179,11 +179,13 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         const auto inputs = draft.normInputsOf(id);
         return inputs.empty() ? std::nullopt : std::optional(typeOf(draft, inputs.front()));
     }
-    case GCNodeKind::Join: {
-        const auto arms = draft.withInputsOf(id);
-        if (arms.empty()) {
+    case GCNodeKind::Brch: {
+        // The arms' values follow the selector in the branch's norm inputs.
+        const auto inputs = draft.normInputsOf(id);
+        if (inputs.size() < 2) {
             return std::nullopt;
         }
+        const auto arms   = inputs.subspan(1);
         type::Type *first = typeOf(draft, arms.front());
         for (gc_node_ref_t arm : arms) {
             if (typeOf(draft, arm) != first) {

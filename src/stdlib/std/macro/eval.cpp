@@ -843,6 +843,14 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchMerge) {
             const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
             (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
+        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchHead) {
+            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
+            const size_t jumpIdx =
+                camel::execute::selectRuntimeBranchArm(runtimeGraph, runtimeNodeIndex, frame);
+            frame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
+        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchMerge) {
+            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
+            (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
         } else
             switch (node->kind) {
 

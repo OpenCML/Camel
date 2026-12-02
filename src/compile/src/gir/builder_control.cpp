@@ -462,15 +462,17 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
     return node;
 }
 
-/// The results of the arms a loop body ends in: the value itself, or, behind a JOIN (an `if` or a
+/// The results of the arms a loop body ends in: the value itself, or, behind a merge (an `if` or a
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Join)) {
+    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Brch)) {
         return {node};
     }
     std::vector<node_handle_t> arms;
-    for (runtime::gc_node_ref_t input : withInputsOf(node)) {
+    // The arms' values follow the selector.
+    const auto branchInputs = normInputsOf(node);
+    for (const runtime::gc_node_ref_t input : branchInputs.subspan(1)) {
         const std::vector<node_handle_t> inner = loopArmResultsOf(nodeDraftOf(node)->ref(input));
         arms.insert(arms.end(), inner.begin(), inner.end());
     }
@@ -2026,14 +2028,16 @@ node_handle_t Builder::buildBranch(
     if (arms == nullptr && hasGuardedCase(gct, 1)) {
         return buildGuardedMatch(gct, condNode);
     }
-    node_handle_t joinNode = currGraph_->addJoinNode(nullptr, nullptr, 0);
-    node_handle_t brchNode = currGraph_->addBrchNode(Type::Int64(), joinNode, 0);
-    registerNodeOrigin(context_, brchNode, gct, "gir.brch");
+    // The branch is one node: it owns the arms, its inputs are the selector, the values the cases
+    // compare with and the value each arm gives, and its value is the value of the arm taken. It
+    // is typed from the arms as they are added (`joinType`), and written once all of them are.
+    node_handle_t brchNode = currGraph_->addBrchNode(nullptr, 0);
+    node_handle_t joinNode = brchNode; // the node that carries the branch's value
     registerNodeOrigin(
         context_,
-        joinNode,
+        brchNode,
         gct,
-        "gir.join",
+        "gir.brch",
         {semanticPart(
             camel::source::SemanticRole::ValueProducer,
             camel::source::kInvalidOriginId,
@@ -2236,7 +2240,7 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // A `var` an arm writes as a value is carried by the branch's merge. The join carries one value
     // slot: what the branch brings out is one thing -- its own value when one is used, followed by
     // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
     // things are a tuple of them, the way a loop with several states hands its round on. An arm
@@ -2334,7 +2338,7 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // Every arm's value has to fit the JOIN's type: an arm that hands the slot a value of another
+    // Every arm's value has to fit the branch's type: an arm that hands the slot a value of another
     // type builds a graph that breaks its own edge invariants.
     if (joinType != nullptr && !absentElse && joinType->code() != TypeCode::Void) {
         for (const arm_ptr_t &arm : armList) {
@@ -2356,23 +2360,22 @@ node_handle_t Builder::buildBranch(
             throw BuildAbortException();
         }
     }
-    // The JOIN takes what each arm gives; each arm is the region it was built in, which the
+    // The merge takes what each arm gives; each arm is the region it was built in, which the
     // BRCH owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
+    // What each arm gives, in arm order: the value the branch takes when that arm is taken.
+    std::vector<draft_node_ref_t> joinWithInputs;
     for (size_t i = 0; i < armList.size(); ++i) {
-        linkNodes(LinkType::With, armList[i]->output, joinNode);
+        joinWithInputs.push_back(nodeIdOf(armList[i]->output));
         draft.setRegionOwner(armList[i]->region, nodeIdOf(brchNode), static_cast<uint32_t>(i));
         draft.setRegionResult(armList[i]->region, nodeIdOf(armList[i]->output));
     }
     const size_t armCount = armList.size();
-    runtime::DraftBrchPayload payload{
-        .join     = nodeIdOf(joinNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<std::byte> brchBytes(sizeof(runtime::DraftBrchPayload));
-    std::memcpy(brchBytes.data(), &payload, sizeof(payload));
+    // The selector is the branch's one normal input so far; the arms' values follow it.
     std::vector<draft_node_ref_t> brchNormInputs(
         normInputsOf(brchNode).begin(),
         normInputsOf(brchNode).end());
+    const size_t selectorCount = brchNormInputs.size();
     std::vector<draft_node_ref_t> brchWithInputs(
         withInputsOf(brchNode).begin(),
         withInputsOf(brchNode).end());
@@ -2380,48 +2383,23 @@ node_handle_t Builder::buildBranch(
         ctrlInputsOf(brchNode).begin(),
         ctrlInputsOf(brchNode).end());
     const auto *brchHeader   = nodeHeaderOf(brchNode);
-    const auto brchDataIndex = brchHeader->dataIndex != 0
-                                   ? brchHeader->dataIndex
-                                   : currGraph_->addRuntimeSlot(Type::Int64());
+    // The branch reads its selector and then the value each arm gives.
+    brchNormInputs.resize(selectorCount);
+    brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
+    const auto brchDataIndex =
+        brchHeader->dataIndex != 0 ? brchHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
+    runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
         nodeIdOf(brchNode),
         runtime::DraftNodeInit{
             .dataIndex    = brchDataIndex,
-            .dataType     = Type::Int64(),
+            .dataType     = joinType,
             .runtimeFlags = brchHeader->runtimeFlags,
             .kind         = runtime::GCNodeKind::Brch,
-            .payload      = std::span<const std::byte>(brchBytes.data(), brchBytes.size()),
+            .payload      = std::as_bytes(std::span{&brchBody, 1}),
             .normInputs   = brchNormInputs,
             .withInputs   = brchWithInputs,
             .ctrlInputs   = brchCtrlInputs});
-    runtime::GCJoinBody joinBody{
-        .brch     = nodeIdOf(brchNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<draft_node_ref_t> joinNormInputs(
-        normInputsOf(joinNode).begin(),
-        normInputsOf(joinNode).end());
-    std::vector<draft_node_ref_t> joinWithInputs(
-        withInputsOf(joinNode).begin(),
-        withInputsOf(joinNode).end());
-    std::vector<draft_node_ref_t> joinCtrlInputs(
-        ctrlInputsOf(joinNode).begin(),
-        ctrlInputsOf(joinNode).end());
-    const auto *joinHeader = nodeHeaderOf(joinNode);
-    const auto joinDataIndex =
-        joinHeader->dataIndex != 0 ? joinHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
-    currGraph_->edit().rewriteNode(
-        nodeIdOf(joinNode),
-        runtime::DraftNodeInit{
-            .dataIndex    = joinDataIndex,
-            .dataType     = joinType,
-            .runtimeFlags = joinHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Join,
-            .payload      = std::as_bytes(std::span{&joinBody, 1}),
-            .normInputs   = joinNormInputs,
-            .withInputs   = joinWithInputs,
-            .ctrlInputs   = joinCtrlInputs});
-
-    linkNodes(LinkType::Norm, brchNode, joinNode);
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2448,13 +2426,12 @@ node_handle_t Builder::buildBranch(
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
-    linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
     // graph reads which arm a read stands in from the region of the BRCH node, so nothing is
     // recorded here.
 
     // The branch is the user of the variables its arms used, and the writer of those they wrote;
-    // it begins at BRCH and is complete at JOIN, and the JOIN is the version of the variable an
+    // it begins at BRCH and is complete at merge, and the merge is the version of the variable an
     // arm wrote through its own value.
     chainStatement(brchNode, joinNode);
 
@@ -3001,7 +2978,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     {
         // The names assigned by a statement of the body's block, in the order they are written; the
         // names assigned below it in a region this loop can hand the value back out of -- an arm of
-        // a statement branch (a JOIN) or a loop body (that head's value) -- in the order
+        // a statement branch (a merge) or a loop body (that head's value) -- in the order
         // they are first written there; and the names assigned in a region it cannot (a block of
         // its own, a closure's body, a static loop's), which are left to that region's own
         // lowering.
@@ -5034,7 +5011,7 @@ void Builder::markLoopStateInPlace(
         return;
     }
     // The next value of each state, in state order, for each arm the body can end in: a body that
-    // ends in an `if` or `match` has one result per arm, behind the JOIN that forwards the one
+    // ends in an `if` or `match` has one result per arm, behind the merge that forwards the one
     // that ran, and only one arm runs, so a state each arm uses once is held once. One state
     // hands the append call back directly. Two or more return a tuple, a FILL whose With inputs
     // are the computed components and whose payload says which component each one fills; a
@@ -5349,7 +5326,7 @@ void Builder::markLoopStateInPlaceOne(
         return;
     }
     // The count to compare against is the number of arms, not the number of values `stateValues`
-    // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
+    // names: the walk that list comes from adds the merge and the GATEs it passes to the arms' own
     // results, so a body that ends in an `if` compares against more values than a use per arm
     // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
     {
@@ -5405,7 +5382,7 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Join) || isConstruction(user) ||
+                            nodeIsKind(user, runtime::GCNodeKind::Brch) || isConstruction(user) ||
                             isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;

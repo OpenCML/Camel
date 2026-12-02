@@ -260,14 +260,9 @@ DraftGraphBuilder::addMemberReadNode(camel::core::type::Type *type, std::string 
     return ref(draft().addMemberReadNode(type, key));
 }
 
-runtime::DraftNodeRef DraftGraphBuilder::addBrchNode(
-    camel::core::type::Type *type, runtime::DraftNodeRef joinNode, runtime::gc_cnt_t armCount) {
-    return ref(draft().addBrchNode(type, joinNode.id, armCount));
-}
-
-runtime::DraftNodeRef DraftGraphBuilder::addJoinNode(
-    camel::core::type::Type *type, runtime::DraftNodeRef brchNode, runtime::gc_cnt_t armCount) {
-    return ref(draft().addJoinNode(type, brchNode.id, armCount));
+runtime::DraftNodeRef
+DraftGraphBuilder::addBrchNode(camel::core::type::Type *type, runtime::gc_cnt_t armCount) {
+    return ref(draft().addBrchNode(type, armCount));
 }
 
 runtime::DraftNodeRef

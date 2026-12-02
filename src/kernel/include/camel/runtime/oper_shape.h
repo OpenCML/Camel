@@ -62,8 +62,6 @@ inline std::string_view nodeKindName(camel::runtime::GCNodeKind kind) noexcept {
         return "PORT";
     case camel::runtime::GCNodeKind::Brch:
         return "BRCH";
-    case camel::runtime::GCNodeKind::Join:
-        return "JOIN";
     case camel::runtime::GCNodeKind::Call:
         return "CALL";
     case camel::runtime::GCNodeKind::Bind:

@@ -1734,9 +1734,9 @@ const std::unordered_map<std::string, std::vector<GCGraph *>> &Engine::implBodie
     // beyond the atom: the kernel is the primitive operator there, and keeps its rule. Expanding
     // such a call would expand the body's own call again.
     // The body is read through its view: the nodes it has (`nodes()`, which skips the places that
-    // are not nodes -- a JOIN, a placeholder, a tombstone), the kind of each, and the operator it
+    // are not nodes -- a merge, a placeholder, a tombstone), the kind of each, and the operator it
     // names. Every question here is one the view answers, and the places it skips cannot be an
-    // OPER node (a JOIN is a merge point, a tombstone is not a node), so the set of nodes this
+    // OPER node (a merge is a merge point, a tombstone is not a node), so the set of nodes this
     // predicate can answer for is the same one the numbering walk asked about.
     const auto callsItsKernel = [](const camel::graph::GraphView &body, const std::string &uri) {
         for (const camel::graph::NodeRef id : body.nodes()) {
@@ -1890,9 +1890,9 @@ void ForwardRewrite::run() {
             continue;
         }
         switch (kindOf(transaction_, id)) {
-        case GCNodeKind::Join:
+        case GCNodeKind::Brch:
             joins.push_back(id);
-            for (gc_node_ref_t arm : draft().withInputsOf(id)) {
+            for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
                 arms.insert(arm);
             }
             break;
@@ -1996,7 +1996,7 @@ void ForwardRewrite::redirectAnchors(gc_node_ref_t node, gc_node_ref_t value) {
     }
     // Control users (e.g. a later BRCH that must run after the values its arms capture) now wait
     // for the value, which itself waits for the call.
-    // (Only the edges: the branch structure, e.g. BRCH -> JOIN, still names the JOIN itself.)
+    // (Only the edges: the branch structure, e.g. BRCH -> merge, still names the merge itself.)
     for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(node))) {
         draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, node, value);
     }
@@ -2926,7 +2926,7 @@ void ForwardRewrite::rewriteClosureCall(
     const PullbackPlan &plan = engine_.planForClosure(graph);
 
     // The call being replaced belongs to the region being rewritten; every node that replaces it
-    // must stay in that region (an arm's call must not end up between the BRCH and its JOIN).
+    // must stay in that region (an arm's call must not end up between the BRCH and its merge).
     const uint32_t savedInsert = draft().insertRegion();
     if (part_ != 0) {
         draft().setInsertRegion(part_);
@@ -3089,11 +3089,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
     if (arms.empty()) {
         return;
     }
-    // The JOIN names the BRCH whose arms are regions of this graph.
-    const gc_node_ref_t brch = draft().view().branchOf(join);
-    if (brch == kInvalidNodeRef) {
-        fail("a branch JOIN has no BRCH");
-    }
+    // The branch node is the value and owns the arms, which are regions of this graph.
+    const gc_node_ref_t brch = join;
     // Each arm is a region of this graph; the values the arms read from outside them are the
     // ports of the pullback the branch returns. An arm's rewrite can introduce new reads (a
     // closure called inside the arm reads what it captured, which the arm did not read before),
@@ -3153,8 +3150,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             }
         }
     }
-    // The JOIN may have been given new arm values by the rewrites.
-    const std::vector<gc_node_ref_t> armValues = copyOf(draft().withInputsOf(join));
+    // The merge may have been given new arm values by the rewrites.
+    const std::vector<gc_node_ref_t> armValues = copyOf(draft().view().armResultsOf(join));
     std::vector<gc_node_ref_t> shared;
     for (size_t i = 0; i < regions.size(); ++i) {
         std::vector<gc_node_ref_t> externals = externalInputsOf(transaction_, regions[i]);
@@ -3182,7 +3179,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         }
         if (value == kInvalidNodeRef) {
             // The optimizer may hoist an arm's value out of the arm (a constant arm becomes a
-            // DATA node in the body), leaving the region without a result. The value the JOIN is
+            // DATA node in the body), leaving the region without a result. The value the merge is
             // passed is the arm's value all the same.
             value = i < armValues.size() ? armValues[i] : kInvalidNodeRef;
             if (value != kInvalidNodeRef && !draft().alive(value)) {
@@ -3272,7 +3269,10 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         draft().setInsertRegion(savedRegion);
         engine_.group().define(armPlan.pullback, std::move(pullbackOwner));
     }
-    draft().setWithInputs(join, armResults);
+    // The branch reads its selector, then the value each arm hands on.
+    std::vector<gc_node_ref_t> branchInputs{draft().normInputsOf(join).front()};
+    branchInputs.insert(branchInputs.end(), armResults.begin(), armResults.end());
+    draft().setNormInputs(join, branchInputs);
     draft().setNodeDataType(join, types.forwardValueType);
     draft().setNodeDataIndex(join, draft().allocateRuntimeSlot(types.forwardValueType));
     split(join, types, shared);
@@ -3700,11 +3700,13 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
         const GCNodeKind kind = kindOf(forwardTransaction_, node);
         const Type *inputType = typeOf(forwardTransaction_, input);
-        if (forward.view().isBranchValue(node) && forward.view().branchOf(node) == input) {
-            return true;
-        }
         if (kind == GCNodeKind::Brch) {
-            return inputType->code() == TypeCode::Bool;
+            // The selector and the values the cases compare with; the other inputs are the values
+            // the arms hand on, which are data.
+            const auto norm = forward.normInputsOf(node);
+            const auto with = forward.withInputsOf(node);
+            return (!norm.empty() && input == norm.front()) ||
+                   std::find(with.begin(), with.end(), input) != with.end();
         }
         if (kind == GCNodeKind::Oper) {
             const auto payload = forward.payloadOf(node);
@@ -4153,7 +4155,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
                    "function that is named or built where it is passed";
         }
         break;
-    case GCNodeKind::Join:
+    case GCNodeKind::Brch:
         return "the function is chosen by a branch at run time";
     case GCNodeKind::Oper:
         // Nothing here names the operator. Which operator computed a function value is

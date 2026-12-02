@@ -813,3 +813,15 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 1 declared 0 copied 0$"]
 timeout_ms = 30000
+
+[[tests]]
+name = "var.loop_in_arm_carries_the_write"
+desc = "An arm whose value is a loop while the branch carries the `var` the loop writes: the arm yields the write, the branch reads that one result, and the graph passes the branch-arm invariant. The first round clears a[0] and a[1], the second finds a[1] cleared, so a[2] stays and the sum is 1."
+kind = "behavior"
+case = "../../../cases/compile/var/loop_in_arm_carries_var.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1\n"
+timeout_ms = 20000

@@ -618,7 +618,7 @@ class OperatorTable {
     // The operator's result is a value one of its operands already holds instead of a value the
     // operator makes: the element read answers the slot the array holds (`__index_arr__`), and the
     // field read answers the slot the variant holds (`__enum_field__`). It is therefore a carrier
-    // of that operand's value, as a JOIN, a GATE and a port are carriers of theirs -- it makes no
+    // of that operand's value, as a merge, a GATE and a port are carriers of theirs -- it makes no
     // reference of its own, and the reference of the value it hands on is the holder's. Declared
     // where the operator is registered, beside `declareReusesOperand`, and read by the plan --
     // `forwardsItsValue` (src/execute/exec_plan.cpp) -- so there is one fact and one place to write

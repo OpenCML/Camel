@@ -96,11 +96,17 @@ const region = /^REGION (\S+) (\d+) kind (\d+) owner (\S+) result (\S+) members 
 let regions = 0
 let members = 0
 let planned = 0
+let branchSteps = 0
 const bad = []
 const seen = new Set()
 for (const line of lines) {
     if (line.startsWith('PLAN ')) {
+        // A branch stands in the plan twice, where its arm is chosen and where the arms meet (kind
+        // 6 is BRCH): the plan holds nodes, so the two count as one.
         ++planned
+        if (/^PLAN \S+ \d+ node \d+ kind 6 /.test(line)) {
+            ++branchSteps
+        }
         continue
     }
     const m = region.exec(line)
@@ -141,6 +147,7 @@ if (members === 0) {
 // The plan is the graph's nodes less the two the root graph holds and no plan lays out: 546 of 548
 // before the graph shrank, 210 of 212 after. The gap is that structural two and not a share of the
 // graph, so anything past it is a plan that leaves nodes out.
+planned -= branchSteps / 2
 if (planned > nodes) {
     bad.push(
         `[REGIONS] RED the plan lays out ${planned} nodes and the graph it was handed has ` +

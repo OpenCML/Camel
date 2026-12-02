@@ -606,7 +606,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-d62299ce66c58430 ok src/stdlib/graph.cml
+fe9cecf72d4eaf47 ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -2366,6 +2366,7 @@ e33c885d7cd23230 ok test/cases/compile/var/compound_write_then_store.cml
 f2546573fd1febc5 ok test/cases/compile/var/loop_append_copies.cml
 a7cd19e7855a610c ok test/cases/compile/var/loop_branch_write.cml
 41049d874f39ee2b ok test/cases/compile/var/loop_compound_write.cml
+fe91efbd67b7d9e2 ok test/cases/compile/var/loop_in_arm_carries_var.cml
 6e6277806c0297e8 ok test/cases/compile/var/loop_let.cml
 e04214f618814c98 ok test/cases/compile/var/loop_nested.cml
 88e7fa218767a5b6 ok test/cases/compile/var/loop_phi_two_sources.cml
@@ -4512,7 +4513,7 @@ de8733b030c363a7 ok test/cases/opt/generic/arm_tail_gate.cml
 ea156fbbc16120c7 ok test/cases/opt/generic/arm_tail_gate_regions.cml
 4426171c2504d695 ok test/cases/opt/generic/arms_laid_out_whole.cml
 26a24ebf0e82739a ok test/cases/opt/generic/arms_laid_out_whole_tensor.cml
-08f6fe799025351f ok test/cases/opt/generic/broken_branch.cml
+b87fa0b527be9b80 ok test/cases/opt/generic/broken_branch.cml
 9d5f1bd921d29418 ok test/cases/opt/generic/broken_graph.cml
 62e07126b5f3571e ok test/cases/opt/generic/budget_bound.cml
 e6bf06e362e63aab ok test/cases/opt/generic/concat_chain.cml

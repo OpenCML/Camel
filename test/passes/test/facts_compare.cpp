@@ -173,7 +173,7 @@ void compareControlRegions(
 
     for (gc_node_ref_t ref = 0; ref < static_cast<gc_node_ref_t>(graph.nodeCount()); ++ref) {
         // The view's notion of a node, for the reason `censusArrangeable` gives below: the place a
-        // JOIN holds is a place of the numbering, and the fact layer refuses an anchor on one.
+        // merge holds is a place of the numbering, and the fact layer refuses an anchor on one.
         if (!view.contains(static_cast<camel::graph::NodeRef>(ref))) {
             continue;
         }
@@ -416,7 +416,7 @@ struct AnswerCounts {
 /// principles 3.4* the kept nodes failed, and the (kind, operator) rows say which operator a kept
 /// node was running.
 ///
-/// The walk goes over the view's nodes and not over the graph's numbering: a JOIN holds a place of
+/// The walk goes over the view's nodes and not over the graph's numbering: a merge holds a place of
 /// the numbering, and the fact layer refuses an anchor on one (`checkAnchors`: "node N is not a
 /// node of its graph"), so counting those places made the pass give up on any program that carries
 /// a branch -- and a program it gave up on is a program no reading covered.
@@ -521,7 +521,7 @@ void compareDraft(
     const camel::graph::GraphView &draftView  = draft.view();
     for (gc_node_ref_t ref = 0; ref < static_cast<gc_node_ref_t>(draft.nodeSlotCount()); ++ref) {
         // The places the view calls nodes, on both sides, for the reason the three walks above
-        // give: a JOIN holds a place of the numbering, the fact layer refuses an anchor on one
+        // give: a merge holds a place of the numbering, the fact layer refuses an anchor on one
         // ("node N is not a node of its graph"), and a walk that counted those places made the
         // whole pass give up with an internal error on every program that carries a branch.
         const camel::graph::NodeRef node = static_cast<camel::graph::NodeRef>(ref);
