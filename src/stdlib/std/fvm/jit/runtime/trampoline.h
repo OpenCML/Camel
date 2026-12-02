@@ -93,6 +93,11 @@ extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
 // also reports a fault. Neither allocates on its fast path.
 extern "C" slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc);
+// Scalar operators whose whole work is one machine operation on one operand: the helper reads the
+// operand from the frame, writes the result there and returns it, with no operator call and nothing
+// that can fault, allocate or poll. `ltod` widens an int to a float; `sqrt_d` is the square root.
+extern "C" slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc);
+extern "C" slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc);
 // CAST, COPY, ACCS, CONSTRUCT, and a JOIN of more than two arms: runs the bytecode on the frame.
 extern "C" slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc);
 // BRCH with case values (match): the index of the arm taken, also stored in the result slot.

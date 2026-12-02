@@ -798,6 +798,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const auto &operatorTable             = camel::core::OperatorTable::instance();
     const std::optional<camel::core::OperId> idxArrId  = operatorTable.lookup(":op/idx_arr");
     const std::optional<camel::core::OperId> setIndexId = operatorTable.lookup(":op/set_index");
+    const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(":op/ltod");
+    const std::optional<camel::core::OperId> sqrtId       = operatorTable.lookup("math:sqrt_d");
+    const uint64_t helperIntToFloat = reinterpret_cast<uint64_t>(&jitHelperIntToFloat);
+    const uint64_t helperSqrt       = reinterpret_cast<uint64_t>(&jitHelperSqrt);
     const uint64_t helperBytecode  = reinterpret_cast<uint64_t>(&jitHelperBytecode);
     const uint64_t helperBranchArm = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
     const uint64_t helperLoopBegin = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
@@ -1761,6 +1765,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexRead);
             else if (setIndexId && *bc.extra2() == static_cast<uint64_t>(*setIndexId))
                 build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexWrite);
+            else if (intToFloatId && *bc.extra2() == static_cast<uint64_t>(*intToFloatId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperIntToFloat);
+            else if (sqrtId && *bc.extra2() == static_cast<uint64_t>(*sqrtId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperSqrt);
             else
                 build.emitCallHelper(static_cast<uint32_t>(pc), helperOper);
             slotCache.clear();

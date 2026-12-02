@@ -21,6 +21,7 @@
 #include "camel/runtime/formal_slot.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -742,6 +743,23 @@ slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
     return jitHelperOper(slots, ctx, pc);
 }
 
+slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc) {
+    const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const slot_t value =
+        rtdata::toSlot(static_cast<Float64>(frame->get<Int64>(bc.nargs()[0])));
+    frame->set(bc.result, value);
+    return value;
+}
+
+slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc) {
+    const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const slot_t value = rtdata::toSlot(std::sqrt(frame->get<Float64>(bc.nargs()[0])));
+    frame->set(bc.result, value);
+    return value;
+}
+
 slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
     return runJitHelper(ctx, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
@@ -962,6 +980,8 @@ slot_t finishDirectJitCall(slot_t, slot_t *, void *) { return {}; }
 slot_t jitHelperOper(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexRead(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexWrite(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperIntToFloat(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperSqrt(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBranchArm(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperLoopBegin(slot_t *, void *, size_t) { return {}; }
