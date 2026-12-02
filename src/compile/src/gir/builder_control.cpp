@@ -3155,14 +3155,13 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // than a fact about the program, and a `race` that silently became `first` is a promise the
     // reader would not otherwise see broken (EachFallbackToOrderedLoop). What the arm's reach could
     // not name is said in the reason; the shape itself is still the ordered one.
-    bool roundsWrite = false;
     {
         std::vector<draft_node_ref_t> made;
         const draft_node_ref_t first = condPart != nullptr
                                            ? std::min(bodyPart->firstNode, condPart->firstNode)
                                            : bodyPart->firstNode;
         std::string reason;
-        if (eachRoundsConflict(currGraph_.get(), first, made, &reason, &roundsWrite)) {
+        if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
             if (reason == "unnamed") {
                 const char *word = "each";
                 switch (gct->eachForm()) {
@@ -3210,7 +3209,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         combiner.join,
         intervalSpace ? 1 : 0,
         combiner.unordered ? 1 : 0,
-        roundsWrite ? 1 : 0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);

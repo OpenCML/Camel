@@ -212,6 +212,12 @@ bool roundConflictsWithItself(
 /// regions it owns (its body and its condition) that conflicts with itself in another round.
 bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner);
 
+/// Whether the rounds of the repetition `owner` write, and no write conflicts with the same write
+/// in another round: the rounds may overlap while they write (their resources are declared so that
+/// two such writes cross each other). It is derived from the body's accesses by the same rule as
+/// `roundsConflict`, and kept nowhere in the graph, so an edit of the body cannot leave it stale.
+bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t owner);
+
 /// Computation dependence: `later` uses the value of `earlier`, directly or not, through Norm
 /// and With edges only.
 bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier);

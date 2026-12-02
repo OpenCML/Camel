@@ -2576,7 +2576,17 @@ bool roundConflictsWithItself(
            camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
 }
 
-bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+namespace {
+
+/// What the rounds of `owner` do with the resources: whether any access of the regions it owns
+/// writes, and whether any of them conflicts with itself in another round.
+struct RoundsReading {
+    bool writes    = false;
+    bool conflicts = false;
+};
+
+RoundsReading readRounds(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    RoundsReading reading;
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
     Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
     const NodeAccessTable table(graph, resolver);
@@ -2596,19 +2606,38 @@ bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t 
             continue;
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
+            reading.writes = reading.writes || sem::writes(access.mode);
             if (roundConflictsWithItself(access.modifiers, access.mode)) {
-                return true;
+                reading.conflicts = true;
             }
         }
         // A function value's write is behind it, on its own graph: the same answer the commit's
         // refusal gives, read here without a message (the compiler asks this one to choose a
         // shape).
         const GCGraph *callee = calleeGraphOf(program, graph, ref);
-        if (callee != nullptr && footprintWrites(walk.run(callee))) {
-            return true;
+        if (callee != nullptr) {
+            const GraphFootprint footprint = walk.run(callee);
+            for (const sem::ResourceAccess &access : footprint.accesses) {
+                reading.writes = reading.writes || sem::writes(access.mode);
+            }
+            if (footprintWrites(footprint)) {
+                reading.writes    = true;
+                reading.conflicts = true;
+            }
         }
     }
-    return false;
+    return reading;
+}
+
+} // namespace
+
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    return readRounds(program, graph, owner).conflicts;
+}
+
+bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    const RoundsReading reading = readRounds(program, graph, owner);
+    return reading.writes && !reading.conflicts;
 }
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the

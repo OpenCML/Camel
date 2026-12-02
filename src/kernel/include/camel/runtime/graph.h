@@ -480,11 +480,7 @@ struct GCEachRef {
     /// over pure rounds and a `collect` whose rounds write a shared console differ here. The low
     /// byte of what the record kept as `reserved1`; the payload stays one word.
     uint8_t unordered  = 0;
-    /// 1 when the rounds write a resource and the compiler judged those writes not to conflict with
-    /// the same write in another round (the resource is `unordered`): the rounds may overlap, and
-    /// the verdict is the compiler's, read here by the plan. 0 for rounds that only read. A repetition
-    /// whose writes do conflict is not an EACH at all: it is lowered as a LOOP.
-    uint8_t overlap    = 0;
+    uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachRef>);
@@ -498,8 +494,6 @@ struct GCEachBody {
     uint8_t spaceForm = 0;
     /// Whether the rounds are declared to have no order among them, as GCEachRef::unordered says.
     uint8_t unordered = 0;
-    /// Whether the rounds write what may overlap, as GCEachRef::overlap says.
-    uint8_t overlap = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
@@ -1067,8 +1061,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return GCEachBody{
             .join      = body->join,
             .spaceForm = body->spaceForm,
-            .unordered = body->unordered,
-            .overlap   = body->overlap};
+            .unordered = body->unordered};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1
