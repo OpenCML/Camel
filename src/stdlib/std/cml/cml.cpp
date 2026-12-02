@@ -2758,7 +2758,7 @@ class CmlPrinter {
 
     /// Whether the source wrote a `sync` block around this region's statements: the answer is
     /// decided by the sync edge. A `sync` block orders one statement after another, which is the
-    /// sync edge the builder writes between the two (`syncPredsOf`, docs/design/effects/edges.cn.md
+    /// sync edge the builder writes between the two (`syncInputsOf`, docs/design/effects/edges.cn.md
     /// 1.5); a branch or loop links its region to the owner with a control edge, so that edge says
     /// nothing here. A value handed on behind a gate to make a write run waits through the control
     /// kind alone: that is no block's chain, and printing it as one would make the block's reads

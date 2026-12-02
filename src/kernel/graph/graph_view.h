@@ -159,12 +159,11 @@ enum class NodeKind : std::uint8_t {
     Each = 9,
 };
 
-/// The four kinds of edge (section 1; design principles 3.1). Replaces the split between a node's
-/// input run and the two side arrays of the frozen graph (`GCGraphOrderEdge`, `GCGraphSyncEdge`)
-/// together with the `DraftEdgeKind`/`DraftEdgeSlot` pair a draft keeps: an edge is one notion
-/// asked one way, and which array it lives in is the adapter's problem. Who migrates:
-/// `orderPredsOf`, `syncPredsOf`, `ctrlInputsOf`/`waitInputsOf`, `orderEdges`, `syncEdges`, and the
-/// draft's five user lists.
+/// The four kinds of edge (section 1; design principles 3.1). One notion asked one way, over the
+/// four groups of a node's input run (norm, with, sync, order) and the `DraftEdgeKind`/
+/// `DraftEdgeSlot` pair a draft keeps: which group an edge lives in is the adapter's problem. Who
+/// migrates: the frozen graph's `orderInputsOf`/`syncInputsOf`/`waitInputsOf` and the draft's five
+/// user lists.
 enum class EdgeKind : std::uint8_t {
     /// A value consumed by a node -- the same edges `inputs` answers, without the groups.
     Data = 0,
@@ -192,12 +191,12 @@ struct Edge {
 };
 
 /// The role of a data port (section 1: a port carries a role; there is one data edge kind).
-/// Replaces `PortRole` unchanged, and the three runs `inBegin`/`withBegin`/`syncBegin`/`orderBegin` cut a node's
-/// input table into: `with` is a role here, and the third run is not a port at all. `Capture` is
+/// Replaces `PortRole` unchanged, and the first two of the four groups (`inBegin`, `withOff`,
+/// `syncOff`, `orderOff`) a node's input run is cut into: `with` is a role here, and the sync and
+/// order groups are not ports at all. `Capture` is
 /// the third role a port has (interface review): the values a graph's body captured are
 /// the graph's own ports, and not a list beside them.
-/// Who migrates: `normInputsOf`/`withInputsOf`/`ctrlInputsOf`, every `portRoleOf`, and
-/// `closureNodes`.
+/// Who migrates: `normInputsOf`/`withInputsOf`, every `portRoleOf`, and `closureNodes`.
 enum class PortGroup : std::uint8_t {
     /// The ordinary argument of the callee's signature.
     Normal = 0,
@@ -473,26 +472,25 @@ class GraphView {
     ///
     /// One query for the three kinds, because section 1 makes an edge one notion: a liveness walk
     /// that follows a data port and a sync edge asks the same question twice rather than calling
-    /// two APIs. `Sync` replaces `syncPredsOf`/`syncEdges` and the draft's `syncInputsOf`, and it
+    /// two APIs. `Sync` is the frozen graph's `syncInputsOf` and the draft's, and it
     /// is also what a node waits for -- the control inputs are gone (file comment), so nothing has
-    /// to union two kinds. `Order` replaces `orderPredsOf`/`orderEdges`, the one kind no reader of
+    /// to union two kinds. `Order` is the frozen graph's `orderInputsOf`, the one kind no reader of
     /// the old face could ask for at all.
     ///
-    /// A vector, where a port list is a span: the frozen graph stores a sync edge as a (user, pred)
-    /// pair, so the predecessor list is a projection of it and cannot be handed out where it lies.
+    /// A vector, where a port list is a span: the answer for `Wait` joins two groups, and a draft
+    /// keeps its lists in its own tail, so the list cannot be handed out where it lies.
     virtual std::vector<NodeRef> predecessors(NodeRef ref, EdgeKind kind) const = 0;
     /// The nodes `ref` must run before, along one kind of edge -- the same four kinds read the
     /// other way, and the answer `predecessors` does not give: the readers of this stage walk a
     /// graph forwards, and a scheduler, a chain membership test and "who follows this statement"
     /// all ask for the other end. `successors(ref, Data)` is `users(ref, Normal)` followed by
-    /// `users(ref, Context)`; `Sync` and `Order` are the users the two side arrays name; `Wait` is
+    /// `users(ref, Context)`; `Sync` and `Order` are the users the two groups name; `Wait` is
     /// the union of the wait forms, as `predecessors` answers it (file comment). A vector for the
     /// same reason `predecessors` is one.
     virtual std::vector<NodeRef> successors(NodeRef ref, EdgeKind kind) const = 0;
     /// Every edge of one kind, as (pred, user) pairs, in the order the representation stores them
-    /// -- a `sync` block's chain read as one table, and the order edges beside it. Replaces
-    /// `GCGraph::syncEdges()`/`orderEdges()` and the two-array walk a reader does to learn which
-    /// nodes any chain reaches (`tiles/src/graph_regions.cpp`'s `chainMembers`). The kinds whose
+    /// -- a `sync` block's chain read as one table, and the order edges beside it. Replaces the
+    /// walk over every node's group a reader does to learn which nodes any chain reaches (`tiles/src/graph_regions.cpp`'s `chainMembers`). The kinds whose
     /// edges are ports (`Data`) or a union of two forms (`Wait`) have no stored table; the adapter
     /// builds one by walking the nodes, and the answer is the same list `predecessors` gives for
     /// each node, paired with it.

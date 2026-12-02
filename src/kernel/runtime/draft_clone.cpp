@@ -317,7 +317,7 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     pendingWithInputs.reserve(sourceGraph->nodeCount());
     pendingOrderInputs.reserve(sourceGraph->nodeCount());
     pendingSyncInputs.reserve(sourceGraph->nodeCount());
-    // The two orderings that are side arrays of a frozen graph (GCGraph::orderInputsOf,
+    // The two orderings that are groups of a frozen node's inputs (GCGraph::orderInputsOf,
     // GCGraph::syncInputsOf) travel with the nodes they join: a clone is the same code, so the
     // statements of a copied block keep the chain they were written in
     // (docs/design/effects/edges.cn.md 1.5).

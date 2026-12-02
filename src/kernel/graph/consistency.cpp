@@ -235,7 +235,7 @@ std::string firstDifference(
                  .empty()) {
             return difference;
         }
-        // The two side arrays of the frozen graph and the draft's two, asked as the edges they are:
+        // The sync and order groups of the frozen graph and the draft's two lists, asked as the edges they are:
         // a statement waits for the one written before it in its `sync` block (Sync) and for the
         // one that must run first where both run (Order). Compared as multisets, not as sequences:
         // neither array is ordered -- two order edges say "runs before", and which of the two a

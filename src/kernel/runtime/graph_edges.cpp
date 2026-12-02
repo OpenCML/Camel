@@ -54,8 +54,7 @@ using namespace camel::core::type;
 namespace {
 
 /// Reads a frozen graph for `camel::runtime::findInputCycle`: the data, `with`, control and sync
-/// edges are runs of refs; an order edge is a record (`GCGraphOrderEdge`), so the adaptor collects
-/// the predecessors it was asked for and hands out that scratch until the next call.
+/// and order edges are runs of refs, and the adaptor hands out the run asked for.
 class FrozenCycleEdges {
   public:
     explicit FrozenCycleEdges(const GCGraph &graph) : graph_(graph) {}

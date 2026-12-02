@@ -670,7 +670,7 @@ constexpr const char *kGrowingArray =
 ///
 /// The walk goes backwards, from `to` to its predecessors, because that is the direction the
 /// graph's tables have: the data and control predecessors are the node's own input runs, and the
-/// sync predecessors of the chain of a `sync` block are `syncPredsOf` (docs/design/effects/edges.cn.md
+/// sync predecessors of the chain of a `sync` block are `syncInputsOf` (docs/design/effects/edges.cn.md
 /// 1.5). The sync edge is one of the orderings that make a run before another -- a read that
 /// follows the assignment written before it in the same block runs after it by that edge -- so a
 /// model whose variables are read and assigned in one `sync` block is exportable. (Forward, the

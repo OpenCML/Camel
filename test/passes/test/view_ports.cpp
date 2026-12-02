@@ -35,7 +35,7 @@
  *        the other readings the face answers, compared against the graph's own on the same walk: a
  *        node's tag set (`nodeAttrs`), its permission column (`nodePermissions`), the wait in both
  *        directions (`waitInputsOf` / `waitUsersOf`), the whole sync and order tables
- *        (`syncEdges` / `orderEdges`, as (pred, user) pairs) and every region's tag set
+ *        (the `Sync` and `Order` edge tables, as (pred, user) pairs) and every region's tag set
  *        (`GCRegion::attrs`). The counts are per node, or per graph for `edges`/`regions`, so a
  *        comparison that reached nothing cannot pass as agreement.
  */
@@ -125,7 +125,7 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                     (stored == nullptr ? camel::core::attr::kNoAttrs : stored->attrs),
                 regionsCompared);
         }
-        // The two tables the graph keeps as side arrays, as (pred, user) pairs in the same order.
+        // The two tables of the sync and order groups, as (pred, user) pairs in the same order.
         {
             std::vector<camel::graph::Edge> expected;
             for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < target->nodeCount();

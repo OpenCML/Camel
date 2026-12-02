@@ -925,8 +925,7 @@ EdgePair findEdgePair(const Program *program) {
     return found;
 }
 
-/// Every edge of `graph` as one line of text: the two data-port runs, the control run, and the two
-/// side arrays, each edge as `kind:user>pred;`. Two graphs made by two runs of one edit are the
+/// Every edge of `graph` as one line of text: the two data-port runs, the sync run and the order run, each edge as `kind:user>pred;`. Two graphs made by two runs of one edit are the
 /// same graph, edge for edge, exactly when this line is the same; a digest would say that too and
 /// say nothing about which edge differed, which is what a red reading has to show.
 std::string spelledEdges(const GCGraph &graph) {
@@ -1164,8 +1163,8 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
 
 // One node read in every kind there is, and the two readings of its users. The draft keeps one
 // list per edge kind as the pass writes each edge; the graph the commit makes keeps one table
-// built from the input runs, with the two side arrays beside them (neither a sync nor an order
-// edge is a port). A pass asking what reads, waits on or is ordered by a node
+// built from the input runs, whose sync and order groups hold the two edge kinds that are not
+// ports. A pass asking what reads, waits on or is ordered by a node
 // (camel/runtime/effect_liveness.h; `isUnanchoredPure` reads all six) must get the same answer
 // from either side -- the graph had no accessor for five of those lists at all before this case
 // existed -- so the sets are compared node for node, in the runtime refs the commit gives the

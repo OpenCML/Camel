@@ -1805,7 +1805,7 @@ void verifyDraftDelivery(
     }
 
     // And the graph's side: a node or an edge nobody wrote is as wrong as one the draft lost. The
-    // runs and the side arrays were compared as sets above, so what is left is a node the draft has
+    // input groups were compared as sets above, so what is left is a node the draft has
     // no place for.
     std::vector<gc_node_ref_t> graphToDraft(graph.nodeCount(), kInvalidNodeRef);
     for (gc_node_ref_t id = 0; id < draftToGraph.size(); ++id) {
@@ -2003,7 +2003,7 @@ namespace {
 
 /// The one walk behind both faces of a graph, with the smallest shim each side needs: a draft
 /// spells its edges with `syncInputsOf` and its region ports `regionPortsOf`, a frozen graph spells
-/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, and a branch's join lives in
+/// them `syncInputsOf` and `regionPorts`, and a branch's join lives in
 /// `DraftBrchPayload` on one side and in `GCBrchBody` on the other. Everything else -- what makes a
 /// node alive, what the roots are, which inputs carry reachability -- is written once, below.
 struct DraftLiveFace {
@@ -3534,10 +3534,8 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // order and the uniqueness the encoder gave the stored outputs before they were dropped.
     // Two passes over the input table: count, then place (a counting sort by source).
     //
-    // The last two groups are the side arrays, which are not in the input table: the sync edges
-    // (the fourth) and the order edges (the fifth). Both are stored sorted by (user, pred), so
-    // they are read in the same user order and placed the same way (docs/design/effects/
-    // edges.cn.md 1.5).
+    // The four groups are the norm, with, sync and order runs of each node's inputs; the sync and
+    // order runs are stored sorted by node number (docs/design/effects/edges.cn.md 1.5).
     const size_t count  = graph.nodeCount();
     const auto groupsOf = [&](gc_node_ref_t user) {
         return std::array<std::span<const gc_node_ref_t>, 4>{

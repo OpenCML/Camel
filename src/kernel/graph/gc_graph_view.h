@@ -36,13 +36,11 @@
  *   normInputsOf / withInputsOf              inputs(ref, Normal) / inputs(ref, Context)
  *   normUsersOf / withUsersOf                users(ref, Normal) / users(ref, Context)
  *   normInputsOf / withInputsOf / both       predecessors(ref, Data) / successors(ref, Data)
- *   syncPredsOf / ctrlInputsOf               predecessors(ref, Sync) / (the control run has no
- *                                            query of its own: predecessors(ref, Wait) is the
- *                                            union, and `edges(Wait)` the whole table)
- *   orderPredsOf                             predecessors(ref, Order)    (edge.pred)
+ *   syncInputsOf                             predecessors(ref, Sync)
+ *   orderInputsOf                            predecessors(ref, Order)
  *   uses().sync / uses().order               successors(ref, Sync) / successors(ref, Order)
  *   waitInputsOf / waitUsersOf               predecessors(ref, Wait) / successors(ref, Wait)
- *   syncEdges / orderEdges                   edges(Sync) / edges(Order), as (pred, user) pairs
+ *   (every node's sync / order group)        edges(Sync) / edges(Order), as (pred, user) pairs
  *   regionCount / region / nodeRegion        regionCount / region / regionOf
  *   regionPorts / (nodes of a region)        regionParameters / regionNodes
  *   GCRegion{kind,owner,index,parent,result} RegionRecord, copied
@@ -163,9 +161,8 @@ class FrozenGraphAdapter final : public GraphView {
     static NodeKind viewKind(camel::runtime::GCNodeKind stored);
 
     /// The whole table of one edge kind, built once per kind (`edges`). A table of (pred, user)
-    /// pairs is a projection of the two side arrays and of the input runs, and neither can be
-    /// handed out where it lies -- the sync table is sorted by user and the input runs belong to
-    /// the nodes -- so the adapter keeps the copy it answered with. It decides nothing: the same
+    /// pairs is a projection of the nodes' input groups, and it cannot be handed out where
+    /// it lies -- the groups belong to the nodes -- so the adapter keeps the copy it answered with. It decides nothing: the same
     /// graph answers the same table.
     const std::vector<Edge> &tableOf(EdgeKind kind) const;
 
