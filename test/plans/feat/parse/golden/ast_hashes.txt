@@ -3669,6 +3669,7 @@ dab558015b1a5e8f ok test/cases/modules/onnx/export_train_step_vjp_model.cml
 d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 577f404b27129672 ok test/cases/modules/onnx/export_unclassified.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml
+5446df951812d6c1 ok test/cases/modules/onnx/export_transform_refused.cml
 a9c32d4387b89062 ok test/cases/modules/onnx/export_var_append.cml
 70b839fdd6f7f5f4 ok test/cases/modules/onnx/export_var_compound.cml
 f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml
