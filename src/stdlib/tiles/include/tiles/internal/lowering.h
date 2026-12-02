@@ -72,6 +72,8 @@ struct OperatorLowering {
     DType scalarWidth = DType::F32;
     // For recipes without a Tensor signature, the norm operands whose values fix the plan.
     uint64_t staticOperands = 0;
+    // Normal operands whose array leaves supply headers only (element type and extents).
+    uint64_t typeOnlyOperands = 0;
     bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
 };
 

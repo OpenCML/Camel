@@ -68,16 +68,25 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         auto &operators = core::OperatorTable::instance();
         const auto add  = [&](std::string_view uri,
                               Kind kind,
-                              std::string_view opcode = {},
-                              DType width             = DType::F32,
-                              uint64_t staticOperands = 0) {
+                              std::string_view opcode   = {},
+                              DType width               = DType::F32,
+                              uint64_t staticOperands   = 0,
+                              uint64_t typeOnlyOperands = 0) {
             table.emplace(
                 operators.intern(std::string(uri)),
-                OperatorLowering{kind, opcode, width, staticOperands});
+                OperatorLowering{kind, opcode, width, staticOperands, typeOnlyOperands});
         };
-        const auto tensor = [&](Kind kind, std::initializer_list<std::string_view> names) {
+        const auto tensor = [&](Kind kind,
+                                std::initializer_list<std::string_view>
+                                    names,
+                                uint64_t typeOnlyOperands = 0) {
             for (auto name : names)
-                add(std::string("tensor:") + std::string(name), kind, name);
+                add(std::string("tensor:") + std::string(name),
+                    kind,
+                    name,
+                    DType::F32,
+                    0,
+                    typeOnlyOperands);
         };
         tensor(Kind::Unary, {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu", "gelu"});
         tensor(
@@ -93,15 +102,15 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:softmax", Kind::Softmax);
         add("tensor:softmax_grad", Kind::SoftmaxGradient, "softmax_grad");
         tensor(Kind::LayerNorm, {"layer_norm", "layer_norm_grad"});
-        tensor(Kind::Fill, {"zeros_like", "ones_like"});
+        tensor(Kind::Fill, {"zeros_like", "ones_like"}, 1);
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         add("nn:sgd", Kind::Sgd);
-        add("nn:adam_zero_trees", Kind::AdamZeroTrees);
+        add("nn:adam_zero_trees", Kind::AdamZeroTrees, {}, DType::F32, 0, 1);
         add("nn:adam_rates_step", Kind::AdamRatesStep);
         add("nn:adam_update_trees", Kind::AdamUpdateTrees);
-        tensor(Kind::StaticQuery, {"shape", "numel"});
+        tensor(Kind::StaticQuery, {"shape", "numel"}, 1);
         add(":op/eq_l", Kind::StaticIntegerEquality);
-        add("tensor:cast_like", Kind::CastLike, "cast_like");
+        tensor(Kind::CastLike, {"cast_like"}, 2);
         add("tensor:matmul", Kind::Matmul, "matmul");
         add("tensor:sum_to", Kind::SumTo, "sum_to");
         add("tensor:reshape", Kind::Reshape, "reshape");
@@ -188,6 +197,31 @@ bool supportsStaticParameter(ty::Type *type) { return supportsParameter(type, tr
 bool supportsRuntimeParameter(ty::Type *type) { return supportsParameter(type, false); }
 
 namespace {
+bool readsOnlyArrayType(const rt::GCGraph &graph, rt::gc_node_ref_t input) {
+    if (input == graph.returnNodeRef() || input == graph.outputNodeRef())
+        return false;
+    bool used = false;
+    for (auto reader : graph.view().successors(input, camel::graph::EdgeKind::Data)) {
+        if (graph.node(reader)->kind != rt::GCNodeKind::Oper)
+            return false;
+        const auto *recipe = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(reader)->oper);
+        if (!recipe)
+            return false;
+        const auto with = graph.withInputsOf(reader);
+        if (std::ranges::find(with, input) != with.end())
+            return false;
+        const auto args = graph.normInputsOf(reader);
+        for (size_t i = 0; i < args.size(); ++i) {
+            if (args[i] != input)
+                continue;
+            used = true;
+            if (i >= 64 || !(recipe->typeOnlyOperands & (uint64_t{1} << i)))
+                return false;
+        }
+    }
+    return used;
+}
+
 bool supportsSgdTree(ty::Type *type) {
     return supportsRuntimeParameter(type) && !ty::tree::firstRejectedLeaf(type, [](ty::Type *leaf) {
                return core::machineryTangentTypeOf(leaf) == nullptr ||
@@ -516,7 +550,7 @@ class Compiler {
         return array->rank() == 1 ? std::optional(slot) : std::nullopt;
     }
 
-    Value host(slot_t slot, ty::Type *type, bool runtimeInput = false) {
+    Value host(slot_t slot, ty::Type *type, bool runtimeInput = false, bool typeOnly = false) {
         if (type->code() == ty::TypeCode::Function) {
             auto *fn = td::fromSlot<::Function *>(slot);
             if (!fn || !fn->graph())
@@ -575,13 +609,21 @@ class Compiler {
                 value.fields.push_back(
                     field == NullSlot && ty::isGCTraced(fieldType->code())
                         ? Value{.type = fieldType}
-                        : host(field, fieldType, runtimeInput));
+                        : host(field, fieldType, runtimeInput, typeOnly));
             }
             return value;
         }
         if (deviceArrayType(type)) {
             const auto *t = td::fromSlot<tensor::Array *>(slot);
             const auto dtype = t ? dtypeOfElementType(t->dtype()) : std::nullopt;
+            if (typeOnly && t && dtype) {
+                const auto exact =
+                    tensor::ops::tensorOf(t->dtype(), tensor::knownShape(t->shapeVector()));
+                return {
+                    .type = exact,
+                    .tensor =
+                        append(Node{.op = "input", .shape = t->shapeVector(), .dtype = *dtype})};
+            }
             if (t) {
                 if (auto resident = borrowResidentBlock(*t)) {
                     auto *exact =
@@ -2771,7 +2813,9 @@ static Program compileInputs(
                 norm.push_back(c.host(a.value, a.type));
                 continue;
             }
-            auto value = c.host(a.value, a.type, true);
+            const auto port = function->graph()->normPorts()[i];
+            auto value =
+                c.host(a.value, a.type, true, readsOnlyArrayType(*function->graph(), port));
             markInvocation(markInvocation, value);
             norm.push_back(std::move(value));
         }
@@ -2841,7 +2885,12 @@ void bindRegionArguments(
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto &argument = arguments[i];
         const auto end       = sources.size() + program.parameterInputCounts[i];
-        const auto value     = bindings.host(argument.value, argument.type, true);
+        const auto range     = std::span(program.parameterInputs)
+                                   .subspan(sources.size(), program.parameterInputCounts[i]);
+        const bool typeOnly  = !range.empty() && std::ranges::all_of(range, [&](size_t id) {
+            return !program.nodes[id].resident && program.storage.slots[id] == SIZE_MAX;
+        });
+        const auto value     = bindings.host(argument.value, argument.type, true, typeOnly);
         forEachValueLeaf(value, [&](const Value &leaf) {
             if (sources.size() == end)
                 throw std::runtime_error("compiled region argument leaf count changed");

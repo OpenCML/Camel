@@ -370,7 +370,8 @@ class DeviceRun {
         size_t hostTotal = 0;
         for (size_t id = 0; id < p.nodes.size(); ++id) {
             const auto &node = p.nodes[id];
-            if (hostData(node) && !unusedOnDevice[id] && !hitAt(p.storage.slots[id])) {
+            if (p.storage.slots[id] != SIZE_MAX && hostData(node) && !unusedOnDevice[id] &&
+                !hitAt(p.storage.slots[id])) {
                 if (bytes(node) > SIZE_MAX - hostTotal)
                     throw std::overflow_error("Tiles host input staging overflows");
                 hostTotal += bytes(node);
@@ -383,7 +384,8 @@ class DeviceRun {
             auto miss         = scalarMisses.begin();
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
-                if (!hostData(node) || unusedOnDevice[id] || hitAt(p.storage.slots[id]))
+                if (p.storage.slots[id] == SIZE_MAX || !hostData(node) || unusedOnDevice[id] ||
+                    hitAt(p.storage.slots[id]))
                     continue;
                 // The bytes are the node's own element width: an f32 node copies its bits, a bf16
                 // or f16 node the value rounded once into the element type.

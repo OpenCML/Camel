@@ -194,9 +194,6 @@ struct Lifetime {
 };
 std::vector<Lifetime> lifetimes(const Program &p) {
     std::vector<Lifetime> life(p.nodes.size());
-    for (size_t id = 0; id < p.nodes.size(); ++id)
-        if (p.nodes[id].op == "input")
-            life[id].materialized = true;
     for (size_t stage = 0; stage < p.launches.size(); ++stage) {
         const auto &launch = p.launches[stage];
         for (auto output : launch.outputs)
@@ -204,11 +201,17 @@ std::vector<Lifetime> lifetimes(const Program &p) {
         for (auto id : launch.members)
             for (auto in : p.nodes[id].inputs)
                 if (std::find(launch.members.begin(), launch.members.end(), in) ==
-                    launch.members.end())
+                    launch.members.end()) {
+                    if (p.nodes[in].op == "input")
+                        life[in].materialized = true;
                     life[in].end = std::max(life[in].end, stage + 1);
+                }
     }
-    for (auto output : p.outputs)
+    for (auto output : p.outputs) {
+        if (p.nodes[output].op == "input")
+            life[output].materialized = true;
         life[output].end = p.launches.size() + 1;
+    }
     for (size_t stage = 0; stage < p.launches.size(); ++stage) {
         const auto &launch = p.launches[stage];
         if (launch.implementation != "adam_leaf" || !launch.elements)
@@ -492,9 +495,17 @@ void validate(const Program &p, InputBindings bindings) {
     require(
         table.declarationEpoch() == declarationEpoch,
         "operator declarations changed during validation; recompile the graph");
+    // A header-only argument still validates its concrete type and extents. An actual
+    // reader (or a returned input) must have a complete payload in a bound program.
+    std::vector<bool> read(p.nodes.size());
+    for (const auto &node : p.nodes)
+        for (auto input : node.inputs)
+            if (input < read.size())
+                read[input] = true;
     size_t outputBytes = 0;
     for (auto output : p.outputs) {
         require(output < p.nodes.size(), "missing output");
+        read[output] = true;
         require(p.nodes[output].results.empty(), "operation producer used as output value");
         require(p.nodes[output].op != "literal_f32", "comparison literal used as output value");
         const size_t count = bytes(p.nodes[output]);
@@ -552,7 +563,8 @@ void validate(const Program &p, InputBindings bindings) {
                 n.dtype == DType::I64 || n.integerData.empty(),
                 "integer input needs i64 dtype");
             require(n.dtype == DType::Bool || n.boolData.empty(), "bool input needs bool dtype");
-            if (bindings == InputBindings::Deferred && !n.resident && !hasHostPayload)
+            if ((bindings == InputBindings::Deferred || !read[id]) && !n.resident &&
+                !hasHostPayload)
                 continue;
             if (n.resident)
                 require(
