@@ -146,3 +146,28 @@ assert(field('graph_programs_final') <= field('graph_programs_max'), 'the last c
 }
 """
 timeout_ms = 30000
+
+[[tests]]
+name = "graph_space.library_gradients_do_not_pile_up"
+desc = "300 gradients taken with the library's with_grad are 300 transposes built, and none of them is reachable once its round is over: the sweeps leave a number of versions that does not grow with the rounds. The transpose a run has built is remembered by the graph it came from, and a table that rooted that member (a program held for the memo's sake) kept every round's graphs alive, so the live versions went with the rounds."
+kind = "behavior"
+case = "../../../cases/feat/mm/gc/graph_space_vjp.cml"
+args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["rounds=300 total=1725.000000"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const err = input.normalized.stderr
+const field = (name) => {
+  const m = new RegExp(name + '=([0-9.]+)').exec(err)
+  assert(m !== null, `no ${name} in stderr: ${err}`)
+  return Number(m[1])
+}
+assert(field('graph_collections') >= 1, 'no sweep of the graph space was counted')
+assert(field('graph_versions_final') < 400, `${field('graph_versions_final')} versions stayed alive of 300 rounds`)
+assert(field('graph_programs_max') < 100, `${field('graph_programs_max')} programs stayed alive of 300 rounds`)
+}
+"""
+timeout_ms = 60000
