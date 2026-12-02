@@ -45,6 +45,7 @@
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/passes/trans/dot/graphviz.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
@@ -432,6 +433,10 @@ class Evaluator {
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
     /// the values the rounds are collected into are its scan outputs (see evalLoopNode).
     Value evalLoopNode(Activation &act, gc_node_ref_t ref);
+    /// The source's EACH node, whose rounds are the elements of the array it walks (a
+    /// comprehension): every round's body is emitted once, on its own element, and the array that
+    /// value is written into. See evalEachNode.
+    Value evalEachNode(Activation &act, gc_node_ref_t ref);
     Value translateLinear(Activation &act, GCGraph *fn, std::vector<Value> args);
     Value
     linearBody(const LinearFrame &f, std::span<const Value> state, size_t arm, const Value *hole);
@@ -931,6 +936,10 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // The source's structured loop is an ONNX Loop (design principles 3.10): its state is
         // what the Loop carries, its sequence is the trip count (see evalLoopNode).
         return evalLoopNode(act, ref);
+    case GCNodeKind::Each:
+        // The source's repetition over an array's elements -- a comprehension, once the array
+        // kernels are gone -- is emitted round by round (see evalEachNode).
+        return evalEachNode(act, ref);
     default:
         unsupported(
             act,
@@ -3305,6 +3314,124 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // Several state values: the loop's value is their tuple, which is what its consumers read
     // component by component (a struct state is one component, rebuilt as its own type).
     return Value::aggregate(loop.valueType(), std::move(fields));
+}
+
+Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
+    GCGraph *g                            = act.graph;
+    const camel::runtime::GCEachBody each = g->eachBodyOf(ref);
+    // A comprehension is one EACH node: the rounds are the elements of the array its space names,
+    // the body is a region of this graph (so a round is not a call), and the round port is the
+    // node's `with` input (`graph_runtime_support.cpp` lays the plan out by that). Only the form
+    // whose value is what every round gives is lowered here: the array of the rounds' results.
+    if (each.join != camel::runtime::EachJoin::Collect) {
+        unsupported(
+            act,
+            "a comprehension whose join is not `collect` hands out one round's result, and "
+            "the export lowers a comprehension whose value is every round's result");
+    }
+    const camel::runtime::ControlRegions regions(*g);
+    const uint32_t bodyRegion = regions.eachBodyOf(ref);
+    if (bodyRegion == 0) {
+        unsupported(act, "a comprehension has no body region, so it has no round to translate");
+    }
+    if (regions.eachCondOf(ref) != 0) {
+        unsupported(
+            act,
+            "a comprehension with an `if` collects only the rounds its condition accepts: its "
+            "length is decided while the model runs, and the export lowers a comprehension "
+            "whose every round contributes a value");
+    }
+    if (each.spaceForm != 0) {
+        unsupported(
+            act,
+            "a comprehension over a range is not translated: the export lowers one over an "
+            "array, whose elements are the rounds");
+    }
+    const auto norm = g->normInputsOf(ref);
+    const auto with = g->withInputsOf(ref);
+    if (norm.size() != 1 || with.empty()) {
+        unsupported(
+            act,
+            std::format(
+                "a comprehension over an array takes one iteration space and the port the "
+                "round is counted in (this one takes {} and {})",
+                norm.size(),
+                with.size()));
+    }
+    const Value xs          = eval(act, norm.front());
+    const TensorFacts array = factsOf(xs);
+    if (!array.dtype || !array.shape || array.shape->empty() || !(*array.shape)[0]) {
+        unsupported(
+            act,
+            "the length of the array a comprehension walks is not known when the model is "
+            "written: the export states the rounds of a comprehension from that length");
+    }
+    const int64_t rounds = *(*array.shape)[0];
+    // One port per component of the element: the round's element is what the body reads by those
+    // ports (`builder_control.cpp` declares them from the element's type).
+    const auto ports = g->regionPorts(bodyRegion);
+    if (ports.size() != 1) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {} values, and the export lowers a round "
+                "that gives one",
+                ports.size()));
+    }
+    const auto *elementNode = g->node(ports.front());
+    type::Type *elementType = elementNode == nullptr ? nullptr : elementNode->dataType();
+    if (elementType == nullptr) {
+        unsupported(act, "the element a comprehension walks has no type");
+    }
+    // What one round gives, stated by the array it comes from: the element's shape is the array's
+    // with the iterated axis dropped, which the array's own facts state.
+    std::vector<Value> results;
+    results.reserve(static_cast<size_t>(rounds));
+    for (int64_t round = 0; round < rounds; ++round) {
+        // The round is a region of this graph, so its activation is this one with a memo layer of
+        // its own: what a round computes lives in the subgraph that round is emitted in.
+        Activation one;
+        one.graph = g;
+        one.ports = act.ports;
+        one.memo  = act.memo;
+        one.memo.emplace_back();
+        const std::string gathered = emitter_.node(
+            "Gather",
+            {emitter_.operand(xs, array.dtype), int64ScalarOperand(emitter_, round)},
+            {Attribute::makeInt("axis", 0)},
+            "each_element");
+        one.ports.insert_or_assign(ports.front(), elementValueOf(gathered, elementType, array));
+        // The round is counted in the node's last `with` input (`builder_control.cpp`: the body's
+        // result, then the condition's, then the slot the rounds are counted in).
+        one.ports.insert_or_assign(
+            with.back(),
+            Value::symbolicScalar(int64ScalarOperand(emitter_, round), type::Type::Int64()));
+        const camel::runtime::GCRegion *region = g->region(bodyRegion);
+        if (region == nullptr || region->result == camel::runtime::kInvalidNodeRef) {
+            unsupported(act, "the body of a comprehension gives no value");
+        }
+        results.push_back(eval(one, region->result));
+    }
+    // The rounds' values are the array's elements, in round order: an ONNX array is one axis, and
+    // every element takes one position on it (a rank-0 element is unsqueezed to the length-1 row
+    // `Concat` joins).
+    std::vector<std::string> rows;
+    rows.reserve(results.size());
+    for (const Value &result : results) {
+        rows.push_back(emitter_.node(
+            "Unsqueeze",
+            {emitter_.operand(result, array.dtype), emitter_.int64s(std::vector<int64_t>{0})},
+            {},
+            "each_round"));
+    }
+    const std::string collected =
+        emitter_.node("Concat", rows, {Attribute::makeInt("axis", 0)}, "each_collect");
+    tensor::StaticShape shape{rounds};
+    const TensorFacts element = tensor::tensorFactsOf(elementType);
+    if (element.shape) {
+        shape.insert(shape.end(), element.shape->begin(), element.shape->end());
+    }
+    return Value::symbolic(collected, array.dtype, shape);
 }
 
 namespace {
