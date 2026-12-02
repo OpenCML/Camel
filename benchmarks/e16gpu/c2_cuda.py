@@ -46,7 +46,7 @@ def installation(executable):
     }
 
 
-def camel_source(form='pipeline', phase='step'):
+def camel_source(form='pipeline', phase='step', *, step_windows=False, cold_control=False):
     """Instrument the showcase's actual training loop without changing its public entry."""
     source = (SHOWCASE / 'train.cml').read_text(encoding='utf8')
     declarations, main = source.split('\nfunc main(', 1)
@@ -122,6 +122,10 @@ import tiles
         # moving it into a capture adds a gradient download on current builds.
         preparation = setup if form == 'composed' else ''
         derivative_setup = setup if form == 'pipeline' else ''
+        if step_windows:
+            if form != 'pipeline':
+                raise ValueError('independent step windows require the pipeline form')
+            return declarations + imports + camel_step_windows(body, derivative_setup, cold_control)
         return declarations + imports + '''
 func start_window(setup_ns: int) => int sync {
     tiles::synchronize()
@@ -198,6 +202,89 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
 }
 '''.replace('@SETUP@', setup).replace('@READY@', ready).replace('@BODY@', body)
 
+
+def camel_step_windows(body, derivative_setup, cold_control):
+    # Both calls execute the same training graph and continue the data cursor
+    # and Adam moments from the untimed prefix.
+    return '''
+type TrainingPrefix = (Mlp, OptimizerState, float[])
+
+func run_steps(model: Mlp, state: OptimizerState, losses: float[],
+               train_x: f32[...], train_labels: int[...], order: int[...],
+               first: int, end: int, batch: int, lr: float) => TrainingPrefix {
+    let rows = shape(train_x)[0]
+    let batches = rows / batch
+    @DERIVATIVE@
+    let (trained, final_state, step, values) = loop m = model, opt = state, step = first,
+        losses = losses while step < end do {
+        @BODY@
+        (next.0, next.1, step + 1, losses->append<value>)
+    }
+    return (trained, final_state, values)
+}
+
+func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
+    return (load_model(data), load_npy::<f32>(data + '/train_images.npy'),
+            load_npy::<i64>(data + '/train_labels.npy'), load_npy::<i64>(data + '/train_order.npy'))
+}
+
+func start_window(setup_ns: int, losses: float[]) => int sync {
+    tiles::synchronize()
+    let _ = input(`C2_READY ${setup_ns}\\n`)
+    return len(losses)
+}
+
+#cpu
+func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
+    tiles::synchronize()
+    return (weights, losses)
+}
+
+func finish_control(losses: float[]) => (Mlp?, float[]) sync {
+    tiles::synchronize()
+    return (null as Mlp?, losses)
+}
+
+func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoint: string) sync {
+    set_num_threads(1)
+    let (prepared, setup_ns) = timed(setup, data)
+    let (model, train_x, train_labels, order) = prepared
+    @MAIN@
+}
+'''.replace('@BODY@', body.replace('\n', '\n        ')).replace(
+        '@DERIVATIVE@', derivative_setup).replace('@MAIN@', '''
+    let prior = [] as float[]
+    let start = start_window(setup_ns, prior)
+    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+        return finish_control(prior)
+    }, start)
+    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_LOSSES ${training.1}`)
+''' if cold_control else '''
+    let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
+                                         train_x, train_labels, order, 0, warmup, batch, lr)
+    let start = start_window(setup_ns, prior)
+    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+        if steps == 0 then {
+            return finish_control(prior)
+        } else {
+            let (trained, _, losses) = run_steps(warmed, adam, prior,
+                                                 train_x, train_labels, order,
+                                                 warmup, warmup + steps, batch, lr)
+            let weights: Mlp = {w1: trained.w1, b1: trained.b1, w2: trained.w2, b2: trained.b2}
+            let finished = finish_window(weights, losses)
+            return (finished.0 as Mlp?, finished.1)
+        }
+    }, start)
+    let _ = match training.0 {
+        case null => 0
+        case trained => (trained->save_tree<checkpoint>)!
+    }
+    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_LOSSES ${training.1}`)
+''')
+
+
 def torch_child(args):
     import numpy as np
     import torch
@@ -227,24 +314,23 @@ def torch_child(args):
             ('w1', model.fc1.weight.T), ('b1', model.fc1.bias),
             ('w2', model.fc2.weight.T), ('b2', model.fc2.bias))}
 
-    if args.phase != 'step':
-        opt = setup_device()
-    torch.cuda.synchronize(device)
-    print('C2_READY', time.perf_counter_ns() - begin, flush=True)
-    sys.stdin.readline()
+    opt = setup_device() if args.phase != 'step' else None
+    setup_start = begin
     losses, durations = [], []
     batches = len(x) // args.batch
-    capture = (torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
-                                                       torch.profiler.ProfilerActivity.CUDA])
-               if args.torch_trace else nullcontext())
-    whole = (torch.profiler.record_function('c2.whole_loop') if args.torch_trace and args.phase == 'step'
-             else nullcontext())
-    with capture as trace, whole:
-        train_start = time.perf_counter_ns()
-        if args.phase == 'step':
+    prewindow = args.prewindow
+
+    def objective(xb, yb):
+        logits = model(xb)
+        return loss(logits.double() if args.step_windows else logits, yb)
+
+    def train(first, end, measured):
+        nonlocal opt
+        if first < end and opt is None:
             opt = setup_device()
-        for step in range(args.steps):
-            marker = (torch.profiler.record_function('c2.step') if args.torch_trace and args.phase == 'step'
+        for step in range(first, end):
+            marker = (torch.profiler.record_function('c2.step')
+                      if measured and args.torch_trace and args.phase == 'step'
                       else nullcontext())
             with marker:
                 begin = time.perf_counter_ns()
@@ -257,9 +343,9 @@ def torch_child(args):
                 xb, yb = host_x.to(device), host_y.to(device)
                 if args.phase == 'forward':
                     with torch.no_grad():
-                        observed = loss(model(xb), yb).double().item()
+                        observed = objective(xb, yb).double().item()
                     elapsed = time.perf_counter_ns() - begin
-                value = loss(model(xb), yb)
+                value = objective(xb, yb)
                 opt.zero_grad()
                 if args.phase == 'backward':
                     torch.cuda.synchronize(device)
@@ -277,9 +363,26 @@ def torch_child(args):
                 if args.phase != 'step':
                     durations.append(elapsed)
                 losses.append(observed)
+
+    setup_ns = time.perf_counter_ns() - setup_start
+    train(0, prewindow, False)
+    torch.cuda.synchronize(device)
+    print('C2_READY', setup_ns if args.step_windows else time.perf_counter_ns() - setup_start, flush=True)
+    sys.stdin.readline()
+    capture = (torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
+                                                 torch.profiler.ProfilerActivity.CUDA])
+               if args.torch_trace else nullcontext())
+    whole = (torch.profiler.record_function('c2.whole_loop') if args.torch_trace and args.phase == 'step'
+             else nullcontext())
+    with capture as trace, whole:
+        train_start = time.perf_counter_ns()
+        train(prewindow, prewindow + args.steps, True)
         if args.phase == 'step':
-            weights = snapshot()
-            torch.cuda.synchronize(device)
+            weights = snapshot() if args.steps else {}
+            fence = (torch.profiler.record_function('c2.closing_fence')
+                     if args.torch_trace else nullcontext())
+            with fence:
+                torch.cuda.synchronize(device)
         train_ns = time.perf_counter_ns() - train_start
     if args.phase == 'step':
         print('C2_TRAIN_NS', train_ns)
@@ -410,6 +513,59 @@ def torch_window_work(events, marker, count):
     return work
 
 
+def independent_window_traffic(manifest, args, measured, fences, camel_losses,
+                               control, control_fences, control_losses,
+                               events, torch_losses, control_events, torch_control_losses):
+    keys = ('to_device_bytes', 'to_host_bytes', 'syncs')
+    reasons = []
+    if fences != 2 or control_fences != 2:
+        reasons.append('Camel measured and control did not each observe two explicit fences')
+    if list(control_losses) != list(camel_losses[:args.prewindow]):
+        reasons.append('Camel measured and control warmup losses differ')
+    if list(torch_control_losses) != list(torch_losses[:args.prewindow]):
+        reasons.append('PyTorch measured and control warmup losses differ')
+    try:
+        torch = torch_window_work(events, 'c2.whole_loop', 1)
+        torch_control = torch_window_work(control_events, 'c2.whole_loop', 1)
+        torch_close = torch_window_work(events, 'c2.closing_fence', 1)
+        torch_control_close = torch_window_work(control_events, 'c2.closing_fence', 1)
+    except (KeyError, ValueError):
+        torch, torch_control, torch_close, torch_control_close = {}, {}, {}, {}
+        reasons.append('PyTorch whole-window or closing-fence CUDA trace incomplete')
+    torch_has_kernels = any(e.get('cat') == 'kernel' for e in events)
+    torch_fences_verified = torch_close.get('syncs') == 1 and torch_control_close.get('syncs') == 1
+    if not torch_fences_verified:
+        reasons.append('PyTorch closing-fence attribution incomplete')
+    if torch_control and any(torch_control[k] != expected for k, expected in
+                             (('syncs', 1), ('to_device_bytes', 0), ('to_host_bytes', 0))):
+        reasons.append('PyTorch control must contain only its measured closing fence')
+    if not args.prewindow and any(control[k] != expected for k, expected in
+                                  (('syncs', 2), ('to_device_bytes', 0), ('to_host_bytes', 0),
+                                   ('kernels', 0), ('compiles', 0))):
+        reasons.append('Camel cold control must contain only its two explicit fences')
+    camel = {key: measured[key] - control[key] + (key == 'syncs') for key in keys}
+    if min(camel.values()) < 0:
+        reasons.append('negative Camel measured minus control traffic')
+    if measured['kernels'] <= control['kernels'] or not torch_has_kernels:
+        reasons.append('CUDA kernels unverified in one or both windows')
+    compile_delta = measured['compiles'] - control['compiles']
+    if compile_delta < 0 or (args.prewindow and compile_delta != 0):
+        reasons.append('additional or inconsistent Camel compilation in warmed window')
+    parameter_bytes = sum(4 * math.prod(entry['shape']) for entry in manifest['init'].values())
+    logical = dict(to_device_bytes=parameter_bytes * (not args.prewindow) +
+                   args.steps * args.batch * (4 * manifest['features'] + 8),
+                   to_host_bytes=parameter_bytes + 8 * args.steps)
+    torch_verified = torch_has_kernels and torch_fences_verified
+    return dict(camel=camel, torch=torch if torch_verified else {},
+                torch_unverified_observations={} if torch_verified else torch,
+                logical_payload=logical, parameter_bytes=parameter_bytes,
+                differences={key: camel[key] - torch[key] for key in keys} if torch_verified else {},
+                camel_control=control, camel_nvrtc_compile_delta=compile_delta,
+                camel_explicit_fences=dict(measured=fences, control=control_fences),
+                torch_control=torch_control, torch_closing_fence=torch_close,
+                reasons=reasons)
+
+
 def compare(args):
     if not args.out or args.out.exists():
         raise ValueError('--out must name a new report')
@@ -422,7 +578,7 @@ def compare(args):
         if hashlib.sha256((args.data / 'init' / f'{name}.npy').read_bytes()).hexdigest() != record['sha256']:
             raise ValueError(f'initial weights did not match manifest: {name}')
     batches = manifest['train'] // args.batch
-    if not batches or args.steps > batches * manifest['epochs']:
+    if not batches or args.steps + args.prewindow > batches * manifest['epochs']:
         raise ValueError('the requested rows or steps exceed the saved epoch permutations')
     sys.path.insert(0, str(SHOWCASE))
     from compare import PROFILES
@@ -450,10 +606,13 @@ def compare(args):
     engines = ['camel', 'torch']
     with tempfile.TemporaryDirectory(dir=args.out.parent.resolve()) as scratch:
         case = Path(scratch, 'c2_timed.cml')
-        case.write_text(camel_source(args.form, args.phase), encoding='utf8')
+        warmed = args.step_windows and args.prewindow > 0
+        case.write_text(camel_source(args.form, args.phase, step_windows=warmed), encoding='utf8')
         cuda = [str(args.camel), '--devices', str(args.device), '-t', '1']
         for k in ('data', 'steps', 'batch', 'lr'):
             cuda += ['--arg', f'{k}={getattr(args, k)}']
+        if warmed:
+            cuda += ['--arg', f'warmup={args.prewindow}']
         saved = {engine: Path(scratch, engine + '-checkpoint') for engine in engines}
         cuda += ['--arg', 'checkpoint=' + str(saved['camel'])]
         pipeline = ['std::macro'] + (['tiles::compile'] if args.form == 'pipeline' else []) + ['std::fvm']
@@ -462,6 +621,8 @@ def compare(args):
                      '--data', str(args.data), '--device', str(args.device), '--steps',
                      str(args.steps), '--batch', str(args.batch), '--lr', str(args.lr), '--phase', args.phase,
                      '--checkpoint', str(saved['torch'])]
+        if args.step_windows:
+            torch_cmd += ['--step-windows', '--prewindow', str(args.prewindow)]
         commands = {'camel': cuda, 'torch': torch_cmd}
         first = random.Random(args.seed).choice(['camel', 'torch'])
         order = [first, next(k for k in commands if k != first)]
@@ -472,7 +633,7 @@ def compare(args):
                     continue
                 print(f'pair {i}/{args.trials} {k}', flush=True)
                 try:
-                    row[k] = run_leg(commands[k], env, args.steps)
+                    row[k] = run_leg(commands[k], env, args.steps + args.prewindow)
                 except RuntimeError as exc:
                     diagnostic = str(exc)
                     if (i == 0 and k == 'camel' and args.phase == 'backward'
@@ -509,7 +670,7 @@ def compare(args):
             vendor_log = Path(scratch, 'cublas.log')
             audit_env = dict(env, CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
             with vendor_log.open('wb') as log_stream:
-                evidence = run_leg(audit_cmd, audit_env, 1, log_stream)
+                evidence = run_leg(audit_cmd, audit_env, 1 + args.prewindow, log_stream)
             calls = re.findall(r'function[^\n]*\bcublasGemmEx\b[^\n]*called',
                                vendor_log.read_text(errors='replace'), re.I)
             audit = {'steps': 1, 'gemm_ex_calls': len(calls),
@@ -526,18 +687,30 @@ def compare(args):
                 path = Path(scratch, f'cuda-profile-{steps}.json')
                 profile_args = [f'steps={steps}' if arg.startswith('steps=') else arg
                                 for arg in cuda[1:-len(pipeline)]]
+                if args.step_windows and not warmed and steps == 0:
+                    # Keep the measured one-step graph identical to the original
+                    # whole-loop case. A separate empty control proves that the
+                    # fixed fences account for the two unmeasured waits.
+                    control_source = Path(scratch, 'c2_cold_control.cml')
+                    control_source.write_text(camel_source(args.form, args.phase, step_windows=True,
+                                                           cold_control=True), encoding='utf8')
+                    profile_args[-1:] = ['--arg', 'warmup=0', str(control_source)]
                 cmd = [str(profile_exe), *profile_args, 'std::profile', f'json={path}', *pipeline]
-                run_leg(cmd, profile_env, steps)
+                reading = run_leg(cmd, profile_env, steps + args.prewindow)
                 if not path.exists():
                     raise ValueError('--profile-camel must name a profiling build')
-                counters = json.loads(path.read_text())['device_work']
-                if counters['kernels'] < 1:
+                profile = json.loads(path.read_text())
+                counters = profile['device_work']
+                if steps and counters['kernels'] < 1:
                     raise ValueError(f'Camel profile recorded no device kernels: {counters}')
-                return counters
+                fences = sum(r['calls'] for r in profile.get('operator_rows', [])
+                             if r['uri'] == 'tiles:synchronize' and r['device'] == 'cuda')
+                return counters, fences, reading['losses']
 
-            work = read_device_work(args.steps)
+            work, fences, camel_losses = read_device_work(args.steps)
             chrome = Path(scratch, 'torch-trace.json')
-            run_leg([*torch_cmd, '--torch-trace', str(chrome)], env, args.steps)
+            torch_reading = run_leg([*torch_cmd, '--torch-trace', str(chrome)], env,
+                                    args.steps + args.prewindow)
             copies = {'HtoD': [], 'DtoH': [], 'DtoD': []}
             events = json.loads(chrome.read_text(encoding='utf8'))['traceEvents']
             for event in events:
@@ -550,7 +723,24 @@ def compare(args):
             traffic = {'camel_installation': profile_installation,
                        'camel_whole_process': work, 'torch_training_only_copy_sizes_bytes': copies,
                        'torch_cuda_copies_observed': bool(copies['HtoD'])}
-            if args.phase == 'step' and args.form == 'pipeline':
+            if args.step_windows:
+                control, control_fences, control_losses = read_device_work(0)
+                torch_control_trace = Path(scratch, 'torch-control.json')
+                torch_control_cmd = list(torch_cmd)
+                torch_control_cmd[torch_control_cmd.index('--steps') + 1] = '0'
+                torch_control_reading = run_leg(
+                    [*torch_control_cmd, '--torch-trace', str(torch_control_trace)], env, args.prewindow)
+                control_events = json.loads(torch_control_trace.read_text(encoding='utf8'))['traceEvents']
+                traffic['whole_loop'] = independent_window_traffic(
+                    manifest, args, work, fences, camel_losses, control, control_fences, control_losses,
+                    events, torch_reading['losses'], control_events, torch_control_reading['losses'])
+                evidence_dir = args.out.with_suffix('.audit')
+                evidence_dir.mkdir()
+                for name in (f'cuda-profile-{args.steps}.json', 'cuda-profile-0.json',
+                             'torch-trace.json', 'torch-control.json', 'cublas.log'):
+                    (evidence_dir / name).write_bytes(Path(scratch, name).read_bytes())
+                traffic['audit_files'] = str(evidence_dir)
+            elif args.phase == 'step' and args.form == 'pipeline':
                 # Host setup reads NPY files. The only device call outside time::timed
                 # is start_window's fence. The post-timer writer receives host arrays.
                 window = {key: work[key] for key in ('syncs', 'to_device_bytes', 'to_host_bytes')}
@@ -563,8 +753,8 @@ def compare(args):
                     camel_outside_window={'syncs': 1, 'to_device_bytes': 0, 'to_host_bytes': 0},
                     logical_payload=expected, parameter_bytes=transfer,
                     differences={key: window[key] - torch_window[key] for key in window})
-            if args.phase == 'step' and args.steps > 1:
-                shorter = read_device_work(args.steps - 1)
+            if args.phase == 'step' and args.steps > 1 and not args.step_windows:
+                shorter, _, _ = read_device_work(args.steps - 1)
                 fields = ('transfers', 'to_host_bytes', 'to_device_bytes', 'kernels', 'syncs', 'compiles')
                 traffic['camel_last_step'] = {
                     'shorter_run_steps': args.steps - 1,
@@ -598,10 +788,13 @@ def compare(args):
     report = dict(dataset=manifest, workload_profile=args.workload_profile if standard_shape else 'custom_smoke',
                   installation=measured_installation,
                   loss_dtype={'logits': 'float32', 'camel_label_ce_reduction': 'float64',
-                              'torch_cross_entropy_result': 'float32', 'host_observation': 'float64'},
+                              'torch_cross_entropy_compute': 'float64' if args.step_windows else 'float32',
+                              'torch_cross_entropy_result': 'float64' if args.step_windows else 'float32',
+                              'host_observation': 'float64'},
                   installation_verification='matched before and after measurement',
                   showcase_defaults=workload, unavailable=unavailable, cuda_audit=audit,
-                  step_comparability=(whole_loop_boundary(args.steps, traffic) if args.phase == 'step' else None),
+                  step_comparability=(whole_loop_boundary(args.steps, traffic, args.prewindow)
+                                      if args.phase == 'step' else None),
                   status=('smoke' if args.smoke else 'completed_whole_loop_only' if args.phase == 'step'
                           else 'quiet_window' if args.quiet_window_confirmed else 'preliminary_not_quiet'),
                   fastest_retained_window_ms_per_step={
@@ -625,27 +818,64 @@ def compare(args):
                   cuda_visible_devices=env.get('CUDA_VISIBLE_DEVICES'), summary=summary, pairs=raw)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
     partial.unlink()
+    return report
 
 
-def whole_loop_boundary(steps, traffic):
+def whole_loop_boundary(steps, traffic, prewindow=0):
     window = traffic.get('whole_loop') if traffic else None
     reasons = []
     if not window:
         reasons.append('complete-window counters unavailable')
     else:
+        reasons.extend(window.get('reasons', []))
         for key, difference in window['differences'].items():
             if difference:
                 reasons.append(f'whole-loop {key} differs by {difference} (Camel minus PyTorch)')
         for key, required in window['logical_payload'].items():
-            if any(window[engine][key] < required for engine in ('camel', 'torch')):
+            if any(window[engine].get(key, -1) < required for engine in ('camel', 'torch')):
                 reasons.append(f'incomplete whole-loop {key} payload')
     return dict(
         whole_loop_completed=True, whole_loop_comparable=not reasons, reasons=reasons,
-        measured_window='one cold update' if steps == 1 else 'cold and subsequent updates together',
-        steady_window_isolated=False,
+        measured_window=('updates after untimed warmup' if prewindow else
+                         'one cold update' if steps == 1 else 'cold and subsequent updates together'),
+        steady_window_isolated=prewindow > 0,
         clocks={'camel_train_ns': 'time::timed (steady_clock), ending after tiles::synchronize',
                 'torch_train_ns': 'perf_counter_ns, ending after torch.cuda.synchronize'},
         last_step_mismatches=traffic.get('last_step_mismatches') if traffic else None)
+
+
+def compare_step_windows(args):
+    if not args.out or args.out.exists():
+        raise ValueError('--out must name a new report')
+    report = dict(status='smoke' if args.smoke else 'preflight', windows={},
+                  quiet_window_confirmed=args.quiet_window_confirmed)
+    reasons = [] if args.quiet_window_confirmed else ['quiet window not confirmed by operator']
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    for kind, count, prewindow in [('cold', 1, 0), ('steady', args.steps, args.warmup)]:
+        path = args.out.with_name(f'{args.out.stem}.{kind}.json')
+        child = argparse.Namespace(**{**vars(args), 'steps': count, 'prewindow': prewindow, 'out': path})
+        window = compare(child)
+        retained = [p for p in window['pairs'] if not p['discarded']]
+        if not args.smoke and kind == 'steady' and any(
+                min(p[engine]['whole_loop_ms'] for engine in ('camel', 'torch')) < 10 for p in retained):
+            reasons.append('steady measured interval shorter than 10 ms on one or both engines')
+        for reason in window['step_comparability']['reasons']:
+            reasons.append(f'{kind}: {reason}')
+        if not window['cuda_audit'] or not window['cuda_audit']['gemm_ex_calls']:
+            reasons.append(f'{kind}: no cuBLAS execution observed in audit')
+        report['windows'][kind] = dict(
+            report=str(path), timed_steps=count, untimed_warmup_steps=prewindow,
+            startup_ms=window['summary']['startup_ms'] if kind == 'cold' else None,
+            window_ms=window['summary']['whole_loop_ms'],
+            per_step_ms={e: report_distribution([p[e]['whole_loop_ms'] / count for p in retained], args.seed)
+                         for e in ('camel', 'torch')},
+            traffic=window['transfer_counters']['whole_loop'] if window['transfer_counters'] else None)
+        report['formal_blockers'] = reasons
+        args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
+    if not args.smoke:
+        report['status'] = 'ineligible' if reasons else 'measured_boundaries_match'
+        args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
+    print(args.out)
 
 
 def main():
@@ -666,8 +896,13 @@ def main():
     p.add_argument('--phase', choices=['step', 'forward', 'value_and_grad', 'backward'], default='step')
     p.add_argument('--batch', type=int, help='defaults to the selected showcase profile batch')
     p.add_argument('--lr', type=float, default=0.001)
-    p.add_argument('--steps', type=int, help='steps per fresh process, including first and warmup (default 129)')
-    p.add_argument('--warmup', type=int, help='extra steps after step 0 excluded from steady samples (default 4)')
+    p.add_argument('--steps', type=int,
+                   help='steps per process, or timed steady updates with --step-windows (default 129)')
+    p.add_argument('--warmup', type=int,
+                   help='additional warmup steps, or untimed prefix with --step-windows (default 4)')
+    p.add_argument('--step-windows', action='store_true',
+                   help='pipeline step: measure independent one-step cold and warmed steady windows')
+    p.add_argument('--prewindow', type=int, default=0, help=argparse.SUPPRESS)
     p.add_argument('--trials', type=int, help='retained fresh-process pairs, 10 or more outside smoke')
     p.add_argument('--seed', type=int, default=20261203)
     p.add_argument('--atol', type=float, default=1e-4)
@@ -689,7 +924,12 @@ def main():
         args.batch = PROFILES[args.workload_profile]['batch']
     if args.trials < (1 if args.smoke else 10) or args.batch < 1 or args.steps < 1 or (args.phase != 'step' and not 0 <= args.warmup < args.steps - 1):
         p.error('need positive batch, retained trials, and a step after the first and warmup steps')
-    compare(args)
+    if args.step_windows:
+        if args.phase != 'step' or args.form != 'pipeline' or args.warmup < 1:
+            p.error('--step-windows needs the pipeline step phase and at least one warmup step')
+        compare_step_windows(args)
+    else:
+        compare(args)
 
 
 if __name__ == '__main__':
