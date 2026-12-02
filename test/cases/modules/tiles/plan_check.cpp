@@ -21,6 +21,8 @@
 #include <cmath>
 #include <iostream>
 #include <iomanip>
+#include <algorithm>
+#include <cstring>
 #include <sstream>
 #include <limits>
 #include <stdexcept>
@@ -46,6 +48,62 @@ void checkMatrixContracts();
 void attachNativeReduction(Program &program, size_t node);
 
 namespace {
+void checkCountedWhile() {
+    auto region = std::make_shared<LoopRegion>();
+    region->stateInputs = {0, 1};
+    region->captureInputs = {2};
+    region->nextStates = {3, 1};
+    region->countedWhile = LoopRegion::CountedWhile{.counterState = 1, .limitCapture = 0};
+    region->body.nodes = {
+        {.op = "input", .shape = {2}},
+        {.op = "input", .dtype = DType::I64},
+        {.op = "input", .dtype = DType::I64},
+        {.op = "add", .shape = {2}, .inputs = {0, 0}}};
+    region->body.outputs = region->nextStates;
+
+    Program program;
+    program.nodes = {
+        {.op = "input", .shape = {2}, .data = {1, -2}},
+        {.op = "input", .integerData = {0}, .dtype = DType::I64},
+        {.op = "input", .integerData = {0}, .dtype = DType::I64},
+        {.op = "loop", .shape = {2}, .inputs = {0, 1, 2}, .loop = region,
+         .results = {{{2}, DType::F32}, {{}, DType::I64}}},
+        {.op = "result", .shape = {2}, .inputs = {3}, .attributes = {0}},
+        {.op = "result", .inputs = {3}, .attributes = {1}, .dtype = DType::I64}};
+    program.outputs = {4, 5};
+    const auto check = [&](int64_t start, int64_t limit, float multiplier) {
+        program.nodes[1].integerData = {start};
+        program.nodes[2].integerData = {limit};
+        generate(program);
+        auto &launch = program.launches.at(0);
+        const auto body = kernel::loopBody(program, launch);
+        std::vector<kernel::SerialBuffer> buffers;
+        for (const auto &buffer : body.buffers) {
+            const auto &node = program.nodes.at(buffer.slot);
+            buffers.push_back({
+                node.dtype,
+                node.op == "input" ? hostStorage(node)
+                                   : std::vector<std::byte>(buffer.extent * dtypeWidth(node.dtype))});
+        }
+        const auto actual = kernel::serialExecute(
+            body, {launch.blockX, launch.blockY, launch.gridX, launch.gridY}, std::move(buffers));
+        const float expected[] = {multiplier, -2 * multiplier};
+        const int64_t finalCounter = std::max(start, limit);
+        if (actual.faulted || program.launches.size() != 1 ||
+            program.source().find("while(") == std::string::npos ||
+            std::memcmp(actual.buffers[4].bytes.data(), expected, sizeof(expected)) ||
+            std::memcmp(actual.buffers[5].bytes.data(), &finalCounter, sizeof(finalCounter)))
+            throw std::runtime_error("counted while changed the reference state or counter");
+    };
+    check(9007199254740993LL, 9007199254740995LL, 4);
+    const auto code = program.generatedCuda();
+    check(INT64_MAX - 2, INT64_MAX, 4);
+    check(0, -1, 1);
+    if (program.generatedCuda() != code)
+        throw std::runtime_error("counted while specialized on an invocation's bounds");
+    std::cout << "tiles counted while: exact signed bounds and zero rounds in one launch passed\n";
+}
+
 void checkMultiResultStorage() {
     auto region = std::make_shared<LoopRegion>();
     region->domain = {1, 2, 3};
@@ -409,6 +467,7 @@ int main() {
         checkMatrixContracts();
         checkLoopSourceCache();
         checkMultiResultStorage();
+        checkCountedWhile();
         checkCastLikeBoundary();
         checkHostStorage();
         checkNarrowSerialRun();

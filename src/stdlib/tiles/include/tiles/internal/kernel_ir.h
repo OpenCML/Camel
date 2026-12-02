@@ -58,6 +58,10 @@ struct Loop {
     Block body;
     bool unroll = false;
 };
+struct While {
+    ScalarPredicate condition;
+    Block body;
+};
 struct Conditional {
     std::variant<Predicate, ScalarPredicate> condition;
     Block body;
@@ -82,8 +86,8 @@ struct StoreFaultIndex {
 };
 struct Return {};
 struct Statement : std::variant<
-                       IndexBinding, ScalarBinding, Assignment, Load, Store, Loop, Conditional,
-                       CheckedIndex, Barrier, ReportFault, StoreFaultIndex, Return> {
+                       IndexBinding, ScalarBinding, Assignment, Load, Store, Loop, While,
+                       Conditional, CheckedIndex, Barrier, ReportFault, StoreFaultIndex, Return> {
     using variant::variant;
 };
 struct KernelBody {

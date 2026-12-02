@@ -47,10 +47,32 @@ void validateLoopRegion(const Program &outer, const Node &node) {
         node.inputs.size() == region.stateInputs.size() + region.captureInputs.size(),
         "capture/input arity");
     const auto &body = region.body;
-    for (const auto &value : body.nodes) {
+    const auto *counted = region.countedWhile ? &*region.countedWhile : nullptr;
+    if (counted)
+        require(
+            region.domain.empty() && region.stateInputs.size() > 1 &&
+                counted->counterState < region.stateInputs.size() &&
+                counted->limitCapture < region.captureInputs.size() && !node.shape.empty() &&
+                elements(node.shape) && node.dtype == DType::F32,
+            "counted while requires a nonempty f32 lane domain and valid counter bindings");
+    const auto counter = counted ? region.stateInputs[counted->counterState] : SIZE_MAX;
+    const auto limit   = counted ? region.captureInputs[counted->limitCapture] : SIZE_MAX;
+    for (size_t id = 0; id < body.nodes.size(); ++id) {
+        const auto &value = body.nodes[id];
         require(!value.loop, "nested device loops are not supported");
-        require(value.dtype != DType::I64, "i64 recurrence values are not supported");
         require(value.dtype != DType::Bool, "bool recurrence values are not supported");
+        if (id == counter || id == limit)
+            require(
+                value.op == "input" && value.shape.empty() && value.dtype == DType::I64,
+                "counted while bounds must be i64 scalars");
+        else
+            require(value.dtype != DType::I64, "i64 recurrence values are not supported");
+        if (counted)
+            require(
+                value.op != "scalar_div" && value.op != "loop_index_f64" &&
+                    std::ranges::find(value.inputs, counter) == value.inputs.end() &&
+                    std::ranges::find(value.inputs, limit) == value.inputs.end(),
+                "counted while body must be fault-free and independent of the counter and bound");
     }
     if (!region.domain.empty() && elements(node.shape) == 0)
         for (const auto &value : body.nodes)
@@ -72,13 +94,19 @@ void validateLoopRegion(const Program &outer, const Node &node) {
             "body binding shape/type mismatch");
         require(!hostData(inner) && !inner.resident, "body port retains an invocation value");
     }
-    const auto &state = body.nodes[region.stateInputs[0]];
+    const auto &state =
+        body.nodes[region.stateInputs[counted && counted->counterState == 0 ? 1 : 0]];
     require(node.shape == state.shape && node.dtype == state.dtype, "state result type");
     for (size_t i = 0; i < region.stateInputs.size(); ++i) {
         const auto &input = body.nodes[region.stateInputs[i]];
-        require(
-            input.shape == state.shape && input.dtype == state.dtype,
-            "states have incompatible lane domains or dtypes");
+        if (counted && i == counted->counterState)
+            require(
+                region.nextStates[i] == counter,
+                "counted while counter is advanced by its control");
+        else
+            require(
+                input.shape == state.shape && input.dtype == state.dtype,
+                "states have incompatible lane domains or dtypes");
         require(region.nextStates[i] < body.nodes.size(), "invalid next-state binding");
         const auto &next = body.nodes[region.nextStates[i]];
         require(next.shape == input.shape && next.dtype == input.dtype, "next-state type changed");
@@ -184,6 +212,8 @@ KernelBody loopBody(const Program &p, Launch &launch) {
     for (size_t i = 0; i < region.stateInputs.size(); ++i) {
         const DType stateWidth = body.nodes[region.stateInputs[i]].dtype;
         ScalarExpr next        = values.at(region.nextStates[i]);
+        if (region.countedWhile && i == region.countedWhile->counterState)
+            next = ScalarExpr::incrementI64(next);
         if (next.type() != stateWidth)
             next = ScalarExpr::cast(stateWidth, next);
         iteration.push_back(ScalarBinding{"k_next" + std::to_string(i), next});
@@ -195,7 +225,16 @@ KernelBody loopBody(const Program &p, Launch &launch) {
                 ScalarExpr::symbol(
                     "k_next" + std::to_string(i),
                     body.nodes[region.stateInputs[i]].dtype)});
-    if (!region.domain.empty())
+    if (region.countedWhile) {
+        const auto &counted = *region.countedWhile;
+        laneBody.push_back(
+            While{
+                ScalarPredicate{
+                    ScalarCompare::Less,
+                    values.at(region.stateInputs[counted.counterState]),
+                    values.at(region.captureInputs[counted.limitCapture])},
+                std::move(iteration)});
+    } else if (!region.domain.empty())
         laneBody.push_back(
             Loop{
                 "k_iteration",
@@ -204,11 +243,15 @@ KernelBody loopBody(const Program &p, Launch &launch) {
                 1,
                 std::move(iteration)});
     require(launch.outputs.size() == region.stateInputs.size(), "launch result arity");
-    for (size_t i = 0; i < launch.outputs.size(); ++i)
+    for (size_t i = 0; i < launch.outputs.size(); ++i) {
+        const bool counter = region.countedWhile && i == region.countedWhile->counterState;
         laneBody.push_back(
             Store{
-                {launch.outputs[i], lane, Predicate(true)},
+                {launch.outputs[i],
+                 counter ? IndexExpr(0) : lane,
+                 counter ? Predicate::equal(lane, IndexExpr(0)) : Predicate(true)},
                 ScalarExpr::symbol("k_loop_input" + std::to_string(i), root.results[i].dtype)});
+    }
     launch.blockX = root.dtype == DType::F64 ? 1 : 256;
     launch.gridX  = static_cast<unsigned>(
         std::clamp<size_t>((elements(root.shape) + launch.blockX - 1) / launch.blockX, 1, 65535));

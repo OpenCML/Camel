@@ -116,15 +116,30 @@ ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     };
     Transition selected{std::vector<bool>(ports.size())};
     selected.inputs[ordinal] = true;
-    for (size_t remaining = region.domain.size(); remaining;) {
-        if (remaining & 1)
-            selected = advance(selected);
-        remaining >>= 1;
-        if (remaining) {
-            std::vector<Transition> squared;
-            for (const auto &transition : transitions)
-                squared.push_back(advance(transition));
-            transitions = std::move(squared);
+    if (region.countedWhile) {
+        // The count is a device value. Account for zero rounds and every round
+        // that can run, as well as the two inputs that control termination.
+        selected.inputs[region.countedWhile->counterState]          = true;
+        selected.inputs[states + region.countedWhile->limitCapture] = true;
+        for (;;) {
+            auto expanded = advance(selected);
+            for (size_t port = 0; port < ports.size(); ++port)
+                expanded.inputs[port] = expanded.inputs[port] || selected.inputs[port];
+            if (expanded.inputs == selected.inputs && expanded.relaxed == selected.relaxed)
+                break;
+            selected = std::move(expanded);
+        }
+    } else {
+        for (size_t remaining = region.domain.size(); remaining;) {
+            if (remaining & 1)
+                selected = advance(selected);
+            remaining >>= 1;
+            if (remaining) {
+                std::vector<Transition> squared;
+                for (const auto &transition : transitions)
+                    squared.push_back(advance(transition));
+                transitions = std::move(squared);
+            }
         }
     }
     ValueDependencies result{.relaxed = selected.relaxed};

@@ -661,6 +661,20 @@ static const runtime::Program *outlineRegionsAttempt(
         // the diagnostics rather than running part of the program somewhere else.
         for (auto *graph : graphs) {
             const auto &analysis = analyses.at(graph);
+            std::vector<bool> ownedByDeviceWhile(graph->nodeCount());
+            for (const auto &region : analysis.regions) {
+                if (!regionInScope(*graph, region))
+                    continue;
+                for (const auto member : region.members) {
+                    if (graph->node(static_cast<rt::gc_node_ref_t>(member))->kind !=
+                        rt::GCNodeKind::Loop)
+                        continue;
+                    const rt::LoopView loop(*graph, static_cast<rt::gc_node_ref_t>(member));
+                    if (loop.kind() == core::LoopKind::While)
+                        for (const auto inner : loop.regionNodes())
+                            ownedByDeviceWhile[inner] = true;
+                }
+            }
             for (rt::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
                 if (graph->node(id)->kind != rt::GCNodeKind::Oper)
                     continue;
@@ -700,6 +714,10 @@ static const runtime::Program *outlineRegionsAttempt(
                              origin});
                     continue;
                 }
+                // The accepted While owns its condition and increment. Those nodes are
+                // implemented by the loop's control flow, without standalone device lowerings.
+                if (ownedByDeviceWhile[id])
+                    continue;
                 if (analysis.runtimeShape)
                     continue;
                 if (std::ranges::find(analysis.hostShapeNodes, id) != analysis.hostShapeNodes.end())

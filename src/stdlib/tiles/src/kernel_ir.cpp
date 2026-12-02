@@ -124,6 +124,12 @@ void validateBlock(
                         s.condition);
                     validateBlock(kernel, s.body, scope, uniform && u, winningFault);
                     validateBlock(kernel, s.otherwise, scope, uniform && u, winningFault);
+                } else if constexpr (std::is_same_v<T, While>) {
+                    scalar(s.condition.lhs, scope);
+                    scalar(s.condition.rhs, scope);
+                    (void)s.condition.cuda();
+                    // A mutable scalar predicate does not prove block convergence.
+                    validateBlock(kernel, s.body, scope, false, winningFault);
                 } else if constexpr (std::is_same_v<T, CheckedIndex>) {
                     scalar(s.value, scope);
                     require(
@@ -235,6 +241,10 @@ void printBlock(std::ostream &out, const KernelBody &kernel, const Block &block)
                         printBlock(out, kernel, s.otherwise);
                     }
                     out << "}\n";
+                } else if constexpr (std::is_same_v<T, While>) {
+                    out << "while(" << s.condition.cuda() << "){\n";
+                    printBlock(out, kernel, s.body);
+                    out << "}\n";
                 } else if constexpr (std::is_same_v<T, CheckedIndex>) {
                     const auto value = s.value.cuda();
                     out << "if((" << value << ")>=0LL&&(" << value << ")<" << s.extent << "LL){\n";
@@ -288,7 +298,9 @@ void controlKinds(const Block &block, ControlKinds &kinds) {
                     kinds.returns = true;
                 else if constexpr (std::is_same_v<T, Barrier>)
                     kinds.barriers = true;
-                else if constexpr (std::is_same_v<T, Loop> || std::is_same_v<T, Conditional>)
+                else if constexpr (
+                    std::is_same_v<T, Loop> || std::is_same_v<T, While> ||
+                    std::is_same_v<T, Conditional>)
                     controlKinds(s.body, kinds);
                 if constexpr (std::is_same_v<T, Conditional>)
                     controlKinds(s.otherwise, kinds);

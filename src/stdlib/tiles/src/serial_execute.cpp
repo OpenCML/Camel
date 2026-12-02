@@ -134,6 +134,11 @@ class Thread {
         }
     }
 
+    void execute(const While &s) {
+        while (!returned && s.condition.evaluate(bindings()))
+            block(s.body);
+    }
+
     void execute(const Conditional &s) {
         const bool taken = std::visit(
             [&](const auto &condition) {

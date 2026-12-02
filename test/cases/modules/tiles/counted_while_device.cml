@@ -1,0 +1,16 @@
+import { reshape } from tensor
+
+#gpu
+func advance(x: f32[3], start: int, limit: int) => (f32[3], int) {
+    return loop value = x, round = start while round < limit do (value + value, round + 1)
+}
+
+func main(start: int, first: int, second: int) sync {
+    let x = reshape<[3]>([1.0, -2.0, 0.5] as f32[])
+    let a = advance(x, start, first)
+    println(a.0)
+    println(a.1)
+    let b = advance(x, start, second)
+    println(b.0)
+    println(b.1)
+}

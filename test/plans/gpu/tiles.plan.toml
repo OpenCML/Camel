@@ -1340,6 +1340,29 @@ expect_stdout_contains = ["std::nvm: LOOP", "std::fvm: LOOP", "std::jit: LOOP", 
 timeout_ms = 180000
 
 [[tests]]
+name = "counted_while_device"
+desc = "Runtime i64 bounds drive five rounds and zero rounds of the same device recurrence. Each call launches once and only final state is downloaded."
+kind = "behavior"
+case = "../../cases/modules/tiles/counted_while_device.cml"
+args = ["--devices", "0", "--arg", "start=9007199254740993", "--arg", "first=9007199254740998", "--arg", "second=9007199254740992", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["tiles:exec_block", "[32.0, -64.0, 16.0]\n9007199254740998\n[1.0, -2.0, 0.5]\n9007199254740993"]
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const { device_work: work } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert(work.kernels === 2 && work.compiles === 1, JSON.stringify(work))
+    assert(work.to_host_bytes === 40 && work.to_device_bytes <= 56, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "loop_boundaries_faults_permissions"
 kind = "behavior"
 tool = "python"

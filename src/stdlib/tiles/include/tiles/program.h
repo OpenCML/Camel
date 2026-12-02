@@ -134,11 +134,18 @@ struct Program {
 // outer Node.inputs (state first, captures afterwards); each lane retains its own state.
 // All next-state values are computed before any current state is updated.
 struct LoopRegion {
+    struct CountedWhile {
+        size_t counterState; // Index into stateInputs.
+        size_t limitCapture; // Index into captureInputs.
+    };
     Program body;
     std::vector<int64_t> domain;
     std::vector<size_t> stateInputs;
     std::vector<size_t> captureInputs;
     std::vector<size_t> nextStates;
+    // The matched signed counter is advanced by one when below the bound. Its
+    // nextStates entry forwards the counter port; the loop control advances it.
+    std::optional<CountedWhile> countedWhile;
 };
 
 size_t elements(const Shape &shape);

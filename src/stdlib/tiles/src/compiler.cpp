@@ -33,6 +33,7 @@
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
+#include "src/stdlib/transforms/node_operator.h"
 #include "tiles/device.h"
 #include "tiles/internal/access.h"
 #include "tiles/internal/adam_decomposition.h"
@@ -41,6 +42,7 @@
 #include "tiles/internal/dtype_map.h"
 #include "tiles/internal/kernel_ir.h"
 #include "tiles/internal/lowering.h"
+#include "tiles/internal/placement.h"
 #include "tiles/internal/resident_block.h"
 #include "tiles/program.h"
 #include <algorithm>
@@ -927,39 +929,109 @@ class Compiler {
             .attributes = {std::bit_cast<int64_t>(number)},
             .dtype      = DType::F64};
     }
+    struct CountedWhileGraph {
+        size_t counter;
+        rt::gc_node_ref_t limit, increment;
+    };
+    static std::optional<CountedWhileGraph>
+    countedWhileOf(const rt::GCGraph &graph, const rt::LoopView &view) {
+        if (view.kind() != core::LoopKind::While || view.stateCount() < 2 || view.collectionCount())
+            return std::nullopt;
+        const auto &table     = core::OperatorTable::instance();
+        const auto operandsOf = [&](rt::gc_node_ref_t ref, std::string_view uri) {
+            const auto *node = graph.node(ref);
+            if (!node || node->kind != rt::GCNodeKind::Oper ||
+                graph.nodeBodyAs<rt::GCOperBody>(ref)->oper != table.lookup(uri) ||
+                !graph.withInputsOf(ref).empty())
+                return std::span<const rt::gc_node_ref_t>{};
+            return graph.normInputsOf(ref);
+        };
+        const auto compare = operandsOf(view.condResult(), ":op/lt_l");
+        if (compare.size() != 2 || graph.node(compare[1])->dataType() != ty::Type::Int64())
+            return std::nullopt;
+        const auto captures = view.externalInputs(false);
+        if (std::ranges::find(captures, compare[1]) == captures.end())
+            return std::nullopt;
+        const auto next = transforms::fillPayloadOf(graph, view.nextState());
+        if (!next || next->fillKind != rt::GCFillKind::Tuple || next->size() != view.stateCount())
+            return std::nullopt;
+        if (std::ranges::any_of(view.regionNodes(), [&](rt::gc_node_ref_t inner) {
+                return placementOf(graph.view(), inner).fact == "cpu" ||
+                       !graph.view().predecessors(inner, camel::graph::EdgeKind::Wait).empty();
+            }))
+            return std::nullopt;
+        size_t counter = SIZE_MAX;
+        for (size_t i = 0; i < view.stateCount(); ++i) {
+            auto *type = view.stateType(i);
+            if (view.condStateParam(i) == compare[0] && type == ty::Type::Int64()) {
+                counter = i;
+                continue;
+            }
+            const auto facts = tensor::tensorFactsOf(type);
+            if (!deviceArrayType(type) || facts.dtype != ty::TypeCode::Float32 ||
+                !facts.isStaticShape())
+                return std::nullopt;
+            const auto shape = tensor::extentsOf(*facts.shape);
+            if (shape.empty() || !elements(shape))
+                return std::nullopt;
+        }
+        if (counter == SIZE_MAX)
+            return std::nullopt;
+        for (size_t i = 0; i < next->size(); ++i) {
+            if (next->slotOf(i) != static_cast<rt::gc_slot_idx_t>(counter))
+                continue;
+            const auto increment = operandsOf(next->values[i], ":op/add_l");
+            if (increment.size() != 2 || increment[0] != view.bodyStateParam(counter) ||
+                graph.node(increment[1])->dataType() != ty::Type::Int64() ||
+                graph.view().constantOf(increment[1]) != td::toSlot(int64_t{1}))
+                return std::nullopt;
+            checkAttributeFates(graph, view.condResult());
+            checkAttributeFates(graph, next->values[i]);
+            return CountedWhileGraph{counter, compare[1], next->values[i]};
+        }
+        return std::nullopt;
+    }
     Value loop(Frame &frame, rt::gc_node_ref_t id) {
         const rt::LoopView view(*frame.graph, id);
         // The body's effects are the `core.regionEffects` fact at the loop that owns the region: a
         // region is not an anchor of its own, and this must not compute a copy of the answer.
         const rt::fact::RegionEffects regions =
             rt::fact::regionEffectsOf(facts, *runtimeProgram, *frame.graph, id);
-        if (view.kind() != core::LoopKind::For || view.stateCount() == 0 ||
-            view.collectionCount() || !regions.body.pure())
+        const auto counted = countedWhileOf(*frame.graph, view);
+        if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
+            view.collectionCount() || !regions.body.pure() || (counted && !regions.cond.pure()))
             throw UnsupportedComputation("tiles requires a pure static For loop");
         // The body is a region of the graph that has the node.
         auto *body = frame.graph;
-        const rt::fact::Anchor anchors[]{
-            {runtimeProgram, frame.graph, id},
-            {runtimeProgram, body, *view.bodyElementParam()}};
-        const auto domain =
-            facts.obtain<rt::fact::LoopDomain>(rt::fact::coreKinds().loopDomain, anchors);
-        if (!domain || !domain->extent || *domain->extent < 0 ||
-            body->node(*view.bodyElementParam())->dataType()->code() != ty::TypeCode::Int64)
-            throw UnsupportedComputation("tiles loop requires a static int[] domain");
-        auto values = integerList(eval(frame, *view.iterable()));
-        if (!values || !std::holds_alternative<std::vector<int64_t>>(*values))
-            throw UnsupportedComputation("tiles loop requires exact static int[] values");
         auto region    = std::make_shared<LoopRegion>();
-        region->domain = std::get<std::vector<int64_t>>(std::move(*values));
-        if (region->domain.size() != static_cast<size_t>(*domain->extent))
-            throw std::runtime_error("core loop domain disagrees with static array");
+        if (!counted) {
+            const rt::fact::Anchor anchors[]{
+                {runtimeProgram, frame.graph, id},
+                {runtimeProgram, body, *view.bodyElementParam()}};
+            const auto domain =
+                facts.obtain<rt::fact::LoopDomain>(rt::fact::coreKinds().loopDomain, anchors);
+            if (!domain || !domain->extent || *domain->extent < 0 ||
+                body->node(*view.bodyElementParam())->dataType()->code() != ty::TypeCode::Int64)
+                throw UnsupportedComputation("tiles loop requires a static int[] domain");
+            auto values = integerList(eval(frame, *view.iterable()));
+            if (!values || !std::holds_alternative<std::vector<int64_t>>(*values))
+                throw UnsupportedComputation("tiles loop requires exact static int[] values");
+            region->domain = std::get<std::vector<int64_t>>(std::move(*values));
+            if (region->domain.size() != static_cast<size_t>(*domain->extent))
+                throw std::runtime_error("core loop domain disagrees with static array");
+        }
         Compiler nested(facts, runtimeProgram, context_);
         nested.active = active;
         std::vector<Value> initials, states, captures;
         std::vector<size_t> inputs;
         const auto bind = [&](const Value &tree, std::vector<size_t> &ports) {
             auto bindLeaf = [&](const Value &value) {
-                inputs.push_back(materialize(value, "loop state or capture"));
+                const bool integerConstant = counted && value.type == ty::Type::Int64() &&
+                                             value.tensor == SIZE_MAX && value.constant &&
+                                             std::holds_alternative<int64_t>(*value.constant);
+                inputs.push_back(
+                    integerConstant ? append(constantNode(value))
+                                    : materialize(value, "loop state or capture"));
                 auto parameter = nested.placeholder(value.type);
                 ports.push_back(parameter.tensor);
                 return parameter;
@@ -978,14 +1050,20 @@ class Compiler {
         const std::vector<rt::gc_node_ref_t> outerRefs = view.externalInputs(false);
         for (auto ref : outerRefs) {
             const auto outer = eval(frame, ref);
+            if (counted && counted->limit == ref)
+                region->countedWhile =
+                    LoopRegion::CountedWhile{counted->counter, region->captureInputs.size()};
             captures.push_back(bind(outer, region->captureInputs));
         }
         // One activation is lowered once. The device loop carries the recurrence;
         // Compiler::call is never repeated according to the domain's trip count.
         Frame activation{.graph = body};
-        activation.values.emplace(
-            *view.bodyElementParam(),
-            Value{.type = body->node(*view.bodyElementParam())->dataType(), .loopElement = true});
+        if (const auto element = view.bodyElementParam())
+            activation.values.emplace(
+                *element,
+                Value{.type = body->node(*element)->dataType(), .loopElement = true});
+        if (counted)
+            activation.values.emplace(counted->increment, states[counted->counter]);
         for (size_t i = 0; i < states.size(); ++i)
             activation.values.emplace(view.bodyStateParam(i), states[i]);
         for (size_t c = 0; c < captures.size(); ++c)
@@ -1006,7 +1084,8 @@ class Compiler {
         }
         region->body         = std::move(nested.program);
         region->body.outputs = region->nextStates;
-        const auto &source   = program.nodes[inputs.front()];
+        const size_t firstArray = counted && counted->counter == 0 ? 1 : 0;
+        const auto &source      = program.nodes[inputs[firstArray]];
         Node node{
             .op     = "loop",
             .shape  = source.shape,
@@ -1016,12 +1095,27 @@ class Compiler {
             if (node.results.size() == region->stateInputs.size())
                 break;
             const auto &value = program.nodes[input];
-            if (value.shape != node.shape || value.dtype != node.dtype)
+            const bool counter = counted && counted->counter == node.results.size();
+            if (!counter && (value.shape != node.shape || value.dtype != node.dtype))
                 throw UnsupportedComputation(
                     "tiles loop states require identical lane domains and dtypes");
             node.results.push_back({value.shape, value.dtype});
         }
         node.loop = std::move(region);
+        if (counted) {
+            const auto &control = node.loop->countedWhile.value();
+            const auto counter  = node.loop->stateInputs.at(control.counterState);
+            const auto limit    = node.loop->captureInputs.at(control.limitCapture);
+            for (size_t n = 0; n < node.loop->body.nodes.size(); ++n) {
+                const auto &value = node.loop->body.nodes[n];
+                if ((value.dtype == DType::I64 && n != counter && n != limit) ||
+                    std::ranges::find(value.inputs, counter) != value.inputs.end() ||
+                    std::ranges::find(value.inputs, limit) != value.inputs.end())
+                    throw UnsupportedComputation(
+                        "tiles counted while requires tensor updates independent of the counter "
+                        "and bound");
+            }
+        }
         // A legal graph outside the subset the initial lanes handle remains a CPU region.
         // Structural/contract validation below still reports actual malformed IR.
         for (const auto &value : node.loop->body.nodes) {
@@ -1030,7 +1124,8 @@ class Compiler {
                                    op == "cast_f32" || op == "cast_f64" || op == "scalar_add" ||
                                    op == "scalar_sub" || op == "scalar_mul" || op == "scalar_div" ||
                                    op == "scalar_neg" || elementwise(op);
-            if (!supported || value.loop || (!value.shape.empty() && value.shape != node.shape) ||
+            if (!supported || value.loop || (counted && op == "scalar_div") ||
+                (!value.shape.empty() && value.shape != node.shape) ||
                 (elementwise(op) && !kernel::canonicalPointwise(node.loop->body, value)) ||
                 (op == "input" && !value.data.empty() && !value.shape.empty()))
                 throw UnsupportedComputation(
@@ -2753,7 +2848,8 @@ std::string loopEligibility(
         Compiler compiler(facts, &program, program.context());
         Frame frame{.graph = const_cast<rt::GCGraph *>(&graph)};
         const rt::LoopView view(graph, id);
-        if (view.kind() != core::LoopKind::For || view.stateCount() == 0 || view.collectionCount())
+        if ((view.kind() != core::LoopKind::For && view.kind() != core::LoopKind::While) ||
+            view.stateCount() == 0 || view.collectionCount())
             return "unsupported_loop_form";
         for (size_t i = 0; i < view.stateCount(); ++i) {
             const auto ref = view.initialState(i);
