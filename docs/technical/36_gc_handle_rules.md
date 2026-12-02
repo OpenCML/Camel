@@ -392,7 +392,7 @@ here and left to the standard-library work:
 | `--gc-check poison` | Safepoint poisoning. Turns the generational collector on; **every safepoint moves every young object** (nothing is promoted by age) and overwrites the memory the objects left with the address of an unreadable page. The addresses are not handed out again while room remains above them. A stale pointer faults in that page on its first virtual call or on the first use of a reference read through it, and the process ends with `[camel] GC poison: a pointer to a Camel object was used after a safepoint moved the object` (exit code 134). With `--gc-check verify=both` a stale reference in a root or in an object is reported with its path before it is used |
 | `std::gc::poison` | White-box self-test of the mode |
 | `--gc promotion_age= n` | Survivals before promotion (default 4). 1 promotes everything at once: the setting that shows missing write barriers |
-| `--gc large_threshold_kb= n`, `--gc nursery_mb= n` | Size above which an object is born old (4 KB with mark-sweep, 64 KB with the generational collector) and size of the birth space (4 MB). A small threshold makes ordinary arrays be born old, which is what the tests of such objects need |
+| `--gc large_threshold_kb= n`, `--gc nursery_mb= n` | Size above which an object is born old (4 KB with mark-sweep, 64 KB with the generational collector) and size of the birth space (64 MB). A small threshold makes ordinary arrays be born old, which is what the tests of such objects need |
 | `--gc-check verify`, `--gc-stress` | Heap verification and forced collections (`24_gc_verification_guide.md`) |
 | `CAMEL_TEST_TIMEOUT_SCALE=n` | Multiplies the timeouts of the test runner, for running whole plans under these modes |
 | `[[sweeps]]` in a plan | Runs the tests of other plans again under an environment (`docs/test-plans.md`); `mm.gc_poison_sweep` does it for poisoning |
@@ -415,3 +415,4 @@ a stale pointer that is never used again; code that no test runs.
   (`lib/json/value.h`: a kind and a payload whose type the kind fixes, traced like a
   function value or a tensor), and a commit refuses a graph with an undetermined type.
 - **Whether the generational collector becomes the default.** `--gc kind=generational` 可用；默认仍是标记-清除。
+

@@ -54,7 +54,7 @@
 - `--gc kind=<collector>`：运行时值的回收器：`generational`（默认；分代，年轻对象会被复制）或 `mark-sweep`（对象地址不变）。详见英文版 `docs/cli.md` 的 "The collector" 一节  
 - `--spaces block_mb=<megabytes>`：数据块空间的上限（默认 2048 MB，取值 1 到 2^20 MB）；它只防范失控的分配，最后一个持有者消失时块的内存立即归还  
 - `--gc graph_mb=<megabytes>`：图空间比上次回收后多出这么多时要求回收（默认 64）  
-- `--gc nursery_mb=<megabytes>,promotion_age=<n>,large_threshold_kb=<kilobytes>,large_budget_mb=<megabytes>,growth_percent=<n>,heap_limit_mb=<megabytes>`：回收器的尺寸，在堆存在之前读入：初生空间（默认 4 MB）、晋升前存活的次回收次数（默认 4）、多大算大对象（generational 默认 64 KB，mark-sweep 4 KB）、两次回收之间允许的大对象字节（默认 4 MB）、该空间的增长比例（默认 100%）、堆上限（默认无）。每一项做什么见“回收器”一节  
+- `--gc nursery_mb=<megabytes>,promotion_age=<n>,large_threshold_kb=<kilobytes>,large_budget_mb=<megabytes>,growth_percent=<n>,heap_limit_mb=<megabytes>`：回收器的尺寸，在堆存在之前读入：初生空间（默认 64 MB）、晋升前存活的次回收次数（默认 4）、多大算大对象（generational 默认 64 KB，mark-sweep 4 KB）、两次回收之间允许的大对象字节的地板（默认 64 MB）、该空间在地板之上的增长比例（默认 400%）、堆上限（默认无）。每一项做什么见“回收器”一节  
 - `--spaces segment_kb=<kilobytes>,meta_mb=<megabytes>,graph_mb=<megabytes>,perm_mb=<megabytes>`：每个可增长空间的第一个段（段小则小程序也会增长它们），以及 meta、graph、permanent 三个空间的上限；空间用尽时以 `RuntimeDiag::MemoryExhausted` 停下，并指出能抬高它的选项  
 - `--gc-stress <kind=...,alloc=...,safepoint=...>`、`--gc-check <moves,poison,verify=...,config,mark>`：在压力下回收、读回收器：`kind=minor|major|both` 指定回收种类，`alloc=N` 每 N 次分配回收一次，`safepoint=N` 每 N 个安全点回收一次；`moves` 逐行打印移动的对象，`poison` 在每个安全点覆写 from 空间，`verify=before|after|both` 在回收前后检查不变式，`config` 启动时打印解析后的配置，`mark` 把记账清掉的标记与整个图空间比对  
 - `--coll <leaf=...,fanout=...,pad=...,validate=...>`：`Map`/`Set` 树的宽度，在第一个集合建立之前读入：每个叶子的条目数（默认 64；0 表示所有集合都是一个有序数组）、每个分支的孩子数（默认 64）、`pad=off` 让根以下的表按内容分配、`validate=on` 检查每个操作返回的表  
