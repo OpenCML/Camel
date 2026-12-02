@@ -4702,7 +4702,7 @@ d13c4f50c8a48d7a ok test/cases/perf/fusion_step.cml
 00571c551ef03c60 ok test/cases/perf/gemm_canonical_shapes.cml
 9c25b0c577457bc8 ok test/cases/perf/gemm_threads_curve.cml
 6f4c4ad7676d0c68 ok test/cases/perf/mlp_step.cml
-3cdfe191e28aac42 ok test/cases/perf/transformer_step.cml
+75f21343238a81cd ok test/cases/perf/transformer_step.cml
 b70ed975fed5efb5 ok test/cases/perf/gc/alloc_small.cml
 7d04bdabccb32ffe ok test/cases/perf/gc/build_tree.cml
 437603e0019d550f ok test/cases/perf/gc/fib.cml
