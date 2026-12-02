@@ -1,0 +1,16 @@
+// An arm of a branch that calls a function value yields the call's answer, which the lift carries as
+// the pair `(value, tangent)` of the call and reads through its two halves. The arm's result is the
+// pair of the *value half* and the tangent: a pair built from the call itself held a pair where the
+// value goes, and the value printed as garbage while the tangent was right.
+import { jvp } from transforms
+
+func main() sync {
+    let f = func (x: float) {
+        let square = func (y: float) { y * y }
+        if x > 1.0 then square(x) else square(5.0)
+    }
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    'value {:.1f} tangent {:.1f}'->format<value, tangent>->println
+    let (other, other_tangent) = jvp(f)(0.5, 1.0)
+    'value {:.1f} tangent {:.1f}'->format<other, other_tangent>->println
+}

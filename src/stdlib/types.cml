@@ -239,6 +239,16 @@ export type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>
 /// @example is_same::<ValueAndGradientAndAux<<w: float> (x: float) => (float, int)>, <w: float> (x: float) => ((float, int), float)>()    // true
 export type ValueAndGradientAndAux<F> = ValueAndGradient<F>
 
+/// The auxiliary member of a result that is the pair `(value, aux)`: its second member.
+/// @example is_same::<AuxOf<(float, int)>, int>()    // true
+export type AuxOf<T>
+
+/// The gradient and the auxiliary value of a function whose result is `(value, aux)`:
+/// `(gradient, aux)`, JAX's `grad(f, has_aux=True)` -- the shape of `Gradient<F>` with the auxiliary
+/// value handed back beside it.
+/// @example is_same::<GradientAndAux<<w: float> (x: float) => (float, int)>, <w: float> (x: float) => (float, int)>()    // true
+export type GradientAndAux<F> = <...WithOf<F>>(...ParamsOf<F>) => (Tangent<FirstOf<WithOf<F>>>, AuxOf<ResultOf<F>>)
+
 /// The turn of a forward transform into a reverse one, as a function's own type: `vjp(f)` is a
 /// function of `f`'s parameters that answers the value and the pullback, and it takes `f`'s `with`
 /// parameters as `f` does: a transform differentiates the
@@ -247,19 +257,22 @@ export type ValueAndGradientAndAux<F> = ValueAndGradient<F>
 /// @example is_same::<Vjp<(x: float) => float>, <...WithOf<(x: float) => float>> (x: float) => (float, Pullback<(x: float) => float>)>()    // true
 export type Vjp<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>)
 
-/// The forward transform's type: the parameters of `f` and their tangents, then the value and its
-/// tangent (`jvp(f)(2.0, 1.0)` is `f(2.0)` and `df` in the direction 1).
-///
-/// **This declaration is the contract**: the build
-/// makes the declared type, and no declaration is approximate. The order written above is "all the
-/// parameters, then all their tangents"; the build today pairs each parameter with its tangent as it
-/// goes (`lib/transforms/jvp.cpp#jvpSignature`), and gives a parameter with no tangent space one
-/// place only. That difference is a **missing capability of the type-bundle splice** -- the exact shape
-/// needs an interleaving operation `(...A, ...B)` cannot express -- so the declaration is to be made
-/// exact when the splice can write it, and the gap is a defect of the declaration layer, not a
-/// licence to call the declaration approximate.
+/// The forward transform's type: the function `jvp(f)` is. It takes `f`'s `with` list, the parameters
+/// of `f` and then their tangents, and answers the pair `(value, tangent)` (`jvp(f)(2.0, 1.0)` is
+/// `f(2.0)` and `df` in the direction 1). A rule set decides the shape of a lifted signature, so this
+/// type is answered by the transforms module -- the same function that builds `jvp(f)` -- and it is
+/// known where that module is loaded: it is the one definition of what `jvp` returns, and a result
+/// that holds a function lifts member by member.
+/// @example-context import { jvp } from transforms
 /// @example is_same::<Jvp<(x: float) => float>, (x: float, d: float) => (float, float)>()    // true
-export type Jvp<F> = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => (ResultOf<F>, Tangent<ResultOf<F>>)
+export type Jvp<F>
+
+/// The batching transform's type: every parameter and the result take one dimension of unknown length
+/// in front (`RowsOf`), so `f: (f32) => f32` batches to `(f32[]) => f32[]`. Answered by the
+/// transforms module, like `Jvp<F>`.
+/// @example-context import { vmap } from transforms
+/// @example is_same::<Vmap<(x: f32) => f32>, (xs: f32[]) => f32[]>()    // true
+export type Vmap<F>
 
 /// The transpose of a linear function: the cotangent of the result, and one cotangent per parameter
 /// of `f`.
@@ -279,14 +292,9 @@ export type Jvp<F> = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => 
 /// its zero, a constant for a scalar and `zeros_like` of the value the cut carried for an array --
 /// and a value a law reads of it rides in the residual too.
 ///
-/// One kind of parameter stands **before** the cotangent as an ordinary argument, and this alias
-/// cannot spell it: a parameter whose **value a law's right side really reads** (design
-/// principles 9.9): `transpose(read_outer)`'s member takes `x`'s value as a port *and*
-/// answers `x`'s cotangent, so that parameter stands in both halves of the shape. Written here as
-/// `(...ValueParamsOf<F>, ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)` if the splice could
-/// state it; until it can, a member built with such a port takes one port more than this alias
-/// promises, and the operator refuses it by name (`parameter-value-not-promised`,
-/// `src/stdlib/transforms/transpose/entry.cpp`) instead of calling it with one argument too few.
+/// A parameter whose value a law's right side reads is a residual of `vjp`'s split, not a parameter
+/// of the transposed function: the transposed function is linear in its parameters (design 4.3), and
+/// `transpose` refuses by name (`parameter-value-not-promised`) a function that reads one.
 /// @example is_same::<Transpose<(x: float) => float>, (ct: float) => (float,)>()    // true
 export type Transpose<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)
 
