@@ -338,7 +338,7 @@ class EdgeChecker {
         if (node == nullptr || funcType == nullptr || !funcType->hasExitType()) {
             return;
         }
-        camel::core::type::Type *declared = funcType->exitType();
+        camel::core::type::Type *declared = funcType->loweredExitType();
         camel::core::type::Type *actual   = node->dataType();
         if (declared == nullptr || actual == nullptr || declared->equals(actual)) {
             return;
@@ -968,7 +968,7 @@ class EdgeChecker {
                 return;
             }
         }
-        Type *yielded  = call->exitType();
+        Type *yielded  = call->loweredExitType();
         Type *declared = node.dataType();
         if (declared == nullptr || yielded == nullptr || compatible(yielded, declared)) {
             return;

@@ -52,14 +52,14 @@ expect_stdout_exact = "100\n"
 
 [[tests]]
 name = "load.recursive_late_local_var"
-desc = "A recursive function uses a variable it captured only after it calls itself: the call was ordered among the uses of the variables known at that moment, so it could not pass it, and the report locates the use and names the value and the function -- once, because the next use of the value fails the same way."
+desc = "A recursive function uses a variable it captured only after it made a value of itself: that value holds the captures the function had then, so it could not take the new one, and the report locates the use and names the value and the function -- once, because the next use of the value fails the same way."
 kind = "negative"
 case = "../../../cases/compile/module_load/recursive_late_local_var.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::CaptureAfterRecursiveCall"
-expect_diagnostic_line = 12
-expect_diagnostic_column = 9
+expect_diagnostic_line = 14
+expect_diagnostic_column = 20
 expect_output_contains = ["The function 'walk' uses 'count' only after it is called in its own recursion"]
 verify_script = """
 ({ input, assert }) => {

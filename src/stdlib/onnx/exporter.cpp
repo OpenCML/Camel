@@ -292,8 +292,6 @@ class Evaluator {
     /// model-dependent number, refused otherwise.
     Value evalCast(Activation &act, gc_node_ref_t ref, Value src);
     Value evalOper(Activation &act, gc_node_ref_t ref);
-    Value evalVariableRead(Activation &act, gc_node_ref_t ref);
-    Value variableValueAt(Activation &act, gc_node_ref_t cell, gc_node_ref_t at);
     Value applyOper(
         Activation &act, const std::string &uri, std::vector<Value> norm, type::Type *resultType,
         std::vector<Value> with = {});
@@ -537,50 +535,6 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
     return g.operatorOf(ref);
 }
 
-/// Reading a variable (`:var/get`) or storing into one (`=`, `+=`, ...).
-bool readsOrAssignsVariable(core::OperId id) {
-    // `:var/take` hands the variable's own value to an in-place form: reading it, in the same
-    // sense as `:var/get`, and subject to the same rule (only a local variable's content can be
-    // exported).
-    return id == core::oper::VarTake || core::oper::isVariableRead(id) ||
-           core::OperatorTable::instance().isAssignment(id);
-}
-
-/// The `:var/new` that declared the variable a version names. A read takes the version its last
-/// writer produced -- the write's own result, which is the cell -- so the chain of versions is
-/// followed through the writes down to the declaration: a write stores into the cell it was
-/// handed and holds it as its first normal input. `camel::runtime::kInvalidNodeRef` when the
-/// version is not a version of a variable of `g` itself: a `var` parameter is a port, a captured
-/// cell belongs to the closure's own graph, and what a branch's writes meet at is not a write.
-gc_node_ref_t declaringCellOf(const graph::GraphView &g, graph::NodeRef version) {
-    while (version != camel::runtime::kInvalidNodeRef) {
-        const core::OperId id = operIdOf(g, version);
-        if (id == core::oper::VarNew) {
-            return version;
-        }
-        if (!core::OperatorTable::instance().isAssignment(id)) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        const auto inputs = g.inputs(version, graph::PortGroup::Normal);
-        if (inputs.empty()) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        version = inputs.front();
-    }
-    return camel::runtime::kInvalidNodeRef;
-}
-
-/// A variable declared in `g` itself (`var v = e` is the operator `:var/new`): its content
-/// never leaves the function, so reads and assignments of it are not effects of the model. A
-/// read names the version its writer gave rather than the cell, so the version chain is walked
-/// back to the declaration.
-/// The in-place append a compound assignment to a local array writes: the table gives it a
-/// well-known id (`oper::AppendInPlace`), so a node is recognised by that id and the URI is left to
-/// the places that show a program what it wrote.
-camel::core::OperId appendInPlaceOper() {
-    return camel::core::oper::AppendInPlace;
-}
-
 /// `:struct/concat_arr`, interned once: the operator that joins two arrays end to end. This file
 /// recognises the operators that grow an array's length by id (design section 3.8, R10), so the
 /// one URI that has no compile-time id is spelled in this one place, at the table that gives it
@@ -598,109 +552,6 @@ camel::core::OperId concatArrOper() {
 bool growsArrayExtent(camel::core::OperId id) {
     return id == camel::core::oper::Append || id == camel::core::oper::AppendOwned ||
            id == concatArrOper();
-}
-
-bool isLocalVariable(const graph::GraphView &g, graph::NodeRef cell) {
-    return declaringCellOf(g, cell) != camel::runtime::kInvalidNodeRef;
-}
-
-/// An assignment operator, taken apart: `:op/assn[_T]` stores its operand; `:op/assn_<op>[_T]`
-/// (`+=`, `-=`, ...) stores `old <op> operand`, where `:op/<op>[_T]` is the binary operator.
-struct AssignmentKind {
-    bool isAssignment = false;
-    std::string binary; // empty for a plain assignment
-};
-
-AssignmentKind assignmentKindOf(std::string_view uri) {
-    if (!camel::core::isAssignmentUri(uri)) {
-        return {};
-    }
-    // Which operator a compound assignment follows is a fact of the kernel's name table, not of the
-    // spelling of this URI: `groupOf` answers the group the operator was declared in
-    // (`__assn_add__`) and `plainGroupOfCompoundAssignment` the plain group behind it (`__add__`).
-    // A plain write and the forms that name no operator (`assn_owned`, `assn_i`) answer empty,
-    // which is what the type suffix said before.
-    const std::string group = camel::core::OperatorTable::instance().groupOf(uri);
-    const std::optional<std::string_view> plain =
-        camel::core::plainGroupOfCompoundAssignment(group);
-    if (!plain || plain->size() <= 4) {
-        return {.isAssignment = true, .binary = {}};
-    }
-    // `__add__` -> `add`: the group name carries the operator, the type tag (`_l`, `_i`, ...) does
-    // not, so the tag is read off this URI and the plain operator is the one overload of that group
-    // whose URI ends with the same tag. Exactly one has to have it -- the two are one operator seen
-    // through a compound assignment -- and a group that answers none or several means the table and
-    // the lowering disagree, which is a defect rather than something to guess at.
-    const std::string_view inner = plain->substr(2, plain->size() - 4);
-const size_t at             = uri.rfind(inner);
-    const std::string_view tag =
-        at == std::string_view::npos ? std::string_view{} : uri.substr(at + inner.size());
-    std::string binary;
-    size_t matching = 0;
-    for (const std::string &form : camel::core::OperatorTable::instance().groupOperators(*plain)) {
-        if (form.size() >= tag.size() && form.compare(form.size() - tag.size(), tag.size(), tag) == 0) {
-            binary = form;
-            ++matching;
-        }
-    }
-    if (matching != 1) {
-        throw ExportError(
-            std::format(
-                "the operator a compound assignment follows is one operator of its group: {} of "
-                "the forms of '{}' end with '{}'",
-                matching, *plain, tag),
-            {}, 0, ExportError::Kind::Other);
-    }
-    return {.isAssignment = true, .binary = std::move(binary)};
-}
-
-/// Why a variable that is not local to the graph using it cannot be exported.
-constexpr const char *kOuterVariable =
-    "a variable is read or assigned outside the function that declares it (a var parameter, a "
-    "captured variable, a variable used in a branch arm): its content is state that an ONNX "
-    "model cannot hold; only a variable declared, read and assigned directly in one function "
-    "can be exported. Pass the value as an argument and return the new value instead";
-
-/// Why an exported function cannot grow an array in a variable (design principles 11.3).
-constexpr const char *kGrowingArray =
-    "an array variable is appended to (`acc = acc->append<v>`); an ONNX model holds no growing "
-    "arrays: compute the values as a tensor instead";
-
-/// Whether running `from` is a precondition of running `to` (data, control or sync edges).
-///
-/// The walk goes backwards, from `to` to its predecessors, because that is the direction the
-/// graph's tables have: the data and control predecessors are the node's own input runs, and the
-/// sync predecessors of the chain of a `sync` block are `syncPredsOf` (docs/design/effects/edges.cn.md
-/// 1.5). The sync edge is one of the orderings that make a run before another -- a read that
-/// follows the assignment written before it in the same block runs after it by that edge -- so a
-/// model whose variables are read and assigned in one `sync` block is exportable. (Forward, the
-/// graph has no `syncUsersOf`: the sync edges live in their own array, sorted by user.)
-bool runsBefore(const GCGraph *g, gc_node_ref_t from, gc_node_ref_t to) {
-    if (from == to) {
-        return false;
-    }
-    std::unordered_set<gc_node_ref_t> seen{to};
-    std::vector<gc_node_ref_t> work{to};
-    while (!work.empty()) {
-        const gc_node_ref_t ref = work.back();
-        work.pop_back();
-        if (ref == from) {
-            return true;
-        }
-        for (const auto preds : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
-            for (gc_node_ref_t pred : preds) {
-                if (seen.insert(pred).second) {
-                    work.push_back(pred);
-                }
-            }
-        }
-        for (const auto &edge : g->syncPredsOf(ref)) {
-            if (edge.user == ref && seen.insert(edge.pred).second) {
-                work.push_back(edge.pred);
-            }
-        }
-    }
-    return false;
 }
 
 /// Refuses when an impure operator is reachable from `root`'s exit through data, control or sync
@@ -728,47 +579,20 @@ void refuseEffectsOf(
             GCGraph *referenced = nullptr;
             if (n->kind == GCNodeKind::Oper) {
                 const auto *body = g->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-                // Declaring, reading and assigning a variable of the function itself is no
-                // effect of the model (evalVariableRead translates the reads).
-                const bool onLocalVariable =
-                    body->oper == core::oper::VarNew ||
-                    (readsOrAssignsVariable(body->oper) && !g->normInputsOf(ref).empty() &&
-                     isLocalVariable(g->view(), g->normInputsOf(ref).front()));
-                // An in-place form handed `:var/take` of a local variable changes only that
-                // variable's own array (design principles 11.3). The read of the variable
-                // translates or refuses that assignment with its own diagnostic
-                // (variableValueAt), so the form itself is not an effect of the model.
-                const bool inPlaceOnLocalVariable = [&] {
-                    if (!core::OperatorTable::instance().reusesOperand(body->uri())) {
-                        return false;
-                    }
-                    const auto norm = g->normInputsOf(ref);
-                    if (norm.size() != 1 || operIdOf(g->view(), norm.front()) != core::oper::VarTake) {
-                        return false;
-                    }
-                    const auto cell = g->normInputsOf(norm.front());
-                    return !cell.empty() && isLocalVariable(g->view(), cell.front());
-                }();
                 const std::string uri(body->uri());
-                // The simplification below expands macros (grad, with_grad, ...) and lowers a
-                // function's own variables, and the in-place forms over them, into operators the
-                // export translates (a training step updates its weights that way). Asked before
-                // the simplification has run, their verdict is therefore not written yet: a
-                // program that carries them is refused only if the simplified graph still does
-                // (defect A5's first attempt refused here and broke every exported training
-                // step, at 'autodiff:with_grad').
+                // The simplification below expands macros (grad, with_grad, ...) and lowers the
+                // in-place forms into operators the export translates (a training step updates its
+                // weights that way). Asked before the simplification has run, their verdict is
+                // therefore not written yet: a program that carries them is refused only if the
+                // simplified graph still does.
                 const bool lowerableBySimplification =
                     beforeSimplification &&
-                    (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri) ||
-                     readsOrAssignsVariable(body->oper) || body->oper == appendInPlaceOper());
-                if (!onLocalVariable && !inPlaceOnLocalVariable && !lowerableBySimplification &&
-                    core::OperatorTable::instance().effectOf(body->oper) != core::sem::Effect::Pure) {
+                    (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri));
+                if (!lowerableBySimplification && core::OperatorTable::instance().effectOf(
+                                                      body->oper) != core::sem::Effect::Pure) {
                     const uint64_t origin = g->nodeOrigin(ref);
                     const std::string what =
-                        readsOrAssignsVariable(body->oper) ? std::string(kOuterVariable)
-                        : body->oper == appendInPlaceOper()
-                            ? std::string(kGrowingArray)
-                            : std::format("impure operator '{}' cannot be exported", uri);
+                        std::format("impure operator '{}' cannot be exported", uri);
                     throw ExportError(
                         isSourceName(g->name()) ? std::format("in '{}': {}", g->name(), what)
                                                 : what,
@@ -4434,141 +4258,9 @@ std::optional<Value> Evaluator::foldConstantOper(
     return keep(result, resultType);
 }
 
-// A variable of the exported function. ONNX has no cells; a variable that lives and dies inside
-// one function is only a name for a sequence of values, so a read is translated as the value of
-// the assignment that reaches it (the declaration's initial value when none does). That is
-// decided from the graph: a read names the version its last writer produced, that version's cell
-// is the declaration, and the assignments of the variable that must run before the read form a
-// chain whose last element is the one read. Everything this cannot decide is refused: a
-// variable that comes from outside the function (its content is state outside the model), one
-// that a call, a branch arm or a closure receives, an assignment not ordered with the read.
-Value Evaluator::evalVariableRead(Activation &act, gc_node_ref_t ref) {
-    auto *g        = act.graph;
-    const auto inputs = g->normInputsOf(ref);
-    // What a read names is the version its last writer produced; the cell that version stores
-    // into is what the assignments reaching this read are enumerated from.
-    const gc_node_ref_t cell =
-        inputs.empty() ? camel::runtime::kInvalidNodeRef : declaringCellOf(g->view(), inputs.front());
-    if (cell == camel::runtime::kInvalidNodeRef) {
-        unsupported(act, kOuterVariable);
-    }
-    return variableValueAt(act, cell, ref);
-}
-
-/// The content of the local variable `cell` as the node `at` finds it: the value written by the
-/// last assignment that must run before `at`. A compound assignment (`+=`) writes the content it
-/// finds combined with its operand.
-Value Evaluator::variableValueAt(Activation &act, gc_node_ref_t cell, gc_node_ref_t at) {
-    auto *g = act.graph;
-    std::vector<gc_node_ref_t> before;
-    for (const auto users : {g->normOutputsOf(cell), g->withOutputsOf(cell)}) {
-        for (gc_node_ref_t user : users) {
-            if (user == at) {
-                continue;
-            }
-            const core::OperId id = operIdOf(g->view(), user);
-            if (core::oper::isVariableRead(id) || id == core::oper::VarTake) {
-                // A read, or the handover of the variable's own value to an in-place form,
-                // which changes only what the variable is then assigned.
-                continue;
-            }
-            if (!core::OperatorTable::instance().isAssignment(id) ||
-                g->normInputsOf(user).size() != 2 || g->normInputsOf(user).front() != cell) {
-                unsupported(
-                    act,
-                    "a variable of the exported function is passed to a call, a branch arm or "
-                    "a closure; only a variable that is read and assigned directly in one "
-                    "function can be exported");
-            }
-            if (runsBefore(g, user, at)) {
-                before.push_back(user);
-            } else if (!runsBefore(g, at, user)) {
-                unsupported(
-                    act,
-                    "an assignment of a variable is not ordered with a read of it, so the "
-                    "value the read sees is not determined by the graph");
-            }
-        }
-    }
-    if (before.empty()) {
-        return eval(act, g->normInputsOf(cell).front());
-    }
-    for (gc_node_ref_t last : before) {
-        bool isLast = true;
-        for (gc_node_ref_t other : before) {
-            isLast = isLast && (other == last || runsBefore(g, other, last));
-        }
-        if (!isLast) {
-            continue;
-        }
-        // What a gate forwards (GATE(x), or the last with-input of a with-gate): after inlining,
-        // the value an assignment stores can be behind one.
-        const auto forwards = [g](gc_node_ref_t ref) {
-            for (;;) {
-                const GCNodeKind kind = g->node(ref)->kind;
-                if (kind == GCNodeKind::Gate) {
-                    // A gate forwards its first ordinary input (camel/runtime/graph.h).
-                    const gc_node_ref_t forwarded =
-                        camel::runtime::forwardedInputOf(*g, ref);
-                    if (forwarded == camel::runtime::kInvalidNodeRef) {
-                        return ref;
-                    }
-                    ref = forwarded;
-                    continue;
-                }
-                // A copy hands on the value it was given: `OperShape::Clone`, read from the
-                // operator's record (`camel/runtime/oper_shape.h`) and not from the letters of the
-                // node's URI.
-                if (kind != GCNodeKind::Oper ||
-                    camel::runtime::shapeOfOperator(operIdOf(g->view(), ref)) !=
-                        execute::OperShape::Clone) {
-                    return ref;
-                }
-                const auto norm = g->normInputsOf(ref);
-                if (norm.empty()) {
-                    return ref;
-                }
-                ref = norm.front();
-            }
-        };
-        const auto assigned = g->normInputsOf(last);
-        if (assigned.size() == 2) {
-            const gc_node_ref_t stored = forwards(assigned[1]);
-            if (g->node(stored)->kind == GCNodeKind::Oper &&
-                operIdOf(g->view(), stored) == appendInPlaceOper()) {
-                // `acc = acc->append<v>` (design principles 11.3): an array grown in a
-                // variable, which a model has no form for. The compiler writes the in-place
-                // form of `append` over what :var/take handed it.
-                unsupported(
-                    act,
-                    "an array variable is appended to (`acc = acc->append<v>`); an ONNX model "
-                    "holds no growing arrays: compute the values as a tensor instead");
-            }
-        }
-        const Value operand       = eval(act, g->normInputsOf(last)[1]);
-        const AssignmentKind kind = assignmentKindOf(operUriOf(g->view(), last));
-        if (kind.binary.empty()) {
-            return operand;
-        }
-        const Value old = variableValueAt(act, cell, last);
-        // A write gives the cell of this version, so what the node is declared to answer with is
-        // the cell; the value the compound operator combines is the type of the value written.
-        return applyOper(
-            act, kind.binary, {old, operand},
-            camel::core::type::valueTypeOf(g->node(last)->dataType()));
-    }
-    unsupported(
-        act,
-        "the assignments of a variable before a read of it are not ordered among themselves, "
-        "so the value the read sees is not determined by the graph");
-}
-
 Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     auto *g       = act.graph;
     const auto *body = g->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-    if (core::oper::isVariableRead(body->oper)) {
-        return evalVariableRead(act, ref);
-    }
     const std::string uri(body->uri());
     // A conversion, a copy, a construction and a member read are operations on the exporter's own
     // values, not on ONNX tensors: a tuple or a struct is a `Value::Aggregate` with no ONNX value
@@ -4657,12 +4349,6 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     const camel::runtime::KernelArguments kernelArguments = camel::runtime::kernelArgumentsOf(*g, ref);
     std::vector<Value> norm = evalAll(act, kernelArguments.norm);
     std::vector<Value> with = evalAll(act, kernelArguments.with);
-    // A growing array has no ONNX counterpart; say why rather than that it is impure. The node's
-    // operator id answers which operator it is (`:struct/append_arr_in_place` is the compiler's own
-    // in-place form of `append`), so no URI text is compared here.
-    if (body->oper == appendInPlaceOper()) {
-        unsupported(act, kGrowingArray);
-    }
     return applyOper(act, uri, std::move(norm), g->node(ref)->dataType(), std::move(with));
 }
 
@@ -4736,17 +4422,17 @@ Value Evaluator::applyOper(
         // carrying a sequence (SequenceInsert / SequenceAt) or a growing tensor (Concat). This is
         // work that is not written yet, not work ONNX cannot do: "No lowering at opset N" would
         // send the reader after a lowering that cannot exist.
-        // The append is recognised by the id the table gives it, as the in-place one is
-        // (`appendInPlaceOper`): a URI is text, and the question "which operator is this" is one
-        // the table answers, so two spellings of one operator cannot answer it two ways.
+        // The append is recognised by the id the table gives it: a URI is text, and the question
+        // "which operator is this" is one the table answers.
         const std::optional<camel::core::OperId> append =
             camel::core::OperatorTable::instance().lookup(uri);
         if (append.has_value() &&
             (*append == camel::core::oper::Append || *append == camel::core::oper::AppendOwned)) {
             unsupported(
                 act,
-                "this exporter does not yet lower a collecting loop's reverse into ONNX "
-                "sequences");
+                "this exporter does not yet lower an append to an array (the array a collecting "
+                "loop carries is lowered as an ONNX sequence; a growing array anywhere else is "
+                "not)");
         }
         // A carried array's length is the number of rounds the loop has run: the export computed
         // that count already (the trip's extent when it is static, the Loop's iteration input

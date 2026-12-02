@@ -1325,7 +1325,6 @@ class Backward final : public VjpBuilder {
     void visitAccs(gc_node_ref_t node);
     void visitFill(gc_node_ref_t node);
     void visitForward(gc_node_ref_t node, bool convert);
-    void checkVariableReads(const std::vector<gc_node_ref_t> &order);
     /// Refuses `node` when it is a Map or a Set of differentiable values built from an
     /// active value.
     void refuseActiveCollection(gc_node_ref_t node, Type *type);
@@ -2813,7 +2812,7 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
                 call,
                 CallSite{
                     .inputs = std::move(inputs),
-                    .plan   = makePlanTypes(portTypesOf(type), type->exitType()),
+                    .plan   = makePlanTypes(portTypesOf(type), type->loweredExitType()),
                     .rule   = rule,
                 });
             return std::nullopt;
@@ -2888,7 +2887,7 @@ void ForwardRewrite::rewriteClosureCall(
         portTypes.push_back(graph->node(capture)->dataType());
     }
     const bool carriesFlow =
-        machineryTangentTypeOf(type->exitType()) != nullptr && anyTangent(portTypes);
+        machineryTangentTypeOf(type->loweredExitType()) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || graph->isMacro()) {
         return; // nothing to differentiate: the call stays, a constant to the reverse pass
     }
@@ -2999,7 +2998,9 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     }
     FunctionType *type     = callee->funcType();
     const auto portTypes   = portTypesOf(callee->view());
-    Type *valueType        = type->exitType();
+    // What a call of the callee is worth: its declared result and, beside it, the final value of
+    // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
+    Type *valueType        = type->loweredExitType();
     const bool carriesFlow = machineryTangentTypeOf(valueType) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || callee->isMacro()) {
         return;
@@ -3652,7 +3653,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     // tangent type and still be data: it is not in `differentiated_`, so nothing derived from it
     // is active and no gradient can be lost through it. Gradients only flow between active
     // values, so values derived from constants or integers need no rule and cost nothing.
-    checkVariableReads(order);
     //
     // A function value has no tangent, but a closure carries the values it captured: one that
     // captured an active value is active too, as a carrier. No gradient is ever accumulated
@@ -3938,10 +3938,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             }
             continue;
         }
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-            camel::core::oper::isVariableRead(operId(node))) {
-            continue;
-        }
         // A function passed in from outside is given: it does not depend on a parameter.
         bool active = differentiated_.contains(node) && machineryTangentTypeOf(type) != nullptr;
         active |= inputActive || inputTainted;
@@ -4139,9 +4135,6 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
     case GCNodeKind::Brch:
         return "the function is chosen by a branch at run time";
     case GCNodeKind::Oper:
-        if (camel::core::oper::isVariableRead(operId(function))) {
-            return "the function is read from a variable";
-        }
         // Nothing here names the operator. Which operator computed a function value is
         // *provenance*, and a verdict read off provenance is a verdict about where the value came
         // from rather than about what it is: a sentence such as "the function is the result of
@@ -4176,121 +4169,6 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
 camel::core::OperId Backward::operId(gc_node_ref_t node) const {
     const auto payload = forward().payloadOf(node);
     return reinterpret_cast<const rt::GCOperBody *>(payload.data())->oper;
-}
-
-// Gradients do not flow through variables. A read of a variable of a differentiable type is
-// taken as a constant, which is only right when the content cannot depend on a differentiated
-// parameter. That is established here, and only for the differentiated function's own graph,
-// where a variable that comes in through a port (a `var` parameter, a captured variable) holds
-// plain data of the caller: every operation of this graph that writes the variable a value
-// depending on a parameter, or that may write it (a call, a branch arm or a closure that gets
-// the variable), must come after the read, i.e. depend on it. Everything else is refused:
-// treating such a read as a constant would give a wrong gradient without any sign of it.
-void Backward::checkVariableReads(const std::vector<gc_node_ref_t> &order) {
-    std::unordered_map<gc_node_ref_t, bool> dependsMemo;
-    // Whether a value depends on a parameter that has a tangent (the content of variables
-    // aside): the question activity analysis answers for the nodes the result depends on,
-    // asked here for a stored value, which the result need not depend on.
-    const std::function<bool(gc_node_ref_t)> dependsOnParameter = [&](gc_node_ref_t node) {
-        if (auto known = dependsMemo.find(node); known != dependsMemo.end()) {
-            return known->second;
-        }
-        dependsMemo[node] = false; // bounds the recursion; data edges have no cycle
-        Type *type        = typeOf(forwardTransaction_, node);
-        bool depends      = false;
-        if (!isCellType(type)) {
-            if (kindOf(forwardTransaction_, node) == GCNodeKind::Port) {
-                depends = machineryTangentTypeOf(type) != nullptr;
-            } else if (!(kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-                         camel::core::oper::isVariableRead(operId(node)))) {
-                for (auto inputs : {forward().normInputsOf(node), forward().withInputsOf(node)}) {
-                    for (gc_node_ref_t input : inputs) {
-                        depends = depends || dependsOnParameter(input);
-                    }
-                }
-            }
-        }
-        dependsMemo[node] = depends;
-        return depends;
-    };
-    for (gc_node_ref_t read : order) {
-        if (kindOf(forwardTransaction_, read) != GCNodeKind::Oper ||
-            !camel::core::oper::isVariableRead(operId(read)) ||
-            machineryTangentTypeOf(typeOf(forwardTransaction_, read)) == nullptr) {
-            continue;
-        }
-        if (!inPlace_) {
-            fail(
-                "a variable of a differentiable type is read in a function or branch arm that "
-                "the differentiated function calls. Gradients do not flow through variables, "
-                "and only a read in the differentiated function itself, before the variable is "
-                "written there, can be taken as a constant. Pass the value instead of the "
-                "variable");
-        }
-        gc_node_ref_t cell = forward().normInputsOf(read).front();
-        // A read of a cell takes the version it reads from -- the write that made it, whose own
-        // first input is the cell (the rule on the var version node) -- so a read written after an
-        // assignment names that assignment here, not the cell. What the checks below are about is
-        // the cell: the write it reads is one of the cell's users either way.
-        if (kindOf(forwardTransaction_, cell) == GCNodeKind::Oper &&
-            camel::core::OperatorTable::instance().isAssignment(operId(cell))) {
-            const auto written = forward().normInputsOf(cell);
-            if (!written.empty()) {
-                cell = written.front();
-            }
-        }
-        if (kindOf(forwardTransaction_, cell) != GCNodeKind::Port) {
-            fail(
-                "a variable of a differentiable type that is declared inside the differentiated "
-                "function is read there. Gradients do not flow through variables: bind the "
-                "value with let instead");
-        }
-        // Everything that depends on the read (data and control edges) runs after it.
-        std::unordered_set<gc_node_ref_t> after{read};
-        std::vector<gc_node_ref_t> work{read};
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            for (auto users :
-                 {forward().normUsersOf(node),
-                  forward().withUsersOf(node),
-                  forward().syncUsersOf(node)}) {
-                for (gc_node_ref_t user : users) {
-                    if (after.insert(user).second) {
-                        work.push_back(user);
-                    }
-                }
-            }
-        }
-        for (auto users : {forward().normUsersOf(cell), forward().withUsersOf(cell)}) {
-            for (gc_node_ref_t user : users) {
-                if (after.contains(user)) {
-                    continue;
-                }
-                const bool isOper = kindOf(forwardTransaction_, user) == GCNodeKind::Oper;
-                if (isOper && camel::core::oper::isVariableRead(operId(user))) {
-                    continue;
-                }
-                if (isOper && camel::core::OperatorTable::instance().isAssignment(operId(user))) {
-                    const auto stored = forward().normInputsOf(user);
-                    if (stored.size() > 1 && !dependsOnParameter(stored[1])) {
-                        continue; // plain data: whenever it is stored, the read is a constant
-                    }
-                    fail(
-                        "a variable is read that may hold a value computed from a "
-                        "differentiated parameter (the function assigns it one, and the read "
-                        "is not ordered before that assignment). Gradients do not flow "
-                        "through variables: use the value itself, or read the variable "
-                        "before it is assigned");
-                }
-                fail(
-                    "a variable of a differentiable type is read after, or unordered with, a "
-                    "call, branch or closure of the differentiated function that receives the "
-                    "variable and may write it. Gradients do not flow through variables: read "
-                    "it before that point, or pass the value instead of the variable");
-            }
-        }
-    }
 }
 
 void Backward::visit(gc_node_ref_t node) {
@@ -4717,7 +4595,7 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
         callee->name(),
         makePlanTypes(
             portTypesOf(callee->view()),
-            callee->funcType()->exitType(),
+            callee->funcType()->loweredExitType(),
             hasTangentType,
             &callee->funcType()->resources()));
     pending_.push_back(
@@ -4760,7 +4638,7 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
     liftedDraft.setClosureType(nullptr);
     PullbackPlan plan = reserve(
         graph->name(),
-        makePlanTypes(std::move(portTypes), type->exitType(), hasTangentType, &clause));
+        makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause));
     pending_.push_back(
         Pending{
             .plan   = plan,
@@ -4958,11 +4836,13 @@ void Engine::build(Pending &pending) {
     FunctionType *sourceType = forward.funcType();
     param_vec_t withParams, normParams;
     for (size_t i = 0; i < sourceType->withTypesCount(); ++i) {
-        withParams.emplace_back(sourceType->withTypeAt(i), sourceType->withIsVarAt(i));
+        withParams.emplace_back(sourceType->withTypeAt(i), false);
     }
     for (size_t i = 0; i < sourceType->normTypesCount(); ++i) {
-        normParams.emplace_back(sourceType->normTypeAt(i), sourceType->normIsVarAt(i));
+        normParams.emplace_back(sourceType->normTypeAt(i), false);
     }
+    // The pair the forward graph hands back holds the function's value in its lowered form -- the
+    // final value of each `var` parameter beside the result -- so the parameters are plain here.
     // The forward graph runs the function's own body and hands the primal value back beside the
     // pullback, so it touches exactly what the function touches: the clause travels as it is, and
     // the parameters are the same positions, so nothing is renumbered.
@@ -5060,7 +4940,7 @@ LoopBodyPlan Engine::buildLoopBody(
     // the same final array in every entry. The loop needs the tape, so its body copies instead:
     // a fallback, not a refusal — the program is legal either way, and the value and the
     // gradients do not change (test/cases/modules/autodiff/loop_grad_in_place.cml).
-    rt::fallBackToCopyingAppend(draft, bodyRegion);
+    rt::fallBackToCopyingUpdates(draft, bodyRegion);
     // The calls and the nested loops of the body are differentiated in place, in the body
     // region.
     const GraphScope scope{.role = GraphRole::LoopBody};
@@ -5265,9 +5145,29 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // is taken of the first, and the second is handed back as it is. Reading the pair's element
     // node is how the auxiliary value stays part of the transform's result while the backward pass
     // is seeded at the value alone (the pair itself, being a tuple, has no gradient of its own).
-    const gc_node_ref_t pair = valueNode(*transaction);
-    gc_node_ref_t value      = pair;
-    gc_node_ref_t aux        = kInvalidNodeRef;
+    // A function with `var` parameters returns the pack of its declared result and the final value
+    // of each `var` parameter (FunctionType::loweredExitType). The gradient is taken of the
+    // declared result alone, and the final values go through to the transform's own pack unchanged,
+    // so the result is read out of the pack here, once, where the pack is -- and nowhere matches
+    // the tuple.
+    FunctionType *const originalType = function->funcType();
+    const bool packed                = originalType->varParamCount() > 0;
+    const gc_node_ref_t returned     = valueNode(*transaction);
+    std::vector<gc_node_ref_t> finals;
+    gc_node_ref_t pair = returned;
+    if (packed) {
+        Type *packType = typeOf(*transaction, returned);
+        pair = addAccs(*transaction, originalType->declaredResultOf(packType), returned, 0);
+        for (size_t k = 0; k < originalType->varParamCount(); ++k) {
+            finals.push_back(addAccs(
+                *transaction,
+                tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                returned,
+                1 + k));
+        }
+    }
+    gc_node_ref_t value = pair;
+    gc_node_ref_t aux   = kInvalidNodeRef;
     if (hasAux) {
         Type *pairType = typeOf(*transaction, pair);
         value          = addAccs(
@@ -5337,6 +5237,13 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     } else if (withValue) {
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature->functionType->exitType(), valueAndGradient);
+    }
+    if (packed) {
+        // The transform's own exit is the pack of its result and the final values of the `var`
+        // parameters the function handed back (its signature keeps them).
+        std::vector<gc_node_ref_t> parts{result};
+        parts.insert(parts.end(), finals.begin(), finals.end());
+        result = addAggregate(*transaction, signature->functionType->loweredExitType(), parts);
     }
     // The gradient function runs the function. Its result is the gradient, which need not
     // depend on everything the function did: what the function's own result waited for (a
@@ -5410,11 +5317,44 @@ GCGraph *Engine::gradientFromRule(
             draft.materializeStaticValue(toSlot<::Function *>(primal), type);
         std::vector<gc_node_ref_t> callWith{primalNode};
         callWith.insert(callWith.end(), withPorts.begin(), withPorts.end());
-        const gc_node_ref_t value = draft.addCallNode(valueType);
-        draft.setWithInputs(value, callWith);
-        draft.setNormInputs(value, normPorts);
+        const bool packed       = type->varParamCount() > 0;
+        const gc_node_ref_t run = draft.addCallNode(type->loweredExitType());
+        draft.setWithInputs(run, callWith);
+        draft.setNormInputs(run, normPorts);
+        gc_node_ref_t value = run;
+        if (packed) {
+            value = addAccs(*transaction, valueType, run, 0);
+        }
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature.functionType->exitType(), valueAndGradient);
+        if (packed) {
+            std::vector<gc_node_ref_t> parts{result};
+            Type *packType = type->loweredExitType();
+            for (size_t k = 0; k < type->varParamCount(); ++k) {
+                parts.push_back(addAccs(
+                    *transaction,
+                    tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                    run,
+                    1 + k));
+            }
+            result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
+        }
+    } else if (type->varParamCount() > 0) {
+        // The function does not run: its `var` parameters come back as they went in.
+        std::vector<gc_node_ref_t> parts{result};
+        const auto addVarPorts = [&](std::span<const gc_node_ref_t> ports, size_t offset) {
+            for (size_t i = 0; i < ports.size(); ++i) {
+                const bool isVar = offset == 0
+                                       ? (i < type->withTypesCount() && type->withIsVarAt(i))
+                                       : (i < type->normTypesCount() && type->normIsVarAt(i));
+                if (isVar) {
+                    parts.push_back(ports[i]);
+                }
+            }
+        };
+        addVarPorts(withPorts, 0);
+        addVarPorts(normPorts, 1);
+        result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
     }
     setResult(*transaction, result);
     // The body is not differentiated: nothing below the ports reads it any more, so it is dropped

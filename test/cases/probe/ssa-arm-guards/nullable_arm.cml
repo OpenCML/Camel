@@ -1,0 +1,20 @@
+func f(c: bool) => int? {
+    var x: int? = null
+    if c then {
+        x = 5
+    }
+    x
+}
+func g(c: bool) => int? {
+    var x: int? = 1
+    if c then {
+        x = null
+    }
+    x
+}
+func main() sync {
+    println(f(true) ?? -1)
+    println(f(false) ?? -1)
+    println(g(true) ?? -1)
+    println(g(false) ?? -1)
+}

@@ -1407,13 +1407,6 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         if (!calleeOrdered) {
             break;
         }
-        // Creating a variable is not something to wait for: whatever uses the cell reads it
-        // as data. Waiting on it would also wrap the cell in a GATE when the call is spliced,
-        // and a consumer that follows a variable by its cell (the ONNX exporter) would no
-        // longer see it as local.
-        if (camel::passes::generic::operIdOf(transaction, source) == camel::core::oper::VarNew) {
-            continue;
-        }
         if (draft.alive(source)) {
             camel::runtime::appendWait(transaction, source, funcNodeId);
         }

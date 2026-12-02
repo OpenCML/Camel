@@ -386,6 +386,12 @@ optional<string> Builder::refInsideACapturedValue(node_handle_t call, Type *cont
         if (item.value == nullptr || !opened.insert(item.value).second) {
             continue;
         }
+        // A value whose type holds no function holds no closure, and the walk is about closures:
+        // what a call's pack hands back, a member read of a value this program does not spell out,
+        // is such a value when it is an `int`.
+        if (!mentionsFunction(item.type)) {
+            continue;
+        }
         // A projection names a member of a value rather than a value of its own: the walk goes on
         // at the member it reads, and the projection's type says what that member is held as. The
         // question is asked of `isMemberRead`, not of the kind: a call-form read is an operator, and

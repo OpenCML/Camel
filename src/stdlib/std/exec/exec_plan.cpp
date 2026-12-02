@@ -575,215 +575,6 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     }
 }
 
-/// The operators that use a variable's cell without keeping the value in it: what a cell may be
-/// used by and stay a variable (`:var/new`, `:var/get`, `:var/peek`, `:var/take`, the assignment
-/// operators). Any other user -- a call handed the `var`, a capture port -- takes the cell out of
-/// the graph where its value's observers can be seen.
-///
-/// Asked of the operator, not of the URI's letters: the six `:var/` operators are the ids
-/// `operator_table.h` fixes (`oper::isVariableOperator`), and a write is the family bit the table
-/// sets from the operator's declaration of itself (`isAssignment`). A name that spelled one of
-/// them while its record said otherwise would be read by the record, which is the answer this
-/// walk wants.
-bool isVariableOperator(camel::core::OperId oper) {
-    return camel::core::oper::isVariableOperator(oper) ||
-           camel::core::OperatorTable::instance().isAssignment(oper);
-}
-
-/// How many nodes the escape walk visits before it gives up, and how many steps the order walk
-/// takes before it does. Both limits bound compile time; neither is a licence to answer
-/// "proved" -- a walk that stopped early has not shown anything, and the answer that is true of
-/// every graph it did not finish is the conservative one.
-constexpr size_t kEscapeWalkLimit = 256;
-constexpr size_t kOrderWalkLimit  = 4096;
-
-/// Whether the value in the cell `cell` may be seen by something the graph does not show: the cell
-/// escapes when a user other than the variable's own operators touches it. GATEs are transparent
-/// (they forward and order; they do not keep a value).
-bool cellEscapes(
-    const GCGraph &graph, const std::vector<std::vector<gc_node_ref_t>> &users, gc_node_ref_t cell,
-    std::vector<uint8_t> &cache) {
-    if (cell < cache.size() && cache[cell] != 0) {
-        return cache[cell] == 2;
-    }
-    bool escapes = false;
-    std::vector<gc_node_ref_t> pending{cell};
-    std::unordered_set<gc_node_ref_t> seen;
-    while (!pending.empty() && seen.size() < kEscapeWalkLimit) {
-        const gc_node_ref_t at = pending.back();
-        pending.pop_back();
-        if (!seen.insert(at).second) {
-            continue;
-        }
-        for (const gc_node_ref_t user : users[at]) {
-            const GCNode *node = graph.node(user);
-            if (node == nullptr) {
-                continue;
-            }
-            if (node->kind == GCNodeKind::Gate) {
-                pending.push_back(user);
-                continue;
-            }
-            if (node->kind != GCNodeKind::Oper) {
-                escapes = true;
-                break;
-            }
-            const auto *body = graph.nodeBodyAs<GCOperBody>(user);
-            if (body == nullptr || !isVariableOperator(body->oper)) {
-                escapes = true;
-                break;
-            }
-        }
-        if (escapes) {
-            break;
-        }
-    }
-    if (!pending.empty()) {
-        // The walk stopped at the limit rather than at the end of the users: whatever lies beyond
-        // it may see the value, and one node is enough. A graph with more than the limit nodes
-        // between a cell and what escapes it is not a graph this walk can settle, so it answers
-        // what is true of all of them (design principles 10.5: uniqueness is proved, not assumed).
-        escapes = true;
-    }
-    if (cell < cache.size()) {
-        cache[cell] = escapes ? 2 : 1;
-    }
-    return escapes;
-}
-
-/// Whether the update at `update` reaches every later user of `cell` along the graph's own edges.
-/// The proof above is a linear one: it reads `plan.topo` as the order the nodes run in. Only the
-/// graph's edges order two of its nodes -- a back end may run anything else in any order, and
-/// `std::prl` does -- so a user of the cell the walk placed after the update counts only when the
-/// update reaches it. One it does not reach may run first, read the value the update is about to
-/// write into and keep it, and then "reuses the input's storage" is a claim no one can make.
-bool laterUsersAreOrderedAfter(
-    const std::vector<std::vector<gc_node_ref_t>> &successors,
-    const std::vector<std::vector<gc_node_ref_t>> &users, const std::vector<size_t> &position,
-    gc_node_ref_t cell, gc_node_ref_t update) {
-    if (cell >= users.size()) {
-        return false;
-    }
-    bool anything = false;
-    for (const gc_node_ref_t user : users[cell]) {
-        // The update's own `:var/take` is an input of the update and is ordered by it, and a
-        // `:var/new` or assignment the walk does not reach leaves the cell's own answer in
-        // charge; only a user that runs later in the plan's linear order is at issue here.
-        if (user < position.size() && position[user] > position[update]) {
-            anything = true;
-            break;
-        }
-    }
-    if (!anything) {
-        return true;
-    }
-    std::unordered_set<gc_node_ref_t> reached;
-    std::vector<gc_node_ref_t> pending{update};
-    size_t steps = 0;
-    while (!pending.empty()) {
-        if (++steps > kOrderWalkLimit) {
-            return false; // did not finish: the order is not established, so it is not claimed
-        }
-        const gc_node_ref_t at = pending.back();
-        pending.pop_back();
-        if (!reached.insert(at).second || at >= successors.size()) {
-            continue;
-        }
-        for (const gc_node_ref_t next : successors[at]) {
-            pending.push_back(next);
-        }
-    }
-    for (const gc_node_ref_t user : users[cell]) {
-        if (user < position.size() && position[user] > position[update] &&
-            !reached.contains(user)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// The cell a node reads or writes, when it is one of the variable's own operators.
-gc_node_ref_t cellOfNode(const GCGraph &graph, gc_node_ref_t ref) {
-    const auto norm = graph.normInputsOf(ref);
-    if (norm.empty()) {
-        return kInvalidNodeRef;
-    }
-    return valueBehindGates(graph, norm.front());
-}
-
-/// Whether the cell is a variable this graph declares (`var x = e` is `:var/new`). A cell that
-/// comes from elsewhere -- a `var` parameter, a captured cell -- is a port of this graph: its
-/// value is held outside it, so nothing in the graph can prove the old value has no observer.
-bool cellDeclaredHere(const View &graph, gc_node_ref_t cell) {
-    if (cell == kInvalidNodeRef || graph.kindOf(cell) != ViewKind::Oper ||
-        !graph.isOperRecord(cell)) {
-        return false;
-    }
-    // The four kinds the view folds into `Oper` name no operator record (`isOperRecord`), which is
-    // the answer a missing payload gave before; one that does name one is asked by its identity.
-    return graph.operatorOf(cell) == camel::core::oper::VarNew;
-}
-
-/// Whether the value a variable starts with is one this graph makes: a copy (a clone of a literal,
-/// made when the graph runs), a construction (a value built here), or a value slot of the graph. A
-/// static value (a `Data` node that indexes the static area) is the program's constant: it stays as
-/// it is and its variable's update copies. A value from elsewhere -- a call's result, a read of
-/// another variable, a parameter -- has an owner the plan cannot see, so the variable's first
-/// update copies as well.
-///
-/// The two that make their value here are asked about by the operation, not by node kind (plan
-/// 2.3): what makes the answer true is that the operator clones or constructs, which is what the
-/// operator says -- whether the graph writes it as the kind or as the call.
-bool initialValueMadeHere(const GCGraph &graph, gc_node_ref_t init) {
-    const GCNode *node = init == kInvalidNodeRef ? nullptr : graph.node(init);
-    if (node == nullptr) {
-        return false;
-    }
-    switch (camel::execute::shapeOfOperation(graph, init)) {
-    case camel::execute::OperShape::Clone:
-    case camel::execute::OperShape::Construction:
-        return true;
-    default:
-        break;
-    }
-    switch (node->kind) {
-    case GCNodeKind::Data:
-        return node->dataIndex >= 0;
-    default:
-        return false;
-    }
-}
-
-/// Whether anything in the graph may hold the cell's value after it runs: a read whose value can
-/// be kept (`:var/get`), or a use that is not the variable's own operator (a call, a store, a
-/// capture). A read that cannot keep the value (`:var/peek`) and the update's own take and
-/// assignment do not. A cell of this graph is judged in order instead (see planStorageReuse); a
-/// cell from elsewhere is judged with this, because the graph may run again.
-bool cellValueMayBeKept(
-    const View &graph, const std::vector<std::vector<gc_node_ref_t>> &users, gc_node_ref_t cell) {
-    if (cell >= users.size()) {
-        return true;
-    }
-    for (const gc_node_ref_t user : users[cell]) {
-        if (graph.kindOf(user) != ViewKind::Oper) {
-            return true;
-        }
-        // A node the view folds into `Oper` and that names no record is a CAST, a COPY, a
-        // construction or an ACCS (`isOperRecord`): not an operator of the graph's, so what it
-        // keeps is not this proof's to see -- the same answer the missing payload gave.
-        if (!graph.isOperRecord(user)) {
-            return true;
-        }
-        // The reading that can keep the value, by the id of the operator it names: the view hands
-        // out the operator a node runs (`operatorOf`), so asking the table for its URI and
-        // comparing text would be the round trip this asks to avoid.
-        if (graph.operatorOf(user) == camel::core::oper::VarGet) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// What the uses walk hands to both tables: which value each node carries, who reads a value and
 /// where, which nodes pack a value into a value of their own, and which values the program keeps.
 /// Declared here because planStorageReuse runs the walk and both of its tables are filled from it.
@@ -816,12 +607,16 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 ///     `[[0], [1]]`).
 ///
 /// The answer accepted here is the narrow one that is true today: a copy (a value made for one
-/// holder), a construction (an aggregate made from its inputs), a call's return (the callee's own
-/// value), and another *update* -- an operator that names an in-place form makes a new value out of
-/// the one it was given (`:struct/append_arr` clones when it is not handed storage, `array:sort_l`
-/// sorts into a clone, `:op/set_index` writes into one), so a chain of rebindings stays in place.
-/// Every other producer -- a constant, a `var` read, a port, a field read, an element read, a cast
-/// -- answers false and the update copies.
+/// holder), a construction (an aggregate made from its inputs), and another *update* -- an operator
+/// that names an in-place form makes a new value out of the one it was given (`:struct/append_arr`
+/// clones when it is not handed storage, `array:sort_l` sorts into a clone, `:op/set_index` writes
+/// into one), so a chain of rebindings stays in place. Every other producer -- a constant, a `var`
+/// read, a port, a field read, an element read, a cast
+/// -- answers false and the update copies. A call's return (a `CALL`, or the `FUNC` of a direct
+/// call) is not accepted either: the callee may
+/// hand back an array it holds (a constant of its own, a captured value), and the plan cannot see
+/// from here whether it made the array for this call (`return [0, 0]` hands every caller the one
+/// constant, and a write in place would edit the program's own literal).
 ///
 /// This is deliberately narrower than "the graph says nothing else reads it": the day a value read
 /// out of a container is counted for the second name, the clause comes off and the two cases above
@@ -833,7 +628,7 @@ bool valueMadeHere(
         return false;
     }
     // A copy and a construction are values made for one holder (plan 2.3: the operation is what
-    // makes the answer true, not the node kind it was built as, so a call of one counts too).
+    // makes the answer true, not the node kind it was built as).
     switch (camel::execute::shapeOfOperation(graph, value)) {
     case camel::execute::OperShape::Clone:
     case camel::execute::OperShape::Construction:
@@ -842,9 +637,6 @@ bool valueMadeHere(
         break;
     }
     switch (node->kind) {
-    case GCNodeKind::Call:
-    case GCNodeKind::Func:
-        return true;
     case GCNodeKind::Oper: {
         const auto *body = graph.nodeBodyAs<GCOperBody>(value);
         return body != nullptr && table.inPlaceForm(body->uri()).has_value();
@@ -868,7 +660,7 @@ bool valueMadeHere(
 /// Read as "no other reader at all", not as "the last use in this linear order". The proof has to
 /// hold under the partial order a parallel back end runs in, and only the graph's edges order two
 /// nodes: a reader the walk placed earlier is ordered after the update by nothing, and reading it
-/// as "already done" is the misreading `laterUsersAreOrderedAfter` exists for. No other reader is
+/// as "already done" is a misreading. No other reader is
 /// a fact the edges cannot take away, so nothing here asks about order.
 ///
 /// "Reads it" counts the nodes that *carry* the value as well as the value itself: a merge hands on
@@ -927,21 +719,14 @@ bool nothingElseReadsIt(
 }
 
 /// Where each in-place update runs and whether it reuses the storage of the value it is given
-/// (docs/design/arrays-memory/README.cn.md 4.3.1). The update node takes its array from
-/// `:var/take` of a cell; the plan walks the graph in execution order carrying, per cell, whether
-/// the value the cell holds is one this variable's own update made and nothing has read since
-/// (a fact decided once, here, not carried by the cell as a run-time mark):
-///
-///   * a cell that escapes, or that holds a value of unknown origin, proves nothing: the update
-///     asks the array itself at run time (StorageReuse::ByArrayCount);
-///   * a read that keeps the value (`:var/get`), or a plain store (`:op/assn`), ends the proof:
-///     the update copies (StorageReuse::Copy) and runs the plain form of the operator;
-///   * otherwise the update reuses the input's storage (StorageReuse::Input) -- but only where
-///     the graph's own edges order every later user of the cell after the update, because the
-///     walk itself is linear and the back ends are not (laterUsersAreOrderedAfter).
-///
-/// A loop's state comes round to the next round (the LOOP node takes the value of the body), so
-/// the walk runs twice: the second time, each loop's body starts from the state its end reached.
+/// (docs/design/arrays-memory/README.cn.md 4.3.1). The update node is the copying form of an
+/// operator that has an in-place one. The plan asks two things of the value the update is given:
+/// that this graph *made* it (`valueMadeHere`) and that nothing but this update reads it
+/// (`nothingElseReadsIt`). Where both hold the storage is handed over (StorageReuse::Input)
+/// and the node runs the in-place form; where either fails, the node keeps its copying form and
+/// allocates, the safe answer (design principles 10.5, "都证明不了就拷贝"). An update that is
+/// already in its in-place form decides for itself at run time, from the array's own count, and
+/// the plan records nothing for it.
 void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
@@ -951,50 +736,20 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     planValueUses(graph, plan, valueUses);
     const auto &table      = camel::core::OperatorTable::instance();
     const size_t nodeCount = graph.nodeCount();
+    // Who reads each value, along the data edges (the two data roles, `normal` and `with`, are
+    // the same edge kind here: edges.cn.md 1.5).
     std::vector<std::vector<gc_node_ref_t>> users(nodeCount);
-    // The graph's own edges, the way a back end follows them: a node runs after its data, `with`
-    // and control inputs, after the statement a sync edge writes before it, and after what an
-    // order edge orders before it. Anything else the graph leaves unordered, and `std::prl` runs
-    // it in any order (see laterUsersAreOrderedAfter). What the edges are is the one shared
-    // answer (camel/execute/graph_runtime_support.h: executionPredecessorsOf); this walk only
-    // turns it round, into who runs after whom.
-    std::vector<std::vector<gc_node_ref_t>> successors(nodeCount);
-    const auto noteSuccessor = [&](gc_node_ref_t from, gc_node_ref_t to) {
-        if (from < successors.size()) {
-            successors[from].push_back(to);
-        }
-    };
-    std::vector<size_t> position(nodeCount, count);
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.step[idx] == ExecStep::BranchHead) {
             continue; // the branch is read and written once, at its merge
         }
         const gc_node_ref_t at = plan.topo[idx];
-        if (at < position.size()) {
-            position[at] = idx;
-        }
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(graph, at)) {
-            // The two data roles (`normal` and `with`) are the same edge kind here (edges.cn.md
-            // 1.5): both are a value the node reads, and both make the writer run first.
             if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Data &&
                 predecessor.node < users.size()) {
                 users[predecessor.node].push_back(at);
             }
-            noteSuccessor(predecessor.node, at);
-        }
-    }
-    // A sync or order edge whose user the plan does not hold points at a node that does not run,
-    // and it is in the index all the same: the walk below follows `successors` from the update it
-    // starts at, and a node the plan does not hold can be the step between two that it does.
-    for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncEdges()) {
-        if (edge.user >= position.size() || position[edge.user] == count) {
-            noteSuccessor(edge.pred, edge.user);
-        }
-    }
-    for (const camel::runtime::GCGraphOrderEdge &edge : graph.orderEdges()) {
-        if (edge.user >= position.size() || position[edge.user] == count) {
-            noteSuccessor(edge.pred, edge.user);
         }
     }
     // Who carries a value: the value's own node and every node that only hands it on (a merge, a
@@ -1009,147 +764,42 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
             }
         }
     }
-    std::vector<uint8_t> escapeCache(nodeCount, 0);
-    std::vector<uint8_t> owned(nodeCount, 0);
-    std::vector<std::vector<uint8_t>> loopEntry(plan.loops.size());
-    for (int pass = 0; pass < 2; ++pass) {
-        const bool final = pass == 1;
-        std::fill(owned.begin(), owned.end(), 0);
-        for (size_t idx = 0; idx < count; ++idx) {
-            for (size_t li = 0; li < plan.loops.size(); ++li) {
-                // A round starts from the state the round before left: the body's own update is
-                // the writing the next round's update reads.
-                if (plan.loops[li].begin == idx && !loopEntry[li].empty()) {
-                    for (size_t c = 0; c < owned.size(); ++c) {
-                        owned[c] = static_cast<uint8_t>(owned[c] | loopEntry[li][c]);
-                    }
-                }
-            }
-            if (plan.step[idx] == ExecStep::BranchHead) {
-                continue; // the branch is read and written once, at its merge
-            }
-            const gc_node_ref_t at = plan.topo[idx];
-            const GCNode *node     = graph.node(at);
-            if (node == nullptr) {
-                continue;
-            }
-            if (node->kind == GCNodeKind::Loop) {
-                for (size_t li = 0; li < plan.loops.size(); ++li) {
-                    if (plan.loops[li].position == idx) {
-                        loopEntry[li] = owned;
-                    }
-                }
-                continue;
-            }
-            if (node->kind != GCNodeKind::Oper) {
-                continue;
-            }
-            const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-            if (body == nullptr) {
-                continue;
-            }
-            const std::string_view uri = body->uri();
-            if (table.plainForm(uri).has_value()) {
-                // An in-place form: an update node when its array comes from the cell's own
-                // `:var/take`.
-                const auto norm = graph.normInputsOf(at);
-                const gc_node_ref_t taken =
-                    norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
-                const GCNode *takenNode = taken == kInvalidNodeRef ? nullptr : graph.node(taken);
-                if (takenNode != nullptr && takenNode->kind == GCNodeKind::Oper) {
-                    const auto *takeBody = graph.nodeBodyAs<GCOperBody>(taken);
-                    if (takeBody != nullptr && takeBody->oper == camel::core::oper::VarTake) {
-                        const gc_node_ref_t cell = cellOfNode(graph, taken);
-                        StorageReuse decision    = StorageReuse::Copy;
-                        if (cell != kInvalidNodeRef) {
-                            const bool escapes = cellEscapes(graph, users, cell, escapeCache);
-                            if (!cellDeclaredHere(graph.view(), cell)) {
-                                // A cell this graph does not declare (a `var` parameter, a
-                                // captured cell): the plan has no proof of who holds the old
-                                // value, so the array's own count answers -- unless the graph
-                                // reads the cell and may keep what it read, which the count
-                                // cannot see (two names for one array are one array's count).
-                                decision = escapes || cellValueMayBeKept(graph.view(), users, cell)
-                                               ? StorageReuse::Copy
-                                               : StorageReuse::ByArrayCount;
-                            } else if (escapes) {
-                                decision = StorageReuse::Copy;
-                            } else if (cell < owned.size() && owned[cell] != 0) {
-                                // The proof holds in the plan's linear order; it holds under the
-                                // partial order a parallel back end runs in only when the graph's
-                                // own edges order every later user of the cell after this update.
-                                // Where they do not, the array's count answers instead.
-                                decision =
-                                    laterUsersAreOrderedAfter(successors, users, position, cell, at)
-                                        ? StorageReuse::Input
-                                        : StorageReuse::ByArrayCount;
-                            }
-                        }
-                        if (final) {
-                            plan.storageReuseAt[idx] = decision;
-                        }
-                    }
-                }
-                continue;
-            }
-            if (body->oper == camel::core::oper::VarGet) {
-                const gc_node_ref_t cell = cellOfNode(graph, at);
-                if (cell != kInvalidNodeRef && cell < owned.size()) {
-                    owned[cell] = 0;
-                }
-            } else if (body->oper == camel::core::oper::VarNew) {
-                // `var v = e`: the node is the cell. When `e` is a value this graph makes, the
-                // variable is its only holder from here on and its first update may reuse the
-                // storage; when `e` comes from elsewhere, that first update copies.
-                const auto norm = graph.normInputsOf(at);
-                const gc_node_ref_t init =
-                    norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
-                if (at < owned.size()) {
-                    owned[at] = initialValueMadeHere(graph, init) ? 1 : 0;
-                }
-            } else if (table.isAssignment(body->oper)) {
-                const gc_node_ref_t cell = cellOfNode(graph, at);
-                if (cell != kInvalidNodeRef && cell < owned.size()) {
-                    owned[cell] = body->oper == camel::core::oper::AssnOwned ? 1 : 0;
-                }
-            } else if (table.inPlaceForm(uri).has_value()) {
-                // The *copying* form of an operator that has an in-place one. A same-region local
-                // `var` is a value and not a cell,
-                // so this is where `v = v->append(x)`, `xs = xs->sort` and `xs[i] = v` on a
-                // value reach the plan now: the expression the program wrote is the copying form,
-                // and the builder's rewriting it into the in-place one
-                // (`Builder::inPlaceRebindingOf`) has nowhere to write.
-                //
-                // What decides is not the shape of the statement: the decision is the plan's, and
-                // the plan asks two things of the value the update is given: that this graph
-                // *made* it (`valueMadeHere` -- a value read out of a container is that
-                // container's, and the container's second name is not counted anywhere), and that
-                // nothing but this update reads it (`nothingElseReadsIt`). Where both hold the
-                // storage is handed over (StorageReuse::Input) and the node runs the in-place form
-                // instead of the copying one (ExecPlan::operatorUriFor); where either fails, the
-                // node keeps its copying form and allocates, which is the reading's `copied` and
-                // the safe answer (design principles 10.5, "都证明不了就拷贝").
-                //
-                // Nothing is left to the array's own count (`ByArrayCount`) here, and that is the
-                // difference from the cell branch above: a cell can escape the graph, so the count
-                // is the fallback; a value this graph makes cannot, and the plan either has the
-                // proof or does not.
-                const auto norm = graph.normInputsOf(at);
-                const gc_node_ref_t given =
-                    norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
-                if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
-                    nothingElseReadsIt(valueUses, carriersOf, users, given, at) && final) {
-                    plan.storageReuseAt[idx] = StorageReuse::Input;
-                }
-            }
+    // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
+    // storage of the value they are given, updates left to the array's own count at run time (an
+    // operator already in its in-place form), and updates that copy (the copying form the plan
+    // could not prove). The same three answers `inspect --copies` prints.
+    size_t reused  = 0;
+    size_t byCount = 0;
+    size_t copied  = 0;
+    for (size_t idx = 0; idx < count; ++idx) {
+        const gc_node_ref_t at = plan.topo[idx];
+        const GCNode *node     = graph.node(at);
+        if (node == nullptr || node->kind != GCNodeKind::Oper) {
+            continue;
+        }
+        const auto *body = graph.nodeBodyAs<GCOperBody>(at);
+        if (body == nullptr) {
+            continue;
+        }
+        if (table.plainForm(body->uri()).has_value()) {
+            ++byCount;
+            continue;
+        }
+        if (!table.inPlaceForm(body->uri()).has_value()) {
+            continue;
+        }
+        const auto norm = graph.normInputsOf(at);
+        const gc_node_ref_t given =
+            norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
+        if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
+            nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
+            plan.storageReuseAt[idx] = StorageReuse::Input;
+            ++reused;
+        } else {
+            ++copied;
         }
     }
-    // What the plan decided, for the profile report (`std::profile`): the update nodes that reuse
-    // the storage of the value they are given and the ones left to the array's own count.
-    camel::profile::planUpdateMarks(
-        plan.storageReuseCount(StorageReuse::Input),
-        plan.storageReuseCount(StorageReuse::ByArrayCount),
-        plan.storageReuseCount(StorageReuse::Copy));
+    camel::profile::planUpdateMarks(reused, byCount, copied);
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses);
@@ -2348,8 +1998,9 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     plan->topo         = camel::execute::computeExecutionOrder(&graph);
 
     const size_t count        = plan->topo.size();
-    const bool hasValueReturn = graph.funcType() != nullptr && graph.funcType()->hasExitType() &&
-                                graph.funcType()->exitType() != camel::core::type::Type::Void();
+    const bool hasValueReturn =
+        graph.funcType() != nullptr && graph.funcType()->hasExitType() &&
+        graph.funcType()->loweredExitType() != camel::core::type::Type::Void();
 
     plan->directCallTargetIds.resize(count, kInvalidGraphId);
     plan->directCallTailEligible.resize(count, 0);

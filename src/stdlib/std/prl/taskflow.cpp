@@ -4348,7 +4348,7 @@ TaskflowExecSchedPass::executeIsolateNode(GCGraph *graph, gc_node_ref_t nodeRef,
     }
     region.enter();
     const auto *calleeType   = target->funcType();
-    const Type *calleeResult = calleeType ? calleeType->exitType() : nullptr;
+    const Type *calleeResult = calleeType ? calleeType->loweredExitType() : nullptr;
     const slot_t result      = camel::execute::wrapIsolatedResult(
         value,
         calleeResult,

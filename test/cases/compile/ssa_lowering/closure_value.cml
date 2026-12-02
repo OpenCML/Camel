@@ -1,0 +1,29 @@
+/**
+ * A closure holds the value a name had where the closure was made, and not the name (design
+ * principles 3.5). The name is written after the closure's last use, and the closure still answers
+ * what it held; a closure made in a loop holds the value of its own round; a function declared in a
+ * body names the `var`s around it and reads the values they had when it was declared.
+ */
+func main() sync {
+    var x = 1
+    let read = func () { x }
+    println(read())
+    x = 5
+    println(x)
+
+    var acc = 0
+    var made = [0, 0, 0]
+    loop i = 0 while i < 3 do sync {
+        acc = acc + 10
+        let at = func () { acc + i }
+        made[i] = at()
+        i + 1
+    }
+    println(made, acc)
+
+    var base = 100
+    func shifted(n: int) => int {
+        return base + n
+    }
+    println(shifted(1), shifted(2))
+}

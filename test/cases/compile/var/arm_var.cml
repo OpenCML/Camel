@@ -6,9 +6,9 @@
  * 3.5: a `var` is a name for values, and an assignment inside an arm is the branch's result).
  *
  * The branch carries the write as its own value: the read after the branch takes the JOIN, and the
- * arm's result is the value it wrote. What the carry leaves unread -- `:var/new`, its stores, the
- * GATEs that handed the statement's value out and the value the cell was made with -- is dropped at
- * the end of the graph (Builder::dropCarriedVariableUnits), so the two writings print the same
+ * arm's result is the value it wrote. What the carry leaves unread -- the GATEs that handed the
+ * statement's value out and the value the declaration was given -- is dropped at the end of the
+ * graph, so the two writings print the same
  * bytes.
  *
  * Run: camel test/cases/compile/var/arm_var.cml

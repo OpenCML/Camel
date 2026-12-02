@@ -1576,9 +1576,9 @@ bool specializeDirectFuncInDraft(
     init.withInputs  = withInputs;
     const auto *type = specializedGraph->funcType();
     if (type != nullptr) {
-        camel::core::type::Type *value = writtenCaptures != 0
-                                             ? callValueTypeOf(*specializedGraph, writtenCaptures)
-                                             : (type->hasExitType() ? type->exitType() : nullptr);
+        camel::core::type::Type *value =
+            writtenCaptures != 0 ? callValueTypeOf(*specializedGraph, writtenCaptures)
+                                 : (type->hasExitType() ? type->loweredExitType() : nullptr);
         if (value != nullptr) {
             init.dataType = value;
         }

@@ -57,7 +57,7 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    literal, a static value) and any node whose value is known at build time (the `constant` flag)
    is evaluated where it is read, in place, so `LoopView::externalInputs` leaves it out by default
    (`constants = false`). A value that is merely loop-invariant -- a parameter, a module value
-   read through a capture port, a variable's cell -- is not constant and is an external input.
+   read through a capture port -- is not constant and is an external input.
 3. Each part is a block (`sync` if written so, `return` ends the block with the next state).
    The condition must be a `bool` (`LoopConditionNotBool`); the body must give the state
    (`LoopBodyTypeMismatch`), a value that enters it (an `int` for an `int?`) gets the CAST at the
@@ -66,7 +66,7 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    results of the parts (the body's, then the condition's) and a Port node of type `int64`, the
    slot the back ends count the rounds in.
 5. Like a branch, the loop uses every variable its parts used and writes those they wrote
-   (`mergeArmVariables`: ordering, `IgnoredSideEffect`); in a sync block it joins the
+   (`mergeArmVariables`: ordering); in a sync block it joins the
    chain. A loop whose value nothing uses outside a sync block still runs when it writes: what a region
    writes is a root of that region (the ruling of 2026-11-17), so its body runs and nothing is reported.
 

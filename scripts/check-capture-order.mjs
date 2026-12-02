@@ -71,15 +71,15 @@ const DISPLAY = 'std::jgir'
 const CANONICAL = 'std::jgir canonical=true'
 
 // One program, two writings. `A` and `B` differ only in the order of two `var` declarations: the
-// cells are made in one order or the other, the two closures capture both of them, and the branch
-// carries one of them. Everything a reader sees -- the values, the statements, the printed line --
+// two closures capture both of them, and the branch carries one of them (a branch carries the names
+// its arms wrote in declaration order, so the arms write one name: two names would be two programs). Everything a reader sees -- the values, the statements, the printed line --
 // is the same.
 const DECLARATIONS = [
     ['    var first: int = 1', '    var second: int = 2'],
     ['    var second: int = 2', '    var first: int = 1'],
 ]
 const BODY = [
-    '    if first > 0 then { sync { first = 3 } } else { sync { second = 4 } }',
+    '    if first > 0 then { sync { first = 3 } } else { sync { first = 4 } }',
     '    let sum = func () => int { return first + second }',
     '    let diff = func () => int { return first - second }',
     '    println(sum(), diff(), first, second)',

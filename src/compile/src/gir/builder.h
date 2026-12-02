@@ -9,7 +9,6 @@
 #pragma once
 
 #include "builder_types.h"
-#include "lowering_mode.h"
 #include "name_layers.h"
 
 #include <string_view>
@@ -26,19 +25,15 @@ namespace camel::compile::gir {
 class Builder {
   public:
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
-    explicit Builder(
-        const camel::core::context::context_ptr_t &context,
-        LoweringMode lowering = LoweringMode::Legacy)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_),
-          lowering_(lowering) {}
+    explicit Builder(const camel::core::context::context_ptr_t &context)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_) {}
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
-        camel::core::module::ProgramExports &exports, LoweringMode lowering = LoweringMode::Legacy)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports),
-          lowering_(lowering) {}
+        camel::core::module::ProgramExports &exports)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports) {}
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -582,6 +577,10 @@ class Builder {
     std::vector<GCT::node_ptr_t> appliedDecoratorsOf(const GCT::node_ptr_t &func);
     /// A call of a decorated block (`@d { ... }`: a LINK of a FUNC with decoratedBlock()).
     node_handle_t visitDecoratedBlock(const GCT::node_ptr_t &link, bool unused);
+    /// The names of the body around a decorated block that the block writes, in the order they are
+    /// first written: the block takes each as a `var` parameter (a function value holds values, so
+    /// the write is the block's result, and the call that runs the block rebinds the name).
+    std::vector<std::string> outerNamesWrittenIn(const GCT::node_ptr_t &body);
     // The bodies whose value is dropped: a decorated block whose value nothing takes is a
     // function whose value is dropped, as a plain block drops the value of its last statement.
     // The node is a node of the tree being built, read while that tree is still being visited;
@@ -645,15 +644,8 @@ class Builder {
         /// with a defaulted parameter between them): it has no node, and the declaration the
         /// call turns out to mean gives it its default (completeWithFor).
         bool left = false;
-        /// The value of a variable argument, read where the argument is written: an argument
-        /// after it may write the variable (`f(c, g(c))`), and the read is a use of the variable
-        /// that comes before that write (design principles 3.3). Unused when the parameter takes
-        /// the variable itself, and the read nobody uses is dropped with the graph's other dead
-        /// reads.
-        node_handle_t early = nullptr;
     };
 
-    using node_modifier_map_t = std::unordered_map<draft_node_ref_t, draft_node_ref_t>;
 
     // ---- Captures (the graph model, 3.7: a capture port is bound to what it captures) ----
     // A graph (function, lambda, loop part, ...) that uses a value of an enclosing graph
@@ -677,10 +669,6 @@ class Builder {
     // The origin of each capture port, and the name each origin was first captured by (a
     // variable is named by it in diagnostics).
     std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
-    // The cells a closure captured by value (design principles 3.5, 197). Their unit is the one
-    // thing a body has left to drop once every read of the cell took the value
-    // (dropCarriedVariableUnits): no other user names the cell, so nothing is left for it to be.
-    std::unordered_set<node_handle_t> valueCapturedCells_;
     // Where each `var` was first captured by a closure of the program, in source offset, and the
     // closure that did it, by the name the closure is shown with. Design principles 3.5 (198) makes
     // the name unassignable from the making of the closure to its last use; the report of a write
@@ -733,12 +721,6 @@ class Builder {
     // is a question the design does not answer, and this rule does not answer it either: it leaves
     // the shape unreported.
     bool decoratedBlockGraph(const compile_graph_ptr_t &graph) const;
-    // Whether a capture of each cell is a capture of its value, decided once per cell
-    // (captureByValue): a port's type is the cell's or the value's, and every capture of the same
-    // cell has to agree -- the direct call's with-port, the closure the body of the same function
-    // becomes, and the graph that forwards one to the other are three places that ask, and two
-    // answers for one cell is a graph that passes a value where the callee reads a cell.
-    std::unordered_map<node_handle_t, bool> captureByValueOf_;
     std::unordered_map<node_handle_t, std::string> originNames_;
     // The cell of each `var` at the top level of a module, and the resource it is (the module and
     // the name, `counter::cnt`): a body that reads or writes the cell through a capture touches
@@ -754,9 +736,6 @@ class Builder {
     // The types of those arguments that are known before the call is chosen (a literal's own type,
     // the type of a name read); nullptr for one that takes its type from the parameter it enters.
     std::vector<camel::core::type::Type *> typeApplicationWithTypes_;
-    // The last call through a function value written in a sync block: it may write any variable the
-    // value captured, so a read written after it is ordered after it (readVariableThrough).
-    node_handle_t lastIndirectCall_ = nullptr;
     std::optional<std::string>
     moduleVariableOf(const runtime::GraphTransaction &transaction, draft_node_ref_t port) const;
     // The value the port of a machine's region stands for: a round takes the sequence it iterates
@@ -774,10 +753,6 @@ class Builder {
     // with its captures). The value holds the captures the graph had then, so the graph
     // cannot take one more.
     std::unordered_set<DraftGraphBuilder *> valueUsedGraphs_;
-    // The graphs made to forward a call of a function whose captures are values (a function the
-    // program also makes a value of, `forwardingGraphOf`): they hold those values, so their own
-    // captures of the same variables are values too.
-    std::unordered_set<DraftGraphBuilder *> valuePortGraphs_;
     // The captures refused so (CaptureAfterRecursiveCall), each reported once.
     std::set<std::pair<DraftGraphBuilder *, node_handle_t>> lateCaptures_;
     // A direct call of a graph (a FUNC node): its captures are passed as With inputs after
@@ -828,20 +803,6 @@ class Builder {
     /// what is handed over is the value, not the cells -- and the cells cannot be named here
     /// (`addArgumentCaptures` asks the same question for a function-typed argument).
     bool enclosesOrigin(node_handle_t origin) const;
-    /// Whether a capture `graph` makes of `origin` is a capture of its value rather than of its
-    /// cell (design principles 3.5, 197): the value everywhere the rule governs the write. A cell
-    /// stays a cell in these shapes only: a `var` parameter (the caller's cell), a module-level
-    /// `var` the program is not making a value of the function for, the generator machine's step
-    /// function and a decorated block (there the write has to land in the cell). Handing the name
-    /// to a call is NOT one of them: a `var` parameter is passed in by value and passed back by
-    /// value (3.5, 192), and where the closure stands at that call's argument position its last use
-    /// is the call, so 3.5 (198) reports nothing and the program is legal.
-    /// Decided once per cell (`captureByValueOf_`): every capture of one cell has to
-    /// answer the same.
-    bool captureByValue(const compile_graph_ptr_t &graph, node_handle_t origin);
-    /// The answer `captureByValue` records for a cell, worked out once: whether a capture of it is
-    /// a capture of the value it holds rather than of its cell (design principles 3.5, 197).
-    bool decideCaptureByValue(const compile_graph_ptr_t &graph, node_handle_t origin) const;
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
     /// (with its module when it is not the current module's), `fallback` otherwise.
     std::string captureNameOf(node_handle_t origin, const std::string &fallback) const;
@@ -871,15 +832,6 @@ class Builder {
     /// the one question the capture asks of a name it captures, so that the rule of design
     /// principles 3.5 (198) holds for a name that has no cell to be keyed by.
     bool isSsaValue(node_handle_t value, const std::string &name) const;
-    /// Whether `node` is a capture port whose captured name is a `var` of the graph around it
-    /// (`captureOriginOf_`). A capture port carries the value the name had where the closure was
-    /// made (design principles 3.5, 197), so it is not a variable of the graph that reads it --
-    /// and every rule that answers "this name cannot be written" has to keep asking about the
-    /// name the port stands for, or it stops being asked at all where the capture is by value.
-    bool capturePortOfAVariable(node_handle_t node) const {
-        const auto port = captureOriginOf_.find(node);
-        return port != captureOriginOf_.end() && isVariable(port->second);
-    }
     /// Records that the port `port`, made by a machine for a region of a loop, stands for the
     /// value `origin` the machine was handed (the sequence it iterates, the state it starts
     /// from). Written where a capture origin is written, so one table says what value a port is
@@ -911,7 +863,6 @@ class Builder {
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
     std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
-    std::unordered_map<DraftGraphBuilder *, node_modifier_map_t> nodeModifierMaps_;
     // With-arguments bound to a callee by `f<a, b>`, consumed when the callee is invoked. Kept
     // beside the graph rather than as edges: the callee node is a value (a function literal, a
     // closure FILL whose with-inputs are its captures) that the binding must not alter.
@@ -1056,68 +1007,18 @@ class Builder {
     void bindNamedArgumentsToDeclarations(
         std::vector<Argument> &inputs, const CalleeSet &set, const GCT::node_ptr_t &call,
         bool isWith);
-    // Variables: the nodes bound by `var` (declarations, `var` parameters, the ports that capture
-    // them). Such a node does not hold a value but the variable's cell (TupleType::cell), which
-    // is what a `var` parameter or a capture receives; a value is read out of it by `:var/get`
-    // and stored by the assignment operators. Every other named node is an immutable value
-    // (`let`, a parameter without `var`).
-    std::unordered_set<node_handle_t> variables_;
 
     /// A `var` whose declaration is built as a value and not as a cell:
     /// the name is
     /// bound to the value in `nodeScope_`, an assignment rebinds the declaration
     /// (`ssaAssignmentOf`), and no cell is made, so nothing reads or writes one. The environment is
     /// one table -- a declaration is the unit, a region holds its declarations, and the
-    /// value each stands for now is that declaration's (`ssa_env.h`); a write, a branch's merge and
+    /// value each stands for now is that declaration's (`ssa_env.h`); a write, a branch's JOIN and
     /// a loop head's phi all go through it, and no other table of SSA values exists.
     SsaEnv ssa_;
-    /// The body of the innermost region being built, innermost last: the function body, an arm's
-    /// body, a loop's body. A `var` declared in it may be SSA when the scan of that body says so.
-    std::vector<const GCT::Node *> regionBodies_;
-    /// What the scan says about one declaration, in the two shapes a declaration of a value has:
-    /// `asValue` -- a value when every use stays
-    /// in a region that carries one; and `asHandle` -- the answer a `var` whose value is a counted
-    /// handle takes, which a use that only reads the name across a closure's body does not rule
-    /// out. A handle is a value (design principles 3.3, 3.5): a closure that reads the name
-    /// captures the handle itself, and no cell is shared. A write across such a region, a `var`
-    /// parameter's write-back and an in-place update of a place keep the cell, in both answers: a
-    /// write needs somewhere to land that a captured value cannot give.
-    /// Why the scan answered "not a value": the kind of region a use of the name crossed, which is
-    /// the class of shape the new lowering names when it refuses a `var` it cannot lower, or the
-    /// shape the walk met in the declaration itself -- a write of one of its places, which needs
-    /// somewhere to land and a value is not such a place. `None` when nothing ruled it out.
-    enum class SsaRefusal : uint8_t {
-        None,
-        Arm,
-        LoopCarried,
-        Captured,
-        PathWrite,
-        ExportedValue,
-        VarArgument
-    };
-    struct SsaAnswer {
-        bool asValue  = true;
-        bool asHandle = true;
-        SsaRefusal refusal = SsaRefusal::None;
-    };
-    /// The scan of each body: for every `var` declaration in it, the two answers.
-    std::map<const GCT::Node *, std::unordered_map<const GCT::Node *, SsaAnswer>> ssaScan_;
     /// Set while the link a compound assignment rebuilds (`a = a op b`) is being written, so that
     /// the write it performs is not reported as a value nobody reads.
     bool inCompoundAssignment_ = false;
-    /// The declarations that decide eligibility, once, at the declaration: a `var` is SSA exactly
-    /// when every read and every write of its name lies in the region that declared it (no join,
-    /// no loop head, no arm), no path of it is written, and the name is never handed to a `var`
-    /// parameter, which writes a caller's cell back. Decided by one walk of the body, before any of
-    /// it is built, so the decision does not depend on how the body is built.
-    std::unordered_map<const GCT::Node *, SsaAnswer> scanBodyForSsa(const GCT::Node *body);
-    /// `aHandle` says which answer the caller wants (see `SsaAnswer`): every other caller asks for
-    /// the one a declaration of a plain value takes.
-    bool ssaDeclarationIsEligible(
-        const GCT::node_ptr_t &decl, const std::string &name, bool aHandle = false);
-    /// The class of shape that rules the declaration out of being a value, for the new lowering's
-    /// refusal: the kind of region a use of the name crossed. `None` when nothing does.
-    SsaRefusal ssaDeclarationRefusal(const GCT::node_ptr_t &decl);
     /// What the value a callee name denotes is, as far as this layer can say before the call is
     /// built: a function of the program, whose signature the declaration carries; an operator
     /// group, whose type the arguments choose; or nothing this scan can name.
@@ -1152,129 +1053,38 @@ class Builder {
     /// value, and nothing is stored. Null when the node is not such a write.
     node_handle_t ssaAssignmentOf(const GCT::node_ptr_t &gct);
 
-    /// A `var` that does not escape becomes SSA: every read takes the value of the write that made
-    /// it, and no read node is left reading the cell. A `var` that escapes -- captured by a
-    /// closure, handed out as a `var` argument, or a `var` parameter of this graph -- keeps its
-    /// cell: the value cannot carry a write back across that boundary, so there has to be a place
-    /// the write lands. `variableReadSource_` records, per read node, the writer it reads from
-    /// (the cell itself when nothing has written yet) and the cell it belongs to; knownCellUsers_
-    /// holds the users of a cell this builder recorded (its reads and its stores), so a cell with
-    /// any other user
-    /// (:var/take, a call, a capture port) is left as a cell.
-    struct VariableRead {
-        node_handle_t source = nullptr;
-        node_handle_t cell   = nullptr;
-    };
-    std::unordered_map<node_handle_t, VariableRead> variableReadSource_;
-    std::unordered_set<node_handle_t> knownCellUsers_;
-    /// Which lowering this builder does (`camel --lowering`): the cell lowering, or the SSA one
-    /// that makes no cell at all. Handed in when the builder is made, and never asked of a
-    /// process-wide switch afterwards: a second answer anyone can set and anyone can read is the
-    /// same fault an environment variable is.
-    LoweringMode lowering_ = LoweringMode::Legacy;
-    /// The exits a cell was written at, in the order the writes were recorded, for the writes that
-    /// are not a call's (recordWrite's `throughCallee` false): a straight-line write of the body.
-    /// The fold asks which of them stands before a read, because that is the value the read sees; a
-    /// write only a call made is not a statement of this body and is not ordered here.
-    std::unordered_map<node_handle_t, std::vector<node_handle_t>> writesOf_;
-    std::unordered_set<node_handle_t> escapingVariables_;
-    // Variables whose only reason for standing in `escapingVariables_` is that a write handed them
-    // to `__assn__` as a `var` argument (requireMutableArgument records that, because the
-    // operator's first parameter is two-way). A write is not an escape: the assignment does not
-    // exist after the call, so it cannot hold the cell. They stay out of SSA only while something
-    // else keeps them a cell -- a closure capturing them, a `var` argument to a user function,
-    // or a write written inside a loop, which is carried state (design principles 3.5: a write to
-    // an outer `var` in a loop body becomes the loop's carried state, so there is no straight-line
-    // write for the fold to stand in). The fold reads this set.
-    std::unordered_set<node_handle_t> writeOnlyEscaping_;
-    /// ① first cut: a `var` is bound to a version -- the value it now holds -- rather than to a
-    /// cell made at its declaration. The binding records the epoch it was made in (contextEpoch_,
-    /// raised where an arm's body, a loop's body or a graph begins). A read or a write met in
-    /// another epoch has left the context that declared the name: the cell the declaration would
-    /// have made is made then (materializeCell) and the name takes the cell path from that use on;
-    /// a use in the same epoch reads the version, and a write in the same epoch rebinds it, so
-    /// nothing is stored. The name itself resolves through `insertNode`'s scope as it always did;
-    /// the binding is keyed by the node that name stands for, so a block's end drops it with the
-    /// name and an inner `var` of the same name shadows the outer one the same way.
-    struct VersionBinding {
-        uint32_t epoch = 0;
-        GCT::node_ptr_t decl;
-        std::string name;
-        /// The region the declaring context inserts into. The cell is made there and not where the
-        /// use that asks for it stands: a use inside an arm stands in the arm's region, and a
-        /// `:var/new` there is one the body's `:var/get` may not read (the branch-arm invariant).
-        uint32_t region = 0;
-    };
-    std::unordered_map<node_handle_t, VersionBinding> versionBound_;
-    /// Raised where a context other than the declaring one begins: an arm's body, a loop's body,
-    /// a graph (a closure's body, a function's). Monotone: raised, never lowered.
-    uint32_t contextEpoch_ = 1;
-    /// The binding `version` stands for, or nullptr when the node is no version a `var` name holds.
-    const VersionBinding *versionBindingOf(node_handle_t version) const;
-    /// The cell the declaration would have made -- `:var/new` over the version the name stands for
-    /// now -- with the name rebound to it. Called where a read or a write of the name is met in
-    /// another epoch than the one the binding was made in.
-    node_handle_t materializeCell(node_handle_t version);
     /// Binds `name` to `node` in the innermost scope that has the name (a write rebinds it).
     void rebindNode(const std::string &name, node_handle_t node);
-    /// The value a branch carries for a `var` its arms wrote: the cell, and the merge the branch's
-    /// value is. A write inside an arm is the branch's result (design principles 3.5),
-    /// so a read written after the branch takes that join and no `:var/get` is made.
-    /// It is recorded here rather than inferred from the merge's kind: a branch that carries a value
-    /// of its own is a join too, and it is no version of any variable. A later straight-line write
-    /// of the same variable replaces it (recordWrite).
-    std::unordered_map<node_handle_t, node_handle_t> carriedVersions_;
-    /// The `var`s a loop body wrote, which the loop carries as states of its own (visitLoopNode;
-    /// design principles 3.5: "a write to an outer `var` in a loop body becomes the loop's carried
-    /// state"). While the body is built, the name of such a `var` is a port of the body's region,
-    /// and a write to it is the round's next value, not a store: `loopStatePorts_` says which cell
-    /// a body port stands for, `loopStateWrites_` holds the value the body wrote to the port in
-    /// this round (a read after that write takes it, as it takes a straight-line write's value).
-    std::unordered_map<node_handle_t, node_handle_t> loopStatePorts_;
+    /// The round's next value of each `var` a loop head carries, by the port it is carried in: the
+    /// value the body's last write of the name gave.
     std::unordered_map<node_handle_t, node_handle_t> loopStateWrites_;
-    /// The `var`s the loop being built carries as values rather than as cells are the
-    /// SSA environment's: the body's region binds the name to a port and `SsaEnv::Entry::port`
-    /// holds it, so a write of the name there is the round's next state and nothing about the head
-    /// is written on the side. The head's phi is that port: its two sources are the value the name
-    /// had where the loop is written and the value the body's last round wrote, and neither is a
-    /// cell. A write of such a name is a rebinding (`ssaAssignmentOf`) that is also the round's
-    /// next value
-    /// (`loopStateWrites_`, the same table the cell path uses), and after the loop the name is
-    /// rebound to what the head hands out (`visitLoopNode`).
-    /// A write of `name`, where a loop head of this build carries it as a value: the round's next
-    /// value is `value`. Does nothing when no loop head carries the name -- a write of a `var` that
-    /// is not loop state, of a name a closure captured, or of a name the enclosing loop keeps as a
-    /// cell. Called from every place that rebinds the name, so that a write inside an arm of the
-    /// body (a join) or inside a loop body of the body (its own head) reaches the head too.
+    /// The `var`s the loop being built carries are the SSA environment's: the body's region binds
+    /// the name to a port and `SsaEnv::Entry::port` holds it, so a write of the name there is the
+    /// round's next state and nothing about the head is written on the side. The head's phi is that
+    /// port: its two sources are the value the name had where the loop is written and the value the
+    /// body's last round wrote. A write of such a name is a rebinding (`ssaAssignmentOf`) that is
+    /// also the round's next value (`loopStateWrites_`), and after the loop the name is rebound to
+    /// what the head hands out (`visitLoopNode`).
+    /// A write of `name`, where a loop head of this build carries it: the round's next value is
+    /// `value`. Does nothing when no loop head carries the name. Called from every place that
+    /// rebinds the name, so that a write inside an arm of the body (a join) or inside a loop body
+    /// of the body (its own head) reaches the head too.
     void noteLoopStateWrite(const std::string &name, node_handle_t value);
-    /// `ASSIGN(Plain, DREF <name>, value)` where `<name>` is one of those ports: the value
-    /// written is the loop's next state for that `var`, so the statement makes no store and the
-    /// call of the assignment operator is not built at all. Null for everything else.
-    node_handle_t loopStateAssignmentOf(const GCT::node_ptr_t &gct);
     /// A `var` a loop's body writes: the state the loop carries for it (design principles 3.5).
     struct LoopCarriedState {
-        /// The cell the `var` is, when the body's name still is one; null for a value.
-        node_handle_t cell = nullptr;
         /// The value the loop starts from: the `var` as it stands where the loop is written.
         node_handle_t start = nullptr;
         std::string name;
         /// The body's port for the state, once the body's region declares it.
         node_handle_t port = nullptr;
-        /// The state is a value, not a cell: the body's name is the port, a write rebinds it and is
-        /// the round's next value, and the head's phi is the port.
-        bool asValue = false;
     };
-    /// The two tables a loop keeps for the `var`s its body writes, saved when the loop starts and
-    /// put back when it is built: a loop written in a body of its own has its own. A record this
-    /// loop wrote on an enclosing head's port is that head's next value, not this loop's -- the
-    /// port outlives this loop -- so it goes back with the value the body wrote.
+    /// The table a loop keeps for the `var`s its body writes, saved when the loop starts and put
+    /// back when it is built: a loop written in a body of its own has its own. A record this loop
+    /// wrote on an enclosing head's port is that head's next value, not this loop's -- the port
+    /// outlives this loop -- so it goes back with the value the body wrote.
     class LoopStateTables {
       public:
-        explicit LoopStateTables(Builder &self)
-            : self_(self), outerPorts_(self.loopStatePorts_), outerWrites_(self.loopStateWrites_) {
-            for (const auto &entry : self.loopStatePorts_) {
-                enclosing_.insert(entry.first);
-            }
+        explicit LoopStateTables(Builder &self) : self_(self), outerWrites_(self.loopStateWrites_) {
             for (const node_handle_t port : self.ssa_.portsInScope(self.nodeScope_)) {
                 enclosing_.insert(port);
             }
@@ -1286,7 +1096,6 @@ class Builder {
                 }
                 outerWrites_[entry.first] = entry.second;
             }
-            self_.loopStatePorts_  = std::move(outerPorts_);
             self_.loopStateWrites_ = std::move(outerWrites_);
         }
         LoopStateTables(const LoopStateTables &)            = delete;
@@ -1294,46 +1103,12 @@ class Builder {
 
       private:
         Builder &self_;
-        decltype(Builder::loopStatePorts_) outerPorts_;
         decltype(Builder::loopStateWrites_) outerWrites_;
         std::unordered_set<node_handle_t> enclosing_;
     };
-    // What each direct call hands on beside its return value (callValueTypeOf): the mask of the
-    // callee's capture table that says which variables it writes, and, per call, the versions of
-    // those this graph holds and the access node of each part made so far. Part 0 is the return
-    // value, which only a call that writes something has; `parts[0]` is null for one that does
-    // not, and such a call's value stays the node itself.
-    std::unordered_map<node_handle_t, uint32_t> callWriteMasks_;
-    struct CallValue {
-        /// One version the call hands back: the variable it is of, as this graph holds it, and the
-        /// position of that version in the call's value (0 for the first one the callee writes). A
-        /// written capture whose cell belongs to a graph this one does not enclose has a position
-        /// like any other -- the mask numbers the slots -- and no version here: nothing stands in
-        /// for it, so a read of that variable finds no version rather than an empty one.
-        struct Version {
-            node_handle_t variable;
-            /// Which of the versions this is: the count of set bits before it in the mask, which is
-            /// the order they are handed on in (callValueTypeOf).
-            uint32_t position = 0;
-        };
-        std::vector<Version> versions;
-        /// How many versions the call hands back: the numbers set in its mask. Counted from the
-        /// mask and not from `versions`, because the mask is the record of the slots and a slot
-        /// this graph cannot fill is one of them (GCFuncRef::reserved packs the value from it).
-        uint32_t versionCount = 0;
-        std::vector<node_handle_t> parts;
-        bool hasReturn = true;
-    };
-    std::unordered_map<node_handle_t, CallValue> callValues_;
-    void collapseNonEscapingVariableReads();
-    /// The unit of a `var` whose write a branch carried as its own value (carriedVersions_) and
-    /// that nothing reads any more: its stores, the `:var/new` cell and the value the cell was made
-    /// with. Each node goes only when it has no user left of any kind -- the stores are read by the
-    /// merge that carried them and by each other through their order edges, the cell by its stores,
-    /// and the value the cell was made with by the cell -- so the walk repeats until nothing more
-    /// loses its last user. A cell that is still shared (captured, a `var` parameter, handed to
-    /// a call, still read) keeps its unit.
-    void dropCarriedVariableUnits();
+    /// The access node of each part of a call's value made so far (callValuePartOf): a call of a
+    /// function with `var` parameters hands on a tuple, its result first.
+    std::unordered_map<node_handle_t, std::vector<node_handle_t>> callParts_;
     // What the compiler knows about a node's value beyond static data, for operators whose
     // result type follows constant arguments (StaticArg). `typeFoldedValues_`: the value of an
     // operator result that its argument types fix (its type folder), e.g. the shape
@@ -1388,20 +1163,9 @@ class Builder {
     // See the definition: the hint for a call that put with-arguments in the parentheses.
     std::string withArgumentsHint(
         const std::string &name, const std::vector<Argument> &arguments, size_t normCount) const;
-    // A use of a variable that no writer has been ordered after yet. A read (`:var/get`) hands
-    // the value on, so the operations that take the read's result are the direct users of the
-    // value; an operation that uses the variable itself (a call of a function that captured
-    // it, a branch whose arm did) is the direct user.
-    struct VariableUse {
-        node_handle_t node;
-        bool isRead = false;
-    };
-    std::unordered_map<node_handle_t, std::vector<VariableUse>> pendingUses_;
 
     /// A branch arm: a region of the graph that has the branch (docs/design/graph-store 3.3),
-    /// built where it is written. What the arm changes of the order of the variables (the last
-    /// writer of each, the operations that used it since) is kept apart while the arm is built,
-    /// and the branch takes it over once its merge is there (mergeArmVariables).
+    /// built where it is written.
     struct ArmBuild {
         DraftGraphBuilder *graph = nullptr;
         uint32_t region          = 0;
@@ -1416,7 +1180,7 @@ class Builder {
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
         /// The first node the draft had room for when the arm began.
         draft_node_ref_t firstNode = 0;
-        /// What the merge takes from the arm: its value, behind a GATE that waits for the
+        /// What the JOIN takes from the arm: its value, behind a GATE that waits for the
         /// arm's statements when it has any.
         node_handle_t output{};
         /// The value of the arm without that GATE.
@@ -1425,29 +1189,14 @@ class Builder {
         camel::core::type::Type *type = nullptr;
         /// A `return` in the arm has given the value.
         bool returned = false;
-        /// The variables the arm changed: the last writer and the uses they had when the arm
-        /// began (the writer is empty for one without), and at the end of the arm what the
-        /// arm made of them.
-        struct Touched {
-            std::optional<draft_node_ref_t> writerBefore;
-            std::vector<VariableUse> usesBefore;
-            std::optional<node_handle_t> writerAfter;
-            std::vector<VariableUse> usesAfter;
-        };
-        std::unordered_map<node_handle_t, Touched> touched;
-        std::vector<node_handle_t> touchedOrder; // in the order they were first changed
         /// The `var` declarations the arm built as values, and the value each ended with, in the
-        /// order they were first written there: what the branch's merge carries (one per
+        /// order they were first written there: what the branch's JOIN carries (one per
         /// join). The record is the arm's, because the arm is the region that wrote them; its type
-        /// and the question the merge asks of it are the SSA environment's (`SsaEnv::ArmWrites`).
+        /// and the question the JOIN asks of it are the SSA environment's (`SsaEnv::ArmWrites`).
         SsaEnv::ArmWrites writes;
         /// The ports of the region (a loop's condition or body), in order: the element, then the
         /// values of the state.
         std::vector<node_handle_t> ports;
-        /// The functions the arm calls: what it writes is what those write (capturedWritesOf),
-        /// known once every body is built. A store the arm makes itself is a value of the
-        /// program's own, not an effect (design principles 3.1), so it is not part of this set.
-        std::vector<DraftGraphBuilder *> callees;
         camel::core::type::Type *exitType() const { return type; }
     };
     using arm_ptr_t = std::shared_ptr<ArmBuild>;
@@ -1592,38 +1341,8 @@ class Builder {
         return !armStack_.empty() && armStack_.back()->graph == currGraph_.get() ? armStack_.back()
                                                                                  : nullptr;
     }
-    /// The record of what the innermost arm has written so far, if an arm is being built: a rebind
-    /// inside it is that arm's write, and its branch's merge is what reads the record.
-    SsaEnv::ArmWrites *armWritesHere() {
-        ArmBuild *arm = armStack_.empty() ? nullptr : armStack_.back();
-        return arm != nullptr ? &arm->writes : nullptr;
-    }
-    /// Records the state of `variable` for the arm being built before it is changed.
-    void noteVariable(node_handle_t variable);
-    std::vector<VariableUse> &pendingUsesOf(node_handle_t variable) {
-        noteVariable(variable);
-        return pendingUses_[variable];
-    }
 
-    // Captured variables. A graph (function, lambda, loop part) that names a variable of an
-    // enclosing graph, a module-level one included, holds the variable's cell in a capture
-    // port. What the graph does with it is not in its type, so the builder keeps a summary per
-    // graph and consults it wherever the graph is called directly: the call is then a use of
-    // each captured variable, and a write of those the graph writes (design principles 3.5:
-    // tracking of modifications is complete).
-    struct CaptureSummary {
-        // The captured variables (the origins of the capture ports that hold a cell), in
-        // capture order.
-        std::vector<node_handle_t> variables;
-        // Those the body itself stores into or hands to a `var` parameter. What its callees
-        // and arms write is derived from `callees` (capturedWritesOf), not recorded here: at
-        // a recursive call it is only an upper bound.
-        std::set<node_handle_t> written;
-        // The graphs the body calls directly or enters as arms.
-        std::vector<DraftGraphBuilder *> callees;
-    };
     enum class BodyState { Open, Built };
-    std::unordered_map<DraftGraphBuilder *, CaptureSummary> captures_;
     std::unordered_map<DraftGraphBuilder *, BodyState> bodyStates_;
     /// Registers a built body with the module that owns it, once: a graph built once is one body,
     /// and a pass that judges every built body (the stream rule) judges it once, counts its readers
@@ -1639,13 +1358,6 @@ class Builder {
     /// whole body, because a region's owner is known only once the branch or the loop that owns it
     /// is there.
     void rehomeOrderEdges(const compile_graph_ptr_t &graph);
-    // A captured variable as the current graph sees it at a call or branch: the node of the
-    // current graph that holds it, and the variable itself (its origin).
-    struct CapturedUse {
-        node_handle_t variable;
-        node_handle_t origin;
-        bool written = false;
-    };
     // Dropped effects (design principles 3.1): outside a sync block an effectful expression
     // whose result nothing uses is not connected to the graph's exit and does not run. That
     // is legal; the builder warns about it. Graphs whose exit depends on an effect, and the
@@ -2313,17 +2025,6 @@ class Builder {
         const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
         const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr);
 
-    /// The body of a function whose `yield` this translation builds: the machine a generator is
-    /// (the state one pull hands to the next, the arms, the stream value), written in
-    /// `builder_generator.cpp`. `ownYieldBodyOf` answers with the body when the body writes a
-    /// `yield` of its own -- not one of a function or a lambda written inside it, whose body is a
-    /// graph of its own -- and with null when it writes none, which is every body today: the
-    /// construction tree's own machine (`gct::Builder::visitGeneratorBody`) claims every `yield`
-    /// before a body reaches this file.
-    GCT::node_ptr_t ownYieldBodyOf(const GCT::node_ptr_t &funcGct) const;
-    void buildGeneratorBody(
-        const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType);
-
     /// Evaluates a declaration's `when` condition at one instantiation. `signature` is the
     /// declaration's signature with the instance's types bound, so the `with` parameter names
     /// are known; `bindings` substitutes the declaration's type variables in the condition's
@@ -2861,105 +2562,29 @@ class Builder {
     // The function a decorated graph produces when its decorators run.
     node_handle_t lowerDecoratedGraphValue(
         const compile_graph_ptr_t &decoratedGraph, const GCT::node_ptr_t &origin);
-    std::optional<node_handle_t> modifierOf(node_handle_t node) const;
-    void setModifier(node_handle_t input, node_handle_t modifier);
-    // An operation writes `variable`: later reads and writers are ordered after it. The write is
-    // complete at `exit` (one node for a call; the merge of a branch). `throughCallee`: the write
-    // is one a called function or a branch makes to a variable, which the summaries already
-    // account for.
-    void recordWrite(node_handle_t variable, node_handle_t exit, bool throughCallee);
-    void recordWrite(node_handle_t variable, node_handle_t writer) {
-        recordWrite(variable, writer, false);
-    }
-    // Orders `node` after the last writer of `variable` in the current graph.
     /// The last statement of a block, when that statement is an effect: every other effect of the
     /// same block is ordered before it, whatever order the node ids were recorded in. Per block,
     /// because an arm's last statement is the arm's, not the block's around it. Filled while a
     /// block is lowered and consumed by the ordering pass, which runs once the whole graph is
     /// built; emptied when that pass is done with the graph.
     std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
-    void orderAfterLastWriter(node_handle_t variable, node_handle_t node);
-    // ---- The conservative writer set (design principles 3.1, 3.5) ---------------------------
-    // A call through a function value has no callee at the call; which variable it writes is not
-    // in its type yet. So the variables some function of the program writes are counted as its
-    // possible writes, by the name each is written with -- the set the whole program gives before
-    // a body is built (scanProgramWriters). Counting a writer the call does not reach costs the
-    // call having to run and the reads after it being ordered after it; it never changes a value,
-    // because the call is the variable's version (`:var/after`) and that is the variable as it
-    // stands after the call. The functions are kept with the set until a function type carries
-    // what it writes, which is when the set can be narrowed.
-    std::unordered_map<std::string, std::set<const GCT::Node *>> programWriters_;
-    // The names the program makes a value of, by the name each is written with: a function name
-    // read where a value is wanted (`let k = f`) and not where a call is made (`f(1)`). A value
-    // holds the values its captures had when it was made; a direct call is handed the cells.
-    std::unordered_set<std::string> programValueNames_;
-    // Fills `programWriters_` out of every module's construction tree. Runs before the bodies
-    // are built: a function its module has not built yet still writes what its body says.
-    void scanProgramWriters();
-    // Whether the program makes a value of the function `name` writes.
-    bool programMakesValueOf(const std::string &name) const {
-        return programValueNames_.contains(name);
-    }
-    // Whether some function of the program writes a variable that `name` is written with.
-    bool programWrites(const std::string &name) const { return programWriters_.contains(name); }
     static constexpr size_t kNoSourceOffset = static_cast<size_t>(-1);
     // The byte offset `origin`'s source span starts at, or `kNoSourceOffset` when it has none.
     size_t sourceOffsetOf(camel::source::origin_id_t origin) const;
-    // The variables visible where the builder stands, by the name the source writes each with and
-    // its cell: the innermost binding of each name, and only a binding that is a variable
-    // (`isVariable`: a `let`, a parameter or a constant is no write of anybody).
-    std::vector<std::pair<std::string, node_handle_t>> visibleVariables() const;
     // The cell of `origin` in `graph`, when `graph` already captured it: the port a read of the
     // variable there takes. Null when the graph has not captured it yet.
     node_handle_t capturedCellIn(DraftGraphBuilder *graph, node_handle_t origin) const;
     // The position in `graph`'s capture order of one of its capture ports: what a signature names
     // a capture by (`ResourceSignature::captures`). Nothing when `port` is not one of its captures.
     std::optional<uint8_t> capturePositionOf(DraftGraphBuilder *graph, node_handle_t port) const;
-    // The calls of `graph` the conservative writer set counted as possible writers of a variable
-    // the graph had not captured when they were built, by the variable's origin: a read of that
-    // variable written after such a call takes `:var/after` of it (readVariableThrough), which is
-    // what makes the call run and gives the read the value the call left.
-    std::unordered_map<DraftGraphBuilder *, std::unordered_map<node_handle_t, node_handle_t>>
-        claimedWriters_;
-    /// The call `graph` was counted a possible writer of `origin` by, if any.
-    node_handle_t claimedWriterOf(DraftGraphBuilder *graph, node_handle_t origin) const;
-    // The version the variable had before a call through a function value was recorded as its
-    // write, by the call and then the variable: `:var/after` takes it as its first argument, so the
-    // write written before the call runs and the call follows it. A count that turns out to reach
-    // no write then costs the call having to run, and never the value the body wrote.
-    std::unordered_map<node_handle_t, std::unordered_map<node_handle_t, node_handle_t>>
-        writeBeforeCall_;
-    // The captured variables `graph` writes: by its own body, by its arms and by the functions
-    // it calls directly, transitively. Exact once every graph reached is built; for a graph
-    // whose body is still open (a recursive call) every variable it captured counts as written.
-    std::set<node_handle_t> capturedWritesOf(DraftGraphBuilder *graph) const;
-    // The captured variables of `callee` as nodes of the current graph, which becomes a
-    // caller of `callee`.
-    std::vector<CapturedUse> capturedUsesOf(const compile_graph_ptr_t &callee);
     // The graph of the function `node` stands for as a value: the body of a closure (a FILL of a
     // static function), a function value that captured nothing, or one behind a COPY. Null for a
     // value whose function is only known at run time (a parameter of the function being built, a
     // function value the program computes) -- nothing of it can be read where it is written.
     compile_graph_ptr_t functionValueGraphOf(node_handle_t node) const;
-    // What a direct call of `callee` hands on: the callee's return value, then the new version
-    // of each captured variable the callee writes, in the callee's capture order. `written` is
-    // the mask of that table: bit k of the callee's k-th capture, which is where
-    // linkCaptureSites puts its With input, after the declared `with` arguments. A call that
-    // writes nothing hands on its return value alone, exactly as before; a `void` callee that
-    // writes exactly one variable hands on that variable's version itself, not a tuple of one
-    // element. The mask is recorded in the FUNC node's payload (GCFuncRef::reserved), which is
-    // what the run time packs the tuple from, so the two are decided together.
-    uint32_t captureWriteMaskOf(const compile_graph_ptr_t &callee) const;
-    camel::core::type::Type *
-    callValueTypeOf(const compile_graph_ptr_t &callee, uint32_t written) const;
-    // The access node of part `part` of the value a call hands on: part 0 is the callee's
-    // return value, then the versions in the order the mask numbers them, each reached from the
-    // entry `CallValue::versions` that says which variable it is of.
+    // The access node of part `part` of the value a call hands on: the pack of a function with
+    // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
-    // The node a read of `variable` takes its value from: the value the last write produced, or
-    // the access node of the part of a call that wrote it; nullptr when the write produced no
-    // value of its own, and the read is ordered after the write with a control input instead.
-    node_handle_t valueVersionOf(node_handle_t variable);
     // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
     // state-only, a call of a function whose clause names a resource or whose exit depends on one,
     // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):
@@ -3054,10 +2679,6 @@ class Builder {
     bool placeCapturedUse(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
         draft_node_ref_t captured, camel::core::sem::AccessMode mode) const;
-    // Whether this body can hand a closure it made to its caller: its result is a function type or
-    // a composite that can hold one. A cell such a closure captured then outlives the call, so
-    // writing it is an effect after all (design principles 3.3).
-    bool bodyResultCanHoldAFunction(const camel::core::type::FunctionType &type) const;
     // One capture of a callee, read onto the body being measured: the value the caller hands over
     // for that capture, then the same question placeCapturedUse answers for a direct use.
     bool placeCalleeCapture(
@@ -3122,7 +2743,6 @@ class Builder {
     bool reachOfCall(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;
-    void addVarParameters(BodyReach &walk, const FunctionType &type) const;
     // The key of the resource a handle value names (design effects plan 3.2): the value itself,
     // read through the nodes that only name the same value again (a GATE, a COPY, and a result the
     // operator says is the operand it was handed). Two uses with one key reach one resource; two
@@ -3333,24 +2953,43 @@ class Builder {
     /// program.cpp keeps of the cells a module's top level declares. Nullopt for every other
     /// name: a function, a tag, a constant, or a `var` of this module.
     std::optional<node_handle_t> importedModuleVariableCell(const std::string &name);
-    bool isVariable(node_handle_t node) const { return variables_.contains(node); }
-    // A new variable holding the value of `value` (`:var/new`).
-    node_handle_t newVariable(node_handle_t value);
+    /// A `var` parameter of the function being built: its port is the name's first value, and a
+    /// write of the name is a rebinding like any other (`ssaAssignmentOf`).
+    void bindVarParameter(node_handle_t port, Type *type);
+    /// The value a function with `var` parameters hands back: `value` -- the function's own result,
+    /// null for none -- and the final value of each `var` parameter, as one tuple of the pack the
+    /// signature states (FunctionType::loweredExitType). `value` itself when the function has no
+    /// `var` parameter.
+    node_handle_t packVarResults(
+        const compile_graph_ptr_t &graph, node_handle_t value, const GCT::node_ptr_t &origin);
+    /// The node a tuple of `type` made of `members` is: the source itself when the members are the
+    /// parts `0..n-1` of one node of that very type (a tuple rebuilt from its own parts is that
+    /// tuple), null otherwise. What a function with `var` parameters hands on from a call it
+    /// makes in tail position is then the call, not a copy of its parts.
+    node_handle_t wholeOfParts(Type *type, const std::vector<node_handle_t> &members);
+    /// A local of a generator body that lives across a `yield` travels in the stream's state, in a
+    /// slot that holds `null` until the local is written. The generator's desugaring declares the
+    /// locals with only their types (`var x: typeof ...`); where each is met its slot is recorded
+    /// here, and the step function's state is typed from them where the step is built.
+    struct GeneratorSlot {
+        std::string name;
+        Type *payload = nullptr; // what the local holds
+        Type *slot    = nullptr; // what the state holds for it: the payload, or its nullable form
+    };
+    std::vector<GeneratorSlot> generatorSlots_;
+    /// The slots of the step being built, by the name of the local.
+    std::unordered_map<std::string, GeneratorSlot> activeSlots_;
+    /// `step` with its state parameter typed from the locals recorded since the last step.
+    FunctionType *withGeneratorSlots(FunctionType *step);
+    /// The value a slot holds, for a read of the local it stands for.
+    node_handle_t slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin);
+    /// A name declared with only its type, read before anything is written: a generator's local is
+    /// read where its type is asked for (`typeof` of it), and the read stands for a value of the
+    /// declared type that is never run.
+    node_handle_t unassignedValueOf(const std::string &name);
     /**
-     * A new variable of `type` with no value in it yet (`:var/new/empty`): its slot holds nothing
-     * until the write that fills it. A declaration whose value is written where the statement
-     * stands, and not where the cell is made, is built this way (a local of a generator body:
-     * design principles 5.4).
-     */
-    node_handle_t newVariableOfType(Type *type);
-    // The value `variable` holds when the returned node runs (`:var/get`), ordered after the
-    // variable's last writer in this graph and, in a sync block, in the block's chain.
-    node_handle_t readVariable(node_handle_t variable);
-    // `:var/get` or `:var/peek` applied to `variable`, recorded as a read.
-    node_handle_t readVariableThrough(node_handle_t variable, camel::core::OperId oper);
-    /**
-     * `value` as a name of its own: the second name `:var/get` makes for a read out of a cell, for
-     * a value a name is bound to where there is no cell to read -- a state a loop head carries
+     * `value` as a name of its own: the second name a binding makes, for
+     * a value a name is bound to -- a state a loop head carries
      * (secondNameOfCarriedName). The value's storage is the resource (design principles 10.5), so
      * the value that has storage a write could reach leaves with its own (`:struct/copy_arr`, the
      * operator the loop rewrite already uses for a carried array); every other value, a scalar
@@ -3365,42 +3004,11 @@ class Builder {
      * `var` (whose cell counts what it is given), come back unchanged.
      */
     node_handle_t secondNameOfCarriedName(const GCT::node_ptr_t &initializer, node_handle_t value);
-    // The value `variable` holds (`:var/peek`): the same as readVariable, but the variable keeps
-    // its array available for writing in place (the read does not take the array away).
-    node_handle_t peekVariable(node_handle_t variable);
-    // `node` as a value: read when it is a variable, itself otherwise.
-    node_handle_t valueOf(node_handle_t node) {
-        // ① first cut: a version read where it was not bound -- another arm, another loop body,
-        // another graph -- has left the context that declared the name. The cell is made then, and
-        // the read is the one a cell's read is; a read in the binding's own epoch takes the version
-        // itself, with nothing stored and nothing read out of a cell.
-        if (const VersionBinding *binding = versionBindingOf(node);
-            binding != nullptr && binding->epoch != contextEpoch_) {
-            node = materializeCell(node);
-        }
-        if (isVariable(node)) {
-            return readVariable(node);
-        }
-        // A state of the loop being built is no variable of this graph: the round's value is the
-        // port itself, or the value the round wrote to it before this read (`x = e` in a loop body,
-        // visitLoopNode). A read written before any write takes the value the round started from,
-        // which is what the port is.
-        if (!loopStateWrites_.empty()) {
-            const auto written = loopStateWrites_.find(node);
-            if (written != loopStateWrites_.end()) {
-                return written->second;
-            }
-        }
-        return node;
-    }
     // An operand of a call. A variable named directly stays a variable: whether the callee
     // takes the variable or its value is only known once the callee is resolved.
     node_handle_t visitOperand(const GCT::node_ptr_t &expr, const GCT::node_ptr_t &call);
-    // The node of `:var/new` or `:var/get` applied to `input`.
+    // The node of the operator `oper` applied to `input` (one operand).
     node_handle_t variableOperator(camel::core::OperId oper, node_handle_t input);
-    /// The variable as it stands after `call`: `:var/after(cell, call)`, the version a read takes
-    /// when the call that wrote the variable is a call through a function value (valueVersionOf).
-    node_handle_t variableAfterCall(node_handle_t variable, node_handle_t call);
     /// The group of an operator the compiler emits itself (`oper::EnumMake` and the like): the
     /// built-in module registered it; an id is fixed at start-up, the group when that module is
     /// loaded, which is before any module of a program is compiled.
@@ -3422,7 +3030,6 @@ class Builder {
     void requireWritableRoot(const GCT::node_ptr_t &expr, const std::string &callee);
     // The capture rules a name handed to a `var` parameter of a function is asked
     // (requireCapturedNameWritable), and the record that the name escapes to the callee.
-    void requireMutableArgument(const Argument &arg);
     // The argument `argument`, written at position `at` of `call`, as the place it names: a path
     // handed to a parameter that may be a `var` (argumentMayWriteBack) has each of its indices
     // evaluated here, once, and named, so that the read the call is handed and the write-back after
@@ -3435,7 +3042,9 @@ class Builder {
     // parameter's final value is what the callee left in `cell`, read after the call, and it is
     // assigned to `place` the way `place = value` is written (pathAssignmentOf, 3.5, 210), so the
     // whole variable the path starts at is rebound.
-    void writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place);
+    /// `place = result`, as the program writes a path assignment: the final value a call handed
+    /// back for a `var` argument that is a path.
+    void writePathValue(node_handle_t result, const GCT::node_ptr_t &place);
 
     std::any visit(const GCT::node_ptr_t &gct);
 
@@ -3489,8 +3098,7 @@ class Builder {
     node_handle_t visitAssignNode(const GCT::node_ptr_t &gct);
     /// The reference to the operator that writes the cell a write names (Plain and Rebuilt: the
     /// group of one overload per type, by name, the rebuild under the prefix that says the compiler
-    /// made it; Compound: the compound group the node carries; Owned: the rebinding operator, by
-    /// id).
+    /// made it; Compound: the compound group the node carries).
     GCT::node_ptr_t makeStoreOperator(const GCT::node_ptr_t &gct);
     /// The origin of that reference: the place of the operator (the token), not of the statement.
     camel::source::origin_id_t storeOperatorOrigin(const GCT::node_ptr_t &gct);
@@ -3693,22 +3301,21 @@ class Builder {
     /// state the body hands the append call back directly, with several it returns a tuple whose
     /// j-th component is state j's next value.
     void markLoopStateInPlace(
-        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-        const std::vector<bool> &privateInitial = {});
+        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial);
     /// The per-state half of markLoopStateInPlace: rewrites state `index` when each of its next
     /// values (`nexts`: one for a body that gives the state directly, one per arm for a body that
     /// ends in an `if` or `match`) is `state->append<v>` or the state itself, the body uses that
     /// state's parameter nowhere else, and nothing outside the round's state keeps the value an
     /// append hands back (`stateValues`: the values the round hands on as the next state; a reader
     /// that is not one of them, or that assembles one out of the value, is a second holder the
-    /// runtime's reference count cannot see). `initialIsPrivate`: the first value is a projection
-    /// of a value the loop does not own (a part of a struct state); it is copied once before the
-    /// loop either way. `portBase`: where state `index`'s port sits in the body's ports -- 1 for a
-    /// `while` head that has an iterable, and 2 for the stream machine, whose ports are the
-    /// sequence and the flag that says it is over in front of the states.
+    /// runtime's reference count cannot see). The first value is copied once before the loop
+    /// unless it is the single-holder result of an earlier update. `portBase`: where state
+    /// `index`'s port sits in the body's ports -- 1 for a `while` head that has an iterable, and 2
+    /// for the stream machine, whose ports are the sequence and the flag that says it is over in
+    /// front of the states.
     void markLoopStateInPlaceOne(
         const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-        size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
+        size_t index, const std::vector<node_handle_t> &nexts,
         const std::vector<node_handle_t> &stateValues, size_t portBase);
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
@@ -3728,7 +3335,7 @@ class Builder {
         const arm_ptr_t &body, const arm_ptr_t &cond, const GCT::node_ptr_t &loop,
         std::vector<node_handle_t> &initial, std::vector<Type *> &stateTypes, size_t index,
         node_handle_t next);
-    /// The BRCH of a branch on `condNode`. The arms come from the CASE children of
+    /// The BRCH/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
     /// `gct`, or, when `arms` is given, are those arms in order (built by buildArm).
     /// No arm is added to those the program wrote (design principles 3.7).
     /// `valueless` (with `arms`): the branch is an `if` without `else`, whose join takes no
@@ -3786,7 +3393,7 @@ class Builder {
     void setArmResult(ArmBuild &arm, node_handle_t result);
     /// The arm enters the form `target` at its end (the `CAST` is part of the arm).
     void coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_ptr_t &origin);
-    /// Gives arm `arm` the tuple its merge carries when the branch carries several declarations: the
+    /// Gives arm `arm` the tuple its JOIN carries when the branch carries several declarations: the
     /// components in the join's order, filled in the arm's own region (the tuple is the arm's
     /// result, not a node of the branch's region).
     node_handle_t branchArmTuple(
@@ -3797,24 +3404,10 @@ class Builder {
     /// a function that returns nothing, the tail of such a body). A `let` without a type has no
     /// expected type either and does take the value, so a missing type is not this position.
     bool branchTakesNoValue(const GCT::node_ptr_t &gct) const;
-    /// An arm whose value is a cell gives the value the cell holds instead: a cell is not a
-    /// value, and its type never reaches the join. The read is made in the arm's own region.
-    void readArmCellValue(const arm_ptr_t &arm);
     /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
-    /// After the merge is there: the variables the arms changed are changed by the branch.
-    void mergeArmVariables(
-        const std::vector<arm_ptr_t> &arms, node_handle_t joinNode,
-        std::vector<node_handle_t> &written);
-    /// The tail every statement whose parts are regions shares (a branch, a loop): running the
-    /// parts is like entering an arm, so the statement uses every variable they used and writes
-    /// those they wrote. `mergeArmVariables` puts that on `node`, the node the statement's value
-    /// is; the parts' callees become callees of the arm the statement is in; and the statement
-    /// takes its one place in the block's chain, which enters `chainEntry` and continues from
-    /// `chainExit`. `versionOf` is the variable whose version `node` becomes, when there is one (a
-    /// branch: what its merge joins).
-    void attachRegionStatement(
-        node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-        node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf = nullptr);
+    /// A statement whose parts are regions (a branch, a loop) takes its one place in the block's
+    /// chain: it enters at `chainEntry` and the chain continues from `chainExit`.
+    void chainStatement(node_handle_t chainEntry, node_handle_t chainExit);
     /// The names of a block that is not a graph (an arm).
     void enterBlockScope();
     void leaveBlockScope();
@@ -3917,7 +3510,7 @@ class Builder {
     // ---- Conditions (design principles 3.8). `&&` and `||` are branches; a `T?` can
     // be compared with `null`; and where such a comparison is the condition (or an operand
     // `&&` joins in it), the name is a `T` in the arm that excludes null. Each is the
-    // BRCH the equivalent `if` or `match` gives: nothing here adds a node kind. ----
+    // BRCH/JOIN pair the equivalent `if` or `match` gives: nothing here adds a node kind. ----
     /// The branch of `a && b`, `a || b`, or of an `if` whose condition compares names with
     /// `null`. nullptr (nothing built) for any other branch, which visitBrchNode builds.
     node_handle_t visitConditionBrchNode(const GCT::node_ptr_t &gct);
@@ -4199,9 +3792,7 @@ class Builder {
 
     /// The statement of the block being built whose value nothing takes: every statement but
     /// the last (which is the block's value), while it is visited. A call that is this
-    /// statement may be the rebinding `acc = acc->append<v>` (inPlaceRebindingOf, with the
-    /// in-place form `append` declares) or a pure operation whose result is lost
-    /// (rejectUnusedPureResult).
+    /// statement may be a pure operation whose result is lost (rejectUnusedPureResult).
     const GCT::Node *unusedStatement_ = nullptr;
 
     //  ---- Comprehensions and static access (steps 3 and 4) ------------------------------
@@ -4216,29 +3807,15 @@ class Builder {
     // therefore never matches an earlier round.
     std::map<std::pair<node_handle_t, std::string>, node_handle_t> staticAccessCache_;
     size_t staticExpansionDepth_ = 0;
-    /// `xs = xs->op<w...>` (or `xs = op<w...>(xs)`) as the statement `gct` of a sync block,
-    /// `xs` a variable holding an array and `op` an operator of a module that declares an
-    /// in-place form for the overload the call resolves to (OperatorTable::setInPlaceForm;
-    /// design principles 4.3: `xs = xs->sort`). The same rebinding, written
-    /// `:op/assn_owned(xs, <in-place form><w...>(:var/take(xs)))`, which works on the
-    /// variable's own array when nothing else refers to it and on a copy otherwise
-    /// (__builtin__var_take__). Returns nullptr when `gct` is not that form; the statement
-    /// is then built as written.
-    node_handle_t inPlaceRebindingOf(const GCT::node_ptr_t &gct);
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any
     /// combination of fields and indices starting at a variable `v`. The whole value of `v` is
     /// rebound to a `set` chain:
     ///   ASSIGN(<path>, e)  ->
     ///   ASSIGN(Rebuilt, v,
     ///          LINK(__set_index__, v, i, LINK(__set_field__, v[i], f, e)))
-    /// and nothing downstream learns that a field or an element was written. In a sync block an
-    /// array variable is written where it is: the outermost index set is the in-place form and
-    /// the variable's array is the one `:var/take` gives it. Returns nullptr when `gct` is not
-    /// such a write (the store is then built as written).
+    /// and nothing downstream learns that a field or an element was written. Returns nullptr when
+    /// `gct` is not such a write.
     node_handle_t pathAssignmentOf(const GCT::node_ptr_t &gct);
-    /// The calls inPlaceRebindingOf wrote: visitLinkNode calls the in-place form of the
-    /// operator they resolve to.
-    std::unordered_set<const GCT::Node *> inPlaceCalls_;
     /// The operator group the name `name` stands for here when it is an operator a module
     /// brings (the built-in module or an imported one) that nothing of the program shadows (the
     /// lookup order of visitDRefNode); nullptr otherwise.
@@ -4255,9 +3832,6 @@ class Builder {
     /// pure (`xs->append<5>` on its own line): the operation returns a new value and changes
     /// nothing, so the statement does nothing. `node` is what the statement built.
     void rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t node);
-    /// The reads of variables (`:var/get`) made in a sync block, and the nodes the sync chain
-    /// orders (reads, calls, operators and branches made in a sync block, in the order they
-    /// were made): what markNonRetainingReads needs to know about a read and its users.
     /// The last statement of the body of each graph and the node it made: the value of the
     /// body. Where that value is dropped (a body declared `: void`, the element function of
     /// `foreach`, the arm of an `if` without `else`), rejectDiscardedValue checks it as a
@@ -4304,14 +3878,6 @@ class Builder {
     static BodyKey bodyKeyOf(const DraftGraphBuilder *graph);
     /// The graph of each function written in place (a lambda), by its construction node.
     std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
-    std::vector<node_handle_t> syncedReads_;
-    std::unordered_set<node_handle_t> chainedNodes_;
-    /// Once every body is built: turns into `:var/peek` each read whose value cannot be kept by
-    /// anything but the variable, so that the read leaves the variable's sole-reference mark
-    /// set and the next `acc = acc->append<v>` still appends in place
-    /// (`out = out->append<i>; total += len(out)` in a loop stays linear). See the definition
-    /// for the conditions; a read that does not meet every one of them stays `:var/get`.
-    void markNonRetainingReads();
     /// Function graphs whose return type is not declared but taken from their body, by `GraphId`:
     /// the graph is built and dropped long before this question is asked, so its address says
     /// nothing.
@@ -4578,14 +4144,6 @@ class Builder {
     node_handle_t visitBodyNode(const GCT::node_ptr_t &gct);
     // Makes `result` the result of `graph` when its body set none with `return`.
     void setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result);
-    /// The exit's anchor, made to use the write the body leaves in each `var` parameter: the cell
-    /// is the caller's and outlives the call, so the last write into it is a result of the function
-    /// beside the returned value (design principles 3.1). Inside a `sync` block the chain already
-    /// carries that write to the exit, and the walk here finds it there and adds nothing; outside
-    /// one this edge is what keeps it, and what makes it run (3.5, F3: an effect does not vanish in
-    /// silence). Returns `anchor` when there is nothing to add.
-    node_handle_t
-    exitUsesVariableParameterWrites(const compile_graph_ptr_t &graph, node_handle_t anchor);
     /// Reports SemanticDiag::ArgumentNeedsConversion (and aborts) when the arguments of `call`
     /// fit exactly one of `candidates` but for types that leave open what a parameter fixes,
     /// i.e. when writing `as` at those arguments makes the call compile. Returns otherwise.

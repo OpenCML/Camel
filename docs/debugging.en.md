@@ -308,8 +308,9 @@ A `let` names the value of a node. At a stop:
   has not run;
 - a name whose node is **not in the graph** (nothing depends on it, or a pass removed it)
   says so;
-- a **`var`** is a shared cell: it shows the current content, with type `var T`. A captured
-  `var` is the same cell as in the function it was captured from;
+- a **`var`** is a name: it shows the value of the node the name is bound to now, with the type the
+  declaration wrote; a write rebinds the name, and a value no one has read yet shows as not evaluated.
+  A captured name shows the value the closure holds;
 - **`T?`** shows the value or `null`; **`T!`** the value or `error <kind>: <message>`, which
   expands into kind, message and location;
 - arrays, tuples and structs expand into elements and fields (the first 100).

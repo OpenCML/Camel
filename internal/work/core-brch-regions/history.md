@@ -23,3 +23,13 @@
 - 作者自报：smoke、`feat/trans`、`feat/consistency` 默认后端 524 过 0 红。
 - 读法：`backends: default`，改动碰执行顺序排布 ⇒ **相关计划全后端**；`-AsMerge` 到当前尖、`[TREE] clean`；**过了当轮落、排最前**。
 
+## 01:40 枝面六段读数：判不可落（1 条新红，本枝引入）
+
+- `reading tree = merge of 9d827a3fe7c2 onto f102a399d2`，合并树 `871d392a6c`，二进制 01:07:10 `sha256 f16b22f14e38`，六段全部 `[TREE] clean`，用时 17 分钟。
+- 读数：`smoke -Tier all 10/10`；`feat -Tier fast -Backends all 7465 / 7443 / 1`（`skip 19`、`known 2`）；`feat/trans -Tier all 124/124`；`feat/opt -Tier slow 746/746`；`feat/para -Tier all 135/134/1`；`feat/parse -Tier all 135/135`。
+- 新红逐名：`fault.predecessors`（`test/cases/para/exec_pred/fault.cml`、`std::tfdump std::nop`）——`Error: predecessors differ at line 17 / expected # 11 <- [] / got # 11 <- [control:6, order:6, sync:6, data:8, data:9, data:10]`。
+- 归因（当尖单独基线钉死）：`f102a399d2` 不并枝 `feat/para 135/135` 全绿；并上本枝后 1 红 ⇒ **本枝给那个节点补了 6 个前驱、期望是空**。尖面、期望被改这两种解释都排除。
+- 三条已修复核：`b4_sieve` 绿、`node_ports.branch_and_gate` 绿（`agree=1 / mismatches=0`）、`branch.graph` 绿；`boundaries.agir/argir`、`frontend.ast_*` 仍绿。
+- `second_pass.concat_chain` 本轮绿；三条读数（旧尖 14.02、`355d` 18.98、本轮绿）支持"分子几乎不变、比值随分母漂"的抖动面，比值不引用。
+- 判词：**不可落**，退作者核前驱/执行计划那一处改动。branches 更新：`dm/core-brch-regions = 9d827a3fe7`。
+

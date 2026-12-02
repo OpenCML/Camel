@@ -133,7 +133,7 @@ with everything it calls, directly or indirectly, on whatever thread.
   isolates those.
 - **Effects that happened inside the boundary before the fault stay.** Lines already printed
   are printed, files written are written, and a `var` written inside the boundary keeps the
-  value written: a `var` is a shared cell (design principles 3.5), and nothing is rolled back.
+  value written, and nothing is rolled back.
   `attempt` is not a transaction.
 - Values under construction inside the boundary are dropped. Nothing of them is visible
   outside, because the only way out of the boundary is the result of the node.

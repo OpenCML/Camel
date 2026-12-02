@@ -3,13 +3,15 @@
 
 #include "ssa_env.h"
 
+#include <algorithm>
+
 #include "camel/utils/assert.h"
 
 namespace camel::compile::gir {
 
 void SsaEnv::ArmWrites::record(decl_key_t decl, node_handle_t value) {
     // A second write of the same declaration in one arm replaces the first: what the arm ends with
-    // is what the merge carries, and the order is the order it first wrote it in.
+    // is what the JOIN carries, and the order is the order it first wrote it in.
     if (const auto [at, fresh] = values_.emplace(decl, value); !fresh) {
         at->second = value;
         return;
@@ -20,6 +22,11 @@ void SsaEnv::ArmWrites::record(decl_key_t decl, node_handle_t value) {
 node_handle_t SsaEnv::ArmWrites::valueOf(decl_key_t decl) const {
     const auto found = values_.find(decl);
     return found == values_.end() ? nullptr : found->second;
+}
+
+node_handle_t SsaEnv::ArmWrites::before(decl_key_t decl) const {
+    const auto found = before_.find(decl);
+    return found == before_.end() ? nullptr : found->second;
 }
 
 SsaEnv::decl_key_t SsaEnv::declare(
@@ -40,6 +47,7 @@ SsaEnv::decl_key_t SsaEnv::declare(
     entry.type   = type;
     entry.decl   = decl;
     entry.port   = nullptr;
+    entry.slotPayload = nullptr;
     entry.region = region;
     decls_[key]  = &entry;
     return key;
@@ -48,12 +56,18 @@ SsaEnv::decl_key_t SsaEnv::declare(
 void SsaEnv::declarePort(
     const node_scope_ptr_t &region, const std::string &name, node_handle_t port, Type *type) {
     // A port is the region's own binding of the name, so the declaration of the enclosing region is
-    // not the one this region means: the name is this region's, and the head's port is the value the
-    // region binds it to. The write the head hands on is recorded against the port, which is why the
-    // port is kept on the entry and not only as its value: the value moves with every write of the
-    // body.
+    // not the one this region means: the name is this region's, and the head's port is the value
+    // the region binds it to. The write the head hands on is recorded against the port, which is
+    // why the port is kept on the entry and not only as its value: the value moves with every write
+    // of the body. A generator local keeps being one inside the loop that carries it: the port
+    // holds the same slot the enclosing declaration does.
+    const Entry *enclosing =
+        region != nullptr && region->outer() != nullptr ? find(region->outer(), name) : nullptr;
+    Type *slotPayload                  = enclosing != nullptr ? enclosing->slotPayload : nullptr;
     const decl_key_t key               = declare(region, name, nullptr, type);
     regions_[region].entries[key].port = port;
+    regions_[region].entries[key].slotPayload = slotPayload;
+    ports_.insert(port);
 }
 
 const SsaEnv::Entry *SsaEnv::entryOf(decl_key_t key) const {
@@ -118,19 +132,27 @@ std::vector<node_handle_t> SsaEnv::portsInScope(const node_scope_ptr_t &from) co
     return ports;
 }
 
-void SsaEnv::rebind(
-    const node_scope_ptr_t &from, const std::string &name, node_handle_t value, ArmWrites *arm) {
+bool SsaEnv::within(const node_scope_ptr_t &region, const node_scope_ptr_t &scope) {
+    for (node_scope_ptr_t at = region; at != nullptr; at = at->outer()) {
+        if (at == scope) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void SsaEnv::rebind(const node_scope_ptr_t &from, const std::string &name, node_handle_t value) {
     Entry *entry = mutableFind(from, name);
     GUARD(entry != nullptr, "An SSA `var` is written where its declaration is in scope.");
-    // The value the declaration had where this branch was entered, taken as the first arm writes
-    // it: the write below replaces the binding, so afterwards the join could not tell it from the
-    // last arm's.
-    if (branchDepth_ > 0) {
-        before_.emplace(entry->key, valueOf(entry));
+    // A write inside an arm to a declaration made outside it is the arm's own: the arm keeps the
+    // value the declaration had where it began, taken at its first write, so the binding can be
+    // given back when the arm ends (`endArm`) and the branch's join can hand that value to an arm
+    // that wrote nothing.
+    ArmWrites *arm = nullptr;
+    if (!arms_.empty() && !within(entry->region, arms_.back().scope)) {
+        arm = arms_.back().writes;
+        arm->before_.emplace(entry->key, valueOf(entry));
     }
-    // What the arm being built wrote before this write is what it must leave when its own build
-    // ends: the entry value, kept once, so a sibling arm reads the value the branch was entered
-    // with and not the one this arm made.
     // The write itself, in the one place the value lives: the region's own binding of the name,
     // which is the binding every read of it takes -- the read of a use site, a capture, a recorder,
     // the scan of a loop's carried state. Nothing else is kept in step with it.
@@ -138,22 +160,8 @@ void SsaEnv::rebind(
         if (!scope->has(name, false)) {
             continue;
         }
-        // What the arm being built wrote before this write is what it must leave when its own
-        // build ends: the entry value, kept once, so a sibling arm reads the value the branch was
-        // entered with and not the one this arm made.
-        if (arm != nullptr && !arms_.empty()) {
-            ArmScope &armScope = arms_.back();
-            if (armScope.seen.emplace(entry->key, true).second) {
-                armScope.saved.push_back(
-                    ArmScope::Saved{
-                        scope,
-                        name,
-                        scope->get(name, false).value_or(node_handle_t{})});
-            }
-        }
         scope->map()[name] = value;
-        // A write inside an arm is what that branch's merge carries: the arm keeps that it ended the
-        // declaration at this value, and the join is where it goes on from.
+        // What the arm ends a declaration with is what the branch's JOIN carries.
         if (arm != nullptr) {
             arm->record(entry->key, value);
         }
@@ -162,30 +170,18 @@ void SsaEnv::rebind(
     GUARD(false, "An SSA `var` is written where its declaration is in scope.");
 }
 
-void SsaEnv::beginBranch() {
-    if (branchDepth_ == 0) {
-        // The outermost branch starts the gathering: what the value was before it is what its joins
-        // hand an arm that wrote nothing, and a branch written inside one of its arms is inside the
-        // same gathering (the records its own arms make must not become the outer branch's).
-        before_.clear();
-    }
-    ++branchDepth_;
+void SsaEnv::beginArm(ArmWrites *writes, const node_scope_ptr_t &scope) {
+    arms_.push_back(OpenArm{writes, scope});
 }
-
-void SsaEnv::endBranch() {
-    GUARD(branchDepth_ > 0, "A branch ends where one was begun.");
-    --branchDepth_;
-}
-
-void SsaEnv::beginArm() { arms_.emplace_back(); }
 
 void SsaEnv::endArm() {
     GUARD(!arms_.empty(), "An arm ends where one was begun.");
-    ArmScope &scope = arms_.back();
-    // Undone in reverse: a declaration the arm wrote twice ends where it entered, not at the
-    // value its first write replaced.
-    for (auto it = scope.saved.rbegin(); it != scope.saved.rend(); ++it) {
-        it->scope->map()[it->name] = it->value;
+    const ArmWrites &writes = *arms_.back().writes;
+    for (const decl_key_t key : writes.order()) {
+        const Entry *entry = entryOf(key);
+        if (entry != nullptr && entry->region != nullptr) {
+            entry->region->map()[entry->name] = writes.before(key);
+        }
     }
     arms_.pop_back();
 }
@@ -195,9 +191,7 @@ const SsaEnv::Entry *SsaEnv::liveEntryOf(const node_scope_ptr_t &from, decl_key_
     if (entry == nullptr) {
         return nullptr;
     }
-    // The declaration is still the one these names denote. An arm that declared a name of its own
-    // made a declaration of its own, which died with it: the name here is another declaration, and
-    // this one has no value to hand the join.
+    // The declaration is still the one these names denote.
     return find(from, entry->name) == entry ? entry : nullptr;
 }
 
@@ -223,43 +217,58 @@ std::optional<SsaEnv::BranchCarry> SsaEnv::branchCarry(
     if (carried.empty()) {
         return std::nullopt;
     }
+    // The value a declaration had where the branch was entered: every arm began from it, so any
+    // arm that wrote the declaration knows it.
+    const auto beforeOf = [&](decl_key_t key) -> node_handle_t {
+        for (const ArmWrites *arm : arms) {
+            if (arm != nullptr && arm->wrote(key)) {
+                return arm->before(key);
+            }
+        }
+        return nullptr;
+    };
     BranchCarry carry;
     for (const decl_key_t key : carried) {
-        // A name declared inside an arm dies with the arm: only a declaration the branch found in
-        // scope has a value before the branch to hand to the arm that writes nothing.
-        const auto before = before_.find(key);
-        if (before == before_.end()) {
-            return std::nullopt;
-        }
         const Entry *entry = liveEntryOf(from, key);
-        if (entry == nullptr) {
-            return std::nullopt;
-        }
-        Type *carriedType = typeOf(before->second);
+        GUARD(entry != nullptr, "A declaration an arm wrote is one the branch found in scope.");
+        const node_handle_t before = beforeOf(key);
+        Type *carriedType          = before != nullptr ? typeOf(before) : nullptr;
         if (carriedType == nullptr) {
-            return std::nullopt;
+            carry.complete = false;
         }
         carry.names.push_back(entry->name);
         carry.types.push_back(carriedType);
+    }
+    if (!carry.complete) {
+        return carry;
     }
     for (const ArmWrites *arm : arms) {
         std::vector<node_handle_t> handed;
         handed.reserve(carried.size());
         for (size_t i = 0; i < carried.size(); ++i) {
-            const auto before         = before_.find(carried[i]);
-            const node_handle_t value = arm != nullptr && arm->valueOf(carried[i]) != nullptr
+            const node_handle_t value = arm != nullptr && arm->wrote(carried[i])
                                             ? arm->valueOf(carried[i])
-                                            : before->second;
-            // Every arm has to hand the join a value of the one type for this name, or the join
-            // would carry two types: such a shape keeps its cell.
+                                            : beforeOf(carried[i]);
+            // Every arm has to hand the join a value of the one type for this name.
             if (value == nullptr || typeOf(value) != carry.types[i]) {
-                return std::nullopt;
+                carry.complete = false;
+                return carry;
             }
             handed.push_back(value);
         }
         carry.values.push_back(std::move(handed));
     }
     return carry;
+}
+
+size_t SsaEnv::holdersOf(node_handle_t node) const {
+    size_t holders = 0;
+    for (const auto &[key, entry] : decls_) {
+        if (valueOf(entry) == node) {
+            ++holders;
+        }
+    }
+    return holders;
 }
 
 void SsaEnv::noteWrite(node_handle_t value, camel::source::origin_id_t origin) {
