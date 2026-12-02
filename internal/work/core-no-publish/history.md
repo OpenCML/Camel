@@ -8,3 +8,26 @@
 ## 记录
 
 - 2026-12-02 16:45（协调者）立项（`D-1202-165`）：①语义层没有程序对象——**提交只交回新函数值、不替换上下文的"当前运行程序"**，删提交间比较并交换/`rebase`/冲突合并，游离程序的手工登记删掉、生命周期只看可达；②**图的释放只有一条路**——`capacity.fold_clone_limit` 的段错误（`SIGSEGV`，伴 `std::opt constant_budget=100000000` 的 "block space (data blocks) is exhausted"）与 Debug 两处内核断言。
+
+## 22:45 五条 poison 红判为本枝真缺陷
+
+- `dm/core-no-publish-2@a8db16a3e2` 合 `ff0eb4ae84` 的读数 `total 10974 / fail 21 (known 12, new 9)`；其中 `catalog.doc_is_generated` 是机械红（随 `cli-pass-defaults` 落地消，不归本枝），`provenance`/`integration_readings`/`promote` 三条归工具侧。
+- **五条 `poison:` 判为真缺陷**：`poison:modules.rules:rules.rewrite_pass`、`…:rules.rewrite_pass_on_every_backend.fvm`、`poison:modules.rules_libraries:rules.accuracy_log_of_softmax_rule`、`…_of_softmax_values`、`poison:modules.selected_protection:pure.direct.11`。**机理**：上下文不再持有"当前程序"之后，改写遍造出的值在仍被使用时没有根。**修法**：在产出处补根（**谁持有谁作根**；流水线把结果当值传就是根），**不恢复上下文的程序根**。
+- 修完推新尖，**当轮重读这 5 条（nvm、fvm 下 poison）**。
+- `rewrite_inline` 已 PASS、**不并判**；上轮两条真红 `frontend.ast_record_changed`、`rewrite_inline` 均转 PASS；`graph_pass_function` 记为 6/6（子代理的 5/5 少算了后端三条之一）。
+
+## 23:35 `core-release` 可落；补用例排在毒化修复之后
+
+- `dm/core-release@5d1a45be13` 枝面读数：`reading tree = merge of 5d1a45be13 onto 255dab4937 as 8c0bc4c134ea`，`total 3167 / pass 3160 / fail 2 (known 2, new 0) / skip 3`，两红为 `linear.var_reference/var_pipelines` 与 `consistency.runner/runner.backend_matrix`（均在已收录表），`TREE clean 0→0`，`dirty=0`。**可落**（决策者确认）。
+- **8 个源文件带成 `100755`**（`context.cpp/.h`、`runtime/graph.h`、`runtime/program.cpp`、`fvm/fastvm.cpp/.h`、`prl/taskflow.cpp/.h`）：`dm/` 枝不改历史，**可执行位在合并时去掉**（合并位执行）。
+- **缺一条用例**：这枝两个非合并提交只改 8 个源文件、没加测试，"释放时清缓存条目"目前只有"3167 条不回归"的间接读数；**补一笔用 `FreedGraphWatch` 断言条目被清的用例，交 `dev-release`，排在毒化修复之后**。
+- 旁证：这份读数里两条 catalog 红（`doc_is_generated`/`coverage_zero`）消失 ⇒ 重生成已在尖 `255dab4937` 生效。
+
+## 00:35 送测 `dm/core-no-publish-2@d584de1a45`（`D-1202-326`）
+
+- 内容：语义层不再有"程序对象"——提交只交回新函数值、流水线把遍的结果当值传、比较并交换与 rebase 与冲突合并删除；上轮 5 条 poison 红的根因是 Lang 遍交回的函数值放在 C++ 局部槽里不作根，**修在产出处**（遍执行期间持有它读出的程序；流水线在 `apply` 一返回、任何安全点之前就钉住返回的程序），没有恢复上下文级的根。
+- 枝内含毒化修复 `9046bbc27f` 与合尖。
+- 作者自报读数：5 条 poison 全过、`edges 18/18`、`graph_facts 13/13`、`graph_function 9/9`、`rules 110/110`——**读数车道要复现或否证**。
+- 读法：新口径（默认后端 + 按改动选计划；改动碰运行时/回收 ⇒ 按后端所属路径表）+ **5 条 poison 在 `--gc-check poison` 下**。
+- 队列位置：**批 A 之后单独一车**（与 `release` 都动 `program`/`draft_session`）。
+

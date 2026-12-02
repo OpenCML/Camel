@@ -735,3 +735,16 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 - 三条容易读错的实测事实：① 单独跑 `opt::fold` 时 `module-load opt` 在 depth 0、父行为空（库是在解析到这个 pass 名时载入，`pass` 相位还没开）；② 同一档提交 0 次，所以提交行要到 `std::opt` 那一跑读（`std::opt` 33 行 + `std::defunctionalize` 1 行）；③ `std::cxx::fold` 单独跑 0 提交、0 module-load 行——C++ pass 也走同一个 `session.commit`，`pass-commit` 行不区分语言，区分语言的只有 `module-load`。
 - 开销按 "读数、不是门" 记：least of 10 带报告 `std::opt −2.78%`、`std::nop −3.11%`，分布完全重叠（也见过 +12%/+34%），宿主 load 87→91 下给不出也否不了 1%；要真数字只能在静宿主或量进程内 CPU。
 - 读法页落在 `internal/reports/2026-12-02-time-phases-entries.cn.md`。
+
+## 22:26 两条工具口径（今晚第三次撞同类坑）
+
+- **`-Plan` 一次只认一个目录/文件**：`-Plan 'test/plans/smoke','test/plans/feat'` 会两个都报 `no such plan file` 并 `exit 2`（目录明明存在）；单目录立刻正常。决定方：改成接受多个目标、逐个解析、任一不存在才报错。
+- **`-AsMerge` 在"枝不选计划"的枝上直接 `exit 2`**（`dm/core-edges` 就是：`[INFO] --as-merge: this branch selects no plan; nothing is started`），只能显式 `-Plan`；这使这类枝没有可复用的枝面读数。决定方：选择为空就跑快层全集、读数头写 `selection empty → fast layer`，使枝面读数与合并读数同一口径。
+- 两条都派给做读数工具的车道（同一 `tools` 事项、一条枝两笔提交），判据：三种多目标写法各跑一次都 `exit 0` 且计划数等于并集；拿 `core-edges` 跑 `-AsMerge` 得 `exit 0` + `selection empty → fast layer` + 快层全集；旧行为不漏。
+
+## 22:30 遍计数器的输出格式（profile 构建才计数）
+
+- 行格式：`[pass-counts] <pass-name>#<n> visited= matched= rewrote= replace= erase= inline= committed=`，`<n>` 从 1 起、与 `pass-commit <pass>#<n>` 同键同序（取 `--time-phases` 的 detail）；全部 int、未发生写 0、字段不省，**不重复报 ms**（每遍耗时看 phases，两处同源会让读者以为是两个数）。
+- 落点只在写法层两处 + 一处边界各一根：`writings_driver.cpp`（`visited`/`matched`）、`draft_edit.cpp::recordEdit`（按 `Replace/Erase/Inline` 三项、`rewrote` 为三者之和）、`pass.cpp` 遍边界清零与打印（phase 行关闭后）；**profile 构建才计数、Release/Debug 连自增与打印都不编进去、不加开关**。
+- `committed` 必须计在"确实提交"之后：`prepared()`（staged 只编码、不判定、不交付、不产生 revision）与无 root 两条路径不算提交。
+- **对账参照不能用 `pass-commit`**：那是 `lane/tools-phase-entries` 新加的相位、当时还没落到树上；改用 `std::profile commit_check_counts=true` 的 `[commit-check-count]` 行数或小用例手数，等式不成立照实报差异。
