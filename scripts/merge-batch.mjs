@@ -369,10 +369,10 @@ function blobOfBytes(bytes) {
 
 /**
  * The files the lane is behind the tree it is merged onto in: both sides have the
- * file, their contents differ, the lane's side was last touched earlier, and a 3-way merge of the
- * three versions keeps one of them whole -- the tip's (the lane's content has been superseded, so the
- * lane adds nothing there, and any resolution toward the lane undoes the tip's newer content) or the
- * lane's (the tip's newer content would be undone outright). Those are the files the merge must name.
+ * file, their contents differ, and a 3-way merge of the three versions keeps one of them whole -- the
+ * tip's (the lane's content has been superseded, so the lane adds nothing there, and any resolution
+ * toward the lane undoes the tip's newer content) or the lane's (the tip's newer content would be
+ * undone outright). Those are the files the merge must name.
  *
  * The case that has no name otherwise: a lane edits a file, the tree it is merged onto carries the
  * lane's edit *plus* a later change of its own in the same file, a true merge keeps that whole newer
@@ -381,9 +381,18 @@ function blobOfBytes(bytes) {
  * says the content is already there; "behind" says the content there is newer, and the two need
  * different words.
  *
- * The timestamp pair alone is not the test. A lane that changes a file the tip changed later elsewhere
- * is a normal merge whose result combines both versions, and refusing it would be wrong; only a
- * whole-side winner counts as a revert.
+ * Which of the two sides is the newer one is not read from a clock. It was, and that made the answer
+ * a function of the host: `%ct` counts whole seconds, a batch can bring a lane whose commit and the
+ * tip's commit fall in the same second, and the comparison then said "not behind" about a lane that
+ * was -- measured on one fixture, the same two commits read 1 s apart on a workstation and 0 s apart
+ * on the build host, so the same tree got two answers. The merge result decides instead: keeping the
+ * tip whole is a lane whose writing is already there, and keeping the lane whole is a lane that adds
+ * to the file (ahead: it must merge, refusing it would refuse a legitimate lane) or one that drops
+ * lines the tip holds (a revert). Only the second of those two is a risk.
+ *
+ * The timestamp pair alone is not the test either. A lane that changes a file the tip changed later
+ * elsewhere is a normal merge whose result combines both versions, and refusing it would be wrong;
+ * only a whole-side winner counts as a revert.
  */
 function revertRisks(onto, laneSha) {
     const base = git(['merge-base', onto, laneSha], { allowFailure: true }).out
@@ -400,9 +409,6 @@ function revertRisks(onto, laneSha) {
             if (!laneBlob || !tipBlob || !baseBlob) continue
             // Same content: nothing to revert. The tip unchanged since the base: the lane's own change.
             if (laneBlob === tipBlob || baseBlob === tipBlob) continue
-            const laneWhen = Number(git(['log', '-1', '--format=%ct', laneSha, '--', file], { allowFailure: true }).out || 0)
-            const tipWhen = Number(git(['log', '-1', '--format=%ct', onto, '--', file], { allowFailure: true }).out || 0)
-            if (!(laneWhen > 0 && tipWhen > 0 && laneWhen < tipWhen)) continue
             const sides = { lane: path.join(scratch, 'lane'), base: path.join(scratch, 'base'), tip: path.join(scratch, 'tip') }
             for (const [name, rev] of [['lane', laneSha], ['base', base], ['tip', onto]]) {
                 const bytes = fileBytes(rev, file)
@@ -416,6 +422,11 @@ function revertRisks(onto, laneSha) {
             const keptTip = mergedBlob === tipBlob
             const keptLane = mergedBlob === laneBlob
             if (!keptTip && !keptLane) continue
+            // Keeping the tip whole is a lane whose writing on this file is already there -- it is
+            // behind, and no other reading is needed. Keeping the lane whole is either a lane ahead
+            // (its version adds to the file, so merging it is right) or one that undoes the tip's
+            // change; the file's own counts tell them apart, the clock does not (see above).
+            if (!keptTip && laneOnlyAdds(onto, laneSha, file)) continue
             risks.push({ file, keptTip })
         }
     } finally {
@@ -449,6 +460,20 @@ function brokenItemFiles(laneSha) {
         }
     }
     return broken
+}
+
+
+/**
+ * Whether a lane's version of one file only adds to the tree's: a lane ahead of the merge, whose
+ * content is the newer one. Read from git's own line counts rather than from a clock, because two
+ * commits written in the same second have the same `%ct` and the second they are compared at is the
+ * host's speed. A binary file, or one git cannot count lines for, is not read as an advance.
+ */
+function laneOnlyAdds(onto, laneSha, file) {
+    const counts = git(['diff', '--numstat', onto, laneSha, '--', file], { allowFailure: true }).out.trim().split('\t')
+    if (counts.length < 2) return false
+    const [added, deleted] = counts
+    return deleted === '0' && added !== '0' && added !== '-'
 }
 
 function mergeOne(lane, laneSha, intoName, allowRevert) {
