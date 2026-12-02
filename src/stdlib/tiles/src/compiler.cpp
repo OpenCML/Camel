@@ -333,7 +333,15 @@ static bool sameOperandTypes(
         return false;
     for (size_t i = 0; i < args.size(); ++i) {
         const ty::Type *graphType = graph.node(inputs[i])->dataType();
-        if (!graphType || !graphType->equals(args[i].type))
+        if (graphType && graphType->equals(args[i].type))
+            continue;
+        // host() refines int[] to int[N] for tensor use. The static list of axes still
+        // has the graph's value when this very DATA node supplied the attribute.
+        const auto &list = args[i].integerArrayInput;
+        if (!list || graph.view().constantOf(inputs[i]) != list->slot)
+            return false;
+        const auto oper = graph.nodeBodyAs<rt::GCOperBody>(node)->oper;
+        if (!integerListParameter(tensor::ops::OpRegistry::instance().find(oper), i))
             return false;
     }
     return true;
