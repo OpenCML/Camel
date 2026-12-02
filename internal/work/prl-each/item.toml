@@ -11,7 +11,7 @@ branches = [
   "lane/loop-without-state",
 ]
 criteria = [
-  "每轮框架开销（B7 ⓪，排在 each 三件之首，归执行侧）：**`prl` 独有的账**——同一份体在 `prl` 上有两条执行路：`map` 的元素体走 handoff/直调（5.3 ns/节点），`each` 的体每轮逐节点 `runLinearOperator`（**28 ns/节点**），这是 `each/map` 1.5× 的来源；`fvm`（默认后端）上两者同速（`each/map` 0.95（call）/0.70（inline）），**已达标、不改数**。**先把 each 的每节点斜率从 28 对齐到 5.3**（走 `prl` 自己 map 那条），验收：1/4/8 节点斜率差不超 10 %、`prl -t 1` 上 `each/map` ≤ 1.05×（冻结前，三件都要做）、三形状 `sum` 逐位相同、`-t 1`≡`-t 4`、`feat/para` 与 `benchmarks/parallel/cases` fast 绿新红 0；每压一步给一次交错 A/B（`prl -t 1` 与 `fvm` 各一行）。已否掉的一条：`runEachInline`（预分配数组、下标直写、跳过 `loopEnd`/join/每轮 safepoint，129 行）实测**零收益**（`loopEnd`/join/槽往返/safepoint 合计 ≈0），已回退、不入枝",
+  "每轮框架开销（B7 ⓪，排在 each 三件之首，归执行侧）：**`prl` 独有的账**——同一份体在 `prl` 上有两条执行路：`map` 的元素体走 handoff/直调（5.3 ns/节点），`each` 的体每轮逐节点 `runLinearOperator`（**28 ns/节点**），这是 `each/map` 1.5× 的来源；`fvm`（默认后端）上两者同速（`each/map` 0.95（call）/0.70（inline）），**已达标、不改数**。**先把 each 的每节点斜率从 28 对齐到 5.3**（走 `prl` 自己 map 那条），验收：1/4/8 节点斜率差不超 10 %、`prl -t 1` 上 `each/map` ≤ 1.05×（冻结前，三件都要做）、三形状 `sum` 逐位相同、`-t 1`≡`-t 4`、`feat/para` 与 `benchmarks/parallel/cases` fast 绿新红 0；每压一步给一次交错 A/B（`prl -t 1` 与 `fvm` 各一行）。已否掉的一条：`runEachInline`（预分配数组、下标直写、跳过 `loopEnd`/join/每轮 safepoint，129 行）实测**零收益**（`loopEnd`/join/槽往返/safepoint 合计 ≈0），已回退、不入枝；**做成后 `prl` 里逐节点解释 each 体的那段必须删掉**——一件事一条执行路，不留两条（删前先列哪些计划/用例依赖它，逐条给改写后读数）",
   "`each` 用例在 `nvm`/`fvm`/`prl` 上结果相同（带效应的按内容集合比）",
   "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）",
   "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）",
