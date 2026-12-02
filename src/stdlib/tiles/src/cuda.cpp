@@ -310,7 +310,7 @@ class DeviceRun {
                 // The f32 plan includes the canonical kernel for this capability miss.
             }
             if (mixedGemm && submission)
-                submission->keepAlive(mixedGemm);
+                submission->keepGemm(mixedGemm);
         }
         for (const auto &launch : p.launches) {
             if (mixedGemm && gemmPrecision(launch)) {

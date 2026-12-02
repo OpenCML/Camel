@@ -112,6 +112,8 @@ struct Compiled {
     Compiled(const Compiled &) = delete;
 };
 class Backend;
+class GemmHandles;
+class MixedGemm;
 
 // Which backend-private free list a block belongs to. Device and pinned-host
 // blocks are never interchangeable, so a pool is also isolated by kind.
@@ -301,6 +303,8 @@ class Backend : public std::enable_shared_from_this<Backend> {
     void disableReuse() noexcept;
 
   private:
+    friend class MixedGemm;
+    std::shared_ptr<GemmHandles> gemmHandles_;
     MemoryPool devicePool_;
     MemoryPool hostPool_;
 };

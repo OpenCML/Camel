@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Dec. 02, 2026
+ * Updated: Dec. 03, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -212,6 +212,46 @@ void testMissingGemmLibrary() {
     }
     require(propagated, "a GEMM initialization error was treated as a missing library");
     std::cout << "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate\n";
+
+    auto backend = sharedBackend();
+    const auto before = MixedGemm::stats(*backend);
+    bool available = false;
+    const auto factory = [&](std::shared_ptr<Backend> owner, CUstream stream) {
+        auto handle = std::make_shared<MixedGemm>(std::move(owner), stream);
+        available = true;
+        return handle;
+    };
+    const auto first = submitWithGemmFactory(program, factory);
+    if (!available) {
+        first.completion->wait();
+        std::cout << "tiles GEMM handle reuse: skipped (no cuBLAS library)\n";
+        return;
+    }
+    const auto second = submitWithGemmFactory(program, factory);
+    const auto pending = MixedGemm::stats(*backend);
+    const size_t initialReuse = std::min(before.idle, size_t{2});
+    require(pending.created == before.created + 2 - initialReuse &&
+                pending.reused == before.reused + initialReuse &&
+                pending.idle == before.idle - initialReuse,
+            "independent pending GEMM submissions did not hold exclusive handles");
+
+    first.completion->wait();
+    const auto drained = MixedGemm::stats(*backend);
+    require(drained.idle == pending.idle + 1, "observed completion did not return its GEMM handle");
+    const auto third = submitWithGemmFactory(program, factory);
+    const auto reused = MixedGemm::stats(*backend);
+    require(reused.created == drained.created && reused.reused == drained.reused + 1 &&
+                reused.idle == drained.idle - 1,
+            "the next stream did not reuse the completed GEMM handle");
+    for (const auto *submitted : {&first, &second, &third}) {
+        const auto bytes = downloadValue(*submitted->outputs.at(0));
+        require(bytes.size() == sizeof(expected) &&
+                    std::memcmp(bytes.data(), expected.data(), sizeof(expected)) == 0,
+                "pooled GEMM changed the matrix output");
+    }
+    std::cout << "tiles GEMM handle reuse: independent submissions and completed reuse passed"
+              << " created=" << reused.created - before.created
+              << " reused=" << reused.reused - before.reused << '\n';
 }
 
 void testNativeChain() {

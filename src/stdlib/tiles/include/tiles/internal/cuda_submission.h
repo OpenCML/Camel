@@ -31,6 +31,7 @@ class Submission final : public DeviceCompletion {
     // owners, including when another member's constructor throws.
     mutable std::shared_ptr<const Program> program_;
     mutable std::optional<ModuleLease> module_;
+    mutable std::shared_ptr<MixedGemm> gemm_;
     mutable std::unique_ptr<Resources> resources_;
     std::unique_ptr<CompletionEvent> event_;
     const CUstream stream_;
@@ -67,6 +68,7 @@ class Submission final : public DeviceCompletion {
     // keepAlive; a raw native caller must not rely on the producer's staging.
     void depend(std::shared_ptr<DeviceCompletion> dependency);
     void keepAlive(std::shared_ptr<void> owner);
+    void keepGemm(std::shared_ptr<MixedGemm> gemm);
     void finish(CUdeviceptr fault = 0);
 
     // Concurrent observations are supported. ready never waits for an ancestor

@@ -7,6 +7,7 @@
 #include "camel/core/error/runtime.h"
 #include "tiles/internal/access.h"
 #include "tiles/internal/kernel_fault.h"
+#include "tiles/internal/mixed_gemm.h"
 #include "tiles/program.h"
 
 #include <memory>
@@ -100,6 +101,7 @@ void Submission::release() const noexcept {
     // Resources drains even after a failed record/query. Module and input/output
     // owners remain live until that drain has completed or the driver has failed.
     resources_.reset();
+    gemm_.reset();
     owners_.clear();
     dependencies_.clear();
     program_.reset();
@@ -118,6 +120,12 @@ void Submission::keepAlive(std::shared_ptr<void> owner) {
         throw std::logic_error("cannot retain an owner after CUDA submission finish");
     if (owner)
         owners_.push_back(std::move(owner));
+}
+void Submission::keepGemm(std::shared_ptr<MixedGemm> gemm) {
+    std::lock_guard lock(mutex_);
+    if (state_ != State::Open || gemm_)
+        throw std::logic_error("cannot attach a second GEMM lease or change a finished submission");
+    gemm_ = std::move(gemm);
 }
 void Submission::depend(std::shared_ptr<DeviceCompletion> dependency) {
     {
@@ -218,6 +226,10 @@ bool Submission::settle(bool blocking) const {
             complete = event_->ready();
         if (complete) {
             resources_->markDrained();
+            if (gemm_) {
+                gemm_->markCompleted();
+                gemm_.reset();
+            }
             for (const auto &dependency : dependencies_) {
                 // A same-device dependency is already ordered before this
                 // event. Finalize it without another host synchronization.

@@ -10,6 +10,7 @@
 #include <vector>
 #ifdef CAMEL_TILES_CUDA
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cstdlib>
 #include <cublas_v2.h>
@@ -98,13 +99,8 @@ size_t batchOffset(size_t ordinal, const Shape &out, const Shape &operand) {
     }
     return offset * elements(Shape(operand.end() - 2, operand.end()));
 }
-} // namespace
-
-struct MixedGemm::Impl {
-    std::shared_ptr<Backend> backend;
+struct GemmApi {
     GemmLibraries libraries;
-    int major             = 0;
-    cublasHandle_t handle = nullptr;
     decltype(&::cublasCreate_v2) create;
     decltype(&::cublasDestroy_v2) destroy;
     decltype(&::cublasSetStream_v2) setStream;
@@ -122,8 +118,7 @@ struct MixedGemm::Impl {
         cublasGemmAlgo_t);
     Gemm gemm;
     Batched batched;
-    explicit Impl(std::shared_ptr<Backend> value, CUstream stream)
-        : backend(std::move(value)), libraries(openLibraries()) {
+    GemmApi() : libraries(openLibraries()) {
         auto &library = *libraries.gemm;
         create        = gemmSymbol<decltype(create)>(library, "cublasCreate_v2");
         destroy       = gemmSymbol<decltype(destroy)>(library, "cublasDestroy_v2");
@@ -132,41 +127,135 @@ struct MixedGemm::Impl {
         setAtomics    = gemmSymbol<decltype(setAtomics)>(library, "cublasSetAtomicsMode");
         gemm          = gemmSymbol<decltype(gemm)>(library, "cublasGemmEx");
         batched       = gemmSymbol<decltype(batched)>(library, "cublasGemmStridedBatchedEx");
-        Current current(backend->api, backend->context);
-        backend->api.check(
-            backend->api.cuDeviceGetAttribute(
-                &major,
-                CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR,
-                backend->device),
-            "query cuBLAS device capability");
-        check(create(&handle), "create");
-        try {
-            check(setStream(handle, reinterpret_cast<cudaStream_t>(stream)), "set stream");
-            check(
-                setMath(handle, CUBLAS_MATH_DISALLOW_REDUCED_PRECISION_REDUCTION),
-                "set FP32 reduction");
-            check(setAtomics(handle, CUBLAS_ATOMICS_NOT_ALLOWED), "disable atomics");
-        } catch (...) {
-            destroy(handle);
-            handle = nullptr;
-            throw;
-        }
-    }
-    ~Impl() {
-        if (handle && backend->api.cuCtxPushCurrent(backend->context) == CUDA_SUCCESS) {
-            destroy(handle);
-            CUcontext popped;
-            backend->api.cuCtxPopCurrent(&popped);
-        }
     }
 };
-MixedGemm::MixedGemm(std::shared_ptr<Backend> backend, CUstream stream)
-    : impl(std::make_unique<Impl>(std::move(backend), stream)) {}
+
+std::shared_ptr<const GemmApi> gemmApi() {
+    // Backend pools keep this table alive until the last native handle is destroyed.
+    // A failed optional load can be retried, as with the previous direct loader.
+    static const auto api = std::make_shared<const GemmApi>();
+    return api;
+}
+} // namespace
+
+class GemmHandles {
+    Backend &backend_;
+    std::shared_ptr<const GemmApi> api_;
+    std::mutex mutex_;
+    // The idle pool owns raw handles only. Checked-out leases own their backend.
+    std::array<cublasHandle_t, 8> idle_{};
+    GemmHandleStats stats_;
+    int major_ = 0;
+
+    void destroy(cublasHandle_t handle) noexcept {
+        if (backend_.api.cuCtxPushCurrent(backend_.context) == CUDA_SUCCESS) {
+            api_->destroy(handle);
+            CUcontext popped;
+            backend_.api.cuCtxPopCurrent(&popped);
+        }
+    }
+
+  public:
+    GemmHandles(Backend &backend, std::shared_ptr<const GemmApi> api)
+        : backend_(backend), api_(std::move(api)) {
+        Current current(backend_.api, backend_.context);
+        backend_.api.check(
+            backend_.api.cuDeviceGetAttribute(
+                &major_,
+                CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR,
+                backend_.device),
+            "query cuBLAS device capability");
+    }
+    ~GemmHandles() {
+        for (size_t i = 0; i < stats_.idle; ++i)
+            destroy(idle_[i]);
+    }
+    cublasHandle_t checkout(CUstream stream) {
+        Current current(backend_.api, backend_.context);
+        cublasHandle_t handle = nullptr;
+        {
+            const std::lock_guard lock(mutex_);
+            if (stats_.idle) {
+                handle = idle_[--stats_.idle];
+                ++stats_.reused;
+            }
+        }
+        const bool fresh = handle == nullptr;
+        try {
+            if (fresh) {
+                check(api_->create(&handle), "create");
+                const std::lock_guard lock(mutex_);
+                ++stats_.created;
+            }
+            check(api_->setStream(handle, reinterpret_cast<cudaStream_t>(stream)), "set stream");
+            if (fresh) {
+                check(
+                    api_->setMath(handle, CUBLAS_MATH_DISALLOW_REDUCED_PRECISION_REDUCTION),
+                    "set FP32 reduction");
+                check(api_->setAtomics(handle, CUBLAS_ATOMICS_NOT_ALLOWED), "disable atomics");
+            }
+        } catch (...) {
+            if (handle)
+                api_->destroy(handle);
+            throw;
+        }
+        return handle;
+    }
+    void release(cublasHandle_t handle, bool complete) noexcept {
+        // An idle handle has no association with the submission's stream,
+        // which its Resources owner is about to destroy.
+        if (complete && backend_.api.cuCtxPushCurrent(backend_.context) == CUDA_SUCCESS) {
+            const auto status = api_->setStream(handle, nullptr);
+            CUcontext popped;
+            backend_.api.cuCtxPopCurrent(&popped);
+            const std::lock_guard lock(mutex_);
+            if (status == CUBLAS_STATUS_SUCCESS && stats_.idle < idle_.size()) {
+                idle_[stats_.idle++] = handle;
+                return;
+            }
+        }
+        destroy(handle);
+    }
+    GemmHandleStats stats() {
+        const std::lock_guard lock(mutex_);
+        return stats_;
+    }
+    const GemmApi &api() const noexcept { return *api_; }
+    bool supportsBf16() const noexcept { return major_ >= 8; }
+};
+
+struct MixedGemm::Impl {
+    std::shared_ptr<Backend> backend;
+    GemmHandles &pool;
+    cublasHandle_t handle;
+    bool completed = false;
+
+    Impl(std::shared_ptr<Backend> owner, GemmHandles &handles, CUstream stream)
+        : backend(std::move(owner)), pool(handles), handle(pool.checkout(stream)) {}
+    ~Impl() { pool.release(handle, completed); }
+};
+
+MixedGemm::MixedGemm(std::shared_ptr<Backend> backend, CUstream stream) {
+    auto &handles = [&]() -> GemmHandles & {
+        auto api = gemmApi();
+        const std::lock_guard lock(backend->mutex);
+        if (!backend->gemmHandles_)
+            backend->gemmHandles_ = std::make_shared<GemmHandles>(*backend, std::move(api));
+        return *backend->gemmHandles_;
+    }();
+    impl = std::make_unique<Impl>(std::move(backend), handles, stream);
+}
 MixedGemm::~MixedGemm() = default;
 
 bool MixedGemm::supports(GemmPrecision precision) const noexcept {
-    return precision == GemmPrecision::F32 ||
-           (precision == GemmPrecision::BF16 && impl->major >= 8);
+    return precision == GemmPrecision::F32 || impl->pool.supportsBf16();
+}
+
+void MixedGemm::markCompleted() noexcept { impl->completed = true; }
+
+GemmHandleStats MixedGemm::stats(Backend &backend) {
+    const std::lock_guard lock(backend.mutex);
+    return backend.gemmHandles_ ? backend.gemmHandles_->stats() : GemmHandleStats{};
 }
 
 void MixedGemm::run(
@@ -174,6 +263,7 @@ void MixedGemm::run(
     GemmPrecision precision) {
     if (!supports(precision))
         throw GemmUnavailable("cuBLAS BF16 computation requires an Ampere or newer GPU");
+    impl->completed    = false;
     const auto compute = precision == GemmPrecision::F32 ? CUBLAS_COMPUTE_32F_PEDANTIC
                                                          : CUBLAS_COMPUTE_32F_FAST_16BF;
     Current current(impl->backend->api, impl->backend->context);
@@ -188,7 +278,7 @@ void MixedGemm::run(
     const auto invoke = [&](size_t rows, const float *x, const float *y, float *z) {
         // Row-major C=A*B is column-major C^T=B^T*A^T.
         check(
-            impl->gemm(
+            impl->pool.api().gemm(
                 impl->handle,
                 CUBLAS_OP_N,
                 CUBLAS_OP_N,
@@ -217,7 +307,7 @@ void MixedGemm::run(
     const auto batches = elements(Shape(node.shape.begin(), node.shape.end() - 2));
     if (a.size() == b.size() && std::equal(a.begin(), a.end() - 2, b.begin())) {
         check(
-            impl->batched(
+            impl->pool.api().batched(
                 impl->handle,
                 CUBLAS_OP_N,
                 CUBLAS_OP_N,

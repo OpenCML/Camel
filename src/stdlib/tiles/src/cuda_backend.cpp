@@ -304,6 +304,7 @@ Backend::~Backend() {
     devicePool_.trim();
     hostPool_.trim();
     if (context) {
+        gemmHandles_.reset();
         cache.clear();
         api.cuDevicePrimaryCtxRelease(device);
     }

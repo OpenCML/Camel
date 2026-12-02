@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Submission-owned cuBLAS GEMM with FP32 graph boundaries.
+// Exclusive cuBLAS handle leases with FP32 graph boundaries.
 
 #pragma once
 #ifdef CAMEL_TILES_CUDA
@@ -20,6 +20,12 @@ class GemmUnavailable : public std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+struct GemmHandleStats {
+    size_t created = 0;
+    size_t reused  = 0;
+    size_t idle    = 0;
+};
+
 class MixedGemm {
     struct Impl;
     std::unique_ptr<Impl> impl;
@@ -29,6 +35,9 @@ class MixedGemm {
     ~MixedGemm();
     MixedGemm(const MixedGemm &) = delete;
     bool supports(GemmPrecision precision) const noexcept;
+    // Only a successful observation of completion can make this handle reusable.
+    void markCompleted() noexcept;
+    static GemmHandleStats stats(Backend &backend);
     void
     run(const Program &program, const Node &node, const std::vector<CUdeviceptr> &pointers,
         GemmPrecision precision = GemmPrecision::BF16);
