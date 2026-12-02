@@ -158,7 +158,7 @@ void testAllocationFailureRecovery() {
         camel::tiles::Program program;
         program.nodes = {{.op = "input", .shape = {16}}, {.op = "relu", .shape = {1025}}};
         program.storage.slots = {0, 0};
-        program.storage.bytes = {4100};
+        program.storage.bytes = {4200};
         AllocProbe probe(api);
         probe.failDevice = 2;
         bool propagated  = false;
@@ -168,9 +168,10 @@ void testAllocationFailureRecovery() {
             propagated = true;
             const std::string_view message(error.what());
             require(message.contains("device memory after reclaim and retry"), "missing OOM cause");
-            require(message.contains("4100 bytes requested"), "missing logical byte count");
+            require(message.contains("4200 bytes requested"), "missing storage slot byte count");
             require(message.contains("4352 bytes of pool capacity"), "missing rounded byte count");
             require(message.contains("tensor f32[1025] at node 1 (relu)"), "missing tensor node");
+            require(message.contains("4100 logical tensor bytes"), "missing tensor byte count");
         }
         require(propagated, "two consecutive device OOM failures did not propagate");
         require(

@@ -211,6 +211,19 @@ std::optional<GemmPrecision> gemmPrecision(const Launch &stage) {
     return std::nullopt;
 }
 
+std::string allocationTensor(const Node &node, size_t id) {
+    return "tensor " + tensorDescription(node.dtype, node.shape) + " at node " +
+           std::to_string(id) + " (" + node.op + ")";
+}
+
+[[noreturn]] void
+reportGemmAllocation(const GemmAllocationFailure &error, const Program &program, size_t id) {
+    const auto &node = program.nodes[id];
+    throw std::runtime_error(
+        std::string(error.what()) + " while processing output " + allocationTensor(node, id) +
+        " (" + std::to_string(bytes(node)) + " logical output bytes)");
+}
+
 const GemmFactory defaultGemmFactory = [](std::shared_ptr<Backend> backend, CUstream stream) {
     return std::make_shared<MixedGemm>(std::move(backend), stream);
 };
@@ -390,9 +403,10 @@ class DeviceRun {
         const auto needsBf16 = std::ranges::any_of(p.launches, [](const Launch &s) {
             return gemmPrecision(s) == GemmPrecision::BF16;
         });
-        if (std::ranges::any_of(p.launches, [](const Launch &s) {
-                return gemmPrecision(s).has_value();
-            })) {
+        const auto firstGemm = std::ranges::find_if(p.launches, [](const Launch &s) {
+            return gemmPrecision(s).has_value();
+        });
+        if (firstGemm != p.launches.end()) {
             try {
                 mixedGemm = makeGemm(moduleLease.backend, resources.stream);
                 if (!mixedGemm)
@@ -401,6 +415,8 @@ class DeviceRun {
                 if (needsBf16)
                     throw;
                 // The f32 plan includes the canonical kernel for this capability miss.
+            } catch (const GemmAllocationFailure &error) {
+                reportGemmAllocation(error, program, firstGemm->node);
             }
             if (mixedGemm && submission)
                 submission->keepGemm(mixedGemm);
@@ -489,7 +505,11 @@ class DeviceRun {
                         nullptr),
                     "launch kernel");
             } else {
-                mixedGemm->run(program, program.nodes[s.node], pointers, *gemmPrecision(s));
+                try {
+                    mixedGemm->run(program, program.nodes[s.node], pointers, *gemmPrecision(s));
+                } catch (const GemmAllocationFailure &error) {
+                    reportGemmAllocation(error, program, s.node);
+                }
             }
             if (profile_hooks::kernel) {
                 profile_hooks::kernel(s.name.c_str());
@@ -615,13 +635,23 @@ CUdeviceptr cuda_detail::Resources::allocateStorage(const Program &program, size
     try {
         return allocate(size);
     } catch (const PoolOutOfMemory &error) {
-        // Later, smaller tensors can reuse a slot, so name one that required its full size.
+        // Later, smaller tensors can reuse a slot. Name its largest occupant even if
+        // the plan reserves more bytes than any one occupant uses.
+        size_t largest = SIZE_MAX, logicalBytes = 0;
         for (size_t id = 0; id < program.nodes.size(); ++id) {
-            const auto &node = program.nodes[id];
-            if (program.storage.slots[id] == slot && std::max(size_t(1), bytes(node)) == size)
-                error.raiseFor(
-                    "tensor " + tensorDescription(node.dtype, node.shape) + " at node " +
-                    std::to_string(id) + " (" + node.op + ")");
+            if (program.storage.slots[id] != slot)
+                continue;
+            const auto logical = bytes(program.nodes[id]);
+            if (largest == SIZE_MAX || logical > logicalBytes) {
+                largest      = id;
+                logicalBytes = logical;
+            }
+        }
+        if (largest != SIZE_MAX) {
+            auto purpose = allocationTensor(program.nodes[largest], largest);
+            if (logicalBytes != size)
+                purpose += " (" + std::to_string(logicalBytes) + " logical tensor bytes)";
+            error.raiseFor(purpose);
         }
         error.raiseFor("storage slot " + std::to_string(slot));
     }

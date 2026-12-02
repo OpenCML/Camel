@@ -20,6 +20,12 @@ class GemmUnavailable : public std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// cuBLAS owns these allocations and supplies no requested size with the status.
+class GemmAllocationFailure : public std::runtime_error {
+  public:
+    using std::runtime_error::runtime_error;
+};
+
 struct GemmHandleStats {
     size_t created = 0;
     size_t reused  = 0;

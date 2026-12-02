@@ -75,6 +75,9 @@ template <class T> T gemmSymbol(Library &library, const char *name) {
 }
 
 void check(cublasStatus_t status, const char *where) {
+    if (status == CUBLAS_STATUS_ALLOC_FAILED)
+        throw GemmAllocationFailure(
+            std::string("cuBLAS ") + where + " failed with CUBLAS_STATUS_ALLOC_FAILED");
     if (status != CUBLAS_STATUS_SUCCESS)
         throw std::runtime_error(
             std::string("cuBLAS ") + where + " failed: " + std::to_string(status));

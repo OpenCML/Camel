@@ -211,7 +211,7 @@ void testNativeGemm() {
         std::cout << "tiles cuBLAS: BF16 and f32 share a handle correctly\n";
 }
 
-void testMissingGemmLibrary() {
+std::shared_ptr<const Program> testGemmProgram() {
     namespace sem = camel::core::sem;
     const std::string uri = "tilestest:gemm_fallback";
     const auto f32 = camel::core::type::TypeCode::Float32;
@@ -240,7 +240,31 @@ void testMissingGemmLibrary() {
     map.law = 0;
     const auto program = generated(std::move(p));
     require(program->launches.size() == 1 && program->launches.front().implementation == "cublas_f32",
-            "missing-library test did not select an f32 library GEMM");
+            "GEMM fixture did not select an f32 library GEMM");
+    return program;
+}
+
+void testGemmAllocationFailure(const std::shared_ptr<const Program> &program) {
+    bool namedAllocation = false;
+    try {
+        (void)submitWithGemmFactory(program, [](auto, auto) -> std::shared_ptr<MixedGemm> {
+            throw GemmAllocationFailure("cuBLAS create failed with CUBLAS_STATUS_ALLOC_FAILED");
+        });
+    } catch (const std::runtime_error &error) {
+        const std::string_view message(error.what());
+        namedAllocation = message.contains("CUBLAS_STATUS_ALLOC_FAILED") &&
+                          message.contains("output tensor f32[2,3] at node 2 (matmul)") &&
+                          message.contains("24 logical output bytes");
+    }
+    require(
+        namedAllocation,
+        "a GEMM allocation failure did not identify its output tensor and size");
+    std::cout << "tiles f32 GEMM: allocation failure names the output tensor and size\n";
+}
+
+void testMissingGemmLibrary() {
+    const auto program = testGemmProgram();
+    testGemmAllocationFailure(program);
     unsigned attempts = 0;
     const auto result = submitWithGemmFactory(program, [&](auto, auto) -> std::shared_ptr<MixedGemm> {
         ++attempts;
@@ -261,6 +285,7 @@ void testMissingGemmLibrary() {
         propagated = std::string(error.what()) == "test GEMM initialization error";
     }
     require(propagated, "a GEMM initialization error was treated as a missing library");
+
     std::cout << "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate\n";
 
     auto backend = sharedBackend();
@@ -922,6 +947,11 @@ void testOwnershipAndFaultWithoutOutputs() {
 
 int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--allocation-failures") {
+            runMemoryPoolChecks();
+            testGemmAllocationFailure(testGemmProgram());
+            return 0;
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--adam-temporaries") {
             testAdamTemporarySlots();
             return 0;
@@ -939,7 +969,9 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (argc != 1)
-            throw std::invalid_argument("usage: tiles-async-check [--resident-view|--scalar-cache|--adam-rates]");
+            throw std::invalid_argument(
+                "usage: tiles-async-check [--allocation-failures|--adam-temporaries|"
+                "--resident-view|--scalar-cache|--adam-rates]");
         runMemoryPoolChecks();
         testAdamTemporarySlots();
         testNativeGemm();
