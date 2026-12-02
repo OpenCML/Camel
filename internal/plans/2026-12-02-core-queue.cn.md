@@ -40,4 +40,4 @@
 
 ## 下一个空出的开发名额先接：`grad(grad f)`（反向套反向）
 
-`jvp(vjp f)` 已通（`dm/core-transforms@cf60b990c0`）。`grad(grad(x⁴))` 在 2 处应为 48，今天卡在 `split`：`exitHalvesOf` 把函数成员一律放进前向半边，而捕获随切向移动之后，闭包 `fn'` 同时捕获前向的残差 `r` 与只有线性半边能算的 `dr`。修法是统一规则，不是给函数开特例：闭包值落在哪一半由它的捕获决定，与元组由成员决定相同；有捕获依赖切向，闭包就在线性半边用前向残差加线性值构造；转置遇到经"反向半边构造的函数值"的调用，按被调者是值的调用处理。诊断与图转储见容器 `/work/dm/core-transforms-plan.md` §10。冻结前要做，JAX 有、Camel 支持的变换都要按 Camel 的思路实现。
+`jvp(vjp f)` 已通（`dm/core-transforms@cf60b990c0`）。`grad(grad(x⁴))` 在 2 处应为 48，今天卡在 `split`：`exitHalvesOf` 把函数成员一律放进前向一半，而内层交出的回传闭包同时捕获前向的残差与只有线性一半能算的量。按 `docs/design/program-transforms/nested-transforms.cn.md` 2.5（负责人 12-02 定，论文重点）：闭包是 `BIND`（静态代码 + 捕获），三个算子各一句话、不为函数开特例。在 `BIND`（`dm/core-node-kinds`）合入之后基于它做，不在旧的闭包表示上打补丁。诊断与图转储见容器 `/work/dm/core-transforms-plan.md` §10。冻结前要做。
