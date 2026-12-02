@@ -45,7 +45,7 @@ verify_script = '''
 ({ input, assert }) => {
  const g = JSON.parse(input.normalized.stdout).graphs.find(g => g.name === 'main')
  assert(!g.nodes.some(n => [':op/mul_d', ':op/add_d', ':str/format'].includes(n.label)), 'known gradient did not fold')
- assert(g.nodes.some(n => n.label === 'env:get_env') && g.nodes.some(n => n.kind === 'JOIN'), 'condition lost')
+ assert(g.nodes.some(n => n.label === 'env:get_env') && g.nodes.some(n => n.kind === 'BRCH'), 'condition lost')
 }
 '''
 

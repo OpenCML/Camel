@@ -60,35 +60,18 @@ uint32_t GraphDraft::addInlineRegion(uint32_t parent, GraphId callee, gc_node_re
     return id;
 }
 
-void GraphDraft::noteBegunBranch(gc_node_ref_t brch, gc_node_ref_t join) {
-    begunBranches_.emplace_back(brch, join);
-}
+void GraphDraft::noteBegunBranch(gc_node_ref_t brch) { begunBranches_.push_back(brch); }
 
-void GraphDraft::noteFinishedBranch(gc_node_ref_t brch, gc_node_ref_t join) {
-    finishedBranches_.emplace_back(brch, join);
-}
+void GraphDraft::noteFinishedBranch(gc_node_ref_t brch) { finishedBranches_.push_back(brch); }
 
-void GraphDraft::noteDiscardedBranch(gc_node_ref_t brch, gc_node_ref_t join) {
-    discardedBranches_.emplace_back(brch, join);
-}
+void GraphDraft::noteDiscardedBranch(gc_node_ref_t brch) { discardedBranches_.push_back(brch); }
 
-const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &GraphDraft::begunBranches() const {
-    return begunBranches_;
-}
+const std::vector<gc_node_ref_t> &GraphDraft::begunBranches() const { return begunBranches_; }
 
-const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &GraphDraft::finishedBranches() const {
-    return finishedBranches_;
-}
+const std::vector<gc_node_ref_t> &GraphDraft::finishedBranches() const { return finishedBranches_; }
 
-const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &GraphDraft::discardedBranches() const {
+const std::vector<gc_node_ref_t> &GraphDraft::discardedBranches() const {
     return discardedBranches_;
-}
-void GraphDraft::setBrchJoin(gc_node_ref_t brch, gc_node_ref_t join) {
-    noteOriginalNode(brch);
-    ++mutations_;
-    DraftNode *node = this->node(brch);
-    ASSERT(node != nullptr && node->header.kind == GCNodeKind::Brch, "Not a branch node.");
-    DraftNodeView::payloadAs<DraftBrchPayload>(node)->join = join;
 }
 
 void GraphDraft::setRegionResult(uint32_t id, gc_node_ref_t result) {
@@ -173,10 +156,10 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     }
     DraftNode *reader     = node(user);
     const DraftNode *read = node(input);
-    // A JOIN reads the results of its arms, and a LOOP those of its parts; an EACH reads its body's
+    // A BRCH reads the results of its arms, and a LOOP those of its parts; an EACH reads its body's
     // result the same way. None of them is pulled into the region it owns: the node stands in the
     // region around its repetition, and its own region's nodes are the rounds it runs.
-    if (reader == nullptr || read == nullptr || reader->header.kind == GCNodeKind::Join ||
+    if (reader == nullptr || read == nullptr || reader->header.kind == GCNodeKind::Brch ||
         reader->header.kind == GCNodeKind::Loop || reader->header.kind == GCNodeKind::Each) {
         return;
     }

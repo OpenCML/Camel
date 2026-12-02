@@ -127,7 +127,7 @@ gc_node_ref_t ungated(const rt::GCGraph *graph, gc_node_ref_t ref) {
 /// runs are not here on purpose -- a node that has one is refused, never copied without it.
 ///
 /// One query, because the face answers the same list: the ordinary group and then the context one,
-/// which is the order this walk has always had. It answers a **JOIN** too, although a JOIN is not
+/// which is the order this walk has always had. It answers a **merge** too, although a merge is not
 /// one of the face's kinds -- what a join carries out of its arms is one of its context ports and a
 /// cut has to carry it -- and `test::view_ports` pins that answer against the graph's own, node by
 /// node, which is what lets this function name no representation at all.

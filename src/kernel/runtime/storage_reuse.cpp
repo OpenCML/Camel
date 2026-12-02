@@ -136,16 +136,16 @@ void dumpStorageReuse(
             }
             const std::string_view uri                  = body->uri();
             const std::optional<std::string_view> plain = table.plainForm(uri);
-            // The shapes an update node has. The in-place form of an operator: the plan
-            // decided it, because its array comes from a cell's `:var/take`. The loop-state append:
-            // no cell and no decision, recognized by the id the table fixes for it and not by its
-            // URI's spelling. And the *copying* form of an operator that has an in-place form --
-            // `v = v->append(x)` on an array the compiler did not hand over, or one it could not
-            // prove unshared -- which allocates the new storage and hands it back. All three are the
-            // update the program wrote; leaving the third one out would be the silence this command
-            // exists to remove, and `copied` is the answer it must be able to give. An operator that
-            // has neither form and declares nothing returns a new value and never had the option of
-            // reusing its input's storage; that is not an update.
+            // The shapes an update node has. The in-place form of an operator: it asks
+            // the array at run time. The loop-state append: no decision, recognized by the id the
+            // table fixes for it and not by its URI's spelling. And the *copying* form of an
+            // operator that has an in-place form -- `v = v->append(x)` on an array the compiler did
+            // not hand over, or one it could not prove unshared -- which allocates the new storage
+            // and hands it back. All three are the update the program wrote; leaving the third one
+            // out would be the silence this command exists to remove, and `copied` is the answer it
+            // must be able to give. An operator that has neither form and declares nothing returns
+            // a new value and never had the option of reusing its input's storage; that is not an
+            // update.
             const bool loopStateAppend = isLoopStateAppend(body->oper);
             const bool copyingForm =
                 !plain.has_value() && !loopStateAppend && table.inPlaceForm(uri).has_value();
@@ -171,21 +171,20 @@ void dumpStorageReuse(
             const StorageReuse decided = index < plan.storageReuseAt.size()
                                              ? plan.storageReuseAt[index]
                                              : StorageReuse::None;
-            // An in-place form the plan decided nothing about is one whose array did not come from
-            // a cell's own `:var/take`. The back end still runs the in-place form the node names,
-            // and that form asks the array at run time (Array::canWriteInPlace), which is the
-            // `by-count` reading. The loop-state append asks the array by construction, and so does
-            // an operator that declared it reuses an operand: the plan has no cell to read a
-            // decision for a tree it never sees as one value, so `decided` is `None` for both. The
-            // copying form allocates by construction, which is `copied` -- unless the plan handed it
-            // the value it was given ( nothing else reads that value, so the node runs the
-            // in-place form the operator declares, `ExecPlan::operatorUriFor`), and then the answer
-            // is the plan's own decision and this row is where it is read.
-            // `declared` is the fourth answer and it is not the third: `by-count` is measured (the
-            // leaf's count answered), `declared` is only claimed (the operator says it reuses, and
-            // whether this run allocated cannot be told from here). Printing one word for both
-            // would put a promise and a measurement in the same column, and the column is the one
-            // the plan's decisions are read with.
+            // An in-place form the plan decided nothing about: the back end still runs the in-place
+            // form the node names, and that form asks the array at run time
+            // (Array::canWriteInPlace), which is the `by-count` reading. The loop-state append asks
+            // the array by construction, and so does an operator that declared it reuses an
+            // operand: the plan has no cell to read a decision for a tree it never sees as one
+            // value, so `decided` is `None` for both. The copying form allocates by construction,
+            // which is `copied` -- unless the plan handed it the value it was given ( nothing else
+            // reads that value, so the node runs the in-place form the operator declares,
+            // `ExecPlan::operatorUriFor`), and then the answer is the plan's own decision and this
+            // row is where it is read. `declared` is the fourth answer and it is not the third:
+            // `by-count` is measured (the leaf's count answered), `declared` is only claimed (the
+            // operator says it reuses, and whether this run allocated cannot be told from here).
+            // Printing one word for both would put a promise and a measurement in the same column,
+            // and the column is the one the plan's decisions are read with.
             CopyVerdict read = verdictOfDecision(decided);
             if (copyingForm) {
                 read = decided == StorageReuse::Input || decided == StorageReuse::ByArrayCount

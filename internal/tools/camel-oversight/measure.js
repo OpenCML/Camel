@@ -304,6 +304,19 @@ async function buildPanelOf(repo, stateDir) {
         unfinished: open.length,
         abandoned,
         total: runs.length,
+        // The recent runs the owner has to hear about whether or not they are still going: an approved
+        // full-tier or stress run, and a run the test-time cap ended.
+        flagged: runs
+            .filter((row) => (row.approvedBy || row.capped === true) && Date.now() - touched(row) < 6 * 60 * 60_000)
+            .map((row) => ({
+                runId: row.runId ?? null,
+                worktree: row.worktree ?? null,
+                branch: row.branch ?? null,
+                kind: row.kind ?? null,
+                approvedBy: row.approvedBy ?? null,
+                capped: row.capped === true,
+                cappedUnrun: row.cappedUnrun ?? 0,
+            })),
         // Each run still going: where it is, which slot it holds, and how long it has waited for one.
         // A queue that is long, or two runs whose phases overlap, is read here rather than assumed.
         running: open.map((row) => ({
@@ -318,7 +331,20 @@ async function buildPanelOf(repo, stateDir) {
             jobs: row.jobs ?? null,
             jobsRequested: row.jobsRequested ?? null,
             buildJobs: row.buildJobs ?? null,
+            // merge | promote | lane (see camel-remote.ps1 -Kind); null in a row that predates the field.
+            kind: row.kind ?? null,
+            runId: row.runId ?? null,
             queuedAt: row.queuedAt ?? null,
+            buildStartedAt: row.buildStartedAt ?? null,
+            buildFinishedAt: row.buildFinishedAt ?? null,
+            // The test phase alone: seconds since the plan began, or null before it began. The build,
+            // the merge and the queue are not in it.
+            planStartedAt: row.planStartedAt ?? null,
+            testSeconds: row.planStartedAt ? Math.max(0, Math.round((Date.now() - Date.parse(row.planStartedAt)) / 1000)) : null,
+            // What the build took, for context beside the test time.
+            buildSeconds: row.buildStartedAt
+                ? Math.max(0, Math.round(((Date.parse(row.buildFinishedAt || row.planStartedAt || '') || Date.now()) - Date.parse(row.buildStartedAt)) / 1000))
+                : null,
             queueSeconds: row.queueSeconds ?? (row.queuedAt && !row.buildStartedAt ? Math.round((Date.now() - Date.parse(row.queuedAt)) / 1000) : null),
             startedAt: row.startedAt ?? null,
         })),

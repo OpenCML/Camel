@@ -143,7 +143,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
             if (anyNode == camel::graph::kNoNode) {
                 anyNode = ref;
             }
-            // A BRCH is the kind that owns arms: the JOIN a branch is closed by folds into the same
+            // A BRCH is the kind that owns arms: the merge a branch is closed by folds into the same
             // kind (the view has one kind for both), and it owns nothing.
             if (view.kindOf(ref) == NodeKind::Brch && !view.regionsOwnedBy(ref).empty()) {
                 brchRef = ref;

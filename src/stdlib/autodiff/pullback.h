@@ -19,7 +19,7 @@
  *
  * Control flow needs no special runtime support:
  *   - a branch's arms are subgraph calls; each arm is differentiated like a
- *     callee (after giving all arms the same inputs), and the JOIN merges
+ *     callee (after giving all arms the same inputs), and the merge merges
  *     their (value, pullback) pairs, so the pullback of the taken arm is the
  *     one called backward;
  *   - recursion is a call of a graph whose .fwd is being built: the pullback

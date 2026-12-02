@@ -19,7 +19,7 @@ void answerKey(const std::string &uri, std::ostream &os) {
     // The key a transform asks the family for, read off the operator itself (`ruleKeyOf`): a
     // conversion's is its destination's spelling, an operator written with a token has the token, a
     // module operator has its own name. `none` means the operator has no key at all, and a
-    // transform refuses it by name -- `:var/get` is a read of a variable and converts nothing.
+    // transform refuses it by name -- a read of a variable converts nothing.
     //
     // The operand count is not stated, and that is this question's shape: it asks whether *this
     // URI* has a key, not what a node of some arity lowers to. An operator whose spelling depends

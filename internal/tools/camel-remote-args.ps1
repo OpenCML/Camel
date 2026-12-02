@@ -24,9 +24,21 @@
 # Every element split on commas, trimmed, empties dropped. `$null` and `$empty` both give an empty
 # array, so a caller cannot tell "given nothing" from "given nothing that names anything" -- which is
 # what the caller's own bound-parameter test is for.
+#
+# `pwsh -File script.ps1 -Plan 'a','b'` hands the script one string, quotes included: the shell that
+# would have removed them is not there, so the value arrives as `a','b` and splitting on the comma
+# leaves one quote on each element -- `a'` and `'b`, neither a matched pair. Every element then names
+# nothing, and the run refuses both: a caller who listed two real directories is told both are
+# missing. A path or a glob does not begin or end with a quote, so the quote characters are not part
+# of what an element names and are trimmed from its ends here, which is the last place that still
+# knows these came from one command-line word.
 function Split-CamelArgList {
     param([string[]]$Values = @())
-    @($Values | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $quoteChars = [char[]]@("'", '"')
+    @($Values |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim().Trim($quoteChars).Trim() } |
+        Where-Object { $_ })
 }
 
 # `--only '<glob>'` per element, for `check.py snapshot --update`. The globs are single-quoted because
@@ -295,6 +307,113 @@ function Get-CamelAsMergeLayer {
 function Get-CamelLayerKey {
     param([string]$Tier)
     (@($Tier -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique) -join ',')
+}
+
+# What the selector said about a merge's selection: `@{ Empty = <bool>; Why = <sentence> }`.
+#
+# The selector (`scripts/test.js --changed --list`) has two ways to say "nothing is selected": it lists
+# no plan, or it refuses with `the selection is empty` and exit 2 -- the second is what it does when no
+# rule in `test/plan-selection.json` matches the change, and it is deliberate (an empty selection must
+# not become a plan expansion). Both mean the same thing to a merge reading: nothing would start, and a
+# run that starts nothing prints no `[SUMMARY]`, which is not a reading of the branch. `Empty` is true
+# for both, `Why` says which of the two it was, and anything else it said (an unreadable base, a broken
+# rule file) is not an empty selection: the host's own refusal stands and `Empty` is false.
+#
+# `-ChangedFiles` only fills the sentence in; the decision never rests on it.
+function Get-CamelSelectionVerdict {
+    param(
+        [bool]$ExitOk = $false,
+        [AllowEmptyString()][string]$Text = '',
+        [int]$ChangedFiles = 0
+    )
+    if ($ExitOk) {
+        # The listing's own shape: `[INFO]` lines say how the answer was reached, `(no plan ...)` is
+        # the empty answer spelled out, and every other line is a plan path.
+        $plans = @("$Text" -split "`n" |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('[') -and -not $_.StartsWith('(no plan') })
+        if ($plans.Count -gt 0) { return @{ Empty = $false; Why = '' } }
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) name no plan in test/plan-selection.json -- --changed selects nothing from them"
+        }
+    }
+    if ("$Text" -match 'the selection is empty') {
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) match no rule in test/plan-selection.json -- the selector refuses an empty selection rather than widening it, so nothing would have started"
+        }
+    }
+    return @{ Empty = $false; Why = '' }
+}
+
+# Whether the reading left the checkout changed: `@{ Changed = <bool>; Why = <sentence> }`.
+#
+# `-AsMerge` merges in the object database (`Get-CamelAsMergeBase`) and pushes that commit; nothing is
+# checked out, so the checkout it was given must come back with the same HEAD and the same contents.
+# That is checked rather than assumed, because the failure it guards against is silent and devastating
+# for whoever works in that tree: an index holding one tree and files holding another is `git status`
+# full of changes the lane never made (the shape a mixed reset leaves), and a lane that cannot tell its
+# own work from a reading's has lost the one thing the tool must never cost it. The tree is refused
+# unless clean before the merge, so anything that differs afterwards is the reading's, not the lane's.
+function Get-CamelCheckoutDrift {
+    param(
+        [string]$HeadBefore = '',
+        [string]$HeadAfter = '',
+        [string]$StatusBefore = '',
+        [string]$StatusAfter = '',
+        [bool]$MergeHeadLeft = $false
+    )
+    $short = {
+        param([string]$sha)
+        $text = "$sha".Trim()
+        if ($text.Length -gt 12) { $text.Substring(0, 12) } else { $text }
+    }
+    $moved = @($StatusAfter -split "`n" | Where-Object { $_.Trim() }).Count
+    $why = @(
+        if ("$HeadAfter".Trim() -ne "$HeadBefore".Trim()) { "HEAD moved from $(& $short $HeadBefore) to $(& $short $HeadAfter)" }
+        if ("$StatusAfter".Trim() -ne "$StatusBefore".Trim()) { "$moved path(s) differ from before the reading" }
+        if ($MergeHeadLeft) { 'MERGE_HEAD is set' }
+    ) -join '; '
+    return @{ Changed = [bool]$why; Why = $why }
+}
+
+# Put back what can be put back without touching a file, and say what was left alone.
+#
+# `@{ Repaired = <bool>; Why = <sentence> }`, where `Why` is what is still different afterwards (empty
+# when the repair worked). Only the index is ever moved here, and only when the tracked files on disk are
+# already identical to `-Head`: that is the shape a mixed reset leaves -- the index names one tree, the
+# files name another -- and `reset --mixed` repairs it while leaving every file where it is. A checkout
+# whose files have been *edited* is not repaired, by anything: the tree was clean before the reading, so
+# an edited file is somebody's work in progress (a person or an agent using this checkout while the run
+# was away on the host), and erasing it to make a transcript tidy is exactly the trade this tool must not
+# make. Untracked paths are left for the same reason. `MERGE_HEAD` is removed only in the safe case: with
+# the files intact it is a marker with no content behind it.
+function Restore-CamelCheckout {
+    param(
+        [string]$Path,
+        [string]$Head = '',
+        [string]$StatusBefore = ''
+    )
+    git -C $Path diff --quiet "$Head" -- 2>$null
+    $trackedClean = ($LASTEXITCODE -eq 0)
+    $untracked = @(git -C $Path ls-files --others --exclude-standard 2>$null | Where-Object { "$_".Trim() })
+    $repaired = $false
+    if ($trackedClean -and $untracked.Count -eq 0) {
+        @(git -C $Path reset --mixed "$Head" 2>&1) | Out-Null
+        $mergeHeadPath = "$(git -C $Path rev-parse --git-path MERGE_HEAD 2>$null)".Trim()
+        if ($mergeHeadPath) {
+            if (-not [System.IO.Path]::IsPathRooted($mergeHeadPath)) { $mergeHeadPath = Join-Path $Path $mergeHeadPath }
+            Remove-Item -LiteralPath $mergeHeadPath -Force -ErrorAction SilentlyContinue
+        }
+        $repaired = $true
+    }
+    $rest = Get-CamelCheckoutDrift -HeadBefore $Head `
+        -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+        -StatusBefore $StatusBefore `
+        -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+        -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+    return @{ Repaired = $repaired; Why = $rest.Why }
 }
 
 # The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.

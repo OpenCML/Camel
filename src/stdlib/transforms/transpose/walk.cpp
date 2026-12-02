@@ -1952,12 +1952,6 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Brch) {
-                    // The branch itself carries no value: which arm a value came from is decided by
-                    // the join that names it, and each arm's own region is where that arm's chain
-                    // is reversed. A branch read as a value has nothing to hand back.
-                    continue;
-                }
                 if (function->view().isBranchValue(ref)) {
                     // A control node inside the region: the cotangent of a join is the cotangent of
                     // the chain downstream of it, and which arm produced the value decides which
@@ -2370,7 +2364,7 @@ bool buildTransposeMember(
                     joinType = arrived;
                 }
             }
-            const auto arms       = function->withInputsOf(joinRef);
+            const auto arms       = function->view().armResultsOf(joinRef);
             const auto normBranch = function->normInputsOf(joinRef);
             if (joinType == nullptr || arms.size() < 2 || normBranch.empty()) {
                 // A join this walk cannot reverse used to answer `invalid` with nothing said, and a
@@ -2387,13 +2381,14 @@ bool buildTransposeMember(
             // The join carries whichever arm's cotangent came back, so its value type is the
             // cotangent of the value it joins -- read from the source node. A join created as
             // `float` and then fed one `f32` arm and one `f32` arm breaks the graph's own edge
-            // invariant ("arm 0 yields a f32, the JOIN is a float"), which is a graph the run
+            // invariant ("arm 0 yields a f32, the merge is a float"), which is a graph the run
             // cannot carry.
             //
             // The branch's own norm input is the condition this arm was chosen by, and it is
             // wired at the close with the arm count and the join's type: the pair is one branch,
             // written in three steps (`camel/runtime/branch_draft.h`).
-            // The branch stands where the draft is writing: the function's body, or a round of a loop.
+            // The branch stands where the draft is writing: the function's body, or a round of a
+            // loop.
             const uint32_t home = draft.insertRegion();
             const uint32_t joinRegion = executingRegionOf(*function, joinRef);
             const auto savedHome = forwardRegionOf.find(joinRegion);
@@ -2414,7 +2409,8 @@ bool buildTransposeMember(
                 }
             } restoreHome{forwardRegionOf, joinRegion, hadHome, previousHome};
             rt::BranchScope<decltype(draft)> branch(draft);
-            const auto conditionInputs = function->normInputsOf(normBranch.front());
+            // The selector is the branch's first normal input; the others are the arms' values.
+            const auto conditionInputs = normBranch;
             if (conditionInputs.empty()) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
@@ -2434,7 +2430,7 @@ bool buildTransposeMember(
             // in the middle of the graph unless it is said here -- a bool contributes zero because
             // it has no tangent space, and that is a fact about the derivative, not an omission.
             if (!hasTangentSpace(conditionInputs.front())) {
-                noteZero(conditionInputs.front(), normBranch.front());
+                noteZero(conditionInputs.front(), joinRef);
             }
             // In a round of a loop, an arm may land a cotangent on a value the round only read; that
             // cotangent leaves the loop through the escapes, and a node of an arm is not a node the
@@ -2958,7 +2954,7 @@ bool buildTransposeMember(
                 }
                 break;
             }
-            case NodeCase::Join: {
+            case NodeCase::Brch: {
                 // The cotangent of a join is the cotangent of the chain downstream of it; which arm
                 // produced the value decides which arm's chain receives it. Both arms are built,
                 // each in its own region, and the join picks one -- so the two arms' cotangents are
@@ -2984,7 +2980,7 @@ bool buildTransposeMember(
                 // cotangent of the value it joins -- read from the source node, which is the value
                 // both arms are cotangents of. A join created as `float` and then fed one `f32` arm
                 // and one `f32` arm breaks the graph's own edge invariant ("arm 0 yields a f32, the
-                // JOIN is a float"), which is a graph the run cannot carry.
+                // merge is a float"), which is a graph the run cannot carry.
                 Type *const joinType = cotangentTypeOf(ref);
                 if (joinType == nullptr) {
                     refuse(TransposeRefusalCause::Join);
@@ -4154,8 +4150,9 @@ bool buildTransposeMember(
                     if (holdsTheStates) {
                         results = holdsTheStates->values;
                     } else {
-                        const auto with = function->withInputsOf(oldBodyResult);
-                        results.assign(with.begin(), with.end());
+                        // The body's value is a branch: one result per arm.
+                        const auto arms = function->view().armResultsOf(oldBodyResult);
+                        results.assign(arms.begin(), arms.end());
                     }
                     // A round answers the tuple of its states, and the body answers it through
                     // the arms of a branch: one entry of `results` per arm, each of them the whole

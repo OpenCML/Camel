@@ -110,7 +110,7 @@ uint64_t originKeyOf(
 }
 
 /// The function's own computation: the OPERs, the calls it makes and the structural nodes
-/// (BRCH/JOIN/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
+/// (BRCH/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
 /// bookkeeping an inline splice adds (a GATE per argument, the nodes of a function the
 /// splice copied in) are not counted. This is the measure of "how small is the function"
 /// (InlineRewriteConfig::smallSubgraphMaxComputeNodes) and what a message about a callee's size
@@ -364,13 +364,32 @@ bool isDraftBranchArmHead(
     if (!draft.alive(nodeId)) {
         return false;
     }
-    for (gc_node_ref_t pred : draft.waitInputsOf(nodeId)) {
-        const auto *predHeader = draft.header(pred);
-        if (predHeader && predHeader->kind == GCNodeKind::Brch) {
-            return true;
+    // The head of an arm is a node of the arm's region that none of the arm's other nodes feed or
+    // order: the first thing the arm does when it is taken.
+    uint32_t region = draft.nodeRegion(nodeId);
+    while (region != 0 && region < draft.regionCount() &&
+           (draft.region(region).kind == camel::runtime::GCRegionKind::Inline ||
+            draft.region(region).kind == camel::runtime::GCRegionKind::Block ||
+            draft.region(region).kind == camel::runtime::GCRegionKind::Dead)) {
+        region = draft.region(region).parent;
+    }
+    if (region == 0 || region >= draft.regionCount() ||
+        draft.region(region).kind != camel::runtime::GCRegionKind::Arm) {
+        return false;
+    }
+    const auto fedByTheArm = [&](gc_node_ref_t input) {
+        return draft.alive(input) && draft.regionWithin(draft.nodeRegion(input), region);
+    };
+    for (auto inputs :
+         {draft.normInputsOf(nodeId),
+          draft.withInputsOf(nodeId),
+          draft.ctrlInputsOf(nodeId),
+          draft.syncInputsOf(nodeId)}) {
+        if (std::ranges::any_of(inputs, fedByTheArm)) {
+            return false;
         }
     }
-    return false;
+    return true;
 }
 
 /// The graphs a macro operator that is still in the program will transform.
@@ -1064,7 +1083,7 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                     if (!draft.alive(callNodeId)) {
                         continue;
                     }
-                    // A callee projected out of a branch JOIN stays in the branch's own graph: the
+                    // A callee projected out of a branch merge stays in the branch's own graph: the
                     // arms are regions of this graph, so the exporter evaluates the branch and
                     // calls an arm's closure inside its If. No rewrite across the branch is needed,
                     // and the sibling JOINs such a rewrite would add are not executable.
@@ -1391,13 +1410,6 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         if (!calleeOrdered) {
             break;
         }
-        // Creating a variable is not something to wait for: whatever uses the cell reads it
-        // as data. Waiting on it would also wrap the cell in a GATE when the call is spliced,
-        // and a consumer that follows a variable by its cell (the ONNX exporter) would no
-        // longer see it as local.
-        if (camel::passes::generic::operIdOf(transaction, source) == camel::core::oper::VarNew) {
-            continue;
-        }
         if (draft.alive(source)) {
             camel::runtime::appendControlDependency(transaction, source, funcNodeId);
         }
@@ -1430,7 +1442,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             }
         }
     }
-    // A JOIN that reads the call as the result of an arm is a user of another kind: the arms it
+    // A merge that reads the call as the result of an arm is a user of another kind: the arms it
     // reads from, by position.
     std::vector<std::pair<gc_node_ref_t, std::vector<size_t>>> joinArms;
     for (const auto &[user, missing] : callUsers) {
@@ -1470,19 +1482,18 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         const auto asArm =
             std::ranges::find(joinArms, user, &decltype(joinArms)::value_type::first);
         if (asArm != joinArms.end()) {
-            // The call was the tail of an arm of this JOIN. What the call ran after is code
+            // The call was the tail of an arm of this merge. What the call ran after is code
             // of that arm, and an arm is what its tail depends on: the wait belongs on the
-            // tail. Put on the JOIN itself, it left the argument's code (which the inlined
-            // body may not read at all) between the BRCH and the JOIN in no arm; the back
+            // tail. Put on the merge itself, it left the argument's code (which the inlined
+            // body may not read at all) between the BRCH and its merge in no arm; the back
             // ends lay such code out behind the last arm and enter it by accident or never.
-            const gc_node_ref_t brch = draft.normInputsOf(user).empty()
-                                           ? kInvalidNodeRef
-                                           : draft.normInputsOf(user).front();
+            const gc_node_ref_t brch = user;
             for (size_t arm : asArm->second) {
-                std::vector<gc_node_ref_t> results(
-                    draft.withInputsOf(user).begin(),
-                    draft.withInputsOf(user).end());
-                const gc_node_ref_t tail  = results[arm];
+                // The branch reads its selector, then the value each arm hands on.
+                std::vector<gc_node_ref_t> branchInputs(
+                    draft.normInputsOf(user).begin(),
+                    draft.normInputsOf(user).end());
+                const gc_node_ref_t tail  = branchInputs[1 + arm];
                 const auto *tailHeader    = draft.header(tail);
                 const gc_node_ref_t gated = draft.addNode(
                     camel::runtime::DraftNodeInit{
@@ -1494,8 +1505,11 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
                         .ctrlInputs   = sources,
                     });
-                results[arm] = gated;
-                draft.setWithInputs(user, results);
+                branchInputs[1 + arm] = gated;
+                draft.setNormInputs(user, branchInputs);
+                if (const uint32_t armRegion = draft.armRegionOf(brch, arm); armRegion != 0) {
+                    draft.setRegionResult(armRegion, gated);
+                }
             }
             continue;
         }

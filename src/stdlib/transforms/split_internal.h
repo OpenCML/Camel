@@ -102,13 +102,7 @@ inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
     if (!graph.orderPredsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) {
         return true;
     }
-    for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
-        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
-            return true;
-        }
-    }
-    return false;
+    return !graph.ctrlInputsOf(ref).empty();
 }
 
 /// The statements `ref` waits for: its order and sync predecessors and its control predecessors
@@ -129,10 +123,7 @@ inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t r
         preds.sync.push_back(edge.pred);
     }
     for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
-        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
-            preds.ctrl.push_back(pred);
-        }
+        preds.ctrl.push_back(pred);
     }
     return preds;
 }
@@ -150,8 +141,6 @@ inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
         return "loop";
     case rt::GCNodeKind::Brch:
         return "branch";
-    case rt::GCNodeKind::Join:
-        return "join";
     default:
         return {};
     }
@@ -748,7 +737,6 @@ struct Half {
         // (measured: jvp of a loop of two states).
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
-        case rt::GCNodeKind::Join:
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }

@@ -96,18 +96,24 @@ void conditionalDataIsNotMandatory() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
     const auto a = node(*owner), b = node(*owner);
-    const gc_node_ref_t alternatives[] = {a, b};
-    const auto join                    = draft.addNode(
+    const auto selector = node(*owner);
+    // The selector, then the value each arm gives: the branch is its own join.
+    const gc_node_ref_t alternatives[] = {selector, a, b};
+    GCBrchBody joined{.armCount = 2};
+    std::vector<std::byte> joinedBytes(sizeof(joined));
+    std::memcpy(joinedBytes.data(), &joined, sizeof(joined));
+    const auto join = draft.addNode(
         DraftNodeInit{
-            .kind       = GCNodeKind::Join,
-            .withInputs = alternatives,
+            .kind       = GCNodeKind::Brch,
+            .payload    = joinedBytes,
+            .normInputs = alternatives,
         });
     const auto user = node(*owner, {a, join});
     draft.setNormInputs(user, std::span<const gc_node_ref_t>(&join, 1));
-    check(reduceControlDependencies(*owner) == 1, "completed JOIN was not an endpoint proof");
+    check(reduceControlDependencies(*owner) == 1, "completed merge was not an endpoint proof");
     check(
         draft.ctrlInputsOf(user).size() == 1 && draft.ctrlInputsOf(user).front() == a,
-        "an unselected JOIN arm was treated as mandatory");
+        "an unselected merge arm was treated as mandatory");
 }
 void dataBudget() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
@@ -129,7 +135,7 @@ void branchBoundaries() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
     const auto a = node(*owner);
-    DraftBrchPayload body{.armCount = 1};
+    GCBrchBody body{.armCount = 1};
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
     const auto branch = draft.addNode(
@@ -212,10 +218,20 @@ void forwardingGateConsumers() {
     const auto conditional = draft.addGateNode(nullptr);
     draft.setNormInputs(conditional, std::span(&value, 1));
     draft.setCtrlInputs(conditional, std::span(&wait, 1));
-    const auto join = draft.addNode(DraftNodeInit{.kind = GCNodeKind::Join});
-    draft.setWithInputs(join, std::span(&conditional, 1));
-    check(!bypassValueGate(*owner, conditional, budget), "arm-local wait moved to JOIN");
-    check(draft.ctrlInputsOf(join).empty(), "JOIN acquired an unconditional arm dependency");
+    // A branch whose arm gives the gated value: the selector, then the arm's value.
+    const auto selector = node(*owner);
+    const gc_node_ref_t armValues[] = {selector, conditional};
+    GCBrchBody joined{.armCount = 1};
+    std::vector<std::byte> joinedBytes(sizeof(joined));
+    std::memcpy(joinedBytes.data(), &joined, sizeof(joined));
+    const auto join = draft.addNode(
+        DraftNodeInit{
+            .kind       = GCNodeKind::Brch,
+            .payload    = joinedBytes,
+            .normInputs = armValues,
+        });
+    check(!bypassValueGate(*owner, conditional, budget), "arm-local wait moved to the merge");
+    check(draft.ctrlInputsOf(join).empty(), "the merge acquired an unconditional arm dependency");
 
     const auto barrier = draft.addGateNode(nullptr);
     draft.setNormInputs(barrier, std::span(&value, 1));

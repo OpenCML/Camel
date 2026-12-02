@@ -73,14 +73,13 @@ std::uint64_t translatedKey(TranslatedSlot slot, std::uint64_t first, std::uint6
     return (static_cast<std::uint64_t>(slot) << 62) | (first << 32) | second;
 }
 
-/// A node of the draft that the view has: a JOIN, the front end's placeholder and a removed place
+/// A node of the draft that the view has: the front end's placeholder and a removed place
 /// are not nodes of the view (the file comment).
 bool viewHasNode(const DraftNodeHeader *header) {
     if (header == nullptr) {
         return false;
     }
     switch (header->kind) {
-    case GCNodeKind::Join:
     case GCNodeKind::Dead:
         return false;
     default:
@@ -117,7 +116,6 @@ NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
     case GCNodeKind::Bind:
         return NodeKind::Bind;
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
         return NodeKind::Brch;
     case GCNodeKind::Loop:
         return NodeKind::Loop;
@@ -308,8 +306,7 @@ camel::core::sem::PermissionMask DraftGraphAdapter::effectivePermissionsOf(
 
 std::span<const NodeRef> DraftGraphAdapter::inputs(NodeRef ref, PortGroup group) const {
     const GraphDraft &draft = *graph_;
-    // A record at the place, not `contains` (see graph_view.h): a JOIN holds one and
-    // answers its ports.
+    // A record at the place, not `contains` (see graph_view.h).
     if (!holdsPlace(ref) || draft.header(sourceOf(ref)) == nullptr) {
         return {};
     }
@@ -333,7 +330,7 @@ std::span<const NodeRef> DraftGraphAdapter::inputs(NodeRef ref, PortGroup group)
 
 std::span<const NodeRef> DraftGraphAdapter::users(NodeRef ref, PortGroup group) const {
     const GraphDraft &draft = *graph_;
-    // The same gate `inputs` uses: a record at the place, which a JOIN has and `contains` denies.
+    // The same gate `inputs` uses: a record at the place.
     if (!holdsPlace(ref) || draft.header(sourceOf(ref)) == nullptr) {
         return {};
     }
@@ -357,7 +354,7 @@ std::span<const NodeRef> DraftGraphAdapter::users(NodeRef ref, PortGroup group) 
 std::vector<NodeRef> DraftGraphAdapter::predecessors(NodeRef ref, EdgeKind kind) const {
     const GraphDraft &draft = *graph_;
     std::vector<NodeRef> preds;
-    // The same gate `inputs` uses: a record at the place, which a JOIN has and `contains` denies.
+    // The same gate `inputs` uses: a record at the place.
     if (!holdsPlace(ref) || draft.header(sourceOf(ref)) == nullptr) {
         return preds;
     }
@@ -563,41 +560,11 @@ bool DraftGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const {
 }
 
 NodeRef DraftGraphAdapter::branchValueOf(NodeRef brch) const {
-    const GraphDraft &draft = *graph_;
-    if (!holdsPlace(brch)) {
-        return kNoNode;
-    }
-    const NodeRef source        = sourceOf(brch);
-    const DraftNodeHeader *head = draft.header(source);
-    camel::runtime::GCBrchBody body;
-    if (head == nullptr || head->kind != GCNodeKind::Brch ||
-        !payloadBodyOf(draft, static_cast<std::uint32_t>(source), body) ||
-        body.join == camel::runtime::kInvalidNodeRef) {
-        return kNoNode;
-    }
-    return viewIdOf(static_cast<NodeRef>(body.join));
+    return isBranchValue(brch) ? brch : kNoNode;
 }
 
 NodeRef DraftGraphAdapter::branchOf(NodeRef ref) const {
-    const GraphDraft &draft = *graph_;
-    if (!holdsPlace(ref)) {
-        return kNoNode;
-    }
-    const NodeRef source        = sourceOf(ref);
-    const DraftNodeHeader *head = draft.header(source);
-    if (head == nullptr) {
-        return kNoNode;
-    }
-    if (head->kind == GCNodeKind::Brch) {
-        return ref;
-    }
-    camel::runtime::GCJoinBody body;
-    if (head->kind != GCNodeKind::Join ||
-        !payloadBodyOf(draft, static_cast<std::uint32_t>(source), body) ||
-        body.brch == camel::runtime::kInvalidNodeRef) {
-        return kNoNode;
-    }
-    return viewIdOf(static_cast<NodeRef>(body.brch));
+    return isBranchValue(ref) ? ref : kNoNode;
 }
 
 bool DraftGraphAdapter::isBranchValue(NodeRef ref) const {
@@ -605,7 +572,7 @@ bool DraftGraphAdapter::isBranchValue(NodeRef ref) const {
         return false;
     }
     const DraftNodeHeader *head = graph_->header(sourceOf(ref));
-    return head != nullptr && head->kind == GCNodeKind::Join;
+    return head != nullptr && head->kind == GCNodeKind::Brch;
 }
 
 std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {

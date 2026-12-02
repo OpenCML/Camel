@@ -12,7 +12,7 @@
  *                                 operator's record, the graph a call names, the conservative
  *                                 answer for a call through a value, fault and non-termination for
  *                                 a loop. Read on demand; nothing reads it in bulk.
- *   core.regionEffects Node, (ii) the regions a control node runs -- a JOIN's arms, a LOOP's body
+ *   core.regionEffects Node, (ii) the regions a control node runs -- a merge's arms, a LOOP's body
  *                                 and condition, an EACH's body and condition -- each with its own
  *                                 summary. A region is not an
  *                                 anchor a fact can name, so the answer is kept at its owner.
@@ -135,12 +135,12 @@ nodeEffects(FactStore &facts, const Program &program, const GCGraph &graph, gc_n
 std::optional<NodeResources>
 nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
-/// The effects of the regions a control node runs (`core.regionEffects`): a JOIN's arms, a LOOP's
+/// The effects of the regions a control node runs (`core.regionEffects`): a merge's arms, a LOOP's
 /// body and condition, an EACH's body and condition. Empty for every other node. A region is not an
 /// anchor a fact can name, so the answer is stored at the node that owns the regions and each field
 /// is the region's own summary.
 struct RegionEffects {
-    /// JOIN: the union of its arms.
+    /// merge: the union of its arms.
     EffectSummary arms;
     /// LOOP: its body region. EACH: its body region.
     EffectSummary body;

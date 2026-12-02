@@ -258,6 +258,7 @@ export function apply(ctx, rawConfig) {
     let dmLastSeen = null // the last request the oversight client made
     const promptReach = { target: 0, other: 0, none: 0 } // whom the prompt context was assembled for
     const tells = [] // what the model sent with oversight_tell
+    const told = new Set() // rule:key of the rule-raised tells already sent, so a run is told once
     const binding = new Map() // child (id or name) -> its slot row; see slots.js
     const record = (entry) => {
         try {
@@ -277,6 +278,7 @@ export function apply(ctx, rawConfig) {
                 if (entry.kind === 'superseded') superseded.set(entry.id, entry.by)
                 if (entry.kind === 'claim') claimed = entry.session
                 if (entry.kind === 'tell') {
+                    if (entry.tellKey) told.add(entry.tellKey)
                     tells.push(entry)
                     // The same bound as a live tell (below): the log keeps every one, memory the last 200.
                     if (tells.length > 200) tells.splice(0, tells.length - 200)
@@ -914,6 +916,21 @@ export function apply(ctx, rawConfig) {
                 } catch (error) {
                     found = null
                     ctx.logger && ctx.logger.warn(`camel-oversight: rule ${rule.id} failed: ${error.message}`)
+                }
+                // An alert that carries `tells` also writes the entry oversight_tell writes (kind tell,
+                // urgent), so it reaches the tell stream. Once per key, whether or not a session is
+                // claimed.
+                if (found && Array.isArray(found.tells)) {
+                    for (const item of found.tells) {
+                        const tellKey = `${rule.id}:${item.key}`
+                        if (told.has(tellKey)) continue
+                        told.add(tellKey)
+                        const entry = { kind: 'tell', at: now, urgent: true, text: item.text, session: claimed, rule: rule.id, tellKey }
+                        tells.push(entry)
+                        if (tells.length > 200) tells.splice(0, tells.length - 200)
+                        record(entry)
+                        emit(entry)
+                    }
                 }
                 if (rule.id === 'coordinator-idle' && found && facts.target && facts.target.since !== null) {
                     // The idle rule's hold runs from when the session went idle, not from when the

@@ -1,0 +1,7 @@
+title = "node-kinds 落地后的折叠缺口：构造上的成员读取与 fold 的筛选"
+owner = "coordinator"
+stage = "设计"
+since = "2026-12-03T02:40+08:00"
+branches = []
+criteria = []
+links = []

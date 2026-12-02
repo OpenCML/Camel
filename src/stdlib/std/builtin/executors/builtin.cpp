@@ -175,20 +175,8 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"op/mem_blocks", __builtin__mem_blocks__},
         // `xs->append<v>` written by the loop-state rewrite; not a group a program can name.
         {"struct/append_arr_owned", __append_owned_arr__},
-        // The in-place form of `append` (Builder::inPlaceRebindingOf); likewise internal.
-        {"struct/append_arr_in_place", __append_in_place_arr__},
         // The private copy of an array a rewritten loop starts from; likewise internal.
         {"struct/copy_arr", __copy_arr__},
-
-        // variables
-        {"var/new", __builtin__var_new__},
-        {"var/new/empty", __builtin__var_new_empty__},
-        {"var/after", __builtin__var_after__},
-        {"var/get", __builtin__var_get__},
-        {"var/peek", __builtin__var_peek__},
-        // `xs = xs->sort` as a statement (Builder::inPlaceRebindingOf); with :op/assn_owned
-        // below, not groups a program can name.
-        {"var/take", __builtin__var_take__},
 
         // ops
         {"op/assn_i", __builtin__assn__},
@@ -200,8 +188,6 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"op/assn_s", __builtin__assn__},
         {"op/assn_b", __builtin__assn__},
         {"op/assn", __builtin__assn__},
-        // `acc = acc->append<v>` as a statement; not a group a program can name.
-        {"op/assn_owned", __builtin__assn_owned__},
 
         // The `set` operators a path assignment lowers to (Builder::pathAssignmentOf) and the
         // in-place form of the element set, which only the compiler names.
@@ -898,26 +884,16 @@ void registerBuiltinOperatorTraits() {
     // The block counters are ambient state: two calls with the same arguments can return
     // different structs, so the call must not be folded, merged or dropped as a pure one.
     registry.set(":op/mem_blocks", {.pure = false});
-    // Creating and reading a variable changes nothing outside the program's variables.
-    registry.set(":var/new", {.stateOnly = true});
-    // The cell a generator's local is made with before it has a value: a variable of the
-    // program's, made the same way, and nothing outside the program changes.
-    registry.set(":var/new/empty", {.stateOnly = true});
-    registry.set(":var/get", {.stateOnly = true});
-    registry.set(":var/after", {.stateOnly = true});
-    registry.set(":var/peek", {.stateOnly = true});
-    registry.set(":var/take", {.stateOnly = true});
     // The in-place element set of a path assignment (Builder::pathAssignmentOf) writes the
-    // array `:var/take` handed it and returns it; it changes nothing outside the program's own
-    // variables, and an index out of bounds is a fault.
+    // array it is given and returns it; it changes nothing outside the program's own
+    // values, and an index out of bounds is a fault.
     registry.set(":op/set_index_in_place", {.stateOnly = true, .mayFault = true});
     registry.setInPlaceForm(":op/set_index", ":op/set_index_in_place");
     registry.declareReusesOperand(":op/set_index_in_place");
-    // The in-place append (Builder::inPlaceRebindingOf): the array :var/take handed it is
-    // appended to and returned; it changes nothing outside the program's own variables.
-    registry.set(":struct/append_arr_in_place", {.stateOnly = true});
-    registry.setInPlaceForm(":struct/append_arr", ":struct/append_arr_in_place");
-    registry.declareReusesOperand(":struct/append_arr_in_place");
+    // The in-place form of `append` is the loop-state append: it appends inside storage the loop
+    // holds alone and copies when the array has another holder (`__append_owned_arr__`).
+    registry.setInPlaceForm(":struct/append_arr", ":struct/append_arr_owned");
+    registry.declareReusesOperand(":struct/append_arr_owned");
     // What a program writes for the loop-state append (Builder::markLoopStateInPlace):
     // `xs->append<v>`, the same name the plain and in-place forms answer, because that is the call
     // the program wrote and the form is what the compiler made of it. This one had neither a call

@@ -22,7 +22,7 @@ desc = "Two `var` parameters of one graph cannot be one cell -- a call that hand
 
 [[tests]]
 name = "var_param_alias.two_cells_two_writes_unordered"
-desc = "Inside `both(var a: int, var b: int)` the two calls of `bump` write two cells, and the resource reading has no order between them: the cells cannot be one cell, because the caller that handed one name to both would have been refused. The writes themselves happen (the two names are 2 and 3 after the call), so the silence is about the order, not about the effect. Read on the tree before the change, the same entry failed with `the two var parameters are still ordered against each other: RESOURCES order both 2 3 resource ordered by control`."
+desc = "Inside `both(var a: int, var b: int)` the two calls of `bump` take two values and hand two back: a `var` parameter is a value passed in and out, so the calls reach no resource and the resource reading has no order between them (and lists no access for them). The caller that handed one name to both would have been refused. The names after the call hold what each call handed back."
 kind = "behavior"
 case = "../../../cases/compile/var_writeback/two_var_ports.cml"
 args = ["${case}", "test::resources"]
@@ -31,7 +31,7 @@ verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
 const calls = lines.filter((l) => l.startsWith('RESOURCES node both '))
-assert(calls.length === 2, `both: expected two calls of bump, got ${calls.join(' | ')}`)
+assert(calls.length === 0, `a call that only writes its var parameters reaches no resource: ${calls.join(' | ')}`)
 const orders = lines.filter((l) => l.startsWith('RESOURCES order both '))
 assert(orders.length === 0, `the two var parameters are still ordered against each other: ${orders.join(' | ')}`)
 const printed = lines.filter((l) => l.length > 0 && !l.startsWith('RESOURCES'))

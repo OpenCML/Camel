@@ -282,7 +282,7 @@ for (let i = 0; i < count; i++) {
 
 [[tests]]
 name = "fault.predecessors"
-desc = "The faulting computation's predecessor set. The call that may fault stays on the chain and its value reaches the next statement through a GATE (`# 14 <- [data:11, control:19]`), and the arm the fault is caught in is a graph of its own, held to its set like the others."
+desc = "The faulting computation's predecessor set. The call that may fault stays on the chain and its value reaches the next statement through a GATE (`# 13 <- [control:11, data:11, sync:11]`), and the arm the fault is caught in is a graph of its own, held to its set like the others."
 case = "../../../cases/para/exec_pred/fault.cml"
 args = ["${case}", "std::tfdump", "std::nop"]
 verify_script = """({ input, assert }) => {
@@ -310,20 +310,19 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 11 <- [control:6, order:6, sync:6, data:8, data:9, data:10]
 # 12 <- []
 # 13 <- [control:11, data:11, sync:11]
-# 14 <- [data:11, control:19]
+# 14 <- [data:11]
 # 15 <- []
 # 16 <- [data:14, data:15]
 # 17 <- []
-# 18 <- [data:16, data:17, data:19]
-# 19 <- [control:13, data:13, sync:13]
-# 20 <- [data:12, control:18, data:18, sync:18]
+# 18 <- [control:13, data:13, sync:13, data:16, data:17]
+# 19 <- [data:12, control:18, data:18, sync:18]
+# 20 <- []
 # 21 <- []
 # 22 <- []
-# 23 <- []
-# 24 <- [control:20, sync:20, data:22, data:23]
-# 25 <- [order:11, order:20, data:21, control:24, data:24, sync:24]
-# 26 <- []
-# 27 <- [control:25, sync:25, data:26]
+# 23 <- [control:19, sync:19, data:21, data:22]
+# 24 <- [order:11, order:19, data:20, control:23, data:23, sync:23]
+# 25 <- []
+# 26 <- [control:24, sync:24, data:25]
 # graph divide
 # 0 <- []
 # 1 <- []

@@ -615,32 +615,6 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     const auto cell = [](AccessMode mode) {
         return operandAccess(ResourceClass::Variable, 0, mode);
     };
-    const auto alias = [](uint8_t operand) {
-        return ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = operand};
-    };
-    // `var v = e`: a new cell.
-    table.declareResources(
-        ":var/new",
-        ResourceSpec{.allocates = Resource{.cls = ResourceClass::Variable}});
-    // Reading a variable reads its cell; the value read is (or shares) what the cell holds.
-    for (const char *uri : {":var/get", ":var/peek"}) {
-        table.declareResources(
-            uri,
-            ResourceSpec{.accesses = {cell(AccessMode::Read)}, .result = alias(0)});
-    }
-    // `:var/take` hands an in-place form the cell's own array when nothing else holds it, so
-    // the cell's content changes with what the form does (Builder::inPlaceRebindingOf).
-    table.declareResources(
-        ":var/take",
-        ResourceSpec{.accesses = {cell(AccessMode::ReadModifyWrite)}, .result = alias(0)});
-    // `:var/after(cell, call)`: the cell as it stands after the call that wrote it
-    // (Builder::valueVersionOf). What it reaches is that cell, which the read above it reads and
-    // the call beside it writes; what it gives is the cell itself, so the result is operand 0.
-    table.declareResources(
-        ":var/after",
-        ResourceSpec{
-            .accesses = {cell(AccessMode::Read)},
-            .result   = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}});
     // The assignments: `=` stores its second operand into the cell, and a compound assignment
     // reads the cell, combines and stores. What either gives is the version of the variable --
     // the cell itself (design principles 2.1: a write produces this version's cell,
@@ -666,7 +640,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
         // everything".
         table.set(uri, {.stateOnly = true});
         ResourceSpec spec;
-        if (rest.empty() || rest == "_owned" || (rest.size() == 2 && rest[0] == '_')) {
+        if (rest.empty() || (rest.size() == 2 && rest[0] == '_')) {
             spec = ResourceSpec{.accesses = {cell(AccessMode::Write)}, .result = cellResult()};
         } else {
             spec = ResourceSpec{
@@ -675,17 +649,10 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
         }
         table.declareResources(uri, std::move(spec));
     }
-    // The in-place element set of a path assignment: it changes the array it was given (the
-    // `:var/take` of the variable's own array) and returns it, whole.
+    // The in-place element set of a path assignment: it changes the array it was given
+    // and returns it, whole.
     table.declareResources(
         ":op/set_index_in_place",
-        ResourceSpec{
-            .accesses = {operandAccess(ResourceClass::Object, 0, AccessMode::ReadModifyWrite)},
-            .result   = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}});
-    // The in-place form of `append` (Builder::inPlaceRebindingOf): it changes the array
-    // `:var/take` gave it and returns it, whole.
-    table.declareResources(
-        ":struct/append_arr_in_place",
         ResourceSpec{
             .accesses = {operandAccess(ResourceClass::Object, 0, AccessMode::ReadModifyWrite)},
             .result   = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}});
@@ -724,11 +691,6 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // not `var` -- it promises nothing about the array it is handed -- and a declared write through
     // an ordinary parameter is refused by the declaration check, which is the same answer.
 
-    // A local of a generator body, whose cell is made before it has a value (`Tuple::create(1)`
-    // and nothing in its slot): a new variable, the same resource `:var/new` makes.
-    table.declareResources(
-        ":var/new/empty",
-        ResourceSpec{.allocates = Resource{.cls = ResourceClass::Variable}});
     // `std::mem::blocks()` reports the block counters of the process: state outside the program,
     // read and never written. Reads are dependencies and not effects, so the call is ordered by the
     // values it gives -- and it is not pure, because those values change without an argument

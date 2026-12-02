@@ -174,8 +174,9 @@ verify_script = '''
     .filter(f => f.length === 4 && ['in-place', 'by-count', 'copied', 'declared'].includes(f[3]))
   assert(updates.length === 1, 'the program has one update and the copies reading lists it: ' + said)
   const place = updates[0][1]
-  assert(updates[0][2] === 'set_index_in_place',
-    'the copies reading names the update set_index_in_place: ' + updates[0].join(' '))
+  // The word is the call shape of the operator table's declaration for the form the plan decided the node runs: `set_index` when the update copies (the array is the call's result, which the callee may hold), `set_index_in_place` when it reuses the storage.
+  assert(/^set_index(_in_place)?$/.test(updates[0][2]),
+    'the copies reading names the update by the call shape of its form: ' + updates[0].join(' '))
   const reused = named.filter(f => f[1] === place && f[2] === updates[0][2])
   assert(reused.length === 1,
     'the same update is one operator row of the reuse reading, named the same word: ' + said)

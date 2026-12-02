@@ -39,7 +39,7 @@ v1 里有什么东西随二进制的内存布局变？
 1. **不是 R2 改的那五个遍历点。**把五个待排容器的到达序整体反转（`CAMEL_WALK_ORDER=reverse`，
    钩子不提交、用完即撤），同一二进制同一 pass 两个方向给出同一个 sha256：
    `62447f2718c782e1b0cfa29aefe0a2b61232fff9b40b80a6e0daddb6163348e5`（28328 B）两次。
-2. **不是捕获普查。**`scripts/check-capture-census.mjs`（`scripts/check-capture-census.mjs:409` 读 v1）
+2. **不是捕获普查。**已删除的捕获普查脚本（`scripts/check-capture-census.mjs:409` 读 v1）
    在两份不同布局的二进制上给出**完全相同**的读数：`capture_ports=177`（111 + 66 + 0）、
    `var_new=216`、`cell_typed_nodes=1195`、`capture_ports_value=2543`、
    `list_sha=c9c799c711c5628012058f15e6fa7d85c6cf424d4bc3359c4c16c7b6553f761b`、`ok=2796 refused=1163`。
