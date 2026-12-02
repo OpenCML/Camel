@@ -1,4 +1,4 @@
-id = "probe.t301"
+id = "probe.jvp_discrete_zero"
 order = 999
 tier = "fast"
 tags = ["probe"]
@@ -11,13 +11,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
-name = "a_bool_result_keeps_its_zero"
+name = "jvp_discrete_zero.bool_result_keeps_its_zero"
 case = "../../cases/probe/t301/bool.cml"
 expect_exit = 0
 expect_stdout = "true\nfalse\n"
 
 [[tests]]
-name = "an_int_result_keeps_its_zero"
+name = "jvp_discrete_zero.int_result_keeps_its_zero"
 case = "../../cases/probe/t301/int.cml"
 expect_exit = 0
 expect_stdout = "2\n0\n"
@@ -31,7 +31,7 @@ expect_stdout = "2\n0\n"
 # lift's pair, and the refusal a string result still gets.
 
 [[tests]]
-name = "a_string_result_still_has_no_tangent"
+name = "jvp_discrete_zero.string_result_has_no_tangent"
 kind = "negative"
 case = "../../cases/probe/t301/string.cml"
 expect_exit = 1
