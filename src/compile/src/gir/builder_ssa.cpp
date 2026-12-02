@@ -130,11 +130,6 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
     // callee writes the caller's cell back, and a value has nowhere to write).
     std::unordered_map<const GCT::Node *, SsaAnswer> eligible;
     std::unordered_map<const GCT::Node *, size_t> declaredIn;
-    // Where a declaration is used from inside an arm, by the arm that holds the use: the arm's
-    // opener, and whether the use is a write. A read in one arm of a value another arm writes is
-    // the shape this scan refuses below: the arm that reads has not run the write, and a value
-    // handed to it from the sibling arm would be a value the program never had.
-    std::unordered_map<const GCT::Node *, std::vector<std::pair<const GCT::Node *, bool>>> armUses;
     // The regions the walk is inside, outermost first: the chain between a declaration and a use is
     // what says whether the value can be carried (a branch's JOIN or a loop head).
     std::vector<OpenRegion> regions;
@@ -175,16 +170,6 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                          size_t index,
                          bool written) {
         SsaAnswer &answer = eligible[decl];
-        // The arm this use stands in, when it stands in one. Two uses of a name from two different
-        // arms are what the post-pass below refuses: the arm that reads has not run the sibling's
-        // write, so the value it takes is the one the branch was entered with -- a value the SSA
-        // environment cannot hand it, because the binding holds the last write it saw.
-        for (size_t outer = regions.size(); outer-- > 0;) {
-            if (regions[outer].kind == SsaRegion::Arm) {
-                armUses[decl].emplace_back(regions[outer].opener, written);
-                break;
-            }
-        }
         if (declaredIn[decl] != depth) {
             // Across a region the value has to be carried into it. The regions that carry one are
             // the arm of a statement branch, whose JOIN carries it, and a loop body,
@@ -534,46 +519,6 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             }
         };
     walk(body, 0, nullptr, 0, false, false, false, false);
-    // A name read in one arm and written in another: the value such a read takes is the one the
-    // branch was entered with, and this lowering hands it the write it saw last -- the sibling
-    // arm's -- so a condition built from it compares a value with itself. The shape is refused
-    // by name instead of built. `Arm` is the class whose value the JOIN carries; what has no
-    // answer yet is a read that must *not* see the write the JOIN carries. A refusal costs a
-    // pipeline this lowering could otherwise run; building it costs a program that never ends,
-    // and a generator's `pc` dispatch is built entirely of this shape.
-    for (const auto &[decl, uses] : armUses) {
-        bool refuses = false;
-        for (const auto &[arm, written] : uses) {
-            if (written) {
-                continue;
-            }
-            bool writesHere    = false;
-            bool writtenBeside = false;
-            for (const auto &[other, otherWritten] : uses) {
-                if (!otherWritten) {
-                    continue;
-                }
-                (other == arm ? writesHere : writtenBeside) = true;
-            }
-            // An arm that writes the name itself answers for the read: its own binding is the
-            // value the read takes, and a branch whose second arm writes what it reads is the
-            // class the join's crossing value already refuses (branch_arms.cpp, 4.1) -- naming
-            // it an arm here would take that refusal's place and its message.
-            if (!writesHere && writtenBeside) {
-                refuses = true;
-                break;
-            }
-        }
-        if (!refuses) {
-            continue;
-        }
-        SsaAnswer &answer = eligible[decl];
-        answer.asValue    = false;
-        answer.asHandle   = false;
-        if (answer.refusal == SsaRefusal::None) {
-            answer.refusal = SsaRefusal::Arm;
-        }
-    }
     // A branch whose arms write several declarations is carried too: the join has one value slot,
     // and the declarations reach it as a tuple of them (builder_control.cpp, visitBranchNode). No
     // write is refused merely because it shares its branch with another.

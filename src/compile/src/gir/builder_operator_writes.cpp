@@ -640,7 +640,7 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         ssa_.noteWrite(value, at != camel::source::kInvalidOriginId ? at : gct->origin());
     }
     if (binding != nullptr) {
-        ssa_.rebind(nodeScope_, name, value, armWritesHere());
+        ssa_.rebind(nodeScope_, name, value);
     } else {
         // The name stands for the value the write gave: the binding is replaced, and the node it
         // stood for before keeps none (a read of it is a read of the old value, and that value is

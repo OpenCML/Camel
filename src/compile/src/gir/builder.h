@@ -1592,12 +1592,6 @@ class Builder {
         return !armStack_.empty() && armStack_.back()->graph == currGraph_.get() ? armStack_.back()
                                                                                  : nullptr;
     }
-    /// The record of what the innermost arm has written so far, if an arm is being built: a rebind
-    /// inside it is that arm's write, and its branch's JOIN is what reads the record.
-    SsaEnv::ArmWrites *armWritesHere() {
-        ArmBuild *arm = armStack_.empty() ? nullptr : armStack_.back();
-        return arm != nullptr ? &arm->writes : nullptr;
-    }
     /// Records the state of `variable` for the arm being built before it is changed.
     void noteVariable(node_handle_t variable);
     std::vector<VariableUse> &pendingUsesOf(node_handle_t variable) {

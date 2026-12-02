@@ -37,9 +37,9 @@ using node_scope_ptr_t = std::shared_ptr<node_scope_t>;
 ///
 ///   * which declaration each region's names mean, and what a write of one must enter (`Entry`);
 ///   * the loop head that carries a declaration as a value: the body's port (`Entry::port`);
-///   * the value each declaration had where a branch was entered, taken as the first arm writes it
-///     (`before_`, one per declaration, the outermost branch's value);
-///   * what each arm of a branch wrote (`ArmWrites`, one record per arm, which is a region).
+///   * what each arm of a branch wrote, and the value each declaration had where the arm began
+///     (`ArmWrites`, one record per arm, which is a region); a binding an arm moved goes back when
+///     the arm ends.
 ///
 /// No value is stored a second time. The current value of a declaration is the value its region
 /// binds its name to -- `nodeScope_`'s map, the binding every read of the name already goes through,
@@ -86,9 +86,15 @@ class SsaEnv {
         node_handle_t valueOf(decl_key_t decl) const;
         /// The declarations the arm wrote, in the order it first wrote each.
         const std::vector<decl_key_t> &order() const { return order_; }
+        /// The value the declaration had where the arm began, taken at the arm's first write of it;
+        /// null when the arm did not write it.
+        node_handle_t before(decl_key_t decl) const;
+        bool wrote(decl_key_t decl) const { return values_.contains(decl); }
 
       private:
+        friend class SsaEnv;
         std::unordered_map<decl_key_t, node_handle_t> values_;
+        std::unordered_map<decl_key_t, node_handle_t> before_;
         std::vector<decl_key_t> order_;
     };
 
@@ -98,6 +104,10 @@ class SsaEnv {
     /// case and reaches the join as one value; two or more reach it as a tuple of one value slot,
     /// which is how a loop with several states already hands its round to the next head.
     struct BranchCarry {
+        /// False when a declaration has no one slot type for the join: it had no value where the
+        /// branch was entered, or an arm hands it a value of another type than the one it entered
+        /// with.
+        bool complete = true;
         std::vector<std::string> names;
         std::vector<Type *> types;
         /// `values[arm][i]`: the value arm `arm` hands the join for `names[i]`.
@@ -132,22 +142,22 @@ class SsaEnv {
     /// has to hand its record back to when it is done.
     std::vector<node_handle_t> portsInScope(const node_scope_ptr_t &from) const;
 
-    /// A write of `name`: the declaration's value becomes `value`, and `arm` -- the arm whose build
-    /// is innermost, if there is one -- remembers that it wrote it. The value is moved
-    /// in one place, the region's own binding of the name, which is what every read of it takes.
-    void rebind(
-        const node_scope_ptr_t &from, const std::string &name, node_handle_t value,
-        ArmWrites *arm = nullptr);
+    /// A write of `name`: the declaration's value becomes `value`. The value is moved in one place,
+    /// the region's own binding of the name, which is what every read of it takes. A write inside
+    /// an arm of a branch, to a declaration made outside that arm, is the arm's: the arm remembers
+    /// the value the declaration had where it began and the value it ends with, and `endArm` gives
+    /// the binding back, so a sibling arm enters with the value the branch was entered with.
+    void rebind(const node_scope_ptr_t &from, const std::string &name, node_handle_t value);
 
-    /// A branch begins: every write from here on records the value its declaration had before the
-    /// branch, once (a branch written inside an arm is inside the same gathering: the outermost
-    /// one's values are the ones the joins hand an arm that wrote nothing).
-    void beginBranch();
-    void endBranch();
-    /// What the branch whose arms these are carries: the one declaration they wrote, at the type
-    /// they all hand it in. Null when nothing is carried -- no arm wrote, more than one declaration
-    /// was written, a declaration was written whose value before the branch is unknown, or the
-    /// declaration is no longer the one these names denote (an arm's own declaration dies with it).
+    /// An arm of a branch begins: `writes` is its record and `scope` the block scope its body is
+    /// built in. A declaration made in `scope` or inside it dies with the arm and is not the
+    /// branch's to carry.
+    void beginArm(ArmWrites *writes, const node_scope_ptr_t &scope);
+    /// The arm ends: every binding it moved goes back to the value it had where the arm began.
+    void endArm();
+    /// What the branch whose arms these are carries: every declaration they wrote, at the type
+    /// they all hand it in. Null when no arm wrote one; `complete` is false when a declaration has
+    /// no one slot type (see `BranchCarry`).
     std::optional<BranchCarry> branchCarry(
         const std::vector<const ArmWrites *> &arms, const node_scope_ptr_t &from,
         const type_of_t &typeOf) const;
@@ -173,6 +183,8 @@ class SsaEnv {
     Entry *entryOf(decl_key_t key);
     /// The entry of `key`, when the live names still denote it (`find(from, entry->name)` is it).
     const Entry *liveEntryOf(const node_scope_ptr_t &from, decl_key_t key) const;
+    /// Whether `region` is `scope` or lies inside it.
+    static bool within(const node_scope_ptr_t &region, const node_scope_ptr_t &scope);
 
     /// The regions, by their scope object. A region's table outlives the build of its body: a
     /// template's or a decorated graph's scope object is entered again for every instance of it, so
@@ -183,12 +195,13 @@ class SsaEnv {
     /// is how a declaration is found without knowing which name or region it came from (the JOIN
     /// asks that of the declaration it carries).
     std::unordered_map<decl_key_t, Entry *> decls_;
-    /// The value each declaration had where the outermost open branch was entered, taken as its
-    /// first arm writes it: the write has already replaced the binding by the time the join is
-    /// built, so the value it has to hand the arm that wrote nothing can only be taken here.
-    std::unordered_map<decl_key_t, node_handle_t> before_;
+    /// The arms being built, innermost last.
+    struct OpenArm {
+        ArmWrites *writes = nullptr;
+        node_scope_ptr_t scope;
+    };
+    std::vector<OpenArm> arms_;
     decl_key_t nextKey_ = 1;
-    int branchDepth_    = 0;
     std::unordered_map<node_handle_t, camel::source::origin_id_t> writes_;
 };
 

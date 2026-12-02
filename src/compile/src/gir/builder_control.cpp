@@ -1011,6 +1011,11 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
+    // An arm of a branch is a scope of its own for the `var`s it writes: what it binds a name to
+    // is only the arm's, and the next arm starts from the value the branch was entered with.
+    if (kind == runtime::GCRegionKind::Arm) {
+        ssa_.beginArm(&arm->writes, nodeScope_);
+    }
     // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
     // write of such a name here makes the cell the declaration would have made.
     ++contextEpoch_;
@@ -1042,6 +1047,9 @@ Builder::arm_ptr_t Builder::buildArm(
         }
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
+        if (kind == runtime::GCRegionKind::Arm) {
+            ssa_.endArm();
+        }
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
         leaveBlockScope();
@@ -2248,10 +2256,6 @@ node_handle_t Builder::buildBranch(
     // then join the nested join, which is only defined inside the other arm (a `var` written inside
     // a nested `if` came back as 0, and the C++ writer left the branch's temporary unassigned).
     const std::unordered_map<node_handle_t, node_handle_t> carriedVersionsBefore = carriedVersions_;
-    // The pre-branch values are taken while the arms are built (SsaEnv::rebind). The gathering is
-    // open for exactly as long as they are, and every branch that opens it closes it, nested or
-    // not.
-    ssa_.beginBranch();
     for (size_t i = 1; i < armEnd; i++) {
         arm_ptr_t subGraph;
         if (arms != nullptr) {
@@ -2319,10 +2323,6 @@ node_handle_t Builder::buildBranch(
         }
         addArm(subGraph);
     }
-    // Every branch that began the gathering ends it here, nested or not: the outermost one's
-    // records are the ones the joins above read, and the depth is what says whether a branch is
-    // open at all.
-    ssa_.endBranch();
     // A node belongs to the arm whose region it was built in, and runs only while that arm is
     // taken; an arm that reads it reads a value the other arm built, so the node would run only
     // when the other arm is taken while this one reads it whenever it runs. That graph breaks the
@@ -2386,7 +2386,17 @@ node_handle_t Builder::buildBranch(
         const auto typeOf = [this](node_handle_t value) {
             return value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
         };
-        if (const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf)) {
+        const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf);
+        if (carry.has_value() && !carry->complete) {
+            // The arms wrote a `var` the join has no one slot type for. Dropping the write would
+            // leave a read after the branch on the value the name entered with, so the shape is
+            // refused by name.
+            diags_->of(SemanticDiag::LoweringNotImplemented)
+                .atOrigin(gct->origin())
+                .commit(loweringClassName(LoweringClass::ArmValueType), "the `if` written here");
+            throw BuildAbortException();
+        }
+        if (carry.has_value()) {
             // The branch's value is the tuple's first member when the branch has one: the arms of a
             // branch whose value is used carry under the same rule as a statement branch's, and the
             // value they produce travels with the names instead of taking the join's slot for
@@ -2739,7 +2749,7 @@ node_handle_t Builder::buildBranch(
                     gct);
                 registerNodeOrigin(context_, value, gct, "gir.brch.join");
             }
-            ssa_.rebind(nodeScope_, ssaCarried[i], value, armWritesHere());
+            ssa_.rebind(nodeScope_, ssaCarried[i], value);
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
@@ -2959,7 +2969,7 @@ void Builder::handCarriedStatesOut(
             // here is the enclosing declaration's again -- the one whose port, if any, takes this
             // record.
             noteLoopStateWrite(carried[j].name, value);
-            ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
+            ssa_.rebind(nodeScope_, carried[j].name, value);
         } else {
             // The loop is the cell's version, the way a branch's JOIN is the version of what its
             // arms wrote: what a read after the loop reads is the state the head hands out, and the
