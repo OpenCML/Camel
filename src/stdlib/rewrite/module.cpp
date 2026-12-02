@@ -1633,6 +1633,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 camel::runtime::RuntimeGraphDraftSession session(
                     ctx.shared_from_this(),
                     programNow());
+                camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
                 auto &transaction = session.edit(
                     const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
                 camel::runtime::DraftWritings writings(
@@ -1697,6 +1698,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return answer(std::format("`{}` compiles to no rule", ruleNow()->name()));
         }
         camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), programNow());
+        camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
         auto &transaction =
             session.edit(const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
         camel::runtime::DraftWritings writings(
@@ -4228,6 +4230,7 @@ void checkOneRule(
                 ctx.shared_from_this(),
                 program,
                 const_cast<camel::runtime::GCGraph *>(lhsGraph));
+            camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
             auto &transaction = session.edit(const_cast<camel::runtime::GCGraph *>(lhsGraph));
             auto &draft       = transaction.edit();
             const std::vector<camel::runtime::gc_node_ref_t> ports(
