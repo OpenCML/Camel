@@ -18,3 +18,18 @@ expect_diagnostic_name = "SemanticDiag::BranchReturnTypeMismatch"
 expect_diagnostic_code = "0x0300000C"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+# The declaration step's half of the same rule: an error decided while a module's declarations are
+# read -- before any body is built -- is reported for an imported module too, and nothing here
+# names the module. A compiler that loaded only what a program reaches would have to keep this one
+# as well; it is the cheaper half of the rule and the first to land.
+[[tests]]
+name = "import.unused_function_declaration_error_is_reported"
+desc = "A module imported and never named declares one name twice; the program that imports it is refused with that error."
+kind = "negative"
+case = "../../../cases/modules/import_audit/unused_decl_error/main.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::Redeclaration"
+expect_diagnostic_code = "0x03000001"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
