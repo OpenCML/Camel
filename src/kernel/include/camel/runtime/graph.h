@@ -1107,11 +1107,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
             std::is_trivially_copyable_v<Body>,
             "GC node bodies must be trivially copyable.");
         const GCNode *n = node(ref);
-        ASSERT(n != nullptr && n->hasPayload(), "GCGraph node-body lookup of a node without one.");
         // A node without a payload names no body: `payload` is `kNoPayload`, so the offset below
         // would point at the bytes before the payload area and the read would return them as a
-        // body -- a value nobody wrote, in the build that ships, where the assertion above is
-        // nothing.
+        // body -- a value nobody wrote. The guard below is that report in every build, and the
+        // only one: a Debug-only assertion in front of it aborts with a wording of its own and
+        // hides this message, which `test/plans/feat/runtime/invariants.plan.toml` pins word for
+        // word (`node_body_of_a_node_without_one_is_refused`).
         GUARD(
             n != nullptr && n->hasPayload(),
             std::format(
