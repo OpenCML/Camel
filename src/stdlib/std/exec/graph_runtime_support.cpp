@@ -1219,6 +1219,29 @@ void writeRuntimeFillSlots(
     }
 }
 
+/// The bind a direct invoke makes: which slot of the caller's frame goes into which slot of the
+/// callee's. Nothing in it is a value -- it is the caller graph's argument records, the callee
+/// graph's port records and the call node, and a call node sits in one graph and reaches one callee
+/// -- so a call node that runs again (a round of a repetition, a call body under one) binds its
+/// arguments from this instead of reading the two graphs' records again.
+struct DirectInvokeBind {
+    /// The run it was worked out in: a run's graphs go back when it ends, and the next run's graphs
+    /// can live where they lived, so an entry from another run is not this run's edge.
+    uint64_t epoch                        = 0;
+    const camel::runtime::GCGraph *caller = nullptr;
+    gc_node_ref_t node                    = camel::runtime::kInvalidNodeRef;
+    const camel::runtime::GCGraph *target = nullptr;
+    /// (the caller's slot, the callee's slot), in argument order.
+    std::vector<std::pair<camel::runtime::gc_data_idx_t, camel::runtime::gc_data_idx_t>> slots;
+};
+
+/// A few of them, because one graph can hold several call nodes and a round runs them in turn; the
+/// lookup is pointer compares on the hit that matters, and an entry that is not it answers "not me"
+/// at the first compare. The entries outnumber the call nodes a body usually has, so the ones a
+/// round runs in turn are all in it.
+thread_local std::array<DirectInvokeBind, 8> directInvokeBinds;
+thread_local size_t nextDirectInvokeBind = 0;
+
 void fillFrameForDirectInvoke(
     Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex) {
     if (from == nullptr || dest == nullptr) {
