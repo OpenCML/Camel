@@ -393,6 +393,22 @@ class MirBuilder {
         m.imm64 = addr;
         push(m);
     }
+    void emitVXmmSqrt(VRegId dst, VRegId src) {
+        Mir m;
+        m.op    = MirOp::VXmmSqrt;
+        m.r0    = dst;
+        m.r1    = src;
+        m.imm32 = static_cast<uint32_t>(src);
+        push(m);
+    }
+    void emitVCvtI2D(VRegId dst, VRegId src) {
+        Mir m;
+        m.op    = MirOp::VCvtI2D;
+        m.r0    = dst;
+        m.r1    = src;
+        m.imm32 = static_cast<uint32_t>(src);
+        push(m);
+    }
     void emitVXmmAdd(VRegId dst, VRegId left, VRegId right) {
         Mir m;
         m.op    = MirOp::VXmmAdd;

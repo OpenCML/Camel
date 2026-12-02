@@ -751,6 +751,23 @@ void encodeMirBuffer(
             }
             break;
         }
+        case MirOp::VXmmSqrt:
+        case MirOp::VCvtI2D: {
+            const int dr = pregFor(static_cast<VRegId>(m.r0));
+            const int sr = pregFor(static_cast<VRegId>(m.r1));
+            if (dr >= 0 && sr >= 0) {
+                if (m.op == MirOp::VXmmSqrt) {
+                    // sqrtsd xmm0, xmm1: the operand goes through xmm1, as the right-hand side of
+                    // the binary operations does.
+                    enc.movqXmmFromReg(1, u8(sr));
+                    enc.sseArithXmm0Xmm1(true, 0x51);
+                } else {
+                    enc.cvtsi2sdXmm0FromReg(u8(sr));
+                }
+                enc.movqRegFromXmm(u8(dr), 0);
+            }
+            break;
+        }
         case MirOp::VXmmCmpSetB:
         case MirOp::VXmmCmpSetBE:
         case MirOp::VXmmCmpSetE:

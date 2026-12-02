@@ -255,6 +255,25 @@ bool isLoopEvent(OpCode op) {
     return op == OpCode::LBEG || op == OpCode::LTST || op == OpCode::LEND;
 }
 
+// The operators whose work is one machine instruction on one operand, which the lowering emits in
+// place of the operator call: the widening of an int to a float and the square root. They neither
+// fault, allocate nor poll, so a graph made of them and arithmetic needs no runtime and no frame.
+enum class InlineScalar { None, IntToFloat, Sqrt };
+
+InlineScalar inlineScalarOf(const Bytecode &bc) {
+    if (bc.opcode != OpCode::OPER)
+        return InlineScalar::None;
+    static const auto &table = camel::core::OperatorTable::instance();
+    static const std::optional<camel::core::OperId> intToFloat = table.lookup(":op/ltod");
+    static const std::optional<camel::core::OperId> squareRoot = table.lookup("math:sqrt_d");
+    const uint64_t id = *bc.extra2();
+    if (intToFloat && id == static_cast<uint64_t>(*intToFloat))
+        return InlineScalar::IntToFloat;
+    if (squareRoot && id == static_cast<uint64_t>(*squareRoot))
+        return InlineScalar::Sqrt;
+    return InlineScalar::None;
+}
+
 // The instructions framed code runs through the runtime -- the helper that calls the operator, the
 // helper that runs a cast, a copy, a fill, an access or a length, the exit that makes a call -- and
 // which may therefore allocate or reach a safepoint. A native round may hold them; what it owes for
@@ -403,6 +422,8 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
                     round.nested.push_back(inner);
                 continue;
             }
+            if (op == OpCode::OPER && inlineScalarOf(base[pc]) != InlineScalar::None)
+                continue; // one machine instruction: no runtime, nothing to poll for
             if (instructionNeedsRuntime(op)) {
                 round.polls = true;
                 continue;
@@ -505,7 +526,8 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         const std::string fallback = "graph needs the runtime: " + where;
         switch (bc.opcode) {
         case OpCode::OPER:
-            add(pc, "OPER", fallback + " contains OPER");
+            if (inlineScalarOf(bc) == InlineScalar::None)
+                add(pc, "OPER", fallback + " contains OPER");
             break;
         case OpCode::CAST:
             add(pc, "CAST", fallback + " contains CAST");
@@ -1759,6 +1781,17 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         // The bytecodes below occur in framed code only (collectRuntimeConstructs).
         case OpCode::OPER:
+            if (const InlineScalar scalar = inlineScalarOf(bc); scalar != InlineScalar::None) {
+                const int d0   = slotDisp(bc.nargs()[0]);
+                x64::VRegId vs = nextVReg++, vr = nextVReg++;
+                loadSlot(bc.nargs()[0], d0, vs);
+                if (scalar == InlineScalar::Sqrt)
+                    build.emitVXmmSqrt(vr, vs);
+                else
+                    build.emitVCvtI2D(vr, vs);
+                storeResultFromVReg(slotDisp(bc.result), vr, build);
+                break;
+            }
             // The helper calls the operator on the frame and stores its result there. The element
             // read and write have a helper of their own that does the common case on the frame.
             if (idxArrId && *bc.extra2() == static_cast<uint64_t>(*idxArrId))

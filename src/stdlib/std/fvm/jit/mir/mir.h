@@ -109,6 +109,8 @@ enum class MirOp : uint8_t {
     VXmmSub,
     VXmmMul,
     VXmmDiv,
+    VXmmSqrt, // r0 = sqrt(r1), a double; imm32 repeats r1 (the operand shape of the binary ops)
+    VCvtI2D,  // r0 = double(int64 r1); imm32 repeats r1
     VXmmCmpSetB,
     VXmmCmpSetBE,
     VXmmCmpSetE,
