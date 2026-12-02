@@ -310,6 +310,10 @@ const NOT_SOURCE = new Set([
     '.bib',
     '.tex',
     '.csv',
+    // A captured program output: a run's stdout kept as the evidence a report quotes, not source in a
+    // language this policy names, and a comment cannot go into it without changing what it is evidence
+    // of. The rule is the suffix and not a directory: a `.out` anywhere is data, wherever it stands.
+    '.out',
 ])
 
 /** Decide one path, relative to the root and separated by forward slashes. */

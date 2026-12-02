@@ -10,7 +10,7 @@
     {
       "name": "perf-startup",
       "paper": "the startup row of table perf-matrix",
-      "placeholders": 17,
+      "placeholders": 9,
       "columns": ["column", "ms", "ms_opt"]
     },
     {

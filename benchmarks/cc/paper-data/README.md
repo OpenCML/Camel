@@ -54,30 +54,30 @@ The instruments that already had a home here keep it: `paper-data.mjs`, `check-h
 wrapper, `rewrite-eqsat.mjs`, `startup-reading.mjs`, and the `.cml` programmes they time.
 
 `msort-layer-timed.cml` -- the per-layer timing variant of the merge-sort case, which is what the
-L5 and L6 legs run -- **is outside the tree, and the L5/L6 numbers are not citable until it is in
-it.** It was tried here: a new `.cml` under this directory is covered by the parser's hash golden
+L5 and L6 legs run -- is in this directory, so the two legs' numbers are citable against it. A new
+`.cml` under this directory is covered by the parser's hash golden
 (`test/plans/feat/parse/golden/ast_hashes.txt` records one line per `.cml` file of the repository,
-and already records six lines under `benchmarks/cc/paper-data/`), so adding it would mean
-regenerating that golden and touching the parse plans. It stays out on purpose, and the two legs'
-readings are marked not citable in the reading page instead of being silently dropped.
+and already records six lines under `benchmarks/cc/paper-data/`): its own line is recorded there the
+way the other six are, so a file added here is one golden line, not a regenerated golden.
 
-Three instruments already had a home elsewhere: the `w8-field-equality.mjs`, `w9-module-operators.mjs`
-and `w10-gt10k.mjs` readers live under `benchmarks/cc/perf-w/` and are cited there; the RQ1 matrix
-cell runner lives under `benchmarks/rq1/matrix/`.
+The three readers of the W section -- `w8-field-equality.mjs`, `w9-module-operators.mjs` and
+`w10-gt10k.mjs` -- live in this directory beside the CSV each of them wrote, so a cited W number has
+its instrument next to it; the RQ1 matrix cell runner lives under `benchmarks/rq1/matrix/`.
 
 ## Instrument missing
 
-Two instruments that produced numbers the readings quote can no longer be run from anything this
-tree can reach. They are listed so that a quoted number can be searched for and found marked.
+One instrument that produced numbers the readings quote can no longer be run from anything this tree
+can reach. It is listed so that a quoted number can be searched for and found marked.
 
 | instrument | the numbers it produced | where the original is | why the numbers are not citable |
 |---|---|---|---|
 | `s2-first-step-torch.py` | the PyTorch side of the first-step wall table: one training step timed inside the program, torch 2.5.1+cu121, Python 3.11.7, float64, CPU | a hand-made temp directory; no copy in this tree and none in the archive repository | the file is not on disk any more, so the reading cannot be repeated and its provenance ends at the sentence that quoted it |
-| `e3_loc.py` | the per-stage line counts by the archive's own counter: `code_lines` (a line counts when, after removing comments and string-literal contents, a non-blank character remains), Camel stages by their `// ---- <stage> ----` header, the native side by hardcoded ranges plus an anchor check | the archive repository, `CC2027/eval/scripts/e3_loc.py`, 216 lines | it does not live in this repository, so a reader has the method as prose only; a count the archive's script produced is the archive's figure, cited with that path named, not this tree's reading |
 
-`e3-recount.py` here reimplements that counter and repeats its rules in its header. That makes the
-method readable and its own output repeatable **from this tree**; it does **not** put the original
-instrument back, and it does not make a number the archive's script produced citable here.
+`e3_loc.py` is no longer in this section: the archive's script is `e3_loc.py` in this directory,
+copied with its source named in its header, so the per-stage line counts can be repeated here.
+`e3-recount.py` beside it reimplements the same counter independently and repeats its rules in its
+own header; the two exist so that a count can be read as the archive's and as this tree's, and the
+difference is the point.
 
 ## Three rules that decide every cell
 
@@ -135,7 +135,7 @@ tree already holds:
 |---|---|
 | `--matrix-bench <path>` | the RQ1 matrix's bench-sized cells, one line per repetition (`benchmarks/rq1/matrix/run_cell.sh` writes them) |
 | `--ablation <path>` | the RQ2 ablation's per-configuration table (`benchmarks/rq2/ablation.py`) |
-| `--w8 <path>` | the saturating-versus-greedy reading (`benchmarks/cc/perf-w/w8-field-equality.mjs`) |
+| `--w8 <path>` | the saturating-versus-greedy reading (`benchmarks/cc/paper-data/w8-field-equality.mjs`) |
 | `--rewrite-quality <path>` | the Lang-versus-C++ per-case table (`test/plans/feat/opt`) |
 | `--libraries <path>` | the library size reading |
 | `--stage-faults <path>` | the injected-fault reading |

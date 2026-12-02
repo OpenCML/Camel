@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The perf-e-size row in PyTorch eager: the same shapes, dtype and segment as `mlp-e-size.cml`.
 
 The Camel program `mlp-e-size.cml` beside this file is the definition of the row: batch 32,
