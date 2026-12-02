@@ -198,16 +198,6 @@ const PENDING_ALL = [
         key: 'cd76bbae032a82b2',
         reason: "the law checker does not yet sample a conditional law's scalar parameters, so the law cannot fire",
     },
-    {
-        file: 'docs/language/06_expressions.md',
-        key: '5f2dcd3e1be454df',
-        reason: 'a loop head without state (`loop for x in xs do ...`, value void) is not parsed yet',
-    },
-    {
-        file: 'docs/language/en/06_expressions.md',
-        key: '5f2dcd3e1be454df',
-        reason: 'a loop head without state (`loop for x in xs do ...`, value void) is not parsed yet',
-    },
 ]
 
 // `--no-pending` reads the list as empty. It is the way to run the one case that pins the zero
