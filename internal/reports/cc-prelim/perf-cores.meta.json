@@ -27,5 +27,19 @@
   "machine_and_window": "workstation; 2026-12-02 04:12:48 -> 04:19:5x; cores 24-27 (mask 251658240), reps=5; 150 runs, 0 failures; max per-run load 51 % (14.3/28), 0 rows over the 20-thread line",
   "implementation": {
     "std::prl": "the parallel scheduler of that tree; the reading page notes -t8 and -t16 are oversubscribed on four pinned cores, so the plateau above -t8 is not a statement about the scheduler"
-  }
+  },
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
+  },
+  "reps": "5 per cell (the reading's own window line says reps=5, five core tiers back to back in one window)",
+  "take": "the driver's value per cell; the reading page behind this CSV is the authority on whether a cell is the median"
 }

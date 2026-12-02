@@ -37,7 +37,7 @@
     "std::nvm": "the node VM of that tree; the commit spans are measured inside the program with time::timed",
     "std::profile": "the profile build counters of that tree; the default build compiles the commit-check counter path out, which is why the counts here come from the program itself"
   },
-  "pin_sha": "28d89986de (the batch this item 3 reading is pinned to)",
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
   "reading_item3": {
     "tree": "28d89986de",
     "machine": "build host tangshan88 (ssh 88zjwei), load(1m) 12.7 at start",
@@ -54,5 +54,18 @@
     },
     "program": "benchmarks/cc/probes/v1_version_live.cml; prints v1 rounds=10000 total=57500.000000",
     "note": "max 44 and final 44: the versions do not fall back after the run; the counters alone say how many stay live, not who pins them"
-  }
+  },
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
+  },
+  "reps": "5 for the commit rows (items 1-2, `reps=5`); 1 run for the counters (item 3, load-insensitive)",
+  "take": "commit rows: median of 4 after the warm-up (the file says so in `take`); item 3: the exit report's spaces line, one run"
 }
