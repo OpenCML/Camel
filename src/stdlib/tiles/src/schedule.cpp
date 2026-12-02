@@ -1004,9 +1004,47 @@ void planStorage(Program &p, InputBindings bindings) {
     validatePlan(p, bindings);
 }
 
-void validatePlan(const Program &p, InputBindings bindings) {
+std::optional<CaptureStoragePlan> planCaptureStorage(
+    const Program &p, std::span<const size_t> inputs, size_t (*capacityFor)(size_t)) {
+    std::optional<CaptureStoragePlan> alternate;
+    for (const auto id : inputs) {
+        if (id == SIZE_MAX)
+            continue;
+        const auto &node = p.nodes.at(id);
+        const auto slot  = p.storage.slots.at(id);
+        if (node.op != "input" || node.resident || node.shape.empty() || !hostData(node) ||
+            slot == SIZE_MAX || bytes(node) == 0)
+            continue;
+        const auto &slots = alternate ? alternate->storage.slots : p.storage.slots;
+        std::vector<size_t> later;
+        size_t allocation = 0;
+        for (size_t other = 0; other < slots.size(); ++other) {
+            if (other == id || slots[other] != slot)
+                continue;
+            later.push_back(other);
+            allocation = std::max(allocation, bytes(p.nodes[other]));
+        }
+        if (later.empty() || capacityFor(allocation) >= bytes(node))
+            continue;
+        if (!alternate)
+            alternate.emplace(CaptureStoragePlan{.storage = p.storage});
+        auto &storage = alternate->storage;
+        for (const auto other : later)
+            storage.slots[other] = storage.bytes.size();
+        storage.bytes.push_back(std::max<size_t>(1, allocation));
+        alternate->retainedInputs.push_back(id);
+    }
+    // Moving later occupants as a group preserves their order and any explicit donation
+    // relation. The captured input is the only occupant left in its original allocation.
+    if (alternate)
+        validatePlan(p, InputBindings::Required, &alternate->storage);
+    return alternate;
+}
+
+void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *alternate) {
     validate(p, bindings);
-    require(p.storage.slots.size() == p.nodes.size(), "storage mapping size");
+    const auto &storage = alternate ? *alternate : p.storage;
+    require(storage.slots.size() == p.nodes.size(), "storage mapping size");
     std::vector<size_t> stageOf(p.nodes.size(), SIZE_MAX);
     for (size_t i = 0; i < p.nodes.size(); ++i)
         if (p.nodes[i].op == "input" || p.nodes[i].op == "literal_f32")
@@ -1190,7 +1228,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
                     "unscheduled dependency");
                 require(
                     (multiple && in == launch.node) || stageOf[in] == stage + 1 ||
-                        p.storage.slots[in] != SIZE_MAX || p.nodes[in].resident ||
+                        storage.slots[in] != SIZE_MAX || p.nodes[in].resident ||
                         p.nodes[in].op == "literal_f32",
                     "register value escapes stage");
                 if (stageOf[in] == stage + 1)
@@ -1209,9 +1247,9 @@ void validatePlan(const Program &p, InputBindings bindings) {
     const auto life = lifetimes(p);
     for (auto output : p.outputs)
         require(life[output].materialized, "output has no materialized result");
-    std::vector<std::vector<size_t>> occupants(p.storage.bytes.size());
+    std::vector<std::vector<size_t>> occupants(storage.bytes.size());
     for (size_t id = 0; id < p.nodes.size(); ++id) {
-        size_t slot = p.storage.slots[id];
+        size_t slot = storage.slots[id];
         if (p.nodes[id].resident) {
             require(slot == SIZE_MAX, "borrowed input has writable allocation");
             continue;
@@ -1221,7 +1259,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
             continue;
         }
         require(
-            slot < p.storage.bytes.size() && p.storage.bytes[slot] >= bytes(p.nodes[id]),
+            slot < storage.bytes.size() && storage.bytes[slot] >= bytes(p.nodes[id]),
             "undersized/missing allocation");
         for (auto other : occupants[slot])
             require(

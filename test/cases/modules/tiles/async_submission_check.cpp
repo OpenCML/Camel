@@ -262,6 +262,94 @@ void testGemmAllocationFailure(const std::shared_ptr<const Program> &program) {
     std::cout << "tiles f32 GEMM: allocation failure names the output tensor and size\n";
 }
 
+struct CaptureAllocationProbe {
+    decltype(&::cuMemAlloc) allocate = nullptr;
+    size_t calls = 0;
+    size_t failAt = SIZE_MAX;
+    size_t failures = 0;
+    size_t kernels = 0;
+};
+CaptureAllocationProbe *captureAllocation = nullptr;
+
+CUresult CUDAAPI captureMemAlloc(CUdeviceptr *address, size_t size) {
+    auto &probe = *captureAllocation;
+    ++probe.calls;
+    if (probe.calls == probe.failAt || (probe.calls > probe.failAt && probe.calls - probe.failAt == 1)) {
+        ++probe.failures;
+        return CUDA_ERROR_OUT_OF_MEMORY;
+    }
+    return probe.allocate(address, size);
+}
+
+void testCaptureStorageAllocationFailure() {
+    Program p;
+    p.nodes = {
+        {.op = "input", .shape = {256}, .data = std::vector<float>(256, 3)},
+        {.op = "input", .shape = {512}, .data = std::vector<float>(512, -5)},
+        {.op = "reindex", .shape = {256}, .inputs = {0}, .strides = {1}},
+        {.op = "reindex", .shape = {512}, .inputs = {1}, .strides = {1}},
+        {.op = "reindex", .shape = {1}, .inputs = {2}, .strides = {1}},
+        {.op = "reindex", .shape = {1}, .inputs = {3}, .strides = {1}},
+    };
+    p.outputs = {2, 3, 4, 5};
+    const auto program = generated(std::move(p));
+    const size_t captures[] = {0, 1};
+    const auto proposed = planCaptureStorage(*program, captures, MemoryPool::capacityFor);
+    require(proposed && proposed->retainedInputs.size() == 2,
+            "capture storage fixture did not produce two optional slots");
+
+    const auto device = sharedBackend();
+    auto &pool = device->pool(PoolKind::Device);
+    CaptureAllocationProbe probe{.allocate = device->api.cuMemAlloc};
+    {
+        struct Restore {
+            Api &api;
+            decltype(&::cuMemAlloc) allocation;
+            void (*kernel)(const char *);
+            ~Restore() {
+                api.cuMemAlloc = allocation;
+                profile_hooks::kernel = kernel;
+                captureAllocation = nullptr;
+            }
+        } restore{device->api, device->api.cuMemAlloc, profile_hooks::kernel};
+        captureAllocation = &probe;
+        device->api.cuMemAlloc = captureMemAlloc;
+        profile_hooks::kernel = [](const char *) { ++captureAllocation->kernels; };
+
+        std::vector<std::vector<uint32_t>> expected;
+        size_t oldCalls, oldKernels, oldLive;
+        pool.trim();
+        {
+            const auto baseline = submitProgram(program);
+            oldCalls = probe.calls;
+            oldKernels = probe.kernels;
+            oldLive = pool.stats().liveBytes;
+            require(oldKernels == program->launches.size() && oldKernels > 0,
+                    "the capture storage fixture did not record its launches");
+            baseline.completion->wait();
+            for (const auto &value : baseline.outputs)
+                expected.push_back(bits(*value));
+        }
+        pool.trim();
+        probe.calls = probe.kernels = 0;
+        probe.failAt = oldCalls + 2;
+        const auto result = submitWithGemmFactory(program, {}, captures);
+        require(probe.failures == 2 && probe.calls == oldCalls + 3,
+                "the second optional allocation did not exhaust its single retry");
+        require(pool.stats().liveBytes == oldLive &&
+                    pool.stats().idleBytes >= MemoryPool::capacityFor(sizeof(float)),
+                "the first optional lease was not returned after the second failed");
+        require(probe.kernels == oldKernels, "optional allocation failure repeated a launch");
+        require(result.outputs.size() == expected.size() + 2 &&
+                    !result.outputs[expected.size()] && !result.outputs.back(),
+                "the fallback published an overwritten input");
+        result.completion->wait();
+        for (size_t i = 0; i < expected.size(); ++i)
+            require(bits(*result.outputs[i]) == expected[i], "optional failure changed old-plan output");
+    }
+    std::cout << "tiles capture storage: the second optional slot can fail without replay or a lease leak\n";
+}
+
 void testMissingGemmLibrary() {
     const auto program = testGemmProgram();
     testGemmAllocationFailure(program);
@@ -998,6 +1086,10 @@ void testGeneratedModuleCache() {
 
 int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--capture-storage-failure") {
+            testCaptureStorageAllocationFailure();
+            return 0;
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--allocation-failures") {
             runMemoryPoolChecks();
             testGemmAllocationFailure(testGemmProgram());
@@ -1025,8 +1117,9 @@ int main(int argc, char **argv) {
         }
         if (argc != 1)
             throw std::invalid_argument(
-                "usage: tiles-async-check [--allocation-failures|--adam-temporaries|"
+                "usage: tiles-async-check [--allocation-failures|--capture-storage-failure|--adam-temporaries|"
                 "--resident-view|--scalar-cache|--adam-rates|--generated-module-cache]");
+        testCaptureStorageAllocationFailure();
         runMemoryPoolChecks();
         testAdamTemporarySlots();
         testNativeGemm();

@@ -851,6 +851,22 @@ int main() {
         validatePlan(p);
         if (p.launches.size() != 3 || p.storage.slots[1] != SIZE_MAX)
             throw std::runtime_error("expected chain fusion and shared-result boundary");
+        auto wide = p;
+        for (auto id : {0, 1, 2, 4})
+            wide.nodes[id].shape = {128};
+        wide.nodes[0].data.assign(128, 1);
+        attachNativeReduction(wide, 3);
+        schedule(wide);
+        const size_t capturedInputs[] = {0};
+        const auto cudaCapacity = [](size_t n) { return (n + 255) / 256 * 256; };
+        const auto retained = planCaptureStorage(wide, capturedInputs, cudaCapacity);
+        const auto inputSlot = wide.storage.slots[0];
+        if (!retained || retained->retainedInputs != std::vector<size_t>{0} ||
+            wide.storage.slots[3] != inputSlot || retained->storage.slots[0] != inputSlot ||
+            retained->storage.slots[3] != wide.storage.bytes.size() ||
+            retained->storage.bytes.back() != sizeof(float) ||
+            planCaptureStorage(p, capturedInputs, cudaCapacity))
+            throw std::runtime_error("capture storage did not preserve the input at a lower cost");
         rejects(p, [](auto &x) { x.nodes[1].inputs[0] = 4; }, "topologically earlier");
         rejects(p, [](auto &x) { x.nodes[1].shape = {5}; }, "binary result shape");
         rejects(p, [](auto &x) { x.nodes[3].indexing->domain.dims[0].role = camel::core::sem::DimRole::Parallel; }, "missing from reduction projection");

@@ -260,6 +260,7 @@ class DeviceRun {
     std::vector<CUdeviceptr> pointers;
     std::vector<CUfunction> kernels;
     std::vector<void *> hostInputs;
+    std::optional<StoragePlan> captureStorage;
     struct ScalarMiss {
         size_t node;
         ScalarUploadKey key;
@@ -269,10 +270,59 @@ class DeviceRun {
     CUdeviceptr fault = 0;
     kernel::FaultRecord *clearFault = nullptr;
 
+    bool readsInput(size_t id) const {
+        return std::ranges::any_of(program.launches, [&](const Launch &launch) {
+            return kernel::launchWorkItems(program, launch) &&
+                   std::ranges::any_of(launch.members, [&](size_t member) {
+                       const auto &inputs = program.nodes[member].inputs;
+                       return std::ranges::find(inputs, id) != inputs.end();
+                   });
+        });
+    }
+
+    void preserveCapturedInputs(std::span<const size_t> requested) {
+        if (requested.empty())
+            return;
+        std::vector<size_t> live;
+        for (const auto id : requested)
+            if (id != SIZE_MAX && hostInputs.at(id) && readsInput(id))
+                live.push_back(id);
+        auto alternate = planCaptureStorage(program, live, MemoryPool::capacityFor);
+        if (!alternate)
+            return;
+        const auto baseSlots  = program.storage.bytes.size();
+        const auto baseLeases = resources.leases.size();
+        std::vector<CUdeviceptr> extra;
+        extra.reserve(alternate->retainedInputs.size());
+        try {
+            for (const auto input : alternate->retainedInputs) {
+                const auto slot    = baseSlots + extra.size();
+                const auto address = resources.allocate(alternate->storage.bytes[slot]);
+                // The pool can hand a smaller request an oversized idle allocation.
+                if (resources.leases.back()->capacity() >= bytes(program.nodes[input]))
+                    break;
+                extra.push_back(address);
+            }
+        } catch (const PoolOutOfMemory &) {
+            // Only optional allocations are in this block. No work uses them yet.
+        }
+        if (extra.size() != alternate->retainedInputs.size()) {
+            resources.leases.resize(baseLeases);
+            return;
+        }
+        for (size_t id = 0; id < alternate->storage.slots.size(); ++id) {
+            const auto slot = alternate->storage.slots[id];
+            if (slot != SIZE_MAX && slot >= baseSlots)
+                pointers[id] = extra[slot - baseSlots];
+        }
+        captureStorage.emplace(std::move(alternate->storage));
+    }
+
   public:
     DeviceRun(
         std::shared_ptr<const Program> snapshot, Api &a, ModuleLease module,
-        std::shared_ptr<Submission> pending = {}, const GemmFactory &makeGemm = defaultGemmFactory)
+        std::shared_ptr<Submission> pending = {}, const GemmFactory &makeGemm = defaultGemmFactory,
+        std::span<const size_t> preserveInputs = {})
         : moduleLease(std::move(module)), programOwner(std::move(snapshot)), program(*programOwner),
           api(a), submission(std::move(pending)),
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
@@ -382,10 +432,6 @@ class DeviceRun {
         const size_t tableBytes = pointers.size() * sizeof(CUdeviceptr);
         table                   = resources.allocate(tableBytes, "kernel argument table");
         void *hostTable = resources.allocateHost(tableBytes, "kernel argument table staging");
-        std::memcpy(hostTable, pointers.data(), tableBytes);
-        api.check(
-            api.cuMemcpyHtoDAsync(table, hostTable, tableBytes, resources.stream),
-            "upload argument table");
         // All host inputs of one submission share a single pinned staging region:
         // the forest is copied into it once and every input reaches its own device
         // block on the same stream.
@@ -458,6 +504,11 @@ class DeviceRun {
                 "resolve kernel");
             kernels.push_back(kernel);
         }
+        preserveCapturedInputs(preserveInputs);
+        std::memcpy(hostTable, pointers.data(), tableBytes);
+        api.check(
+            api.cuMemcpyHtoDAsync(table, hostTable, tableBytes, resources.stream),
+            "upload argument table");
     }
     void cacheCompletedInputs() {
         if (scalarMisses.empty())
@@ -612,18 +663,12 @@ class DeviceRun {
         if (id == SIZE_MAX)
             return {};
         const auto &node  = program.nodes.at(id);
-        const size_t slot = program.storage.slots.at(id);
+        const auto &slots = captureStorage ? captureStorage->slots : program.storage.slots;
+        const size_t slot = slots.at(id);
         if (node.op != "input" || node.shape.empty() || node.resident || !bytes(node) ||
-            !hostInputs.at(id) || slot == SIZE_MAX ||
-            std::ranges::count(program.storage.slots, slot) != 1)
+            !hostInputs.at(id) || slot == SIZE_MAX || std::ranges::count(slots, slot) != 1)
             return {};
-        const bool read = std::ranges::any_of(program.launches, [&](const Launch &launch) {
-            return launch.elements && std::ranges::any_of(launch.members, [&](size_t member) {
-                       const auto &inputs = program.nodes[member].inputs;
-                       return std::ranges::find(inputs, id) != inputs.end();
-                   });
-        });
-        return read ? retainAllocation(id) : nullptr;
+        return readsInput(id) ? retainAllocation(id) : nullptr;
     }
     std::vector<std::shared_ptr<DeviceValue>>
     retainOutputs(std::span<const size_t> preserveInputs) {
@@ -959,7 +1004,8 @@ SubmittedProgram cuda_detail::submitWithGemmFactory(
     auto module = b->module(p);
     auto completion =
         std::make_shared<Submission>(b, std::make_unique<Resources>(b), snapshot, module);
-    DeviceRun run(std::move(snapshot), b->api, std::move(module), completion, factory);
+    DeviceRun
+        run(std::move(snapshot), b->api, std::move(module), completion, factory, preserveInputs);
     run.upload(false);
     run.launch();
     SubmittedProgram submitted{run.retainOutputs(preserveInputs), completion};

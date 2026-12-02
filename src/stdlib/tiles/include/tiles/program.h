@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -93,6 +94,11 @@ struct StoragePlan {
     std::vector<size_t> slots; // Node -> physical allocation; SIZE_MAX means register-only.
     std::vector<size_t> bytes;
 };
+struct CaptureStoragePlan {
+    StoragePlan storage;
+    // Corresponds to the extra slots appended to the original storage plan.
+    std::vector<size_t> retainedInputs;
+};
 // One process-local code generation result. The structural key excludes invocation values.
 struct GeneratedCuda {
     std::string key;
@@ -170,7 +176,11 @@ void schedule(
     InputBindings bindings = InputBindings::Required);
 // Rebind a cached launch plan to this invocation's host/resident allocation needs.
 void planStorage(Program &program, InputBindings bindings = InputBindings::Required);
-void validatePlan(const Program &program, InputBindings bindings = InputBindings::Required);
+std::optional<CaptureStoragePlan> planCaptureStorage(
+    const Program &program, std::span<const size_t> inputs, size_t (*capacityFor)(size_t));
+void validatePlan(
+    const Program &program, InputBindings bindings = InputBindings::Required,
+    const StoragePlan *alternate = nullptr);
 // The plan of a program, as JSON. `Deferred` reads a type-only template: the plan of a segment
 // the outline generated, whose invocation values the call that runs it binds (compileTypes).
 std::string inspect(
