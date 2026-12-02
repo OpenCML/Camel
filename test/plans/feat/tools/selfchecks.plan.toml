@@ -858,3 +858,16 @@ expect_exit = 0
 expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_items_enforce"
+tier = "slow"
+desc = "`test/tools/oversight-items-enforce.test.mjs`: a dispatch the channel files must name the item it is for, that item must be on the pushed line, and a title that carries another item's number is refused -- read from the same functions the say route calls, so the status (400, 404, 202) and the line are what a client gets; the hands on an item are the binding log's rows, one row per agent, a row without an item read from its lane name; a dispatch an item's history does not record is named by the command-line reader, and is quiet once recorded; an item in development with no hand fires the watch's own rule; and an item file that does not parse is named while the rest of the table still reads."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-items-enforce.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
