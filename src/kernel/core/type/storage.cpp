@@ -23,9 +23,10 @@ namespace {
 
 constexpr size_t kKindCount = static_cast<size_t>(TypeStorageKind::Count);
 
-constexpr std::array<const char *, kKindCount> kKindNames = {
+constexpr auto kKindNames = std::to_array<const char *>({
     "primitive",
     "array",
+    "stream",
     "tuple",
     "struct",
     "function",
@@ -33,7 +34,10 @@ constexpr std::array<const char *, kKindCount> kKindNames = {
     "enum",
     "typevar",
     "params",
-};
+});
+static_assert(
+    kKindNames.size() == kKindCount,
+    "kKindNames has a name for each TypeStorageKind, in the order of the enumeration");
 
 struct Counter {
     std::atomic<size_t> objects{0};
