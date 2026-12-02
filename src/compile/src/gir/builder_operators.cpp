@@ -1300,7 +1300,7 @@ node_handle_t Builder::attemptFunctionValue(const Argument &f, const GCT::node_p
 
 node_handle_t Builder::overloadValueFor(
     node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Dref) || expected == nullptr ||
+    if (!isDrefNode(node) || expected == nullptr ||
         !expected->hasExitType()) {
         return nullptr;
     }

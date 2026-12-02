@@ -47,7 +47,6 @@ EnumType *nodeKindType() {
 std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     switch (kind) {
     case GCNodeKind::Bind:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return std::nullopt;
     case GCNodeKind::Data:

@@ -49,8 +49,7 @@
  *  - JOIN does not appear: a BRCH owns one region per arm and its value is the selected arm's
  *    result, so the two paired payloads (`GCBrchBody::join`, `GCJoinBody::brch`) and the arm count
  *    each of them repeats are gone.
- *  - DREF and DEAD do not appear: a dead place is a tombstone of the numbering, not a node, and a
- *    draft's placeholder is the front end's -- the encoder drops it before a graph exists.
+ *  - DEAD does not appear: a dead place is a tombstone of the numbering, not a node.
  *  - a control input is not an edge of its own. What it said first -- "this node belongs to that
  *    arm" -- is said by the region a node belongs to. What it said second -- "this one runs after
  *    that one" -- is a wait, and a wait is written in either of two forms: a representation keeps
@@ -385,11 +384,10 @@ class GraphView {
     ///
     /// This is **not** the question "can this ref be asked about at all", and the difference is
     /// deliberate: a JOIN holds a node record and answers its ports (`inputs`, `users`,
-    /// `predecessors`) while answering false here, and so does a DREF while its representation
-    /// still holds it. A port list is a fact about the graph's edges. A kind is one of the nine,
+    /// `predecessors`) while answering false here. A port list is a fact about the graph's edges. A kind is one of the nine,
     /// and `kindOf` still answers for these places -- with the nearest kind, not with "no kind":
     /// a JOIN is `Brch` (each adapter's `viewKind` maps it there: one kind for a branch and its
-    /// merge point) and a DREF or a dead place is `Data`. That answer is not a fact about a node --
+    /// merge point) and a dead place is `Data`. That answer is not a fact about a node --
     /// nothing in this face reads it as one -- because there is no tenth kind for a place the
     /// vocabulary does not carry. A dead place is where the two representations part: a frozen
     /// graph keeps its record, so its port lists are the graph's (empty once it has none), while a

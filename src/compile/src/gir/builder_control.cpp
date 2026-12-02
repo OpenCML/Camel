@@ -2786,7 +2786,6 @@ void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t b
             switch (draft.header(id)->kind) {
             case runtime::GCNodeKind::Data:
             case runtime::GCNodeKind::Port:
-            case runtime::GCNodeKind::Dref:
                 continue;
             default:
                 break;
@@ -4956,7 +4955,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         // `return id` under a declared function type: that type is the function wanted.
         resNode = genericValueFor(resNode, expectedExitTypeHere(), gct->at(0));
     }
-    if (nodeIsKind(resNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(resNode)) {
         const auto &returned = gct->at(0);
         rejectNameWithoutValue(
             resNode,

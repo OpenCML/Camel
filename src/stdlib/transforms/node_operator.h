@@ -179,8 +179,8 @@ enum class NodeOperator : uint8_t {
 };
 
 /// The case a copy walk switches a node on: the four families by their operator, every other kind
-/// by its kind. `Other` is what a walk's `default:` already covered (a `Dead` place, a draft's
-/// `Dref` and the reserved `Bind` never reach a frozen graph, and a walk that meets one has no
+/// by its kind. `Other` is what a walk's `default:` already covered (a `Dead` place and the reserved
+/// `Bind` never reach a frozen graph, and a walk that meets one has no
 /// reading for it).
 enum class NodeCase : uint8_t {
     Data,

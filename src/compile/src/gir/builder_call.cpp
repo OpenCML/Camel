@@ -131,7 +131,7 @@ Builder::callCandidateSignatures(node_handle_t target) const {
     // unordered map, but it is indexed by the call's node and is never walked to order
     // candidates.
     std::vector<camel::core::type::FunctionType *> entries;
-    if (target == nullptr || !nodeIsKind(target, runtime::GCNodeKind::Dref)) {
+    if (target == nullptr || !isDrefNode(target)) {
         return entries;
     }
     // The rules of a group, each as the signature it declares: a rule that is declared has its
@@ -583,7 +583,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             throw BuildAbortException();
         }
     }
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         // An operator that declares it takes the position of its call at this many arguments
         // (CallSpec::callSiteAtArity; `error(kind, message)`: an error value records where it
         // was made, design principles 3.9) gets that position as one more, constant argument.
@@ -625,7 +625,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // whose words after the value are the axis, the two bounds, the step and the mask saying both
     // bounds were written. The with-arguments become those ordinary words, so there is one node
     // and one rule for every consumer of it (its derivative, its checks, its lowering).
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         const auto &sliceTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(sliceTarget) &&
             std::get<oper_group_ptr_t>(sliceTarget)->name() == "slice" && normInputs.size() == 1 &&
@@ -919,7 +919,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     {
         FunctionType *knownCalleeType = nullptr;
         if (!genericDrefs_.contains(targetNode)) {
-            if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+            if (isDrefNode(targetNode)) {
                 const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
                 if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
                     auto graphs = asCompileGraphVec(drefTarget);
@@ -948,7 +948,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (boundWithArgs_.contains(node)) {
                 return false;
             }
-            if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+            if (!isDrefNode(node)) {
                 return false;
             }
             if (genericDrefs_.contains(node)) {
@@ -969,7 +969,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         const auto settle = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {
             for (size_t i = 0; i < inputs.size(); ++i) {
                 node_handle_t node = inputs[i].node;
-                if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+                if (node == nullptr || !isDrefNode(node)) {
                     continue;
                 }
                 if (with && restTemplate != nullptr && callableName(node)) {
@@ -982,7 +982,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // an operator tries the instances its other arguments suggest
                     // (settleGenericOperatorArguments). Any other callee says nothing.
                     const bool later = genericDrefs_.contains(targetNode) ||
-                                       (nodeIsKind(targetNode, runtime::GCNodeKind::Dref) &&
+                                       (isDrefNode(targetNode) &&
                                         std::holds_alternative<oper_group_ptr_t>(
                                             nodeGraphOf(targetNode)->drefTarget(targetNode)));
                     if (later) {
@@ -1026,7 +1026,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         overloadValueFor(node, tt::as_ptr<FunctionType>(expected), inputs[i].expr);
                 }
                 if (chosen == nullptr && !boundWithArgs_.contains(node) &&
-                    nodeIsKind(targetNode, runtime::GCNodeKind::Dref) &&
+                    isDrefNode(targetNode) &&
                     !genericDrefs_.contains(targetNode) &&
                     std::holds_alternative<oper_group_ptr_t>(
                         nodeGraphOf(targetNode)->drefTarget(targetNode))) {
@@ -1343,7 +1343,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // of the instance are concrete now, and the set is built from them, so an overload found
     // both there and through an import of this module stays one candidate.
     oper_group_ptr_t calleeGroup;
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
             const auto &ops = std::get<oper_group_ptr_t>(drefTarget);
@@ -1609,7 +1609,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             bindInstance(withInputTypes, true);
             bindInstance(normInputTypes, false);
         }
-    } else if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    } else if (isDrefNode(targetNode)) {
         const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
             auto graphs = asCompileGraphVec(drefTarget);
@@ -2077,7 +2077,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // signature in the operator table, not in the name's own set).
                 for (auto *inputs : {&withInputs, &normInputs}) {
                     for (Argument &input : *inputs) {
-                        if (nodeIsKind(input.node, runtime::GCNodeKind::Dref)) {
+                        if (isDrefNode(input.node)) {
                             rejectNameWithoutValue(
                                 input.node,
                                 input.expr->type() == GCT::NodeKind::DREF ? input.expr->name()

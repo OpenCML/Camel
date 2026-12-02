@@ -878,7 +878,7 @@ void Builder::recordResult(const GCT::node_ptr_t &gct, const std::any &res) {
         return;
     }
     node_handle_t node = any_cast<node_handle_t>(res);
-    if (node == nullptr || nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    if (node == nullptr || isDrefNode(node)) {
         return;
     }
     recorder_->expressionTyped(gct->origin(), valueTypeOf(nodeTypeOf(node)));
@@ -2248,7 +2248,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
         throw BuildAbortException();
     }
     const bool nameAtTail = gct->size() > 0 && res != nullptr &&
-                            nodeIsKind(res, runtime::GCNodeKind::Dref) &&
+                            isDrefNode(res) &&
                             sameGraph(res, currGraph_);
     // Whether the value this block ends with is one nothing takes: the tail of a body or an arm
     // declared `: void` (`acceptsAsResult`), a position that takes no value (the channel

@@ -2023,7 +2023,7 @@ void Builder::settleGenericOperatorArguments(
     // A name that still has no function value: a generic function, or a name with several
     // functions (overloads of the program, an operator with several signatures).
     const auto isOverloaded = [&](const Argument &arg) {
-        if (arg.node == nullptr || !nodeIsKind(arg.node, runtime::GCNodeKind::Dref) ||
+        if (arg.node == nullptr || !isDrefNode(arg.node) ||
             genericDrefs_.contains(arg.node) || boundWithArgs_.contains(arg.node)) {
             return false;
         }

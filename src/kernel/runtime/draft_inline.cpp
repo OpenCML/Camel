@@ -206,7 +206,6 @@ bool isExecutableEntryKind(GCNodeKind kind) {
     switch (kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
-    case GCNodeKind::Dref:
         return false;
     default:
         return true;
@@ -513,8 +512,7 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
             canonicalId = normInputs.front();
             continue;
         }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone ||
-            header->kind == GCNodeKind::Dref) {
+        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone) {
             const auto normInputs = draft.normInputsOf(canonicalId);
             canonicalId           = normInputs.empty() ? kInvalidNodeRef : normInputs.front();
             continue;
@@ -1636,14 +1634,13 @@ bool specializeDirectFuncInDraft(
             }
             const camel::ops::OperShape oper = camel::runtime::shapeOfKind(header->kind);
             const bool carriesValue          = oper == camel::ops::OperShape::Clone ||
-                                               oper == camel::ops::OperShape::Conversion ||
-                                               header->kind == GCNodeKind::Dref;
+                                               oper == camel::ops::OperShape::Conversion;
             if (header->kind != GCNodeKind::Gate && !carriesValue) {
                 break;
             }
-            // A gate answers through the kernel; a copy, a conversion and Dref carry the value in
-            // their first input too, so the walk reads the same end for all four. Which of the
-            // four a node is is asked by its shape, not its kind.
+            // A gate answers through the kernel; a copy and a conversion carry the value in
+            // their first input too, so the walk reads the same end for all three. Which of the
+            // three a node is is asked by its shape, not its kind.
             if (header->kind == GCNodeKind::Gate) {
                 current = forwardedInputOf(draft, current);
                 continue;
