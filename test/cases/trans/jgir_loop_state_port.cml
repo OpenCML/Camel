@@ -1,0 +1,19 @@
+/**
+ * A loop that carries state, read by the document `std::jgir` writes.
+ *
+ * `s` is the state the loop hands from round to round (`loop s = init while test do step`), and the
+ * value after the loop is that state. The body of such a loop has, besides its ordinary inputs, the
+ * port that carries the state in and the port that carries the next state out; a document that
+ * leaves them out cannot be turned back into the graph, because the body's state parameter has no
+ * writer anywhere in it.
+ *
+ * The state is read after the loop as well, so the state value is part of the program's result and
+ * not something the passes may drop: `counted(4)` is 4 and `main` prints it.
+ */
+func counted(n: int) => int {
+    return loop s = 0 while s < n do s + 2
+}
+
+func main() sync {
+    println("x=", counted(4))
+}
