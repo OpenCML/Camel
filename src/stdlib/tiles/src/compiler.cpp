@@ -241,6 +241,40 @@ template <class Visit> void forEachValueLeaf(const Value &value, Visit &&visit) 
     }
 }
 
+template <class Map> Value mapLoopLeaves(const Value &value, Map &map) {
+    if (!value.type || !ty::tree::isInternal(value.type))
+        return map(value);
+    const auto count = ty::tree::arity(value.type).value();
+    if (!count || count != value.fields.size())
+        throw UnsupportedComputation("tiles loop needs a complete nonempty state tree");
+    Value result{.type = value.type};
+    result.fields.reserve(count);
+    for (const auto &child : value.fields)
+        result.fields.push_back(mapLoopLeaves(child, map));
+    return result;
+}
+
+bool sameLoopTree(const Value &initial, const Value &next) {
+    if (!initial.type || !next.type)
+        return false;
+    const bool aggregate = ty::tree::isInternal(initial.type);
+    if (aggregate != ty::tree::isInternal(next.type))
+        return false;
+    if (!aggregate)
+        return true;
+    if (initial.type->code() != next.type->code() || initial.fields.size() != next.fields.size())
+        return false;
+    for (size_t i = 0; i < initial.fields.size(); ++i) {
+        if (initial.type->code() == ty::TypeCode::Struct &&
+            static_cast<const ty::StructType *>(initial.type)->fieldName(i) !=
+                static_cast<const ty::StructType *>(next.type)->fieldName(i))
+            return false;
+        if (!sameLoopTree(initial.fields[i], next.fields[i]))
+            return false;
+    }
+    return true;
+}
+
 struct Frame {
     rt::GCGraph *graph;
     std::unordered_map<rt::gc_node_ref_t, Value> values;
@@ -791,7 +825,8 @@ class Compiler {
         // region is not an anchor of its own, and this must not compute a copy of the answer.
         const rt::fact::RegionEffects regions =
             rt::fact::regionEffectsOf(facts, *runtimeProgram, *frame.graph, id);
-        if (view.kind() != core::LoopKind::For || view.stateCount() == 0 || !regions.body.pure())
+        if (view.kind() != core::LoopKind::For || view.stateCount() == 0 ||
+            view.collectionCount() || !regions.body.pure())
             throw UnsupportedComputation("tiles requires a pure static For loop");
         // The body is a region of the graph that has the node.
         auto *body = frame.graph;
@@ -814,13 +849,19 @@ class Compiler {
         nested.active = active;
         std::vector<Value> initials, states, captures;
         std::vector<size_t> inputs;
+        const auto bind = [&](const Value &tree, std::vector<size_t> &ports) {
+            auto bindLeaf = [&](const Value &value) {
+                inputs.push_back(materialize(value, "loop state or capture"));
+                auto parameter = nested.placeholder(value.type);
+                ports.push_back(parameter.tensor);
+                return parameter;
+            };
+            return mapLoopLeaves(tree, bindLeaf);
+        };
         for (size_t i = 0; i < view.stateCount(); ++i) {
             auto initial = eval(frame, view.initialState(i));
-            inputs.push_back(materialize(initial, "loop initial state"));
-            auto state = nested.placeholder(initial.type);
-            region->stateInputs.push_back(state.tensor);
+            states.push_back(bind(initial, region->stateInputs));
             initials.push_back(std::move(initial));
-            states.push_back(std::move(state));
         }
         // Only values read from outside the regions are captured; a constant is lowered in place
         // by eval() (a DATA node, or a node whose value is known at build time), so a constant
@@ -829,10 +870,7 @@ class Compiler {
         const std::vector<rt::gc_node_ref_t> outerRefs = view.externalInputs(false);
         for (auto ref : outerRefs) {
             const auto outer = eval(frame, ref);
-            inputs.push_back(materialize(outer, "loop capture"));
-            auto inner = nested.placeholder(outer.type);
-            region->captureInputs.push_back(inner.tensor);
-            captures.push_back(std::move(inner));
+            captures.push_back(bind(outer, region->captureInputs));
         }
         // One activation is lowered once. The device loop carries the recurrence;
         // Compiler::call is never repeated according to the domain's trip count.
@@ -847,14 +885,16 @@ class Compiler {
         // Visit the statements of the body too: an unused println in a sync body must not
         // disappear.
         nested.eval(activation, view.bodyResult());
-        auto result = nested.eval(activation, view.nextState());
-        if (states.size() == 1)
-            region->nextStates.push_back(nested.materialize(result, "loop next state"));
-        else {
-            if (result.fields.size() != states.size())
-                throw std::runtime_error("loop next-state tuple arity mismatch");
-            for (const auto &field : result.fields)
-                region->nextStates.push_back(nested.materialize(field, "loop next state"));
+        const auto result = nested.eval(activation, view.nextState());
+        if (states.size() > 1 && result.fields.size() != states.size())
+            throw UnsupportedComputation("loop next-state tuple arity mismatch");
+        for (size_t i = 0; i < states.size(); ++i) {
+            const auto &next = states.size() == 1 ? result : result.fields[i];
+            if (!sameLoopTree(states[i], next))
+                throw UnsupportedComputation("tiles loop next state must preserve the state tree");
+            forEachValueLeaf(next, [&](const Value &value) {
+                region->nextStates.push_back(nested.materialize(value, "loop next state"));
+            });
         }
         region->body         = std::move(nested.program);
         region->body.outputs = region->nextStates;
@@ -865,7 +905,7 @@ class Compiler {
             .inputs = std::move(inputs),
             .dtype  = source.dtype};
         for (auto input : node.inputs) {
-            if (node.results.size() == states.size())
+            if (node.results.size() == region->stateInputs.size())
                 break;
             const auto &value = program.nodes[input];
             if (value.shape != node.shape || value.dtype != node.dtype)
@@ -895,21 +935,23 @@ class Compiler {
         kernel::validateLoopRegion(program, node);
         const auto producer = append(std::move(node));
         Value output{.type = view.valueType()};
-        for (size_t i = 0; i < states.size(); ++i) {
-            const auto &type = program.nodes[producer].results[i];
-            auto result      = Value{
-                .type   = initials[i].type,
+        size_t slot  = 0;
+        auto project = [&](const Value &value) {
+            const auto type = program.nodes[producer].results[slot];
+            return Value{
+                .type   = value.type,
                 .tensor = append(
                     Node{
                         .op         = "result",
                         .shape      = type.shape,
                         .inputs     = {producer},
-                        .attributes = {static_cast<int64_t>(i)},
+                        .attributes = {static_cast<int64_t>(slot++)},
                         .dtype      = type.dtype})};
-            if (states.size() == 1)
-                return result;
-            output.fields.push_back(std::move(result));
-        }
+        };
+        if (initials.size() == 1)
+            return mapLoopLeaves(initials.front(), project);
+        for (const auto &initial : initials)
+            output.fields.push_back(mapLoopLeaves(initial, project));
         return output;
     }
 
@@ -2539,15 +2581,15 @@ std::string loopEligibility(
         Compiler compiler(facts, &program, program.context());
         Frame frame{.graph = const_cast<rt::GCGraph *>(&graph)};
         const rt::LoopView view(graph, id);
-        if (view.kind() != core::LoopKind::For || view.stateCount() == 0)
+        if (view.kind() != core::LoopKind::For || view.stateCount() == 0 || view.collectionCount())
             return "unsupported_loop_form";
         for (size_t i = 0; i < view.stateCount(); ++i) {
             const auto ref = view.initialState(i);
-            frame.values.emplace(ref, compiler.placeholder(graph.node(ref)->dataType()));
+            frame.values.emplace(ref, compiler.parameterPlaceholder(graph.node(ref)->dataType()));
         }
         const std::vector<rt::gc_node_ref_t> outerRefs = view.externalInputs(false);
         for (auto ref : outerRefs)
-            frame.values.emplace(ref, compiler.placeholder(graph.node(ref)->dataType()));
+            frame.values.emplace(ref, compiler.parameterPlaceholder(graph.node(ref)->dataType()));
         (void)compiler.loop(frame, id);
         return {};
     } catch (const UnsupportedComputation &) {

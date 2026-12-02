@@ -1333,6 +1333,27 @@ expect_stdout_contains = ["std::nvm: multi-state LOOP", "std::fvm: multi-state L
 timeout_ms = 180000
 
 [[tests]]
+name = "nested_loop_state"
+desc = "A static loop carries one tuple containing a struct and a scalar. State leaves advance simultaneously, two rounds reconstruct the tree, and an empty domain returns the initial value."
+kind = "behavior"
+case = "../../cases/modules/tiles/loop_nested_state.cml"
+args = ["--devices", "0", "--arg", "device=true", "${case}", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({input, assert}) => {
+  const [cpu, zero, before, resident, gpu, empty, program] = input.stdout.trim().split(/\r?\n/)
+  assert(cpu === '({ left: 11.0, right: 13.0 }, 20.0)' && gpu === cpu, input.stdout)
+  assert(zero === '({ left: 2.0, right: 7.0 }, 11.0)' && empty === zero, input.stdout)
+  assert(JSON.parse(resident).live_bytes > JSON.parse(before).live_bytes,
+         'The nonempty recurrence must retain its result on CUDA')
+  const plan = JSON.parse(program)
+  assert(plan.kernels === 1 && plan.outputs.length === 3 &&
+         new Set(plan.outputs).size === 3, program)
+}
+"""
+
+[[tests]]
 name = "core_view_maps"
 kind = "behavior"
 
