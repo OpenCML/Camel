@@ -1,0 +1,192 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+"""Exercise the published C2 trainer on CPU and CUDA using shared synthetic data."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+
+ROOT = Path(__file__).resolve().parents[4]
+SHOWCASE = ROOT / 'showcase' / 'c2-mlp-mnist'
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / 'test' / 'tools'))
+sys.path.insert(0, str(SHOWCASE))
+from camel_arg import camel_from_argv
+from compare import compare_runs, parse_camel_output
+
+
+STEPS = 4
+SHAPES = {'w1': (784, 128), 'b1': (128,), 'w2': (128, 10), 'b2': (10,)}
+SCOPES = ('logits', 'loss', 'initial_state', 'update_model', 'logits.pb')
+
+
+def run(command, env, log, status=0):
+    result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True,
+                            encoding='utf-8', errors='replace', timeout=90)
+    text = result.stdout + result.stderr
+    log.write_text(text, encoding='utf-8')
+    if result.returncode != status:
+        message = f'{command} exited {result.returncode}, expected {status}'
+        raise AssertionError(message + '\n' + '\n'.join(text.splitlines()[-30:]))
+    return text
+
+
+def prepare_data(folder, env):
+    source = folder / 'source'
+    run([sys.executable, SHOWCASE / 'make_data.py', '--out', source, '--source', 'synthetic',
+         '--seed', '20261020', '--train', '16', '--val', '8', '--hidden', '128', '--epochs', '1'],
+        env, folder / 'make_data.log')
+    return source
+
+
+def training_command(exe, device, destination, steps):
+    return [
+        exe, '--devices', device,
+        '--arg', f'data={destination}', '--arg', f'steps={steps}', '--arg', 'batch=4',
+        '--arg', 'lr=0.001', '--arg', 'log_every=1', '--arg', 'threads=1',
+        SHOWCASE / 'train.cml', 'std::macro',
+    ]
+
+
+def train(exe, env, data, name, device, safe, folder):
+    destination = folder / name
+    shutil.copytree(data, destination)
+    profile = folder / f'{name}.json'
+    result = run(training_command(exe, device, destination, STEPS) + [
+        'std::profile', f'json={profile}',
+        'tiles::census', 'tiles::compile', f'safe_fp={str(safe).lower()}', 'std::gir', 'std::nvm',
+    ], env, folder / f'{name}.log')
+    metrics = parse_camel_output(result)
+    leaves = read_checkpoint(destination)
+    assert metrics['trained']['steps'] == STEPS, metrics
+    assert [step for step, _ in metrics['steps']] == list(range(STEPS)), metrics
+    assert metrics['checkpoint']['l1_drift'] == 0.0, metrics
+    for key in ('val_loss', 'val_accuracy'):
+        assert metrics['checkpoint'][key] == metrics['trained'][key], (name, metrics)
+    assert 'TILES_CENSUS_GAP ' not in result, name
+    assert 'TILES_CENSUS_DECOMPOSED nn:adam\n' in result, name
+    assert 'TILES_CENSUS_DECOMPOSED nn:adam_state\n' in result, name
+    for scope in SCOPES:
+        assert f'Function(graph={scope}/tiles.region/' in result, (name, scope)
+    assert 'tiles:run_preferred_resident' in result, name
+    assert 'no device for a #gpu scope' not in result, name
+    if profile.exists():
+        device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']
+        assert (device_work['kernels'] > 0) == (device != 'cpu'), (name, device_work)
+    else:
+        assert 'profile not recorded' in result, name
+    return metrics, leaves, result
+
+
+def read_checkpoint(data):
+    directory = data / 'checkpoint'
+    manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['schema'] == 1, manifest
+    assert manifest['dataset_manifest_sha256'] == (data / 'dataset.id').read_text().strip(), manifest
+    assert manifest['tree']['kind'] == 'struct', manifest
+    entries = manifest['tree']['members']
+    assert [entry['name'] for entry in entries] == list(SHAPES), manifest
+    assert {file.name for file in directory.iterdir()} == {'manifest.json', *(name + '.npy' for name in SHAPES)}
+    result = {}
+    for entry in entries:
+        name, leaf = entry['name'], entry['type']
+        assert leaf['file'] == name + '.npy' and leaf['path'] == name, leaf
+        assert leaf['kind'] == 'tensor' and leaf['dtype'] == 'float32', leaf
+        path = directory / leaf['file']
+        raw = path.read_bytes()
+        assert len(raw) == leaf['bytes'] and hashlib.sha256(raw).hexdigest() == leaf['sha256'], path
+        array = np.load(path, allow_pickle=False)
+        assert array.shape == tuple(leaf['shape']) == SHAPES[name] and array.dtype == np.float32, leaf
+        assert np.isfinite(array).all(), path
+        assert not np.array_equal(array, np.load(data / 'init' / path.name, allow_pickle=False)), name
+        result[name] = array
+    return result
+
+
+def check_library_launches(exe, env, relaxed_output, folder):
+    # Calibrate with the same executable, GPU and f32 GEMM runtime. The calibration reports
+    # the backend that actually ran, so optional cuBLAS does not become a test dependency.
+    probe = ROOT / 'test/cases/modules/tiles/dynamic_gpu_shapes.cml'
+    output = run([exe, '--devices', '0', '--arg', 'mode=4', probe, 'std::nvm'], env,
+                 folder / 'gemm-backend.log')
+    report = next(json.loads(line) for line in output.splitlines() if line.startswith('{"'))
+    implementation = report['optimized']['executed_implementations']
+    assert implementation in (['cublas_f32'], ['standard']), implementation
+    launches = len(re.findall(r'function[^\n]*\bcublasGemmEx\b[^\n]*called', relaxed_output, re.I))
+    if implementation == ['cublas_f32']:
+        assert launches > 0, 'C2 did not execute its available cuBLAS f32 GEMM path'
+    return launches
+
+
+def check_validation_classes(data, cases):
+    images = np.load(data / 'val_images.npy', allow_pickle=False)
+    labels = np.load(data / 'val_labels.npy', allow_pickle=False)
+    expected = None
+    for metrics, weights in cases:
+        hidden = np.maximum(images @ weights['w1'] + weights['b1'], 0)
+        classes = (hidden @ weights['w2'] + weights['b2']).argmax(axis=1)
+        assert np.mean(classes == labels) == metrics['trained']['val_accuracy'], metrics
+        if expected is None:
+            expected = classes
+        else:
+            np.testing.assert_array_equal(classes, expected)
+
+
+def check_checkpoint_failure(exe, env, data, folder):
+    destination = folder / 'blocked'
+    shutil.copytree(data, destination)
+    target = folder / 'untouched'
+    target.mkdir()
+    sentinel = target / 'keep.txt'
+    sentinel.write_text('keep', encoding='utf-8')
+    # Node creates a directory junction on Windows without requiring symbolic-link privilege.
+    run(['node', '-e', "require('fs').symlinkSync(process.argv[1], process.argv[2], "
+         "process.platform === 'win32' ? 'junction' : 'dir')", target, destination / 'checkpoint'],
+        env, folder / 'checkpoint-link.log')
+    output = run(training_command(exe, 'cpu', destination, 1) + ['tiles::compile', 'std::nvm'],
+                 env, folder / 'checkpoint-refusal.log', status=1)
+    for detail in ('RuntimeDiag::IOError', '<ckpt::save_tree>', 'symbolic link or a reparse point'):
+        assert detail in output, output
+    assert '\nc2 checkpoint ' not in output, output
+    assert list(target.iterdir()) == [sentinel] and sentinel.read_text(encoding='utf-8') == 'keep'
+
+
+def main():
+    exe, args = camel_from_argv(ROOT)
+    if args:
+        raise SystemExit('usage: c2_training.py [--camel PATH]')
+    env = dict(os.environ, CAMEL_HOME=str(Path(exe).resolve().parents[1]),
+               CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stdout')
+    folder = Path(tempfile.mkdtemp(prefix='c2-training-', dir=os.environ.get('CAMEL_TEST_TMPDIR')))
+    data = prepare_data(folder, env)
+    cpu, cpu_leaves, _ = train(exe, env, data, 'cpu', 'cpu', True, folder)
+    strict, strict_leaves, _ = train(exe, env, data, 'strict', '0', True, folder)
+    relaxed, relaxed_leaves, gpu_output = train(exe, env, data, 'relaxed', '0', False, folder)
+    for output in (strict, relaxed):
+        rows, equivalent = compare_runs(cpu, output)
+        assert equivalent, [row for row in rows if not row['passed']]
+        assert output['init'][1] == cpu['init'][1], output
+        assert output['trained']['val_accuracy'] == cpu['trained']['val_accuracy'], output
+    assert strict['steps'] == cpu['steps'] and strict['init'] == cpu['init'], (cpu, strict)
+    assert strict['checkpoint'] == cpu['checkpoint'], (cpu, strict)
+    for name, expected in cpu_leaves.items():
+        assert strict_leaves[name].tobytes() == expected.tobytes(), name
+        np.testing.assert_allclose(relaxed_leaves[name], expected, rtol=1e-4, atol=1e-5, err_msg=name)
+    check_validation_classes(data, ((cpu, cpu_leaves), (strict, strict_leaves), (relaxed, relaxed_leaves)))
+    launches = check_library_launches(exe, env, gpu_output, folder)
+    check_checkpoint_failure(exe, env, data, folder)
+    print(f'C2 CPU/CUDA agreement: {STEPS} steps, {len(cpu_leaves)} checkpoint leaves, cuBLAS launches={launches}')
+
+
+if __name__ == '__main__':
+    main()

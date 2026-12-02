@@ -1,0 +1,17 @@
+id = "gpu.c2"
+order = 903
+tier = "slow"
+tags = ["gpu", "showcase", "tiles"]
+
+[[tests]]
+name = "c2_training_cpu_cuda"
+desc = "Run the C2 trainer on shared synthetic data and compare each training step and every saved model leaf."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/c2_training.py"
+args = ["${case}", "--camel", "${camel}"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["C2 CPU/CUDA agreement: 4 steps, 4 checkpoint leaves"]
+timeout_ms = 180000
