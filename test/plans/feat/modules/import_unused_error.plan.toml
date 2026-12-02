@@ -1,0 +1,20 @@
+id = "modules.import_unused_error"
+order = 373
+tier = "fast"
+tags = ["feat", "modules", "import", "diagnostics"]
+desc = "An error written in a function an import brings in and nothing calls is still reported: the import declares the module whole, so what the graph of a function reports is not a property of that function being reachable."
+
+# The dependent direction is the same program calling the function; this case is the one that
+# fails if a compiler that generates graphs on demand also defers the checks generating them
+# performs. Nothing in `main` names `never_called`, so only the import reaches it.
+[[tests]]
+name = "import.unused_function_error_is_reported"
+desc = "A module imported and never named has a body with an incompatible-arm error; the program that imports it is refused with that error."
+kind = "negative"
+case = "../../../cases/modules/import_audit/unused_error/main.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BranchReturnTypeMismatch"
+expect_diagnostic_code = "0x0300000C"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

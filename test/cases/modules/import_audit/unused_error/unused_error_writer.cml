@@ -1,0 +1,8 @@
+/**
+ * A body with an error, in a function the importing program never names: the branch's two arms
+ * produce incompatible types, which is reported where the arm is written.
+ */
+
+export func never_called(n: int) => int {
+    return if n > 0 then 1 else 'oops'
+}
