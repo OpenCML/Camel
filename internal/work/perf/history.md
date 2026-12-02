@@ -389,3 +389,21 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 - **逐层**（`-t 1` 序列路径今天 **更快**：1e8 9.03 → 6.54、叶层 `array::sort` 0.08 → 0.04 快一倍；3.1e6–6.2e6 各层快 2–3×）：旧用例今天 1.535/3.22/6.75（**每层翻倍 = 纯串行**）vs 10-14 0.89/1.18/2.13。**成本八成压在 128 个叶子的 `array::sort`**（128 × 0.04 ≈ 5.1 s / 串行 6.5 s）⇒ 要拿 5× 只能"让叶子真并行"，不是"把叶子再变快"。
 - **`-t 8` 慢 3.54× 只在 `leaf=1e4`（800 叶）成立**；`leaf=1e6`（8 叶）时 `-t 8` 反而更快（0.208 vs 0.455）⇒ **叶子粒度是这条判据的前提**。`fanout_all` 8e6 = 1.154 s（比默认快 20%，不是解药）。
 - 页：`internal/reports/2026-12-02-merge-sort-layer-comparison.cn.md`（9,301 B / 111 行 / `sha256_16 1005CAB531AC2F06`）；两坑：旧产物要 `<root>\libs` 进 `PATH`（`0xC06D007E`），且**那个 `libs` 只能给旧腿**，否则新 exe 装旧 `libcamel.dll`。
+
+## 20:06 性能上界窗（prelim，非静窗）：五格全到，两条 1.0001 级、三条 8–64 倍
+
+- 量法：`bound = T1 / T_serial`，五条各起一次进程、每条打印自己的 `BOUNDS` 行；绑定 `cmd /c start /affinity 4 /b /wait`（逻辑核 2/28），Release。
+- 窗 `2026-12-02T20:06:22.4916734+08:00` → `20:06:23.7401845+08:00`（1.25 s）；`load` 13% → 7%（`Win32_Processor LoadPercentage`；**Windows 无 loadavg，`os.loadavg` 恒 0 不可当 1m/5m/15m 读**）；`other_camel = 0`（另有 19 个别的车道 node 进程存活但空转）。
+- 树 `4e1f8331de` / tree `abe78feef1`、bin 19:12 建（已温；上一轮 190 s 是冷启动编 stdlib 的时间，不是跳过）。
+
+| program | T1 (ns) | T_serial (ns) | bound | segments |
+|---|---|---|---|---|
+| `markov_chain` | 76 384 600 | 76 374 100 | **1.000137** | 1 |
+| `monte_carlo` | 14 145 200 | 1 727 100 | **8.190145** | 1 |
+| `mandelbrot_rows` | 172 800 600 | 2 716 800 | **63.604461** | 1 |
+| `kfold` | 36 414 400 | 4 555 300 | **7.993853** | 1 |
+| `fib` | 196 409 200 | 196 388 200 | **1.000107** | 1 |
+
+- 与 15:39 那五格**不是同一口径**：树 `0e3ba5a957` / tree `279ed91da6`，merge-base `c7671e64`，本树 99 笔、那树 2 笔 ⇒ **是换基、不是回退，只可比量级与形状，不可比 ±%**（`monte_carlo 8.19 vs 7.87`、`mandelbrot 63.60 vs 66.16`、`kfold 7.99 vs 8.06`，两条 1.0001 级）。
+- 本窗标 `prelim-not-quiet`（19 个别的车道 node 存活、13%→7%）；**静窗内的三遍判据在 23:25 之后另跑**（`markov`/`fib` 偏 1.0 ≤1%、`mandelbrot_rows`/`kfold` 散布 ≤5%）。
+- 产物留 `D:\Temp`（`perf-bounds-2006.csv` / `perf-bounds-spans-2006.csv` / `perf-bounds-meta-2006.json`），**不进车道分支**（铁律 31）。
