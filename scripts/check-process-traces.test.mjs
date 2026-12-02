@@ -215,3 +215,131 @@ test('a clean tree stays clean with --list', () => {
     assert.match(stdout, /no trace/, `the reading should be printed with the verdict: ${stdout}`);
     fs.rmSync(root, { recursive: true, force: true });
 });
+
+// --- the commit messages -------------------------------------------------------------------------
+//
+// A commit message outlives the comment and is read by whoever looks up why a line changed, so it is
+// read by the same rule. The two spellings that are a message's own subject matter -- the page a
+// reading is recorded on, the commit it was measured at -- are the reason these cases exist in both
+// directions: a dated ruling in a body is the refusal, and a page and a tree named in a body is what
+// a message is for. A merge's subject names the lane it merged, which is the object of that
+// sentence: it is read without the lane spellings, and the next line after it is not.
+
+function repo(steps) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-repo-'));
+    const git = (...args) =>
+        execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git('init', '-q');
+    git('config', 'user.email', 'traces@example.invalid');
+    git('config', 'user.name', 'traces');
+    let count = 0;
+    const shas = [];
+    const messageFile = (message) => {
+        count += 1;
+        const file = path.join(os.tmpdir(), `traces-message-${process.pid}-${count}.txt`);
+        fs.writeFileSync(file, message.endsWith('\n') ? message : `${message}\n`, 'utf8');
+        return file;
+    };
+    const stage = (files) => {
+        for (const [name, text] of Object.entries(files ?? {})) {
+            const file = path.join(root, name);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, text, 'utf8');
+        }
+        git('add', '-A');
+    };
+    const commit = (message, files) => {
+        const file = messageFile(message);
+        stage(files);
+        git('commit', '-q', '-F', file);
+        fs.rmSync(file, { force: true });
+        shas.push(git('rev-parse', 'HEAD'));
+        return shas[shas.length - 1];
+    };
+    const branch = (name) => git('checkout', '-q', '-b', name);
+    const merge = (name, message) => {
+        const file = messageFile(message);
+        git('merge', '--no-ff', '-q', '-F', file, name);
+        fs.rmSync(file, { force: true });
+        shas.push(git('rev-parse', 'HEAD'));
+        return shas[shas.length - 1];
+    };
+    const trunk = () => git('rev-parse', '--abbrev-ref', 'HEAD');
+    return { root, git, commit, branch, merge, shas, trunk, clean: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+test('a dated ruling in a commit message body is refused, and the commit is named', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit(
+        'Refuse the function called through a branch.\n\nThe ruling of 2026-11-15 stopped asking it.',
+        { 'src/two.h': '// two\n' },
+    );
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 1, `a dated ruling in a message must be refused: ${stdout}`);
+    assert.match(stdout, /process traces in commit messages: 1 in the commits of /, stdout);
+    assert.ok(stdout.includes(second.slice(0, 10)), `the report should name the commit: ${stdout}`);
+    assert.ok(
+        stdout.includes('The ruling of 2026-11-15 stopped asking it.'),
+        `the report should quote the sentence: ${stdout}`,
+    );
+    fixture.clean();
+});
+
+test('a clean commit message passes', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit('Refuse the function called through a branch.', { 'src/two.h': '// two\n' });
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 0, `a clean message must pass: ${stdout}`);
+    assert.match(stdout, /commit message/, `the reading should say how many messages were read: ${stdout}`);
+    fixture.clean();
+});
+
+test('a comment with a date is still refused, and no message is reported for it', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit('Note what the reading held.', {
+        'src/dated.h': '// Measured on 2026-11-15, and it held.\n',
+    });
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 1, `the comment case is unchanged and must still be refused: ${stdout}`);
+    assert.match(stdout, /process traces in comments: 1 /, stdout);
+    assert.ok(stdout.includes(path.join('src', 'dated.h')), `the report should name the file: ${stdout}`);
+    assert.ok(!stdout.includes('process traces in commit messages:'), `no message was planted: ${stdout}`);
+    fixture.clean();
+});
+
+test("a merge subject naming the lane it merged passes, and the same lane name in a body does not", () => {
+    const fixture = repo([]);
+    fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    fixture.branch('lane/traces-fixture');
+    fixture.commit('Refuse the function called through a branch.', { 'src/two.h': '// two\n' });
+    fixture.git('checkout', '-q', fixture.trunk());
+    const merged = fixture.merge('lane/traces-fixture', 'Merge lane/traces-fixture into integration');
+    const range = `${fixture.shas[0]}..${merged}`;
+    const allowed = run(fixture.root, ['--range', range]);
+    assert.equal(allowed.status, 0, `the merge subject names what was merged: ${allowed.stdout}`);
+
+    // The same words one line below the subject are prose about who did the work, and that is the
+    // trace: the exemption is the merge's subject, not the word.
+    fixture.commit('Follow up on the merge.\n\nThis follows lane/traces-fixture.', { 'src/three.h': '// three\n' });
+    const refused = run(fixture.root, ['--range', `${merged}..${fixture.shas[fixture.shas.length - 1]}`]);
+    assert.equal(refused.status, 1, `a lane name in a body is still refused: ${refused.stdout}`);
+    assert.match(refused.stdout, /process traces in commit messages: 1 /, refused.stdout);
+    fixture.clean();
+});
+
+test('a message naming the page a reading is recorded on and the tree it was measured at passes', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit(
+        // The page and the tree are what a reader opens the message for; refusing them would teach
+        // whoever meets the check to drop the evidence from the one record that keeps it.
+        'Record the reading.\n\nThe page is internal/reports/cc-prelim/rewrite-native.csv and it was read at bf9687fbe4.',
+        { 'src/two.h': '// two\n' },
+    );
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 0, `a message may name its evidence: ${stdout}`);
+    fixture.clean();
+});
