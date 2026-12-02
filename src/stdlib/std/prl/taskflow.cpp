@@ -3093,20 +3093,28 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     }
 
     // The shaped operators run through their own fast path, and this scheduler reads no node
-    // kind for them (camel/execute/shaped_operators.h).
+    // kind for them (camel/execute/shaped_operators.h). The path writes the node's slot itself, so
+    // its value goes to the count's rows here, at the node's own position, exactly as an
+    // operator's does through `callOperator`: a member read is a further holder of what it read
+    // (`takesTheReferenceForItsValue`), and a hold the plan laid at a position no back end applies
+    // is a box released while a later read still names it.
     if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
         shape != camel::execute::OperShape::None) {
-        if (shape == camel::execute::OperShape::Conversion) {
-            // A checked conversion (`x as T` into a module type) that fails is an error of the
-            // program, reported at the conversion like the fault of an operator: the failure model
-            // is this back end's, so it stays here and not in the operator.
-            try {
+        return camel::execute::callOperator(
+            camel::execute::siteOfNode(graph, *frame, nodeRef),
+            [&]() -> slot_t {
+                if (shape == camel::execute::OperShape::Conversion) {
+                    // A checked conversion (`x as T` into a module type) that fails is an error of
+                    // the program, reported at the conversion like the fault of an operator: the
+                    // failure model is this back end's, so it stays here and not in the operator.
+                    try {
+                        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+                    } catch (const RuntimeFault &fault) {
+                        raiseFault(fault, graph, nodeRef);
+                    }
+                }
                 return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            } catch (const RuntimeFault &fault) {
-                raiseFault(fault, graph, nodeRef);
-            }
-        }
-        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+            });
     }
 
     if (const camel::runtime::ExecBranch *merge =
