@@ -23,3 +23,4 @@
 **保留的断言**：`refs > 0 || namelessFuncs > 0`（两路同时空就红，不用恒真）、`segmentGraphs === graphs`（F5）、`unownedGraphs === 0`（F1）。
 
 **押后未做**：swap 换号重构（等 SSA 与块格式稳定）；第 4 步副本，四条判据——两家副本内容相同、装载后图数=键数、`jgir canonical=true` 逐字节相同、F2 先于副本。
+- 2026-12-03 06:02（协调者） **派工账目对齐**：`D-1202-344`、`D-1202-360`、`D-1202-407` 三条派工登记在本事项名下，回执由协作通道保存（铁律 2：派工不单独落行），本页只记它们各自产生的动作——① `lane/679-module-cache-units` 从 `0f107e8fa3` 起，做"单位边界与可重定位编号的改前读数"（读数仪器 `reportUnitNumbers()`，边界今天就是模块：`builder.h:164` 的 `ModuleUnit`、`builder.h:241` 的 `unitOrder_`；编号生成点 `context.graphIds().allocate()` 在 `builder.cpp:50/346/371`、`builder_generics.cpp:2680/2806`，另有 `draft_inline.cpp:739`、`draft_outline.cpp:256`、`module_source.cpp:470`）；② 该枝的二分登记补进 `branches`；③ 冻结前的读法一律按窗口纪律压到 07:15 之后。
