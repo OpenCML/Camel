@@ -4,7 +4,7 @@
 
 实测基线：`develop 102dbc5d1`（本计划的提交基底），在 88zjwei 上构建后的 `out/latest/bin/camel`。下面每个数字、每条诊断都是这一版跑出来的；测量脚本是本次临时加入、**不提交**的 `test/cases/trans/` 下的 `cml_probe.py`（11 个探针），命令形式是 `camel <file> std::cml [passes]`。反例程序都写在下文里，可逐条重跑。
 
-**基线与移动的目标**：写这份文件时 `origin/develop` 已经前进到 `38fbbb7b1`（图的边重构的数据边与顺序边语义、两份裁定——《一元算子比 `->` 结合得松》与《改写保持源码程序运行的每个效应》、数组归约内核，以及两份问题文件）。本计划依据的文件在这段区间里**只有一处变化**：`src/compile/gir/builder_expr.cpp#Builder::orderAfterLastWriter` 的注释（把待办指向裁定后的说明），行为没有变；`src/passes/trans/json/**`、`src/passes/trans/cml/**`、`test/tools/cml_roundtrip.py`、`include/camel/runtime/graph.h` 都没有改动。所以下面的数字与缺口在新基线上同样成立；实施 S3a 时以当时的 `develop` 为准，并注意 §8 第 5 问已经由那份裁定回答了一半。
+**基线与移动的目标**：写这份文件时 `origin/develop` 已经前进到 `38fbbb7b1`（图的边重构的数据边与顺序边语义、两份裁定——《一元算子比 `->` 结合得松》与《改写保持源码程序运行的每个效应》、数组归约内核，以及两份问题文件）。本计划依据的文件在这段区间里**只有一处变化**：`src/compile/src/gir/builder_expr.cpp` 的注释（把待办指向裁定后的说明），行为没有变；`src/passes/trans/json/**`、`src/passes/trans/cml/**`、`test/tools/cml_roundtrip.py`、`include/camel/runtime/graph.h` 都没有改动。所以下面的数字与缺口在新基线上同样成立；实施 S3a 时以当时的 `develop` 为准，并注意 §8 第 5 问已经由那份裁定回答了一半。
 
 **第一份计划里已经过期的一条事实**：任务书第 218 行的表格仍写「S0（规范转储与等价匹配器，不改语言与流水线）在跑」。S0 已经合入 develop：`77bb8b124`（canonical GIR 与独立等价检查器）、`5815e6802` + `684ecc6ca`（S1 打印机）、`14b43005b`（分支、循环、闭包、`with`/`var` 参数），测试在 `test/plans/feat/trans/cml.plan.toml`。那行是作者的表，本计划不改。
 
@@ -212,7 +212,7 @@ kind is the value it holds, so a print that cannot read it cannot write the stat
 
 **2026-11-02 第十二刀（A7 第 2 条）：`41` 从哪来——写作表的第三张凭据，穿过函数值的调用是"可能的写者"。** 缺陷原文：`effects/writer_table_through_callee` 原程序 `0` `41`；打印版 `0` `0`。
 
-`41` 的来源在 `compile/src/gir/builder_expr.cpp#recordWrite`（`throughCallee`）的注释里：**"穿过一个函数值的调用只是一个变量*可能的*写者（保守写者集合），所以写在它前面的那次写必须继续运行，而调用之后读到的版本要指名它"**。源里的 `apply((x: int) => { counter = x }, 41)` 正是这条：`counter` 是闭包捕获的 `var`，调用是它的写，所以**调用之前的读读到 `0`、之后的读读到 `41`**。
+`41` 的来源在 `src/compile/src/gir/builder_expr.cpp`（`throughCallee`）的注释里：**"穿过一个函数值的调用只是一个变量*可能的*写者（保守写者集合），所以写在它前面的那次写必须继续运行，而调用之后读到的版本要指名它"**。源里的 `apply((x: int) => { counter = x }, 41)` 正是这条：`counter` 是闭包捕获的 `var`，调用是它的写，所以**调用之前的读读到 `0`、之后的读读到 `41`**。
 
 **打印机把它丢了**：`program_.calleeOf` 只对**已知的图**给得出被调者，穿过函数值的调用它给出 `nullptr` ⇒ `nodeEffect` 判"无效果"、图的纯性扫描也判这个函数纯 ⇒ `apply` 的体 `f(v)` 与 `main` 里的 `apply(...)` **都当"没有值的非效果"被跳过**。打印版于是从不调用，两次读都是 `0`。
 
@@ -642,7 +642,7 @@ func pick(x: int): string { return 'wide' }
 
 **五、该修的是"丢区域"。** 打印器的 `users == 0` 丢弃对**纯值**是对的（那是个死值），对**区域**不是：源里写下的 `loop` 是程序的一部分，丢了它，回程就不再同构（这一刀就是这条）。判据仍是 canonical 判等：修完之后 `var_read_before_region` 应当 `EQUAL`。
 
-**2026-11-02 第十六刀（区域内的读）：先证明是同一个事实，再拆那条守卫。** 上一刀留了一句"区域内的读要单独一刀"。**动手前先查"记录版本的位置"**：`git grep -n 'recordWrite' compile/src/gir/` 只有三处调用点——`builder_expr.cpp#recordWrite` 本体、`builder_control.cpp#mergeArmVariables`（对 JOIN/LOOP 的那一次，`mergeArmVariables` 的调用点在分支与循环的构建里）、`builder_operators.cpp` 里经调用的那三处写。**版本只在一处记**，但它对"写本身就是区域节点"另走一条：`regionExit` 时写的是 **control** 边（`writeControlLink`），注释把另一半说清了——"a read in the region around the write … stays pending: the write that meets it is the region's own"。
+**2026-11-02 第十六刀（区域内的读）：先证明是同一个事实，再拆那条守卫。** 上一刀留了一句"区域内的读要单独一刀"。**动手前先查"记录版本的位置"**：`git grep -n 'recordWrite' compile/src/gir/` 只有三处调用点——`src/compile/src/gir/builder_expr.cpp` 本体、`src/compile/src/gir/builder_control.cpp`（对 JOIN/LOOP 的那一次，`mergeArmVariables` 的调用点在分支与循环的构建里）、`builder_operators.cpp` 里经调用的那三处写。**版本只在一处记**，但它对"写本身就是区域节点"另走一条：`regionExit` 时写的是 **control** 边（`writeControlLink`），注释把另一半说清了——"a read in the region around the write … stays pending: the write that meets it is the region's own"。
 
 **关键的一问"臂里的读和块里的读是不是同一个事实"，答案在图上是**：臂的节点**就在块的图里**（`controlOf` 说的是"哪个区域来铺开它们"，不是"哪个图记它们的版本"）。`~/a7/arm_inner.cml`（`if` 的 then 臂里 `let before = t; t += 1; report(before, t)`）的 gir 里 `N0C -> N10 [ORDER]`，两端 `controlOf` 都是那个 BRCH——**同一条 `recordWrite` 写的同一条 ORDER 边**。所以它不是另一个事实，上一刀那条 `controlOf(ref) != 0` 的守卫只是把真缺陷挡在门外：改前的打印是 `report('int', t, t)`，跑出 `int 4 4`，源是 `int 3 4`。
 
@@ -666,7 +666,7 @@ func pick(x: int): string { return 'wide' }
 
 **2026-11-02 第十五刀（A7 第 3、7、8 条，同一机制）：`let before = z` 消失，读版本打成变量名。** 三条用例（`var_read_before_region`、`var_read_before_write`、`order_edges_regions`）是**一件事**，不是三件：`:var/get` 只打 `cellName(cellReadBy(...))`，**读的是哪一版它不打**。
 
-**判据不是"有没有 ORDER 边"这种猜测，而是建图器自己写的那句话**（`compile/src/gir/builder_expr.cpp#recordWrite`）："读要看见写之前的值……读在写之前由一条 order 边排定"。图上就是 `N03 -> N0E [ORDER]` 这样的边：**一个读若被排在一次写之前，它的版本就一定比文本在该处写到的旧**——因为文本里变量名只表示"文本此刻写到的那一版"。
+**判据不是"有没有 ORDER 边"这种猜测，而是建图器自己写的那句话**（`src/compile/src/gir/builder_expr.cpp`）："读要看见写之前的值……读在写之前由一条 order 边排定"。图上就是 `N03 -> N0E [ORDER]` 这样的边：**一个读若被排在一次写之前，它的版本就一定比文本在该处写到的旧**——因为文本里变量名只表示"文本此刻写到的那一版"。
 
 改法（两档，按父裁的默认）：
 

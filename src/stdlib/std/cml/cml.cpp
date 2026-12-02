@@ -2533,8 +2533,8 @@ class CmlPrinter {
     /// that answers "the value this `var` was made with" and wrote nothing has no spelling as an
     /// arm value (a name there is a `:var/get`, and the literal is a second `DATA`), so the source
     /// wrote the branch as a statement and read the cell after it, and the builder's version
-    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a merge
-    /// whose type is `void` (`ifWithoutElse` already says what that one is).
+    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a
+    /// merge whose type is `void` (`ifWithoutElse` already says what that one is).
     ///
     /// Printing such a branch as a value is what made `arm_read` red on
     /// `trans/cml.plan.toml#print_and_recompile`: `picked`'s `if c then { ... t += 1 ... } else
@@ -2639,8 +2639,8 @@ class CmlPrinter {
     /// value, in a graph that has one to hand on. Nothing in the graph reads the tail's value (the
     /// exit gate carries it), which is why a reader count cannot tell this apart from a value
     /// nobody wants; printing it in the statement form drops what the block answers.
-    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose merge is the
-    /// exit, and the printed function answered nothing at all.
+    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose merge is
+    /// the exit, and the printed function answered nothing at all.
     bool handsBlockValue(
         gc_node_ref_t ref, gc_node_ref_t tail, const camel::runtime::GCNode *node) const {
         if (isRoot_ || node == nullptr || ref != tail) {

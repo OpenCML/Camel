@@ -2387,7 +2387,8 @@ bool buildTransposeMember(
             // The branch's own norm input is the condition this arm was chosen by, and it is
             // wired at the close with the arm count and the join's type: the pair is one branch,
             // written in three steps (`camel/runtime/branch_draft.h`).
-            // The branch stands where the draft is writing: the function's body, or a round of a loop.
+            // The branch stands where the draft is writing: the function's body, or a round of a
+            // loop.
             const uint32_t home = draft.insertRegion();
             const uint32_t joinRegion = executingRegionOf(*function, joinRef);
             const auto savedHome = forwardRegionOf.find(joinRegion);

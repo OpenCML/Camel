@@ -762,8 +762,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
     /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
     /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
-    static LinearAction
-    linearActionOf(
+    static LinearAction linearActionOf(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref,
         camel::runtime::ExecStep step);
     /// The whole work of an operator node that is neither marked nor calls graphs: the function

@@ -37,8 +37,9 @@ struct RegionNode {
     bool embedded = false; // Static values embedded into extracted functions.
     // The control region the node runs in (`ControlRegions::controlOf`): 0 for the body, the Arm
     // of a BRCH or a part of a LOOP otherwise. A region never spans two of them, because the code
-    // in an arm runs only when that arm is taken: each one is a segment of its own (docs/design/gpu/plan.cn.md
-    // 2.5), and the node that owns it (BRCH, its merge, LOOP) stays on the host.
+    // in an arm runs only when that arm is taken: each one is a segment of its own
+    // (docs/design/gpu/plan.cn.md 2.5), and the node that owns it (BRCH, its merge, LOOP) stays on
+    // the host.
     uint32_t control = 0;
 };
 struct Segment {

@@ -459,8 +459,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(pred);
                 }
             }
-            for (gc_node_ref_t pred : liveOrderPredsOutside(
-                     index, [&](gc_node_ref_t n) { return regions.inBranch(n, brch); })) {
+            for (gc_node_ref_t pred : liveOrderPredsOutside(index, [&](gc_node_ref_t n) {
+                     return regions.inBranch(n, brch);
+                 })) {
                 visit(pred);
             }
             // The selector and the values the cases compare with, then a value an arm gives that
@@ -477,8 +478,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(normals[k]);
                 }
             }
-            // Where the arm is chosen: the branch is in the order here, ahead of its arms, and again
-            // where the arms meet (below, with every other node).
+            // Where the arm is chosen: the branch is in the order here, ahead of its arms, and
+            // again where the arms meet (below, with every other node).
             order.push_back(index);
             for (size_t k = 0; k < arms.size(); ++k) {
                 if (arms[k] == 0) {

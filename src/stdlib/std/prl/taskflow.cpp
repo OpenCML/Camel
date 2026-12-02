@@ -757,8 +757,8 @@ bool TaskflowExecSchedPass::boundedLight(GraphPlan &plan) {
     return bounded;
 }
 
-TaskflowExecSchedPass::LinearAction
-TaskflowExecSchedPass::linearActionOf(GCGraph *graph, gc_node_ref_t ref, camel::runtime::ExecStep step) {
+TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
+    GCGraph *graph, gc_node_ref_t ref, camel::runtime::ExecStep step) {
     const auto *node = requireNode(graph, ref);
     switch (node->kind) {
     case GCNodeKind::Func:
@@ -1174,7 +1174,8 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                     const size_t entryPos = pos[entry];
                     const size_t tailPos  = pos[tail];
                     if (!(i < entryPos && entryPos <= tailPos && tailPos < joinPos)) {
-                        throw PlanMismatch{"a branch arm is not a range between the head and merge of a BRCH"};
+                        throw PlanMismatch{
+                            "a branch arm is not a range between the head and merge of a BRCH"};
                     }
                     const int32_t armScope = newScope(scopeIdx, itemIdx);
                     parse(armScope, entryPos, tailPos + 1);
@@ -2823,7 +2824,7 @@ void TaskflowExecSchedPass::runNodesInRange(
             }
             mergePos = branch->merge;
             tillPos  = plan.shared->armEntriesOf(*branch)[jumpIdx];
-            skipPos  = tillPos == mergePos ? kNoPosition : plan.shared->armTailsOf(*branch)[jumpIdx];
+            skipPos = tillPos == mergePos ? kNoPosition : plan.shared->armTailsOf(*branch)[jumpIdx];
             break;
         }
         }
@@ -3103,7 +3104,8 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
-    if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOf(*graph, nodeRef)) {
+    if (const camel::runtime::ExecBranch *merge =
+            camel::execute::runtimeBranchOf(*graph, nodeRef)) {
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
@@ -3458,7 +3460,8 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
-    if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOf(*graph, nodeRef)) {
+    if (const camel::runtime::ExecBranch *merge =
+            camel::execute::runtimeBranchOf(*graph, nodeRef)) {
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 

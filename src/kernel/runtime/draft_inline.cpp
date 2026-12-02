@@ -1811,8 +1811,7 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 /// edge the region owner must not take, and the comprehension inside an inlined function then
 /// reached the runtime unplanned (`loop_frame.h` refused the iteration space).
 bool nodeOwnsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop ||
-           kind == GCNodeKind::Each;
+    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
 }
 
 /// Whether the draft declares `id` a port: one of the graph's own parameters (`normPorts`,

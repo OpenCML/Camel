@@ -1487,10 +1487,9 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
         if (exit == nullptr) {
             continue;
         }
-        const bool canEnd =
-            isChainStatement(*this, place.entry) &&
-            (exit->kind != GCNodeKind::Gate || !syncUsersOf(place.exit).empty() ||
-             reachesBlockValue(*this, place.exit));
+        const bool canEnd = isChainStatement(*this, place.entry) &&
+                            (exit->kind != GCNodeKind::Gate || !syncUsersOf(place.exit).empty() ||
+                             reachesBlockValue(*this, place.exit));
         if (!canEnd) {
             continue;
         }
@@ -1558,8 +1557,8 @@ size_t GraphDraft::normalizeChainPlaces() {
     size_t made             = 0;
     const gc_node_ref_t end = static_cast<gc_node_ref_t>(nodeSlotCount());
     for (gc_node_ref_t id = 0; id < end; ++id) {
-        if (!alive(id) || isChainStatement(*this, id) ||
-            syncInputsOf(id).empty() || syncUsersOf(id).empty()) {
+        if (!alive(id) || isChainStatement(*this, id) || syncInputsOf(id).empty() ||
+            syncUsersOf(id).empty()) {
             continue;
         }
         const std::vector<gc_node_ref_t> predecessors(
@@ -1586,8 +1585,7 @@ size_t GraphDraft::normalizeChainPlaces() {
 
 gc_node_ref_t GraphDraft::appendChainStatement(gc_node_ref_t id, gc_node_ref_t predecessor) {
     requireOneWriting("appendChainStatement");
-    if (id == predecessor || !alive(id) ||
-        !alive(predecessor) || !syncInputsOf(id).empty()) {
+    if (id == predecessor || !alive(id) || !alive(predecessor) || !syncInputsOf(id).empty()) {
         return kInvalidNodeRef;
     }
     ++mutations_;
@@ -2480,8 +2478,9 @@ size_t GraphDraft::dissolveUnorderedGates() {
             // Which node the place goes to, and why it is the effect and not the arm's tail:
             //
             // 1. Place. The effect ran inside the arm, before the merge. Handing it the block's
-            //    result or `return` instead would move it after the merge, past code already ordered
-            //    against the merge -- that is not keeping the place, it is taking another one.
+            //    result or `return` instead would move it after the merge, past code already
+            //    ordered against the merge -- that is not keeping the place, it is taking another
+            //    one.
             // 2. One rule, not two. `pruneBranch` already treats the merge's successors this way
             //    (`handChainPlaceTo`): the code that stood after the branch follows the arm's tail.
             //    The same rule for the nodes that must survive inside the arm is what this does; a

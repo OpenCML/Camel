@@ -1,0 +1,26 @@
+# Fixture of test/tools/run-tests-gate.test.mjs: the test-time cap hits before any case completes.
+# Both cases are still running (or never start) at the cap, so nothing completed: the run exits 0 and
+# lists both as not run.
+id = "selftest.cap_none"
+order = 5
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "../timeout/sleep_ms.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "cap.first"
+desc = "Running when the cap fires."
+args = ["${case}", "15000"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "cap.second"
+desc = "Never started."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 0
