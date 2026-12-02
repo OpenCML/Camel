@@ -1688,6 +1688,14 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
                     waits.push_back(wait);
                 }
             }
+            // What the node waited for stays waited for by the gate that waited on the node: the
+            // node was a place that several statements led into, and only one of them is `pred`.
+            for (gc_node_ref_t before : preds) {
+                if (before != user && alive(before) && std::ranges::find(waits, before) == waits.end() &&
+                    before != pred) {
+                    waits.push_back(before);
+                }
+            }
             waits.push_back(pred);
             setSyncInputs(user, waits);
             return;
