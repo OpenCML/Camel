@@ -592,6 +592,57 @@ EdgesSyncForkGateTestPass::apply(const camel::runtime::Program *program, std::os
 }
 
 const camel::runtime::Program *
+EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    using namespace camel::runtime;
+    if (program == nullptr || program->root() == nullptr) {
+        return program;
+    }
+    const GraphId rootId = program->root()->id();
+    RuntimeGraphDraftSession session(context_, program);
+    auto &transaction = session.edit(program->root());
+    auto &draft       = transaction.edit();
+    // A statement of a chain follows one other statement: two predecessors are refused when written.
+    const gc_node_ref_t first  = chainAnchorNode(transaction);
+    const gc_node_ref_t second = chainAnchorNode(transaction);
+    const gc_node_ref_t third  = chainAnchorNode(transaction);
+    const gc_node_ref_t both[2] = {first, second};
+    bool statementRefused       = false;
+    try {
+        draft.setSyncInputs(third, both);
+    } catch (const std::logic_error &) {
+        statementRefused = true;
+    }
+    draft.setSyncPredecessor(third, second);
+    os << "SYNCMANY statement_two_preds_refused=" << (statementRefused ? 1 : 0) << "\n";
+    // A GATE that ends its chain is where a block hands its value on, and it waits for both.
+    const gc_node_ref_t value = draft.materializeStaticValue(
+        camel::core::rtdata::toSlot(2.0f), camel::core::type::Type::Float32());
+    const gc_node_ref_t gate = draft.addGateNode(camel::core::type::Type::Float32());
+    draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&value, 1));
+    const uint32_t block = draft.addRegion(GCRegionKind::Block, 0);
+    draft.setNodeRegion(gate, block);
+    draft.setRegionResult(block, gate);
+    draft.setSyncInputs(gate, both);
+    os << "SYNCMANY gate_preds=" << draft.syncInputsOf(gate).size() << "\n";
+    try {
+        const Program *next = session.commit();
+        const auto *root    = next->graph(rootId);
+        size_t widest       = 0;
+        for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
+            if (root->node(it.ref())->kind == GCNodeKind::Gate) {
+                widest = std::max(widest, root->syncPredsOf(it.ref()).size());
+            }
+        }
+        os << "EDGES accepted\n";
+        os << "SYNCMANY frozen_widest_gate=" << widest << "\n";
+        return next;
+    } catch (const std::exception &error) {
+        os << "EDGES refused: " << error.what() << "\n";
+        return program;
+    }
+}
+
+const camel::runtime::Program *
 EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
@@ -1257,6 +1308,8 @@ const PassKernel edgesSyncGateKernel(kEdgesSyncGateTestPass, makePass<EdgesSyncG
 const PassKernel edgesSyncForkKernel(kEdgesSyncForkTestPass, makePass<EdgesSyncForkTestPass>());
 const PassKernel
     edgesSyncForkGateKernel(kEdgesSyncForkGateTestPass, makePass<EdgesSyncForkGateTestPass>());
+const PassKernel
+    edgesSyncGateManyKernel(kEdgesSyncGateManyTestPass, makePass<EdgesSyncGateManyTestPass>());
 const PassKernel edgesSyncCycleKernel(kEdgesSyncCycleTestPass, makePass<EdgesSyncCycleTestPass>());
 const PassKernel edgesEditOnlyKernel(kEdgesEditOnlyTestPass, makePass<EdgesEditOnlyTestPass>());
 const PassKernel edgesCommitDifferentialKernel(
