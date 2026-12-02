@@ -746,6 +746,13 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
             }
         }
     }
+    // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
+    // storage of the value they are given, updates left to the array's own count at run time (an
+    // operator already in its in-place form), and updates that copy (the copying form the plan
+    // could not prove). The same three answers `inspect --copies` prints.
+    size_t reused = 0;
+    size_t byCount = 0;
+    size_t copied  = 0;
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t at = plan.topo[idx];
         const GCNode *node     = graph.node(at);
@@ -753,7 +760,14 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
             continue;
         }
         const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-        if (body == nullptr || !table.inPlaceForm(body->uri()).has_value()) {
+        if (body == nullptr) {
+            continue;
+        }
+        if (table.plainForm(body->uri()).has_value()) {
+            ++byCount;
+            continue;
+        }
+        if (!table.inPlaceForm(body->uri()).has_value()) {
             continue;
         }
         const auto norm = graph.normInputsOf(at);
@@ -762,13 +776,12 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
         if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
+            ++reused;
+        } else {
+            ++copied;
         }
     }
-    // What the plan decided, for the profile report (`std::profile`).
-    camel::profile::planUpdateMarks(
-        plan.storageReuseCount(StorageReuse::Input),
-        plan.storageReuseCount(StorageReuse::ByArrayCount),
-        plan.storageReuseCount(StorageReuse::Copy));
+    camel::profile::planUpdateMarks(reused, byCount, copied);
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses);
