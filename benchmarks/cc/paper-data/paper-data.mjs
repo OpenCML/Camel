@@ -240,7 +240,8 @@ const GENERATORS = {
         tensor:
           'the table carries a tensor peer for the D rows only (D1 PyTorch, D2 NumPy, D3 PyTorch): the A, B and C rows have no tensor reference by the table\'s design, and the D rows\' reading is the second batch\'s',
         tensor_peer: 'as tensor'
-      }
+      },
+      crosslangTiming: CROSSLANG_TIMING
     }
   },
 
@@ -318,7 +319,8 @@ const GENERATORS = {
         ...(COLUMNS.filter((column) => !WITH_OPT.has(column)).every((column) => !values.has(`${column}|plain`))
           ? { ms_opt: 'no optimizer setting for this column: cpython, node, gxx and tensor are read once, not at two settings' }
           : {})
-      }
+      },
+      crosslangTiming: CROSSLANG_TIMING
     }
   },
 
@@ -628,6 +630,41 @@ function implementationNoteOf(name) {
 
 // ---------------------------------------------------------------- writing
 
+// The second batch's timing plan for the reference columns (D-1202-056, D-1202-064): what will be
+// timed, in which language the program frames it, and how often. **No number here is a reading**: it
+// exists so a reader of the meta knows what the empty cells wait for, and so the second batch measures
+// the thing the caption says it measures. The `tensor` column has no plan: the table carries no tensor
+// reference for the A, B and C rows (D-1202-059), and nothing in this tree implements these six
+// algorithms in PyTorch or NumPy.
+const CROSSLANG_TIMING = {
+  state: 'planned, not measured: the reference columns wait for the second batch\'s window',
+  framing:
+    'each program frames its own algorithm with its own language\'s high-resolution clock, inside the process: the timed interval is the algorithm body the manifest names, and import, argument parsing and printing are outside it. It is neither a stopwatch outside the process nor the whole process',
+  interleaving:
+    'the languages run round-robin over the same programs inside one quiet window, so a load change cannot favour one of them',
+  programs:
+    'benchmarks/rq1/crosslang/manifest.toml, the entries whose source has the language the column names',
+  columns: {
+    cpython: {
+      timer: 'time.perf_counter_ns()',
+      framed: 'the benchmark\'s own algorithm body',
+      reps: '1 discarded run, then 5 timed; the column takes the median'
+    },
+    node: {
+      timer: 'process.hrtime.bigint()',
+      framed: 'the benchmark\'s own algorithm body, after V8 has warmed',
+      reps: '1 discarded run (the warm-up), then 5 timed; the column takes the median',
+      gap: 'the manifest entries with `lang = "node"` are the AWFY four only: the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`)'
+    },
+    gxx: {
+      timer: 'std::chrono::steady_clock',
+      framed: 'the benchmark\'s own algorithm body, the compile (`g++ -O2`) being before the timed segment',
+      reps: '1 discarded run, then 5 timed; the column takes the median'
+    },
+    tensor: 'no reading is planned: the table carries no tensor reference for the A, B and C rows, and the baselines under `benchmarks/baselines/` are training and inference runners, not these six algorithms'
+  }
+}
+
 function buildMeta(name, family, produced, options) {
   const tree = git(['rev-parse', 'HEAD'])
   const dirty = git(['status', '--porcelain', '-u', 'normal']).split('\n').filter(Boolean).length
@@ -643,6 +680,8 @@ function buildMeta(name, family, produced, options) {
       ? { path: options.camel, sha256: sha256Of(options.camel) }
       : { read: false, why: 'no binary was named with --camel, so no build is claimed' },
     columns_from: produced.columnsFrom,
+    // What the reference columns' empty cells wait for, when a plan exists for them (no numbers).
+    crosslang_timing: produced.crosslangTiming ?? null,
     backend_and_tier: { backends: options.backends, tier: options.tier },
     machine_and_window: {
       host: os.hostname(),

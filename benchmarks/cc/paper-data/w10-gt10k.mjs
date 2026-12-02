@@ -26,6 +26,10 @@
  *       benchmarks/cc/paper-data/gt10k-chain.cml      (the generated program, shape `chain`)
  *       benchmarks/cc/paper-data/w10-gt10k.csv        (three rows, columns of w10-counts.csv)
  *       benchmarks/cc/paper-data/w10-gt10k-chain.csv  (what the chain shape allowed, with the budget)
+ *
+ * The `case` column records the path the reading was produced from, which for `w10-gt10k-chain.csv`
+ * predates this directory's move: it names the file as the run that took the reading saw it, and the
+ * file it names is generated at run time, so it is a provenance string and not a path to resolve.
  */
 
 import { execFileSync } from 'node:child_process'
