@@ -346,6 +346,17 @@ const MODULES = [
         computed: 'signatures/tiles.cml',
     },
     {
+        name: 'jit',
+        title: '`jit`: functions that run as machine code',
+        kind: 'cpp',
+        // `exec` (the operator a `#jit` call becomes) and `compile` (the pass) are declared in
+        // stdlib/jit.cml, and the declaration is the one source of the signature (design principles
+        // 6.4): the kernels, the executor and the pass live in src/stdlib/jit/, and the module keeps
+        // no signature file of its own -- a declaration cannot write a rest parameter with a type,
+        // so `exec` names one parameter and the kernel reads the arguments as the function's list.
+        source: 'jit.cml',
+        declaration: true,
+    },    {
         name: 'pyplot',
         title: '`pyplot`: draw an array',
         kind: 'cpp',
