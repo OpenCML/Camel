@@ -46,6 +46,8 @@ void kernel::emitCUDA(Program &p) {
             code << emitBody(takeBody(p, launch));
         } else if (launch.implementation == "cross_entropy_labels") {
             code << emitBody(crossEntropyLabelsBody(p, launch));
+        } else if (launch.implementation == "adam_leaf") {
+            code << emitBody(adamLeafBody(p, launch));
         } else if (n.op == "loop") {
             code << emitBody(loopBody(p, launch));
         } else if (n.op.starts_with("scalar_")) {

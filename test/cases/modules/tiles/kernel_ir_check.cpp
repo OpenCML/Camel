@@ -15,9 +15,14 @@
 #include "tiles/program.h"
 #include "tiles/internal/regions.h"
 #include "camel/core/operator_table.h"
+#include "src/stdlib/tensor/kernels/update.h"
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 using namespace camel::tiles;
 using namespace camel::tiles::kernel;
@@ -280,11 +285,119 @@ void checkClassLabelLoss() {
         << "tiles class-label loss: ordered f64 loss and gradient, exact first fault passed\n";
 }
 
+void checkAdamLeaf() {
+    using camel::tensor::kernels::adaptiveUpdateOne;
+    using camel::tensor::kernels::AdaptiveUpdateRates;
+    const AdaptiveUpdateRates rates{
+        .lr       = 0.001,
+        .beta1    = 0.9,
+        .beta2    = 0.999,
+        .eps      = 1e-8,
+        .correct1 = 1.0 - std::pow(0.9, 2.0),
+        .correct2 = 1.0 - std::pow(0.999, 2.0)};
+    const std::array samples{
+        std::vector{0.0f, 1.25f, -0.0f, 3.0f},
+        std::vector{0.1f, -0.37f, 0.0f, std::numeric_limits<float>::infinity()},
+        std::vector{0.0f, 0.05f, -0.0f, 0.0f},
+        std::vector{0.001f, 0.08f, 0.2f, 0.0f}};
+    const auto make = [&](const Shape &shape) {
+        Program p;
+        for (const auto &sample : samples) {
+            auto data = sample;
+            data.resize(elements(shape));
+            p.nodes.push_back(Node{.op = "input", .shape = shape, .data = std::move(data)});
+        }
+        for (const auto scalar :
+             {rates.lr, rates.beta1, rates.beta2, rates.eps, rates.correct1, rates.correct2}) {
+            p.nodes.push_back(
+                Node{
+                    .op         = "input",
+                    .scalarBits = std::bit_cast<uint64_t>(scalar),
+                    .dtype      = DType::F64});
+        }
+        const auto producer = p.nodes.size();
+        p.nodes.push_back(
+            Node{
+                .op      = "adam_leaf",
+                .shape   = shape,
+                .inputs  = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+                .results = {{shape}, {shape}, {shape}}});
+        p.outputs.clear();
+        for (int64_t result = 0; result < 3; ++result) {
+            p.outputs.push_back(p.nodes.size());
+            p.nodes.push_back(
+                Node{.op = "result", .shape = shape, .inputs = {producer}, .attributes = {result}});
+        }
+        generate(p);
+        return p;
+    };
+    const auto execute = [](const Program &p) {
+        const auto &launch = p.launches.at(0);
+        std::vector<SerialBuffer> buffers;
+        for (const auto &node : p.nodes) {
+            buffers.push_back(
+                {node.dtype,
+                 node.op == "input"
+                     ? hostStorage(node)
+                     : std::vector<std::byte>(elements(node.shape) * dtypeWidth(node.dtype))});
+        }
+        return serialExecute(
+            adamLeafBody(p, launch),
+            {.blockX = launch.blockX, .gridX = launch.gridX},
+            std::move(buffers));
+    };
+    const auto p      = make({4});
+    const auto &stage = p.launches.at(0);
+    if (p.launches.size() != 1 || stage.implementation != "adam_leaf" ||
+        stage.outputs != p.outputs || p.storage.slots[stage.node] != SIZE_MAX ||
+        p.source.find("__dsqrt_rn(") == std::string::npos ||
+        p.source.find("__ddiv_rn(") == std::string::npos)
+        throw std::runtime_error(
+            "Adam leaf must be one device pass over independent result buffers");
+    const auto run = execute(p);
+    if (run.faulted || run.writes.size() != 12)
+        throw std::runtime_error("Adam leaf did not write all three results for every element");
+    for (const auto &write : run.writes) {
+        const auto i = write.address;
+        std::array<double, 3> expected{};
+        adaptiveUpdateOne(
+            rates,
+            samples[0].at(i),
+            samples[1].at(i),
+            samples[2].at(i),
+            samples[3].at(i),
+            expected[0],
+            expected[1],
+            expected[2]);
+        const auto ordinal = std::ranges::find(p.outputs, write.buffer) - p.outputs.begin();
+        const auto value   = static_cast<float>(expected.at(ordinal));
+        if (std::isnan(value) ? !std::isnan(write.value.asF32())
+                              : write.value.bits != ScalarValue::f32(value).bits)
+            throw std::runtime_error("Adam leaf diverged from the f64 host update");
+    }
+    const auto scalar = make({});
+    const auto empty  = make({2, 0});
+    if (execute(scalar).writes.size() != 3 || !execute(empty).writes.empty() ||
+        launchWorkItems(empty, empty.launches.front()) != 0)
+        throw std::runtime_error("Adam leaf changed rank-zero or empty tensor behavior");
+    auto incorrect     = p;
+    incorrect.nodes[5] = Node{.op = "input", .data = {0.9f}};
+    try {
+        validatePlan(incorrect);
+        throw std::logic_error("Adam leaf accepted a narrowed rate");
+    } catch (const std::runtime_error &error) {
+        if (std::string_view(error.what()).find("rate or correction") == std::string_view::npos)
+            throw;
+    }
+    std::cout << "tiles Adam leaf: one pass, ordered f64 update and three f32 results passed\n";
+}
+
 void checkKernelIR() {
     checkScalarI64();
     checkI64PositionRead();
     checkMaskScalars();
     checkClassLabelLoss();
+    checkAdamLeaf();
     checkPointwiseContracts();
     checkReductionContracts();
     checkGeneralReductions();

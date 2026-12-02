@@ -127,7 +127,7 @@ valueDependencies(const Program &program, size_t output, const std::vector<bool>
             continue;
         visited[id]      = true;
         const auto &node = program.nodes[id];
-        if (node.op == "result") {
+        if (node.op == "result" && program.nodes[node.inputs[0]].loop) {
             // A projection selects one state, not every sibling result of its
             // producer. The recurrence container grants no numeric permission.
             const auto dependencies = loopDependencies(

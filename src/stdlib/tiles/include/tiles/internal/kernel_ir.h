@@ -115,5 +115,6 @@ KernelBody serialBody(const Program &program, Launch &launch);
 size_t launchWorkItems(const Program &program, const Launch &launch);
 KernelBody takeBody(const Program &program, Launch &launch);
 KernelBody crossEntropyLabelsBody(const Program &program, Launch &launch);
+KernelBody adamLeafBody(const Program &program, const Launch &launch);
 KernelBody matmulBody(const Program &program, Launch &launch);
 } // namespace camel::tiles::kernel

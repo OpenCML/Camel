@@ -6,7 +6,9 @@
 #include "tiles/internal/kernel_ir.h"
 #include "tiles/program.h"
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 
 namespace camel::tiles::kernel {
@@ -140,7 +142,7 @@ class Lowerer {
         return bind(body, std::move(expr));
     }
 };
-KernelBody kernelBuffers(const Program &p, size_t output) {
+KernelBody kernelBuffers(const Program &p, std::span<const size_t> outputs) {
     KernelBody kernel;
     for (size_t id = 0; id < p.nodes.size(); ++id)
         kernel.buffers.push_back(
@@ -148,7 +150,7 @@ KernelBody kernelBuffers(const Program &p, size_t output) {
              p.nodes[id].dtype,
              id,
              elements(p.nodes[id].shape),
-             id == output});
+             std::ranges::find(outputs, id) != outputs.end()});
     return kernel;
 }
 
@@ -337,7 +339,7 @@ KernelBody takeBody(const Program &p, Launch &launch) {
     const auto zero      = ScalarValue{root.dtype, 0};
     const auto indexZero = ScalarValue::i64(0);
     const auto selected  = ScalarExpr::symbol("k_selected", DType::I64);
-    auto kernel          = kernelBuffers(p, launch.node);
+    auto kernel          = kernelBuffers(p, std::span(&launch.node, 1));
     kernel.faultSlot     = p.nodes.size();
     auto fault           = firstBadIndex(launch.node, indices, row, selected, inputRows);
 
@@ -383,7 +385,7 @@ KernelBody crossEntropyLabelsBody(const Program &p, Launch &launch) {
         return ScalarExpr::apply(ScalarOp::Divide, {std::move(lhs), std::move(rhs)});
     };
     const auto row = IndexExpr::variable("k_row");
-    auto kernel    = kernelBuffers(p, launch.node);
+    auto kernel    = kernelBuffers(p, std::span(&launch.node, 1));
     Lowerer lower(p, launch);
     if (root.op == "ce_labels_mean") {
         Block mean;
@@ -500,6 +502,71 @@ KernelBody crossEntropyLabelsBody(const Program &p, Launch &launch) {
                  static_cast<int64_t>(classes),
                  std::move(inBounds),
                  std::move(otherwise)}}});
+    validateBody(kernel);
+    return kernel;
+}
+
+KernelBody adamLeafBody(const Program &p, const Launch &launch) {
+    const auto &root = p.nodes.at(launch.node);
+    auto kernel      = kernelBuffers(p, launch.outputs);
+    if (!launch.elements) {
+        validateBody(kernel);
+        return kernel;
+    }
+
+    Lowerer lower(p, launch);
+    const auto scalar = [&](size_t input) {
+        return lower.load(kernel.statements, root.inputs.at(input), IndexExpr(0));
+    };
+    const auto rate  = scalar(4);
+    const auto beta1 = scalar(5), beta2 = scalar(6);
+    const auto epsilon  = scalar(7);
+    const auto correct1 = scalar(8), correct2 = scalar(9);
+    const auto one    = ScalarExpr::literal(ScalarValue::f64(1.0));
+    const auto binary = [](ScalarOp op, ScalarExpr lhs, ScalarExpr rhs) {
+        return ScalarExpr::apply(op, {std::move(lhs), std::move(rhs)});
+    };
+    using enum ScalarOp;
+    const auto decay1 = lower.bind(kernel.statements, binary(Subtract, one, beta1));
+    const auto decay2 = lower.bind(kernel.statements, binary(Subtract, one, beta2));
+
+    const auto index = IndexExpr::variable("k_element");
+    Block update;
+    const auto element = [&](size_t input) {
+        return lower.bind(
+            update,
+            ScalarExpr::cast(DType::F64, lower.load(update, root.inputs.at(input), index)));
+    };
+    const auto param = element(0), grad = element(1);
+    const auto moment1 = element(2), moment2 = element(3);
+    // Match tensor::kernels::adaptiveUpdateOne. Its second-moment product is
+    // left-associated, and bias correction uses the new moments before f32 storage.
+    const auto nextM = lower.bind(
+        update,
+        binary(Add, binary(Multiply, beta1, moment1), binary(Multiply, decay1, grad)));
+    const auto nextV = lower.bind(
+        update,
+        binary(
+            Add,
+            binary(Multiply, beta2, moment2),
+            binary(Multiply, binary(Multiply, decay2, grad), grad)));
+    const auto numerator    = binary(Multiply, rate, binary(Divide, nextM, correct1));
+    const auto rootV        = ScalarExpr::apply(Sqrt, {binary(Divide, nextV, correct2)});
+    const auto denominator  = binary(Add, rootV, epsilon);
+    const auto nextP        = binary(Subtract, param, binary(Divide, numerator, denominator));
+    const std::array values = {nextP, nextM, nextV};
+    for (size_t i = 0; i < values.size(); ++i)
+        update.push_back(
+            Store{
+                {launch.outputs.at(i), index, Predicate(true)},
+                ScalarExpr::cast(DType::F32, values[i])});
+    kernel.statements.push_back(
+        Loop{
+            "k_element",
+            firstLaneItem(launch),
+            IndexExpr(launch.elements),
+            size_t(launch.blockX) * launch.gridX,
+            std::move(update)});
     validateBody(kernel);
     return kernel;
 }

@@ -379,7 +379,9 @@ void validate(const Program &p, InputBindings bindings) {
         bytes(n);
         for (auto in : n.inputs)
             require(in < id, "dependency is not topologically earlier");
-        require(n.op == "loop" || n.results.empty(), "nonproducer owns result descriptors");
+        require(
+            n.op == "loop" || n.op == "adam_leaf" || n.results.empty(),
+            "nonproducer owns result descriptors");
         if (n.op == "result") {
             require(
                 n.inputs.size() == 1 && n.attributes.size() == 1 && n.attributes[0] >= 0,
@@ -431,6 +433,29 @@ void validate(const Program &p, InputBindings bindings) {
         require(!hasHostPayload, "computed value has host payload");
         if (n.op == "loop") {
             kernel::validateLoopRegion(p, n);
+            continue;
+        }
+        if (n.op == "adam_leaf") {
+            require(
+                n.dtype == DType::F32 && n.inputs.size() == 10 && n.results.size() == 3 &&
+                    !n.indexing && n.attributes.empty() && n.offset == 0 && n.strides.empty(),
+                "invalid Adam leaf operation");
+            for (size_t i = 0; i < 4; ++i) {
+                const auto &input = p.nodes[n.inputs[i]];
+                require(
+                    input.dtype == DType::F32 && input.shape == n.shape,
+                    "Adam leaf tensor operand shape or element type");
+            }
+            for (size_t i = 4; i < n.inputs.size(); ++i) {
+                const auto &input = p.nodes[n.inputs[i]];
+                require(
+                    input.dtype == DType::F64 && input.shape.empty(),
+                    "Adam leaf rate or correction must be an f64 scalar");
+            }
+            for (const auto &result : n.results)
+                require(
+                    result.dtype == DType::F32 && result.shape == n.shape,
+                    "Adam leaf result shape or element type");
             continue;
         }
         if (n.op == "loop_index_f64") {
@@ -682,6 +707,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
             launch.implementation = "take";
             launch.gridX          = gridStrideBlocks(p, launch);
         }
+        if (n.op == "adam_leaf") {
+            launch.implementation = "adam_leaf";
+            launch.gridX          = gridStrideBlocks(p, launch);
+        }
         if (kernel::isCrossEntropyLabelsStage(n.op)) {
             launch.implementation = "cross_entropy_labels";
             launch.blockX         = n.op == "ce_labels_mean" ? 1 : 256;
@@ -803,7 +832,8 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 launch.implementation == "ordered_reduce" ||
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
                 launch.implementation == "cublas_f32" || launch.implementation == "take" ||
-                launch.implementation == "cross_entropy_labels",
+                launch.implementation == "cross_entropy_labels" ||
+                launch.implementation == "adam_leaf",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -824,6 +854,14 @@ void validatePlan(const Program &p, InputBindings bindings) {
                     launch.blockY == 1 && launch.gridY == 1 &&
                     launch.gridX == gridStrideBlocks(p, launch),
                 "invalid class-label loss launch geometry");
+        require(
+            (producer.op == "adam_leaf") == (launch.implementation == "adam_leaf"),
+            "Adam leaf requires its own stage");
+        if (producer.op == "adam_leaf")
+            require(
+                launch.blockX == 256 && launch.blockY == 1 && launch.gridY == 1 &&
+                    launch.gridX == gridStrideBlocks(p, launch),
+                "invalid Adam leaf launch geometry");
         if (launch.implementation == "cublas_bf16") {
             // The mixed GEMM is the one computation the compiler moves to a lower precision on its
             // own, so its refusal names the permission the node is missing instead of saying "mixed
