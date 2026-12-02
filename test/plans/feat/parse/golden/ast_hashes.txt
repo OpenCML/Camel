@@ -3586,6 +3586,7 @@ d07613028be3ae0f ok test/cases/modules/nn/lrit.cml
 ca0a11fc74de1482 ok test/cases/modules/nn/max_pool2d_window_transpose.cml
 ff4a2e595163f252 ok test/cases/modules/nn/mnist.cml
 4c7b8281282dd9da ok test/cases/modules/nn/residual_mlp.cml
+151783569aa1da25 ok test/cases/modules/nn/sgd_discrete.cml
 7fb03a9d2a9b491f ok test/cases/modules/nn/sgd_leaves_its_argument.cml
 cbe0f7d7e1bb2a3d ok test/cases/modules/nn/siamese_shared_encoder.cml
 7c2769746ff488f7 ok test/cases/modules/nn/softmax_axis_error.cml

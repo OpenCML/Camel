@@ -1583,3 +1583,13 @@ assert(text.includes('RuntimeDiag::TensorDimensionMismatch'), 'missing runtime d
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "sgd_preserves_discrete_fields"
+desc = "SGD updates float weights and preserves the original model and its exact discrete fields."
+kind = "behavior"
+case = "../../../cases/modules/nn/sgd_discrete.cml"
+args = ["--devices", "cpu", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "{ weights: [1.0, 2.0], version: -9223372036854775808, stamps: [17, -9007199254740993] }\n{ weights: [1.125, 1.75], version: -9223372036854775808, stamps: [17, -9007199254740993] }\n"
+timeout_ms = 10000

@@ -1,0 +1,16 @@
+import { sgd } from nn
+import { reshape } from tensor
+
+type Model = { weights: f32[2], version: int, stamps: i64[2] }
+
+func main() sync {
+    let weights = reshape<[2]>([1.0, 2.0] as f32[]) as f32[2]
+    let slope = reshape<[2]>([0.5, -1.0] as f32[]) as f32[2]
+    let stamps = reshape<[2]>([17, -9007199254740993] as i64[]) as i64[2]
+    let discrete = reshape<[2]>([64, 0] as i64[]) as i64[2]
+    let old: Model = { weights: weights, version: int('-9223372036854775808'), stamps: stamps }
+    let gradient: Model = { weights: slope, version: 0, stamps: discrete }
+    let next = sgd(old, gradient, -0.25)
+    println(old)
+    println(next)
+}

@@ -238,13 +238,21 @@ slot_t floatSlot(Type *type, double value) {
 
 LeafUpdate sgdLeaf(double lr) {
     return [lr](Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
-        if (!isTensorLeaf(type)) {
+        const bool tensor = isTensorLeaf(type);
+        const Array *p    = tensor ? leafTensor(in[0]) : nullptr;
+        const Array *g    = tensor ? leafTensor(in[1]) : nullptr;
+        if (tensor)
+            requireSameShape(p, g, "sgd");
+        // User gradients carry discrete fields in their original positions. Those fields have
+        // no update channel, so neither their representation nor their value changes.
+        if (camel::core::machineryTangentTypeOf(type) == nullptr) {
+            out[0] = in[0];
+            return;
+        }
+        if (!tensor) {
             out[0] = floatSlot(type, floatValue(type, in[0]) - lr * floatValue(type, in[1]));
             return;
         }
-        const Array *p = leafTensor(in[0]);
-        const Array *g = leafTensor(in[1]);
-        requireSameShape(p, g, "sgd");
         Array *next = newLike(p);
         // One step per element at the leaf's own element type, with the rate rounded to it: an f32
         // leaf keeps the f32 arithmetic it had, and an f64 leaf -- a written one or one whose type
