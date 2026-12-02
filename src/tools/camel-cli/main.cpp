@@ -884,6 +884,10 @@ int runCommand(int argc, char *argv[]) {
                         return 1;
                     }
                     const auto *program = ctx->entryProgram();
+                    // The loaded program is no root of the context: the driver holds it while it sets the
+                    // run up, and the passes hold what they are given.
+                    std::optional<camel::runtime::ProgramHold> programHold;
+                    programHold.emplace(*ctx, program);
                     if (phase::counting()) {
                         // The size of the program as the passes receive it.
                         const GraphStats stats = collectGraphStats(*program, program->root());
@@ -898,6 +902,7 @@ int runCommand(int argc, char *argv[]) {
                         ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
                         return 1;
                     }
+                    programHold.emplace(*ctx, program);
                     // What `main` returns goes to the output when its declaration asks for it: the
                     // file given with -o, else standard output for the values that join the
                     // program's output. The value is `main`'s own; the exit code comes only from
@@ -956,6 +961,10 @@ int runCommand(int argc, char *argv[]) {
                             std::cerr << std::flush;
                         },
                         nullptr);
+                    // From here the passes hold what they are given, and the pipeline's own value
+                    // is the result of each; nothing keeps the loaded program once the first pass
+                    // is past it.
+                    programHold.reset();
                     auto result = applyPassesDetailed(program, Run::resolvedPassList, ctx, os);
                     program     = result.program;
                     if (result.errored()) {

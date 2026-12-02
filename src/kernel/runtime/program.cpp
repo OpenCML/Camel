@@ -396,7 +396,6 @@ void GCGraphManager::rebuildGcRoots() {
             gcRoots_.push_back(const_cast<Program *>(program));
         }
     };
-    add(entry_);
     for (const auto *list : {&pinned_, &provisional_, &runRoots_}) {
         for (const Program *program : *list) {
             add(program);
@@ -507,6 +506,11 @@ void GCGraphManager::freeDead(
     if (!deadPrograms.empty()) {
         const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
         std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
+        if (entry_ != nullptr && dead.contains(const_cast<Program *>(entry_))) {
+            // The load's program is no root: it lives while the driver or a pass holds it, and
+            // asking for it again after it went loads it again.
+            entry_ = nullptr;
+        }
         for (Program *program : deadPrograms) {
             freeProgram(program);
         }
