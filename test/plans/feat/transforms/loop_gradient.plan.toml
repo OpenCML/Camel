@@ -185,7 +185,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion construct=\"mutually recursive calls\""]
-expect_output_contains = ["call each other", "recursion_refused_mutual.cml:11:"]
+expect_output_contains = ["call each other", "recursion_refused_mutual.cml:7:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -285,5 +285,17 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["(36.0, 36.0)", "(1.5, -0.75)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.same_name_callees"
+desc = "Two functions of one name, the unary one calling the binary one and the binary one calling itself past a multiplication: a callee is the graph its id names, so each call finds its own cut and the gradient of x * x^3 at 2 is 32."
+kind = "behavior"
+case = "../../../cases/compile/transforms/same_name_callees.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["(16.0, 32.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

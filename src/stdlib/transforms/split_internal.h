@@ -347,7 +347,7 @@ struct Half {
     /// pair-answering callee inside one is refused by name rather than answered with a graph that
     /// does not exist. The value half answers such a call with the callee's **forward half**, so it
     /// needs that graph's id and its answer type before either is built.
-    const std::unordered_map<const rt::GCGraph *, CutMember> *calleeCuts = nullptr;
+    const std::unordered_map<GraphId, CutMember> *calleeCuts = nullptr;
     /// How this half builds the branch whose Join it meets: set by the cut that knows the branch's
     /// plan and the residual enum. Unset, a branch is refused at the node as it always was.
     std::function<bool(gc_node_ref_t, SplitGraph &)> branchHook;
@@ -433,7 +433,7 @@ struct Half {
         const rt::Program *programGraph, bool tangentHalf,
         const std::vector<Residual> *crossing                            = nullptr,
         const std::unordered_map<gc_node_ref_t, size_t> *crossingIndexOf = nullptr,
-        const std::unordered_map<const rt::GCGraph *, CutMember> *cuts   = nullptr)
+        const std::unordered_map<GraphId, CutMember> *cuts   = nullptr)
         : draft(memberDraft), source(sourceGraph), program(programGraph), tangent(tangentHalf),
           residuals(crossing), residualIndexOf(crossingIndexOf), calleeCuts(cuts) {
         const std::span<const gc_node_ref_t> ports = source->normPorts();
@@ -1141,20 +1141,8 @@ struct Half {
                 const auto *calleeGraph = calleeOf(ref);
                 CutMember nested;
                 if (calleeCuts != nullptr && calleeGraph != nullptr) {
-                    auto known = calleeCuts->find(calleeGraph);
-                    if (known == calleeCuts->end()) {
-                        // The graph being cut reaches itself through the program's table, which may
-                        // hold another object for the same graph than the one in hand: a callee is
-                        // the same function when it is the same lift of the same graph.
-                        known = std::find_if(
-                            calleeCuts->begin(),
-                            calleeCuts->end(),
-                            [calleeGraph](const auto &entry) {
-                                return entry.first->id() == calleeGraph->id() ||
-                                       (entry.first->name() == calleeGraph->name() &&
-                                        entry.first->liftedFrom() == calleeGraph->liftedFrom());
-                            });
-                    }
+                    // A callee is the function its id names: the table is keyed by it.
+                    const auto known = calleeCuts->find(calleeGraph->id());
                     if (known != calleeCuts->end()) {
                         nested = known->second;
                     }

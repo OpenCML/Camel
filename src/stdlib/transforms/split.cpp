@@ -2556,12 +2556,12 @@ SplitGraph cutBranchGraph(
     const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
     // The function being cut is a callee of its own body: a call of it inside an arm is a call of
     // the forward half under construction, whose answer is this half's own exit type.
-    std::unordered_map<const rt::GCGraph *, CutMember> armCalleeCuts;
+    std::unordered_map<GraphId, CutMember> armCalleeCuts;
     {
         CutMember self;
         self.forwardId = forwardId;
         self.answer    = branchHalves.forward->exitType();
-        armCalleeCuts.emplace(function, self);
+        armCalleeCuts.emplace(function->id(), self);
     }
     {
         // The forward half: the value parameters in, (the value the arm yields, the residuals) out.
@@ -3533,7 +3533,7 @@ SplitGraph buildSplitGraph(
     // self-call names the graph this very build is writing. The table lives only for the length of
     // one transform call: it is not part of any graph and nothing in the core knows about it
     // (the same shape `jvp` uses for its own recursion).
-    std::unordered_map<const rt::GCGraph *, CutMember> calleeCuts;
+    std::unordered_map<GraphId, CutMember> calleeCuts;
     // **The programs whose graphs this build stands on.** A nested build's two halves are graphs
     // its own program owns, so adopting that program brings them. One entry per direct callee cut,
     // in the order they were taken and without repeats: `Program::adoptMissing` binds what the
@@ -3557,12 +3557,12 @@ SplitGraph buildSplitGraph(
         CutMember self;
         self.forwardId = forwardId;
         self.answer    = halves.forward->exitType();
-        calleeCuts.emplace(function, self);
+        calleeCuts.emplace(function->id(), self);
     }
     std::vector<const rt::GCGraph *> pending{function};
     for (size_t at = 0; at < pending.size(); ++at) {
         for (const auto *callee : pairCalleesOnValueChain(*pending[at], program)) {
-            if (callee == nullptr || calleeCuts.find(callee) != calleeCuts.end()) {
+            if (callee == nullptr || calleeCuts.find(callee->id()) != calleeCuts.end()) {
                 continue;
             }
             if (callee->funcType() == nullptr) {
@@ -3611,7 +3611,7 @@ SplitGraph buildSplitGraph(
             // a function whose graph is not in the program's graph table" was the symptom of it not
             // doing so). `test/cases/runtime/adopt_chain/split_three_calls.cml` is the case that
             // shows it.
-            calleeCuts.emplace(callee, member);
+            calleeCuts.emplace(callee->id(), member);
             // The callee's cut itself: what that program took travels with it.
             remember(nested);
             pending.push_back(callee);

@@ -690,6 +690,12 @@ JvpGraph buildJvpGraphInGroup(
         group.reserve("jvp_of_" + std::string(name), "jvp_of_" + std::string(name));
     LiftState state(context, program, group, os);
     JvpGraph refusal;
+    // The graph being lifted is the one its own calls name: filed under its key before the body is
+    // read, so a call of the function inside it is a call of this member and not a second lift.
+    const bool filedSelf = rt::isValid(self);
+    if (filedSelf) {
+        state.callees.emplace(calleeKey(self, movingCaptures ? kMovingCaptures : 0U), member);
+    }
     // A function that declares `#vjp(rule)` has the derivative its rule gives, wherever it is
     // differentiated: as a callee (`reverseStubOf`) and as the function asked for, which is lifted
     // to the same pair of calls. Its body is never differentiated in its place.
@@ -708,7 +714,7 @@ JvpGraph buildJvpGraphInGroup(
     }
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
     // the order they were first called. A function called twice is one entry.
-    os << "REINTERP jvp callees=" << state.callees.size() << '\n';
+    os << "REINTERP jvp callees=" << (state.callees.size() - (filedSelf ? 1 : 0)) << '\n';
     group.encode();
     const auto *made = group.encoded(member);
     return JvpGraph{
