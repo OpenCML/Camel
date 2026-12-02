@@ -572,3 +572,10 @@ db7d934528   10-21   0.666         66.6
 - **验收读数（决策者点）**：`each for n in 1 .. 20001 do collatz_steps(n, 0)`、`-t 8` ⇒ `[taskflow] each 'main' at origin 8576: 20000 of 20000 round(s) started, 32 block(s), collect`；**`-t 1` 是 `4 block(s)` 不是 1 块**——`blocks = workers*4` 取上限、单线程串行跑完 ⇒ 论文别写"单线程不分块"。
 - **`each` 改写用例（车 30，`lane/prl-cases-to-each @ 1548b51eb4`）**：12 文件 `+43/−60`，7 benchmark + 3 core 用例 + README + golden（10 增 10 删）。判据①：`each` 版 `-t 8` 七例全正 **2.02/2.12/4.55/3.46/4.23/2.62/2.44×**（繁忙主机 load 48.1–49.5，**只表内可比、绝对秒数不可引**）；判据②：7 例 stdout+stderr 逐字节相同、3 例只差墙钟行；判据③：旧判据"加速不低于改写前"作废（改写前是本来就并行的 `map`，旧基准量的是旧调度器）。`map_result_order` **回退为 `map` 拼写**（元素函数过 `->reduce<func …>` ⇒ 足迹 `unnamed` ⇒ `each` 只能按程序序跑），golden 该行恢复 `7f217ca1ac8b5be0`。
 - **`fanout_all` 形状读数**：8e6 上 flows 63 → **384**（`-t 28/-t 8/-t 1` 三者相同），而 `offered/taken` 仍 **0/0** ⇒ **handoff 路径本身不启动，不是被深度上限挡住**；`task_graphs` 不是深度计数器（它在 `taskflow.cpp:1693` 与 `:3517` 递增，63/15/0 = 2^6−1/2^4−1/2^0−1 只是相关），且 `task_graph_budget_left` 打印满额而 `takeTaskGraphBudget()` 只有一个消费者（`:1636`）⇒ fork 预算从未被扣。
+
+## 2026-12-02（晨）：判据放宽——两条互相独立的自递归调用值得起任务图
+
+- 枝 `lane/prl-mergesort-worthy-task @ 28fb13e211`（基 35230f92b3，单笔 2 文件 +140/−4），合 **e75956c4c5e2**、新尖 **1ebb86047c7c**（读数 9 plan、0 red、0 new）。判据（原则 229/231）：**两条结果互不相喂的自递归调用、各接到参数上切下来的 `:op/slice_sub` 值**，两半之间那条只记语句顺序的 `Sync` 边从项图去掉；**标量递归仍判轻**（`fib` `task_graphs=0`）、深度上限未动（`fork_ceiling=6`）。
+- 老案例 `merge_sort.cml` 1e8：`task_graphs` **0 → 63**、`offered/taken` 2/1 → 0/0、`fork calls` 2 → 0、`cpu/wall` 0.99 → 2.01；`own` 中位 **6.73 → 2.20 s（自身 3.06×）**，同窗对 `fvm -t 1` **3.04×**（6.69/2.20）、`nvm -t 1` 3.03×、最好 3.36×；夹具 `merge_sort_blocks_timed` **2.96×**（改前同口径 2.43×，未回退）；`fib` 30 own 0.1028 对 fvm 0.0970（5.9%）。
+- **4.24× 旧的 9.03 s 分母不可搬进新树**：本窗串行参照 6.66–6.69（串行路径自己快 26%）⇒ 只比绝对时间（2.20 对 10-14 的 2.13、差 3.3%）。开毒 **300/300 正确**、`-AsMerge 872/543/0`。
+- 读数页 `internal/reports/2026-12-02-merge-sort-threaded-criterion.cn.md`（127 行，含"仍判轻的六类"与 `taskflow.cpp` 行号）；既有缺陷页 `…prl-flow-cost-on-pure-camel-divide-and-conquer.cn.md`（`merge_sort_pure` 287.02 vs 281.76 两侧 63 图；`interpreters` 1→29、`wait_ms` 0.1→6942.4 而 8e6 只占 wall 2.4%）。

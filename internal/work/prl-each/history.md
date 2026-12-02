@@ -33,3 +33,8 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 - 读数：`loops` 计划 `-Backends all` 163/163（新 case 四后端全 PASS，`without_state` 33.17/29.36/27.36/44.95 ms）；`benchmarks` 23/23；`feat/linear` 1053 里 3 红全是既有红；与 `foreach` 对跑逐值相同（nvm/fvm/jit 三后端 `[1,2,3]`）；金行 `e83c78fc9b0ea6af ok test/cases/loops/without_state.cml`；`snapshot` 5086 files / 0 not in snapshot；`-AsMerge @ 6e59a5c4c4` 5259 / 2940 pass / 1 fail（唯一红 = `transpose_loop_escape…nvm`）。
 - **文档本来就写好了这条**：`docs/language/06_expressions.md` 6.8.6 早有"不写状态：循环的值是 `void`"与 `loop for x in [1,2,3] do println(x)` 的例子——**是解析器落后于文档**，所以这枝只补了生成的语法块（`check-grammar.mjs --write`，否则 `parse.frontend.grammar.reference_in_step` 会红）与 01 引言那一句。
 - 待办：`each`-void 诊断的 `help` 改回字面 `loop for x in xs do println(x)`（`lane/prl-each-help-loop-for`，要在车 14 进尖之后开枝）。
+## 2026-12-02（晨）：`each` 串行开销 A 落尖、B1 交接
+
+- **A 落尖**（枝 `lane/prl-each-serial-overhead @ 46eae0c529`，合 `e2f77bdab162`，读数 8 plan、0 red、0 new）：把 `each` 每轮的机械开销降下来，`map_light` `-t 1` each/map = **1.52–1.55×**（145 对 94 ms）。
+- **B1**（枝 `lane/prl-each-serial-overhead-b`，尖 **`7907b02270`**）：每轮机械 **147 → 120 ns（−18%）**、每算子节点 **50 → 31 ns（−38%）**，`map_light -t 1` 降到 **1.21–1.24×**，`-t 8` each 48–51 对 map 62–69 ms（更快、5 次 md5 全同）。**自我更正一条**：`step.hasRows` 原用 `refProducedAt|refTakesAt`，而 `applyRefEntryForNode` 走 `refActionsAt(position)`（计数句柄 retain/give-back）——用错表会在"有行但两张旧表都为 0"处静默跳掉计数调整；已改成 `!plan->shared->refActionsAt(position).empty()`、与早退条件逐字同源。
+- `C-1202-29` 仍是既有缺陷：`k2` poison `-t 8` 20/20 挂、无 poison 5/5 正确；`map_light` **仍未改回 `each`**（要等 ≤1.05× 且 `C-1202-29` 绿）。B2 只做设计 + 一次 ~20 行原型测量。
