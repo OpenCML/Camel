@@ -87,6 +87,8 @@ void dumpPredecessors(
         std::vector<gc_node_ref_t> nodes(
             graph->execPlan().topo.begin(), graph->execPlan().topo.end());
         std::sort(nodes.begin(), nodes.end());
+        // A branch stands twice in the plan, and is one node that runs.
+        nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
         // The nodes that run come from the plan (`execPlan().topo`, section 13); the name is the
         // face's answer.
         os << "# graph " << graph->view().name() << "\n";

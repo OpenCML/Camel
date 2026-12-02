@@ -1170,7 +1170,16 @@ class CmlPrinter {
             }
         }
 
-        const auto &planTopo = graph->execPlan().topo;
+        // A branch stands twice in the plan, where its arm is chosen and where the arms meet: it is
+        // one statement of the program, written where its value is made.
+        const auto &plan = graph->execPlan();
+        std::vector<gc_node_ref_t> planTopo;
+        planTopo.reserve(plan.topo.size());
+        for (size_t at = 0; at < plan.topo.size(); ++at) {
+            if (plan.step[at] != camel::runtime::ExecStep::BranchHead) {
+                planTopo.push_back(plan.topo[at]);
+            }
+        }
         buildTopo(planTopo);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
@@ -2900,7 +2909,6 @@ class CmlPrinter {
         switch (node->kind) {
         case camel::runtime::GCNodeKind::Port:
         case camel::runtime::GCNodeKind::Gate:
-        case camel::runtime::GCNodeKind::Brch:
             return;
         case camel::runtime::GCNodeKind::Oper: {
             const auto *body           = graph_->nodeBodyAs<camel::runtime::GCOperBody>(ref);

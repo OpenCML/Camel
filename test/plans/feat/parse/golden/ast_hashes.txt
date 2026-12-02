@@ -605,7 +605,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-133a40ec49d70fe0 ok src/stdlib/graph.cml
+bce8b6e8d935b013 ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -4505,7 +4505,7 @@ de8733b030c363a7 ok test/cases/opt/generic/arm_tail_gate.cml
 ea156fbbc16120c7 ok test/cases/opt/generic/arm_tail_gate_regions.cml
 4426171c2504d695 ok test/cases/opt/generic/arms_laid_out_whole.cml
 26a24ebf0e82739a ok test/cases/opt/generic/arms_laid_out_whole_tensor.cml
-08f6fe799025351f ok test/cases/opt/generic/broken_branch.cml
+b87fa0b527be9b80 ok test/cases/opt/generic/broken_branch.cml
 9d5f1bd921d29418 ok test/cases/opt/generic/broken_graph.cml
 62e07126b5f3571e ok test/cases/opt/generic/budget_bound.cml
 e6bf06e362e63aab ok test/cases/opt/generic/concat_chain.cml
