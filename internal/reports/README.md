@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：500 页（`<日期>-<主题>.cn.md`）
+## 索引：501 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -42,6 +42,7 @@
 | 2026-12-02 | [`2026-12-02-safepoint-quiescence-lock.cn`](2026-12-02-safepoint-quiescence-lock.cn.md) — prl 的安全点等待：`sys` 时间是"锁内等静止"，不是编译/解释器的重复工作 |
 | 2026-12-02 | [`2026-12-02-ssa-lowering-class-inventory.cn`](2026-12-02-ssa-lowering-class-inventory.cn.md) — `--lowering ssa` 全语料按类的拒绝计数（D-1202-045 ①） |
 | 2026-12-02 | [`2026-12-02-ssa-refusal-list.cn`](2026-12-02-ssa-refusal-list.cn.md) — `--lowering ssa` 的拒绝名单（12-02） |
+| 2026-12-02 | [`2026-12-02-time-phases-entries.cn`](2026-12-02-time-phases-entries.cn.md) — `--time-phases` 报告里两种行怎么读：`module-load` 与 `pass-commit` |
 | 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
 | 2026-12-02 | [`2026-12-02-vjp-migration-failures.cn`](2026-12-02-vjp-migration-failures.cn.md) — 把语料导到 `vjp` 库：机械改导入 + 五项检查的失败清单 |
 | 2026-12-02 | [`2026-12-02-vjp-transform-74.cn`](2026-12-02-vjp-transform-74.cn.md) — 类别 2：74 条图结构失败，按变换自己打的 cause 分组 |
