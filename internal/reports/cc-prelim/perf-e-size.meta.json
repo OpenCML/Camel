@@ -1,7 +1,7 @@
 {
   "csv": "perf-e-size.csv",
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
-  "producedFor": "internal/reports/cc-prelim (this file now holds two slots of one binary: the afternoon paper points and the night slot that filled two widths and the jit cell; nothing is spliced across trees)",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
   "units": "seconds (program self-reported train_ns)",
   "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
   "binary_sha256_16": "19aabcb365984cc8",
@@ -14,9 +14,7 @@
     "n=32, n=128": "the 13:44 deadline cut this run before the two narrow widths; they were not reached, and no value is estimated for them"
   },
   "sources": [
-    "D:\\Temp\\2026-12-02-perf-e-size-window.cn.md sec.0-2 (04:41:16 -> 04:51:12)",
-    "D:/Temp/2026-12-02-night/e-size-32-128.csv",
-    "D:/Temp/2026-12-02-night/e-size-256-jit.csv"
+    "D:\\Temp\\2026-12-02-perf-e-size-window.cn.md sec.0-2 (04:41:16 -> 04:51:12)"
   ],
   "window": "2026-12-02 04:41:16 -> 04:51:12, cores 0-15 (mask 0xffff), -t 16, pytorch OMP/MKL 16, gate load 16.5 % (~4.6/28 threads), other camel 0, per-row cpu% 3.7-31.4 %",
   "timing": "one time::timed span around all 8000 training steps per run, in seconds; medians of 3 runs per cell; the reading page prints min/median/max and says the three back ends are not separable on this machine",
@@ -35,6 +33,16 @@
     "std::jit": "the JIT-enabled bytecode VM of that tree",
     "pytorch": "torch 2.14.1+cu130, cpu, float32, eager, OMP_NUM_THREADS=16 and MKL_NUM_THREADS=16"
   },
+  "window_flag": "prelim-not-quiet",
+  "pin": "28d89986de",
+  "pin_note": "the paper's pin; this binary predates it, because no build at the pin existed in this slot -- the six widths are to be taken again on the frozen tip",
+  "note": "taken outside a quiet window at 2026-12-02T05:45:05.309Z; the load samples above are the driver's own per-row readings",
+  "single_run_cell": "jit at n=256 is one run, not a median: the deadline stopped the remaining repetitions",
+  "discarded_first_attempt": "the first attempt (13:10) landed 8 rows while another size sweep ran at the same time -- cpu_after read 91.3 % at 13:11:01 and the node VM read 43.29 s where the same binary read 35.75 s at 04:41 -- so those rows were discarded and none of them is in this file; the raw file is kept as evidence at D:\\Temp\\2026-12-02-e-size-pre.csv",
+  "against_the_quiet_window": "n=1024: nvm 43.46 vs 35.75 s (+21 %), fvm 38.46 vs 38.10 (+1 %), jit 40.51 vs 39.36 (+3 %); n=64: nvm 22.66 vs 17.24 (+31 %), fvm 19.34 vs 18.13 (+7 %), jit 19.35 vs 17.37 (+11 %); pytorch 5.96 vs 5.35 and 2.42 vs 2.26. The node VM is the one column that reads slower here, so this window was not quiet enough for its absolute seconds",
+  "load_samples": "per-row cpu_before/cpu_after 12.6-66.3 %; gate busy 33.8 % at the start, limit 71 %",
+  "other_camel_at_start": "0 (gate idle_camel true)",
+  "cpp_compiler_note": "this program cannot run on the C++ back end at all (it refuses a tensor graph), so the column has no readings; if it ever gets them, they must be built with g++ and the same options as the performance matrix, never with another compiler",
   "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
   "machine_facts": {
     "cpu": "Intel(R) Core(TM) i7-14700K",
@@ -48,9 +56,5 @@
     "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
   },
   "reps": "not recorded in the reading that filled these cells (2026-12-02 04:41-04:51)",
-  "take": "not recorded in that reading; the freeze night writes both",
-  "load_samples": "per-row cpu_before/cpu_after 12.6-66.3 %; gate busy 33.8 % at the start, limit 71 %",
-  "other_camel_at_start": "0 (gate idle_camel true)",
-  "pin": "28d89986de",
-  "pin_note": "the paper's pin; this binary predates it, because no build at the pin existed in this slot -- the six widths are to be taken again on the frozen tip"
+  "take": "not recorded in that reading; the freeze night writes both"
 }

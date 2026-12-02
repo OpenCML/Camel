@@ -1,0 +1,16 @@
+{
+  "csv": "perf-cores-raw-0e32202727.csv",
+  "what": "the raw cells behind perf-cores.csv, before the speed-up conversion, so the conversion side does not have to reconstruct them",
+  "units": "milliseconds, --timeit interval elapsed (the process start is outside the interval)",
+  "rows": 5,
+  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "binary": "camel.exe sha256_16 243c52618bbb34f8, build-info revision 0e32202727057cc1a68fc3a601f3895aa87c06b3, dirty false, Release",
+  "backend_and_tier": "std::prl at -t 1/2/4/8/16, plus the std::fvm -t 1 leg",
+  "machine_and_window": "workstation; 2026-12-02 04:12:48 -> 04:19:5x; cores 24-27 (mask 251658240), reps=5, 150 runs, 0 failures; max per-run load 51 % (14.3/28 threads), 0 rows over the 20-thread line",
+  "timing": "--timeit std::<pass>/1 interval elapsed, medians of 5",
+  "conversion_note": "the contract row wants a speed-up per core: per program, fvm_t1 / prl_t<cores>. These are the two cells the division needs, in the same window and the same binary",
+  "source": "D:\\Temp\\2026-12-02-paper-window-perf-cores.cn.md sec.1",
+  "implementation": {
+    "std::prl": "the parallel scheduler of that tree; -t8 and -t16 are oversubscribed on the four pinned cores"
+  }
+}
