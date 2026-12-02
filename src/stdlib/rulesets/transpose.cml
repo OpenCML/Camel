@@ -1381,6 +1381,18 @@ export rule take_stated_t::<T, X, I, E>(t: X, indices: I, extents: E) when is_fl
     take_cotangent(ct, indices, extents)
 } }
 
+// ---- the transpose of `tensor:zeros_like` ----
+//
+// `zeros_like(x)` answers the zeros of `x`'s shape and reads none of its elements, so its adjoint
+// reads none either: the cotangent of a value that does not depend on the input is the zeros of the
+// cotangent's own shape. Written as the same operator on the cotangent instead of as a shape read
+// (`zeros_of_shape(ct, shape(x))`): nothing here is derived from a tangent.
+
+/// `zeros_like(x)`'s adjoint: zeros, of the cotangent's shape.
+export rule zeros_like_t::<T>(x: T[...]) when is_float::<T>() { zeros_like(x) => func (ct: T[...]) {
+    zeros_like(ct)
+} }
+
 // ---- the transpose of `mean` over an axis ----
 //
 // `mean<axis, keepdims>(xs)` is how a program writes `tensor:mean_axis` -- the whole reduction's
