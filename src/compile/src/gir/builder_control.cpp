@@ -2552,8 +2552,6 @@ void Builder::chainStatement(node_handle_t chainEntry, node_handle_t chainExit) 
         // beside the sync edge (linkSyncStatement writes them as one pair).
         linkSyncStatement(lastSyncedNode_, chainEntry);
         lastSyncedNode_ = chainExit;
-        chainedNodes_.insert(chainEntry);
-        chainedNodes_.insert(chainExit);
     }
 }
 
@@ -3072,7 +3070,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // off a group's spelling: `x += e` writes the name exactly as `x = e` does. The
                 // target has to be the name itself for this scan to have a name to carry -- a path
                 // into a value (`v.f = e`) is the whole variable's write, which this scan is not
-                // about, and the builder's own rebuilds (`Rebuilt`, `Owned`) are not the program's
+                // about, and the builder's own rebuilds (`Rebuilt`) are not the program's
                 // writes.
                 // The name a statement of the body writes: the target itself, or -- a path (`v[i] =
                 // e`, `v.f = e`) -- the variable the path starts at. A path writes the whole
@@ -4054,8 +4052,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's
-    // destructuring is. No `:var/get` is made, and nothing of the `var`'s unit is left to read
-    // (dropCarriedVariableUnits).
+    // destructuring is. Nothing of the `var`'s unit is left to read (dropCarriedVariableUnits).
     //
     // A state the declaration built as a value is the head's phi for the name: the name
     // is rebound to what the head hands out, so every read after the loop takes that value and no

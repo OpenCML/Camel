@@ -1029,9 +1029,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor
         // changes what a body reaches.
         orderEffectsOnOneResource();
-        // Before the graphs are encoded: the reads whose value cannot be kept leave the mark
-        // that lets `acc = acc->append<v>` append in place (design principles 11.3).
-        markNonRetainingReads();
         for (ModuleUnit *unit : order) {
             UnitContext context(*this, *unit);
             try {

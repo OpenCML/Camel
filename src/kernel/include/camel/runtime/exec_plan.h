@@ -305,10 +305,8 @@ class ExecPlan {
     /// (docs/design/arrays-memory/README.cn.md 4.3.1) -------------------
     //
     // An update node is an OPER node that could reuse the storage of the value it is given: it
-    // names the in-place form of an operator and takes its array from `:var/take` of a variable's
-    // cell (Builder::pathAssignmentOf, Builder::inPlaceRebindingOf), or it names the *copying*
-    // form of an operator that has one (`v = v->append(x)`, `xs = xs->sort`, `xs[i] = v` on a
-    // value -- where a same-region local `var` is a value and not a cell). The plan decides, once,
+    // is the *copying* form of an operator that has an in-place one (`v = v->append(x)`,
+    // `xs = xs->sort`, `xs[i] = v` on a value), or an in-place form itself. The plan decides, once,
     // whether the update reuses the storage of the value it is given (StorageReuse), and every back
     // end follows: a node the plan marks Copy runs the plain form of the operator (operatorUriFor),
     // which copies; the two forms that reuse the storage run the in-place form, which asks the

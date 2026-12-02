@@ -246,8 +246,8 @@ void registerOperatorMetadata() {
     // reads an operator with no resource declaration as touching any resource it can reach
     // (NodeAccess::anyValue, ResourceClass::Unknown), so a `grad`/`with_grad` node met every
     // access of the graph it sat in. `test/cases/modules/autodiff/var_through_with_grad.cml`
-    // under `std::opt` is the smallest witness: the pair `(autodiff:with_grad, :var/after)` are
-    // two operands of one call and have no path by construction, and the commit check refused it
+    // under `std::opt` is the smallest witness: the pair of a `with_grad` node and the variable it
+    // is handed are two operands of one call and have no path by construction, and the commit check refused it
     // -- in the graph the front end wrote, not only in the one the optimizer made.
     camel::core::OperatorTable::instance().declare(
         "autodiff",

@@ -249,9 +249,7 @@ void Builder::settleStreamLinearity() {
                 const runtime::GCNodeKind kind = nodeKindOf(self);
                 // An operator's operand is not read by handing it over: the operator is known, and
                 // the stream it is given is the value of its step function -- `:stream/tee_note`
-                // reads the type of the source a tee reports and pulls nothing from it, and the
-                // store into a cell (`:var/new`) only puts it there, where its own reads are
-                // judged. No operator of the core reads elements out of a stream.
+                // reads the type of the source a tee reports and pulls nothing from it. No operator of the core reads elements out of a stream.
                 const bool operand = kind == runtime::GCNodeKind::Oper;
                 const auto note    = [&](draft_node_ref_t value, bool handed) {
                     if (value >= slots || handed) {

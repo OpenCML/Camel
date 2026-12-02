@@ -2988,8 +2988,8 @@ class Builder {
     /// declared type that is never run.
     node_handle_t unassignedValueOf(const std::string &name);
     /**
-     * `value` as a name of its own: the second name `:var/get` makes for a read out of a cell, for
-     * a value a name is bound to where there is no cell to read -- a state a loop head carries
+     * `value` as a name of its own: the second name a binding makes, for
+     * a value a name is bound to -- a state a loop head carries
      * (secondNameOfCarriedName). The value's storage is the resource (design principles 10.5), so
      * the value that has storage a write could reach leaves with its own (`:struct/copy_arr`, the
      * operator the loop rewrite already uses for a carried array); every other value, a scalar
@@ -3098,8 +3098,7 @@ class Builder {
     node_handle_t visitAssignNode(const GCT::node_ptr_t &gct);
     /// The reference to the operator that writes the cell a write names (Plain and Rebuilt: the
     /// group of one overload per type, by name, the rebuild under the prefix that says the compiler
-    /// made it; Compound: the compound group the node carries; Owned: the rebinding operator, by
-    /// id).
+    /// made it; Compound: the compound group the node carries).
     GCT::node_ptr_t makeStoreOperator(const GCT::node_ptr_t &gct);
     /// The origin of that reference: the place of the operator (the token), not of the statement.
     camel::source::origin_id_t storeOperatorOrigin(const GCT::node_ptr_t &gct);
@@ -3835,9 +3834,6 @@ class Builder {
     /// pure (`xs->append<5>` on its own line): the operation returns a new value and changes
     /// nothing, so the statement does nothing. `node` is what the statement built.
     void rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t node);
-    /// The reads of variables (`:var/get`) made in a sync block, and the nodes the sync chain
-    /// orders (reads, calls, operators and branches made in a sync block, in the order they
-    /// were made): what markNonRetainingReads needs to know about a read and its users.
     /// The last statement of the body of each graph and the node it made: the value of the
     /// body. Where that value is dropped (a body declared `: void`, the element function of
     /// `foreach`, the arm of an `if` without `else`), rejectDiscardedValue checks it as a
@@ -3884,14 +3880,6 @@ class Builder {
     static BodyKey bodyKeyOf(const DraftGraphBuilder *graph);
     /// The graph of each function written in place (a lambda), by its construction node.
     std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
-    std::vector<node_handle_t> syncedReads_;
-    std::unordered_set<node_handle_t> chainedNodes_;
-    /// Once every body is built: turns into `:var/peek` each read whose value cannot be kept by
-    /// anything but the variable, so that the read leaves the variable's sole-reference mark
-    /// set and the next `acc = acc->append<v>` still appends in place
-    /// (`out = out->append<i>; total += len(out)` in a loop stays linear). See the definition
-    /// for the conditions; a read that does not meet every one of them stays `:var/get`.
-    void markNonRetainingReads();
     /// Function graphs whose return type is not declared but taken from their body, by `GraphId`:
     /// the graph is built and dropped long before this question is asked, so its address says
     /// nothing.

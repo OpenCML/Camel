@@ -1435,7 +1435,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
                 continue;
             }
             // ... and both ends are statements whose running is the reason the place exists: a pure
-            // computation needs no place, and giving one to it is what turned a `:var/get` into a
+            // computation needs no place, and giving one to it is what turned a read of a variable into a
             // node that waits on its branch (`used_arm_exit.cml`).
             if (isPureOper(transaction, id) || isPureOper(transaction, next)) {
                 continue;
@@ -1728,7 +1728,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
 
     // Two identical expressions over an object that is changed in place are not one value: a
     // write may lie between them (`len(a)`, `a = a->append<4>`, `len(a)`). The object may be
-    // passed to the writer under this node, or be the one a variable holds (`:var/get`), which
+    // passed to the writer under this node, or be the one a variable holds, which
     // every other reference to the variable reaches. Neither expression is merged, and a
     // result that is itself written keeps its own slot.
     const auto readsVariable = [&](gc_node_ref_t id) {

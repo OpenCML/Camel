@@ -71,17 +71,6 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         if (op == nullptr) {
             return false;
         }
-        // The version edge is not a statement of its own: it reads nothing of what it is given and
-        // writes nothing, it orders the call it carries (docs/design/effects/edges.cn.md 3.1, 5.6).
-        // The effect is that call's, and it is reported by its own name when it is not run; calling
-        // the reader of a version an unexecuted statement would name an operator no program can
-        // write, which is how the warning says it looked at the position and not at the thing.
-        // `:var/after` is a well-known operator (`oper::VarAfter`), so its id is taken from the
-        // table and the declaration is recognised by the id the table answers for its URI.
-        if (camel::core::OperatorTable::instance().lookup((*op)->uri()) ==
-            camel::core::oper::VarAfter) {
-            return false;
-        }
         // A higher-order operator's accesses are the function operand's (design principles 3.3):
         // the same reading the Call case below makes of a value's type, at the
         // operand the declaration names. A value that is not there, or a type that writes no
@@ -1187,10 +1176,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
     // written), which made the warning contradict its own text and `-Werror` refuse a legal
     // program.
     //
-    // The second is a variable that kept its cell: there the read is a `:var/get` of the cell and
-    // the edge runs from the write to that read, because the store's result is the cell's new
-    // state. `needed` cannot answer this one either -- a `sync` body chains every statement into
-    // the next one's CTRL and SYNC inputs, so the walk holds a store whose result nobody reads.
+    // The second is a `sync` body, which chains every statement into the next one's CTRL and SYNC
+    // inputs: the walk `needed` stands for holds a store whose result nobody reads.
     //
     // So the value is read when any of these holds: the node computing the stored value has a user
     // other than the write; the write has a user that takes its result as a value; or the stored
@@ -1199,7 +1186,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
     // has no user to be found). A compound assignment (`+=`, `-=`, ...) computes the value it
     // stores itself, so it has no operand to ask about and the walk is its whole answer.
     const auto storedValueIsRead = [&](draft_node_ref_t writeId, GCT::AssignmentForm form) {
-        if (form != GCT::AssignmentForm::Plain && form != GCT::AssignmentForm::Owned) {
+        if (form != GCT::AssignmentForm::Plain) {
             return false;
         }
         const auto operands = draft.normInputsOf(writeId);
@@ -1214,8 +1201,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
                 }
             }
         }
-        // The write's result, taken as a value: the `:var/get` of a variable that kept its cell,
-        // and every read standing after it. Another store of the same variable is not a read --
+        // The write's result, taken as a value: every read standing after it. Another store of the same variable is not a read --
         // `t = 1; t = 2` hands the cell's state on and reads neither value -- so a store is
         // skipped.
         for (auto users : {draft.normUsersOf(writeId), draft.withUsersOf(writeId)}) {
@@ -1970,187 +1956,6 @@ void Builder::rejectNameWithoutValue(
     }
     diags_->of(SemanticDiag::FunctionNameAsValue).atOrigin(origin->origin()).commit(name, what);
     throw BuildAbortException();
-}
-
-void Builder::markNonRetainingReads() {
-    // A read `r` of a variable becomes `:var/peek`, which leaves the proof that the variable's
-    // value has no other observer standing, when the array it reads can be referred to by
-    // nothing but the variable once the users of `r` have run, and they all run before the
-    // variable can be written again. Then the next `acc = acc->append<v>` may still change the
-    // array in place: nobody can see the difference. The conditions, every one required:
-    //
-    //  1. `r` was made in a sync block, so the sync chain orders it (syncedReads_).
-    //  2. `r` is not the value of its graph (returned, the exit): that value leaves.
-    //  3. Every user of `r` is an operator node in the sync chain, declared pure (no state, so
-    //     the result is all it leaves behind), whose result type holds no reference to an
-    //     array: a number, a bool, a string or nothing (`len`, `contains`, `==`, `<`, `[]`
-    //     of an array of numbers, `format`). A call, a branch, a closure, a literal holding
-    //     the value, a `let` used later by such a node: any of them keeps `r` a `:var/get`.
-    //     Two things are read through rather than counted, and only where `r` can hand an array
-    //     out: a pure computation that stands off the chain (5.3 leaves it off, so its place in
-    //     the chain says nothing about when it runs -- its own readers are the ones that count),
-    //     and a GATE, which forwards a value into the chain without observing it and is built at
-    //     the chain's end. A value copied by value has no array to hand out, so for it every user
-    //     is counted as before.
-    //  4. No node made between `r` and its last user may write the variable: no operator
-    //     that is neither pure nor state-only (the assignments, `:op/assn_owned` among them,
-    //     effects), no call and no branch (their bodies may write it through a capture). The
-    //     chain runs the nodes in the order they were made, so the users of `r` run before any
-    //     later writer.
-    //  5. The graph has no writer outside the chain (made in a nested block that is not a
-    //     sync block), which could run between `r` and its users.
-    //
-    // Anything not covered keeps the read a `:var/get`, which clears the mark: at worst the
-    // next append copies, as it would without this. The decision is made here, once the
-    // graph is complete; the passes treat both reads alike (oper::isVariableRead).
-    auto &table              = camel::core::OperatorTable::instance();
-    const auto referenceFree = [](Type *type) {
-        return type != nullptr && (type->code() == TypeCode::String || !isGCTraced(type->code()));
-    };
-    const auto mayWrite = [&](node_handle_t node) {
-        switch (nodeKindOf(node)) {
-        case runtime::GCNodeKind::Oper: {
-            const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-            // A call a pass wrote by URI alone records no declaration here: nobody stated what it
-            // writes, so it is read as a writer, the same answer an operator with no traits gets.
-            if (op == nullptr) {
-                return true;
-            }
-            const auto traits = table.find((*op)->uri());
-            return !traits.has_value() || (!traits->pure && !traits->stateOnly);
-        }
-        case runtime::GCNodeKind::Call:
-        case runtime::GCNodeKind::Func:
-        case runtime::GCNodeKind::Brch:
-            return true;
-        default:
-            return false;
-        }
-    };
-    // Condition 5, per graph.
-    std::unordered_map<runtime::GraphTransaction *, bool> unchainedWriter;
-    const auto hasUnchainedWriter = [&](runtime::GraphTransaction *transaction) {
-        if (auto it = unchainedWriter.find(transaction); it != unchainedWriter.end()) {
-            return it->second;
-        }
-        const auto &draft = transaction->graph();
-        bool found        = false;
-        for (draft_node_ref_t id = 0; !found && id < draft.nodeSlotCount(); ++id) {
-            if (draft.alive(id)) {
-                node_handle_t node = draft.ref(id);
-                found              = mayWrite(node) && !chainedNodes_.contains(node);
-            }
-        }
-        return unchainedWriter[transaction] = found;
-    };
-    const oper_group_ptr_t peekGroup = internalOperatorGroup(camel::core::oper::VarPeek);
-    const std::vector<StaticArg> statics(1);
-
-    for (node_handle_t read : syncedReads_) {
-        // A synced read names the graph it was made in, and that graph is handed over when its body
-        // is complete and released with its builder: `nodeTransactionOf` would then assert that the
-        // read has an owner (builder_support.h, `nodeGraphOf`). Nothing is left to mark in a graph
-        // that is gone, so such a read is skipped instead -- and it is skipped for the graph the
-        // read was made in, not for whichever graph the allocator put at its address since.
-        auto *owner = DraftGraphBuilder::fromRef(read);
-        if (owner == nullptr) {
-            continue;
-        }
-        runtime::GraphTransaction *transaction = &owner->transaction();
-        const auto &draft                      = transaction->graph();
-        const draft_node_ref_t id              = nodeIdOf(read);
-        if (!draft.alive(id) || id == draft.exitNode() || id == draft.outputNode() ||
-            id == draft.returnNode()) {
-            continue; // condition 2
-        }
-        draft_node_ref_t lastUser = id;
-        bool keeps                = false;
-        size_t users              = 0;
-        // The nodes that decide the read: the nodes reading it, and -- through a pure computation
-        // that reads it -- the nodes reading that computation, because such a node runs when its
-        // own readers need it and its result is consumed where they are (design principles 3.1;
-        // edges.cn.md 5.3 keeps a pure infallible computation off the chain, so standing off the
-        // chain says nothing about when it runs). Both are walked so that condition 4 counts the
-        // last reader of the *result*, not the last node that happens to name the read: a `len`
-        // read by a `println` written after the next append is consumed after it.
-        //
-        // What a node reached this way can do is order, not observe: a reader of a computation
-        // that hands out no reference cannot hold the array, so it decides nothing here, and a
-        // GATE forwards a value into the block's chain without observing it -- `closeChainOver`
-        // builds it at the chain's end, so counting it would place the last reader after every
-        // writer in the block. A node that reads the array itself is the one that decides it, and
-        // only a pure computation is not an observer.
-        //
-        // All of this is about a value that can hand an array out. A value copied by value has
-        // nothing to hand out, and there the read keeps the form it always had.
-        const bool handsOutReference = !referenceFree(nodeTypeOf(read));
-        std::vector<std::pair<draft_node_ref_t, bool>> pending;
-        for (auto inputs : {normUsersOf(read), withUsersOf(read)}) {
-            for (draft_node_ref_t userId : inputs) {
-                pending.emplace_back(userId, false);
-            }
-        }
-        std::vector<draft_node_ref_t> seen;
-        while (!pending.empty() && !keeps) {
-            const auto [userId, reached] = pending.back();
-            pending.pop_back();
-            if (std::ranges::find(seen, userId) != seen.end()) {
-                continue;
-            }
-            seen.push_back(userId);
-            node_handle_t user = draft.ref(userId);
-            if (handsOutReference && nodeIsKind(user, runtime::GCNodeKind::Gate)) {
-                for (auto inputs : {normUsersOf(user), withUsersOf(user)}) {
-                    for (draft_node_ref_t next : inputs) {
-                        pending.emplace_back(next, true);
-                    }
-                }
-                continue;
-            }
-            ++users;
-            lastUser               = std::max(lastUser, userId);
-            // A call a pass wrote by URI alone records no declaration here, so it is not known
-            // to be a pure computation: the value stays kept, the same answer an operator whose
-            // record states an effect gets (`nodeKeepsItsInput` reads it that way too).
-            const oper_idx_ptr_t *userOp =
-                nodeIsKind(user, runtime::GCNodeKind::Oper) ? nodeGraphOf(user)->operTarget(user)
-                                                            : nullptr;
-            const bool computation =
-                userOp != nullptr &&
-                table.effectOf((*userOp)->uri()) == camel::core::sem::Effect::Pure &&
-                referenceFree(nodeTypeOf(user));
-            if (!computation) {
-                keeps = keeps || !reached; // condition 3: a node reading the array itself
-                continue;
-            }
-            if (chainedNodes_.contains(user)) {
-                continue; // a pure computation the chain holds: it runs where it stands
-            }
-            if (!handsOutReference) {
-                keeps = true; // condition 3, as it always was for a value copied by value
-                continue;
-            }
-            for (auto inputs : {normUsersOf(user), withUsersOf(user)}) {
-                for (draft_node_ref_t next : inputs) {
-                    pending.emplace_back(next, true);
-                }
-            }
-        }
-        if (keeps || users == 0) {
-            continue;
-        }
-        for (draft_node_ref_t between = id + 1; !keeps && between < lastUser; ++between) {
-            keeps = draft.alive(between) && mayWrite(draft.ref(between)); // condition 4
-        }
-        if (keeps || hasUnchainedWriter(transaction)) {
-            continue;
-        }
-        node_handle_t cell = draft.ref(normInputsOf(read).front());
-        const auto peek    = peekGroup->resolve({}, {nodeTypeOf(cell)}, statics);
-        GUARD(peek.has_value(), "__var_peek__ rejected a variable.");
-        nodeGraphOf(read)->retargetOperNode(read, peekGroup, *peek);
-    }
-    syncedReads_.clear();
 }
 
 void Builder::rejectDiscardedValue(BodyKey body) {

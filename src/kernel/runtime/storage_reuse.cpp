@@ -136,9 +136,8 @@ void dumpStorageReuse(
             }
             const std::string_view uri                  = body->uri();
             const std::optional<std::string_view> plain = table.plainForm(uri);
-            // The shapes an update node has. The in-place form of an operator: the plan
-            // decided it, because its array comes from a cell's `:var/take`. The loop-state append:
-            // no cell and no decision, recognized by the id the table fixes for it and not by its
+            // The shapes an update node has. The in-place form of an operator: it asks
+            // the array at run time. The loop-state append: no decision, recognized by the id the table fixes for it and not by its
             // URI's spelling. And the *copying* form of an operator that has an in-place form --
             // `v = v->append(x)` on an array the compiler did not hand over, or one it could not
             // prove unshared -- which allocates the new storage and hands it back. All three are the
@@ -171,8 +170,7 @@ void dumpStorageReuse(
             const StorageReuse decided = index < plan.storageReuseAt.size()
                                              ? plan.storageReuseAt[index]
                                              : StorageReuse::None;
-            // An in-place form the plan decided nothing about is one whose array did not come from
-            // a cell's own `:var/take`. The back end still runs the in-place form the node names,
+            // An in-place form the plan decided nothing about: the back end still runs the in-place form the node names,
             // and that form asks the array at run time (Array::canWriteInPlace), which is the
             // `by-count` reading. The loop-state append asks the array by construction, and so does
             // an operator that declared it reuses an operand: the plan has no cell to read a

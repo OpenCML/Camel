@@ -523,7 +523,6 @@ GCT::node_ptr_t Builder::makeStoreOperator(const GCT::node_ptr_t &gct) {
     //    made and cost readers a prefix judgement of their own.
     //  - `op=`: the compound group, whose overload set is what says whether the write is defined
     //    for these types (the node carries it, see AssignmentForm::Compound).
-    //  - the rebinding to an in-place operator's result: that operator, by id.
     GCT::node_ptr_t dref = nullptr;
     switch (gct->assignmentForm()) {
     case GCT::AssignmentForm::Compound:
@@ -535,9 +534,6 @@ GCT::node_ptr_t Builder::makeStoreOperator(const GCT::node_ptr_t &gct) {
         // group `=` names, and `core::kAssignmentGroup` is where the name is stated. The bare name
         // resolves to that same group; a `$builtin::` prefix would only mark a name the compiler made.
         dref = tree_->makeDRef(std::string(camel::core::kAssignmentGroup));
-        break;
-    case GCT::AssignmentForm::Owned:
-        dref = internalOperatorDref(camel::core::oper::AssnOwned);
         break;
     }
     dref->setOrigin(storeOperatorOrigin(gct));

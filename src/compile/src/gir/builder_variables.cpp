@@ -106,11 +106,11 @@ node_handle_t Builder::variableOperator(camel::core::OperId oper, node_handle_t 
     if (!op.has_value()) {
         // ASSERT is an empty statement under NDEBUG, so the line below dereferenced an empty
         // optional and this was a segfault. The reading says which operand and what
-        // node it is: a variable operator needs a version that carries a value, and `void` is not
+        // node it is: an operator here needs a version that carries a value, and `void` is not
         // one.
         throw std::runtime_error(
             std::format(
-                "a variable operator got an operand with no value type: `:var/get` needs a version "
+                "an operator got an operand with no value type: it needs a version "
                 "that carries a value, and the node it was given is a node of kind {} with none",
                 static_cast<int>(nodeKindOf(input))));
     }
@@ -121,9 +121,7 @@ node_handle_t Builder::variableOperator(camel::core::OperId oper, node_handle_t 
 }
 
 node_handle_t Builder::secondNameOf(node_handle_t value) {
-    // A name bound to a value, where there is no cell to read it out of: a `var x = <the state>`
-    // hands the state to a new cell and `:var/new` counts what it is given, but a `let` has no
-    // cell, and the name it binds has to be a read of its own -- a node of the value at this
+    // A name bound to a value: a `let` (and a `var`) binds a name that has to be a read of its own -- a node of the value at this
     // statement, not the state it was read from (design principles 10.5). Otherwise every use of
     // the name would take the state where the use stood, and `let kept = xs` followed by `xs[i] = i
     // + 1` would read the write (`Builder::valueOf`, the round's value at the place of the read).
@@ -151,8 +149,8 @@ node_handle_t Builder::secondNameOf(node_handle_t value) {
 
 node_handle_t
 Builder::secondNameOfCarriedName(const GCT::node_ptr_t &initializer, node_handle_t value) {
-    // A `var x = <the state>` hands the state to a new cell, and `:var/new` counts what it is
-    // given; a `let` has no cell, so the read itself is where the count has to be made.
+    // A `var x = <the state>` is a name of the state, so the read itself is where the count has to
+    // be made.
     if (initializer == nullptr || initializer->type() != GCT::NodeKind::DREF ||
         initializer->size() != 0) {
         return value;

@@ -1105,8 +1105,8 @@ slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
         if (writtenInPlace(handle, node, in, "graph.touches_variable")) {
             return toSlot<Bool>(true);
         }
-        // A read of a cell is an operation that declares an access to a variable (`:var/get`): its
-        // value is what the cell holds when it runs, which a write between two runs changes.
+        // A read of a cell is an operation that declares an access to a variable: its value is what
+        // the cell holds when it runs, which a write between two runs changes.
         camel::core::OperId oper = camel::core::kNoOper;
         if (frozen == nullptr) {
             const auto *header = node.draft().header(in);

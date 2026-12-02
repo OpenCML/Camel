@@ -3183,7 +3183,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     if (synced_ && chainStatement) {
         linkSyncStatement(lastSyncedNode_, targetNode);
         lastSyncedNode_ = targetNode;
-        chainedNodes_.insert(targetNode);
     }
     if (packedCall) {
         // The final value of each `var` argument came back in the pack, after the result when the
@@ -3275,7 +3274,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return negation;
     }
     // What an assignment gives where a value is wanted is the value it wrote: the write's second
-    // operand, one data edge, and no `:var/get` (design principles 2.1: the value
+    // operand, one data edge (design principles 2.1: the value
     // and the version are two, and the write itself gives the version -- the cell it writes
     // into). Written as a statement, or where the position wants no value at all (the last
     // statement of a `: void` body), the write stands for it: the write is what the statement

@@ -379,7 +379,7 @@ template <typename T> inline data_ptr_t makeDataFromLiteral(const T &value) {
 /**
  * The value a generator's state slot of this type holds before anything is written into it.
  *
- * A generator body's every local is a cell with a type and no value yet (`:var/new/empty`): what it
+ * A generator body's every local is a name with a type and no value yet: what it
  * holds is written where its declaration stands, which may be a later pull. The state the machine
  * hands from one pull to the next is a value, and a value has no "nothing written yet", so the slot
  * starts at this value instead. It is never observed: reading a local before its declaration is

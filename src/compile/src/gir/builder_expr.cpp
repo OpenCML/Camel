@@ -514,8 +514,8 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     }
     if (success && isVar) {
         // The name stands for the value it was given: the declaration the reads take, and the entry
-        // a write replaces. The type the entry keeps is the type the cell would have held, which is
-        // `:var/new`'s value type, so a later write enters it as a store into that cell did.
+        // a write replaces. The type the entry keeps is the type the cell would have held, which a
+        // later write enters its value as.
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
         const SsaEnv::decl_key_t declared =
             ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
@@ -1505,7 +1505,6 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     if (synced_ && camel::runtime::castMayFault(targetType, sourceType)) {
         linkSyncStatement(lastSyncedNode_, castNode);
         lastSyncedNode_ = castNode;
-        chainedNodes_.insert(castNode);
     }
     LEAVE("CAST");
     return castNode;

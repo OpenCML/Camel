@@ -909,14 +909,6 @@ slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(arr);
 }
 
-// The in-place form of `append` (OperatorTable::setInPlaceForm): the array is the one
-// :var/take handed the call, which no one else refers to, so it may take the element in place.
-// When its storage cannot be written in place (an array of references, a view, a block
-// someone else holds) it copies exactly like `append`; the result is the same either way.
-slot_t __append_in_place_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return __append_owned_arr__(with, norm, ctx);
-}
-
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // "Equals" is the `==` of the element type: by content for arrays, tuples and structs,
     // as numbers for floats (design principles 4.2).

@@ -540,15 +540,15 @@ Errors are printed on stdout, after any program output, as a JSON array of objec
 
 ### Effect trace (`std::profile effect_trace="..."`)
 
-Giving `std::profile effect_trace="<file>"` in the pipeline makes the process append one JSON line per executed effectful operator (any operator not registered as pure or as state-only in the operator-traits registry: `println`, file I/O, the operators of `python`, assignment `:op/assn*`, including `:op/assn_append`, the statement `acc = acc->append<v>`, ...), in call order. `report=false` keeps the text report of `std::profile` out of the program's output:
+Giving `std::profile effect_trace="<file>"` in the pipeline makes the process append one JSON line per executed effectful operator (any operator not registered as pure or as state-only in the operator-traits registry: `println`, file I/O, the operators of `python`, ...), in call order. `report=false` keeps the text report of `std::profile` out of the program's output:
 
     camel m.cml 'std::profile effect_trace="trace.jsonl" report=false' std::nvm
 
-Creating and reading a `var` variable (`:var/new`, `:var/get`) are state-only and emit no event; a store into one (`:op/assn*`) does:
+A `var` is a name for values: declaring, reading and writing one emit no event.
 
 ```json
 {"seq":0,"uri":":io/println","stage":"run","origin":{"file":"a.cml","line":12,"col":5},"payload_sha1":"...","payload":"string=hello|||"}
-{"seq":1,"uri":":op/assn_l","stage":"run","origin":{"file":"a.cml","line":13,"col":7},"payload_sha1":"...","payload":"var i64=(1)|i64=5|||"}
+{"seq":1,"uri":":io/println","stage":"run","origin":{"file":"a.cml","line":13,"col":5},"payload_sha1":"...","payload":"i64=5|||"}
 ```
 
 - `stage` is `macro` while `std::macro` evaluates a call ahead of time and `run` otherwise.

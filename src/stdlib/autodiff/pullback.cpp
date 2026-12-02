@@ -1379,7 +1379,6 @@ class Backward final : public VjpBuilder {
     void visitAccs(gc_node_ref_t node);
     void visitFill(gc_node_ref_t node);
     void visitForward(gc_node_ref_t node, bool convert);
-    void checkVariableReads(const std::vector<gc_node_ref_t> &order);
     /// Refuses `node` when it is a Map or a Set of differentiable values built from an
     /// active value.
     void refuseActiveCollection(gc_node_ref_t node, Type *type);
@@ -3745,7 +3744,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     // tangent type and still be data: it is not in `differentiated_`, so nothing derived from it
     // is active and no gradient can be lost through it. Gradients only flow between active
     // values, so values derived from constants or integers need no rule and cost nothing.
-    checkVariableReads(order);
     //
     // A function value has no tangent, but a closure carries the values it captured: one that
     // captured an active value is active too, as a carrier. No gradient is ever accumulated
@@ -4010,10 +4008,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             }
             continue;
         }
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-            camel::core::oper::isVariableRead(operId(node))) {
-            continue;
-        }
         // A function passed in from outside is given: it does not depend on a parameter.
         bool active = differentiated_.contains(node) && machineryTangentTypeOf(type) != nullptr;
         active |= inputActive || inputTainted;
@@ -4211,9 +4205,6 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
     case GCNodeKind::Join:
         return "the function is chosen by a branch at run time";
     case GCNodeKind::Oper:
-        if (camel::core::oper::isVariableRead(operId(function))) {
-            return "the function is read from a variable";
-        }
         // Nothing here names the operator. Which operator computed a function value is
         // *provenance*, and a verdict read off provenance is a verdict about where the value came
         // from rather than about what it is: a sentence such as "the function is the result of
@@ -4248,122 +4239,6 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
 camel::core::OperId Backward::operId(gc_node_ref_t node) const {
     const auto payload = forward().payloadOf(node);
     return reinterpret_cast<const rt::GCOperBody *>(payload.data())->oper;
-}
-
-// Gradients do not flow through variables. A read of a variable of a differentiable type is
-// taken as a constant, which is only right when the content cannot depend on a differentiated
-// parameter. That is established here, and only for the differentiated function's own graph,
-// where a variable that comes in through a port (a `var` parameter, a captured variable) holds
-// plain data of the caller: every operation of this graph that writes the variable a value
-// depending on a parameter, or that may write it (a call, a branch arm or a closure that gets
-// the variable), must come after the read, i.e. depend on it. Everything else is refused:
-// treating such a read as a constant would give a wrong gradient without any sign of it.
-void Backward::checkVariableReads(const std::vector<gc_node_ref_t> &order) {
-    std::unordered_map<gc_node_ref_t, bool> dependsMemo;
-    // Whether a value depends on a parameter that has a tangent (the content of variables
-    // aside): the question activity analysis answers for the nodes the result depends on,
-    // asked here for a stored value, which the result need not depend on.
-    const std::function<bool(gc_node_ref_t)> dependsOnParameter = [&](gc_node_ref_t node) {
-        if (auto known = dependsMemo.find(node); known != dependsMemo.end()) {
-            return known->second;
-        }
-        dependsMemo[node] = false; // bounds the recursion; data edges have no cycle
-        Type *type        = typeOf(forwardTransaction_, node);
-        bool depends      = false;
-        if (!isCellType(type)) {
-            if (kindOf(forwardTransaction_, node) == GCNodeKind::Port) {
-                depends = machineryTangentTypeOf(type) != nullptr;
-            } else if (!(kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-                         camel::core::oper::isVariableRead(operId(node)))) {
-                for (auto inputs : {forward().normInputsOf(node), forward().withInputsOf(node)}) {
-                    for (gc_node_ref_t input : inputs) {
-                        depends = depends || dependsOnParameter(input);
-                    }
-                }
-            }
-        }
-        dependsMemo[node] = depends;
-        return depends;
-    };
-    for (gc_node_ref_t read : order) {
-        if (kindOf(forwardTransaction_, read) != GCNodeKind::Oper ||
-            !camel::core::oper::isVariableRead(operId(read)) ||
-            machineryTangentTypeOf(typeOf(forwardTransaction_, read)) == nullptr) {
-            continue;
-        }
-        if (!inPlace_) {
-            fail(
-                "a variable of a differentiable type is read in a function or branch arm that "
-                "the differentiated function calls. Gradients do not flow through variables, "
-                "and only a read in the differentiated function itself, before the variable is "
-                "written there, can be taken as a constant. Pass the value instead of the "
-                "variable");
-        }
-        gc_node_ref_t cell = forward().normInputsOf(read).front();
-        // A read of a cell takes the version it reads from -- the write that made it, whose own
-        // first input is the cell (the rule on the var version node) -- so a read written after an
-        // assignment names that assignment here, not the cell. What the checks below are about is
-        // the cell: the write it reads is one of the cell's users either way.
-        if (kindOf(forwardTransaction_, cell) == GCNodeKind::Oper &&
-            camel::core::OperatorTable::instance().isAssignment(operId(cell))) {
-            const auto written = forward().normInputsOf(cell);
-            if (!written.empty()) {
-                cell = written.front();
-            }
-        }
-        if (kindOf(forwardTransaction_, cell) != GCNodeKind::Port) {
-            fail(
-                "a variable of a differentiable type that is declared inside the differentiated "
-                "function is read there. Gradients do not flow through variables: bind the "
-                "value with let instead");
-        }
-        // Everything that depends on the read (data and control edges) runs after it.
-        std::unordered_set<gc_node_ref_t> after{read};
-        std::vector<gc_node_ref_t> work{read};
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            for (auto users :
-                 {forward().normUsersOf(node),
-                  forward().withUsersOf(node),
-                  forward().ctrlUsersOf(node),
-                  forward().syncUsersOf(node)}) {
-                for (gc_node_ref_t user : users) {
-                    if (after.insert(user).second) {
-                        work.push_back(user);
-                    }
-                }
-            }
-        }
-        for (auto users : {forward().normUsersOf(cell), forward().withUsersOf(cell)}) {
-            for (gc_node_ref_t user : users) {
-                if (after.contains(user)) {
-                    continue;
-                }
-                const bool isOper = kindOf(forwardTransaction_, user) == GCNodeKind::Oper;
-                if (isOper && camel::core::oper::isVariableRead(operId(user))) {
-                    continue;
-                }
-                if (isOper && camel::core::OperatorTable::instance().isAssignment(operId(user))) {
-                    const auto stored = forward().normInputsOf(user);
-                    if (stored.size() > 1 && !dependsOnParameter(stored[1])) {
-                        continue; // plain data: whenever it is stored, the read is a constant
-                    }
-                    fail(
-                        "a variable is read that may hold a value computed from a "
-                        "differentiated parameter (the function assigns it one, and the read "
-                        "is not ordered before that assignment). Gradients do not flow "
-                        "through variables: use the value itself, or read the variable "
-                        "before it is assigned");
-                }
-                fail(
-                    "a variable of a differentiable type is read after, or unordered with, a "
-                    "call, branch or closure of the differentiated function that receives the "
-                    "variable and may write it. Gradients do not flow through variables: read "
-                    "it before that point, or pass the value instead of the variable");
-            }
-        }
-    }
 }
 
 void Backward::visit(gc_node_ref_t node) {

@@ -51,8 +51,8 @@ std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol);
 /// that name is stated: code that spells `"__assn__"` itself is a second copy of this table.
 inline constexpr std::string_view kAssignmentGroup = "__assn__";
 
-/// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i`, `:op/assn_owned` and the
-/// compound families. The table's `kFamilyAssignment` bit is set from this one answer
+/// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i` and the compound
+/// families. The table's `kFamilyAssignment` bit is set from this one answer
 /// (`OperatorTable::internLocked`), so "is this operator a write" is asked one way, and the
 /// compiler layer asks it by calling this rather than comparing the prefix itself.
 inline bool isAssignmentUri(std::string_view uri) { return uri.starts_with(":op/assn"); }
