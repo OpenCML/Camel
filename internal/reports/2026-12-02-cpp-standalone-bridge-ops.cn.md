@@ -99,3 +99,8 @@ test/cases/compile/native/re_declaration_import.cml   re:test
 test/cases/compile/native/sim_declaration_import.cml  sim:asian_call_price sim:pi_hits
 test/cases/compile/native/this_declaration_import.cml this:zen
 ```
+## 5. 决策：补哪些、不补哪些
+- **补**：整数位运算整族（`bit_and`/`bit_or`/`bit_xor`/`shl`/`shr` 的 `_i`/`_l`）先做——它挡着 `b1`/`c2` 两格；`math:log_*`、`str:to_upper`/`to_lower`、`time:strftime` 同批。
+- **不补**：`this:zen`、`test_support:rendezvous`。它们留着当 `trans.cpp/links_runtime_warning` 的桥接载体——那条用例断言"链接运行时并给出告警"，全补完它就没有载体了。
+- **先不定**：`re:test`（`camel/standalone/` 没有正则头，内联 `std::regex` 还是留桥是方案选择）——冻结前不做，记进发版后的事项。
+- **另立一笔**：`transforms:jvp`、`autodiff:grad`、`transforms:transpose`、`autodiff:with_grad` 是**结果是函数值、翻译期直接拒绝**，要的是"发射函数值"而不是补桥，归发版后；冻结前只把因此缺的 `cpp` 格标 `absent`（实测：三张表 0 格）。
