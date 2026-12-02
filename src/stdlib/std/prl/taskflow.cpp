@@ -2543,12 +2543,20 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame->get<::Array *>(loop.stateSlot);
         for (const Block &block : blockRecords) {
-            if (block.kept == nullptr) {
+            if (block.frame == nullptr) {
                 continue;
             }
-            const size_t kept = block.kept->size();
+            // The block's array is read from the block's own frame here, with the region held,
+            // not from `block.kept`: a worker takes that pointer outside every region and holds it
+            // across the whole flow, so a collection another worker starts meanwhile may move the
+            // array before this merge reads it.
+            ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
+            if (blockKept == nullptr) {
+                continue;
+            }
+            const size_t kept = blockKept->size();
             for (size_t i = 0; i < kept; ++i) {
-                value->appendSlot(block.kept->get<slot_t>(i), arrayType);
+                value->appendSlot(blockKept->get<slot_t>(i), arrayType);
             }
         }
     }
