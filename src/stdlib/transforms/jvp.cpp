@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "jvp.h"
+#include "branch_walk.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
 #include "reinterp_walk.h"
@@ -1495,59 +1496,27 @@ struct JvpLift {
         return fillTupleOf(liftedType, members);
     }
     std::vector<uint32_t> liftedRegion;
-    std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
-        branchOfBrch; // a Brch -> the branch it is (begun before the walk)
+    /// The branches of the body and the regions their arms live in, begun before the walk: the one
+    /// answer to which region of the copy is which arm and which branch is which `Brch`
+    /// (`branch_walk.h`), shared with the walk every rule set uses.
+    BranchRegions<camel::runtime::GraphDraft> branches{draft};
     std::unordered_map<gc_node_ref_t, Type *>
         joinTypeOfBrch; // a Brch -> the type of the value its copy takes
-    auto beginBranchesIn(uint32_t sourceRegion, uint32_t liftedIn) {
-        draft.setInsertRegion(liftedIn);
-        for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
-            const rt::GCNode *node = nodeOf(function, ref);
-            if (node == nullptr || node->kind != rt::GCNodeKind::Brch ||
-                function.nodeRegion(ref) != sourceRegion) {
-                continue;
-            }
-            const rt::GCNode *join = node;
-            // The Join's type is the pair of the value it yields: an arm yields the pair in the
-            // lifted graph, so the node that joins the arms is the pair's type -- the value's
-            // own
-            // (`pairTypeOf`), not one type written for the whole transform.
-            TupleType *joinPairType = pairOf(join->dataType());
-            // A value with no tangent space of its own may still carry members that have one:
-            // the state tuple of a loop over a range is `(int.., bool, float)`, and the arms
-            // yield it with the accumulator already paired (`NodeCase::Fill` lifts a member at
-            // its own shape). The Join stands for what the arms write, so its type is that
-            // mixed tuple and not the plain value -- written from the same rule, member by
-            // member.
-            Type *mixedJoinType = mixedMemberTypeOf(join->dataType());
-            Type *joinType      = joinPairType != nullptr    ? joinPairType
+    /// What the copy of a branch's value is, decided once when the branch is begun: the pair of
+    /// the value and its tangent where the value has a tangent space; the tuple of the members'
+    /// own shapes where only some members do (the state tuple of a loop over a range is
+    /// `(int.., bool, float)`, and the arms yield it with the accumulator already paired:
+    /// `NodeCase::Fill` lifts a member at its own shape); the value's own type otherwise. A Join
+    /// that carries the pair itself is marked, so a reader of the join -- the exit among them --
+    /// already holds the pair and does not take it apart.
+    void noteBranch(gc_node_ref_t ref, const rt::GCNode &join) {
+        TupleType *joinPairType = pairOf(join.dataType());
+        Type *mixedJoinType     = mixedMemberTypeOf(join.dataType());
+        joinTypeOfBrch[ref]     = joinPairType != nullptr    ? joinPairType
                                   : mixedJoinType != nullptr ? mixedJoinType
-                                                             : join->dataType();
-            if (branchOfBrch.contains(ref)) {
-                // The same Brch met twice is one branch with one handle: a second handle would
-                // be begun and closed by nobody (the Join closes the first), and it would be
-                // left in the draft.
-                continue;
-            }
-            auto branch         = rt::beginBranch(draft);
-            joinTypeOfBrch[ref] = joinType;
-            if (!branchOfBrch.contains(ref)) {
-                branchOfBrch.try_emplace(ref, std::move(branch));
-            }
-            if (joinPairType != nullptr) {
-                // The Join carries the pair itself: an arm writes the pair into it, so a reader
-                // of the join -- the exit among them -- already holds the pair and must not
-                // take it apart.
-                pairIsTheCopy.insert(ref);
-            }
-        }
-        draft.setInsertRegion(0);
-    }
-    auto discardBranches() {
-        for (auto &entry : branchOfBrch) {
-            if (entry.second.state() == rt::BranchState::Open) {
-                entry.second.discard();
-            }
+                                                             : join.dataType();
+        if (joinPairType != nullptr) {
+            pairIsTheCopy.insert(ref);
         }
     }
     std::unordered_map<gc_node_ref_t, GraphId> liftedCalleeOf;
@@ -2610,12 +2579,12 @@ std::optional<bool> JvpLift::liftBrch(
     // copied as written and read by the Brch, never differentiated -- the choice of arm
     // is not a value the derivative flows through.
     const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-    const auto at    = branchOfBrch.find(ref);
-    if (body == nullptr || at == branchOfBrch.end()) {
+    auto *branch     = branches.branchOf(ref);
+    if (body == nullptr || branch == nullptr) {
         complete = false;
         return std::nullopt;
     }
-    copyOf[ref] = at->second.brch();
+    copyOf[ref] = branch->brch();
     copied[ref] = true;
     ++copiedKinds;
     bool readByAnOperator = false;
@@ -2634,7 +2603,7 @@ std::optional<bool> JvpLift::liftBrch(
         // takes the value and the tangent apart: the two halves are projections of the
         // pair, the same reading a loop-carried state port gets. Without them a value
         // chosen by a branch and then used by an operator had no tangent to hand it.
-        const gc_node_ref_t joined = at->second.brch();
+        const gc_node_ref_t joined = branch->brch();
         const gc_node_ref_t half   = draft.addMemberReadNode(node->dataType(), 0);
         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
         const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
@@ -2725,7 +2694,7 @@ std::optional<bool> JvpLift::liftFunc(
         std::vector<gc_node_ref_t> arguments;
         for (gc_node_ref_t input : function.normInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             arguments.push_back(valueHalfOf(input));
@@ -2736,7 +2705,7 @@ std::optional<bool> JvpLift::liftFunc(
         std::vector<gc_node_ref_t> carries;
         for (gc_node_ref_t input : function.withInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             carries.push_back(valueHalfOf(input));
@@ -2782,21 +2751,21 @@ std::optional<bool> JvpLift::liftFunc(
         std::vector<gc_node_ref_t> tangents;
         for (gc_node_ref_t input : function.normInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             values.push_back(
                 valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
             const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
             if (tangent == rt::kInvalidNodeRef) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             tangents.push_back(tangent);
         }
         const LiftedShape answered = liftedShapeOf(const_cast<Type *>(node->dataType()));
         if (!answered.pair || answered.type == nullptr) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
         Type *const tangentType   = static_cast<TupleType *>(answered.type)->typeAt(1);
@@ -2846,12 +2815,12 @@ std::optional<bool> JvpLift::liftFunc(
     }
     const auto at = liftedCalleeOf.find(ref);
     if (at == liftedCalleeOf.end()) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     auto *callee = program->graph(calleeIdAt(ref));
     if (callee == nullptr) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // Which of the two this node is: a call, or a function value
@@ -2860,7 +2829,7 @@ std::optional<bool> JvpLift::liftFunc(
     const bool isValue    = isFunctionValueNode(ref, *callee);
     const uint32_t moving = movingWithAt.contains(ref) ? movingWithAt.at(ref) : 0U;
     if (!isValue && refuseMovingWith(ref, callee, 0, moving)) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // A **call** is filled in against the callee's own lifted signature -- the one its
@@ -2873,7 +2842,7 @@ std::optional<bool> JvpLift::liftFunc(
     if (isValue) {
         calleeSignature = jvpSignature(callee->funcType());
         if (calleeSignature == nullptr) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
     } else {
@@ -2882,7 +2851,7 @@ std::optional<bool> JvpLift::liftFunc(
                                   ? declared->second
                                   : liftSignature(callee->funcType(), moving);
         if (calleeLifted == nullptr) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
     }
@@ -2928,7 +2897,7 @@ std::optional<bool> JvpLift::liftFunc(
                                   "a node of kind {}",
                                   argument != nullptr ? static_cast<int>(argument->kind) : -1));
                 }
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             const rt::GCNode *in = nodeOf(function, input);
@@ -2941,7 +2910,7 @@ std::optional<bool> JvpLift::liftFunc(
             values.push_back(half);
             const gc_node_ref_t tangent = tangentSlotOf(input, in);
             if (tangent == rt::kInvalidNodeRef) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             tangents.push_back(tangent);
@@ -2950,7 +2919,7 @@ std::optional<bool> JvpLift::liftFunc(
         for (size_t i = 0; i < withArgs.size(); ++i) {
             const gc_node_ref_t input = withArgs[i];
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             const gc_node_ref_t half =
@@ -2965,7 +2934,7 @@ std::optional<bool> JvpLift::liftFunc(
                 values.push_back(half);
                 const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
                 if (tangent == rt::kInvalidNodeRef) {
-                    discardBranches();
+                    branches.discardAll();
                     return std::optional<bool>(fail(refusal));
                 }
                 tangents.push_back(tangent);
@@ -2978,7 +2947,7 @@ std::optional<bool> JvpLift::liftFunc(
             // call the run time checks by count would take every argument one place
             // off, so this is refused rather than written: the two lists have to be the
             // same list, and the callee's own signature is what says how long it is.
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
         arguments.reserve(values.size() + tangents.size());
@@ -3010,7 +2979,7 @@ std::optional<bool> JvpLift::liftFunc(
         // A call whose answer this transform carries no lifted shape for: the lifted
         // callee would answer one, so the call cannot be copied either. Refused, not
         // guessed.
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     camel::core::type::Type *valueType =
@@ -3119,16 +3088,16 @@ std::optional<bool> JvpLift::liftCall(
     // downstream has to know which of the two ways the callee arrived by.
     const std::vector<gc_node_ref_t> withInputs = idListOf(function.withInputsOf(ref));
     if (withInputs.empty()) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     const gc_node_ref_t calleeValue = withInputs.front();
     if (calleeValue >= function.nodeCount() || !copied[calleeValue]) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     if (refuseMovingWith(ref, nullptr, 1, 0)) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // A call through a closure whose code is known -- a closure this body built from a
@@ -3147,7 +3116,7 @@ std::optional<bool> JvpLift::liftCall(
             const std::optional<GraphId> liftedCode =
                 liftedCalleeFor(codeId, *codeGraph, kCapturesAsParams);
             if (!liftedCode.has_value()) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(false);
             }
             FunctionType *const codeSignature =
@@ -3178,7 +3147,7 @@ std::optional<bool> JvpLift::liftCall(
             }
             const LiftedShape answered = liftedShapeOf(const_cast<Type *>(node->dataType()));
             if (!lifted || answered.type == nullptr) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             std::vector<gc_node_ref_t> arguments = valueArgs;
@@ -3255,7 +3224,7 @@ std::optional<bool> JvpLift::liftCall(
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
@@ -3270,7 +3239,7 @@ std::optional<bool> JvpLift::liftCall(
                    ? tt::as_ptr<core::type::StreamType>(const_cast<Type *>(faceType))->stepType()
                    : tt::as_ptr<FunctionType>(const_cast<Type *>(faceType)));
     if (calleeType == nullptr) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // A callee whose answer has no tangent space is copied as it stands, the same
@@ -3310,7 +3279,7 @@ std::optional<bool> JvpLift::liftCall(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
     }
@@ -3322,7 +3291,7 @@ std::optional<bool> JvpLift::liftCall(
         std::vector<gc_node_ref_t> callArguments;
         for (gc_node_ref_t input : function.normInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             callArguments.push_back(valueHalfOf(input));
@@ -3330,7 +3299,7 @@ std::optional<bool> JvpLift::liftCall(
         std::vector<gc_node_ref_t> callCarries;
         for (gc_node_ref_t input : function.withInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                discardBranches();
+                branches.discardAll();
                 return std::optional<bool>(fail(refusal));
             }
             callCarries.push_back(valueHalfOf(input));
@@ -3350,12 +3319,12 @@ std::optional<bool> JvpLift::liftCall(
         // `jvp` takes a function of at least one ordinary parameter whose result has a
         // tangent space; a value outside that shape has no forward transform to reach,
         // and the operator says so itself where a program asks for it.
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     const auto *liftedType = tt::as_ptr<FunctionType>(jvpType->exitType());
     if (liftedType == nullptr) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // The value the call goes through is the callee value's **lifted self**
@@ -3369,7 +3338,7 @@ std::optional<bool> JvpLift::liftCall(
     // function came from.
     const gc_node_ref_t liftedValue = liftedValueOf(calleeValue, calleeType);
     if (liftedValue == rt::kInvalidNodeRef) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // The value half's length is the lifted signature's own answer, not a count read
@@ -3380,20 +3349,20 @@ std::optional<bool> JvpLift::liftCall(
     std::vector<gc_node_ref_t> tangents;
     for (gc_node_ref_t input : function.normInputsOf(ref)) {
         if (input >= function.nodeCount() || !copied[input]) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
         const rt::GCNode *in = nodeOf(function, input);
         values.push_back(valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
         const gc_node_ref_t tangent = tangentSlotOf(input, in);
         if (tangent == rt::kInvalidNodeRef) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
         tangents.push_back(tangent);
     }
     if (values.size() != valueSlots) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // The `with` arguments of the call, as the values they are: the lifted callee
@@ -3403,13 +3372,13 @@ std::optional<bool> JvpLift::liftCall(
     for (size_t i = 1; i < withInputs.size(); ++i) {
         const gc_node_ref_t input = withInputs[i];
         if (input >= function.nodeCount() || !copied[input]) {
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
         carries.push_back(valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
     }
     if (carries.size() != liftedType->withTypesCount()) {
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     // The call's answer is the lifted callee's answer, and its shape is `Lift<call's
@@ -3422,7 +3391,7 @@ std::optional<bool> JvpLift::liftCall(
     if (answer.type == nullptr) {
         // The law answers nothing for this answer type: the copy would answer a value
         // the readers cannot project. Refused, not guessed.
-        discardBranches();
+        branches.discardAll();
         return std::optional<bool>(fail(refusal));
     }
     std::vector<gc_node_ref_t> arguments;
@@ -3697,7 +3666,7 @@ std::optional<bool> JvpLift::liftOper(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
-            discardBranches();
+            branches.discardAll();
             return std::optional<bool>(fail(refusal));
         }
     }
@@ -4157,33 +4126,14 @@ bool JvpLift::run() {
     }
     loopGiveUp = nullptr;
     complete   = true;
-    liftedRegion =
-        std::vector<uint32_t>(function.regionCount() > 0 ? function.regionCount() : 1, 0);
-    beginBranchesIn(0, 0);
-    for (uint32_t r = 1; r < function.regionCount(); ++r) {
-        const rt::GCRegion *from = function.region(r);
-        if (from == nullptr) {
-            continue;
-        }
-        const uint32_t parent = from->parent < liftedRegion.size() ? liftedRegion[from->parent] : 0;
-        if (from->kind == rt::GCRegionKind::Arm) {
-            // The branch's own region, made in arm order: `addArm` writes the same kind, the
-            // same parent and the same number the generic clone below writes, and names the
-            // owner the clone left unset.
-            const auto branchAt = branchOfBrch.find(from->owner);
-            GUARD(
-                branchAt != branchOfBrch.end(),
-                "an arm region whose branch is not a branch of this graph");
-            liftedRegion[r] = branchAt->second.addArm(parent);
-            beginBranchesIn(r, liftedRegion[r]);
-            continue;
-        }
-        liftedRegion[r] = draft.addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
-        beginBranchesIn(r, liftedRegion[r]);
-    }
+    // The copy's regions and its branches, made before the walk: an arm is a region of the same
+    // graph, and the walk reaches it through the region table rather than through an edge.
+    branches.openRegions(
+        function, liftedRegion,
+        [this](gc_node_ref_t ref, const rt::GCNode &join) { noteBranch(ref, join); });
     struct DiscardOnExit {
         JvpLift &lift;
-        ~DiscardOnExit() { lift.discardBranches(); }
+        ~DiscardOnExit() { lift.branches.discardAll(); }
     } discardOnExit{*this};
     mayMove   = std::vector<bool>(function.nodeCount(), false);
     walkOrder = dependencyOrderOf(function);
@@ -4601,7 +4551,7 @@ bool JvpLift::run() {
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Body)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Body));
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     draft.setInsertRegion(0);
@@ -4691,14 +4641,14 @@ bool JvpLift::run() {
             armResults.push_back(pair);
             // The handle keeps its own arm table: the close reads it, so the result is
             // recorded where the close will look for it, not only in this vector.
-            branchOfBrch.at(ref).setArmResult(liftedRegion[armRegion], pair);
+            branches.branchOf(ref)->setArmResult(liftedRegion[armRegion], pair);
         }
         if (!complete) {
             break;
         }
         // The close: the type the arms write, the condition that chooses, the arm count. The
         // arms' results were written into the Join here, one per arm, in arm order.
-        branchOfBrch.at(ref).finishBranch(joinTypeOfBrch.at(ref), condition);
+        branches.branchOf(ref)->finishBranch(joinTypeOfBrch.at(ref), condition);
     }
     if (!complete) {
         if (refusal.refusedConstruct.empty()) {
@@ -4715,7 +4665,7 @@ bool JvpLift::run() {
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Branch)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Branch));
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     for (gc_node_ref_t ref = 0; complete && ref < function.nodeCount(); ++ref) {
@@ -5003,7 +4953,7 @@ bool JvpLift::run() {
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Loop));
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     const gc_node_ref_t oldValue = valueBehindGates(function, function.exitNodeRef());
@@ -5011,7 +4961,7 @@ bool JvpLift::run() {
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Value)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Value));
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     const gc_node_ref_t chainValue   = copyOf[oldValue];
@@ -5049,7 +4999,7 @@ bool JvpLift::run() {
         os << "REINTERP jvp function=" << name
            << " skip=" << refusalCauseName(RefusalCause::Tangent) << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Tangent));
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     const rt::GCNode *exitSource = nodeOf(function, oldValue);
@@ -5065,7 +5015,7 @@ bool JvpLift::run() {
     const gc_node_ref_t exitLiftedValue =
         exitIsLiftedValue ? liftedValueOf(oldValue, valueTypeOf(oldValue)) : rt::kInvalidNodeRef;
     if (exitIsLiftedValue && exitLiftedValue == rt::kInvalidNodeRef) {
-        discardBranches();
+        branches.discardAll();
         return fail(refusal);
     }
     const gc_node_ref_t out =
@@ -5089,7 +5039,7 @@ bool JvpLift::run() {
         // a body this lift will not run in an order nobody wrote.
         const gc_node_ref_t gate = addCopiedGate(originalExit, gateType, out);
         if (gate == rt::kInvalidNodeRef) {
-            discardBranches();
+            branches.discardAll();
             return fail(refusal);
         }
         exit = gate;
@@ -5116,11 +5066,12 @@ bool JvpLift::run() {
        << (rules.empty() ? "-" : rules) << '\n';
     os << "REINTERP jvp built graph=" << rt::toValue(member) << " nodes=" << draft.nodeCount()
        << " exit=" << exit << " regions=" << draft.regionCount() << " function=" << name << '\n';
-    for (auto &entry : branchOfBrch) {
-        if (entry.second.state() == rt::BranchState::Open) {
-            discardBranches();
-            return fail(refusal);
-        }
+    // A branch begun and never closed is a `Brch` whose arms were never named: the walk reached
+    // its exit before some branch's arms, which is the walk having stopped somewhere the readings
+    // would not name. The draft is thrown away rather than encoded.
+    if (branches.openCount() != 0) {
+        branches.discardAll();
+        return fail(refusal);
     }
     return true;
 }
