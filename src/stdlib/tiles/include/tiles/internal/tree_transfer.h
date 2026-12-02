@@ -12,6 +12,7 @@
 namespace camel::tiles {
 core::type::Type *transferTreeType(core::type::Type *type, bool upload);
 slot_t transferTree(ArgsView &norm, bool upload);
+slot_t transferTree(core::type::Type *type, slot_t value, bool upload);
 struct HostLeafSnapshot {
     Shape shape;
     DType dtype;

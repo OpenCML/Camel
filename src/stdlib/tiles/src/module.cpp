@@ -36,6 +36,7 @@
 #include "tiles/internal/submission.h"
 #include "tiles/internal/tree_transfer.h"
 #include "tiles/program.h"
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
@@ -457,7 +458,7 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value) {
     }
     return value;
 }
-slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+slot_t invokeResidentWrapper(ArgsView &with, ArgsView &norm, Context &ctx, bool device) {
     auto *type = static_cast<FunctionType *>(with.type(0));
     core::mm::RootHandle root(core::mm::autoSpace(), "tiles.host.arguments");
     std::vector<slot_t> arguments;
@@ -489,9 +490,14 @@ slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // graph execution, and do not translate/replay faults from the original graph.
     const auto result = execute::invokeFunction(ctx, with.get<::Function *>(0), {}, arguments);
     return checked([&] {
+        if (device)
+            return transferTree(type->exitType(), result, true);
         core::mm::NoCollectionScope noCollection;
         return hostResidentValue(type->exitType(), result, true);
     });
+}
+slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return invokeResidentWrapper(with, norm, ctx, false);
 }
 slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto ordinal = configuredCudaOrdinal();
@@ -531,6 +537,16 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
     });
     if (device) {
         auto *segment = with.get<::Function *>(0);
+        // The pass already selected and ordered the device regions. Calling this
+        // wrapper runs those required submissions and their explicit host code.
+        // Recompiling the wrapper would mistake the generated exec for a kernel.
+        if (!isQueuedRegion(segment, ctx.facts())) {
+            const auto regions = regionSegments(*segment->graph());
+            if (std::ranges::any_of(regions, [&](const RegionSegment &region) {
+                    return isQueuedRegion(region.graph, ctx.facts());
+                }))
+                return invokeResidentWrapper(with, norm, ctx, true);
+        }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
             if (canCompileRegionTemplate(*segment->graph())) {
                 try {

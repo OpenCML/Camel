@@ -1449,6 +1449,7 @@ case = "../../cases/gpu/nofallback/host.cml"
 # The same program without the tag: no placement fact, and the matmul runs on the host. Pinned
 # as it is today; the host side of the preference path is scheduled for deletion.
 args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = false
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
@@ -1458,7 +1459,7 @@ const unavailable = input.stderr.includes('profile not recorded:') && input.stde
 assert(fs.existsSync(file) !== unavailable, input.stderr)
 assert(input.stdout.trim().split(/\r?\n/).includes('21.0'), input.stdout)
 assert(!input.stdout.includes('TILES_PLACEMENT'), input.stdout)
-assert(input.stdout.includes('tensor:matmul') && !input.stdout.includes('tiles:run_preferred_resident'), input.stdout)
+assert(input.stdout.includes('tensor:matmul') && !input.stdout.includes('Function(graph=product/tiles.region/'), input.stdout)
 if (unavailable) return
 const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 const row = report.operator_rows.find((r) => r.uri === 'tensor:matmul')

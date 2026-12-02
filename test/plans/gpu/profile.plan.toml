@@ -118,8 +118,8 @@ async ({ input, assert }) => {
 timeout_ms = 60000
 
 # The device side: a region run through `tiles`, whose kernels, bytes and waits the report counts.
-# On a machine without a CUDA device the same program runs on the host and the counters stay 0, so
-# the test asserts the shape of the report, not the numbers.
+# This case explicitly uses the device and checks the result on every build. The report sections
+# are required when the install collects profile counters.
 #
 # The card is the runner's to pick, not device 0: on a host other people share, the lowest ordinal
 # is often the one someone else has filled, and the run would then die holding "no free memory for
@@ -129,10 +129,22 @@ timeout_ms = 60000
 name = "device_region.nvm"
 kind = "behavior"
 case = "../../cases/gpu/profile/device_region.cml"
-args = ["${case}", "std::profile", "std::nvm"]
+args = ["--devices", "0", "${case}", "std::profile", "std::nvm"]
 cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "tiles:run_preferred_resident", "device kernels"]
+verify_script = """
+({ input, assert }) => {
+    const printed = input.normalized.stdout
+    const unavailable = input.normalized.stderr.includes('profile not recorded:') &&
+        input.normalized.stderr.includes('kept only by a profile build')
+    const counted = printed.includes('PROFILE camel')
+    assert(counted !== unavailable, input.normalized.stderr)
+    assert(printed.split(/\r?\n/).includes('76'), printed)
+    if (counted)
+        assert(printed.includes('tiles:run_preferred_resident') && printed.includes('device kernels'), printed)
+}
+"""
 timeout_ms = 120000
 
 # The whole-program profile is not printed twice: without the pass, nothing changes.

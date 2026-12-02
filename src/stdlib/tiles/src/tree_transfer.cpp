@@ -136,12 +136,16 @@ template <class F> slot_t rebuild(Type *type, F &leaf) {
 }
 } // namespace
 slot_t transferTree(ArgsView &norm, bool upload) {
-    auto *outputType = transferTreeType(norm.type(0), upload);
-    if (!outputType)
-        throw std::runtime_error("unsupported transfer tree type");
+    return transferTree(norm.type(0), norm.slot(0), upload);
+}
+slot_t transferTree(Type *inputType, slot_t value, bool upload) {
+    Type *outputType = nullptr;
     std::vector<Leaf> leaves;
     {
         core::mm::NoCollectionScope guard;
+        outputType = transferTreeType(inputType, upload);
+        if (!outputType)
+            throw std::runtime_error("unsupported transfer tree type");
         auto snapshot = [&](Type *type, slot_t value) {
             Leaf out{};
             if (!upload) {
@@ -157,7 +161,7 @@ slot_t transferTree(ArgsView &norm, bool upload) {
             }
             leaves.push_back(std::move(out));
         };
-        walk(norm.type(0), norm.slot(0), snapshot);
+        walk(inputType, value, snapshot);
     }
     // The forest moves as one batch: one stream, one pinned staging region and
     // one synchronisation per direction. Each leaf keeps its own device block,
