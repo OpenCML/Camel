@@ -966,7 +966,20 @@ kind = "behavior"
 case = "../../../cases/compile/stream/tee_report.cml"
 args = ["${case}", "std::profile"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "STREAM_TEE {"]
+verify_script = """
+({ input, assert }) => {
+    // Release and the profile build each give this entry one reading, and exactly one: the report lines
+    // below, or the line that names what a non-profile build does not keep. Both are the run's own
+    // output, and the two fragments are quoted from the prints that write it, not restated.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel') && printed.includes('STREAM_TEE {')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    assert(printed.includes('PROFILE camel'), printed)
+    assert(printed.includes('STREAM_TEE {'), printed)
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -977,8 +990,22 @@ kind = "behavior"
 case = "../../../cases/compile/stream/tee_element_size_unknown.cml"
 args = ["${case}", "std::profile"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "STREAM_TEE {"]
-expect_stdout_not_contains = ["elem_bytes"]
+verify_script = """
+({ input, assert }) => {
+    // Release and the profile build each give this entry one reading, and exactly one: the report lines
+    // below, or the line that names what a non-profile build does not keep. Both are the run's own
+    // output, and the two fragments are quoted from the prints that write it, not restated.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel') && printed.includes('STREAM_TEE {')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    assert(printed.includes('PROFILE camel'), printed)
+    assert(printed.includes('STREAM_TEE {'), printed)
+    assert(!printed.includes('elem_bytes'), `a string's length is not a byte count: ${printed}`)
+}
+"""
+
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -989,8 +1016,23 @@ kind = "behavior"
 case = "../../../cases/compile/stream/tee_no_report.cml"
 args = ["${case}", "std::profile"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "operator calls", "6"]
-expect_stdout_not_contains = ["STREAM_TEE", "streams - one line per tee"]
+verify_script = """
+({ input, assert }) => {
+    // Release and the profile build each give this entry one reading, and exactly one: the report lines
+    // below, or the line that names what a non-profile build does not keep. Both are the run's own
+    // output, and the two fragments are quoted from the prints that write it, not restated.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const printed = input.normalized.stdout
+    const counted = printed.includes('PROFILE camel') && printed.includes('operator calls')
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
+    assert(printed.includes('PROFILE camel'), printed)
+    assert(printed.includes('operator calls'), printed)
+    assert(!printed.includes('STREAM_TEE'), `a program with no tee reports no tee: ${printed}`)
+    assert(!printed.includes('streams - one line per tee'), printed)
+}
+"""
+
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

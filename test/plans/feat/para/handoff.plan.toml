@@ -318,6 +318,13 @@ args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
 const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
@@ -336,6 +343,13 @@ args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
 const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])

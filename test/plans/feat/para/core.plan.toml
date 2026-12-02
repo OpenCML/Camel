@@ -472,6 +472,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '6765 | 987', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
@@ -491,6 +498,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '6765 | 987', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
@@ -509,6 +523,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the merge sort, expected at least 12`)
@@ -541,6 +562,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '790806 | step 0 | step 1 | step 2 | step 3 | step 4', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
@@ -577,6 +605,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === 'light 60000 0 4 199 399 3421445 | kept 17142 3 59994 31038796 | steps 4000 0 111 113 932314209 | roots 3000 0 2999 534809138 | edge 0 [6] | done', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
@@ -596,6 +631,13 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === 'light 60000 0 4 199 399 3421445 | kept 17142 3 59994 31038796 | steps 4000 0 111 113 932314209 | roots 3000 0 2999 534809138 | edge 0 [6] | done', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)

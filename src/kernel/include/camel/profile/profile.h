@@ -52,6 +52,9 @@
 #include <iosfwd>
 #include <ostream>
 #include <span>
+
+#include "camel/profile/build_mode.h"
+
 #include <string>
 #include <string_view>
 
@@ -72,7 +75,16 @@ bool enabled() noexcept;
 /// `enabled()` for the core's own hot paths, where the call is measurable: an interpreter asks
 /// once a round of a loop (camel/execute/loop_frame.h). Inside libcamel it is the flag itself;
 /// anywhere else it is the exported call.
+///
+/// The answer is a constant `false` in a build without the session (`camel/profile/build_mode.h`):
+/// the session's recorders and its per-round call stand in `if constexpr (kProfile)` at their call
+/// sites, so a Release build carries neither the load nor the call, and the compiler folds the
+/// branch away. A profile build reads the flag exactly as before, so what it prints is decided by
+/// the pass parameters as it always was.
 inline bool enabledInline() noexcept {
+    if constexpr (!camel::profile::kProfile) {
+        return false;
+    }
 #ifdef CAMEL_DLL_EXPORTS
     return detail::enabledFlag.load(std::memory_order_relaxed);
 #else
