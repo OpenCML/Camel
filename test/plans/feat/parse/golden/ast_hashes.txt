@@ -992,7 +992,7 @@ cde7ca1ce4ab4d69 ok test/cases/compile/function_values/let_named_function.cml
 3758fd769c5a2f25 ok test/cases/compile/function_values/literal_operator_name.cml
 e5859a630cd3d2e0 ok test/cases/compile/function_values/literal_unknown_name.cml
 ccd949ec30fff781 ok test/cases/compile/function_values/map_callback_not_same_type.cml
-e124fcb1f547b637 ok test/cases/compile/function_values/nested_function_value.cml
+e6ea44b9a32df9e5 ok test/cases/compile/function_values/nested_function_value.cml
 feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph.cml
 03de179e0edd4aa9 ok test/cases/compile/function_values/partial_application_span.cml
 34c0535172162ffe ok test/cases/compile/function_values/return_named_function.cml
@@ -1265,7 +1265,7 @@ a5c0a54601a2db5e ok test/cases/compile/module_load/mutual.cml
 7e767a24e0666c71 ok test/cases/compile/module_load/mutual_b.cml
 ad4446de02cbaf7f ok test/cases/compile/module_load/order_values.cml
 e77b9584859d7ada ok test/cases/compile/module_load/recursive_late_let.cml
-2fceeb75488fd0ad ok test/cases/compile/module_load/recursive_late_local_var.cml
+7e7490f1e261af44 ok test/cases/compile/module_load/recursive_late_local_var.cml
 1078ec5406189e7a ok test/cases/compile/module_load/value_cycle.cml
 ca7a495be7b9e7a7 ok test/cases/compile/module_load/value_cycle_fn.cml
 a90a74e724904056 ok test/cases/compile/module_load/value_cycle_modules.cml
@@ -1754,7 +1754,6 @@ e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
 6b972de2b3449fd6 ok test/cases/compile/ssa_lowering/arm_nested.cml
 8ba37d7f4ed1fdcd ok test/cases/compile/ssa_lowering/arm_one_way.cml
 e2a563833c2f55da ok test/cases/compile/ssa_lowering/closure_value.cml
-70a6c8346f89348e ok test/cases/compile/ssa_lowering/generator_failure_local.cml
 0e6fff95f8220718 ok test/cases/compile/ssa_lowering/var_parameters.cml
 8f7fd1b81270f228 ok test/cases/compile/state_escape/err_escape_array.cml
 4b0bea30d633ce24 ok test/cases/compile/state_escape/err_escape_field.cml
@@ -1875,8 +1874,8 @@ a88e068b369770b6 ok test/cases/compile/stream/for_consumes.cml
 cd02b5ca21e564fb ok test/cases/compile/stream/for_loop.cml
 19308381493bed9c ok test/cases/compile/stream/generators.cml
 f988d9a4b5879118 ok test/cases/compile/stream/generators_body_fault.cml
-75af2ea6b4227e3d ok test/cases/compile/stream/generators_cell_retype.cml
-128f344994e5d244 ok test/cases/compile/stream/generators_cell_type.cml
+06534f0e769915ff ok test/cases/compile/stream/generators_cell_retype.cml
+4f44713581db5761 ok test/cases/compile/stream/generators_cell_type.cml
 273a8ad2af42990c ok test/cases/compile/stream/generators_destructured_local.cml
 1e0e26163d4ed3b4 ok test/cases/compile/stream/generators_early_stop.cml
 66865997bffd363a ok test/cases/compile/stream/generators_error_binding_across_yield.cml
@@ -2857,7 +2856,7 @@ c58a560a82717709 ok test/cases/effects/err_resource_unordered_overwriting.cml
 dda71cef19fa88a0 ok test/cases/effects/err_unknown_resource.cml
 f435a419ca3845cd ok test/cases/effects/err_uses_live.cml
 036fbbffb59aabf6 ok test/cases/effects/err_variable_in_clause.cml
-9da44fe8dfcce429 ok test/cases/effects/err_wide_parameters.cml
+b937571741332a5d ok test/cases/effects/err_wide_parameters.cml
 37be9fd8af117f54 ok test/cases/effects/err_write_entry_reaches.cml
 a97d3c8047c7bcd6 ok test/cases/effects/err_write_readonly_resource.cml
 2fa2d10a1868dc27 ok test/cases/effects/exported_resource_imported.cml
@@ -3425,9 +3424,9 @@ ea982bfb5e67f6ab ok test/cases/modules/autodiff/value_with_reduce.cml
 58d33e63cbdeaaa0 ok test/cases/modules/autodiff/var_array_append.cml
 4660fda77f55c3ee ok test/cases/modules/autodiff/var_tensor_local.cml
 443133d62659fdb9 ok test/cases/modules/autodiff/var_tensor_read.cml
-32cdca6b63aed872 ok test/cases/modules/autodiff/var_tensor_read_after_call.cml
-d836c5e297b25d76 ok test/cases/modules/autodiff/var_tensor_read_after_write.cml
-84990eae34a1674d ok test/cases/modules/autodiff/var_tensor_read_in_callee.cml
+187f814df35bf7ac ok test/cases/modules/autodiff/var_tensor_read_after_call.cml
+35863799bfcdb99b ok test/cases/modules/autodiff/var_tensor_read_after_write.cml
+625ed2f35d69134f ok test/cases/modules/autodiff/var_tensor_read_in_callee.cml
 ef95db5c3e0394a1 ok test/cases/modules/autodiff/var_through_with_grad.cml
 fc3ecbb05701a234 ok test/cases/modules/autodiff/vjp_cross_module.cml
 7ff08bcdcec31353 ok test/cases/modules/autodiff/vjp_lib.cml
@@ -3678,7 +3677,7 @@ dab558015b1a5e8f ok test/cases/modules/onnx/export_train_step_vjp_model.cml
 d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 577f404b27129672 ok test/cases/modules/onnx/export_unclassified.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml
-a9c32d4387b89062 ok test/cases/modules/onnx/export_var_append.cml
+7032fecb59c350e8 ok test/cases/modules/onnx/export_var_append.cml
 70b839fdd6f7f5f4 ok test/cases/modules/onnx/export_var_compound.cml
 f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml
 78018947996ddfb2 ok test/cases/modules/onnx/export_var_local.cml
@@ -3753,8 +3752,8 @@ fac18613d285e953 ok test/cases/modules/onnx/refusals/main_reaches_loop.cml
 e29c7b134a9ccf37 ok test/cases/modules/onnx/refusals/tuple_example.cml
 b1e263c2fe3296fc ok test/cases/modules/onnx/refusals/unended_unrolling.cml
 f155a9e2b75c9135 ok test/cases/modules/onnx/refusals/unended_unrolling_model.cml
-8aa2e4e709286705 ok test/cases/modules/onnx/refusals/var_arm.cml
-4b6102c397e68ee7 ok test/cases/modules/onnx/refusals/var_outer.cml
+7b0ed342b500859a ok test/cases/modules/onnx/refusals/var_arm.cml
+0044a820f5b0e199 ok test/cases/modules/onnx/refusals/var_outer.cml
 87dc50d58141750b ok test/cases/modules/onnx/refusals/var_param.cml
 2098fd5048bd8afb ok test/cases/modules/onnx/with_forms/all_defaults.cml
 99f2965f5301d695 ok test/cases/modules/onnx/with_forms/only_target.cml
@@ -4343,7 +4342,7 @@ a23d08d4cf0ce829 ok test/cases/modules/tiles/reduction_fusion.cml
 e99b533b307d8b5f ok test/cases/modules/tiles/reject_effect.cml
 69bafd162872cd7a ok test/cases/modules/tiles/resident.cml
 756204500177f17e ok test/cases/modules/tiles/resident_compute.cml
-ad0530b5fbde437e ok test/cases/modules/tiles/resident_cpu_block.cml
+80710ec9fd6b42b8 ok test/cases/modules/tiles/resident_cpu_block.cml
 05b9ce93691d6782 ok test/cases/modules/tiles/resident_fallback.cml
 ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 58d46eb6b766be9e ok test/cases/modules/tiles/resident_loop.cml
@@ -4391,7 +4390,7 @@ d95ae124fb94e30a ok test/cases/opt/analysis/hot_profile_file.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
-03ab29c5573820da ok test/cases/opt/camel_inline/order_edge.cml
+d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 9b3c7c68ffbc2f9e ok test/cases/opt/camel_optimize/optimize.cml
@@ -4785,6 +4784,14 @@ d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
+9d8301a44cdd1a49 ok test/cases/probe/ssa-arm-guards/branch_value_arm.cml
+0b5f1230706513a7 ok test/cases/probe/ssa-arm-guards/loop_in_arm.cml
+1d8b215659920f56 ok test/cases/probe/ssa-arm-guards/narrowed_arm.cml
+072f0b5a64d24751 ok test/cases/probe/ssa-arm-guards/nested_arm.cml
+0bc13ecaf2b9502a ok test/cases/probe/ssa-arm-guards/nullable_arm.cml
+bfd593abe79dfa63 ok test/cases/probe/ssa-arm-guards/shape_arm.cml
+fba26636d2c9ec57 ok test/cases/probe/ssa-arm-guards/yield_arm.cml
+3092373cdbb35de8 ok test/cases/probe/ssa-arm-guards/yield_local_arm.cml
 730112689b83a2d5 ok test/cases/probe/ssa-path-write/arm_writes_a_tuple.cml
 8411225738eee514 ok test/cases/probe/ssa-path-write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml

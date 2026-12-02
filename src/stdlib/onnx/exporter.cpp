@@ -4775,8 +4775,8 @@ Value Evaluator::applyOper(
             (*append == camel::core::oper::Append || *append == camel::core::oper::AppendOwned)) {
             unsupported(
                 act,
-                "this exporter does not yet lower a collecting loop's reverse into ONNX "
-                "sequences");
+                "this exporter does not yet lower an append to an array (the array a collecting "
+                "loop carries is lowered as an ONNX sequence; a growing array anywhere else is not)");
         }
         // A carried array's length is the number of rounds the loop has run: the export computed
         // that count already (the trip's extent when it is static, the Loop's iteration input

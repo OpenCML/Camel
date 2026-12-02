@@ -300,13 +300,21 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
             if (isDrefNode(indexValue) || boundWithArgs_.contains(indexValue)) {
                 rejectNameWithoutValue(indexValue, "the index", step.node->at(2));
             }
-            step.selector        = bindTemporary(indexValue);
+            step.selector = bindTemporary(indexValue);
+            if (i + 1 == steps.size() && !plainGroup.has_value()) {
+                // The last place is written, not read: its current value is nobody's, and a read
+                // of it would be a second reader of the array the write is about to replace.
+                continue;
+            }
             GCT::node_ptr_t call = make(tree_->makeLink(2), step.node);
             *call << make(tree_->makeDRef("__idx__"), step.node->at(0))
                   << make(tree_->makeDRef(step.base), step.node->at(1))
                   << make(tree_->makeDRef(step.selector), step.node->at(2));
             read = visitLinkNode(call);
         } else {
+            if (i + 1 == steps.size() && !plainGroup.has_value()) {
+                continue; // the last place is written, not read
+            }
             GCT::node_ptr_t accs = step.node->accessByIndex()
                                        ? make(tree_->makeAccs(step.node->accessIndex()), step.node)
                                        : make(tree_->makeAccs(step.node->accessKey()), step.node);
@@ -427,7 +435,8 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
                 .atOrigin(gct->origin())
                 .commit(
                     have != nullptr ? have->toString() : std::string("void"),
-                    "'=' takes a value of the variable's own type: " + held->toString());
+                    "'=' takes a value of the variable's own type: " +
+                        (binding->slotPayload != nullptr ? binding->slotPayload : held)->toString());
             throw BuildAbortException();
         }
         value = entered;
@@ -436,8 +445,10 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     // writes, so the report of a dropped value never stood on it (storedValueIsRead answered for
     // the cell), and it does not stand on it here. A write a path rebuilds (`x.f = e`) is skipped
     // for the same reason: that rebuild reads `x`.
-    const bool reportable =
-        !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain;
+    // The assignments a generator's step makes are the machine's own: the state travels in the
+    // tuple, and what a round writes is read by the next pull, not by a statement of the program.
+    const bool reportable = !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain &&
+                            !compilerMadeClosure(currGraph_->name());
     if (value != nullptr && reportable) {
         // The write is reported where the operator stands -- the `=` the program wrote -- which is
         // the place the store's own reference carries (storeOperatorOrigin); the value's own origin

@@ -5204,8 +5204,7 @@ void Builder::markLoopStateInPlaceOne(
     // a chain is read only by the next one. The arms are exclusive, so one use in each is one holder.
     struct Update {
         node_handle_t node;
-        oper_group_ptr_t group;
-        oper_idx_ptr_t form;
+        std::string form; // the URI of the form the loop owns the state with
     };
     const auto formOf = [&](node_handle_t node) -> std::optional<Update> {
         const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
@@ -5216,28 +5215,7 @@ void Builder::markLoopStateInPlaceOne(
         if (!uri.has_value()) {
             return std::nullopt;
         }
-        const auto id = table.lookup(*uri);
-        if (!id.has_value()) {
-            return std::nullopt;
-        }
-        const oper_group_ptr_t group = context_->importModule("")->nativeOperatorGroup(*id);
-        if (group == nullptr) {
-            return std::nullopt;
-        }
-        std::vector<Type *> withTypes;
-        for (const auto input : withInputsOf(node)) {
-            withTypes.push_back(nodeTypeOf(nodeDraftOf(node)->ref(input)));
-        }
-        std::vector<Type *> normTypes;
-        for (const auto input : normInputsOf(node)) {
-            normTypes.push_back(nodeTypeOf(nodeDraftOf(node)->ref(input)));
-        }
-        const std::vector<StaticArg> statics(withTypes.size());
-        const auto form = group->resolve(withTypes, normTypes, statics);
-        if (!form.has_value()) {
-            return std::nullopt;
-        }
-        return Update{node, group, *form};
+        return Update{node, *uri};
     };
     std::vector<Update> appends;
     for (node_handle_t next : nexts) {
@@ -5363,7 +5341,7 @@ void Builder::markLoopStateInPlaceOne(
     // Each update is retargeted to the form the loop owns its state with; the form asks the array
     // at run time, so an array that cannot be written in place is copied as the plain form would.
     for (const Update &update : appends) {
-        nodeGraphOf(update.node)->retargetOperNode(update.node, update.group, update.form);
+        nodeGraphOf(update.node)->edit().retargetOperNode(nodeIdOf(update.node), update.form);
     }
 }
 

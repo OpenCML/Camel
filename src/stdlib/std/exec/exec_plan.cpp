@@ -802,12 +802,15 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 ///     `[[0], [1]]`).
 ///
 /// The answer accepted here is the narrow one that is true today: a copy (a value made for one
-/// holder), a construction (an aggregate made from its inputs), a call's return (the callee's own
-/// value), and another *update* -- an operator that names an in-place form makes a new value out of
+/// holder), a construction (an aggregate made from its inputs), and another *update* -- an operator that names an in-place form makes a new value out of
 /// the one it was given (`:struct/append_arr` clones when it is not handed storage, `array:sort_l`
 /// sorts into a clone, `:op/set_index` writes into one), so a chain of rebindings stays in place.
 /// Every other producer -- a constant, a `var` read, a port, a field read, an element read, a cast
-/// -- answers false and the update copies.
+/// -- answers false and the update copies. A call's return (a `CALL`, or the `FUNC` of a direct
+/// call) is not accepted either: the callee may
+/// hand back an array it holds (a constant of its own, a captured value), and the plan cannot see
+/// from here whether it made the array for this call (`return [0, 0]` hands every caller the one
+/// constant, and a write in place would edit the program's own literal).
 ///
 /// This is deliberately narrower than "the graph says nothing else reads it": the day a value read
 /// out of a container is counted for the second name, the clause comes off and the two cases above
@@ -819,7 +822,7 @@ bool valueMadeHere(
         return false;
     }
     // A copy and a construction are values made for one holder (plan 2.3: the operation is what
-    // makes the answer true, not the node kind it was built as, so a call of one counts too).
+    // makes the answer true, not the node kind it was built as).
     switch (camel::execute::shapeOfOperation(graph, value)) {
     case camel::execute::OperShape::Clone:
     case camel::execute::OperShape::Construction:
@@ -828,9 +831,6 @@ bool valueMadeHere(
         break;
     }
     switch (node->kind) {
-    case GCNodeKind::Call:
-    case GCNodeKind::Func:
-        return true;
     case GCNodeKind::Oper: {
         const auto *body = graph.nodeBodyAs<GCOperBody>(value);
         return body != nullptr && table.inPlaceForm(body->uri()).has_value();

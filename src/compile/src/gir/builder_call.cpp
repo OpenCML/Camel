@@ -3049,8 +3049,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // `var w: f32[..]` may write a two-dimensional array into a variable that holds an
         // `f32[]`, and the caller's type never said it could hold one.
         if (targetOperator != nullptr) {
-            // An operator takes the value: the write it stands for is an assignment, and the
-            // target was judged above.
+            // An operator takes the value: the write it stands for is an assignment, and its target
+            // has to be a name or a path from one (`point().x = 9` writes a value nobody can name,
+            // and the store would be lost without a trace).
+            if (store.has_value() &&
+                (arg.expr == nullptr || arg.expr->type() != GCT::NodeKind::DREF)) {
+                diags_->of(SemanticDiag::AssignmentTargetNotVariable)
+                    .atOrigin(arg.expr != nullptr ? arg.expr->origin() : gct->origin())
+                    .commit();
+                throw BuildAbortException();
+            }
             return Passed{arg.node, LinkType::Norm};
         }
         if (param != nullptr) {
@@ -3318,7 +3326,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         node_handle_t empty = currGraph_->addStaticDataNode(Data::null());
         node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(empty));
         linkNodes(LinkType::Norm, empty, gate);
-        if (synced_) {
+        // A call that is a statement of the chain is what the chain continues from; a call whose
+        // callee touches nothing (a `var` parameter is a value handed in and back) stands outside
+        // the chain, and the gate waits on it by a control edge.
+        if (synced_ && chainStatement) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
             writeControlLink(targetNode, gate);

@@ -578,6 +578,10 @@ class Builder {
     std::vector<GCT::node_ptr_t> appliedDecoratorsOf(const GCT::node_ptr_t &func);
     /// A call of a decorated block (`@d { ... }`: a LINK of a FUNC with decoratedBlock()).
     node_handle_t visitDecoratedBlock(const GCT::node_ptr_t &link, bool unused);
+    /// The names of the body around a decorated block that the block writes, in the order they are
+    /// first written: the block takes each as a `var` parameter (a function value holds values, so
+    /// the write is the block's result, and the call that runs the block rebinds the name).
+    std::vector<std::string> outerNamesWrittenIn(const GCT::node_ptr_t &body);
     // The bodies whose value is dropped: a decorated block whose value nothing takes is a
     // function whose value is dropped, as a plain block drops the value of its last statement.
     // The node is a node of the tree being built, read while that tree is still being visited;
@@ -2740,7 +2744,6 @@ class Builder {
     bool reachOfCall(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;
-    void addVarParameters(BodyReach &walk, const FunctionType &type) const;
     // The key of the resource a handle value names (design effects plan 3.2): the value itself,
     // read through the nodes that only name the same value again (a GATE, a COPY, and a result the
     // operator says is the operand it was handed). Two uses with one key reach one resource; two

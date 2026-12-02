@@ -2891,7 +2891,7 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
                 call,
                 CallSite{
                     .inputs = std::move(inputs),
-                    .plan   = makePlanTypes(portTypesOf(type), type->exitType()),
+                    .plan   = makePlanTypes(portTypesOf(type), type->loweredExitType()),
                     .rule   = rule,
                 });
             return std::nullopt;
@@ -2973,7 +2973,7 @@ void ForwardRewrite::rewriteClosureCall(
         portTypes.push_back(graph->node(capture)->dataType());
     }
     const bool carriesFlow =
-        machineryTangentTypeOf(type->exitType()) != nullptr && anyTangent(portTypes);
+        machineryTangentTypeOf(type->loweredExitType()) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || graph->isMacro()) {
         return; // nothing to differentiate: the call stays, a constant to the reverse pass
     }
@@ -3088,7 +3088,9 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     }
     FunctionType *type     = callee->funcType();
     const auto portTypes   = portTypesOf(callee->view());
-    Type *valueType        = type->exitType();
+    // What a call of the callee is worth: its declared result and, beside it, the final value of
+    // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
+    Type *valueType        = type->loweredExitType();
     const bool carriesFlow = machineryTangentTypeOf(valueType) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || callee->isMacro()) {
         return;
@@ -4787,7 +4789,7 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
         callee->name(),
         makePlanTypes(
             portTypesOf(callee->view()),
-            callee->funcType()->exitType(),
+            callee->funcType()->loweredExitType(),
             hasTangentType,
             &callee->funcType()->resources()));
     pending_.push_back(
@@ -4830,7 +4832,7 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
     liftedDraft.setClosureType(nullptr);
     PullbackPlan plan = reserve(
         graph->name(),
-        makePlanTypes(std::move(portTypes), type->exitType(), hasTangentType, &clause));
+        makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause));
     pending_.push_back(
         Pending{
             .plan   = plan,
@@ -5028,11 +5030,13 @@ void Engine::build(Pending &pending) {
     FunctionType *sourceType = forward.funcType();
     param_vec_t withParams, normParams;
     for (size_t i = 0; i < sourceType->withTypesCount(); ++i) {
-        withParams.emplace_back(sourceType->withTypeAt(i), sourceType->withIsVarAt(i));
+        withParams.emplace_back(sourceType->withTypeAt(i), false);
     }
     for (size_t i = 0; i < sourceType->normTypesCount(); ++i) {
-        normParams.emplace_back(sourceType->normTypeAt(i), sourceType->normIsVarAt(i));
+        normParams.emplace_back(sourceType->normTypeAt(i), false);
     }
+    // The pair the forward graph hands back holds the function's value in its lowered form -- the
+    // final value of each `var` parameter beside the result -- so the parameters are plain here.
     // The forward graph runs the function's own body and hands the primal value back beside the
     // pullback, so it touches exactly what the function touches: the clause travels as it is, and
     // the parameters are the same positions, so nothing is renumbered.
@@ -5335,9 +5339,28 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // is taken of the first, and the second is handed back as it is. Reading the pair's element
     // node is how the auxiliary value stays part of the transform's result while the backward pass
     // is seeded at the value alone (the pair itself, being a tuple, has no gradient of its own).
-    const gc_node_ref_t pair = valueNode(*transaction);
-    gc_node_ref_t value      = pair;
-    gc_node_ref_t aux        = kInvalidNodeRef;
+    // A function with `var` parameters returns the pack of its declared result and the final value
+    // of each `var` parameter (FunctionType::loweredExitType). The gradient is taken of the declared
+    // result alone, and the final values go through to the transform's own pack unchanged, so the
+    // result is read out of the pack here, once, where the pack is -- and nowhere matches the tuple.
+    FunctionType *const originalType = function->funcType();
+    const bool packed                = originalType->varParamCount() > 0;
+    const gc_node_ref_t returned     = valueNode(*transaction);
+    std::vector<gc_node_ref_t> finals;
+    gc_node_ref_t pair = returned;
+    if (packed) {
+        Type *packType = typeOf(*transaction, returned);
+        pair = addAccs(*transaction, originalType->declaredResultOf(packType), returned, 0);
+        for (size_t k = 0; k < originalType->varParamCount(); ++k) {
+            finals.push_back(addAccs(
+                *transaction,
+                tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                returned,
+                1 + k));
+        }
+    }
+    gc_node_ref_t value = pair;
+    gc_node_ref_t aux   = kInvalidNodeRef;
     if (hasAux) {
         Type *pairType = typeOf(*transaction, pair);
         value          = addAccs(
@@ -5407,6 +5430,13 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     } else if (withValue) {
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature->functionType->exitType(), valueAndGradient);
+    }
+    if (packed) {
+        // The transform's own exit is the pack of its result and the final values of the `var`
+        // parameters the function handed back (its signature keeps them).
+        std::vector<gc_node_ref_t> parts{result};
+        parts.insert(parts.end(), finals.begin(), finals.end());
+        result = addAggregate(*transaction, signature->functionType->loweredExitType(), parts);
     }
     // The gradient function runs the function. Its result is the gradient, which need not
     // depend on everything the function did: what the function's own result waited for (a
@@ -5480,11 +5510,43 @@ GCGraph *Engine::gradientFromRule(
             draft.materializeStaticValue(toSlot<::Function *>(primal), type);
         std::vector<gc_node_ref_t> callWith{primalNode};
         callWith.insert(callWith.end(), withPorts.begin(), withPorts.end());
-        const gc_node_ref_t value = draft.addCallNode(valueType);
-        draft.setWithInputs(value, callWith);
-        draft.setNormInputs(value, normPorts);
+        const bool packed      = type->varParamCount() > 0;
+        const gc_node_ref_t run = draft.addCallNode(type->loweredExitType());
+        draft.setWithInputs(run, callWith);
+        draft.setNormInputs(run, normPorts);
+        gc_node_ref_t value = run;
+        if (packed) {
+            value = addAccs(*transaction, valueType, run, 0);
+        }
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature.functionType->exitType(), valueAndGradient);
+        if (packed) {
+            std::vector<gc_node_ref_t> parts{result};
+            Type *packType = type->loweredExitType();
+            for (size_t k = 0; k < type->varParamCount(); ++k) {
+                parts.push_back(addAccs(
+                    *transaction,
+                    tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                    run,
+                    1 + k));
+            }
+            result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
+        }
+    } else if (type->varParamCount() > 0) {
+        // The function does not run: its `var` parameters come back as they went in.
+        std::vector<gc_node_ref_t> parts{result};
+        const auto addVarPorts = [&](std::span<const gc_node_ref_t> ports, size_t offset) {
+            for (size_t i = 0; i < ports.size(); ++i) {
+                const bool isVar = offset == 0 ? (i < type->withTypesCount() && type->withIsVarAt(i))
+                                               : (i < type->normTypesCount() && type->normIsVarAt(i));
+                if (isVar) {
+                    parts.push_back(ports[i]);
+                }
+            }
+        };
+        addVarPorts(withPorts, 0);
+        addVarPorts(normPorts, 1);
+        result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
     }
     setResult(*transaction, result);
     // The body is not differentiated: nothing below the ports reads it any more, so it is dropped

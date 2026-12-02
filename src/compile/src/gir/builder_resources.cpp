@@ -1054,30 +1054,6 @@ bool Builder::reachOfCall(
         at->body);
 }
 
-void Builder::addVarParameters(BodyReach &walk, const FunctionType &type) const {
-    // The declaration's own `var` parameters: a `var` parameter is a resource by itself, whether or
-    // not the body reaches it (design principles 3.3). A parameter is not a node, so it is part of
-    // the body's reach and not of any one node's.
-    const size_t withCount = type.withTypesCount();
-    size_t index           = 0;
-    for (size_t i = 0; i < withCount + type.normTypesCount(); ++i) {
-        const bool isWith = i < withCount;
-        if (isWith ? type.withIsConstasAt(i) : type.normIsConstasAt(i - withCount)) {
-            continue; // not a runtime parameter
-        }
-        const bool isVar = isWith ? type.withIsVarAt(i) : type.normIsVarAt(i - withCount);
-        if (isVar) {
-            addParamUse(
-                walk,
-                index,
-                sem::ResourceClass::Variable,
-                "",
-                sem::AccessMode::ReadModifyWrite);
-        }
-        ++index;
-    }
-}
-
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys) const {
@@ -1138,9 +1114,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         // the signature -- a signature names its resources by parameter -- and only the ordering of
         // the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
-    }
-    if (!only.has_value()) {
-        addVarParameters(walk, *type);
     }
     std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
         return a.index < b.index;

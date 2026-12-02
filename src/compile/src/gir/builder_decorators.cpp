@@ -337,6 +337,17 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
     if (unused) {
         droppedBodies_.insert(body);
     }
+    // The names of the body around that the block writes are its `var` parameters, so that the
+    // function the decorators take is the block as a function of what it changes.
+    const std::vector<std::string> written = outerNamesWrittenIn(body);
+    if (!written.empty()) {
+        FunctionTypeFactory factory;
+        factory.setHasCompileInfo(true);
+        for (const std::string &name : written) {
+            factory.addNormArg(name, ssa_.find(nodeScope_, name)->type, true);
+        }
+        func->at(0)->setDataType(factory.buildOpen());
+    }
     compile_graph_ptr_t graph = visitFuncNode(func);
     blockGraphs_.insert(graph.get());
     node_handle_t value = createFuncDataNode(graph, true, false);
@@ -348,13 +359,21 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
     const std::string refName   = "__block_tmp_ref_" + std::to_string(syntheticRefIndex_++);
     nodeScope_                  = nodeScope_->enter(scopeName);
     nodeScope_->insert(refName, value);
-    GCT::node_ptr_t call = tree_->makeLink(0);
+    GCT::node_ptr_t call = tree_->makeLink(written.size());
     GCT::node_ptr_t ref  = tree_->makeDRef(refName);
     ref->setOrigin(link->origin());
     call->setOrigin(link->origin());
     *call << ref;
+    for (const std::string &name : written) {
+        GCT::node_ptr_t argument = tree_->makeDRef(name);
+        argument->setOrigin(link->origin());
+        *call << argument;
+    }
     node_handle_t result{};
     try {
+        // The call is the statement the block is, so a block whose value nothing takes is a call
+        // whose result nothing takes.
+        unusedStatement_ = unused ? call : nullptr;
         result = visitLinkNode(call);
     } catch (...) {
         nodeScope_ = nodeScope_->leave();
@@ -363,6 +382,47 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
     nodeScope_ = nodeScope_->leave();
     LEAVE("DECORATED_BLOCK");
     return result;
+}
+
+std::vector<std::string> Builder::outerNamesWrittenIn(const GCT::node_ptr_t &body) {
+    std::vector<std::string> names;
+    const auto walk = [&](const GCT::node_ptr_t &node, const auto &self) -> void {
+        if (node == nullptr) {
+            return;
+        }
+        if (node->type() == GCT::NodeKind::ASSIGN) {
+            const GCT::Node *root = placeRootOf(node->assignmentTarget());
+            if (root != nullptr) {
+                const std::string name = moduleLevelName(root->name());
+                const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                if (entry != nullptr && entry->type != nullptr &&
+                    std::ranges::find(names, name) == names.end()) {
+                    names.push_back(name);
+                }
+            }
+        }
+        // A name handed to a `var` parameter is written by the call (the callee hands the final
+        // value back and the name is rebound to it), as the body of a loop finds it.
+        if (node->type() == GCT::NodeKind::LINK || node->type() == GCT::NodeKind::WITH) {
+            for (size_t argument = 1; argument < node->size(); ++argument) {
+                const GCT::Node *root = placeRootOf(node->at(argument));
+                if (root == nullptr || !argumentMayWriteBack(node, argument, {})) {
+                    continue;
+                }
+                const std::string name     = moduleLevelName(root->name());
+                const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                if (entry != nullptr && entry->type != nullptr &&
+                    std::ranges::find(names, name) == names.end()) {
+                    names.push_back(name);
+                }
+            }
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            self(node->at(i), self);
+        }
+    };
+    walk(body, walk);
+    return names;
 }
 
 graph_set_ptr_t

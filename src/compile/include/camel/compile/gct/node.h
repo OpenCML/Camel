@@ -133,6 +133,12 @@ class Node {
         check(NodeKind::TYPE);
         return payload_.type;
     }
+    /// TYPE: replaces the type. A decorated block that writes names of the body around it takes them
+    /// as parameters, which its construction tree could not know when it was made.
+    void setDataType(Type *type) {
+        check(NodeKind::TYPE);
+        payload_.type = type;
+    }
 
     /// DECL, FUNC, NREF, DREF: the name as written, qualified names with `::` between the
     /// parts. Empty for an anonymous FUNC.

@@ -65,13 +65,12 @@ for (const l of [
   'RESOURCES conservative_pure none',
   'RESOURCES bounds [2, 5] [6, 9] [5, 7] empty [0, 6] unknown',
   'RESOURCES overlap a-b 0 a-c 1 a-empty 0 a-unknown 1',
-  'RESOURCES footprint bump rmw variable norm 0 whole',
-  'RESOURCES footprint countdown rmw variable norm 0 whole',
+  // A `var` parameter is a value handed in and handed back: the body that writes it reaches nothing
+  // outside itself, so `bump` and `countdown` have no resource of their own and a call of one lists
+  // no access.
+  'RESOURCES footprint bump result fresh',
+  'RESOURCES footprint countdown none',
   'RESOURCES footprint main rmw ambient rng; write ambient console; read ambient fs; external',
-  'RESOURCES node main 2 :var/new: allocates variable',
-  'RESOURCES node main 9 :op/assn_l: write variable (node 2); result same 0',
-  'RESOURCES node main 10 FUNC bump: rmw variable (node 9); result unknown',
-  'RESOURCES node main 12 FUNC countdown: rmw variable (node 5); result unknown',
   // `main` carries no `:var/take`, no `array:sort_l_in_place` and no `rmw object (any)`: `var xs =
   // [3, 1, 2]` is a same-region local `var`, which is a name for the value it was given (design
   // principles 3.5) and not a cell, so nothing takes an array out of a cell here and
@@ -84,15 +83,8 @@ for (const l of [
   // resource`, `a call's footprint`, `the arms of a branch are not a pair`, and the
   // `external`/`resource` distinctions).
   'RESOURCES node main 23 rand:seed: write ambient rng; external',
-  'RESOURCES node countdown 12 FUNC countdown: rmw variable (node 0); result unknown',
-  // A call through a function value may write any variable visible where it is called
-  // (Builder::scanProgramWriters), so the read of `c` after `inc()` takes a `:var/after` node above
-  // the call and one node more is written before the rest of the body: the read of `d` the
-  // `countdown` write is ordered by control against is node 35 now, and was 34 before.
-  'RESOURCES order main 8 9 resource ordered by data',
-  'RESOURCES order main 9 10 resource ordered by data',
-  'RESOURCES order main 12 35 resource ordered by control',
-  'RESOURCES order countdown 4 12 resource ordered by control',
+  // The two calls of `bump` and `countdown` pass different values, and a variable is a name for
+  // values, so the pair is no pair: what orders the uses of one value is the data between them.
   'true', 'false', '4', '16', '[1, 2, 3]',
 ]) line(l)
 // A call's access comes from the callee's signature, and neither `bump` nor `countdown` wrote a

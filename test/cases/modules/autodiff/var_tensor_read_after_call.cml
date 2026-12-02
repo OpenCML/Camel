@@ -1,6 +1,7 @@
 /**
- * Refused: the variable is read after a call of the differentiated function that receives it
- * and may write it (`push` stores a value that depends on the parameter).
+ * The variable is read after a call that receives it as a `var` parameter and stores a value that
+ * depends on the parameter (`push`): the callee hands the final value of `acc` back with its
+ * result and the gradient flows through it. The value is 2 and the gradient of `p0` sums to 6.
  */
 import { with_grad } from autodiff
 import { reshape, sum } from tensor
