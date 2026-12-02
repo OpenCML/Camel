@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：495 页（`<日期>-<主题>.cn.md`）
+## 索引：496 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -40,6 +40,7 @@
 | 2026-12-02 | [`2026-12-02-ssa-refusal-list.cn`](2026-12-02-ssa-refusal-list.cn.md) — `--lowering ssa` 的拒绝名单（12-02） |
 | 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
 | 2026-12-02 | [`2026-12-02-vjp-migration-failures.cn`](2026-12-02-vjp-migration-failures.cn.md) — 把语料导到 `vjp` 库：机械改导入 + 五项检查的失败清单 |
+| 2026-12-02 | [`2026-12-02-vjp-transform-74.cn`](2026-12-02-vjp-transform-74.cn.md) — 类别 2：74 条图结构失败，按变换自己打的 cause 分组 |
 | 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-citable-readings.cn`](2026-12-01-citable-readings.cn.md) — 论文可复现性 · 可引读数清单 |
