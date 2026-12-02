@@ -123,7 +123,16 @@ import tiles
         preparation = setup if form == 'composed' else ''
         derivative_setup = setup if form == 'pipeline' else ''
         return declarations + imports + '''
-func read_clock(loss_value: float) => float sync { return now() }
+func start_window(setup_ns: int) => int sync {
+    tiles::synchronize()
+    let _ = input(`C2_READY ${setup_ns}\\n`)
+    return 0
+}
+
+func finish_window(result: (Mlp, OptimizerState, float[])) => (Mlp, float[]) sync {
+    tiles::synchronize()
+    return (result.0, result.2)
+}
 
 func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
     return (load_model(data), load_npy::<f32>(data + '/train_images.npy'),
@@ -137,24 +146,19 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
     let rows = shape(train_x)[0]
     let batches = rows / batch
     @PREPARATION@
-    let _ = input(`C2_READY ${@READY@}\\n`)
+    let start = start_window(@READY@)
     let (training, train_ns) = timed(func (u: int) {
         @DERIVATIVE@
-        let first_stamp = now()
-        let (trained, final_state, final_step, losses, durations, last_stamp) = loop m = model,
-            opt = initial_state(model), step = 0, losses = [] as float[], durations = [] as int[],
-            stamp = first_stamp while step < steps do {
+        let (trained, final_state, final_step, losses) = loop m = model,
+            opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
             @BODY@
-            let (sample, clock_ns) = timed(read_clock, value)
-            let elapsed = int((sample - stamp) * 1000000000.0)
-            (next.0, next.1, step + 1, losses->append<value>, durations->append<elapsed>, sample)
+            (next.0, next.1, step + 1, losses->append<value>)
         }
-        return (trained, losses, durations)
-    }, 0)
-    let (trained, losses, durations) = training
+        return finish_window((trained, final_state, losses))
+    }, start)
+    let (trained, losses) = training
     let _ = (trained->save_tree<checkpoint>)!
     println(`C2_TRAIN_NS ${train_ns}`)
-    println(`C2_NS ${durations}`)
     println(`C2_LOSSES ${losses}`)
 }
 '''.replace('@PREPARATION@', preparation).replace('@DERIVATIVE@', derivative_setup).replace(
@@ -223,7 +227,6 @@ def torch_child(args):
                if args.torch_trace else nullcontext())
     with capture as trace:
         train_start = time.perf_counter_ns()
-        previous_loss_stamp = train_start
         for step in range(args.steps):
             marker = (torch.profiler.record_function('c2.step') if args.torch_trace and args.phase == 'step'
                       else nullcontext())
@@ -255,12 +258,11 @@ def torch_child(args):
                 opt.step()
                 if args.phase != 'forward':
                     observed = value.detach().double().item()
-                if args.phase == 'step':
-                    sample = time.perf_counter_ns()
-                    elapsed = sample - previous_loss_stamp
-                    previous_loss_stamp = sample
-                durations.append(elapsed)
+                if args.phase != 'step':
+                    durations.append(elapsed)
                 losses.append(observed)
+        if args.phase == 'step':
+            torch.cuda.synchronize(device)
         train_ns = time.perf_counter_ns() - train_start
     if args.phase == 'step':
         print('C2_TRAIN_NS', train_ns)
@@ -312,7 +314,7 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_
                         rows.setdefault('placements', []).append(json.loads(payload))
                     else:
                         rows[key[len(prefix) + 1:].lower()] = json.loads(payload)
-            if child.wait() or 'startup_ms' not in rows or len(rows.get('ns', [])) != steps:
+            if child.wait() or 'startup_ms' not in rows or ('train_ns' not in rows and len(rows.get('ns', [])) != steps):
                 raise RuntimeError(''.join(log)[-16000:])
         finally:
             if log_path is not None:
@@ -321,7 +323,7 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_
             stop_child()
     witnesses = rows.get('witnesses', [])
     if (len(rows['losses']) != steps or (require_witnesses and len(witnesses) != steps)
-            or ('train_ns' in rows and any(ns <= 0 for ns in rows['ns']))
+            or ('train_ns' in rows and rows['train_ns'] <= 0)
             or not all(math.isfinite(x) for x in rows['losses'] + witnesses)):
         raise ValueError(rows)
     return rows
@@ -464,8 +466,10 @@ def compare(args):
                         engines.remove(k)
                         continue
                     raise
-                ns = row[k]['ns']
-                row[k]['first_ms'] = ns[0] / 1e6
+                if args.phase == 'step':
+                    row[k]['whole_loop_ms'] = row[k]['train_ns'] / 1e6
+                else:
+                    row[k]['first_ms'] = row[k]['ns'][0] / 1e6
                 checkpoint = {'status': 'incomplete', 'dataset_id': manifest['dataset_id'],
                               'phase': args.phase, 'form': args.form, 'pairs': [*raw, row]}
                 partial.write_text(json.dumps(checkpoint) + '\n', encoding='utf8')
@@ -475,11 +479,12 @@ def compare(args):
                         raise ValueError(f'pair {i} step {step} loss: Camel {a}, PyTorch {b}')
                 row['final_parameter_max_abs_error'] = check_parameters(
                     saved['camel'], saved['torch'], args.data / 'init', args.atol, args.rtol)
-            row['windows'] = timed_windows(row, args.warmup, 0 if args.smoke else 10)
-            for k in engines:
-                per_step = [w['ms_per_step'][k] for w in row['windows']]
-                row[k]['steady_ms'] = median(per_step)
-                row[k]['fastest_window_ms_per_step'] = min(per_step)
+            if args.phase != 'step':
+                row['windows'] = timed_windows(row, args.warmup, 0 if args.smoke else 10)
+                for k in engines:
+                    per_step = [w['ms_per_step'][k] for w in row['windows']]
+                    row[k]['steady_ms'] = median(per_step)
+                    row[k]['fastest_window_ms_per_step'] = min(per_step)
             raw.append(row)
             order.reverse()
         audit = None
@@ -529,7 +534,7 @@ def compare(args):
             traffic = {'camel_installation': profile_installation,
                        'camel_whole_process': work, 'torch_training_only_copy_sizes_bytes': copies,
                        'torch_cuda_copies_observed': bool(copies['HtoD'])}
-            if args.phase == 'step':
+            if args.phase == 'step' and args.steps > 1:
                 shorter = read_device_work(args.steps - 1)
                 fields = ('transfers', 'to_host_bytes', 'to_device_bytes', 'kernels', 'syncs', 'compiles')
                 traffic['camel_last_step'] = {
@@ -545,14 +550,16 @@ def compare(args):
             if installation(profile_exe) != profile_installation:
                 raise ValueError('profiling installation changed during measurement')
     summary = {}
-    for metric in ['startup_ms', 'setup_ms', 'first_ms', 'steady_ms']:
+    metrics = ['startup_ms', 'setup_ms']
+    metrics.extend(['whole_loop_ms'] if args.phase == 'step' else ['first_ms', 'steady_ms'])
+    for metric in metrics:
         series = {k: [row[k][metric] for row in raw[1:]] for k in engines}
         summary[metric] = {k: report_distribution(v, args.seed) for k, v in series.items()}
         if len(engines) == 2 and args.phase != 'step' and not args.smoke:
             ratio, low, high = ratio_ci(series['camel'], series['torch'], paired=True, seed=args.seed)
             summary[metric]['camel_over_torch'] = dict(ratio=ratio, ci95=[low, high])
     steady_distribution = {}
-    for k in engines:
+    for k in engines if args.phase != 'step' else []:
         steady = [ns / 1e6 for row in raw[1:] for ns in row[k]['ns'][1 + args.warmup:]]
         steady_distribution[k] = dict(n=len(steady), min_ms=min(steady), p25_ms=percentile(steady, 25),
                                       median_ms=median(steady), p75_ms=percentile(steady, 75),
@@ -565,25 +572,16 @@ def compare(args):
                               'torch_cross_entropy_result': 'float32', 'host_observation': 'float64'},
                   installation_verification='matched before and after measurement',
                   showcase_defaults=workload, unavailable=unavailable, cuda_audit=audit,
-                  step_comparability=(dict(
-                      comparable=False,
-                      reasons=['an observed loss does not certify completion of independent Adam submissions',
-                               'Camel per-step wall-clock intervals are diagnostic'],
-                      clocks={'camel_train_ns': 'time::timed (steady_clock)',
-                              'camel_ns': 'time::now (system_clock), successive observed losses',
-                              'torch_train_ns': 'perf_counter_ns',
-                              'torch_ns': 'perf_counter_ns, successive observed losses'},
-                      last_step_mismatches=(traffic['last_step_mismatches'] if traffic else None))
-                      if args.phase == 'step' else None),
-                  status=('smoke' if args.smoke else 'unverified_step_completion' if args.phase == 'step'
+                  step_comparability=(whole_loop_boundary(args.steps, traffic) if args.phase == 'step' else None),
+                  status=('smoke' if args.smoke else 'completed_whole_loop_only' if args.phase == 'step'
                           else 'quiet_window' if args.quiet_window_confirmed else 'preliminary_not_quiet'),
                   fastest_retained_window_ms_per_step={
                       k: min(row[k]['fastest_window_ms_per_step'] for row in raw[1:])
-                      for k in engines}, camel_sha256=measured_installation['sha256']['bin/' + args.camel.name],
+                      for k in engines if args.phase != 'step'}, camel_sha256=measured_installation['sha256']['bin/' + args.camel.name],
                   c2_source_sha256=hashlib.sha256((SHOWCASE / 'train.cml').read_bytes()).hexdigest(),
                   args={k: str(v) if isinstance(v, (datetime, Path)) else v for k, v in vars(args).items()},
                   boundary={
-                      'step': 'whole training loop; host loss timestamps between updates are diagnostic; checkpoint after loop',
+                      'step': 'whole stateful training loop; device synchronized before timing and before timer stop, checkpoint after loop',
                       'forward': 'gathered host minibatch to host scalar loss, including H2D; optimizer and extra training pass outside the interval',
                       'value_and_grad': 'gathered host minibatch through H2D, forward and parameter derivatives; host loss and four gradient leaves, optimizer outside',
                       'backward': 'prepared forward tape; only pullback/backward plus host gradient observation'
@@ -598,6 +596,20 @@ def compare(args):
                   cuda_visible_devices=env.get('CUDA_VISIBLE_DEVICES'), summary=summary, pairs=raw)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
     partial.unlink()
+
+
+def whole_loop_boundary(steps, traffic):
+    return dict(
+        whole_loop_completed=True, whole_loop_comparable=False,
+        reasons=['initial weight transfer is inside the Camel window and before the PyTorch window',
+                 'the measured Camel function returns its trained model across a host boundary; '
+                 'PyTorch downloads final parameters after timing',
+                 'extra-step counters exclude these fixed costs'],
+        measured_window='one cold update' if steps == 1 else 'cold and subsequent updates together',
+        steady_window_isolated=False,
+        clocks={'camel_train_ns': 'time::timed (steady_clock), ending after tiles::synchronize',
+                'torch_train_ns': 'perf_counter_ns, ending after torch.cuda.synchronize'},
+        last_step_mismatches=traffic.get('last_step_mismatches') if traffic else None)
 
 
 def main():
@@ -639,7 +651,7 @@ def main():
         sys.path.insert(0, str(SHOWCASE))
         from compare import PROFILES
         args.batch = PROFILES[args.workload_profile]['batch']
-    if args.trials < (1 if args.smoke else 10) or args.batch < 1 or not 0 <= args.warmup < args.steps - 1:
+    if args.trials < (1 if args.smoke else 10) or args.batch < 1 or args.steps < 1 or (args.phase != 'step' and not 0 <= args.warmup < args.steps - 1):
         p.error('need positive batch, retained trials, and a step after the first and warmup steps')
     compare(args)
 
