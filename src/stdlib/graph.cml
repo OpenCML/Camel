@@ -393,12 +393,12 @@ export func name(g: Graph) => string spelling
 /// written, so reading it needs a declaration that writes `spelling` in its clause (design
 /// principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
 /// @example-clause spelling
-/// @example origin(nodes(graph_of(func (x: int) => int { x + 1 }))[0])
+/// @example view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }
 export func origin(n: Node) => int spelling
 
 /// The value of a constant node as the type T (a number, a bool or a string), null for a node
 /// that is no constant of that type. T is written (`constant::<int>(n)`).
-/// @example constant::<int>(nodes(graph_of(func (x: int) => int { 7 }))[0])    // 7: the root is that constant
+/// @example view d = (func (x: int) => int { 7 }) { constant::<int>(nodes(d)[0]) }    // 7: the root is that constant
 export func constant::<T>(n: Node) => T? when is_ordered::<T>()
 
 // ---- regions ----
@@ -424,7 +424,7 @@ export func region_parent(r: Region) => Region?
 /// number the node was created with, so reading it needs a declaration that writes `spelling` in
 /// its clause (design principles 9.5). Diagnostics and the debugger declare it.
 /// @example-clause spelling
-/// @example show(nodes(graph_of(func (x: int) => int { x + 1 }))[0])    // the node's spelling
+/// @example view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }    // the node's spelling
 export func show(n: Node) => string spelling
 
 /// The canonical number of the node: its position in the order `nodes` gives, which the graph's own
@@ -446,7 +446,7 @@ export func id(h: Node) => int
 /// program was written in, which a transform may not depend on. Reading it needs a declaration that
 /// writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 /// @example-clause spelling
-/// @example creation_id(nodes(graph_of(func (x: int) => int { x + 1 }))[0])
+/// @example view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }
 #op('graph:creation_id')
 export func creation_id(h: Graph) => int spelling
 #op('graph:creation_id')

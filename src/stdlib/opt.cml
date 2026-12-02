@@ -211,7 +211,7 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
                 let seen = first->get<key>
                 if seen == null then { first = first->put<key, i> }
                 if seen != null then {
-                    let kept = seen ?? i
+                    let kept = seen
                     if !reaches_node(ns[i], ns[kept]) && attributes_merge(ns[kept], ns[i]) then {
                         keep = keep->put<i, kept>
                         merges = merges + 1
@@ -264,7 +264,7 @@ func apply_plan(g: Graph, plan: (Map<int, int>, int)) => bool {
     loop i = 0 while i < len(ns) do {
         let to = keep->get<i>
         if to != null then {
-            let kept = ns[to ?? i]
+            let kept = ns[to]
             if merge_attributes(kept, ns[i]) then {
                 replace(ns[i], kept)
                 changed = true
@@ -752,7 +752,7 @@ func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: i
 /// that need no numeric permission, as `safe_fp=true` does for `std::opt`, and `max_rounds` is the
 /// C++ pass's own bound of 16. Each stage takes its parameter from here, which is the
 /// `->pass<parameter: value>` form.
-/// @example (func (x: int) { x * 3 + x * 4 })->opt::optimize
+/// @example (func (x: int) { x * 3 + x * 4 })->optimize
 with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16>
 export func optimize::<F>(f: F) => F! when is_function::<F>() {
     return optimize_from(f, 0, growth_budget, constant_budget, safe_fp, max_rounds)
