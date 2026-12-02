@@ -14,6 +14,7 @@
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/transforms/node_operator.h"
+#include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
@@ -44,13 +45,24 @@ ty::Type *typeOf(const rt::GCGraph &source, size_t id) {
 }
 } // namespace
 namespace {
-/// Keep the kernel choice when the selected matmul moves outside its lexical scope. The
-/// explicit permission bits travel separately. In strict mode both the device and any CPU
-/// fallback through the outlined function read the canonical choice.
-core::attr::AttrSetId matmulAttrs(const rt::GCGraph &source, rt::gc_node_ref_t ref, bool safeFp) {
+/// Preserve numerical implementation choices across outlining. Explicit permission bits
+/// travel separately. Strict matmul uses the canonical choice on both device and host.
+core::attr::AttrSetId numericAttrs(const rt::GCGraph &source, rt::gc_node_ref_t ref, bool safeFp) {
     if (source.node(ref)->kind != rt::GCNodeKind::Oper)
         return core::attr::kNoAttrs;
     const auto *lowering = operatorLowering(source.nodeBodyAs<rt::GCOperBody>(ref)->oper);
+    if (lowering && lowering->kind == LoweringKind::AdamRatesStep) {
+        const auto key   = core::attr::key(kAdamRatesGuardAttr);
+        const auto value = core::attr::valueOf(source.nodeAttrs(ref), key);
+        return !safeFp && value == core::attr::unit() &&
+                       (core::tag::effectivePermissions(
+                            source,
+                            ref,
+                            core::sem::NumericPolicy::relaxed()) &
+                        core::sem::kReassociate) != 0
+                   ? core::attr::single(key, value)
+                   : core::attr::kNoAttrs;
+    }
     if (!lowering ||
         (lowering->kind != LoweringKind::Matmul && lowering->kind != LoweringKind::MatmulGradient))
         return core::attr::kNoAttrs;
@@ -113,7 +125,7 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
                  .runtimeFlags = node->flags,
                  .origin       = source.nodeOrigin(ref),
                  .permissions  = permissions,
-                 .attrs        = matmulAttrs(source, ref, safeFp),
+                 .attrs        = numericAttrs(source, ref, safeFp),
                  .payload      = source.nodePayloadBytes(ref)});
         }
         draft.setNodeOrigin(sourceToNode[ref], source.nodeOrigin(ref));
@@ -258,7 +270,7 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
              .runtimeFlags = node->flags,
              .origin       = source.nodeOrigin(ref),
              .permissions  = permissions,
-             .attrs        = matmulAttrs(source, ref, safeFp),
+             .attrs        = numericAttrs(source, ref, safeFp),
              .payload      = source.nodePayloadBytes(ref),
              .normInputs   = inputs,
              .withInputs   = captures});

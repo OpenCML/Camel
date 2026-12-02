@@ -118,5 +118,6 @@ KernelBody crossEntropyLabelsBody(const Program &program, Launch &launch);
 KernelBody softmaxGradientBody(const Program &program, const Launch &launch);
 KernelBody layerNormBody(const Program &program, const Launch &launch);
 KernelBody adamLeafBody(const Program &program, const Launch &launch);
+KernelBody adamRatesBody(const Program &program, const Launch &launch, bool certified);
 KernelBody matmulBody(const Program &program, Launch &launch);
 } // namespace camel::tiles::kernel

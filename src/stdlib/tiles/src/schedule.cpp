@@ -514,7 +514,7 @@ void validate(const Program &p, InputBindings bindings) {
                 "comparison literal used outside its scalar domain");
         }
         require(
-            n.op == "loop" || n.op == "adam_leaf" || n.results.empty(),
+            n.op == "loop" || n.op == "adam_leaf" || n.op == "adam_rates_step" || n.results.empty(),
             "nonproducer owns result descriptors");
         if (n.op == "result") {
             require(
@@ -579,6 +579,27 @@ void validate(const Program &p, InputBindings bindings) {
         }
         if (n.op == "loop") {
             kernel::validateLoopRegion(p, n);
+            continue;
+        }
+        if (n.op == "adam_rates_step") {
+            require(
+                n.dtype == DType::I64 && n.shape.empty() && n.inputs.size() == 6 &&
+                    n.results.size() == 3 && !n.indexing &&
+                    (n.attributes.empty() || (n.attributes.size() == 1 && n.attributes[0] == 1)) &&
+                    n.offset == 0 && n.strides.empty(),
+                "invalid Adam rate step");
+            for (size_t i = 0; i != n.inputs.size(); ++i) {
+                const auto &input = p.nodes[n.inputs[i]];
+                require(
+                    input.shape == (i == 0 ? Shape{1} : Shape{}) &&
+                        input.dtype == (i == 0 || i == 5 ? DType::I64 : DType::F64),
+                    "Adam rate step input type");
+            }
+            for (size_t i = 0; i != n.results.size(); ++i)
+                require(
+                    n.results[i].shape == (i == 2 ? Shape{1} : Shape{}) &&
+                        n.results[i].dtype == (i == 2 ? DType::I64 : DType::F64),
+                    "Adam rate step result type");
             continue;
         }
         if (n.op == "adam_leaf") {
@@ -868,6 +889,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
             launch.implementation = "adam_leaf";
             launch.gridX          = gridStrideBlocks(p, launch);
         }
+        if (n.op == "adam_rates_step") {
+            launch.implementation = "adam_rates_step";
+            launch.blockX         = 1;
+        }
         if (kernel::isCrossEntropyLabelsStage(n.op)) {
             launch.implementation = "cross_entropy_labels";
             launch.blockX         = n.op == "ce_labels_mean" ? 1 : 256;
@@ -1002,8 +1027,9 @@ void validatePlan(const Program &p, InputBindings bindings) {
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
                 launch.implementation == "cublas_f32" || launch.implementation == "take" ||
                 launch.implementation == "cross_entropy_labels" ||
-                launch.implementation == "adam_leaf" || launch.implementation == "softmax_grad" ||
-                launch.implementation == "layer_norm",
+                launch.implementation == "adam_leaf" ||
+                launch.implementation == "adam_rates_step" ||
+                launch.implementation == "softmax_grad" || launch.implementation == "layer_norm",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -1027,6 +1053,13 @@ void validatePlan(const Program &p, InputBindings bindings) {
         require(
             (producer.op == "adam_leaf") == (launch.implementation == "adam_leaf"),
             "Adam leaf requires its own stage");
+        require(
+            (producer.op == "adam_rates_step") == (launch.implementation == "adam_rates_step"),
+            "Adam rate step requires its own stage");
+        if (producer.op == "adam_rates_step")
+            require(
+                launch.blockX == 1 && launch.blockY == 1 && launch.gridX == 1 && launch.gridY == 1,
+                "invalid Adam rate step launch geometry");
         require(
             (producer.op == "softmax_grad") == (launch.implementation == "softmax_grad"),
             "softmax gradient requires its own stage");

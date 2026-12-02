@@ -67,6 +67,7 @@ bool NnModule::load() {
           "nn:adam",
           "nn:adam_zero_trees",
           "nn:adam_unpack",
+          "nn:adam_rates_step",
           "nn:adam_update_trees",
           "nn:adam_pack"}) {
         camel::core::OperatorTable::instance().set(uri, {.pure = true, .elementwise = false});

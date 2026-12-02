@@ -57,6 +57,7 @@ enum class LoweringKind {
     MatmulGradient,
     Sgd,
     AdamZeroTrees,
+    AdamRatesStep,
     AdamUpdateTrees,
     Unary,
     Binary,

@@ -713,6 +713,25 @@ KernelBody layerNormBody(const Program &p, const Launch &launch) {
     return kernel;
 }
 
+KernelBody adamRatesBody(const Program &p, const Launch &launch, bool certified) {
+    const auto &root = p.nodes.at(launch.node);
+    auto kernel      = kernelBuffers(p, launch.outputs);
+    Lowerer lower(p, launch);
+    const IndexExpr at(0);
+    const auto step = lower.bind(
+        kernel.statements,
+        ScalarExpr::incrementI64(lower.load(kernel.statements, root.inputs.at(0), at)));
+    for (size_t i = 0; i != 2; ++i) {
+        auto value = lower.load(kernel.statements, root.inputs.at(i + (certified ? 1 : 3)), at);
+        if (certified)
+            value = ScalarExpr::adamCorrection(std::move(value), step);
+        kernel.statements.push_back(Store{{launch.outputs.at(i), at, Predicate(true)}, value});
+    }
+    kernel.statements.push_back(Store{{launch.outputs.at(2), at, Predicate(true)}, step});
+    validateBody(kernel);
+    return kernel;
+}
+
 KernelBody adamLeafBody(const Program &p, const Launch &launch) {
     const auto &root = p.nodes.at(launch.node);
     auto kernel      = kernelBuffers(p, launch.outputs);

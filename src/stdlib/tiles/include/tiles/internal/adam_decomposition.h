@@ -17,6 +17,10 @@ class Program;
 namespace camel::tiles {
 class GpuScopes;
 
+// A node fact for this pass, with no Camel tag declaration. A direct #op declaration
+// of the internal implementation cannot authorize the device candidate.
+inline constexpr char kAdamRatesGuardAttr[] = ":tiles.internal.adam-rates-guard";
+
 enum class AdamOperator { Other, Initialize, Update, HostMetadata };
 AdamOperator classifyAdamOperator(core::OperId oper);
 bool canDecomposeAdam(

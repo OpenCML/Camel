@@ -15,6 +15,7 @@
 #include "../tensor/npy.h"
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"
+#include "adam_correction.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
@@ -27,6 +28,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/utils/type.h"
 
+#include <bit>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -461,9 +463,9 @@ std::array<slot_t, 3> updateTrees(
     return out;
 }
 
-slot_t packState(::Tuple *moments, TupleType *type, int64_t step) {
+slot_t packState(::Tuple *moments, TupleType *type, int64_t step, Array *clock = nullptr) {
     return toSlot<OptimizerStateObject *>(
-        OptimizerStateObject::create(moments, type, step, mm::autoSpace()));
+        OptimizerStateObject::create(moments, type, step, mm::autoSpace(), clock));
 }
 
 slot_t adamStateKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -503,6 +505,7 @@ slot_t adamZeroTreesKernel(ArgsView &, ArgsView &norm, Context &) {
 
 slot_t adamUnpackKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
         auto *state   = norm.get<OptimizerStateObject *>(1);
         auto *moments = momentsType(norm.type(0));
         checkStateType(state, moments);
@@ -517,22 +520,62 @@ slot_t adamUnpackKernel(ArgsView &, ArgsView &norm, Context &) {
              toSlot(r.eps),
              toSlot(r.correct1),
              toSlot(r.correct2)});
+        if (core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) !=
+            core::attr::unit())
+            return toSlot(makeTuple(
+                TupleType::create({moments, ratesType, Type::Int64()}),
+                {toSlot(state->trees()), toSlot(rates), toSlot(step)}));
+
+        auto *clock     = state->clock();
+        auto *clockType = OptimizerStateObject::clockType();
+        if (!clock) {
+            clock = Array::create(mm::autoSpace(), clockType, kAdamClockShape);
+            clock->set<Int64>(0, state->step());
+        }
+        const auto guarded =
+            correction::matchesPair(r.beta1, r.beta2, step, r.correct1, r.correct2);
         return toSlot(makeTuple(
-            TupleType::create({moments, ratesType, Type::Int64()}),
-            {toSlot(state->trees()), toSlot(rates), toSlot(step)}));
+            TupleType::create({moments, ratesType, Type::Int64(), clockType, Type::Int64()}),
+            {toSlot(state->trees()),
+             toSlot(rates),
+             toSlot(step),
+             toSlot(clock),
+             toSlot(int64_t(guarded))}));
+    });
+}
+
+slot_t adamRatesStepKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
+        const auto *clock = norm.get<Array *>(0);
+        if (!clock || clock->rank() != 1 || clock->size() != 1 || clock->dtype() != TypeCode::Int64)
+            throw std::invalid_argument("Adam clock must be i64[1]");
+        const auto step =
+            std::bit_cast<int64_t>(std::bit_cast<uint64_t>(clock->get<Int64>(0)) + uint64_t{1});
+        auto *type = OptimizerStateObject::clockType();
+        auto *next = Array::create(mm::autoSpace(), type, kAdamClockShape);
+        next->set<Int64>(0, step);
+        return toSlot(makeTuple(
+            TupleType::create({Type::Float64(), Type::Float64(), type}),
+            {norm.slot(3), norm.slot(4), toSlot(next)}));
     });
 }
 
 slot_t adamUpdateTreesKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam", [&] {
-        auto *r = norm.get<::Tuple *>(3);
+        if (norm.size() != 4 && norm.size() != 9)
+            throw std::invalid_argument("Adam update requires two moments and six rates");
+        const auto *tuple = norm.size() == 4 ? norm.get<::Tuple *>(3) : nullptr;
+        const auto rate   = [&](size_t i) {
+            return tuple ? tuple->get<double>(i) : norm.get<double>(i + 3);
+        };
         const k::AdaptiveUpdateRates rates{
-            .lr       = r->get<double>(0),
-            .beta1    = r->get<double>(1),
-            .beta2    = r->get<double>(2),
-            .eps      = r->get<double>(3),
-            .correct1 = r->get<double>(4),
-            .correct2 = r->get<double>(5)};
+            .lr       = rate(0),
+            .beta1    = rate(1),
+            .beta2    = rate(2),
+            .eps      = rate(3),
+            .correct1 = rate(4),
+            .correct2 = rate(5)};
         auto *p = norm.type(0);
         auto *g = gradientTypeOf(p);
         const auto out = updateTrees(
@@ -548,10 +591,16 @@ slot_t adamUpdateTreesKernel(ArgsView &, ArgsView &norm, Context &) {
 
 slot_t adamPackKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
+        const bool carriesClock =
+            norm.size() == 3 &&
+            core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) ==
+                core::attr::unit();
         return packState(
             norm.get<::Tuple *>(0),
             tt::as_ptr<TupleType>(norm.type(0)),
-            norm.get<int64_t>(1));
+            norm.get<int64_t>(1),
+            carriesClock ? norm.arrayValue(2) : nullptr);
     });
 }
 
@@ -711,6 +760,7 @@ std::unordered_map<std::string, operator_t> optimizerKernels() {
         {"adam", &adamKernel},
         {"adam_zero_trees", &adamZeroTreesKernel},
         {"adam_unpack", &adamUnpackKernel},
+        {"adam_rates_step", &adamRatesStepKernel},
         {"adam_update_trees", &adamUpdateTreesKernel},
         {"adam_pack", &adamPackKernel},
         {"save_params", &saveParamsKernel},

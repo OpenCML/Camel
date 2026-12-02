@@ -10,10 +10,12 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/executor.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_edit.h"
+#include "src/stdlib/nn/state.h"
 #include "tiles/device.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
@@ -34,8 +36,8 @@ constexpr char kAdam[]       = "nn:adam";
 constexpr char kAdamUnpack[] = "nn:adam_unpack";
 constexpr char kAdamPack[]   = "nn:adam_pack";
 
-// The state handle and the clock stay on the host. The two tensor operations consume and
-// produce ordinary typed trees and can therefore be outlined by the same pass as tensor ops.
+// The state handle and the authoritative step stay on the host. Moment and clock arrays
+// can follow the same residency rules as other ordinary arrays.
 void splitAdam(
     core::context::Context &context, runtime::GraphTransaction &txn, Node original, bool init) {
     auto &draft         = txn.edit();
@@ -50,6 +52,9 @@ void splitAdam(
     const auto host   = core::attr::unite(
         attrs,
         core::attr::single(core::attr::key("tiles.placement"), core::attr::symbol("cpu")));
+    const auto hostClock = core::attr::unite(
+        host,
+        core::attr::single(core::attr::key(nn::kAdamStateClockAttr), core::attr::unit()));
     const auto start = draft.nodeSlotCount();
     draft.setInsertRegion(draft.nodeRegion(original));
     const auto op = [&](const char *uri, Type *type, std::span<const Node> inputs, bool metadata) {
@@ -78,22 +83,54 @@ void splitAdam(
     } else {
         auto *stateType = static_cast<TupleType *>(resultType)->typeAt(1);
         auto *rates     = TupleType::create(core::type::type_vec_t(6, Type::Float64()));
-        auto *unpacked  = TupleType::create({moments, rates, Type::Int64()});
+        auto *clockType = core::type::ArrayType::create(Type::Int64(), nn::kAdamClockShape);
+        auto *unpacked =
+            TupleType::create({moments, rates, Type::Int64(), clockType, Type::Int64()});
         std::vector<Node> stateArgs{args[0]};
         stateArgs.insert(stateArgs.end(), args.begin() + 2, args.end());
         first                 = op(kAdamUnpack, unpacked, stateArgs, true);
+        draft.setNodeAttrs(first, hostClock);
         const auto oldMoments = field(first, 0);
-        const auto config     = field(first, 1);
+        const auto hostRates  = field(first, 1);
         const auto step       = field(first, 2);
+        const auto clock      = field(first, 3);
+        const auto guard      = field(first, 4);
+        const auto rate       = field(hostRates, 0);
+        const auto beta1      = field(hostRates, 1);
+        const auto beta2      = field(hostRates, 2);
+        const auto epsilon    = field(hostRates, 3);
+        const auto corrected =
+            op("nn:adam_rates_step",
+               TupleType::create({Type::Float64(), Type::Float64(), clockType}),
+               std::array{clock, beta1, beta2, field(hostRates, 4), field(hostRates, 5), guard},
+               false);
+        draft.setNodeAttrs(
+            corrected,
+            core::attr::unite(
+                attrs,
+                core::attr::single(core::attr::key(kAdamRatesGuardAttr), core::attr::unit())));
+        // Keep the correction projections as direct device dependencies. Packing a
+        // rates tuple here would otherwise introduce a host construction between stages.
         const auto update =
             op("nn:adam_update_trees",
                TupleType::create({model, gradient, gradient}),
-               std::array{args[0], args[1], oldMoments, config},
+               std::array{
+                   args[0],
+                   args[1],
+                   oldMoments,
+                   rate,
+                   beta1,
+                   beta2,
+                   epsilon,
+                   field(corrected, 0),
+                   field(corrected, 1)},
                false);
         const auto nextModel = field(update, 0);
         const auto nextMoments =
             packGraphAggregate(draft, moments, std::array{field(update, 1), field(update, 2)});
-        const auto state = op(kAdamPack, stateType, std::array{nextMoments, step}, true);
+        const auto state =
+            op(kAdamPack, stateType, std::array{nextMoments, step, field(corrected, 2)}, true);
+        draft.setNodeAttrs(state, hostClock);
         replacement      = packGraphAggregate(draft, resultType, std::array{nextModel, state});
     }
     for (Node node = start; node < draft.nodeSlotCount(); ++node)

@@ -249,6 +249,41 @@ class DeviceRun {
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
           resources(submission ? submission->resources() : *ownedResources) {
         const auto &p = program;
+        std::vector<bool> unusedOnDevice(p.nodes.size());
+        std::vector<bool> certifiedRates(p.launches.size());
+        if (std::ranges::any_of(p.launches, [](const Launch &stage) {
+                return stage.implementation == "adam_rates_step";
+            })) {
+            std::vector<size_t> uses(p.nodes.size());
+            for (const auto &node : p.nodes)
+                for (auto id : node.inputs)
+                    ++uses[id];
+            for (auto id : p.outputs)
+                ++uses[id];
+            for (size_t i = 0; i < p.launches.size(); ++i) {
+                if (p.launches[i].implementation != "adam_rates_step")
+                    continue;
+                const auto &node              = p.nodes[p.launches[i].node];
+                const auto &inputs            = node.inputs;
+                const auto &guard             = p.nodes[inputs[5]];
+                const auto exclusiveHostInput = [&](size_t id) {
+                    const auto &input = p.nodes[id];
+                    return uses[id] == 1 && input.op == "input" && !input.resident &&
+                           hostData(input);
+                };
+                // The plan carries authorization from Adam decomposition. Select the entry
+                // using this invocation's bound guard, even when the source came from cache.
+                certifiedRates[i] = !node.attributes.empty() && exclusiveHostInput(inputs[5]) &&
+                                    guard.integerData.size() == 1 &&
+                                    guard.integerData.front() == 1 &&
+                                    exclusiveHostInput(inputs[3]) && exclusiveHostInput(inputs[4]);
+                unusedOnDevice[inputs[5]] = uses[inputs[5]] == 1;
+                if (certifiedRates[i]) {
+                    unusedOnDevice[inputs[3]] = true;
+                    unusedOnDevice[inputs[4]] = true;
+                }
+            }
+        }
         std::vector<CUdeviceptr> scalarHits;
         if (submission) {
             scalarHits.resize(p.storage.bytes.size());
@@ -263,7 +298,7 @@ class DeviceRun {
                 // physical slot for a later result. Such a slot and any input
                 // returned to callers must stay outside the immutable cache.
                 if (node.op != "input" || !node.shape.empty() || node.resident ||
-                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) ||
+                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) || unusedOnDevice[id] ||
                     std::ranges::find(p.outputs, id) != p.outputs.end())
                     continue;
                 const auto key = scalarUploadKey(node);
@@ -322,7 +357,7 @@ class DeviceRun {
         size_t hostTotal = 0;
         for (size_t id = 0; id < p.nodes.size(); ++id) {
             const auto &node = p.nodes[id];
-            if (hostData(node) && !hitAt(p.storage.slots[id])) {
+            if (hostData(node) && !unusedOnDevice[id] && !hitAt(p.storage.slots[id])) {
                 if (bytes(node) > SIZE_MAX - hostTotal)
                     throw std::overflow_error("Tiles host input staging overflows");
                 hostTotal += bytes(node);
@@ -335,7 +370,7 @@ class DeviceRun {
             auto miss         = scalarMisses.begin();
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
-                if (!hostData(node) || hitAt(p.storage.slots[id]))
+                if (!hostData(node) || unusedOnDevice[id] || hitAt(p.storage.slots[id]))
                     continue;
                 // The bytes are the node's own element width: an f32 node copies its bits, a bf16
                 // or f16 node the value rounded once into the element type.
@@ -370,14 +405,18 @@ class DeviceRun {
             if (mixedGemm && submission)
                 submission->keepGemm(mixedGemm);
         }
-        for (const auto &launch : p.launches) {
+        for (size_t i = 0; i < p.launches.size(); ++i) {
+            const auto &launch = p.launches[i];
             if (mixedGemm && gemmPrecision(launch)) {
                 kernels.push_back(nullptr);
                 continue;
             }
             CUfunction kernel;
+            const auto entry = launch.implementation == "adam_rates_step" && !certifiedRates[i]
+                                   ? launch.name + "_reference"
+                                   : launch.name;
             api.check(
-                api.cuModuleGetFunction(&kernel, moduleLease.compiled->module, launch.name.c_str()),
+                api.cuModuleGetFunction(&kernel, moduleLease.compiled->module, entry.c_str()),
                 "resolve kernel");
             kernels.push_back(kernel);
         }

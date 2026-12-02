@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/array.h"
+#include "src/stdlib/nn/adam_correction.h"
 #include "src/stdlib/tensor/kernels/update.h"
 #include "adam_temporary_slots.h"
 #include "tiles/device.h"
@@ -32,6 +33,7 @@
 #include <atomic>
 #include <bit>
 #include <climits>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <sstream>
@@ -537,6 +539,83 @@ void testScalarUploadCache() {
     std::cout << "tiles scalar cache: exact bits, completed publication and safe eviction passed\n";
 }
 
+void testAdamRatesGuard() {
+    namespace correction = camel::nn::correction;
+    const auto backend = sharedBackend();
+    backend->clearReadyScalars();
+    RegionWaitProbe probe(backend->api);
+    const auto scalar = [](double value) {
+        return Node{.op = "input", .scalarBits = std::bit_cast<uint64_t>(value), .dtype = DType::F64};
+    };
+    const auto make = [&](int64_t prior, double beta1, double beta2, double c1, double c2,
+                          int64_t guarded, std::shared_ptr<const DeviceValue> clock = {},
+                          bool authorized = true, bool observesReference = false,
+                          std::shared_ptr<const DeviceValue> residentGuard = {}) {
+        Program program;
+        Node initial{.op = "input", .shape = {1}, .dtype = DType::I64};
+        if (clock)
+            initial.resident = std::move(clock);
+        else
+            initial.integerData = {prior};
+        Node guard{.op = "input", .dtype = DType::I64};
+        if (residentGuard)
+            guard.resident = std::move(residentGuard);
+        else
+            guard.integerData = {guarded};
+        program.nodes = {
+            std::move(initial), scalar(beta1), scalar(beta2), scalar(c1), scalar(c2),
+            std::move(guard),
+            {.op = "adam_rates_step", .inputs = {0, 1, 2, 3, 4, 5},
+             .attributes = authorized ? std::vector<int64_t>{1} : std::vector<int64_t>{},
+             .dtype = DType::I64,
+             .results = {{{}, DType::F64}, {{}, DType::F64}, {{1}, DType::I64}}},
+            {.op = "result", .inputs = {6}, .attributes = {0}, .dtype = DType::F64},
+            {.op = "result", .inputs = {6}, .attributes = {1}, .dtype = DType::F64},
+            {.op = "result", .shape = {1}, .inputs = {6}, .attributes = {2}, .dtype = DType::I64}};
+        program.outputs = {7, 8, 9};
+        if (observesReference)
+            program.outputs.push_back(3);
+        return submitProgram(generated(std::move(program)));
+    };
+    const auto verify = [&](const SubmittedProgram &job, double c1, double c2, int64_t step) {
+        job.completion->wait();
+        const DeviceValue *outputs[]{job.outputs.at(0).get(), job.outputs.at(1).get(),
+                                    job.outputs.at(2).get()};
+        const auto actual = downloadValues(outputs);
+        const std::array expected{std::bit_cast<uint64_t>(c1), std::bit_cast<uint64_t>(c2),
+                                  std::bit_cast<uint64_t>(step)};
+        for (size_t i = 0; i != expected.size(); ++i)
+            require(actual[i].size() == sizeof(uint64_t) &&
+                        std::memcmp(actual[i].data(), &expected[i], sizeof(uint64_t)) == 0,
+                    "Adam rate stage returned wrong correction or clock bits");
+    };
+    constexpr double b1 = 0.9, b2 = 0.999;
+    const double c1 = 1.0 - std::pow(b1, 4.0), c2 = 1.0 - std::pow(b2, 4.0);
+    require(correction::matchesPair(b1, b2, 4, c1, c2), "the default Adam rates failed certification");
+    const auto candidate = make(3, b1, b2, c1, c2, 1);
+    require(probe.uploaded == 24, "certified Adam staged its guard or reference corrections");
+    verify(candidate, c1, c2, 4);
+
+    // Simulate a reference implementation that rounds one correction differently.
+    const double c3 = std::nextafter(correction::tiles_adam_correction(b1, 5), 1.0);
+    const double c4 = 1.0 - std::pow(b2, 5.0);
+    require(!correction::matchesPair(b1, b2, 5, c3, c4), "a wrong reference correction passed the guard");
+    const auto previous = probe.uploaded;
+    const auto fallback = make(4, b1, b2, c3, c4, 0, candidate.outputs.at(2));
+    require(probe.uploaded == previous + 16, "fallback must send the two reference values");
+    verify(fallback, c3, c4, 5);
+    const auto forged = make(4, b1, b2, c3, c4, 1, candidate.outputs.at(2), false);
+    verify(forged, c3, c4, 5);
+    const auto shared = make(4, b1, b2, c3, c4, 1, candidate.outputs.at(2), true, true);
+    verify(shared, c3, c4, 5);
+    const int64_t one[] = {1};
+    const auto deviceGuard = uploadValue({}, DType::I64, std::as_bytes(std::span(one)));
+    const auto resident = make(4, b1, b2, c3, c4, 1, candidate.outputs.at(2), true, false, deviceGuard);
+    verify(resident, c3, c4, 5);
+    backend->clearReadyScalars();
+    std::cout << "tiles Adam guard: certified bits, reference fallback, resident clock passed\n";
+}
+
 void testRegionHandoff() {
     RegionWaitProbe probe(sharedBackend()->api);
     Program input;
@@ -855,8 +934,12 @@ int main(int argc, char **argv) {
             testScalarUploadCache();
             return 0;
         }
+        if (argc == 2 && std::string_view(argv[1]) == "--adam-rates") {
+            testAdamRatesGuard();
+            return 0;
+        }
         if (argc != 1)
-            throw std::invalid_argument("usage: tiles-async-check [--resident-view|--scalar-cache]");
+            throw std::invalid_argument("usage: tiles-async-check [--resident-view|--scalar-cache|--adam-rates]");
         runMemoryPoolChecks();
         testAdamTemporarySlots();
         testNativeGemm();
@@ -865,6 +948,7 @@ int main(int argc, char **argv) {
         testRegionHandoff();
         testResidentView();
         testScalarUploadCache();
+        testAdamRatesGuard();
         testFaultChain();
         testTakeFaultCompletion();
         testOwnershipAndFaultWithoutOutputs();

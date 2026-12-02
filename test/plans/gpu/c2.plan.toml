@@ -15,3 +15,16 @@ skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 expect_stdout_contains = ["C2 CPU/CUDA agreement: 4 steps, 4 checkpoint leaves"]
 timeout_ms = 180000
+
+[[tests]]
+name = "incremental_batch_and_loss"
+desc = "Measure one additional update of the original trainer. Its CUDA value traffic must equal the minibatch upload and one scalar loss download."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/c2_training.py"
+args = ["${case}", "--camel", "${camel}", "--residency"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+expect_stdout_contains = ["C2 incremental CUDA payload matches batch and loss"]
+timeout_ms = 180000

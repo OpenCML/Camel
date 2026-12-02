@@ -35,6 +35,7 @@
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
 #include "tiles/internal/access.h"
+#include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/dtype_map.h"
@@ -96,6 +97,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         add("nn:sgd", Kind::Sgd);
         add("nn:adam_zero_trees", Kind::AdamZeroTrees);
+        add("nn:adam_rates_step", Kind::AdamRatesStep);
         add("nn:adam_update_trees", Kind::AdamUpdateTrees);
         tensor(Kind::StaticQuery, {"shape", "numel"});
         add(":op/eq_l", Kind::StaticIntegerEquality);
@@ -332,6 +334,14 @@ void checkAttributeFates(const rt::GCGraph &g, rt::gc_node_ref_t id) {
                                         static_cast<uint64_t>(id))
                                   : std::format("node {}", static_cast<uint64_t>(id));
     for (const attr::Attr &a : attr::entries(g.nodeAttrs(id))) {
+        // This fact is installed by Tiles itself and consumed by lowerOperator.
+        // It is meaningful on the single internal rate-step operator only.
+        if (a.key == attr::key(kAdamRatesGuardAttr) && a.value == attr::unit() && node &&
+            node->kind == rt::GCNodeKind::Oper) {
+            const auto *recipe = operatorLowering(g.nodeBodyAs<rt::GCOperBody>(id)->oper);
+            if (recipe && recipe->kind == LoweringKind::AdamRatesStep)
+                continue;
+        }
         const std::string name(attr::keyName(a.key));
         const std::string value   = attr::fateValueText(a.value);
         const std::string spelled = value.empty() ? name : std::format("{}={}", name, value);
@@ -1237,7 +1247,8 @@ class Compiler {
         auto indexed          = graphInstance(graph, id, args);
         ty::Type *knownResult = nullptr;
         const auto *recipe    = operatorLowering(oper);
-        if (recipe && optimizerTreeRecipe(recipe->kind)) {
+        if (recipe &&
+            (optimizerTreeRecipe(recipe->kind) || recipe->kind == LoweringKind::AdamRatesStep)) {
             knownResult = graph.node(id)->dataType();
         } else if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
@@ -1264,6 +1275,10 @@ class Compiler {
             node.origin      = graph.nodeOrigin(id);
             if (node.semantic == SIZE_MAX)
                 node.semantic = semantic;
+            if (node.op == "adam_rates_step" &&
+                core::attr::valueOf(graph.nodeAttrs(id), core::attr::key(kAdamRatesGuardAttr)) ==
+                    core::attr::unit())
+                node.attributes = {1};
             if (node.op == "matmul") {
                 node.allowLibraryMatmul = allowsLibraryMatmul(graph, id);
                 if (!node.allowLibraryMatmul)
@@ -1712,10 +1727,39 @@ class Compiler {
                 uri());
         const auto kind   = lowering->kind;
         const auto opcode = lowering->opcode;
+        if (kind == Kind::AdamRatesStep) {
+            if (args.size() != 6 || !knownResult || knownResult->code() != ty::TypeCode::Tuple ||
+                static_cast<ty::TupleType *>(knownResult)->size() != 3)
+                throw UnsupportedComputation(
+                    "Adam rate step requires a one-element clock and scalar rates",
+                    uri());
+            Node node{
+                .op      = "adam_rates_step",
+                .dtype   = DType::I64,
+                .results = {{{}, DType::F64}, {{}, DType::F64}, {{1}, DType::I64}}};
+            node.inputs.push_back(tensorValue(args.front()));
+            for (size_t i = 1; i < args.size(); ++i)
+                node.inputs.push_back(materialize(args[i], "Adam rate or guard"));
+            const auto producer = append(std::move(node));
+            auto *type          = static_cast<ty::TupleType *>(knownResult);
+            Value result{.type = knownResult};
+            for (size_t i = 0; i != 3; ++i) {
+                result.fields.push_back(
+                    {.type   = type->typeAt(i),
+                     .tensor = append(
+                         Node{
+                             .op         = "result",
+                             .shape      = i == 2 ? Shape{1} : Shape{},
+                             .inputs     = {producer},
+                             .attributes = {static_cast<int64_t>(i)},
+                             .dtype      = i == 2 ? DType::I64 : DType::F64})});
+            }
+            return result;
+        }
         if (kind == Kind::AdamZeroTrees || kind == Kind::AdamUpdateTrees) {
             const bool init = kind == Kind::AdamZeroTrees;
             if (!supportsAdamTree(knownResult) || knownResult->code() != ty::TypeCode::Tuple ||
-                args.size() != (init ? 1 : 4))
+                (init ? args.size() != 1 : args.size() != 4 && args.size() != 9))
                 throw UnsupportedComputation(
                     "adam requires device parameters with f32 tensor or scalar trainable leaves",
                     init ? "nn:adam_state" : "nn:adam",
@@ -1725,8 +1769,9 @@ class Compiler {
                 auto zero = zeroAdamTree(result->typeAt(0), args[0]);
                 return {.type = knownResult, .fields = {zero, zero}};
             }
-            const auto &moments   = args[2].fields;
-            const auto &arguments = args[3].fields;
+            const auto &moments  = args[2].fields;
+            const auto arguments = args.size() == 4 ? std::span<const Value>(args[3].fields)
+                                                    : std::span<const Value>(args).subspan(3);
             if (moments.size() != 2 || arguments.size() != 6)
                 throw UnsupportedComputation(
                     "adam requires two moments and six f64 rates",
@@ -2507,11 +2552,17 @@ std::string operatorEligibility(
     try {
         checkAttributeFates(graph, id);
         const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
-        if (optimizerTreeRecipe(lowering->kind)) {
+        if (optimizerTreeRecipe(lowering->kind) || lowering->kind == Kind::AdamRatesStep) {
             const bool sgd     = lowering->kind == Kind::Sgd;
-            const size_t arity = sgd ? 3 : lowering->kind == Kind::AdamZeroTrees ? 1 : 4;
-            if (inputs.size() != arity ||
-                !(sgd ? supportsSgdTree(outputType) : supportsAdamTree(outputType)))
+            const bool rates   = lowering->kind == Kind::AdamRatesStep;
+            const size_t arity = rates                                   ? 6
+                                 : sgd                                   ? 3
+                                 : lowering->kind == Kind::AdamZeroTrees ? 1
+                                                                         : 4;
+            const bool flatAdamRates =
+                lowering->kind == Kind::AdamUpdateTrees && inputs.size() == 9;
+            if ((inputs.size() != arity && !flatAdamRates) ||
+                (!rates && !(sgd ? supportsSgdTree(outputType) : supportsAdamTree(outputType))))
                 return "unsupported_index_contract";
             if (sgd) {
                 const auto rate = deviceScalarDType(graph.node(inputs[2])->dataType());

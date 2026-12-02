@@ -5,6 +5,7 @@
 
 #include "tiles/internal/scalar_expr.h"
 #include "camel/core/rtdata/half.h"
+#include "src/stdlib/nn/adam_correction.h"
 #include "src/stdlib/tensor/kernels/vmath.h"
 #include <bit>
 #include <cfenv>
@@ -292,6 +293,26 @@ ScalarExpr ScalarExpr::countTrue(ScalarExpr count, ScalarExpr selected) {
             .op     = ScalarOp::CountTrue,
             .inputs = {std::move(count), std::move(selected)}}));
 }
+ScalarExpr ScalarExpr::incrementI64(ScalarExpr value) {
+    if (value.type() != ScalarType::I64)
+        throw std::invalid_argument("clock increment requires i64");
+    return ScalarExpr(
+        std::make_shared<Node>(Node{
+            .kind   = Node::Kind::Operation,
+            .type   = ScalarType::I64,
+            .op     = ScalarOp::IncrementI64,
+            .inputs = {std::move(value)}}));
+}
+ScalarExpr ScalarExpr::adamCorrection(ScalarExpr beta, ScalarExpr step) {
+    if (beta.type() != ScalarType::F64 || step.type() != ScalarType::I64)
+        throw std::invalid_argument("Adam correction requires f64 beta and i64 clock");
+    return ScalarExpr(
+        std::make_shared<Node>(Node{
+            .kind   = Node::Kind::Operation,
+            .type   = ScalarType::F64,
+            .op     = ScalarOp::AdamCorrection,
+            .inputs = {std::move(beta), std::move(step)}}));
+}
 ScalarExpr ScalarExpr::cast(ScalarType type, ScalarExpr input) {
     checkType(type);
     if (input.type() == type)
@@ -372,6 +393,13 @@ ScalarExpr::evaluate(const std::unordered_map<std::string, ScalarValue> &binding
         const auto selected = node->inputs[1].evaluate(bindings).asBool();
         return {ScalarType::I64, count + static_cast<uint64_t>(selected)};
     }
+    if (node->op == ScalarOp::IncrementI64)
+        return {ScalarType::I64, node->inputs[0].evaluate(bindings).bits + 1};
+    if (node->op == ScalarOp::AdamCorrection)
+        return ScalarValue::f64(
+            nn::correction::tiles_adam_correction(
+                node->inputs[0].evaluate(bindings).asF64(),
+                node->inputs[1].evaluate(bindings).bits));
     if (node->op == ScalarOp::Bitcast)
         return {type(), node->inputs[0].evaluate(bindings).bits};
     if (type() == ScalarType::I32 || type() == ScalarType::U32) {
@@ -589,6 +617,10 @@ std::string ScalarExpr::cuda() const {
         return f32 ? call("__double2float_rn") : "((double)(" + x[0] + "))";
     case ScalarOp::CountTrue:
         return "tiles_i64(static_cast<unsigned long long>(" + x[0] + ")+(" + x[1] + "?1ULL:0ULL))";
+    case ScalarOp::IncrementI64:
+        return "tiles_i64(static_cast<unsigned long long>(" + x[0] + ")+1ULL)";
+    case ScalarOp::AdamCorrection:
+        return call("tiles_adam_correction");
     default:
         break; // Integer and bitcast operations were handled above.
     }

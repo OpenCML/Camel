@@ -166,8 +166,21 @@ def check_checkpoint_failure(exe, env, data, folder):
 
 def main():
     exe, args = camel_from_argv(ROOT)
+    if args == ['--residency']:
+        with tempfile.TemporaryDirectory(prefix='c2-residency-', dir=os.environ.get('CAMEL_TEST_TMPDIR')) as tmp:
+            folder = Path(tmp)
+            env = os.environ.copy()
+            data = prepare_data(folder, env)
+            report = folder / 'residency.json'
+            run([sys.executable, ROOT / 'benchmarks/e16gpu/c2_residency.py', '--camel', exe,
+                 '--data', data, '--batch', '4', '--out', report], env, folder / 'probe.log')
+            reading = json.loads(report.read_text(encoding='utf8'))
+            assert reading['payload_reconciliation']['status'] == 'matches_batch_and_loss', reading['extra_step_delta']
+            assert reading['extra_step_delta']['kernels'] > 0, reading['extra_step_delta']
+            print('C2 incremental CUDA payload matches batch and loss')
+        return
     if args:
-        raise SystemExit('usage: c2_training.py [--camel PATH]')
+        raise SystemExit('usage: c2_training.py [--camel PATH] [--residency]')
     env = dict(os.environ, CAMEL_HOME=str(Path(exe).resolve().parents[1]),
                CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
     folder = Path(tempfile.mkdtemp(prefix='c2-training-', dir=os.environ.get('CAMEL_TEST_TMPDIR')))

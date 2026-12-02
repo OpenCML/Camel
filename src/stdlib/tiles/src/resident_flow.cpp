@@ -292,6 +292,8 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
                 {},
                 {},
                 pack ? Edge::PackAdam : Edge::UnpackAdam);
+            if (pack && norm.size() == 3)
+                edge({&graph, norm[2]}, out, {}, {}, Edge::PackAdam);
             return;
         }
         if (const auto *recipe = operatorLowering(oper);
@@ -322,12 +324,18 @@ bool Analysis::propagate(const Edge &edge) {
         const auto previous = output.arrays.size();
         if (input.arrays.contains(Path{})) {
             auto *type = edge.output.graph->node(edge.output.node)->dataType();
-            if (!type || type->code() != ty::TypeCode::Tuple ||
-                static_cast<ty::TupleType *>(type)->size() != 3) {
+            if (!type || type->code() != ty::TypeCode::Tuple) {
                 bounded_ = false;
                 return false;
             }
-            arrayLeaves(static_cast<ty::TupleType *>(type)->typeAt(0), {0}, output.arrays);
+            const auto *layout = static_cast<ty::TupleType *>(type);
+            if (layout->size() != 3 && layout->size() != 5) {
+                bounded_ = false;
+                return false;
+            }
+            arrayLeaves(layout->typeAt(0), {0}, output.arrays);
+            if (layout->size() == 5)
+                arrayLeaves(layout->typeAt(3), {3}, output.arrays);
         }
         return output.arrays.size() != previous;
     }

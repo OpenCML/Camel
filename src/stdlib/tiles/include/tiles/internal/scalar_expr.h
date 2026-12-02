@@ -44,6 +44,8 @@ enum class ScalarOp {
     Minimum,
     Fma,
     CountTrue,
+    IncrementI64,
+    AdamCorrection,
     Cast,
     Bitcast,
     BitAnd,
@@ -89,6 +91,8 @@ class ScalarExpr {
     static ScalarExpr fromIndex(IndexExpr index, ScalarType type);
     static ScalarExpr apply(ScalarOp op, std::vector<ScalarExpr> inputs);
     static ScalarExpr countTrue(ScalarExpr count, ScalarExpr selected);
+    static ScalarExpr incrementI64(ScalarExpr value);
+    static ScalarExpr adamCorrection(ScalarExpr beta, ScalarExpr step);
     static ScalarExpr cast(ScalarType type, ScalarExpr input);
     static ScalarExpr bitcast(ScalarType type, ScalarExpr input);
     ScalarType type() const;
