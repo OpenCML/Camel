@@ -11,7 +11,7 @@ branches = [
   "lane/loop-without-state",
 ]
 criteria = [
-  "每轮框架开销（B7 ⓪，排在 each 三件之首，归执行侧）：**`prl` 独有的账**——同一份体在 `prl` 上有两条执行路：`map` 的元素体走 handoff/直调（5.3 ns/节点），`each` 的体每轮逐节点 `runLinearOperator`（**28 ns/节点**），这是 `each/map` 1.5× 的来源；`fvm`（默认后端）上两者同速（`each/map` 0.95（call）/0.70（inline）），**已达标、不改数**。**先把 each 的每节点斜率从 28 对齐到 5.3**（走 `prl` 自己 map 那条），验收：1/4/8 节点斜率差不超 10 %、`prl -t 1` 上 `each/map` ≤ 1.05×（冻结前，三件都要做）、三形状 `sum` 逐位相同、`-t 1`≡`-t 4`、`feat/para` 与 `benchmarks/parallel/cases` fast 绿新红 0；每压一步给一次交错 A/B（`prl -t 1` 与 `fvm` 各一行）。已否掉的一条：`runEachInline`（预分配数组、下标直写、跳过 `loopEnd`/join/每轮 safepoint，129 行）实测**零收益**（`loopEnd`/join/槽往返/safepoint 合计 ≈0），已回退、不入枝；**做成后 `prl` 里逐节点解释 each 体的那段必须删掉**——一件事一条执行路，不留两条（删前先列哪些计划/用例依赖它，逐条给改写后读数）",
+  "重复只有一份实现（B7 ⓪，排在 each 三件之首）：**目标不是“each 追上 map”，而是“重复只有一份实现”**——按设计，`map` 只是内部写成 `each` 的 Camel 函数，不该有两份实现。协调者这条线：`prl` 上 EACH 的体走**字节码交接**（每轮进一次体区域、到区域出口返回；设计今晚出、审完即写，做完删掉逐节点解释那段、不留两条路）。开发一侧：`map`/`filter` 改写成 `each`、`foreach` 写成 `loop`、`reduce` 按重复设计写，删 `:mark/*_arr` 内核与各后端专门处理，推导式只降成 EACH、删 `--comprehension` 与 `filter`+`map` 降级。**判据：各后端上 EACH 不比旧内核慢**——`fvm` 已是 0.70–0.95×；`prl -t 1` 上每节点斜率与旧 `map` 差 ≤10 %；全语料输出不变（逐值一致）。验收原文见 fsh-dev 验收清单第一节第 3 条第 2 小节（`ed69ef6230`）",
   "`each` 用例在 `nvm`/`fvm`/`prl` 上结果相同（带效应的按内容集合比）",
   "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）",
   "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）",
