@@ -1,0 +1,27 @@
+/**
+ * A weight passed with `with` through a call is a weight: the call's body reads it and the gradient
+ * of the caller reaches it, where treating it as a constant would answer 0. f = (x w)^2, so at
+ * x = 3 and w = 2 the value is 36 and the derivative with respect to w is 2 x^2 w = 36. The second
+ * line is the quotient 3 / w at 2: 1.5, with the derivative -3 / w^2 = -0.75.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func g(x: float) => float {
+    return x * w
+}
+
+with <w: float>
+func f(x: float) => float {
+    return g<w>(x) * g<w>(x)
+}
+
+with <w: float>
+func quotient(x: float) => float {
+    return 3.0 / w + x * 0.0
+}
+
+func main() sync {
+    println(with_grad(f)<2.0>(3.0))
+    println(with_grad(quotient)<2.0>(0.0))
+}

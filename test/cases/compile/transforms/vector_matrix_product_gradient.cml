@@ -1,0 +1,22 @@
+/**
+ * The gradient of a vector times a matrix and a matrix times a vector: the transpose of the product
+ * is the outer product on the matrix side and the matrix-vector product on the vector side, and the
+ * operand that is the vector is the one a rule written for two matrices would get wrong. Each number
+ * is the dedicated engine's, and the gradient of the matrix c is the outer product of v with t.
+ */
+import { with_grad } from vjp
+import { reshape, sum } from tensor
+type P = { c: float[...], d: float[...], v: float[...], w: float[...] }
+with <m: P>
+func loss(t: float[...], u: float[...]) => float {
+    return float(sum((m.v @ m.c) * t)) + float(sum((m.d @ m.w) * u))
+}
+func main() sync {
+    let m = { c: reshape<[3, 2]>([0.5, 0.25, -1.0, 2.0, 1.5, -0.5]), d: reshape<[2, 3]>([1.0, -0.5, 0.25, 0.75, 2.0, -1.5]), v: reshape<[3]>([0.1, -0.2, 0.3]), w: reshape<[3]>([0.4, 0.5, -0.6]) }
+    let vg = with_grad(loss)<m>(reshape<[2]>([1.0, 2.0]), reshape<[2]>([-1.0, 0.5]))
+    println(vg.0)
+    println(vg.1.c)
+    println(vg.1.d)
+    println(vg.1.v)
+    println(vg.1.w)
+}

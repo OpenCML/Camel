@@ -2306,6 +2306,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 a64457d08988120a ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
 600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
+885bfa7548fdcb61 ok test/cases/compile/transforms/vector_matrix_product_gradient.cml
 702be26184be19e9 ok test/cases/compile/transforms/vjp_analytic_gradient.cml
 b3af52f752d43646 ok test/cases/compile/transforms/vjp_answers_abs_log_maximum_and_minimum.cml
 e0857ec0e1e06718 ok test/cases/compile/transforms/vjp_arities.cml
@@ -2343,6 +2344,7 @@ b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
 029cdadf06aa1b85 ok test/cases/compile/transforms/with_grad_from_the_library.cml
 139473aa7bad1e5b ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
 ccf309385ee64f25 ok test/cases/compile/transforms/with_value_call_is_not_lifted.cml
+e99398e986355a43 ok test/cases/compile/transforms/with_weights_through_calls.cml
 9649bec449f1a803 ok test/cases/compile/transforms/law_answer_shape/transpose_refuses_a_law_that_answers_the_wrong_shape.cml
 fc3b7b65100876ba ok test/cases/compile/transforms/law_answer_shape/rulesets/transpose.cml
 00c4ba6babd77d3a ok test/cases/compile/type_array/selftest.cml
