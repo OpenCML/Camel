@@ -776,3 +776,6 @@ The check is not an out-of-date expected string; \un.mjs\ still matches its own
 | 8 | \cuda visibility: the audit examined 46 CUDA-aware Python test(s), not the pinned 38\ | find the eight first, then decide 38 → 46 or narrow the count; changing the pin without that is not a fix |
 
 Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the three reds are \unner.backend_matrix\, \selfchecks.merge_batch\, \selfchecks.host_tokens\.
+
+- 2026-12-03 07:40（协调者） **`--approved-by` 的铁规矩（`D-1202-467`，决策者定）**：**全量与压力测试必须经负责人本人同意**；`--approved-by` **只能填负责人原话批准的那条号**，**任何车道不得拿决策者或协调者的派工号充当批准**。今晚的教训：晋级 128 第二跑把 `stress/` 六个计划结构带进 `--tier fast,slow`，用 `D-1202-464` 充了 `--approved-by`，已按记录 PID 整棵停掉（`125840`/`93228`/`73732`/`97640`），改用 `-ExcludeKind perf,stress` 重跑。**晋级工具默认就该排除 stress**——选进来是缺陷，交 `lane-misc` 一笔小改（默认排除、显式点名才要求 `--approved-by`，`approvalNeeds` 语义不动）。
+- 2026-12-03 07:40（协调者） **四车并批仍然卡在"表"上**：`merge-batch` 判 22 new 全因工具只看 `promotion-127` 与 `02-daily` 两张旧表；钩子要 `camel-read/<sha>` 且 `new=0`。晋级 128（整层 fast,slow，排除 perf/stress）落地后那张表就是最新基线，重跑 `merge-batch --push` 即应判 `new=0`。**`D-1202-437` 的同层基线表**（按本次读数覆盖的计划清单对齐尖侧基线、范围不一致显式标"缺口"）仍并行，谁先到用谁。

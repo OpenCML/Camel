@@ -15,3 +15,17 @@
   - **B 落地前先量代价**（决策者硬条件）：profile 构建的 jit 诊断，数论文基准（`benchmarks/rq1/matrix` 12 个程序、B1、MLP、e-size 的 Lang 版）里有多少图因 var 打包从无帧变带帧；jit 列同窗"落前/落后"时长对比。**一个不受影响或差 ≤3% ⇒ 落 B**；明显变慢 ⇒ 报决策者重新权衡。
   - **A 方案（冻结后）**：`C-1202-93`。方向按决策者补充改为**在 JIT 侧对"出口造元组、调用者只拆分量"的情形做标量替换，不动 SSA 出口形态**。
 - 2026-12-03 07:55（协调者） **module-cache 第 3 步的接线分类订正**：`builder.cpp:50`（`Builder::ensureRootGraph()`，`__root__` 为程序共用、在进任何单位之前建）**属程序期**，应走 `programGraphIds()`——`lane-block-hash` 的 smoke 里 `prl.runtime` `SIGABRT` 的原文正是 `Context::graphIds()` 的 GUARD（"GraphId asked for outside a unit …"），反证接线已生效；该行由它改（已批），`lane-enter-shape` 换底时以它那行为准。
+
+## 07:43 B 落枝（`lane/core-ssa-jit-var @ eabeb31576`，`lane-parked-rebase`）
+
+- 期望改动：`test/plans/feat/linear/var_reference.plan.toml` 里 `down` 由「frameless」改「framed」（`var_param_jit.cml` 注释块同改），另加 20 行判词注释。
+- 判词（协调者收）：**期望错在它钉的是 cell 时代的事实**——`7223b12260`（10-13）立「`down` 无帧」时 `var` 是 cell 下降、图出口不造对象；`ad626f3ce3`（12-02 SSA 下降）之后 **`var` 值进值出，带 `var` 形参的图必须造一个包交出去**（`FunctionType::loweredExitType` 派生、`Builder::packVarResults` 用 `fillStaticValues` 造），GIR 里是 `N0A :op/fill` + `N09 DATA "(0,0)"`；无帧码返回一个 `slot_t` 且不许分配 ⇒ 「无帧」在新 ABI 下不可能。
+- 三处行号（写进计划注释供后人）：`x64/x64_backend.cpp:462`（阻断项）、`:1694`（带帧才有 helper）、`jit/runtime/trampoline.cpp:556`（helper 在堆上 clone）、`mir/mir.h:187-189` 与 `:200-205`。
+- 读数：`-Tier all` 本计划 `215 total / 205 pass / 3 fail`（三条红是别人的 `order_graph.before_after`、`var_pipelines`、`var_param_reference.an_escaping_var_keeps_its_cell`）；`feat/opt/jit_compile` fast `11/11`；AST 哈希 `45f0ca807a68b96c → 6ac6a18de0ce00c3`（改注释所致，golden 已更新、`7/7`）。
+- 影响面：13 个程序里只有 2 个「带 var 包且被 JIT 编译」（a3 `place`、c1 `prelude::upto_round`），两个现在都带帧；其余 22 个带包的图没被 JIT 编译（JIT 只编自递归图）⇒ B 对它们无影响。恢复无帧码的路在 `C-1202-93`（JIT 侧标量替换，不动 SSA 出口形态）。
+
+## 07:55 A 实验失败 ⇒ 协调者改判 A′ 再改判 A″（`lane-editview-commit`）
+
+- A（把 `rt::Cell` 包进参数表，与签名一致）：`total 58, pass 55, fail 3`（基线 56/2），**四个 case 直接调用点编不过**：`bump(rt::call(depth,…), 0)` / `(…,2)` / `(…,10)` / `push_all(…, 50)` ⇒ `no matching function for call to 'bump'`。
+- 协调者先判 A′（改调用点按 §5.3 传单元）；车道以三条证据反驳：① **单元已在 IR 类型里**（`cpp_types.cpp:478-481` `tuple->isCell()` ⇒ `rt::Cell<T>`），`function_emitter::Parameter.type` 取 port 的 dataType、与调用点同一套类型，**它俩本就自洽**；② A 那趟实验正是对照（只改参数表 ⇒ 4 个绿的直接调用红掉）；③ 最小且正确的是 **A″**：`cpp_types.cpp` 函数类型打印去掉 var 包裹、直接写 `*pt`（`cpp_types.cpp:951-952` 那句 `!pt->starts_with("rt::Cell<")` 就是"IR 已给单元"的痕迹）。
+- **协调者改判 A″**（一行，不碰 `function_emitter`/`cpp_types.h`/用例期望）。判词口径：A″ **不声称** §5.3 与 `design-principles.cn.md:197` 谁对，只让导出器**跟着 IR 的类型走**——"导出器内部自相矛盾，修成一处事实"；语言层的账仍在 `C-1203-1`（冻结后按 B）。

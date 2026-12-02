@@ -85,3 +85,10 @@
   **判据**：插件这条是提醒、不挡新车道；四条都在"已定处置"里，唯一要动作的是最后一条。
 
   口径更正（06:48，`lane-witness`）：插件报的"49 笔 / 43 笔"是**相对 integration** 的数；按 merge-base `78874dce011acf05b29b8ae65ebb889df16b5f5f` 数是 **56 笔 / 49 笔**（`git rev-list --count 78874dce01..<枝>`）。两个数都对、只是基不同，处置结论不变（不整理、落尖后存档删）。
+
+## 07:44 vmap 四笔车 1 红 ⇒ 判"搬"两笔成六笔车（`lane-stdlib-reds`）
+
+- 读数：`[SUMMARY] total: 341, pass: 250, fail: 1, skip: 90`、`[TREE] clean`、tip `1ce3922b07`、`binary sha256 b52696492056`、`RUN_EXIT=1`。
+- 唯一红 `vmap_transform_refuses_a_primitive_of_a_callee.fvm`：`LAW_APPLIED {"law":"vmap_rule_gt","uri":":op/gt_d"}`、`asked=2 found=2 missing=0`，改为拒在 `construct=a branch`。**因果**：四笔让 `:op/gt_d` 有了 `vmap_rule_gt` ⇒ 旧负例（期望 `uri=:op/gt_d asked=1 found=0`）钉的"比较没有规则"这件事已不成立。
+- **协调者判：搬 `df4e7c44cc` + `4560891561`**（负例换成无规则原语 `sin(x)+1.0`，期望 `uri=math:sin_d asked=1 found=0 missing=1`；后一笔是改名后的 `ast_hashes` 跟随）。判词口径：**不是放宽，是换一条还成立的事实来钉**（"没有法则的原语被拒"比"比较没有规则"更强）。
+- 后续：六笔车重跑 `rulesets`+`transforms` 要 `fail 0`，再 `-AsMerge` 只给 `rulesets`；车排在 `D-1202-465` 的 `dm/core-transforms-2@a94484009a` 之后。另：prl 打印点 `368d6126b8` 只编不测已批（走 `-QueueOnTreeLock`）。
