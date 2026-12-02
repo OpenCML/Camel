@@ -1,0 +1,7 @@
+title = "两个 var 形参互不别名（resources.cpp 的 mayAlias）"
+owner = "coordinator"
+stage = "开发"
+since = "2026-12-02T10:45+08:00"
+branches = []
+criteria = ["改 `resources.cpp` 的 `mayAlias`：两个 `Port` 源都是 `var` 形参时答 false；句柄类仍答 true", "`feat/opt` 与 `compile/var` 0 新红", "加一条用例钉住「两个 `var` 形参之间的写不再互相排序」", "原则 198 行：`VarArgumentSameRoot` 已保证同根不同名不别名，本件只是把不同 `var` 形参也判不别名"]
+links = ["docs/design-principles.cn.md"]
