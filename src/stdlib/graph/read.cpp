@@ -1064,7 +1064,7 @@ writtenSlotsOf(const Handle *handle, const NodeView &node, const char *site) {
 bool writtenInPlace(
     const Handle *handle, const NodeView &node, gc_node_ref_t ref, const char *site) {
     if (node.isDraft()) {
-        const camel::runtime::GraphDraft &draft = node.draft();
+        const auto &draft = node.draft();
         return draft.writtenSlots().isWritten(draft, ref);
     }
     return (*writtenSlotsOf(handle, node, site))(ref);
