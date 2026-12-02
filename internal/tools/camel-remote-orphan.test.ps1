@@ -35,7 +35,7 @@ if (-not $Source) { $Source = Join-Path $PSScriptRoot 'camel-remote.ps1' }
 $script:failed = 0
 $script:checked = 0
 $script:skipped = 0
-$behaviourChecks = 15
+$behaviourChecks = 16
 
 function Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
