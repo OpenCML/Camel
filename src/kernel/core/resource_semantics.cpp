@@ -47,6 +47,8 @@ std::string_view accessModeName(AccessMode mode) {
         return "write";
     case AccessMode::ReadModifyWrite:
         return "rmw";
+    case AccessMode::AtomicUpdate:
+        return "atomic";
     }
     return "rmw";
 }

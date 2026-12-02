@@ -64,6 +64,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     // The compiler's verdict on rounds that write: they may overlap, because the
                     // resource they write is one whose writes cross each other.
                     os << " overlap=" << (camel::runtime::roundsOverlap(*program, *graph, ref) ? "yes" : "no");
+                    os << " conflict=" << (camel::runtime::roundsConflict(*program, *graph, ref) ? "yes" : "no");
                 }
                 // A LOOP that a comprehension fell back to says why it is a LOOP; a loop the
                 // program wrote carries nothing and prints nothing here. The attribute is the

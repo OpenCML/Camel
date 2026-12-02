@@ -39,3 +39,22 @@ desc = "The values of the two comprehensions are the rounds' values in the round
 case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
 args = ["--comprehension", "each", "${case}", "std::nvm"]
 expect_stdout_exact = "[2, 3, 4]\n[2, 4, 6]\n"
+
+# An atomic update (`fetch_add`) is one indivisible access that takes only values: the same one in
+# another round is whole whichever runs first, so the rounds stay an EACH and may overlap. The same
+# counter updated as `set(get() + 1)` is two accesses and a conflict, so it is the ordered LOOP.
+[[tests]]
+name = "comprehension.atomic_update.stays_an_each"
+desc = "A comprehension whose rounds `fetch_add` one counter is an EACH marked overlapping; one whose rounds `set(get() + 1)` another is a LOOP that fell back for `writes`."
+case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
+args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["kg=EACH", "overlap=yes", "kg=LOOP", "fallback.reason=\"writes\"", "REGION-FX done"]
+expect_output_not_contains = ["overlap=no"]
+
+[[tests]]
+name = "comprehension.atomic_update.values"
+desc = "The counter holds the sum of what the rounds added, whichever order they ran in, and the ordered LOOP gives the running values."
+case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
+args = ["--comprehension", "each", "${case}", "std::nvm"]
+expect_stdout_exact = "[true, true, true, true]\n10\n[1, 3, 6, 10]\n"

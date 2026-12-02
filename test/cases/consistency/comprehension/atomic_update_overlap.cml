@@ -1,0 +1,15 @@
+/**
+ * An `each` whose rounds add to one counter with `fetch_add` (one indivisible access that takes only
+ * values) is an EACH whose rounds may overlap; the same counter updated as `set(get() + 1)` is two
+ * accesses and a conflict, so that comprehension is the ordered LOOP. The sum of the added values
+ * does not depend on the order the rounds ran in.
+ */
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    println([state::fetch_add(n, x) >= 0 for x in [1, 2, 3, 4]])
+    println(state::get(n))
+    let m = state::ref(0)
+    println([state::set(m, state::get(m) + x) for x in [1, 2, 3, 4]])
+}

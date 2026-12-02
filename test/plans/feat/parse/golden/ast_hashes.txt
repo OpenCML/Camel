@@ -2510,6 +2510,7 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 7e58edf34db2f52b ok test/cases/consistency/cleanup/python_output_normal.cml
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
+b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 8945da848ef92e5a ok test/cases/consistency/comprehension/each_effect_joins.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml

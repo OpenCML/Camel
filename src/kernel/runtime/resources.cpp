@@ -2575,6 +2575,11 @@ bool roundConflictsWithItself(
     // exactly what "may run at once" asks. A write needs an order and no edge can write one -- unless
     // the resource's declaration lets two such writes cross each other (`sem::accessesConflict`, the
     // one pair rule): the same access in another round is the pair asked about.
+    // An atomic update takes only values and is one indivisible access: the same one in another
+    // round is whole whichever runs first, so the rounds' having no order costs it nothing.
+    if (mode == camel::core::sem::AccessMode::AtomicUpdate) {
+        return false;
+    }
     return mode != camel::core::sem::AccessMode::Read &&
            camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
 }
