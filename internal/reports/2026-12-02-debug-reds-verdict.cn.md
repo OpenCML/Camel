@@ -49,20 +49,21 @@
 **判定：缺陷该修**，三批各自有依据：
 - **(a) 8 条 `ArrayType`**：`builder_expr.cpp:1692` → `rejectLiteralData` → `literalNotFitReason`（对 string/float 返回空）→ `arrayLengthReason` 在**伪 `ArrayType*`** 上读伪长度。修法已批准并合入：入口守卫 `type == nullptr || type->code() != TypeCode::Array ⇒ return {}`（`a356c4f23e 问数组长度之前先确认那个类型是数组`，在当尖）。判据当时是"8 条断言消失且出现 `DeclaredTypeMismatch` 且 line/column 对上"——**这是修代码，不是改断言**：断言抓到的是一次真实的类型混用。
 - **(b) 2 条 `autodiff.*`**：`jvp.cpp` 把流的值当普通函数值取 step 签名。修法已合入：`2ce0da2785 jvp: a call of a stream reads the step signature the stream type gives it`（Debug `pass 65/fail 4 → 67/fail 2`，Release 逐字不变）。
-- **(c) 残部 `FunctionType`**：入口是 `src/kernel/core/data/composite/func.cpp:41`，当尖原文 `FunctionType *FunctionData::funcType() const { return tt::as_ptr<FunctionType>(type_); }` —— **没有 `code() == Function` 守卫**；同形的三处（`jvp.cpp:459-460`、`jvp_operator.cpp:94-98`、`autodiff/operators.cpp`）都有守卫，这就是为什么只有这一处炸。**判定：缺陷该修（补守卫 + 给诊断），不是改断言。**
+- **(c) 残部 `FunctionType`**：入口是 `src/kernel/core/data/composite/func.cpp:41`，当尖原文 `FunctionType *FunctionData::funcType() const { return tt::as_ptr<FunctionType>(type_); }` —— **没有 `code() == Function` 守卫**；同形的三处（`jvp.cpp:459-460`、`jvp_operator.cpp:94-98`、`autodiff/operators.cpp`）都有守卫，这就是为什么只有这一处炸。**判定：当尖已结、守卫不需要。** 合了 `integration-mirror 3b1149324c` 的 Debug 树上，根 #3 的 12 条逐名全过 ⇒ develop 已有的两处修复覆盖了这条路径，**不必在 `func.cpp:41` 补守卫**（补了也只是重复防护，不是这一根的修法）。
 - **未核的一点（如实标）**：history 记"B 组 4 条"，(b) 已覆盖其中一部分；**剩下的确切条数我没有逐名重跑 Debug 核**，只确认 `func.cpp:41` 在当尖仍无守卫 ⇒ 残部仍在。
 
 ### #5 `draft_undo.cpp:712` — `rollbackTo leaves the draft the mark found`（4 条）
 
 **断言原文**（当尖 `:716-728`）：「… a write of that class went round its hook … in a debug build starts in, an invariant rather than a line of output」，然后 `fail_invariant("rollbackTo leaves the draft the mark found", reading)`。
 **用例**：`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`。
-**判定：缺陷该修、未结。**（`D-1202-193` 改判：原先“随 #3A 已结”的判法撤销，经手改为 `dev-release`，排在 Debug 两处断言之后；**表里 4 条仍红**。）**根因在 draft/rollback 侧、在那修**：`rollbackTo` 没把 `nodesById_` 截到 mark —— `draft.cpp:2069-2070` 只 `nodesById_[id] = nullptr; liveNodeCount_--;`，槽留着表不缩，同函数里 `staticSlots_`/`lowLevelEdits_`/`lowLevelSeen_` 都截断了唯独它不截 ⇒ `sameNodes`（`draft_undo.cpp:74`）第一条 `nodeSlotCount() != snapshot.nodes.size()` 立刻倒，报 mark 3/draft 5、mark 7/draft 8。**这是独立的根**（`draft_undo.cpp` 两棵树同 blob 只说明断言没动，不说明根因在 #3）。
+**判定：当尖已结（Debug 逐名 4/4，树 `3b1149324c`）。** 晚些时候的读数：`dev-release` 在合了 `integration-mirror 3b1149324c` 的 Debug 树上逐名跑这 4 条——`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round` **全过**，`nn.mnist` 也过 ⇒ 上游已修，先前那批红是**底太旧**（旧底树上 `rollbackTo` 没把 `nodesById_` 截到 mark：`draft.cpp:2069-2070` 只 `nodesById_[id] = nullptr; liveNodeCount_--;`，槽留着表不缩；`sameNodes`（`draft_undo.cpp:74`）第一条 `nodeSlotCount() != snapshot.nodes.size()` 立刻倒，报 mark 3/draft 5、mark 7/draft 8）。
+**⇒ 改判记录**：这一节先前"缺陷该修、未结"（`D-1202-193` 的改判）**作废**；`nn.mnist` **不列新红**。根 #3 的 12 条与根 #4 的 8 条在同一棵 `3b1149324c` 树上也全过 ⇒ `func.cpp` 守卫**不需要**。
 
 ### #4 `draft_session.cpp:1048` — `false`（GC draft-root invariant，8 条）
 
 **断言原文**（当尖 `:1015-1028` 组消息、`:1051` 抛）：`"GC draft-root invariant violated at safepoint '{}': {} has {} open draft(s) and no RootScope covers the session; draft '{}' (graph {}), at draft address {}, is not rooted: {}. A collection at a safepoint would leave that raw slot pointing at where the object was. Open RuntimeGraphDraftSession::RootScope before the first draft is decoded and keep it until the commit reads the drafts again (modules/rewrite/module.cpp); a DraftWritingsEngineRootScope covers only the draft it is made for."` —— 注释还写明为什么用 ASSERT 而不是异常：「the rewrite kernels catch `std::exception` and turn it into an error value, and a red-line violation must not become an ordinary rule error」。
 **用例**：`rules.*` 8 条（`rules.reduced_element_type_instances_are_checked`、`rules.check_names_the_type_it_cannot_make`、`rules.pair_law_instances_are_checked`、`rules.the_rule_and_instance_columns_are_separate`、`rules.the_translation_boundary_is_a_declared_table`、`rules.when_passes_the_check`、`rules.accuracy_library_passes_the_check`、`rules.with_parameter_and_a_type_parameter_instances`）。
-**判定：缺陷该修。** 这不是"断言太严"：真有一份 draft 在 safepoint 上没有 RootScope 覆盖 ⇒ **一次 GC 就会把裸槽指到已搬走的对象**（Release 不炸只是恰好没在那一刻 GC）。修点、修法、甚至文件都在消息里点了名（`modules/rewrite/module.cpp`）。**未修**。
+**判定：当尖已结（Debug 逐名 8/8，树 `3b1149324c`）。** 这 8 条在合了 `integration-mirror 3b1149324c` 的 Debug 树上逐名全过（逐条读数：`rules.reduced_element_type_instances_are_checked 4.38 s`、`check_names_the_type_it_cannot_make 2.85 s`、`pair_law_instances_are_checked 935.62 ms`、`the_rule_and_instance_columns_are_separate 689.32 ms`、`the_translation_boundary_is_a_declared_table 1.13 s`、`when_passes_the_check 307.18 ms`、`accuracy_library_passes_the_check 1.03 s`、`with_parameter_and_a_type_parameter_instances 496.38 ms`）⇒ `RootScope` 覆盖已在当尖落地；先前"未修"是**底太旧**。判词不变：这不是"断言太严"（真有一份 draft 在 safepoint 上没有 `RootScope` 覆盖就等于一次 GC 会把裸槽指到已搬走的对象），只是修已在**上游**完成。
 
 ### #6 `pass_call_operator.cpp:59` — `!uri.empty()`（2 条）
 
@@ -135,7 +136,7 @@ expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node
 ## 6. 三行交回
 
 - **判成"该改"的 27 条**：#6 2 + #7 1（断言改诊断/删冗余 ASSERT）+ 21 条 `stdlib.fault` 条目（`out/latest` → 与配置无关）+ 3 条 tensor golden/哈希重录（`kernels.fvm`、`kernels_expanded.fvm`、`gelu_grad.bits`，前提是先指认移动它的那笔改动）。
-- **判成"该修"的 100 条**：7 根的 92 条 + 11 条里的 8 条；其中**已修 76 条**（#1 54、#2 14、#3A 8）、**待修 24 条**（#3B 残部 4、#5 4、#4 8、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。
+- **判成"该修"的 100 条**：7 根的 92 条 + 11 条里的 8 条；其中**已修 88 条**（#1 54、#2 14、#3A 8、**#5 4、#4 8**——后两组的读数在 `3b1149324c` 的 Debug 树上逐名全过，见第 5 节与 #4 节的改判记录）、**待修 12 条**（#3B 残部 4、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。
 - **需要谁修**：#4（8 条）→ `modules/rewrite/module.cpp` 补 `RootScope`（消息里已写位置与生命周期），归 loader/rewrite 车主；#3B（4 条）→ `func.cpp:41` 补 `code() == Function` 守卫 + 诊断，归类型/autodiff 车主；json 2 条 → 解析栈深度，归 parser 车主；rules SIGSEGV 2 条 → rules 车主；transpose 1 条 → transforms 车主；commit_checks 1 条 → opt/`opt::cse` 车主；**该改的 27 条**（断言 3 + 条目 21 + golden 3）→ 协调者/条目维护者，随各自计划 owner 改，**不要与"该修"混在一单**。
 
 ## 7. 三件 golden 的判法（决策者改判，2026-12-02 14:25）
