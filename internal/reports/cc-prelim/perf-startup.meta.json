@@ -59,5 +59,18 @@
   "size": "check",
   "kind": "prelim",
   "comparable": "NO -- the window was not quiet (see other_camel_at_start / processor_queue_length_at_start / load); this is a first version, not a comparable reading",
-  "reading_note": "prelim-not-quiet: the same 120 matrix cells at the check size (bench size takes ~1.5-2 h per repetition on this machine); the ten Camel cells are filled, the four reference columns are absent from this tree (crosslang/README.md: the external programs are not timed here). Not comparable with a formal quiet-window reading, nor with a bench-size reading. The `cpp` cell is the three segments of the generated program run by a C++ compiler (translate + compile + startup) and is not comparable with the four VM back ends: most of its 1652 ms is the compiler, and it is measured with the clang the matrix cell uses, not with the matrix's g++ (D-1202-128 asks for the g++ re-measurement separately)."
+  "reading_note": "prelim-not-quiet: the same 120 matrix cells at the check size (bench size takes ~1.5-2 h per repetition on this machine); the ten Camel cells are filled, the four reference columns are absent from this tree (crosslang/README.md: the external programs are not timed here). Not comparable with a formal quiet-window reading, nor with a bench-size reading.",
+  "cpp_leg": {
+    "compiler": "g++.exe (GCC) 13.1.0",
+    "compiler_path": "G:\\DevTools\\CLion 2025.1.1\\bin\\mingw\\bin\\g++.exe",
+    "compiler_options": "-std=c++20 -O2 -ffp-contract=off -I <install>/include [-L <install>/libs -llibcamel]",
+    "why": "D-1202-103: every cpp leg uses the matrix's own compiler and options, not the clang run_cell.ps1 hardcodes",
+    "measurement": "the same std::cpp generation, main-body.mjs instrumentation and CAMEL_MAIN_BODY_NS subtraction as the matrix cell; the cell is translate_ms + compile_ms + startup_ms per program, median over the programs",
+    "programs_used": "10 of 12: a1, a2, a3, a4, b2, b3, b4, c0, c1, c4",
+    "programs_not_linkable": "b1 (mandelbrot) and c2 (mandelbrot-rows) do not link with g++: their generated program calls the Camel runtime bridge and libcamel.lib exports MSVC-mangled names (?call@bridge@standalone@camel@@YA?AUValue@...), which MinGW g++ cannot resolve (undefined reference to camel::standalone::bridge::call). The clang that run_cell.ps1 uses links them; the g++ leg therefore has 10 programs, not 12.",
+    "compile_ms_median": "plain 2390.6 ms, opt 2323.7 ms (a single column: the compiler process alone, measurable apart from the cell)",
+    "translate_ms_median": "plain 1.9 ms, opt 1.9 ms",
+    "startup_ms_median": "plain 5.0 ms, opt 5.0 ms (the built executable, whole process wall minus its main body)",
+    "earlier_revision": "the first revision of this row carried the clang-built cell: ms 1652.6, ms_opt 1652.2 (compile ~1475 ms); it is superseded by the g++ numbers"
+  }
 }
