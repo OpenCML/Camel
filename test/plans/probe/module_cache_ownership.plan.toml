@@ -3,9 +3,13 @@ order = 993
 tier = "fast"
 tags = ["probe", "module-cache", "ownership"]
 
-# The two cases read the same invariant off two programs: every root node and every root subgraph is
-# owned by the unit its file belongs to, and an instance of a generic function is owned by the unit
-# that asked for it while its body stays the template's.
+# The two cases read the same invariants off two programs: every root node and every root subgraph is
+# owned by the unit its file belongs to, the segments a compile per unit would cut the program on
+# account for every root subgraph (F1: none is unowned, F5: the counts add up), and an instance of a
+# generic function is owned by the unit that asked for it while its body stays the template's.
+#
+# The cross-segment callee reference count is a reading, not an invariant: it says whether a segment
+# can carry only its own graphs or must carry the references that leave it.
 
 [[tests]]
 name = "two_units.ownership"
@@ -22,7 +26,7 @@ const line = input.normalized.stderr.split('\n').find((text) => text.includes('U
 if (!line) {
     fail('the build printed no unit ownership line')
 }
-const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\)/.exec(line)
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); cross-segment callee refs (\d+);/.exec(line)
 if (!found) {
     fail('the unit ownership line does not have the shape this test reads: ' + line)
 }
@@ -35,23 +39,26 @@ const counts = {
     unownedGraphs: Number(found[6]),
     crossGraphs: Number(found[7]),
     instanceGraphs: Number(found[8]),
-    instanceOwners: found[9]
+    instanceOwners: found[9],
+    segments: Number(found[10]),
+    segmentNames: found[11],
+    segmentGraphs: Number(found[12]),
+    crossRefs: Number(found[13])
 }
-console.log('UnitOwnership counts ' + JSON.stringify(counts))
-assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zero below would be empty')
-assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zero below would be empty')
+assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
+assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
 assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
-assert(counts.unownedGraphs === 0, counts.unownedGraphs + ' root subgraph(s) have no owning unit')
 assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a unit other than the file they are written in')
 assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a unit other than the file they are written in')
-// Every instance graph is accounted for by a unit: an instance whose body is the template's is the one
-// graph whose owner and source file are allowed to name different units, and even then it is owned.
 assert(counts.instanceGraphs === 0 || counts.instanceOwners !== 'none', counts.instanceGraphs + ' instance graph(s) have no owning unit')
+assert(counts.segments >= 1, 'the program was cut into no segment at all')
+assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
+assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
 '''
 
 [[tests]]
 name = "generic_instance.ownership"
-desc = "an instance of a generic function is owned by the unit that asked for it, and its body stays the template's"
+desc = "an instance of a generic function is owned by the unit that asked for it, and the segments still add up"
 kind = "behavior"
 case = "../../cases/probe/module-cache/main_generic.cml"
 args = ["-vv", "${case}", "std::nop"]
@@ -64,7 +71,7 @@ const line = input.normalized.stderr.split('\n').find((text) => text.includes('U
 if (!line) {
     fail('the build printed no unit ownership line')
 }
-const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\)/.exec(line)
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); cross-segment callee refs (\d+);/.exec(line)
 if (!found) {
     fail('the unit ownership line does not have the shape this test reads: ' + line)
 }
@@ -77,16 +84,20 @@ const counts = {
     unownedGraphs: Number(found[6]),
     crossGraphs: Number(found[7]),
     instanceGraphs: Number(found[8]),
-    instanceOwners: found[9]
+    instanceOwners: found[9],
+    segments: Number(found[10]),
+    segmentNames: found[11],
+    segmentGraphs: Number(found[12]),
+    crossRefs: Number(found[13])
 }
-console.log('UnitOwnership counts ' + JSON.stringify(counts))
-assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zero below would be empty')
-assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zero below would be empty')
+assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
+assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
 assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
-assert(counts.unownedGraphs === 0, counts.unownedGraphs + ' root subgraph(s) have no owning unit')
 assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a unit other than the file they are written in')
 assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a unit other than the file they are written in')
 assert(counts.instanceGraphs >= 1, 'two units ask for the same instance of first_of, so at least one instance graph is expected, not ' + counts.instanceGraphs)
-assert(counts.instanceOwners !== 'none', 'the instance graph has no owning unit')
-assert(counts.instanceOwners !== '', 'the instance graph has no owning unit')
+assert(counts.instanceOwners !== 'none', 'the instance graphs have no owning unit')
+assert(counts.segments >= 1, 'the program was cut into no segment at all')
+assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
+assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
 '''

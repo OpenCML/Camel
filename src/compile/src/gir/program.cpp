@@ -383,10 +383,109 @@ void Builder::reportUnitOwnership() const {
                 file);
         }
     }
+    // ---- The segments: a unit's piece of the program, and whether those pieces refer to each
+    // other ----
+    //
+    // A segment is a unit's part of the program: the root subgraphs it owns and the graphs nested
+    // in them (an inner function of a body is the body's unit's). This is the boundary a compile
+    // per unit and a cache entry are cut on, so the reading below answers the two questions the
+    // cache design turns on: how many segments there are, and whether a segment's graphs refer to
+    // another segment's.
+    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
+    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
+    // A graph is walked once: a body that is also listed as a nested graph of another would
+    // otherwise be counted twice and its children walked twice with it.
+    std::unordered_set<const DraftGraphBuilder *> walked;
+    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> claim;
+    claim = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
+        if (!walked.insert(graph.get()).second) {
+            return;
+        }
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        ownerOfGraphId[graph->graphId()] = owner;
+        if (owner != nullptr) {
+            ++segmentGraphs[owner];
+        }
+        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+            claim(child, owner);
+        }
+    };
+    ownerOfGraphId[rootGraph_->graphId()] = unit_;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        claim(graph, unit_);
+    }
+    std::size_t segmentTotal = 0;
+    std::string segmentNames;
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = segmentGraphs.find(unit);
+        if (found == segmentGraphs.end()) {
+            continue;
+        }
+        segmentTotal += found->second;
+        if (!segmentNames.empty()) {
+            segmentNames += ",";
+        }
+        segmentNames += unit->module->name();
+    }
+    // A call names its callee by value as a `GraphId`, so a reference that lands in another segment
+    // is one a segment cannot carry alone: it would have to name a graph the loaded program
+    // numbers, and the number only exists once the segments are one program again.
+    std::size_t crossRefs = 0;
+    std::string firstCrossRef;
+    std::unordered_set<const DraftGraphBuilder *> scanned;
+    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> scan;
+    scan =
+        [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
+            if (!scanned.insert(graph.get()).second) {
+                return;
+            }
+            const auto found = rootSubGraphOwners_.find(graph.get());
+            const ModuleUnit *owner =
+                found != rootSubGraphOwners_.end() ? found->second : inherited;
+            const camel::graph::DraftGraphAdapter view(graph->view());
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                // Only a FUNC or a BIND node carries a callee: asking any other node for its callee
+                // is reading a payload the node does not have.
+                const camel::graph::NodeKind kind = view.kindOf(ref);
+                if (kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Bind) {
+                    continue;
+                }
+                const camel::runtime::GraphId callee = graph->view().calleeIdOf(ref);
+                if (!camel::runtime::isValid(callee)) {
+                    continue;
+                }
+                const auto target = ownerOfGraphId.find(callee);
+                if (target == ownerOfGraphId.end() || target->second == owner) {
+                    continue;
+                }
+                ++crossRefs;
+                if (firstCrossRef.empty()) {
+                    const std::string from =
+                        owner != nullptr ? owner->module->name() : std::string("?");
+                    const std::string to = target->second != nullptr
+                                               ? target->second->module->name()
+                                               : std::string("?");
+                    firstCrossRef        = std::format(
+                        "graph {} ({}) calls graph {} ({})",
+                        camel::runtime::toText(graph->graphId()),
+                        from,
+                        camel::runtime::toText(callee),
+                        to);
+                }
+            }
+            for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+                scan(child, owner);
+            }
+        };
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        scan(graph, unit_);
+    }
     CAMEL_LOG_INFO_S(
         "UnitOwnership",
         "root nodes {} (unowned {}, no file {}, cross-unit {}); root subgraphs {} (unowned {}, "
-        "cross-unit {}, generic instances {}, asked by {}); first cross-unit: {}{}{}",
+        "cross-unit {}, generic instances {}, asked by {}); segments {} ({}); segment graphs {}; "
+        "cross-segment callee refs {}; first cross-unit: {}{}{}",
         nodeCount,
         unownedNodes,
         sourcelessNodes,
@@ -396,9 +495,13 @@ void Builder::reportUnitOwnership() const {
         crossGraphs,
         instanceGraphs,
         instanceOwners.empty() ? std::string("none") : instanceOwners,
+        segmentGraphs.size(),
+        segmentNames.empty() ? std::string("none") : segmentNames,
+        segmentTotal,
+        crossRefs,
         firstCrossNode.empty() ? std::string("none") : firstCrossNode,
         firstCrossGraph.empty() ? "" : "; ",
-        firstCrossGraph);
+        firstCrossRef.empty() ? firstCrossGraph : firstCrossRef);
 }
 
 // ---- Step one: declare ----
