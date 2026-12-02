@@ -5117,4 +5117,4 @@ e3aeadf19aa34c40 ok test/tools/selftest/sweep/probe.cml
 2e861785faf8b533 ok test/tools/selftest/sweep_names/reuse_sources/reuse.cml
 7ed0a3516d8897ea ok test/tools/selftest/sweep_names/sources/alpha.cml
 ff18cdbfbd7261f0 ok test/tools/selftest/sweep_names/sources/beta.cml
-bbb284f2d8752216 ok test/tools/selftest/sweep_source/source/boom.cml
+c7372041a4e15cb4 ok test/tools/selftest/sweep_source/source/boom.cml
