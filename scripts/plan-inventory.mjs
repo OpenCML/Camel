@@ -128,6 +128,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/compile/tagged.plan.toml',
     'test/plans/feat/compile/tags.plan.toml',
     'test/plans/feat/compile/transforms.plan.toml',
+    'test/plans/feat/compile/transforms_reverse_rules_scan.plan.toml',
     'test/plans/feat/compile/type_identity.plan.toml',
     'test/plans/feat/compile/type_text.plan.toml',
     'test/plans/feat/compile/unused_values.plan.toml',

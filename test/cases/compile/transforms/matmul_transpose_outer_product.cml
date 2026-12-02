@@ -1,0 +1,102 @@
+// A row operand on the left of a product: the cotangent of the matrix is the outer product
+// `x ⊗ ct`. This case reads that law at the shapes and seeds the older cases do not: a matrix that
+// is not square, a cotangent that is neither uniform nor equal to the answer, and `f32` as well as
+// `float`.
+//
+// `matmul` reads a rank-one left operand as a row and contracts its extent against the matrix's
+// first axis (`modules/tensor/kernels/gemm.cpp#planMatmul`), so `x @ w` with `x: float[k]` and
+// `w: float[k, n]` has the shape `float[n]`, and the cotangent of `w` is a `float[k, n]` whose
+// entry `[i][j]` is `x[i] * ct[j]`. A spread that lines `ct` up with the first axis instead puts
+// `x[i] * ct[i]` at every `[i][j]`: the diagonal repeated across a row, wrong at every square shape
+// and a dimension mismatch the moment the matrix is not square.
+//
+//     camel test/cases/compile/transforms/matmul_transpose_outer_product.cml
+import { with_grad } from autodiff
+import { abs, max } from math
+import { matmul, sum } from tensor
+import { vjp } from vjp
+
+// ---- a row times a matrix that is not square, seeded with a non-uniform cotangent ----
+
+/// The loss over both operands: the reverse transform answers the two cotangents.
+func loss(x: float[2], w: float[2, 3]) => float {
+    return sum(matmul(x, w) * [1.0, 2.0, 3.0])
+}
+
+/// The same loss for the engine's pullback over the matrix.
+with <w: float[2, 3]>
+func loss_with_w(x: float[2]) => float {
+    return sum(matmul(x, w) * [1.0, 2.0, 3.0])
+}
+
+// ---- the square shape in f32, the width the model's weights are stored in ----
+
+func loss32(x: f32[3], w: f32[3, 3]) => f32 {
+    return sum(matmul(x, w) * ([1.0, 2.0, 3.0] as f32[3]))
+}
+
+with <w: f32[3, 3]>
+func loss32_with_w(x: f32[3]) => f32 {
+    return sum(matmul(x, w) * ([1.0, 2.0, 3.0] as f32[3]))
+}
+
+// ---- the narrow shape in f32 ----
+
+func loss32_narrow(x: f32[2], w: f32[2, 3]) => f32 {
+    return sum(matmul(x, w) * ([1.0, 2.0, 3.0] as f32[3]))
+}
+
+with <w: f32[2, 3]>
+func loss32_narrow_with_w(x: f32[2]) => f32 {
+    return sum(matmul(x, w) * ([1.0, 2.0, 3.0] as f32[3]))
+}
+
+func main() sync {
+    let x = [1.7, 1.5] as float[2]
+    let w = [[0.5, 0.25, 0.125], [0.125, 1.0, 0.75]] as float[2, 3]
+    let (value, pullback) = vjp(loss)(x, w)
+    let (dx, dw) = pullback(1.0)
+    let (engine_value, engine_w) = with_grad(loss_with_w)<[[0.5, 0.25, 0.125], [0.125, 1.0, 0.75]] as float[2, 3]>(x)
+    `outer narrow dL/dw={} engine={}`->format<dw, engine_w>->println
+    let n00 = abs(dw[0][0] - engine_w[0][0])
+    let n01 = abs(dw[0][1] - engine_w[0][1])
+    let n02 = abs(dw[0][2] - engine_w[0][2])
+    let n10 = abs(dw[1][0] - engine_w[1][0])
+    let n11 = abs(dw[1][1] - engine_w[1][1])
+    let n12 = abs(dw[1][2] - engine_w[1][2])
+    let narrow = max(max(max(n00, n01), max(n02, n10)), max(n11, n12))
+    `outer narrow max_abs_diff_library_vs_engine w={:.12e} value={:.12e}`->format<narrow, abs(value - engine_value)>->println
+
+    let x3 = [1.7, 1.5, -1.3] as f32[3]
+    let w3 = [[0.5, 0.25, 0.125], [0.125, 1.0, 0.75], [0.25, 0.5, 1.5]] as f32[3, 3]
+    let (value3, pullback3) = vjp(loss32)(x3, w3)
+    let (dx3, dw3) = pullback3(1.0)
+    let (engine_value3, engine_w3) = with_grad(loss32_with_w)<[[0.5, 0.25, 0.125], [0.125, 1.0, 0.75], [0.25, 0.5, 1.5]] as f32[3, 3]>(x3)
+    `outer32 square dL/dw={} engine={}`->format<dw3, engine_w3>->println
+    let s00 = abs(dw3[0][0] - engine_w3[0][0])
+    let s01 = abs(dw3[0][1] - engine_w3[0][1])
+    let s02 = abs(dw3[0][2] - engine_w3[0][2])
+    let s10 = abs(dw3[1][0] - engine_w3[1][0])
+    let s11 = abs(dw3[1][1] - engine_w3[1][1])
+    let s12 = abs(dw3[1][2] - engine_w3[1][2])
+    let s20 = abs(dw3[2][0] - engine_w3[2][0])
+    let s21 = abs(dw3[2][1] - engine_w3[2][1])
+    let s22 = abs(dw3[2][2] - engine_w3[2][2])
+    let square = max(max(max(s00, s01), max(s02, s10)), max(max(s11, s12), max(s20, max(s21, s22))))
+    `outer32 square max_abs_diff_library_vs_engine w={:.12e} value={:.12e}`->format<square, abs(value3 - engine_value3)>->println
+
+    let x2 = [1.7, 1.5] as f32[2]
+    let w2 = [[0.5, 0.25, 0.125], [0.125, 1.0, 0.75]] as f32[2, 3]
+    let (value2, pullback2) = vjp(loss32_narrow)(x2, w2)
+    let (dx2, dw2) = pullback2(1.0)
+    let (engine_value2, engine_w2) = with_grad(loss32_narrow_with_w)<[[0.5, 0.25, 0.125], [0.125, 1.0, 0.75]] as f32[2, 3]>(x2)
+    `outer32 narrow dL/dw={} engine={}`->format<dw2, engine_w2>->println
+    let m00 = abs(dw2[0][0] - engine_w2[0][0])
+    let m01 = abs(dw2[0][1] - engine_w2[0][1])
+    let m02 = abs(dw2[0][2] - engine_w2[0][2])
+    let m10 = abs(dw2[1][0] - engine_w2[1][0])
+    let m11 = abs(dw2[1][1] - engine_w2[1][1])
+    let m12 = abs(dw2[1][2] - engine_w2[1][2])
+    let narrow32 = max(max(max(m00, m01), max(m02, m10)), max(m11, m12))
+    `outer32 narrow max_abs_diff_library_vs_engine w={:.12e} value={:.12e}`->format<narrow32, abs(value2 - engine_value2)>->println
+}

@@ -343,6 +343,44 @@ if [ -n "$integration_pushes" ]; then
     check_integration_readings
 fi
 
+# --- the item files this push carries must read ---------------------------------
+#
+# `internal/work/<id>/item.toml` is the channel's table of what is in flight, and one reader reads it
+# (internal/tools/camel-oversight/items.js): one key per line, arrays on one line. A file outside that
+# subset takes its item out of the table for everyone, and four items stopped being listed because their
+# `branches = [` was spread over lines -- the file looked as right as TOML allows and the reader stopped
+# at it. Nothing on the way in asked the question, so it is asked here, at the one moment every arrival
+# passes: the push, on the tree doing the push, with the command the tool already exposes.
+# This is a content red and not a tool error: the reading names the file, the line and the column, and the
+# push waits for the file to be fixed. A `node` that is not there refuses rather than passing silently,
+# because a check that did not run must not read like one that passed.
+check_work_panel() {
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || top=''
+    if [ -z "$top" ]; then
+        echo "pre-push: refusing to push to $integration_ref: the tree doing the push could not be found, so internal/work could not be read." >&2
+        exit 1
+    fi
+    if ! command -v node >/dev/null 2>&1; then
+        echo "pre-push: refusing to push to $integration_ref: node is not on PATH, so internal/work could not be checked." >&2
+        echo 'pre-push: the item files are read by internal/tools/camel-oversight/items.js through scripts/work.mjs.' >&2
+        exit 1
+    fi
+    report=$(node "$top/scripts/work.mjs" --check --no-fetch 2>&1)
+    state=$?
+    if [ "$state" -ne 0 ]; then
+        echo "pre-push: refusing to push to $integration_ref: internal/work does not read." >&2
+        printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
+        echo 'pre-push: one reader (internal/tools/camel-oversight/items.js) reads every item file, and it reads' >&2
+        echo 'pre-push: "one key per line, arrays on one line"; a file outside that subset takes its item out of' >&2
+        echo 'pre-push: the channel table. Fix the file and push again.' >&2
+        exit 1
+    fi
+}
+
+if [ -n "$integration_pushes" ]; then
+    check_work_panel
+fi
+
 # --- a change the build reads arrives on `integration` built -----------------------
 #
 # Merges arrive without a test run, but a tip that does not compile stops every lane that starts
@@ -405,6 +443,37 @@ check_integration_built() {
                     echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit has reds the newest promotion does not list ($(grep '^new=' "$common/camel-read/$commit" 2>/dev/null | head -n 1))." >&2
                     echo "pre-push: a batch with new reds is not pushed; the seat decides which lane brought them (scripts/merge-batch.mjs prints them)." >&2
                     exit 1
+                fi
+                # A record written by `scripts/read-record.mjs` names the run it came from and the
+                # digest of the summary that run left, and the summary is copied beside the record.
+                # The name is checked against that copy: a record that says a run measured this tree
+                # must name the summary standing next to it, byte for byte. A record without a `run=`
+                # line -- the merge batch's own, and every record written before this -- is read as
+                # it was, which is why this narrows nothing about which records are accepted.
+                run_id=$(sed -n 's/^run=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                if [ -n "$run_id" ]; then
+                    summary_beside="$common/camel-read/$commit.summary.json"
+                    if [ ! -f "$summary_beside" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says it is run $run_id, and no summary.json of that run stands beside it." >&2
+                        echo "pre-push: a record is the summary of a run that measured the tree; write it with scripts/read-record.mjs --summary <the run's summary.json>." >&2
+                        exit 1
+                    fi
+                    said=$(sed -n 's/^summary=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    actual=$(node -e 'const c = require("crypto"), fs = require("fs"); process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$summary_beside") || {
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the summary beside the reading of $commit could not be read." >&2
+                        exit 1
+                    }
+                    if [ -z "$said" ] || [ "$said" != "$actual" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit names run $run_id but not this summary (record says ${said:-nothing}, the file beside it is $actual)." >&2
+                        echo "pre-push: the record and the summary beside it are one run's; write both with scripts/read-record.mjs, which copies the summary it read." >&2
+                        exit 1
+                    fi
+                    path_run=$(sed -n 's|^summary_path=.*/fetched/\([^/]*\)/summary\.json$|\1|p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    if [ -z "$path_run" ] || [ "$path_run" != "$run_id" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says run $run_id and its summary_path names ${path_run:-no run}." >&2
+                        echo "pre-push: the run id and the fetched path are one run's; write the record with scripts/read-record.mjs." >&2
+                        exit 1
+                    fi
                 fi
                 read_seen=1
             fi

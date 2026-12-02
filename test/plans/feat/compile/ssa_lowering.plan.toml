@@ -131,16 +131,12 @@ expect_stdout_contains = ["[1]"]
 
 [[tests]]
 name = "ssa_lowering.arm_crossing.ssa"
-desc = "The same program on the SSA lowering, which hands each arm's value to the JOIN's one slot: the second arm reads the node the first arm built, so the graph holds a node that runs only while arm 0 is taken and that arm 1 reads whenever it runs -- the branch-arm invariant of `branch_arms.cpp` (graph rewrite contracts 4.1). The refusal names the class and points at the `if` (line 12, column 5); the graph is not written and no fallback to the cell lowering runs."
-kind = "negative"
+desc = "The same program on the SSA lowering, which hands each arm's value to the JOIN's one slot: an arm's writes are the arm's own while it is built and the value a name had when the arm was entered is put back when it ends, so what the second arm reads is the value the branch was entered with and not the node the first arm left. The class the entry below used to pin as refused is taken -- the arm-level rollback stack of `ssa_env.h` (`beginArm`/`endArm`) replaced the refusal, and the branch-arm invariant of `branch_arms.cpp` (graph rewrite contracts 4.1) no longer has a graph to refuse -- so the program runs and answers `[1]`, the reading the `.legacy` entry above pins."
+kind = "positive"
 case = "../../../cases/compile/ssa_lowering/arm_crossing.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "arm_crossing.cml"
-expect_diagnostic_line = 12
-expect_diagnostic_column = 5
-expect_output_contains = ["--lowering ssa does not handle a branch arm that reads a value the other arm built yet:"]
+expect_exit = 0
+expect_stdout_contains = ["[1]"]
 
 # ---- the classes the cut has not taken yet: refused by name ----
 #

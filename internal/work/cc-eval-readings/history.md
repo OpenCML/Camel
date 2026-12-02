@@ -650,3 +650,8 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 - **`lane/cc-eval-stage-faults @ 1cc769df20`**（4 文件）：`stage-faults-injected` 的 10 个非法图形状 `injected=1`（口径 = 该形状被提交的非法 draft 数，取自 `test/passes/test/commit_checks.cpp` 的注入点，不是计划条数；16 条 entry 两层运行 fast 11/11 + slow 5/5 全 PASS 作证）；3 个改义形状树里无注入器 ⇒ `injected=absent`（靠 E9 差分）；`caught_difftest` 10 格 `absent: freeze night (E9 run)`；第 5/10 行是同一 draft 的两种说法、按行求和只算一次（meta 已注明）。`perf-bounds` 5 格 `absent: 计时类，工作站 night-2 窗`。
 - **`lane/cc-eval-readings-commit-check-count @ af0c388726`**（6 文件 +41/−7）：重录 `std.cml` 那行（`95f0d7e85b506337 → 7d7e7a98db4e7341`），另一行是工具按序重写造成的纯换位；重跑 `-AsMerge` 零新红、唯一红为老红；已进合并队列（本地枝、不推）。
 - **表头校验**：`check-headers.mjs --dir internal/reports/cc-prelim` = 12/13 ok，唯一失败是 `perf-startup.csv` 少 4 个行标签（`cpython`/`node`/`gxx`/`tensor`），已转 `cap-probe` 补。
+
+## 2026-12-02 15:20（协调者）perf-startup 表与 perf-bounds 量具
+\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\eps=3\）：\
+vm 26.05/144.0\、\vm 25.9/141.55\、\jit 26.1/140.7\、\prl 31.9/160.8\、\cpp 2397.3/2331.4\（\g++ 13.1.0\，12 个程序里 10 个可链；\1\/\c2\ 因 \libcamel.lib\ 是 MSVC 修饰名、与 MinGW 的 Itanium 名对不上而不计入中位——修法是给 \std::cpp\ 缺的算子补独立翻译，不做 ABI 迁就）。\cpython\/\
+ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
