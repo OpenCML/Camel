@@ -228,3 +228,9 @@ default 8192 KB : var N=600 exit=0 | var N=700 exit=139 | var N=3000 exit=139
   - 13 条逐名定性：10 条仍红各有去向（2 autodiff→引擎删除线、2 json→`D-1202-097` 冻结后修、2 rules→`bench` pass 词待 `-StackTrace`、2 pass_as_value→#6 冻结前不动、1 commit_checks→`opt::cse` 越界检查抓对了、1 transpose→决策者子代理）；3 条新红均非本枝（`runtime.pass_call.run_after_opt`=#6 同一断言、故 #6 验收按 3 条；`compile.long_expression.var_chain_200`=编译器栈 `7711/8188 KiB`；`registry.verify_ops`=注册表待重生成）。
 - 本枝对红表的唯一两处作用：tensor 三条的位不再随构建/单元变（Debug 与 Release 同一份金标准、同一串 digest，逐字节相同）；#7 由 GUARD 作唯一说法。
 - 读数页（未进仓）：`D:\Temp\task-dd-member\debug-reds-after-diff.cn.md`（三列表）、`debug-reds-fixes-handback.cn.md`（含 §9 结论）。
+
+## 2026-12-02 19:20（协调者）三个根改判"当尖已结"
+
+- **读数**：`dev-release` 在合了 `integration-mirror 3b1149324c` 的 **Debug** 树上逐名跑：**根 #5 的 4 条**（`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`）**全过**，`nn.mnist` 也过；**根 #3 的 12 条**与**根 #4 的 8 条 `rules.*`** 同树全过（#4 逐条耗时 4.38 s / 2.85 s / 935.62 ms / 689.32 ms / 1.13 s / 307.18 ms / 1.03 s / 496.38 ms）。
+- **改判**：判定页 `internal/reports/2026-12-02-debug-reds-verdict.cn.md` 里 `#5` 与 `#4` 改"**当尖已结**"、`#3` 残部改"当尖已结、`func.cpp` 守卫不需要"；`nn.mnist` **不列新红**；`D-1202-193` 里"#5 未结"的改判**作废**（旧底树上的红是**底太旧**）。
+- **总数**：判成"该修"的 100 条里 **已修 88 / 待修 12**（#3B 残部 4、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。

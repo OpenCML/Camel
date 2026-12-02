@@ -3895,14 +3895,16 @@ bool liftGraph(
                     // written before it is carried by the call that waits for it, or it is dropped
                     // at run time with nobody reading it.
                     std::vector<gc_node_ref_t> order, sync;
-                    for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
-                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                            order.push_back(copyOf[edge.pred]);
+                    for (const camel::graph::NodeRef pred :
+                         function.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
+                        if (pred < function.nodeCount() && copied[pred]) {
+                            order.push_back(copyOf[pred]);
                         }
                     }
-                    for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
-                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                            sync.push_back(copyOf[edge.pred]);
+                    for (const camel::graph::NodeRef pred :
+                         function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                        if (pred < function.nodeCount() && copied[pred]) {
+                            sync.push_back(copyOf[pred]);
                         }
                     }
                     if (!order.empty()) {
@@ -4860,14 +4862,16 @@ bool liftGraph(
             // its place on the chain.
             {
                 std::vector<gc_node_ref_t> order, sync, ctrl;
-                for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
-                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                        order.push_back(copyOf[edge.pred]);
+                for (const camel::graph::NodeRef pred :
+                     function.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
+                    if (pred < function.nodeCount() && copied[pred]) {
+                        order.push_back(copyOf[pred]);
                     }
                 }
-                for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
-                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
-                        sync.push_back(copyOf[edge.pred]);
+                for (const camel::graph::NodeRef pred :
+                     function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                    if (pred < function.nodeCount() && copied[pred]) {
+                        sync.push_back(copyOf[pred]);
                     }
                 }
                 for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {

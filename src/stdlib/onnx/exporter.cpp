@@ -3072,8 +3072,8 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         // that happens to sit in two places (a counter carried as a state and collected as a slot
         // is the ordinary case), and its scan slot stays a scan output.
         const std::string_view componentUri = operUriOf(g->view(), components[j]);
-        const bool isAppend =
-            componentUri == ":struct/append_arr" || componentUri == ":struct/append_arr_owned";
+        const bool isAppend = componentUri == camel::core::uri::StructAppendArr ||
+                              componentUri == camel::core::uri::StructAppendArrOwned;
         if (!isAppend) {
             continue;
         }
@@ -4721,7 +4721,8 @@ Value Evaluator::applyOper(
     // it had -- this branch is reached only when an argument *is* a sequence.
     const auto isSequenceValue = [](const Value &v) { return v.isSequence(); };
     if (std::ranges::any_of(norm, isSequenceValue) || std::ranges::any_of(with, isSequenceValue)) {
-        if (uri == ":struct/append_arr" || uri == ":struct/append_arr_owned") {
+        if (uri == camel::core::uri::StructAppendArr ||
+            uri == camel::core::uri::StructAppendArrOwned) {
             // `append` into the array the loop grows is `SequenceInsert`: the array is the
             // sequence, and the element is what the round adds. A sequence of scalars is carried as
             // rank-1 elements, so a scalar element is unsqueezed first (see sequenceElementFacts).
@@ -4782,7 +4783,7 @@ Value Evaluator::applyOper(
         // that count already (the trip's extent when it is static, the Loop's iteration input
         // otherwise), so the length is that value. Emitting `Shape` + `Gather` would ask the
         // model for the shape of a value whose type the body does not state.
-        if (uri == ":struct/len_arr") {
+        if (uri == camel::core::uri::StructLenArr) {
             if (loopRounds_) {
                 return Value::constant(rtdata::toSlot<int64_t>(*loopRounds_), type::Type::Int64());
             }

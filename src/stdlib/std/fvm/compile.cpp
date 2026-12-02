@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "compile.h"
-#include "version_state.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
@@ -17,7 +16,9 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/reachable.h"
 #include "graph/graph_view.h"
+#include "inline_operators_registry.h"
 #include "runtime/graph_build.h"
+#include "version_state.h"
 #include <algorithm>
 #include <iostream>
 
@@ -94,56 +95,19 @@ static std::optional<MarkOpCode> markOpCodeOf(camel::core::OperId id) {
     return std::nullopt;
 }
 
-/// The operators the bytecode runs as one instruction, by OperId (the table is built once, from
-/// the URIs, when the first graph is compiled).
+/// The operators the bytecode runs as one instruction, by OperId. The names they are built from,
+/// and the instruction each becomes, live in `inline_operators_registry.cpp`: the back end's one
+/// spelling of an operator name, beside the instruction it reaches.
 const std::unordered_map<camel::core::OperId, OpCode> &getSupportedInlineOperatorsMap() {
-    static const std::unordered_map<std::string_view, OpCode> byUri = {
-        {":op/add_i", OpCode::IADD},      {":op/add_l", OpCode::LADD},
-        {":op/add_f", OpCode::FADD},      {":op/add_d", OpCode::DADD},
-
-        {":op/sub_i", OpCode::ISUB},      {":op/sub_l", OpCode::LSUB},
-        {":op/sub_f", OpCode::FSUB},      {":op/sub_d", OpCode::DSUB},
-
-        {":op/mul_i", OpCode::IMUL},      {":op/mul_l", OpCode::LMUL},
-        {":op/mul_f", OpCode::FMUL},      {":op/mul_d", OpCode::DMUL},
-
-        {":op/div_i", OpCode::IDIV},      {":op/div_l", OpCode::LDIV},
-        {":op/div_f", OpCode::FDIV},      {":op/div_d", OpCode::DDIV},
-
-        {":op/mod_i", OpCode::IMOD},      {":op/mod_l", OpCode::LMOD},
-
-        {":op/lt_i", OpCode::ILT},        {":op/lt_l", OpCode::LLT},
-        {":op/lt_f", OpCode::FLT},        {":op/lt_d", OpCode::DLT},
-
-        {":op/gt_i", OpCode::IGT},        {":op/gt_l", OpCode::LGT},
-        {":op/gt_f", OpCode::FGT},        {":op/gt_d", OpCode::DGT},
-
-        {":op/eq_i", OpCode::IEQ},        {":op/eq_l", OpCode::LEQ},
-        {":op/eq_f", OpCode::FEQ},        {":op/eq_d", OpCode::DEQ},
-
-        {":op/le_i", OpCode::ILE},        {":op/le_l", OpCode::LLE},
-        {":op/le_f", OpCode::FLE},        {":op/le_d", OpCode::DLE},
-
-        {":op/ge_i", OpCode::IGE},        {":op/ge_l", OpCode::LGE},
-        {":op/ge_f", OpCode::FGE},        {":op/ge_d", OpCode::DGE},
-
-        {":struct/len_arr", OpCode::LEN},
-    };
-    static const std::unordered_map<camel::core::OperId, OpCode> supportedInlineOperators = [] {
-        std::unordered_map<camel::core::OperId, OpCode> byId;
-        for (const auto &[uri, code] : byUri) {
-            byId.emplace(camel::core::OperatorTable::instance().intern(uri), code);
-        }
-        return byId;
-    }();
-    return supportedInlineOperators;
+    return camel::fvm::inlineOperatorsByOperId();
 }
 
 static bytecode_vec_t compileRuntimeGraph(
     const context_ptr_t &ctx, const camel::runtime::Program &program,
     camel::runtime::GCGraph *graph, const CompileStrategy &opt,
     std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes) {
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes,
+    std::vector<LoopPc> *localLoopPcs) {
     GUARD(graph != nullptr, "FastVM compile requires a non-null runtime graph.");
     GUARD(
         graph->hasNodePayload(),
@@ -768,6 +732,49 @@ static bytecode_vec_t compileRuntimeGraph(
         }
     }
 
+    // Where the loops' three events ended up, read back out of the image the optimizer left. A pc
+    // taken while the image was being written names a different instruction afterwards: the
+    // optimizer runs for this compile (OptimizationStrategyCode::All, fastvm.cpp) and its
+    // strategies move and remove instructions (optimize.cpp: moveup, removeop). `localPcOrigins` is
+    // rewritten for exactly that reason; this table has no rewriting, so the events are found again
+    // by their own opcodes, in the order they now sit in, and the loop each belongs to is the
+    // plan's own `ExecLoop` the instruction carries.
+    if (localLoopPcs != nullptr) {
+        std::vector<LoopPc> loopPcs(plan.loops.size());
+        std::vector<bool> begun(plan.loops.size(), false);
+        std::vector<bool> ended(plan.loops.size(), false);
+        for (size_t pc = 0; pc < bytecodes.size();) {
+            const Bytecode &bc = bytecodes[pc];
+            const size_t next  = pc + bc.opsize;
+            if (bc.opcode == OpCode::LBEG || bc.opcode == OpCode::LEND) {
+                const auto *loop      = bc.loopPayload();
+                const size_t position = static_cast<size_t>(loop - plan.loops.data());
+                if (position < loopPcs.size()) {
+                    LoopPc &lp      = loopPcs[position];
+                    lp.loopPosition = static_cast<uint32_t>(position);
+                    if (bc.opcode == OpCode::LBEG) {
+                        lp.roundStartPc = next;
+                        begun[position] = true;
+                    } else {
+                        lp.lendPc       = pc;
+                        lp.afterLendPc  = next;
+                        ended[position] = true;
+                    }
+                }
+            }
+            pc = next;
+        }
+        localLoopPcs->clear();
+        localLoopPcs->reserve(loopPcs.size());
+        for (size_t i = 0; i < loopPcs.size(); ++i) {
+            // A loop whose events are not all in this image (an elided event, a plan row with no
+            // instruction) has no pc to hand out: it is left out rather than given a placeholder.
+            if (begun[i] && ended[i]) {
+                localLoopPcs->push_back(loopPcs[i]);
+            }
+        }
+    }
+
     return bytecodes;
 }
 
@@ -775,8 +782,16 @@ bytecode_vec_t compile(
     const context_ptr_t &ctx, const camel::runtime::Program &program,
     camel::runtime::GCGraph *graph, const CompileStrategy &opt,
     std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes) {
-    return compileRuntimeGraph(ctx, program, graph, opt, localPcOrigins, localPcNodes);
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes,
+    std::vector<LoopPc> *localLoopPcs) {
+    return compileRuntimeGraph(
+        ctx,
+        program,
+        graph,
+        opt,
+        localPcOrigins,
+        localPcNodes,
+        localLoopPcs);
 }
 
 LinkedBytecodeResult compileAndLink(
@@ -815,6 +830,8 @@ LinkedBytecodeResult compileAndLinkGraphs(
     bytecode_vec_t linked;
     std::vector<BytecodeIndex> graphs;
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap;
+    // By graph: where each of its loops' three events sits, absolute in the image `linked` builds.
+    std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs;
 
     for (auto *runtimeGraph : uniqueGraphs) {
         GUARD(runtimeGraph != nullptr, "Reachable runtime graph set contains null.");
@@ -832,9 +849,11 @@ LinkedBytecodeResult compileAndLinkGraphs(
         camel::runtime::validateRuntimeGraphPayload(program, runtimeGraph);
         size_t start = baseOffset + linked.size();
         std::unordered_map<size_t, camel::source::origin_id_t> localPcOrigins;
+        std::vector<LoopPc> localLoopPcs;
         bytecode_vec_t codes;
         try {
-            codes = compile(ctx, program, runtimeGraph, opt, &localPcOrigins);
+            codes =
+                compile(ctx, program, runtimeGraph, opt, &localPcOrigins, nullptr, &localLoopPcs);
         } catch (const std::bad_alloc &) {
             throw std::runtime_error(
                 std::format(
@@ -844,6 +863,17 @@ LinkedBytecodeResult compileAndLinkGraphs(
 
         offsetMap[runtimeGraph] = start;
         graphs.push_back({start, codes.size(), runtimeGraph});
+
+        // The base the pcs were compiled against: the image is one array, the loop pcs are read
+        // from it by the scheduler too.
+        for (LoopPc &lp : localLoopPcs) {
+            lp.roundStartPc += start;
+            lp.lendPc += start;
+            lp.afterLendPc += start;
+        }
+        if (!localLoopPcs.empty()) {
+            loopPcs[runtimeGraph] = std::move(localLoopPcs);
+        }
 
         // Where the table's own pc numbering starts in the image this run executes. Set from the
         // table rather than from the flag, so the two cannot describe different things: a graph
@@ -903,6 +933,7 @@ LinkedBytecodeResult compileAndLinkGraphs(
         .codes     = std::move(linked),
         .graphs    = std::move(graphs),
         .offsetMap = std::move(offsetMap),
+        .loopPcs   = std::move(loopPcs),
     };
 }
 
