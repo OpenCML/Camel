@@ -227,6 +227,137 @@ fs.writeFileSync(path.join(bareReadDir, pageOnBare), 'plans=test/plans/smoke\nre
 const readAtTip = pushIntegration(bare.dir, shell, pageOnBare, bare.tip);
 check('a reading with new=0 at the tip stands for the build-input merges under it', readAtTip.status === 0, readAtTip.out);
 
+// --- the record is a run's, and the hook checks that it is ------------------------------
+//
+// A record may not be a statement. `scripts/read-record.mjs` writes it from the `summary.json` a host
+// run left, and stamps the run into it: the id `camel-remote` gave the run, the digest of the
+// summary, the path it was fetched to, when it ended. The hook checks the name against the summary
+// copied beside the record, and still accepts a record that names no run -- the merge batch's own,
+// and every record written before this one -- which is the whole of its old reading.
+const writerScript = path.resolve(here, '..', '..', 'scripts', 'read-record.mjs');
+
+function writeRecord(dir, args) {
+    const run = spawnSync(process.execPath, [writerScript, '--root', dir, ...args], { encoding: 'utf8' });
+    return { status: run.status ?? -1, out: `${run.stdout ?? ''}${run.stderr ?? ''}` };
+}
+
+function promotionTable(dir, sha) {
+    const reports = path.join(dir, 'internal', 'reports');
+    fs.mkdirSync(reports, { recursive: true });
+    fs.writeFileSync(path.join(reports, '2026-01-01-promotion-1-reds.tsv'), 'tools.selfchecks\tselfchecks.merge_batch\n');
+    fs.writeFileSync(path.join(reports, '2026-01-01-promotion-1.record.json'), JSON.stringify({ pushed_develop_sha: sha }));
+}
+
+let runs = 0;
+function summaryOf(dir, commitSha, tree, rows = []) {
+    runs += 1;
+    const run = `20261202_12000${runs}_1234_abcd`;
+    const fetched = path.join(dir, 'test', 'results', 'fetched', run);
+    fs.mkdirSync(fetched, { recursive: true });
+    const file = path.join(fetched, 'summary.json');
+    fs.writeFileSync(
+        file,
+        JSON.stringify({
+            generated_at: '2026-12-02T04:00:00.000Z',
+            tier: 'fast,slow',
+            summary: { total: rows.length, pass: rows.length, fail: 0, skip: 0 },
+            test_timings: rows,
+            reading_record: {
+                commit: commitSha,
+                tree,
+                mode: 'named',
+                base: '',
+                dirty: '0',
+                cases: 'whole',
+                plans: ['test/plans'],
+                tier: 'fast,slow',
+                total: String(rows.length),
+                pass: String(rows.length),
+                fail: '0',
+                reds: [],
+            },
+        }),
+    );
+    return { file, run };
+}
+
+const writer = build('Merge lane/two\n\n- lane two\n\nLane-Reading: plan x green');
+fs.mkdirSync(path.join(writer.dir, 'src'), { recursive: true });
+git(writer.dir, ['checkout', '--quiet', '-b', 'lane/unit', writer.second]);
+fs.writeFileSync(path.join(writer.dir, 'src', 'unit.cpp'), 'int unit() { return 1; }\n');
+commit(writer.dir, 'lane unit');
+git(writer.dir, ['checkout', '--quiet', 'integration']);
+const unitMerge = merge(writer.dir, 'lane/unit', 'Merge lane/unit\n\n- a unit\n\nLane-Reading: plan x green');
+const unitTree = git(writer.dir, ['rev-parse', `${unitMerge}^{tree}`]);
+promotionTable(writer.dir, writer.tip);
+const writerBuilt = path.join(path.resolve(writer.dir, git(writer.dir, ['rev-parse', '--git-common-dir'])), 'camel-built');
+fs.mkdirSync(writerBuilt, { recursive: true });
+fs.writeFileSync(path.join(writerBuilt, unitMerge), 'RelWithDebInfo\n');
+const writerRead = path.join(path.resolve(writer.dir, git(writer.dir, ['rev-parse', '--git-common-dir'])), 'camel-read');
+const recordFile = path.join(writerRead, unitMerge);
+
+const noRun = writeRecord(writer.dir, ['--tip', unitMerge, '--summary', path.join(writer.dir, 'test', 'results', 'fetched', 'missing', 'summary.json')]);
+check(
+    'the writer refuses a summary that is not a run’s, and names what to pass instead',
+    noRun.status === 2 && noRun.out.includes('[read-record]') && noRun.out.includes('no run') && noRun.out.includes('test/results/fetched'),
+    noRun.out,
+);
+
+const otherTree = summaryOf(writer.dir, unitMerge, '0'.repeat(40));
+const refusedTree = writeRecord(writer.dir, ['--tip', unitMerge, '--summary', otherTree.file]);
+check(
+    'the writer refuses a summary of another tree, naming both trees',
+    refusedTree.status === 2 && refusedTree.out.includes('measured the tree') && refusedTree.out.includes(unitTree),
+    refusedTree.out,
+);
+
+const redSummary = summaryOf(writer.dir, unitMerge, unitTree, [{ plan: 'feat.reader', test: 'reader.new_red.nvm', tier: 'fast', red: true }]);
+const refusedRed = writeRecord(writer.dir, ['--tip', unitMerge, '--summary', redSummary.file]);
+check(
+    'the writer refuses a red the tables it is compared with do not list, and names the red',
+    refusedRed.status === 2 && refusedRed.out.includes('feat.reader/reader.new_red.nvm') && !fs.existsSync(recordFile),
+    refusedRed.out,
+);
+
+const goodSummary = summaryOf(writer.dir, unitMerge, unitTree, [{ plan: 'tools.selfchecks', test: 'selfchecks.merge_batch', tier: 'fast', red: false }]);
+const wrote = writeRecord(writer.dir, ['--tip', unitMerge, '--summary', goodSummary.file]);
+const recordText = fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8') : '';
+check(
+    'the writer writes the record and the summary beside it, naming the run, its digest and its path',
+    wrote.status === 0 &&
+        recordText.includes('new=0') &&
+        recordText.includes(`run=${goodSummary.run}`) &&
+        recordText.includes(`summary_path=test/results/fetched/${goodSummary.run}/summary.json`) &&
+        fs.existsSync(`${recordFile}.summary.json`),
+    `${wrote.out}\n${recordText}`,
+);
+
+const fromWriter = pushIntegration(writer.dir, shell, unitMerge, writer.tip);
+check('a record written from a run is accepted, with the summary beside it', fromWriter.status === 0, fromWriter.out);
+
+fs.writeFileSync(recordFile, recordText.replace(/^summary=.*$/m, 'summary=0000000000000000'));
+const wrongDigest = pushIntegration(writer.dir, shell, unitMerge, writer.tip);
+check(
+    'a record whose digest is not the summary beside it is refused, and the refusal says so',
+    wrongDigest.status === 1 && wrongDigest.out.includes(unitMerge) && wrongDigest.out.includes('not this summary'),
+    wrongDigest.out,
+);
+
+fs.writeFileSync(recordFile, recordText);
+fs.rmSync(`${recordFile}.summary.json`, { force: true });
+const noBeside = pushIntegration(writer.dir, shell, unitMerge, writer.tip);
+check(
+    'a record that names a run with no summary beside it is refused',
+    noBeside.status === 1 && noBeside.out.includes('no summary.json of that run stands beside it'),
+    noBeside.out,
+);
+
+fs.writeFileSync(recordFile, 'plans=test/plans\nreds=0\nbaseline=x\nnew=0\n');
+const plainRecord = pushIntegration(writer.dir, shell, unitMerge, writer.tip);
+check('a record that names no run is read as it always was', plainRecord.status === 0, plainRecord.out);
+
+fs.rmSync(writer.dir, { recursive: true, force: true });
+
 // A range that changes documents only needs neither record.
 const docs = build('Merge lane/two\n\n- lane two\n\nLane-Reading: docs-only');
 const docsOnly = pushIntegration(docs.dir, shell, docs.second, docs.tip);

@@ -36,7 +36,7 @@
 | 3 | 求导是 Lang 库（CC 05-libraries:27-31） | 两套并存：C++ 引擎 `autodiff/`（5791 行）与 `vjp.cml` 同名导出；用例多数走旧引擎（test 406、benchmarks 39、showcase 20 个文件） | `autodiff/pullback.cpp`；`vjp.cml:198,218` | 开发中，同上；新路全过后删引擎 |
 | 4 | 边只有三种（CC 03-design） | 语义层三种，存储里同步边与控制输入两套并存 | `ctrlInputsOf` 等 215 处 | 开发中，`dm/core-edges`，冻结前 |
 | 5 | 节点九种、`BRCH` 拥有区域（核心抽象 §1） | 存储仍有 FILL/ACCS/JOIN/DREF | `runtime/node_kind.h:40` | 开发中，`dm/core-node-kinds`、`dm/core-brch-regions`，冻结前 |
-| 6 | 静态求值"在参考执行器上运行已建好的图，按调用图强连通分量自底向上"（CC 03-design:10） | 类型函数与 `when` 条件在语法树上的独立求值器里算，不建图、不走执行器；建图期求值器另有一份 | `compile/src/gir/builder_when.cpp:203` `GctConstantEvaluator`；`literal.cpp` | **未开工**，待负责人定 |
+| 6 | 静态求值"在参考执行器上运行已建好的图，按调用图强连通分量自底向上"（CC 03-design:10） | 类型函数与 `when` 条件在语法树上的独立求值器里算，不建图、不走执行器；建图期求值器另有一份 | `compile/src/gir/builder_when.cpp:203` `GctConstantEvaluator`；`literal.cpp` | 不做：负责人 12-02 定编译器是黑盒、只要求产出标准的图，论文那句放宽 |
 | 7 | 推导式降成 `EACH` 节点（CC） | 默认降成 `filter`+`map` 两次调用，`EACH` 只在 `--comprehension each` 下走；`each` 单线程仍比 `map` 慢 16–24% | `core/context/context.h:82-107`；`camel-cli/main.cpp:354-356` | **未开工**，待负责人定 |
 | 8 | `std::prl` 评估（CC 05-evaluation） | 两条执行路径：4290 行的逐节点解释器与只接串行图的字节码交接 | `std/prl/taskflow.cpp`；`std/prl/handoff.cpp:790-796` | **未开工**，待负责人定 |
 | 9 | 没有单独的程序层（CC 03-design:21）；函数值经环境表按名字调用（只在 `fig-source-graphs.tex:4` 的源注释里） | 函数值是 `{Program*, GraphId, 闭包}`，没有环境表；`GraphId` 109 个文件 678 处，`Program` 在 74 个内核文件里 | `core/rtdata/func.h:21-51`；`runtime/program.h:39` | 排队第 7 件 |
