@@ -320,7 +320,8 @@ ProgramEmitter::tailCallGroups(const std::vector<GCGraph *> &functions) {
         for (const auto *callee : probes[i]->tailCallees()) {
             calls[graph].push_back(const_cast<GCGraph *>(callee));
         }
-        result[graph] = parts_.values.type(graph->view().funcType()->exitType()).value_or("");
+        result[graph] =
+            parts_.values.type(graph->view().funcType()->loweredExitType()).value_or("");
     }
 
     // The strongly connected components of "calls in tail position" (Tarjan).

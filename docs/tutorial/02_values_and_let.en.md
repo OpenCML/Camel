@@ -174,7 +174,7 @@ which write is the read seeing? Chapter 10 answers that.
 
 Every literal is **one `DATA` node**: `42` is a node, `[1, 2, 3]` is a node, `{ x: 3, y: 4 }` is a node as well. A
 `let` makes no node at all — it only gives that node a name, which is why "assign to a `let` again" has nothing to
-say on the graph. A `var` is different: it is a cell that can be written, reads and writes are joined by edges, and
+say on the graph. A `var` is different: a name that can be rebound, every write makes a new value, reads and writes are joined by edges, and
 the order is drawn (chapters 9 and 10 show those edges).
 
 ## Exercise

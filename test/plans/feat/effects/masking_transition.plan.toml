@@ -123,8 +123,10 @@ verify_script = """
 const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('MASK '))
 assert(lines.length > 0, 'the pass printed no reading: ' + input.normalized.stdout)
 const pinned = (want) => assert(lines.includes(want), 'missing: ' + want + '\n' + lines.join('\n'))
-pinned('MASK bump builder=rmw variable norm 0 whole runtime=rmw variable norm 0 whole agree=yes')
-pinned('MASK countdown builder=rmw variable norm 0 whole runtime=rmw variable norm 0 whole agree=yes')
+// A `var` parameter is a value handed in and handed back, not a resource of the body: neither walk
+// reaches anything through it.
+pinned('MASK bump builder=none runtime=none agree=yes')
+pinned('MASK countdown builder=none runtime=none agree=yes')
 pinned('MASK random::rand builder=external; rmw ambient rng runtime=external; rmw ambient rng agree=yes')
 // The closure `inc` writes the content of the handle `r` it captured. A closure captures a value
 // and not a name (design principles 3.5, 197), so the state it carries is a `Ref`. The two walks

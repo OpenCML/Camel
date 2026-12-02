@@ -11,10 +11,10 @@
  * stay in place (the 20,000 rounds are linear, as their timing shows) and the program prints the
  * same number.
  *
- * What the shape no longer has is the `:var/*` vocabulary the graph entry used to pin
- * (`:var/peek`, `:op/assn_owned`, `:struct/append_arr_in_place`): those nodes name a rebound
- * `var` cell, and a loop body's assignment is carried as the loop's state instead, so that
- * entry had nothing left to pin and went with this migration.
+ * The loop body's assignment is carried as the loop's state, so the graph holds no node for the
+ * variable itself: the round's update is the loop state's in-place form, and the `len` read is
+ * ordered before it by an order edge, so what the case pins is the output and the linear time.
+ *
  */
 
 func build(n: int) => int sync {

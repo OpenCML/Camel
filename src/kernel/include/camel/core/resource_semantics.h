@@ -23,7 +23,7 @@
  *
  * and, for the operator as a whole, how its result relates to the resources (a new object,
  * one of its operands, a view of one, possibly shared with one), whether the result is a new
- * resource (`:var/new` makes a cell, `tiles:upload` device memory), and whether running it is
+ * resource (`tiles:upload` makes device memory), and whether running it is
  * visible outside the program (I/O, the clock, the generators: externalEffect).
  *
  * Three relations are kept apart (design 8.2): computation dependence is the graph's data
@@ -59,7 +59,7 @@ namespace camel::core::sem {
 enum class ResourceClass : uint8_t {
     /// Any of the others: what an undeclared operator may touch.
     Unknown = 0,
-    /// A `var` cell: `:var/new` makes one; var parameters and captured variables pass it on.
+    /// A `var` cell: var parameters and captured variables pass it on.
     Variable,
     /// An object changed in place: the array an in-place form (OperatorTable::setInPlaceForm)
     /// changes.
@@ -283,8 +283,8 @@ std::string_view resultAliasName(ResultAlias::Kind kind);
 struct ResourceSpec {
     std::vector<ResourceAccess> accesses;
     ResultAlias result;
-    /// The result is a new resource of this class (`:var/new` makes a Variable, `tiles:upload`
-    /// a Foreign `tiles:device`); nullopt when it is not one.
+    /// The result is a new resource of this class (`tiles:upload` makes a Foreign
+    /// `tiles:device`); nullopt when it is not one.
     std::optional<Resource> allocates;
     /// Running the operator is visible outside the program (I/O, clocks, generators, the
     /// process): such operators keep the order the program gives them among themselves.

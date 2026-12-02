@@ -3,7 +3,7 @@
  *
  * Three turns of the body each add one, so the value the read after the loop sees is `3`. The write
  * is carried state -- a LOOP hands the value on from one turn to the next -- and it is also a write
- * of the body: a fold that answered the value `:var/new` made (`0`) or the value from before the
+ * of the body: a fold that answered the declaration's value (`0`) or the value from before the
  * loop would be wrong, and so would one that answered a single turn's increment.
  *
  * The write inside the body reaches `Builder::writeInLoop`/the LOOP exit rather than a statement of

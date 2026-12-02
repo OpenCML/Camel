@@ -115,11 +115,6 @@ OperId operOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// which is the one place the answer is stated.
 bool isAssignment(OperId oper) { return camel::core::OperatorTable::instance().isAssignment(oper); }
 
-/// Whether the operator is one of the core's variable operators: the cell's creation, its three
-/// readings, the in-place take and the cell a call left behind. The six are ids `operator_table.h`
-/// fixes in namespace `oper`, and that is where the list is stated; this name is the printer's.
-bool isVariableOperator(OperId oper) { return camel::core::oper::isVariableOperator(oper); }
-
 /// The compiler names a lambda's graph `__g_<graph id>__`, which is no source name: the printer
 /// writes the lambda where its value is used instead of declaring a function.
 bool isLambdaName(std::string_view name) {
@@ -1246,8 +1241,7 @@ class CmlPrinter {
         }
     }
 
-    /// The cell a version node belongs to: the chain of writes and `:var/after` versions ends at
-    /// the `:var/new` node that made the cell.
+    /// The cell a version node belongs to: the chain of writes ends at the node that made the cell.
     gc_node_ref_t cellOf(gc_node_ref_t version) const {
         for (int guard = 0; guard < 64; ++guard) {
             const camel::runtime::GCNode *node = graph_->node(version);
@@ -1255,7 +1249,7 @@ class CmlPrinter {
                 return version;
             }
             const OperId oper = operOf(*graph_, version);
-            if (!isAssignment(oper) && oper != camel::core::oper::VarAfter) {
+            if (!isAssignment(oper)) {
                 return version;
             }
             const auto inputs = graph_->normInputsOf(version);
@@ -1381,7 +1375,7 @@ class CmlPrinter {
     }
 
     /// Whether the only thing that reads `ref` is version plumbing: a `GATE`/`COPY` chain that ends
-    /// at `:var/peek`, `:var/after` or the cell slot of a write. Those nodes print a variable name,
+    /// at the cell slot of a write. Those nodes print a variable name,
     /// never the value they carry, so an effect that reaches one has no other place to be written.
     bool feedsVersionPlumbing(gc_node_ref_t ref) {
         gc_node_ref_t current = ref;
@@ -1410,9 +1404,6 @@ class CmlPrinter {
                 return false;
             }
             const OperId oper = operOf(*graph_, user);
-            if (oper == camel::core::oper::VarPeek || oper == camel::core::oper::VarAfter) {
-                return true;
-            }
             if (isAssignment(oper)) {
                 const auto inputs = graph_->normInputsOf(user);
                 return !inputs.empty() && inputs.front() == current;
@@ -1545,19 +1536,7 @@ class CmlPrinter {
             return false;
         }
         if (node->kind == camel::runtime::GCNodeKind::Oper) {
-            // A `var` declaration writes the type of the value it starts with (`var w: f32 = 1.0`),
-            // so a literal written there needs no `let` of its own either.
-            const auto *body = graph_->nodeBodyAs<camel::runtime::GCOperBody>(user);
-            if (body == nullptr || body->oper != camel::core::oper::VarNew ||
-                node->dataType()->code() != TypeCode::Tuple) {
-                return false;
-            }
-            const auto *cell = static_cast<const TupleType *>(node->dataType());
-            if (!cell->isCell() || cell->size() != 1) {
-                return false;
-            }
-            const Type *valueType = cell->typeAt(0);
-            return valueType != nullptr && typeText(mine) == typeText(valueType);
+            return false;
         }
         if (camel::transforms::nodeOperatorOf(*graph_, user) !=
             camel::transforms::NodeOperator::Cast) {
@@ -2888,31 +2867,6 @@ class CmlPrinter {
             const auto *body           = graph_->nodeBodyAs<camel::runtime::GCOperBody>(ref);
             const OperId oper          = body->oper;
             const std::string_view uri = body->uri();
-            if (oper == camel::core::oper::VarNew) {
-                emitVariable(ref);
-                if (ref == tail) {
-                    tailPrintedAsStatement = true;
-                }
-                return;
-            }
-            if (camel::core::oper::isVariableRead(oper)) {
-                if (!materialiseRead(ref)) {
-                    return;
-                }
-                // A read the source named and the text cannot name by the variable's name: the
-                // generic statement logic below writes it as the `let` it was in the source.
-                break;
-            }
-            if (isVariableOperator(oper)) {
-                // A write through a call leaves a new version of the cell without a statement of
-                // its own (`:var/after`), so from here on the variable's name no longer means the
-                // value the cell was created with (see `cellOfValue_`).
-                const auto inputs = graph_->normInputsOf(ref);
-                if (!inputs.empty()) {
-                    writtenCells_.insert(cellOf(inputs.front()));
-                }
-                return;
-            }
             if (isAssignment(oper)) {
                 emitAssignment(ref, uri);
                 if (ref == tail) {
@@ -4106,21 +4060,6 @@ class CmlPrinter {
         const OperId oper          = body->oper;
         const std::string_view uri = body->uri();
         const auto inputs          = graph_->normInputsOf(ref);
-        if (camel::core::oper::isVariableRead(oper)) {
-            if (inputs.size() != 1) {
-                fail(ref, "a variable read without a cell");
-            }
-            // The cell the read reads, not the version node: a version is a write or a
-            // `:var/after` (what a call through a `var` parameter or a captured variable left
-            // behind), and both end at the `:var/new` that made the cell. Stopping at the write
-            // left `:var/after` nodes unnamed, and `cellName` then invented a `cml` name for a
-            // cell no declaration ever introduced (`linear/nvm/var_params` printed `println(cml6)`
-            // with nothing named `cml6`).
-            return {cellName(cellOf(inputs.front())), 100};
-        }
-        if (isVariableOperator(oper)) {
-            fail(ref, std::format("the operator '{}'", uri));
-        }
         // A member read and a conversion are the operations their operator's record states
         // (`OperShape::Access`, `OperShape::Conversion`; camel/runtime/oper_shape.h), read by the
         // operator the node names and not from the letters of its URI. Which member read it is --

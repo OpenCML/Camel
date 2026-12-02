@@ -100,8 +100,6 @@ std::string to_string(AssignmentForm form) {
         return "Compound";
     case AssignmentForm::Rebuilt:
         return "Rebuilt";
-    case AssignmentForm::Owned:
-        return "Owned";
     }
     throw std::runtime_error("Unknown AssignmentForm");
 }

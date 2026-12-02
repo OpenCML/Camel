@@ -1027,7 +1027,7 @@ slot_t isAnchorKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// The written slots of the graph the handle names: `isWrittenInPlace` for every node at once
 /// (`camel/runtime/draft_writes.h#WrittenSlots`), which is the one answer `is_written_slot` and
-/// `touches_variable` both read. A published graph's answer is computed once and kept while the
+/// `reads_written_slot` both read. A published graph's answer is computed once and kept while the
 /// graph revision is the same; an open draft keeps its own index as it changes
 /// (`GraphDraft::writtenSlots`), so a pass that asks once per node per round does not walk the
 /// graph once per question.
@@ -1082,13 +1082,12 @@ slot_t isWrittenSlotKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// Whether reading the node twice may read two values: one of its inputs is a value a write may
-/// land in, or an operation that reads a variable. This is the C++ cse's `readsVariable`, and it is
-/// what makes two textually equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1`
-/// again reads the cell twice, and the second read may answer something else.
-slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
+/// land in. It is what makes two textually equal expressions two values -- `len(xs)`, an in-place
+/// update of `xs`, then `len(xs)` again -- and the second read may answer something else.
+slot_t readsWrittenSlotKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle     = norm.get<Handle *>(0);
-    const NodeView node    = viewOf(handle, "graph.touches_variable");
-    const GCGraph *frozen  = node.isDraft() ? nullptr : &graphOf(handle, "graph.touches_variable");
+    const NodeView node    = viewOf(handle, "graph.reads_written_slot");
+    const GCGraph *frozen = node.isDraft() ? nullptr : &graphOf(handle, "graph.reads_written_slot");
     const gc_node_ref_t at = node.isDraft() ? node.ref : handle->index();
     std::vector<gc_node_ref_t> inputs;
     const auto take = [&](std::span<const gc_node_ref_t> run) {
@@ -1101,37 +1100,8 @@ slot_t touchesVariableKernel(ArgsView &, ArgsView &norm, Context &) {
         take(frozen->normInputsOf(at));
         take(frozen->withInputsOf(at));
     }
-    const auto &table = OperatorTable::instance();
     for (const gc_node_ref_t in : inputs) {
-        if (writtenInPlace(handle, node, in, "graph.touches_variable")) {
-            return toSlot<Bool>(true);
-        }
-        // A read of a cell is an operation that declares an access to a variable (`:var/get`): its
-        // value is what the cell holds when it runs, which a write between two runs changes.
-        camel::core::OperId oper = camel::core::kNoOper;
-        if (frozen == nullptr) {
-            const auto *header = node.draft().header(in);
-            if (header == nullptr || header->kind != GCNodeKind::Oper) {
-                continue;
-            }
-            const auto bytes = node.draft().payloadOf(in);
-            if (bytes.size() < sizeof(GCOperBody)) {
-                continue;
-            }
-            oper = reinterpret_cast<const GCOperBody *>(bytes.data())->oper;
-        } else {
-            if (!frozen->containsNodeRef(in) || frozen->node(in) == nullptr ||
-                frozen->node(in)->kind != GCNodeKind::Oper) {
-                continue;
-            }
-            const auto *body = frozen->nodeBodyAs<GCOperBody>(in);
-            if (body == nullptr) {
-                continue;
-            }
-            oper = body->oper;
-        }
-        if (oper != camel::core::kNoOper &&
-            table.touchesClass(oper, camel::core::sem::ResourceClass::Variable)) {
+        if (writtenInPlace(handle, node, in, "graph.reads_written_slot")) {
             return toSlot<Bool>(true);
         }
     }
@@ -1531,7 +1501,7 @@ const std::vector<ReadOp> &readOps() {
         {"rule_of", ruleOfKernel},
         {"is_anchor", isAnchorKernel},
         {"is_written_slot", isWrittenSlotKernel},
-        {"touches_variable", touchesVariableKernel},
+        {"reads_written_slot", readsWrittenSlotKernel},
         {"attributes_merge", attributesMergeKernel},
         {"ungated", ungatedKernel},
         {"reaches", reachesKernel},

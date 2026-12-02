@@ -88,7 +88,7 @@
  * not ask about; a scope that came out empty; and a file the tool could not read (it prints
  * `error <path>: ...` and goes on, and this refuses rather than reading the rest as clean). `0
  * stale` is a sentence about 4,483 files read, and a run that read fewer has no sentence to make --
- * the same rule `scripts/check-capture-census.mjs` states for its census, and the reason neither
+ * the same rule other checkers state for their readings, and the reason neither
  * tool accepts an empty scope.
  *
  * --- the install is named, not stamped -------------------------------------

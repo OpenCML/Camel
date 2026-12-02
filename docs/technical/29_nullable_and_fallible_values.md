@@ -55,8 +55,7 @@ is entered only when the branch selects it: that is the whole of "evaluated only
 
 ### 2.3 The choice
 
-`T?` and `T!` are **tuple types with a form mark**, exactly as the variable cell `var T`
-already is (`TupleType::cell`): `TupleType::nullable(T)` and `TupleType::fallible(T)`
+`T?` and `T!` are **tuple types with a form mark**: `TupleType::nullable(T)` and `TupleType::fallible(T)`
 (`kernel/include/camel/core/type/composite/tuple.h`). They have `TypeCode::Tuple`, so every part of
 the system that stores, traces, copies, compares or prints a value by its static type treats
 them as the tuples they are, and they are distinct *types*: `int?` equals neither `int` nor

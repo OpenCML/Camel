@@ -614,10 +614,8 @@ inline compile_graph_ptr_t createCompileGraph(
             const std::string portName = i < funcType->argNamesCount()
                                              ? std::string(funcType->argNameAt(i))
                                              : std::format("__w{}", i);
-            const bool isVar           = funcType->withIsVarAt(i);
             Type *type                 = funcType->withTypeAt(i);
-            const node_handle_t port =
-                graph->addPortNode(isVar ? TupleType::cell(type) : type, portName, true);
+            const node_handle_t port   = graph->addPortNode(type, portName, true);
             stampPortOrigin(port, i);
         }
         for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
@@ -625,10 +623,8 @@ inline compile_graph_ptr_t createCompileGraph(
             const std::string portName = argIndex < funcType->argNamesCount()
                                              ? std::string(funcType->argNameAt(argIndex))
                                              : std::format("__n{}", i);
-            const bool isVar           = funcType->normIsVarAt(i);
             Type *type                 = funcType->normTypeAt(i);
-            const node_handle_t port =
-                graph->addPortNode(isVar ? TupleType::cell(type) : type, portName, false);
+            const node_handle_t port   = graph->addPortNode(type, portName, false);
             stampPortOrigin(port, argIndex);
         }
     }
@@ -833,8 +829,8 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
 /// edges.cn.md 5.6): there the value is already taken, so the edge only repeats the order.
 /// This is not a count of users and cannot be one. Whether a value is shared -- whether the storage
 /// of the value a variable holds may be reused by an update -- is decided by the execution plan
-/// from the graph itself: a read that keeps the value ends the proof (`:var/get`), a read that
-/// cannot (`:var/peek`) leaves it standing, and an edge that only orders carries no use (design
+/// from the graph itself: a reader that keeps the value ends the proof, and an edge that
+/// only orders carries no use (design
 /// principles 3.3, 3.4). The transitive reduction over such edges lives in `std::cxx::order`;
 /// measured that adding or removing one changes no decision.
 inline bool chainEdgeSaysSomething(node_handle_t from, node_handle_t to) {

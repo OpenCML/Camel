@@ -113,7 +113,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         const gc_node_ref_t loopId = body.draftIdOfSourceRef(id);
         ASSERT(loopId != kInvalidNodeRef, "A LOOP node is not in its graph's draft.");
         const uint32_t bodyRegion = body.loopRegionOf(loopId, camel::runtime::GCRegionKind::LoopBody);
-        camel::runtime::fallBackToCopyingAppend(body, bodyRegion);
+        camel::runtime::fallBackToCopyingUpdates(body, bodyRegion);
         // What the body gets is written in its region.
         body.setInsertRegion(bodyRegion);
         std::vector<Type *> stateTypes;

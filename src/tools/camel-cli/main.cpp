@@ -354,7 +354,6 @@ int runCommand(int argc, char *argv[]) {
                 .comprehensionLowering = Run::comprehension == "each"
                                              ? ComprehensionLowering::Each
                                              : ComprehensionLowering::Calls,
-                .ssaLowering           = options.lowering == SsaLowering::Ssa,
                 .commitChecksAll       = Run::commitCheck == "all",
             },
             compileDiagsConfig);

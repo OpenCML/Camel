@@ -48,7 +48,6 @@ Executes the specified `.cml` file or directory as the entry point. **Input file
 - `-P`, `--profile`: Record time spent in each stage and write trace files to `profile_reports/`. Effective in debug builds only; a release build accepts the option and produces no report  
 - `-S`, `--scheduler <type>`: Specify the scheduler type  
 - `-t`, `--threads <num>`: The threads a run may use, for every pool of it: the parallel schedulers and the worker pool each module keeps (the tensor kernels' pool among them). Every pool takes its size from this one number; without the option each uses the machine's core count. There is no environment variable for it. `tensor::num_threads()` reports the pool's size; the program itself can change it at run time with `tensor::set_num_threads`  
-- `--lowering legacy|ssa`: Which lowering builds a `var`: `legacy` (default) gives a declaration a cell and folds the reads back into their writes, `ssa` emits the version a read takes and makes no cell. It exists only while the two lowerings are compared and goes when the old path does, so a comparison passes it explicitly on both sides instead of relying on the default  
 - `--max-recursion-depth <n>`: Limit on the calls that may be open at once without being tail calls (1 to 1000000; see "Resource limits").  
 - `--max-macro-depth <n>`: Limit on nested calls while `std::macro` evaluates a call ahead of time (default 64; same range).  
 - `--commit-check <tiered|all>`: Which graphs a commit checks. `tiered` (default) asks the graphs the commit re-encoded, and of them the questions their edits owe (the tier of the edit kind). `all` asks every graph of the program the commit publishes all six questions, whether the commit re-encoded it or not, and whatever the edit record says: the reading to turn on when a check seems to have been skipped, and the one that measures what the tiering saves  
@@ -541,15 +540,15 @@ Errors are printed on stdout, after any program output, as a JSON array of objec
 
 ### Effect trace (`std::profile effect_trace="..."`)
 
-Giving `std::profile effect_trace="<file>"` in the pipeline makes the process append one JSON line per executed effectful operator (any operator not registered as pure or as state-only in the operator-traits registry: `println`, file I/O, the operators of `python`, assignment `:op/assn*`, including `:op/assn_append`, the statement `acc = acc->append<v>`, ...), in call order. `report=false` keeps the text report of `std::profile` out of the program's output:
+Giving `std::profile effect_trace="<file>"` in the pipeline makes the process append one JSON line per executed effectful operator (any operator not registered as pure or as state-only in the operator-traits registry: `println`, file I/O, the operators of `python`, ...), in call order. `report=false` keeps the text report of `std::profile` out of the program's output:
 
     camel m.cml 'std::profile effect_trace="trace.jsonl" report=false' std::nvm
 
-Creating and reading a `var` variable (`:var/new`, `:var/get`) are state-only and emit no event; a store into one (`:op/assn*`) does:
+A `var` is a name for values: declaring, reading and writing one emit no event.
 
 ```json
 {"seq":0,"uri":":io/println","stage":"run","origin":{"file":"a.cml","line":12,"col":5},"payload_sha1":"...","payload":"string=hello|||"}
-{"seq":1,"uri":":op/assn_l","stage":"run","origin":{"file":"a.cml","line":13,"col":7},"payload_sha1":"...","payload":"var i64=(1)|i64=5|||"}
+{"seq":1,"uri":":io/println","stage":"run","origin":{"file":"a.cml","line":13,"col":5},"payload_sha1":"...","payload":"i64=5|||"}
 ```
 
 - `stage` is `macro` while `std::macro` evaluates a call ahead of time and `run` otherwise.
