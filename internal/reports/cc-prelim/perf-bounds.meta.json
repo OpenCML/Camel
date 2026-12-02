@@ -1,7 +1,21 @@
-{"csv":"perf-bounds.csv","contract":"internal/plans/2026-12-01-paper-data-contract.cn.md §二 perf-bounds",
-"columns_from":"internal/plans/paper-data-mock/perf-bounds.csv (header only)","tree":"see benchmarks/cc/paper-data/bounds.md and bounds.json at the tip",
-"binary":null,"backend_and_tier":"std::prl -t 1 for T1, the same run's serial spans for T_serial",
-"machine_and_window":"the workstation decides the numbers (bounds.md: the build host only proves the fields come out); window=prelim-not-quiet","timing":"bound = T1/T_serial, both time::timed spans; no wall clock",
-"implementation":"benchmarks/cc/paper-data/bounds.md (5 declared programs and their serial segments) + bounds.mjs + bounds.json",
-"cells":{"program":"filled 5/5: markov_chain, monte_carlo, mandelbrot_rows, kfold, fib","bound":"empty 5/5: T1/T_serial is a timing reading and needs the workstation window; the budget+200 numbers (1224/2248/4296) are a stipulated bound, not this ratio, so they are not put here"},
-"empty_reasons":{"bound":"timing: T1 and the serial segments must be taken in the same std::prl -t 1 run on the workstation"}}
+{
+  "csv": "perf-bounds.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 perf-bounds",
+  "columns_from": "internal/plans/paper-data-mock/perf-bounds.csv (header only)",
+  "tree": "see benchmarks/cc/paper-data/bounds.md and bounds.json at the tip",
+  "binary": null,
+  "backend_and_tier": "std::prl -t 1 for T1, the same run's serial spans for T_serial",
+  "machine_and_window": "the workstation decides the numbers (bounds.md: the build host only proves the fields come out); window=prelim-not-quiet",
+  "timing": "bound = T1/T_serial, both time::timed spans; no wall clock",
+  "cells": {
+    "program": "filled 5/5: markov_chain, monte_carlo, mandelbrot_rows, kfold, fib",
+    "bound": "empty 5/5: T1/T_serial is a timing reading and needs the workstation window; the budget+200 numbers (1224/2248/4296) are a stipulated bound, not this ratio, so they are not put here"
+  },
+  "empty_reasons": {
+    "bound": "timing: T1 and the serial segments must be taken in the same std::prl -t 1 run on the workstation"
+  },
+  "rows": 5,
+  "implementation": {
+    "std::prl": "T1 and the serial segments are time::timed spans in one std::prl -t 1 run"
+  }
+}

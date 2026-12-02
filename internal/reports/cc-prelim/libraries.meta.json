@@ -7,7 +7,6 @@
   "backend_and_tier": "none: pure source counting (wc -l and declaration counts), no backend, no tier",
   "machine_and_window": "build host (tangshan88, ssh 88zjwei); window=prelim-not-quiet; load not recorded in the source page",
   "timing": "none in this CSV: every column is a count, so the build host is allowed",
-  "implementation": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries.csv (columns category,lines_wc_l,decl_count,correction); lines = wc -l physical lines incl. blank lines and comments; rules = export rule count; operators = export func count (Camel declarations, not the runtime operator table)",
   "batch": "cc-prelim-b first batch (assemble existing readings, no new measurement)",
   "cells": {
     "library": "7 rows, the A-libraries categories",
@@ -23,5 +22,9 @@
   "empty_reasons": {
     "contract": "no reading page pins the contract name per library",
     "metric/value/metric2/value2": "performance comparisons; require the workstation window and a pinned recipe"
+  },
+  "rows": 7,
+  "implementation": {
+    "none": "pure source counting (wc -l and declaration counts): no pass runs"
   }
 }

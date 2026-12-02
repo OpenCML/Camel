@@ -1,6 +1,23 @@
-{"csv":"stage-faults-roots.csv","contract":"internal/plans/2026-12-01-paper-data-contract.cn.md §二 stage-faults-roots",
-"columns_from":"internal/plans/paper-data-mock/stage-faults-roots.csv (header only)","tree":"see internal/reports/2026-11-28-progen-findings/tab-stage-faults.md (its own reading tip)",
-"binary":null,"backend_and_tier":"std::nvm for the red cells (phase ③ reads four backends); the injections are draft-commit checks","machine_and_window":"build host (load 28-44 on 1m); window=prelim-not-quiet","timing":"none: counts and verdicts only",
-"implementation":"internal/reports/2026-11-28-progen-findings/tab-stage-faults.md + README.md/seed39-cycle.md/seed71-branch-arm.md + internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv",
-"cells":{"group":"filled 5/5","where":"filled 5/5 (file:line of the check)","symptom":"filled 5/5","cause":"filled 5/5 (the seeds and injections the pages name)","root_causes":"filled 5/5","caught_by":"filled 5/5"},
-"empty_reasons":{}}
+{
+  "csv": "stage-faults-roots.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 stage-faults-roots",
+  "columns_from": "internal/plans/paper-data-mock/stage-faults-roots.csv (header only)",
+  "tree": "see internal/reports/2026-11-28-progen-findings/tab-stage-faults.md (its own reading tip)",
+  "binary": null,
+  "backend_and_tier": "std::nvm for the red cells (phase ③ reads four backends); the injections are draft-commit checks",
+  "machine_and_window": "build host (load 28-44 on 1m); window=prelim-not-quiet",
+  "timing": "none: counts and verdicts only",
+  "cells": {
+    "group": "filled 5/5",
+    "where": "filled 5/5 (file:line of the check)",
+    "symptom": "filled 5/5",
+    "cause": "filled 5/5 (the seeds and injections the pages name)",
+    "root_causes": "filled 5/5",
+    "caught_by": "filled 5/5"
+  },
+  "empty_reasons": {},
+  "rows": 5,
+  "implementation": {
+    "std::nvm": "the red cells are std::nvm runs of the generated prefixes"
+  }
+}

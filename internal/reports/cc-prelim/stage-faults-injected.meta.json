@@ -1,6 +1,24 @@
-{"csv":"stage-faults-injected.csv","contract":"internal/plans/2026-12-01-paper-data-contract.cn.md §二 stage-faults-injected",
-"columns_from":"internal/plans/paper-data-mock/stage-faults-injected.csv (header only)","tree":"see internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv (its own reading tip)",
-"binary":null,"backend_and_tier":"draft commit checks (class 1) and differential runs (class 2)","machine_and_window":"build host; window=prelim-not-quiet","timing":"none: verdicts only",
-"implementation":"internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv (class 1 ten shapes from test::commit_* / commit_refusal.plan.toml; class 2 three rule shapes) + summary-C-stage-faults.md",
-"cells":{"kind":"filled 13/13: 10 illegal graph + 3 legal graph changed semantics","fault":"filled 13/13","injected":"empty 13/13: the pages record the verdict per shape, not how many times each was injected","caught_commit":"filled 13/13 (yes for class 1, no for class 2)","caught_difftest":"filled 13/13 (empty for class 1 as recorded, yes for class 2)"},
-"empty_reasons":{"injected":"the reading counts shapes and verdicts, not repeats; the n=100 flood is a separate generator reading and is not per shape"}}
+{
+  "csv": "stage-faults-injected.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 stage-faults-injected",
+  "columns_from": "internal/plans/paper-data-mock/stage-faults-injected.csv (header only)",
+  "tree": "see internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv (its own reading tip)",
+  "binary": null,
+  "backend_and_tier": "draft commit checks (class 1) and differential runs (class 2)",
+  "machine_and_window": "build host; window=prelim-not-quiet",
+  "timing": "none: verdicts only",
+  "cells": {
+    "kind": "filled 13/13: 10 illegal graph + 3 legal graph changed semantics",
+    "fault": "filled 13/13",
+    "injected": "empty 13/13: the pages record the verdict per shape, not how many times each was injected",
+    "caught_commit": "filled 13/13 (yes for class 1, no for class 2)",
+    "caught_difftest": "filled 13/13 (empty for class 1 as recorded, yes for class 2)"
+  },
+  "empty_reasons": {
+    "injected": "the reading counts shapes and verdicts, not repeats; the n=100 flood is a separate generator reading and is not per shape"
+  },
+  "rows": 13,
+  "implementation": {
+    "std::opt": "the injections are drafted commits of graphs after std::opt"
+  }
+}
