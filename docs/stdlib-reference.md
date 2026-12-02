@@ -8346,7 +8346,7 @@ read as one class label per row (the URI `nn:softmax_cross_entropy_labels`), and
 the same as the one-hot form's.
 
 - Pure.
-- Failure: fault `RuntimeError` when a label is outside `[0, classes)`.
+- Failure: fault `IndexOutOfRange` at the first label outside `[0, classes)`.
 - Example: `softmax_cross_entropy(logits, target)` gives `a float`
 
 #### `softmax_cross_entropy_grad`
@@ -8361,7 +8361,7 @@ shaped like `logits`. The label form (the URI `nn:softmax_cross_entropy_labels_g
 integer class labels instead of a target distribution and answers the same shape.
 
 - Pure.
-- Failure: fault `RuntimeError` when a label is outside `[0, classes)`.
+- Failure: fault `IndexOutOfRange` at the first label outside `[0, classes)`.
 - Example: `softmax_cross_entropy_grad(logits, target, 1.0)` gives `like logits`
 
 ### Optimizers

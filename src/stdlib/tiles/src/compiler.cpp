@@ -76,6 +76,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
         tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
         add("tensor:take", Kind::Take, "take");
+        add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows");
+        add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
         tensor(Kind::Fill, {"zeros_like", "ones_like"});
         tensor(Kind::MatmulGradient, {"matmul_grad_lhs", "matmul_grad_rhs"});
         tensor(Kind::StaticQuery, {"shape", "numel"});
@@ -1410,8 +1412,7 @@ class Compiler {
         // the device accumulates in f64 and rounds into the annotation once: the reduction kernel
         // casts its f64 accumulator to the node's dtype, and `mean_all` divides by the count
         // there, which is the definition's own sum-then-divide. Only the two float widths this
-        // device has are represented here; an integer or bool reduction -- whose exact int64
-        // accumulator the device does not have -- is refused below and stays on the CPU.
+        // device has are represented here. Bool counting uses its separate exact i64 path.
         if (inferred && kind == Kind::WholeReduction &&
             ((*inferred)->code() == ty::TypeCode::Float32 ||
              (*inferred)->code() == ty::TypeCode::Float64)) {
@@ -1428,6 +1429,39 @@ class Compiler {
         }
         const tensor::TensorFacts result =
             inferred ? tensor::tensorFactsOf(*inferred) : tensor::TensorFacts{};
+        if (kind == Kind::CrossEntropyLabels) {
+            const bool grad   = opcode == "ce_labels_grad";
+            const auto logits = tensor::tensorFactsOf(args.at(0).type);
+            const auto labels = tensor::tensorFactsOf(args.at(1).type);
+            if (!inferred || args.size() != (grad ? 3u : 2u) ||
+                logits.dtype != ty::TypeCode::Float32 || !logits.isStaticShape() ||
+                logits.shape->size() != 2 || labels.dtype != ty::TypeCode::Int64 ||
+                !labels.isStaticShape() || labels.shape->size() != 1 ||
+                (grad && (args[2].type->code() != ty::TypeCode::Float64 ||
+                          result.dtype != logits.dtype || result.shape != logits.shape)) ||
+                (!grad && (*inferred)->code() != ty::TypeCode::Float64))
+                throw UnsupportedComputation(
+                    "class-label loss requires shaped f32 logits, an i64 label vector and f64 dy "
+                    "for its gradient",
+                    uri(),
+                    UnsupportedComputation::Reason::Shape);
+
+            const auto shape = tensor::extentsOf(*logits.shape);
+            Node stage{
+                .op     = std::string(opcode),
+                .shape  = grad ? shape : Shape{shape.front()},
+                .inputs = {tensorValue(args[0]), tensorValue(args[1])},
+                .dtype  = grad ? DType::F32 : DType::F64};
+            if (grad) {
+                stage.inputs.push_back(materialize(args[2], "class-label loss gradient scale"));
+                return {.type = *inferred, .tensor = append(std::move(stage))};
+            }
+            const auto rows = append(std::move(stage));
+            return {
+                .type = *inferred,
+                .tensor =
+                    append(Node{.op = "ce_labels_mean", .inputs = {rows}, .dtype = DType::F64})};
+        }
         // A position is a tensor of indices, so an i64 result is as statically known as an f32 one.
         // The node carries the element type it was inferred with; nothing is read at f32 width.
         const bool positionalResult = kind == Kind::PositionReduction;

@@ -39,7 +39,7 @@ namespace {
 // Allocation and the host-only shortcut must inspect owned bodies as well.
 bool programMayFault(const Program &program) {
     return std::any_of(program.nodes.begin(), program.nodes.end(), [](const Node &node) {
-        return node.op == "scalar_div" || node.op == "take" ||
+        return node.op == "scalar_div" || node.op == "take" || kernel::checksClassLabels(node.op) ||
                (node.loop && programMayFault(node.loop->body));
     });
 }

@@ -5,6 +5,7 @@
 
 #include "tiles/internal/cuda_submission.h"
 #include "camel/core/error/runtime.h"
+#include "tiles/internal/access.h"
 #include "tiles/internal/kernel_fault.h"
 #include "tiles/program.h"
 
@@ -20,6 +21,39 @@ void checkFault(const Program &program, const FaultRecord &fault) {
     if (fault.source == UINT32_MAX)
         return;
     const auto &node = program.nodes.at(fault.source);
+    const core::error::ExecutionSiteHint site{.cachedOrigin = node.origin, .keepRaiseSite = true};
+    if (checksClassLabels(node.op)) {
+        const auto &logits  = program.nodes.at(node.inputs.at(0)).shape;
+        const auto &labels  = program.nodes.at(node.inputs.at(1)).shape;
+        const bool gradient = node.op == "ce_labels_grad";
+        const std::string operation =
+            gradient ? "softmax_cross_entropy_grad" : "softmax_cross_entropy";
+        if (labels.at(0) != logits.at(0))
+            throw core::error::RuntimeFault(
+                core::error::RuntimeDiag::TensorDimensionMismatch,
+                {operation, "requires one label per logits row"},
+                "",
+                nullptr,
+                site);
+        if (logits.at(0) == 0) {
+            const std::string kernel =
+                gradient ? "softmax_cross_entropy_labels_grad" : "softmax_cross_entropy_labels";
+            throw core::error::RuntimeFault(
+                core::error::RuntimeDiag::RuntimeError,
+                {kernel + ": " + operation + " requires non-empty batch and class dimensions"},
+                "",
+                nullptr,
+                site);
+        }
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::IndexOutOfRange,
+            {std::to_string(fault.index),
+             "the class dimension of " + operation,
+             std::to_string(logits.at(1))},
+            "",
+            nullptr,
+            site);
+    }
     if (node.op == "take") {
         const auto extent = program.nodes.at(node.inputs.at(0)).shape.at(0);
         throw core::error::RuntimeFault(
@@ -29,7 +63,7 @@ void checkFault(const Program &program, const FaultRecord &fault) {
              std::to_string(extent)},
             "",
             nullptr,
-            core::error::ExecutionSiteHint{.cachedOrigin = node.origin, .keepRaiseSite = true});
+            site);
     }
     throw std::runtime_error("division by zero at Tiles node " + std::to_string(fault.source));
 }

@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -35,6 +36,19 @@ struct TakeGeometry {
     size_t rowWidth;
 };
 TakeGeometry takeGeometry(const Program &program, const Node &node);
+
+struct CrossEntropyLabelsGeometry {
+    size_t rows;
+    size_t classes;
+    size_t labels;
+};
+inline bool checksClassLabels(std::string_view op) {
+    return op == "ce_labels_rows" || op == "ce_labels_grad";
+}
+inline bool isCrossEntropyLabelsStage(std::string_view op) {
+    return checksClassLabels(op) || op == "ce_labels_mean";
+}
+CrossEntropyLabelsGeometry crossEntropyLabelsGeometry(const Program &program, const Node &node);
 
 class Predicate {
     struct Node;

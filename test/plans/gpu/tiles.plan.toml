@@ -13,6 +13,43 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "label_loss_and_faults"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/label_loss.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "label_loss_device_outputs"
+kind = "behavior"
+case = "../../cases/modules/tiles/label_loss.cml"
+args = ["--devices", "0", "--arg", "domain=0", "--arg", "first=1", "--arg", "second=1", "--arg", "backward=false", "--arg", "measure=true", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [host, device, gradient, measurement] = input.stdout.trim().split('\n')
+    assert(host === '667.5020727510375' && device === host, 'device loss differs from NodeVM')
+    assert(gradient === '[[0.12587859, -0.11087349, -0.015005096], [-0.055555556, 0.11111111, -0.055555556], [-0.16666667, 0.16666667, -0.0]]', 'scaled device gradient differs')
+    const report = JSON.parse(measurement)
+    assert(JSON.stringify(report.output_dtypes) === '["f64","f32"]', 'wrong output widths')
+    assert(JSON.stringify(report.output_shapes) === '[[],[3,3]]', 'wrong loss or gradient shape')
+    const operators = report.optimized.plan.operator_contracts.map(c => c.identity.split('@')[0])
+    for (const operator of ['nn:softmax_cross_entropy_labels', 'nn:softmax_cross_entropy_labels_grad'])
+        assert(operators.includes(operator), 'benchmarked program is missing ' + operator)
+    assert(report.optimized.plan.kernels > 0 && report.optimized.device_ms.length > 0, 'no CUDA kernel samples')
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 10 && check.relaxed_elements === 0 && check.mismatches === 0,
+               'optimized and unfused device results differ')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "mask_count_resident"
 kind = "behavior"
 case = "../../cases/modules/tiles/mask_count.cml"

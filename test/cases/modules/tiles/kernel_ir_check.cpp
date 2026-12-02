@@ -15,6 +15,8 @@
 #include "tiles/program.h"
 #include "tiles/internal/regions.h"
 #include "camel/core/operator_table.h"
+#include <cmath>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 using namespace camel::tiles;
@@ -181,10 +183,108 @@ void checkMaskScalars() {
     std::cout << "tiles bool masks: one-byte loads, exact f32 conversion and i64 counting passed\n";
 }
 
+void checkClassLabelLoss() {
+    namespace sem       = camel::core::sem;
+    const auto contract = [](const char *uri) {
+        sem::OperatorSemantics decl{.key = sem::OperatorKey::of(uri)};
+        decl.numeric.compute = camel::core::type::TypeCode::Float64;
+        decl.faults          = std::vector<sem::FaultSpec>{
+            {sem::FaultKind::ShapeMismatch, 0},
+            {sem::FaultKind::ShapeMismatch, 1},
+            {sem::FaultKind::IndexOutOfRange, 1}};
+        return decl;
+    };
+    const auto forward  = contract("nn:softmax_cross_entropy_labels");
+    const auto pullback = contract("nn:softmax_cross_entropy_labels_grad");
+    Program p;
+    p.contracts = {
+        {"nn:softmax_cross_entropy_labels", forward.key, &forward},
+        {"nn:softmax_cross_entropy_labels_grad", pullback.key, &pullback}};
+    p.nodes = {
+        Node{.op = "input", .shape = {3, 2}},
+        Node{.op = "input", .shape = {3}, .dtype = DType::I64},
+        Node{.op = "input", .dtype = DType::F64},
+        Node{
+            .op       = "ce_labels_rows",
+            .shape    = {3},
+            .inputs   = {0, 1},
+            .dtype    = DType::F64,
+            .semantic = 0},
+        Node{.op = "ce_labels_mean", .inputs = {3}, .dtype = DType::F64, .semantic = 0},
+        Node{.op = "ce_labels_grad", .shape = {3, 2}, .inputs = {0, 1, 2}, .semantic = 1}};
+    Launch rows{.node = 3, .elements = 3, .blockX = 2};
+    Launch mean{.node = 4, .elements = 1, .blockX = 1};
+    Launch grad{.node = 5, .elements = 6, .blockX = 2};
+    const auto buffer = []<typename T>(DType dtype, const std::vector<T> &values) {
+        SerialBuffer result{dtype, std::vector<std::byte>(values.size() * sizeof(T))};
+        if (!values.empty())
+            std::memcpy(result.bytes.data(), values.data(), result.bytes.size());
+        return result;
+    };
+    const auto buffers = [&] {
+        std::vector<SerialBuffer> result;
+        for (const auto &node : p.nodes)
+            result.push_back(
+                {node.dtype,
+                 std::vector<std::byte>(elements(node.shape) * dtypeWidth(node.dtype))});
+        result[1] = buffer(DType::I64, std::vector<int64_t>{0, 1, 0});
+        result[2] = buffer(DType::F64, std::vector<double>{3.0});
+        return result;
+    };
+    const SerialGrid rowGrid{.blockX = 2};
+    const auto rowsBody = crossEntropyLabelsBody(p, rows);
+    const auto meanBody = crossEntropyLabelsBody(p, mean);
+    const auto gradBody = crossEntropyLabelsBody(p, grad);
+    const auto rowRun   = serialExecute(rowsBody, rowGrid, buffers());
+    const auto loss     = serialExecute(meanBody, {}, rowRun.buffers);
+    const auto gradient = serialExecute(gradBody, rowGrid, buffers());
+    if (rowRun.faulted || rowRun.writes.size() != 3 || loss.writes.size() != 1 ||
+        !(std::abs(loss.writes.front().value.asF64() - std::log(2.0)) <= 1e-15) || gradient.faulted ||
+        gradient.writes.size() != 6)
+        throw std::runtime_error("class-label reduction or pullback failed on uniform logits");
+    const float expected[] = {-0.5f, 0.5f, 0.5f, -0.5f, -0.5f, 0.5f};
+    for (const auto &write : gradient.writes)
+        if (write.value.bits != ScalarValue::f32(expected[write.address]).bits)
+            throw std::runtime_error("class-label pullback stored an invalid gradient");
+    auto cancellation = buffers();
+    cancellation[3]   = buffer(DType::F64, std::vector<double>{0x1p54, 1, -0x1p54});
+    if (serialExecute(meanBody, {}, std::move(cancellation)).writes.front().value.bits != 0)
+        throw std::runtime_error("class-label mean reordered the subtraction across rows");
+    auto invalid            = buffers();
+    constexpr int64_t first = 9007199254740993LL;
+    invalid[1]              = buffer(DType::I64, std::vector<int64_t>{0, first, INT64_MIN});
+    // Lane zero reaches row two before lane one runs row one.
+    for (const auto *body : {&rowsBody, &gradBody})
+        if (serialExecute(*body, rowGrid, invalid).faultIndex != first)
+            throw std::runtime_error("class-label fault did not retain the first invalid i64");
+    p.nodes[0].shape[1] = p.nodes[5].shape[1] = 0;
+    grad.elements                             = 0;
+    invalid                                   = buffers();
+    invalid[1]             = buffer(DType::I64, std::vector<int64_t>{first, 1, 2});
+    const auto zeroClasses = serialExecute(crossEntropyLabelsBody(p, grad), rowGrid, invalid);
+    if (launchWorkItems(p, grad) != 3 || zeroClasses.faultIndex != first)
+        throw std::runtime_error("zero-width class-label pullback skipped index validation");
+    p.nodes[1].shape.front() = 1;
+    invalid[1]               = buffer(DType::I64, std::vector<int64_t>{first});
+    const auto mismatch      = serialExecute(crossEntropyLabelsBody(p, grad), rowGrid, invalid);
+    if (launchWorkItems(p, grad) != 1 || !mismatch.faulted || mismatch.faultIndex)
+        throw std::runtime_error("class-label count fault did not precede index validation");
+    p.nodes[0].shape[0] = p.nodes[1].shape[0] = p.nodes[3].shape[0] = p.nodes[5].shape[0] = 0;
+    invalid               = buffers();
+    invalid[1]            = buffer(DType::I64, std::vector<int64_t>{});
+    rows.elements         = 0;
+    const auto emptyBatch = serialExecute(crossEntropyLabelsBody(p, rows), rowGrid, invalid);
+    if (launchWorkItems(p, rows) != 1 || !emptyBatch.faulted || emptyBatch.faultIndex)
+        throw std::runtime_error("empty class-label batch did not report a shape fault");
+    std::cout
+        << "tiles class-label loss: ordered f64 loss and gradient, exact first fault passed\n";
+}
+
 void checkKernelIR() {
     checkScalarI64();
     checkI64PositionRead();
     checkMaskScalars();
+    checkClassLabelLoss();
     checkPointwiseContracts();
     checkReductionContracts();
     checkGeneralReductions();

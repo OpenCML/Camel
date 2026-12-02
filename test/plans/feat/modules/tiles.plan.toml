@@ -162,6 +162,16 @@ expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplifi
 timeout_ms = 10000
 
 [[tests]]
+name = "label_loss_reference"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/label_loss.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "take_rows_reference"
 kind = "behavior"
 tool = "python"

@@ -140,6 +140,56 @@ class Lowerer {
         return bind(body, std::move(expr));
     }
 };
+KernelBody kernelBuffers(const Program &p, size_t output) {
+    KernelBody kernel;
+    for (size_t id = 0; id < p.nodes.size(); ++id)
+        kernel.buffers.push_back(
+            {MemorySpace::Global,
+             p.nodes[id].dtype,
+             id,
+             elements(p.nodes[id].shape),
+             id == output});
+    return kernel;
+}
+
+IndexExpr firstLaneItem(const Launch &launch) {
+    return IndexExpr::variable("block_x") * IndexExpr(launch.blockX) +
+           IndexExpr::variable("thread_x");
+}
+
+ReportFault firstBadIndex(
+    size_t source, size_t indices, const IndexExpr &row, ScalarExpr selected, int64_t extent) {
+    const auto candidate = ScalarExpr::symbol("k_candidate", DType::I64);
+    const auto notFound  = ScalarExpr::literal(ScalarValue::i32(0));
+    const auto found     = ScalarExpr::symbol("k_found", ScalarType::I32);
+    Block check{
+        Load{
+            "k_candidate",
+            {indices, IndexExpr::variable("k_scan"), Predicate(true)},
+            ScalarValue::i64(0)},
+        CheckedIndex{
+            "k_unused_candidate_row",
+            candidate,
+            extent,
+            {},
+            {Assignment{"k_bad_index", candidate},
+             Assignment{"k_found", ScalarExpr::literal(ScalarValue::i32(1))}}}};
+    // Only the lane that wins the fault slot scans. Its own row is invalid, so no row after it
+    // can be the first bad one.
+    return {
+        static_cast<uint32_t>(source),
+        {ScalarBinding{"k_bad_index", std::move(selected)},
+         ScalarBinding{"k_found", notFound},
+         Loop{
+             "k_scan",
+             IndexExpr(0),
+             row,
+             1,
+             {Conditional{
+                 ScalarPredicate{ScalarCompare::Equal, found, notFound},
+                 std::move(check)}}},
+         StoreFaultIndex{ScalarExpr::symbol("k_bad_index", DType::I64)}}};
+}
 } // namespace
 KernelBody serialBody(const Program &p, Launch &launch) {
     const auto &root   = p.nodes.at(launch.node);
@@ -266,8 +316,13 @@ KernelBody serialBody(const Program &p, Launch &launch) {
 size_t launchWorkItems(const Program &p, const Launch &launch) {
     const auto &root = p.nodes.at(launch.node);
     // A zero-width take still has to check every index in its first dimension.
-    return root.op == "take" ? std::max(launch.elements, static_cast<size_t>(root.shape.at(0)))
-                             : launch.elements;
+    if (root.op == "take")
+        return std::max(launch.elements, static_cast<size_t>(root.shape.at(0)));
+    if (root.op == "ce_labels_rows" || root.op == "ce_labels_grad") {
+        const auto [rows, classes, labels] = crossEntropyLabelsGeometry(p, root);
+        return labels == rows ? std::max<size_t>(rows, 1) : 1;
+    }
+    return launch.elements;
 }
 
 KernelBody takeBody(const Program &p, Launch &launch) {
@@ -282,44 +337,9 @@ KernelBody takeBody(const Program &p, Launch &launch) {
     const auto zero      = ScalarValue{root.dtype, 0};
     const auto indexZero = ScalarValue::i64(0);
     const auto selected  = ScalarExpr::symbol("k_selected", DType::I64);
-    const auto candidate = ScalarExpr::symbol("k_candidate", DType::I64);
-    const auto found     = ScalarExpr::symbol("k_found", ScalarType::I32);
-
-    KernelBody kernel;
-    kernel.faultSlot = p.nodes.size();
-    for (size_t id = 0; id < p.nodes.size(); ++id)
-        kernel.buffers.push_back(
-            {MemorySpace::Global,
-             p.nodes[id].dtype,
-             id,
-             elements(p.nodes[id].shape),
-             id == launch.node});
-
-    // Only the lane that wins the fault slot scans. Its own row is invalid, so no row after it
-    // can be the first bad one. The good path does one checked load per element.
-    Block readEarlier{
-        Load{"k_candidate", {indices, IndexExpr::variable("k_scan"), Predicate(true)}, indexZero},
-        CheckedIndex{
-            "k_unused_candidate_row",
-            candidate,
-            inputRows,
-            {},
-            {Assignment{"k_bad_index", candidate},
-             Assignment{"k_found", ScalarExpr::literal(ScalarValue::i32(1))}}}};
-    const auto notFound = ScalarExpr::literal(ScalarValue::i32(0));
-    ReportFault fault{
-        static_cast<uint32_t>(launch.node),
-        {ScalarBinding{"k_bad_index", selected},
-         ScalarBinding{"k_found", notFound},
-         Loop{
-             "k_scan",
-             IndexExpr(0),
-             row,
-             1,
-             {Conditional{
-                 ScalarPredicate{ScalarCompare::Equal, found, notFound},
-                 std::move(readEarlier)}}},
-         StoreFaultIndex{ScalarExpr::symbol("k_bad_index", DType::I64)}}};
+    auto kernel          = kernelBuffers(p, launch.node);
+    kernel.faultSlot     = p.nodes.size();
+    auto fault           = firstBadIndex(launch.node, indices, row, selected, inputRows);
 
     Block inBounds, otherwise;
     if (geometry.rowWidth) {
@@ -333,12 +353,10 @@ KernelBody takeBody(const Program &p, Launch &launch) {
     } else {
         otherwise.push_back(std::move(fault));
     }
-    const auto begin =
-        IndexExpr::variable("block_x") * IndexExpr(launch.blockX) + IndexExpr::variable("thread_x");
     kernel.statements.push_back(
         Loop{
             "k_item",
-            begin,
+            firstLaneItem(launch),
             IndexExpr(launchWorkItems(p, launch)),
             size_t(launch.blockX) * launch.gridX,
             {Load{"k_selected", {indices, row, Predicate(true)}, indexZero},
@@ -346,6 +364,140 @@ KernelBody takeBody(const Program &p, Launch &launch) {
                  "k_source_row",
                  selected,
                  inputRows,
+                 std::move(inBounds),
+                 std::move(otherwise)}}});
+    validateBody(kernel);
+    return kernel;
+}
+
+KernelBody crossEntropyLabelsBody(const Program &p, Launch &launch) {
+    const auto &root                   = p.nodes.at(launch.node);
+    const auto [rows, classes, labels] = crossEntropyLabelsGeometry(p, root);
+    const auto zero                    = ScalarExpr::literal(ScalarValue::f64(0));
+    const auto one                     = ScalarExpr::literal(ScalarValue::f64(1));
+    const auto batchSize = ScalarExpr::literal(ScalarValue::f64(static_cast<double>(rows)));
+    const auto subtract  = [](ScalarExpr lhs, ScalarExpr rhs) {
+        return ScalarExpr::apply(ScalarOp::Subtract, {std::move(lhs), std::move(rhs)});
+    };
+    const auto divide = [](ScalarExpr lhs, ScalarExpr rhs) {
+        return ScalarExpr::apply(ScalarOp::Divide, {std::move(lhs), std::move(rhs)});
+    };
+    const auto row = IndexExpr::variable("k_row");
+    auto kernel    = kernelBuffers(p, launch.node);
+    Lowerer lower(p, launch);
+    if (root.op == "ce_labels_mean") {
+        Block mean;
+        auto result = zero;
+        if (labels == rows && rows && classes) {
+            const auto loss = ScalarExpr::symbol("k_loss", DType::F64);
+            mean.push_back(ScalarBinding{"k_loss", zero});
+            Block sum;
+            const auto delta = lower.load(sum, root.inputs.at(0), row);
+            sum.push_back(Assignment{"k_loss", subtract(loss, delta)});
+            mean.push_back(Loop{"k_row", IndexExpr(0), IndexExpr(rows), 1, std::move(sum)});
+            result = divide(loss, batchSize);
+        }
+        mean.push_back(Store{{launch.node, IndexExpr(0), Predicate(true)}, std::move(result)});
+        kernel.statements.push_back(
+            Conditional{Predicate::equal(firstLaneItem(launch), IndexExpr(0)), std::move(mean)});
+        validateBody(kernel);
+        return kernel;
+    }
+
+    kernel.faultSlot = p.nodes.size();
+    if (labels != rows || !rows) {
+        kernel.statements.push_back(
+            Conditional{
+                Predicate::equal(firstLaneItem(launch), IndexExpr(0)),
+                {ReportFault{static_cast<uint32_t>(launch.node), {}}}});
+        validateBody(kernel);
+        return kernel;
+    }
+
+    const auto logits = root.inputs.at(0), labelInput = root.inputs.at(1);
+    const auto column        = IndexExpr::variable("k_col");
+    const auto selectedIndex = IndexExpr::variable("k_label_column");
+    const auto rowOffset     = row * IndexExpr(classes);
+    const auto expSum        = ScalarExpr::symbol("k_exp_sum", DType::F64);
+    const auto rowMax        = ScalarExpr::symbol("k_row_max", DType::F64);
+    const auto label         = ScalarExpr::symbol("k_label", DType::I64);
+    const bool grad          = root.op == "ce_labels_grad";
+    const auto loadLogit     = [&](Block &block, const IndexExpr &col) {
+        return ScalarExpr::cast(DType::F64, lower.load(block, logits, rowOffset + col));
+    };
+    const auto expAt = [&](Block &block) {
+        return ScalarExpr::apply(ScalarOp::Exp, {subtract(loadLogit(block, column), rowMax)});
+    };
+    Block inBounds;
+    if (classes) {
+        const auto first = loadLogit(inBounds, IndexExpr(0));
+        inBounds.push_back(ScalarBinding{"k_row_max", first});
+        Block maximum;
+        const auto candidate = lower.bind(maximum, loadLogit(maximum, column));
+        // std::max keeps its left operand unless the right one is strictly greater.
+        maximum.push_back(
+            Conditional{
+                ScalarPredicate{ScalarCompare::Less, rowMax, candidate},
+                {Assignment{"k_row_max", candidate}}});
+        inBounds.push_back(Loop{"k_col", IndexExpr(1), IndexExpr(classes), 1, std::move(maximum)});
+        inBounds.push_back(ScalarBinding{"k_exp_sum", zero});
+        Block sum;
+        const auto exp = expAt(sum);
+        sum.push_back(Assignment{"k_exp_sum", ScalarExpr::apply(ScalarOp::Add, {expSum, exp})});
+        inBounds.push_back(Loop{"k_col", IndexExpr(0), IndexExpr(classes), 1, std::move(sum)});
+        if (grad) {
+            const auto dy    = lower.load(inBounds, root.inputs.at(2), IndexExpr(0));
+            const auto scale = lower.bind(inBounds, divide(dy, batchSize));
+            Block columns;
+            const auto prob = divide(expAt(columns), expSum);
+            columns.push_back(ScalarBinding{"k_target", zero});
+            columns.push_back(
+                Conditional{
+                    Predicate::equal(column, selectedIndex),
+                    {Assignment{"k_target", one}}});
+            const auto target = ScalarExpr::symbol("k_target", DType::F64);
+            const auto value =
+                ScalarExpr::apply(ScalarOp::Multiply, {scale, subtract(prob, target)});
+            columns.push_back(
+                Store{
+                    {launch.node, rowOffset + column, Predicate(true)},
+                    ScalarExpr::cast(DType::F32, value)});
+            inBounds.push_back(
+                Loop{"k_col", IndexExpr(0), IndexExpr(classes), 1, std::move(columns)});
+        } else {
+            const auto logSum   = ScalarExpr::apply(ScalarOp::Log, {expSum});
+            const auto logZ     = ScalarExpr::apply(ScalarOp::Add, {rowMax, logSum});
+            const auto selected = loadLogit(inBounds, selectedIndex);
+            inBounds.push_back(
+                Store{{launch.node, row, Predicate(true)}, subtract(selected, logZ)});
+        }
+    }
+    Block otherwise{
+        firstBadIndex(launch.node, labelInput, row, label, static_cast<int64_t>(classes))};
+    if (!grad) {
+        otherwise.push_back(Store{{launch.node, row, Predicate(true)}, zero});
+    } else if (classes) {
+        otherwise.push_back(
+            Loop{
+                "k_col",
+                IndexExpr(0),
+                IndexExpr(classes),
+                1,
+                {Store{
+                    {launch.node, rowOffset + column, Predicate(true)},
+                    ScalarExpr::literal(ScalarValue::f32(0))}}});
+    }
+    kernel.statements.push_back(
+        Loop{
+            "k_row",
+            firstLaneItem(launch),
+            IndexExpr(rows),
+            size_t(launch.blockX) * launch.gridX,
+            {Load{"k_label", {labelInput, row, Predicate(true)}, ScalarValue::i64(0)},
+             CheckedIndex{
+                 "k_label_column",
+                 label,
+                 static_cast<int64_t>(classes),
                  std::move(inBounds),
                  std::move(otherwise)}}});
     validateBody(kernel);

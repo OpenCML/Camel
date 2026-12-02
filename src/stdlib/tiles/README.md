@@ -287,6 +287,9 @@ index faults even when the rows have no elements.
 The device can compare f32 operands with broadcasting and test i64 equality
 exactly. A comparison yields a bool array. `cast_like` can convert a bool mask
 to f32 zeros and ones. `sum` of a bool array counts true values in i64.
+The class-label form of `softmax_cross_entropy` and its logits gradient accept
+f32 logits and one i64 label per row. They compute in f64. The forward stage
+returns an f64 mean in batch order, and the gradient stores f32.
 Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.

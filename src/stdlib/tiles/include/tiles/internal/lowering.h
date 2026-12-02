@@ -38,6 +38,7 @@ enum class LoweringKind {
     CastLike,
     View,
     Take,
+    CrossEntropyLabels,
     Fill,
     MatmulGradient,
     Unary,

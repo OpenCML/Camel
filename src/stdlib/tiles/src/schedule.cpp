@@ -267,8 +267,63 @@ kernel::TakeGeometry kernel::takeGeometry(const Program &p, const Node &n) {
         .rowWidth  = elements(Shape(output.begin() + 1, output.end()))};
 }
 
+kernel::CrossEntropyLabelsGeometry
+kernel::crossEntropyLabelsGeometry(const Program &p, const Node &n) {
+    namespace sem = core::sem;
+    require(
+        isCrossEntropyLabelsStage(n.op) && n.semantic < p.contracts.size() && !n.indexing &&
+            n.attributes.empty() && n.offset == 0 && n.strides.empty(),
+        "class-label loss requires its operator contract");
+    const bool grad      = n.op == "ce_labels_grad";
+    const auto &contract = p.contracts[n.semantic];
+    const auto expected =
+        grad ? "nn:softmax_cross_entropy_labels_grad" : "nn:softmax_cross_entropy_labels";
+    const auto *decl = contract.declaration;
+    require(
+        contract.uri == expected && decl &&
+            decl->numeric.compute == core::type::TypeCode::Float64 && decl->faults &&
+            *decl->faults ==
+                std::vector<sem::FaultSpec>{
+                    {sem::FaultKind::ShapeMismatch, 0},
+                    {sem::FaultKind::ShapeMismatch, 1},
+                    {sem::FaultKind::IndexOutOfRange, 1}},
+        "unsupported class-label loss declaration");
+    if (n.op == "ce_labels_mean") {
+        require(
+            n.inputs.size() == 1 && n.shape.empty() && n.dtype == DType::F64,
+            "class-label mean must produce an f64 scalar");
+        const auto &rows = p.nodes.at(n.inputs[0]);
+        require(
+            rows.op == "ce_labels_rows" && rows.semantic == n.semantic,
+            "class-label mean must read its f64 row losses");
+        return crossEntropyLabelsGeometry(p, rows);
+    }
+    require(n.inputs.size() == (grad ? 3u : 2u), "class-label loss operand count");
+    const auto &logits = p.nodes.at(n.inputs[0]);
+    const auto &labels = p.nodes.at(n.inputs[1]);
+    require(
+        logits.dtype == DType::F32 && logits.shape.size() == 2 && labels.dtype == DType::I64 &&
+            labels.shape.size() == 1,
+        "class-label loss input type or rank");
+    if (grad) {
+        const auto &dy = p.nodes.at(n.inputs[2]);
+        require(
+            dy.dtype == DType::F64 && dy.shape.empty() && n.dtype == DType::F32 &&
+                n.shape == logits.shape,
+            "class-label gradient scale or result shape");
+    } else {
+        require(
+            n.dtype == DType::F64 && n.shape == Shape{logits.shape[0]},
+            "class-label row loss shape");
+    }
+    return {
+        .rows    = static_cast<size_t>(logits.shape[0]),
+        .classes = static_cast<size_t>(logits.shape[1]),
+        .labels  = static_cast<size_t>(labels.shape[0])};
+}
+
 namespace {
-unsigned takeGrid(const Program &p, const Launch &launch) {
+unsigned gridStrideBlocks(const Program &p, const Launch &launch) {
     const auto items  = kernel::launchWorkItems(p, launch);
     const auto blocks = items / launch.blockX + (items % launch.blockX != 0);
     return static_cast<unsigned>(std::clamp(blocks, size_t{1}, size_t{65535}));
@@ -468,6 +523,10 @@ void validate(const Program &p, InputBindings bindings) {
             (void)kernel::takeGeometry(p, n);
             continue;
         }
+        if (kernel::isCrossEntropyLabelsStage(n.op)) {
+            (void)kernel::crossEntropyLabelsGeometry(p, n);
+            continue;
+        }
         const bool view     = n.op == "reindex" || n.op == "reshape";
         const bool position = positional(n.op);
         require(
@@ -621,7 +680,12 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         const auto &n         = p.nodes[id];
         if (n.op == "take") {
             launch.implementation = "take";
-            launch.gridX          = takeGrid(p, launch);
+            launch.gridX          = gridStrideBlocks(p, launch);
+        }
+        if (kernel::isCrossEntropyLabelsStage(n.op)) {
+            launch.implementation = "cross_entropy_labels";
+            launch.blockX         = n.op == "ce_labels_mean" ? 1 : 256;
+            launch.gridX          = gridStrideBlocks(p, launch);
         }
         constexpr auto mixed =
             core::sem::kReassociate | core::sem::kChangePrecision | core::sem::kFiniteMath;
@@ -733,7 +797,7 @@ void validatePlan(const Program &p, InputBindings bindings) {
             launch.implementation == "standard" || launch.implementation == "parallel_max" ||
                 launch.implementation == "ordered_reduce" ||
                 launch.implementation == "row_region" || launch.implementation == "cublas_bf16" ||
-                launch.implementation == "take",
+                launch.implementation == "take" || launch.implementation == "cross_entropy_labels",
             "unknown implementation");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
@@ -741,8 +805,19 @@ void validatePlan(const Program &p, InputBindings bindings) {
         if (producer.op == "take")
             require(
                 launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
-                    launch.gridY == 1 && launch.gridX == takeGrid(p, launch),
+                    launch.gridY == 1 && launch.gridX == gridStrideBlocks(p, launch),
                 "invalid take launch geometry");
+        require(
+            kernel::isCrossEntropyLabelsStage(producer.op) ==
+                (launch.implementation == "cross_entropy_labels"),
+            "class-label loss requires its own stages");
+        if (kernel::isCrossEntropyLabelsStage(producer.op))
+            require(
+                launch.members.size() == 1 &&
+                    launch.blockX == (producer.op == "ce_labels_mean" ? 1u : 256u) &&
+                    launch.blockY == 1 && launch.gridY == 1 &&
+                    launch.gridX == gridStrideBlocks(p, launch),
+                "invalid class-label loss launch geometry");
         if (launch.implementation == "cublas_bf16") {
             // The mixed GEMM is the one computation the compiler moves to a lower precision on its
             // own, so its refusal names the permission the node is missing instead of saying "mixed
