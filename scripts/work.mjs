@@ -190,7 +190,14 @@ async function runList(options) {
         console.log(`${flag} ${row.id.padEnd(width)}  ${row.stage}  ${OWNERS[row.owner] ?? '?'}${hands}  ${stay}  ${branches}${over}${unrecorded}`)
     }
     if (outside.length > 0) console.log(`派工落在 internal/work 里没有的编号上：${outside.sort().join('、')}`)
-    for (const one of broken || []) console.log(`!! item.toml 读不通：${one.id}（${one.problem}）—— 那个事项的其余读数仍给出，先修文件`)
+    // A file that does not parse is named where it stands -- file, line, column, and the start of the
+    // line -- and the rest of the table is still a reading. The exit says the reading is not clean, so a
+    // gate or a person sees it without reading the whole table.
+    for (const one of broken || []) {
+        const at = one.line ? `${one.file}:${one.line}:${one.column}` : one.file
+        console.log(`!! ${at} 读不通：${one.excerpt}…（${one.problem}）—— 那个事项不列，其余照常；先修文件`)
+    }
+    if ((broken || []).length > 0) process.exitCode = 1
 }
 
 async function runShow(options, id) {
@@ -200,7 +207,7 @@ async function runShow(options, id) {
     try {
         item = await readItem(source, id)
     } catch (error) {
-        fail(`internal/work/${id}/item.toml does not parse: ${(error && error.message) || error}`)
+        fail(`internal/work/${id}/item.toml does not parse${error.line ? ` at ${error.line}:${error.column}` : ''}: ${(error && error.message) || error}`)
     }
     if (!item) fail(`no item '${id}' under internal/work`)
     // The same table the list prints, so an item and its row cannot disagree; a closed item has no row.

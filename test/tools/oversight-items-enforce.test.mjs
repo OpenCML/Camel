@@ -116,8 +116,6 @@ const IDS = ['tools', 'tools-2', 'ssa', 'misc']
     write('internal/work/tools/history.md', '# 工具\n\n## 2026-12-01T09:00+08:00 决策者：派工\n\nD-1202-027 一件。\n')
     write('internal/work/ssa/item.toml', 'title = "SSA"\nowner = "coordinator"\nstage = "设计"\nsince = "2026-12-01T00:00+08:00"\nbranches = []\ncriteria = []\nlinks = []\n')
     write('internal/work/ssa/history.md', '# SSA\n')
-    // A file that does not parse is one item's problem: the table still reads, and the file is named.
-    write('internal/work/bad/item.toml', 'title = "坏"\ncriteria = [ { a = 1 } ]\n')
     const logFile = path.join(dir, 'channel.jsonl')
     fs.writeFileSync(logFile, [
         JSON.stringify({ kind: 'bind', at: 1, agent: 'lane-tools-x', slot: 'dev', lane: 'lane/tools-x', item: 'tools' }),
@@ -138,8 +136,15 @@ const IDS = ['tools', 'tools-2', 'ssa', 'misc']
     const json = run(['--log', logFile, '--json'])
     const parsed = JSON.parse(json.stdout)
     check('--json carries the same ledger', parsed.rows.find((row) => row.id === 'tools').unrecorded.join(',') === 'D-1202-028（事项 tools）', json.stdout.slice(0, 200))
+    // A file that does not parse is one item's problem: the table still reads, the file is named with
+    // where it stands, and the exit code says the reading is not clean.
+    write('internal/work/bad/item.toml', 'title = "坏"\ncriteria = [ { a = 1 } ]\n')
     const withBad = run(['--log', logFile])
-    check('an item file that does not parse is named and the rest of the table still reads', withBad.status === 0 && /item\.toml 读不通：bad/.test(withBad.stdout), withBad.stdout.split('\n').slice(0, 2).join(' | '))
+    check('an item file that does not parse is named with file, line and column', withBad.status === 1 && /internal\/work\/bad\/item\.toml:2:\d+ 读不通/.test(withBad.stdout), withBad.stdout.split('\n').slice(-2).join(' | '))
+    check('the rest of the table is still a reading when one file does not parse', /tools/.test(withBad.stdout) && /ssa/.test(withBad.stdout), withBad.stdout.slice(0, 160))
+    write('internal/work/bad/item.toml', 'title = "好"\ncriteria = ["a"]\n')
+    const fixed = run(['--log', logFile])
+    check('with the file fixed the exit code goes back to 0', fixed.status === 0 && !/读不通/.test(fixed.stdout), `status=${fixed.status}`)
     const noLog = run(['--log', 'none'])
     check('with no channel log it says so instead of claiming nobody holds the item', /没有通道日志/.test(noLog.stdout) && noLog.status === 0, noLog.stdout.split('\n')[0])
     const show = run(['--log', logFile, 'show', 'tools'])

@@ -99,7 +99,11 @@ function fixture() {
 }
 
 function run(root, args) {
-    const result = spawnSync('node', [tool, '--root', root, '--no-fetch', '--now', NOW, ...args], { encoding: 'utf8' })
+    // The listing logic is read with no channel (`--log none`): who is on an item comes from the
+    // channel's log on the machine, and a self-check must not depend on that. The cases that read hands
+    // pass a `--state` file of their own.
+    const quiet = args.includes('--state') || args.includes('--log') ? [] : ['--log', 'none']
+    const result = spawnSync('node', [tool, '--root', root, '--no-fetch', '--now', NOW, ...quiet, ...args], { encoding: 'utf8' })
     return { status: result.status, out: result.stdout, err: result.stderr }
 }
 
@@ -162,7 +166,7 @@ test('merge limit counts from the last hand-over, not from the start of the stag
     const handed = lines.find((l) => l.includes(' handed '))
     assert.doesNotMatch(handed, /!!/)
     const stale = run(root, ['--json']).out
-    assert.equal(JSON.parse(stale).find((r) => r.id === 'handed').overrun.length, 0)
+    assert.equal(JSON.parse(stale).rows.find((r) => r.id === 'handed').overrun.length, 0)
 })
 
 test('merge overruns when the last hand-over is more than two hours old', () => {
@@ -172,19 +176,19 @@ test('merge overruns when the last hand-over is more than two hours old', () => 
         { stage: '合并', since: stampBefore(10) },
         `# late\n\n## ${stampBefore(10)} 协调者：阶段\n\n立项。\n\n## ${stampBefore(4)} 车道：读数\n\n读数。\n`,
     )
-    const row = JSON.parse(run(root, ['--json']).out).find((r) => r.id === 'late')
+    const row = JSON.parse(run(root, ['--json']).out).rows.find((r) => r.id === 'late')
     assert.match(row.overrun[0], /合并交回后超两小时/)
     fs.rmSync(path.join(root, 'internal', 'work', 'late'), { recursive: true })
 })
 
 test('without the channel state the people are said to be on the channel; with it they are listed', () => {
-    assert.match(run(root, []).out, /^经手人：看通道/)
+    assert.match(run(root, []).out, /^经手人：没有通道日志/)
     const state = path.join(root, 'state.json')
     fs.writeFileSync(state, JSON.stringify({ lanes: { lanes: [{ name: 'lane-a', item: 'merged' }, { name: 'other' }], external: [{ agent: 'dm-x', item: 'merged' }] } }))
     const out = run(root, ['--state', state]).out
-    assert.doesNotMatch(out, /看通道/)
+    assert.doesNotMatch(out, /没有通道日志/)
     assert.match(out.split('\n').find((l) => l.includes(' merged ')), /lane-a,dm-x/)
-    assert.equal(JSON.parse(run(root, ['--state', state, '--json']).out).find((r) => r.id === 'merged').hands.length, 2)
+    assert.equal(JSON.parse(run(root, ['--state', state, '--json']).out).rows.find((r) => r.id === 'merged').hands.length, 2)
 })
 
 test('items can be read from a git ref instead of the working tree', () => {
@@ -193,11 +197,11 @@ test('items can be read from a git ref instead of the working tree', () => {
     git(root, ['update-ref', 'refs/remotes/origin/staged', 'HEAD'])
     const { status, out } = run(root, ['--ref', 'origin/staged', '--json'])
     assert.equal(status, 0)
-    assert.equal(JSON.parse(out).length, 7)
+    assert.equal(JSON.parse(out).rows.length, 7)
 })
 
 test('--json carries the same facts as the text', () => {
-    const rows = JSON.parse(run(root, ['--json']).out)
+    const rows = JSON.parse(run(root, ['--json']).out).rows
     assert.equal(rows.length, 7)
     const merged = rows.find((r) => r.id === 'merged')
     assert.equal(merged.stage, '合并')
@@ -236,6 +240,6 @@ test('new creates both files, then refuses the same id and malformed ids', () =>
     assert.notEqual(run(root, ['new', 'Bad_Id', 'x', '--owner', 'coordinator']).status, 0)
     assert.notEqual(run(root, ['new', 'no-owner', 'x']).status, 0)
     assert.equal(fs.existsSync(path.join(root, 'internal', 'work', 'Bad_Id')), false)
-    const listed = JSON.parse(run(root, ['--json']).out).find((r) => r.id === 'fresh-one')
+    const listed = JSON.parse(run(root, ['--json']).out).rows.find((r) => r.id === 'fresh-one')
     assert.equal(listed.stage, '讨论')
 })

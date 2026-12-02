@@ -163,6 +163,7 @@ import path from 'node:path'
 import { fetchedSince } from './lib/fetched.mjs'
 import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
+import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
 import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
@@ -423,6 +424,33 @@ function revertRisks(onto, laneSha) {
     return risks
 }
 
+/// The `internal/work/<id>/item.toml` files the batch touches and that the reader cannot take, with where
+/// the reader stopped. The reader is `parseItemToml` itself -- imported, not written a second time -- so
+/// what the batch refuses and what the channel's item table reads are one judgement.
+function brokenItemFiles(laneSha) {
+    const base = git(['merge-base', 'HEAD', laneSha], { allowFailure: true }).out
+    const files = git(['diff', '--name-only', base, laneSha])
+        .out.split('\n')
+        .filter((file) => /^internal\/work\/[^/]+\/item\.toml$/.test(file))
+    const broken = []
+    for (const file of files) {
+        const shown = git(['show', `${laneSha}:${file}`], { allowFailure: true })
+        if (shown.code !== 0) continue
+        try {
+            parseItemToml(shown.out)
+        } catch (error) {
+            broken.push({
+                file,
+                line: error && error.line ? error.line : null,
+                column: error && error.column ? error.column : null,
+                excerpt: (error && error.excerpt) || '',
+                problem: String((error && error.message) || error),
+            })
+        }
+    }
+    return broken
+}
+
 function mergeOne(lane, laneSha, intoName, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
     // lines stay in the result, because the human who passed it should still see what it costs).
@@ -439,6 +467,22 @@ function mergeOne(lane, laneSha, intoName, allowRevert) {
                 reason: `would revert ${risks.length} file(s): ${risks.map((one) => one.file).join(', ')} -- the lane is behind the tree it is merged onto, so it needs a human: re-read it on the new tip, or pass --allow-revert to merge it anyway`,
                 revert: risks.map((one) => one.file),
             }
+        }
+    }
+    // An item file the batch touches must parse, read with the one reader (`parseItemToml`) that the
+    // channel, `scripts/work.mjs` and the watch also read: landing a file it cannot take would stop the
+    // item table for everybody, and the batch is the last place before the line. Only the commits that
+    // touch `internal/work/<id>/item.toml` are asked; a lane that changes no item is not slowed down.
+    const brokenItems = brokenItemFiles(laneSha)
+    if (brokenItems.length > 0) {
+        for (const one of brokenItems) {
+            process.stdout.write(`merge-batch: item file does not parse: ${one.file}${one.line ? `:${one.line}:${one.column}` : ''} -- ${one.problem}\n`)
+            if (one.excerpt) process.stdout.write(`merge-batch:   the line starts: ${one.excerpt}\n`)
+        }
+        return {
+            ok: false,
+            reason: `internal/work item file does not parse in ${lane.branch}: ${brokenItems.map((one) => `${one.file}${one.line ? `:${one.line}:${one.column}` : ''}`).join(', ')} -- one reader (internal/tools/camel-oversight/items.js) reads every item file, so a broken one stops the channel's item table; fix it on the lane and hand it over again`,
+            itemFiles: brokenItems.map((one) => one.file),
         }
     }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out

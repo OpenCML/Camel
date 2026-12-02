@@ -30,6 +30,16 @@ const WORK_DIR = 'internal/work'
 
 // ---- reading item.toml ------------------------------------------------------------------------
 
+// Where a value could not be read: the reader says what it could not take, and where it stands so the
+// file, the line and the column can be named -- a broken file has to be findable, or the reader that
+// named it has only moved the failure from a stack to a shrug.
+class ReadError extends Error {
+    constructor(message, offset) {
+        super(message)
+        this.offset = offset
+    }
+}
+
 function readQuoted(text, start) {
     let out = ''
     let i = start + 1
@@ -44,7 +54,7 @@ function readQuoted(text, start) {
             out += ch
         }
     }
-    throw new Error('unterminated string')
+    throw new ReadError('unterminated string', start)
 }
 
 function readValue(text) {
@@ -57,7 +67,7 @@ function readValue(text) {
         const { value, end } = readQuoted(text, i)
         i = end
         skip()
-        if (i < text.length && text[i] !== '#') throw new Error(`unexpected text after a string: ${text.slice(i)}`)
+        if (i < text.length && text[i] !== '#') throw new ReadError(`unexpected text after a string: ${text.slice(i)}`, i)
         return value
     }
     if (text[i] === '[') {
@@ -66,7 +76,7 @@ function readValue(text) {
         for (;;) {
             skip()
             if (text[i] === ']') break
-            if (text[i] !== '"') throw new Error(`an array here holds strings only: ${text.slice(i)}`)
+            if (text[i] !== '"') throw new ReadError(`an array here holds strings only: ${text.slice(i)}`, i)
             const { value, end } = readQuoted(text, i)
             list.push(value)
             i = end
@@ -75,18 +85,36 @@ function readValue(text) {
         }
         return list
     }
-    throw new Error(`unsupported value: ${text}`)
+    throw new ReadError(`unsupported value: ${text}`, i)
 }
 
 /// The keys of an item.toml: `key = "string"` or `key = ["a", "b"]`, each on one line.
 export function parseItemToml(text) {
     const data = {}
-    for (const raw of text.split(/\r?\n/)) {
+    const rows = text.split(/\r?\n/)
+    for (let index = 0; index < rows.length; index++) {
+        const raw = rows[index]
         const line = raw.trim()
         if (!line || line.startsWith('#')) continue
         const match = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)$/)
-        if (!match) throw new Error(`unsupported line: ${raw}`)
-        data[match[1]] = readValue(match[2])
+        // Where the reader stood, said in the file's own coordinates: the line, the column and the start
+        // of that line, so the file that would not parse can be found and read.
+        const place = (offset) => {
+            const valueAt = match ? raw.indexOf(match[2]) : 0
+            return { line: index + 1, column: Math.max(0, valueAt) + (offset || 0) + 1, excerpt: line.slice(0, 80) }
+        }
+        if (!match) {
+            const said = new Error(`unsupported line: ${raw}`)
+            Object.assign(said, place(0))
+            throw said
+        }
+        try {
+            data[match[1]] = readValue(match[2])
+        } catch (error) {
+            const said = new Error(error.message)
+            Object.assign(said, place(error.offset))
+            throw said
+        }
     }
     return data
 }
@@ -472,7 +500,14 @@ export async function readAll(git, source, lines, now) {
         } catch (error) {
             // One item file that cannot be read is one item's problem, not the table's: the rest of the
             // table stands, and the file that would not parse is named with what it said.
-            broken.push({ id, problem: String((error && error.message) || error) })
+            broken.push({
+                id,
+                file: `${WORK_DIR}/${id}/item.toml`,
+                line: error && error.line ? error.line : null,
+                column: error && error.column ? error.column : null,
+                excerpt: (error && error.excerpt) || '',
+                problem: String((error && error.message) || error),
+            })
             continue
         }
         if (!item) continue
