@@ -128,12 +128,25 @@ void SsaEnv::rebind(
     if (branchDepth_ > 0) {
         before_.emplace(entry->key, valueOf(entry));
     }
+    // What the arm being built wrote before this write is what it must leave when its own build
+    // ends: the entry value, kept once, so a sibling arm reads the value the branch was entered
+    // with and not the one this arm made.
     // The write itself, in the one place the value lives: the region's own binding of the name,
     // which is the binding every read of it takes -- the read of a use site, a capture, a recorder,
     // the scan of a loop's carried state. Nothing else is kept in step with it.
     for (node_scope_ptr_t scope = from; scope != nullptr; scope = scope->outer()) {
         if (!scope->has(name, false)) {
             continue;
+        }
+        // What the arm being built wrote before this write is what it must leave when its own
+        // build ends: the entry value, kept once, so a sibling arm reads the value the branch was
+        // entered with and not the one this arm made.
+        if (arm != nullptr && !arms_.empty()) {
+            ArmScope &armScope = arms_.back();
+            if (armScope.seen.emplace(entry->key, true).second) {
+                armScope.saved.push_back(
+                    ArmScope::Saved{scope, name, scope->get(name, false).value_or(node_handle_t{})});
+            }
         }
         scope->map()[name] = value;
         // A write inside an arm is what that branch's JOIN carries: the arm keeps that it ended the
@@ -159,6 +172,19 @@ void SsaEnv::beginBranch() {
 void SsaEnv::endBranch() {
     GUARD(branchDepth_ > 0, "A branch ends where one was begun.");
     --branchDepth_;
+}
+
+void SsaEnv::beginArm() { arms_.emplace_back(); }
+
+void SsaEnv::endArm() {
+    GUARD(!arms_.empty(), "An arm ends where one was begun.");
+    ArmScope &scope = arms_.back();
+    // Undone in reverse: a declaration the arm wrote twice ends where it entered, not at the
+    // value its first write replaced.
+    for (auto it = scope.saved.rbegin(); it != scope.saved.rend(); ++it) {
+        it->scope->map()[it->name] = it->value;
+    }
+    arms_.pop_back();
 }
 
 const SsaEnv::Entry *SsaEnv::liveEntryOf(const node_scope_ptr_t &from, decl_key_t key) const {
