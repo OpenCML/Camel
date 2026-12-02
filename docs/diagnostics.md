@@ -12233,11 +12233,10 @@ Every other operator is translated into C++ that needs only the standard library
 **Example** (`test/cases/trans/cpp/runtime_bridge.cml`, run as `camel test/cases/trans/cpp/runtime_bridge.cml std::cpp std::nop`)
 
 ```camel
-/// std::cpp has no standalone translation of a string operator: the program links the runtime.
-import str
+import { zen } from this
 
 func main() sync {
-    println(str::to_upper('a'))
+    println(len(zen()))
 }
 ```
 
