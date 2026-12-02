@@ -528,30 +528,15 @@ std::span<const gc_node_ref_t> GraphDraft::syncInputsOf(const DraftNode *nodePtr
                                  : std::span<const gc_node_ref_t>{};
 }
 
-/// Appends the refs of `extra` that `into` does not already name.
-static void appendUnnamed(std::vector<gc_node_ref_t> &into, std::span<const gc_node_ref_t> extra) {
-    for (gc_node_ref_t ref : extra) {
-        if (std::ranges::find(into, ref) == into.end()) {
-            into.push_back(ref);
-        }
-    }
-}
-
 std::vector<gc_node_ref_t> GraphDraft::waitInputsOf(gc_node_ref_t id) const {
-    std::vector<gc_node_ref_t> waits(syncInputsOf(id).begin(), syncInputsOf(id).end());
-    appendUnnamed(waits, orderInputsOf(id));
-    return waits;
+    return std::vector<gc_node_ref_t>(syncInputsOf(id).begin(), syncInputsOf(id).end());
 }
 
 std::vector<gc_node_ref_t> GraphDraft::waitUsersOf(gc_node_ref_t id) const {
-    std::vector<gc_node_ref_t> users(syncUsersOf(id).begin(), syncUsersOf(id).end());
-    appendUnnamed(users, orderUsersOf(id));
-    return users;
+    return std::vector<gc_node_ref_t>(syncUsersOf(id).begin(), syncUsersOf(id).end());
 }
 
-bool GraphDraft::hasWaiters(gc_node_ref_t id) const {
-    return !orderUsersOf(id).empty() || !syncUsersOf(id).empty();
-}
+bool GraphDraft::hasWaiters(gc_node_ref_t id) const { return !syncUsersOf(id).empty(); }
 
 std::span<const gc_node_ref_t> GraphDraft::dataPortsOf(const DraftNode *nodePtr) const {
     if (!containsNode(nodePtr)) {

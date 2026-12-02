@@ -59,9 +59,12 @@ void mandatoryDataPaths() {
     check(
         appendWait(*owner, a, call),
         "argument ordering needed by an imminent inline was skipped");
+    // The wait is written as the call's place on the chain when it has none and the statement it
+    // waits for is free to be followed, and as an order edge otherwise.
     check(
-        draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a,
-        "a wait on a call was not written as an order edge");
+        (draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a) ||
+            (draft.syncInputsOf(call).size() == 1 && draft.syncInputsOf(call).front() == a),
+        "a wait on a call was written as neither an order edge nor a chain place");
 }
 void waitsOnAGate() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));

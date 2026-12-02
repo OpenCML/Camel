@@ -716,14 +716,12 @@ class GraphDraft : public camel::graph::Graph {
     /// reaches it (DraftEdgeKind::Sync).
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> syncInputsOf(const DraftNode *node) const;
-    /// What makes `id` run after another node, in the two kinds that order: the sync inputs, then
-    /// the order inputs not already named. A consumer asking "does this node wait for that one"
-    /// reads this, so that the answer does not depend on which kind carries the wait
-    /// (docs/design/effects/edges.cn.md 1). A node that waits for nothing gives an empty list.
+    /// What `id` waits for and is therefore used with: its sync inputs, as a list. An order edge
+    /// orders and uses nothing, so it is not a wait in this sense (docs/design/effects/edges.cn.md 1).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t id) const;
-    /// The nodes that run after `id` through either of those kinds, a pair counted once.
+    /// The nodes that wait for `id`: its sync users, as a list.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t id) const;
-    /// Whether something waits for `id` in either kind (`waitUsersOf` without the list).
+    /// Whether something waits for `id` (`waitUsersOf` without the list).
     bool hasWaiters(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> normUsersOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> normUsersOf(const DraftNode *node) const;

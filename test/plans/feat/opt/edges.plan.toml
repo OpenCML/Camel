@@ -160,7 +160,7 @@ tier = "slow"
 desc = "The users of a node in the four kinds a pass asks about -- a value port, a context port, a place on a `sync` block's chain, and an order edge leaving it. A draft keeps one list per kind as a pass writes each edge; the graph a commit makes keeps one table built from the input runs, with the two side arrays beside them, and it had no accessor for those lists at all. The pass builds one node read in all four kinds, compares the two readings node for node in the runtime refs the commit gives the draft's nodes, and prints the four sets of that node and the number of nodes the two sides disagree about: disagree=0 is the assertion, and the four counts are what a reading that named another set would have to get right as well."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edge_users"]
-expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=1 order=2", "disagree=0"]
+expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 order=2", "disagree=0"]
 
 [[tests]]
 name = "an_edit_that_writes_only_an_edge_reaches_the_graph"

@@ -2794,7 +2794,9 @@ DraftInlineResult inlineCallableInDraft(
     } else {
         // The chain goes on past the last statement through the nodes that stand on it without
         // being statements -- the GATE that hands the body's value on is where it ends, and it is
-        // that end the call's followers have to follow.
+        // that end the call's followers have to follow. A structural statement (a branch) is left
+        // by its JOIN.
+        bodyTail = chainExitOf(draft, bodyTail);
         for (int guard = 0; guard < 4096; ++guard) {
             gc_node_ref_t next = kInvalidNodeRef;
             for (gc_node_ref_t user : draft.syncUsersOf(bodyTail)) {

@@ -1146,30 +1146,18 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return n ? inputRun(ref, n->withBegin, n->ctrlBegin) : std::span<const gc_node_ref_t>();
     }
 
-    /// What makes `ref` run after another node, in the two kinds that order: the sync
-    /// predecessors, then the order predecessors not already named
-    /// (`GraphDraft::waitInputsOf`).
+    /// What `ref` waits for and is therefore used with: its sync predecessors, as a list
+    /// (`GraphDraft::waitInputsOf`). An order edge orders and uses nothing.
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const {
         std::vector<gc_node_ref_t> waits;
         for (const GCGraphSyncEdge &edge : syncPredsOf(ref)) {
             waits.push_back(edge.pred);
         }
-        for (const GCGraphOrderEdge &edge : orderPredsOf(ref)) {
-            if (std::find(waits.begin(), waits.end(), edge.pred) == waits.end()) {
-                waits.push_back(edge.pred);
-            }
-        }
         return waits;
     }
-    /// The nodes that run after `ref` through either of those kinds, a pair counted once.
+    /// The nodes that wait for `ref`: its sync users, as a list.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t ref) const {
-        std::vector<gc_node_ref_t> users(uses().sync(ref).begin(), uses().sync(ref).end());
-        for (gc_node_ref_t user : uses().order(ref)) {
-            if (std::find(users.begin(), users.end(), user) == users.end()) {
-                users.push_back(user);
-            }
-        }
-        return users;
+        return std::vector<gc_node_ref_t>(uses().sync(ref).begin(), uses().sync(ref).end());
     }
 
     /// The ports of the one data edge kind, in port order: every normal-role port, then the

@@ -2742,7 +2742,6 @@ node_handle_t Builder::buildBranch(
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
-    linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
     // graph reads which arm a read stands in from the region of the BRCH node, so nothing is
     // recorded here.
@@ -2767,41 +2766,6 @@ node_handle_t Builder::buildBranch(
         return branchValue;
     }
     return joinNode;
-}
-
-void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode) {
-    // Arm entry is conditional control, not a sync edge of the enclosing block: an outer sync block
-    // does not turn the arm into a sync block.
-    auto &draft                = currGraph_->transaction().edit();
-    const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
-    for (const arm_ptr_t &arm : arms) {
-        const auto inArm = [&](draft_node_ref_t id) {
-            return draft.alive(id) && draft.regionWithin(draft.nodeRegion(id), arm->region);
-        };
-        for (draft_node_ref_t id = arm->firstNode; id < end; ++id) {
-            if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
-                continue;
-            }
-            switch (draft.header(id)->kind) {
-            case runtime::GCNodeKind::Data:
-            case runtime::GCNodeKind::Port:
-                continue;
-            default:
-                break;
-            }
-            bool computed = false;
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id)}) {
-                for (draft_node_ref_t input : inputs) {
-                    computed = computed || inArm(input);
-                }
-            }
-            node_handle_t node = draft.ref(id);
-            if (!computed && linkCheek(brchNode, node)) {
-                writeOrderLink(brchNode, node);
-            }
-        }
-    }
 }
 
 void Builder::mergeArmVariables(

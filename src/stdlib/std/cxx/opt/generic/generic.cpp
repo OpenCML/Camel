@@ -409,6 +409,11 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
             !camel::runtime::sameSyncBlock(draft, n, anchor)) {
             continue;
         }
+        // A join is the exit of its branch's place, not a place of its own: the chain reaches it
+        // through the branch.
+        if (camel::runtime::chainEntryOf(draft, n) != n) {
+            continue;
+        }
         bool waits = false;
         for (gc_node_ref_t pred : draft.syncInputsOf(n)) {
             if (inBlock(pred)) {
@@ -700,9 +705,28 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // The chain the arm's fragments were joined into is what the branch's place is handed to: its
     // tail is where the statements written after the branch follow, and its head is entered from
     // where the branch stood.
-    const std::vector<gc_node_ref_t> branchChainPreds(
+    // The gate that carries the chain's place into the branch (the inliner writes one for a
+    // condition computed in the call's place) is read by the branch alone: the chain enters the
+    // branch through it, so its own predecessor is where the branch stood in the chain, and the
+    // gate goes with the branch.
+    std::vector<gc_node_ref_t> entryGates;
+    for (gc_node_ref_t input : draft.normInputsOf(brch)) {
+        const auto *inputHeader = draft.header(input);
+        if (inputHeader == nullptr || inputHeader->kind != GCNodeKind::Gate ||
+            draft.syncInputsOf(input).empty() || !draft.withUsersOf(input).empty() ||
+            draft.normUsersOf(input).size() != 1) {
+            continue;
+        }
+        entryGates.push_back(input);
+    }
+    std::vector<gc_node_ref_t> branchChainPreds(
         draft.syncInputsOf(brch).begin(),
         draft.syncInputsOf(brch).end());
+    for (gc_node_ref_t gate : entryGates) {
+        for (gc_node_ref_t pred : draft.syncInputsOf(gate)) {
+            branchChainPreds.push_back(pred);
+        }
+    }
     const auto placeablePred = [&](gc_node_ref_t pred) {
         return pred != brch && pred != join && pred != kInvalidNodeRef && draft.alive(pred) &&
                !removed(pred);
@@ -956,7 +980,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // not one the head keeps: the branch's own place, the one its tail was handed, takes that slot
     // instead.
     const auto erasedByBranch = [&](gc_node_ref_t n) {
-        return n == brch || n == join || removed(n);
+        return n == brch || n == join || removed(n) ||
+               std::ranges::find(entryGates, n) != entryGates.end();
     };
     if (armChainHead != kInvalidNodeRef && draft.alive(armChainHead)) {
         bool entered = false;
@@ -983,12 +1008,37 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 const std::vector<gc_node_ref_t> slotUsers(
                     draft.syncUsersOf(slot).begin(),
                     draft.syncUsersOf(slot).end());
+                // A gate the call's other parameters wait behind stands beside the entry gate: it
+                // is read only inside the arm, so it waits on the arm's first statement once the
+                // arm is entered from the slot (a place has one successor that is not a gate).
+                std::vector<gc_node_ref_t> carried;
                 for (gc_node_ref_t user : slotUsers) {
-                    if (erasedByBranch(user) && draft.alive(user)) {
+                    if (!draft.alive(user)) {
+                        continue;
+                    }
+                    if (erasedByBranch(user)) {
                         draft.setSyncInputs(user, {});
+                        continue;
+                    }
+                    const auto *userHeader = draft.header(user);
+                    if (userHeader == nullptr || userHeader->kind != GCNodeKind::Gate) {
+                        continue;
+                    }
+                    bool inside = draft.withUsersOf(user).empty();
+                    for (gc_node_ref_t reader : draft.normUsersOf(user)) {
+                        inside = inside && (reader == brch || inArm(reader));
+                    }
+                    if (inside) {
+                        carried.push_back(user);
                     }
                 }
+                for (gc_node_ref_t gate : carried) {
+                    draft.setSyncInputs(gate, {});
+                }
                 chainTo(armChainHead, pred);
+                for (gc_node_ref_t gate : carried) {
+                    (void)camel::runtime::appendWait(transaction, armChainHead, gate);
+                }
                 placed = true;
                 break;
             }
