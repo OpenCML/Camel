@@ -1718,6 +1718,19 @@ orphan_watch() {
     kill -KILL "$run" 2>/dev/null
     # Ending the processes closes their descriptors, and that is how the tokens this run held or
     # was queued for (`flock`s) are given back: nothing here releases them by name.
+    #
+    # The record in the lock file is not a descriptor, and closing the fd does not clear it: a
+    # record naming this run's own pid is what the next job reads as "this checkout is busy", so
+    # it is cleared here by the side that ended the run. The record names the pid it belongs to
+    # (`pid=<pid>`), and `$run` is that pid, so only this run's own record matches -- the lock may
+    # have passed to another run while this one was being ended, and its record is not ours.
+    if [ -n "${tree_lock:-}" ] && [ -r "$tree_lock" ]; then
+        _rec=$(head -n 1 "$tree_lock" 2>/dev/null)
+        case "$_rec" in
+            *"pid=$run "*) : > "$tree_lock" 2>/dev/null
+                            echo "[camel-remote] the lock record naming pid $run is cleared" >> "$log" ;;
+        esac
+    fi
     exit 0
 }
 orphan_begin() {
@@ -1935,23 +1948,44 @@ holder=`$(printf '%s' "`$record" | sed -n 's/.* pid=\([0-9][0-9]*\).*/\1/p')
 run_id=`$(printf '%s' "`$record" | sed -n 's/.* run=\([^ ]*\).*/\1/p')
 exec 6>>"`$tree_lock"
 if flock -n 6; then
-    echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    # The lock is free and a record still names a run: that run is over -- its watchdog ended it
+    # when the workstation side went away -- and the record is what the next run reads as "this
+    # checkout is busy", so it is left holding the checkout for good. Clear it here, where the
+    # checkout is provably free, and say which run's record it was.
+    if [ -n "`$record" ]; then
+        : > "`$tree_lock"
+        echo "[camel-remote] -Cancel: no run holds the lock; the record it left was stale and is cleared: `$record"
+    else
+        echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    fi
     exit 0
 fi
 echo "[camel-remote] -Cancel: the lock records: `$record"
 if [ -z "`$holder" ] || ! kill -0 "`$holder" 2>/dev/null; then
-    # The record's pid is gone and something still holds the lock: those holders are what to end.
+    # The record's pid is gone and something still holds the lock. The holders are listed, and the
+    # one that is ended must belong to the run the record names: the run's children inherit
+    # `CAMEL_TEST_RUN_NAME=<run id>`, and a job queued on this same lock does not. Nothing is
+    # ended by name, and when no holder carries the id nothing is ended at all -- the lock then
+    # belongs to somebody else's run, and its record is not ours to clear.
+    seen=""; holder=""
     for d in /proc/[0-9]*/fd; do
         p=`${d#/proc/}; p=`${p%/fd}
         [ "`$p" = "`$`$" ] && continue
         for l in "`$d"/*; do
-            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then holder="`$p"; break 2; fi
+            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then
+                seen="`$seen `$p"
+                if [ -n "`$run_id" ] && tr '\0' '\n' < "/proc/`$p/environ" 2>/dev/null | grep -qx "CAMEL_TEST_RUN_NAME=`$run_id"; then
+                    holder="`$p"
+                fi
+                break
+            fi
         done
+        [ -n "`$holder" ] && break
     done
-fi
-if [ -z "`$holder" ]; then
-    echo "[camel-remote] -Cancel: the lock is held but no holder process is visible; nothing to end"
-    exit 0
+    if [ -z "`$holder" ]; then
+        echo "[camel-remote] -Cancel: the record's pid is gone and no holder belongs to run `$run_id (holders seen:`$seen); not ending anything"
+        exit 0
+    fi
 fi
 # The marker goes down before the run is stopped: a reading cut short must not be read back as a
 # reading that finished, and the run's own closing steps will not run.
@@ -3754,7 +3788,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
         echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
         echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
         exit 4
     fi
     echo "[camel-remote] this checkout is held; waiting for it (-QueueOnTreeLock, at most $SlotWaitSeconds s): `$(tree_busy_note)"
@@ -3766,7 +3800,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
             echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
             echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
             exit 4
         fi
         sleep 5
@@ -5811,7 +5845,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 ("checkout: {0}" -f $name),
                 ("holder: {0}" -f $run.lockHolder),
                 ("processes on the lock: {0}" -f $run.lockHolders),
-                ("to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '{0}'" -f $name)
+                ("to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '{0}'" -f $name)
             )
             [System.IO.File]::WriteAllText((Join-Path $heldDir 'HELD'), (($heldLines -join "`n") + "`n"),
                 (New-Object System.Text.UTF8Encoding($false)))
