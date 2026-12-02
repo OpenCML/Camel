@@ -52,3 +52,11 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
   - **B7① Ref 归还按边定**改由我们做完、冻结前完成。枝 `dm/core-ref-giveback`：远端 `c81098871b`（WIP 那句就是规格："打包值的归还在**每个读者**处到期，不是按计划序的最后一次使用"）与本机 `95616ed8e7` **互不包含**（`merge-base e36e0bc57d`；两笔实活 `de04c202ea`/`77c51e40c7` 两边都有）⇒ 以本地为基 cherry-pick 那笔 WIP。派 `task-681` → `lane-kinds-oper`。
   - 设计（车道交、决策者批）：`landingOf` → 递归 `landingsOf`（一个打包值**每个读者铺一条** `RefGiveBack{at=读者位置,count=1,packed=true}`，行仍按位置存、`refActionsAt` 签名不改；`lastUseAt`/`--reuse` 的 `last-use=` 删掉）；字段读（`p.0`）是**读者不是落点**（`passesWhatItReadsOn` 的 `OperShape::Access` 分支，`exec_plan.cpp:968/975-979`）；**两张豁免表在当尖已收成一处** `rowsRunAtRegionExit`（`exec_plan.h:677-679`，`nodevm.cpp:861`/`taskflow.cpp:3087/3454`，由 `77c51e40c7` 引入）⇒ 只保持、不许开第三张。决策者批：**(甲) i**——只跳过 Access 那支、普通读者照铺归还行（ii = "有字段读者的打包值整份不还" = 泄漏，不许）；**(乙) 准加 visited**（同一读者经回边只算一次落点），并补一例"循环携带的打包值经回边读"、三后端同答、`refleak` 不涨。
   - 口径纠正（车道纠我）：`applyRefEntryForNode`（单数）在当尖不存在，正确名 `applyRefEntriesForNode`（`exec_plan.h:681`）；"nvm 三豁免 / prl 二豁免"在 `0f107e8fa3` 上不成立。
+
+- 2026-12-03 05:45（协调者） **B7② 按段拆的结果（`lane-oper-shape-guard`，未改代码）**：harness 口径 `map_call 35.53 ms / each_call 48.43 ms = 1.363×`、`map_inline 1.133×`、`map_heavy 1.046×` ⇒ gap 集中在**调用体**那一档。按段拆（探针、`-t 1`、n=200000、9 轮取 min）：
+  - `each_nop 38.9` / `each_inline 124.0` / `each_call_nop 161.6` / `each_call 258.1` / `map_call_nop 90.1` / `map_call 183.1`（ns/轮）
+  - 四段 = 骨架 **38.9**（15%）+ 每算子节点 **28.4** + **每轮调用边界 122.7（48%）** + 被调体 96.5（map 侧同项 93.0 ⇒ 两边一样贵、不是差距）
+  - ⇒ gap = each 的「骨架+调用边界」161.6 对 map 的「内核+每元素调用」90.1 = **+71.5 ns/轮**（harness 口径 +64.5，一致）
+  - **关键**：`std::prl diag=true` 原文 `[taskflow] graph 'round_nop' is serial: runs as bytecode` ⇒ 每轮已走 `handoff_->call` 字节码，**不是逐节点解释**；原线索 `fillClosureCallFrame` 不是这条路径（直接调用走 `fillFrameForDirectInvoke` 的缓存路径）。rdtsc 归因：`executeCallNode` 1004 cycles/轮、`callGraph` 885（88%）。
+  - 结论：机械层到不了 1.05×（**要省 55.6 ns/轮（harness）/ 65.8 ns/轮（探针）**），只能靠 A1′（调度器驱动轮）。
+- 2026-12-03 05:45（协调者） **实验获批（`D-1202-422`）**：只做"**块内复用 hosted 帧**"、**scope 不许跨轮常驻**（会让 fork/GC 语义变味），止损线 **≥40 ns/轮**（122.7→≤82.7）。**结案口径**：做不到记"差 N ns/轮、卡在调用边界"，后果写明——**map 内核与 `:mark/*_arr` 冻结前不删、two-spellings 顺延到冻结后、不为凑 1.05× 改判据**。
