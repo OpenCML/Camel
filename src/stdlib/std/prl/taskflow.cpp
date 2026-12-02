@@ -724,6 +724,35 @@ bool TaskflowExecSchedPass::boundedLight(GraphPlan &plan) {
     return bounded;
 }
 
+TaskflowExecSchedPass::LinearAction
+TaskflowExecSchedPass::linearActionOf(GCGraph *graph, gc_node_ref_t ref) {
+    const auto *node = requireNode(graph, ref);
+    switch (node->kind) {
+    case GCNodeKind::Func:
+    case GCNodeKind::Call:
+        return LinearAction::Call;
+    case GCNodeKind::Data:
+    case GCNodeKind::Port:
+    case GCNodeKind::Loop:
+        return LinearAction::Skip;
+    case GCNodeKind::Brch:
+        return LinearAction::Brch;
+    case GCNodeKind::Oper: {
+        const auto &table              = OperatorTable::instance();
+        const camel::core::OperId oper = graph->nodeBodyAs<GCOperBody>(ref)->oper;
+        if (table.isMarked(oper)) {
+            return LinearAction::MarkedOper;
+        }
+        if (table.callsGraphs(oper)) {
+            return LinearAction::CallsGraphsOper;
+        }
+        return LinearAction::LinearOper;
+    }
+    default:
+        return LinearAction::LinearNode;
+    }
+}
+
 std::unique_ptr<TaskflowExecSchedPass::GraphPlan>
 TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
     auto plan      = std::make_unique<GraphPlan>();
@@ -759,6 +788,14 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         }
         oper.end      = static_cast<uint32_t>(plan->operArgs.size());
         oper.prepared = true;
+    }
+
+    // What the walk does at each node of the linear order: its kind and, for an operator, how its
+    // function is called. Both are facts of this graph version, so they are read once here -- an
+    // `each` round used to look them up again in every round (see runNodesInRange).
+    plan->linearActions.resize(plan->topo.size());
+    for (size_t i = 0; i < plan->topo.size(); ++i) {
+        plan->linearActions[i] = static_cast<uint8_t>(linearActionOf(graph, plan->topo[i]));
     }
 
     if (!forceLinear_) {
@@ -2431,7 +2468,6 @@ void TaskflowExecSchedPass::runNodesInRange(
 
     for (size_t i = from; i < to; ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
-        const auto *node            = requireNode(graph, nodeRef);
         if (tillNode != kInvalidNodeRef) {
             if (tillNode == nodeRef) {
                 tillNode = kInvalidNodeRef;
@@ -2448,11 +2484,43 @@ void TaskflowExecSchedPass::runNodesInRange(
             skipNode = kInvalidNodeRef;
             tillNode = joinNode;
         }
-        if (node->kind == GCNodeKind::Brch) {
+        // What to do at this node was decided when the plan was built: the same nodes are met in
+        // every round of an `each`, and looking the kind and the operator's two declarations up
+        // again in every round is what a repetition of tiny rounds paid a node for.
+        switch (static_cast<LinearAction>(plan.linearActions[i])) {
+        case LinearAction::Skip:
+            // A data node's value is in its slot already; a repetition inside this one is refused
+            // when the plan is built, so the only LOOP node met here is this one's own.
+            break;
+        case LinearAction::Call:
+            (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
+            break;
+        case LinearAction::MarkedOper:
+            region.leave();
+            (void)executeLinearMarkedOperator(graph, nodeRef, frame);
+            break;
+        case LinearAction::CallsGraphsOper:
+            region.leave();
+            (void)executePreparedOperator(graph, nodeRef, frame, &plan);
+            break;
+        case LinearAction::LinearOper:
+            // Neither marked nor graph-calling: the prepared operator is the whole of the work,
+            // and going through executeLinearNode for it only re-derived that in the round.
+            region.enter();
+            (void)executePreparedOperator(graph, nodeRef, frame, &plan);
+            region.leave();
+            break;
+        case LinearAction::LinearNode:
+            region.enter();
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
+            region.leave();
+            break;
+        case LinearAction::Brch: {
             region.leave();
             region.poll("taskflow each branch boundary");
             region.enter();
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+            const auto *node     = requireNode(graph, nodeRef);
             frame->set(node->dataIndex, static_cast<Int32>(jumpIdx));
             const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(nodeRef);
             GUARD(
@@ -2466,39 +2534,8 @@ void TaskflowExecSchedPass::runNodesInRange(
             skipNode = tillNode == joinNode
                            ? kInvalidNodeRef
                            : graph->execPlan().branchArmTailsOfNode(nodeRef)[jumpIdx];
-            continue;
+            break;
         }
-        switch (node->kind) {
-        case GCNodeKind::Func:
-        case GCNodeKind::Call:
-            (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
-            break;
-        case GCNodeKind::Data:
-        case GCNodeKind::Port:
-        case GCNodeKind::Loop:
-            // A data node's value is in its slot already; a repetition inside this one is refused
-            // when the plan is built, so the only LOOP node met here is this one's own.
-            break;
-        case GCNodeKind::Oper:
-            if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
-                region.leave();
-                (void)executeLinearMarkedOperator(graph, nodeRef, frame);
-                break;
-            }
-            if (OperatorTable::instance().callsGraphs(
-                    graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
-                region.leave();
-                (void)executePreparedOperator(graph, nodeRef, frame, &plan);
-                break;
-            }
-            region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
-            region.leave();
-            break;
-        default:
-            region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
-            break;
         }
     }
 }
