@@ -637,12 +637,17 @@ void refuseEffectsOf(
                     // after it is refused by `translatePrepared` with the rewrite's own sentence,
                     // so a fold the export cannot lower is still never silently passed on.
                     if (beforeSimplification && holdsALowerableFold(ctx, &programOf(ctx, g), *g)) {
-                        for (const auto inputs :
-                             {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                        for (const auto inputs : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
                             for (gc_node_ref_t input : inputs) {
                                 if (seen.insert(input).second) {
                                     work.push_back(input);
                                 }
+                            }
+                        }
+                        for (const camel::graph::NodeRef input :
+                             g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                            if (seen.insert(input).second) {
+                                work.push_back(input);
                             }
                         }
                         continue;
