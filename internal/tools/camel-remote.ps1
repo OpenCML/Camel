@@ -433,11 +433,13 @@ param(
     [string]$ChangedBase = '',
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
-    # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
-    # the upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
+    # names, at the layer `merge-selection.mjs` names for a merge (the tier below is that layer's, not
+    # the fast one), against the integration tip the branch was rebased on (-ChangedBase, default the
+    # upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
     # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
     # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
-    # one way to name a run, so it excludes -Plan and -Changed.
+    # one way to name a run, so it excludes -Plan and -Changed, and every other parameter that cannot
+    # change what the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
     # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
@@ -703,12 +705,45 @@ if (Test-Path -LiteralPath $keptGeneratedListPath) {
     }
 }
 if ($AsMerge) {
-    if ($Plan.Count -gt 0 -or $Changed) {
-        Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+    # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
+    # and the layer are the merge selection's own. A parameter that names another selection, another
+    # layer, a recording, another file to fetch or a maintenance mode cannot change this run, so it is
+    # refused here -- before the push -- instead of being dropped in silence. `Get-CamelAsMergeArgRefusal`
+    # holds the sentences and why each parameter is on that list; `-Backends`, `-ChangedBase` and `-Env`
+    # are honoured and are not on it.
+    $asMergeLayer = Get-CamelAsMergeLayer -Path $Path
+    $asMergeRefusal = Get-CamelAsMergeArgRefusal -Plan $Plan -Changed $Changed `
+        -TierNamed ($PSBoundParameters.ContainsKey('Tier')) -Tier $Tier -MergeLayer $asMergeLayer `
+        -UpdateGolden $UpdateGolden -Entry $Entry `
+        -UpdateAstHashes $UpdateAstHashes -AstOnly $AstOnly -AstDrop $AstDrop `
+        -FetchFileNamed ($FetchFileArg -ne '') -FromThisRun ([bool]$FromThisRunArg) `
+        -Clean $Clean -Cancel $Cancel -CancelCheckout $CancelCheckout
+    if ($asMergeRefusal) {
+        Write-Host "[camel-remote] $asMergeRefusal"
         exit 2
     }
     $FetchFile = 'summary.json'
     $FromThisRun = $true
+}
+# Parameters of a test run, given to a run with no test in it -- no -Plan, no -Changed and no
+# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env`
+# reaches that run's environment on the host, and `-CancelCheckout` names the checkout `-Cancel`
+# ends. A request nobody carries out must not look like one that ran, so each is refused here, before
+# the machine settings are read and before anything is pushed.
+$planRunNamed = (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) -or $Changed -or $AsMerge
+if (-not $planRunNamed) {
+    if ($Backends) {
+        Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan, -Changed or -AsMerge this run starts no plan. Give one, or drop -Backends.'
+        exit 2
+    }
+    if ($Env.Count -gt 0) {
+        Write-Host '[camel-remote] -Env sets the environment of the test run; with no -Plan, -Changed or -AsMerge this run starts no test. Give one, or drop -Env.'
+        exit 2
+    }
+}
+if ($CancelCheckout -ne '' -and -not $Cancel) {
+    Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
+    exit 2
 }
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
@@ -2664,8 +2699,8 @@ try {
     # green". `-Tier` is the layer *a plan* runs at, not a build option: asked alone it is a question
     # about a selection nobody made. Refused here, before the host is touched, and not turned into a
     # build-only run.
-    if (-not $Plan -and -not $Changed -and $PSBoundParameters.ContainsKey('Tier')) {
-        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, or drop -Tier.'
+    if (-not $Plan -and -not $Changed -and -not $AsMerge -and $PSBoundParameters.ContainsKey('Tier')) {
+        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed, no -AsMerge) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, give -AsMerge, or drop -Tier.'
         exit 2
     }
 
