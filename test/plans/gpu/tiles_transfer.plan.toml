@@ -29,7 +29,7 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
-    assert(input.stdout.split(/\\r?\\n/).includes('0.0'), input.stdout)
+    assert(input.stdout.split(/\r?\n/).includes('0.0'), input.stdout)
     const file = input.test_tmp + '/profile.json'
     const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
     assert(fs.existsSync(file) !== unavailable, input.stderr)
