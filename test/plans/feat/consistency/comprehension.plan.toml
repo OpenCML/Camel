@@ -140,7 +140,7 @@ expect_output_contains = ["name=SemanticDiag::NoMatchingFunction", "err_element_
 
 [[tests]]
 name = "comprehension.each_empty_space"
-desc = "The condition of a repetition runs only for a round that exists: over an empty array, and over the array a filter left empty, a condition that divides by its element, takes the length of a string or reads an element of an array prints `[]` on the four back ends and does not run."
+desc = "The condition of an EACH runs only for a round that exists: over an empty array, and over the array an earlier repetition left empty, a condition that divides by its element, takes the length of a string or reads an element of an array prints `[]` on the four back ends and does not run."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_empty_space.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -153,7 +153,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "comprehension.shadowed"
-desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the library function of the same spelling is not a candidate beside it -- the first layer that has the name answers (design principles 10.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension is not a call of either, so the two comprehensions print their arrays."
+desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the built-in operator of the same spelling is not a candidate beside it -- they are two layers and the first layer that has the name answers (design principles 10.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension still means the built-in operators, whose lowering names the built-in group rather than the written name, so the two comprehensions print their arrays. This entry used to expect the opposite: exit 1 and an AmbiguousCall naming the module's `map` beside `:mark/map_arr`, which was the merged-layers defect in its observable shape."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/shadowed.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
