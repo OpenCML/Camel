@@ -1,0 +1,35 @@
+{
+  "csv": "perf-matrix.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
+  "units": "seconds (mock header carries no unit line; the mock rows read as seconds)",
+  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "binary_sha256_16": "243c52618bbb34f8",
+  "filled": [
+    "nvm_s, nvm_opt on A2 (binary-trees, max_depth=16) and A4 (Permute, n=9) -- the two rows read at their bench sizes"
+  ],
+  "empty": {
+    "nvm_s, nvm_opt on A1, A3": "read at reduced sizes (n=32, n=12); the reading page rules a reduced row must not stand beside bench-size rows",
+    "fvm*, jit*, prl*, cpp*, cpython, node, gxx, tensor, tensor_peer": "no reading in this tree for these cells yet",
+    "expected": "a paper-side label, not a measurement"
+  },
+  "sources": [
+    "D:\\Temp\\2026-12-02-paper-window-perf-matrix-nvm.cn.md sec.1 (eight nvm cells, 05:28:44-05:30:46)",
+    "internal/reports/2026-12-02-paper-window-commit-cost.cn.md"
+  ],
+  "window": "2026-12-02 05:28:44 -> 05:30:46, cores 2,3, High, reps=1, _Total 50.9-65.3 % (page sec.4 says: not an ideal quiet window, only inside the 20-thread line)",
+  "timing": "in-program time::timed buckets from --time-phases (depth 0 per pass), not two now() calls; compile and read-in outside the span; one run per cell, so these are single readings, not medians",
+  "commands": [
+    "camel <prog> --arg ... std::nvm",
+    "camel <prog> --arg ... std::nvm std::opt"
+  ],
+  "columns_from": "internal/plans/paper-data-mock/perf-matrix.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 16,
+  "binary": "camel.exe sha256_16 243c52618bbb34f8, build-info revision 0e32202727057cc1a68fc3a601f3895aa87c06b3, dirty false, Release",
+  "backend_and_tier": "std::nvm with and without one std::opt in front; Release build, default pipeline (no tier)",
+  "machine_and_window": "workstation KOGLER-WORKSTAT; 2026-12-02 05:28:44 -> 05:30:46; cores 2,3, High priority; reps=1; gate _Total 50.9 % at start, per-cell 50.8-65.3 % (the reading page says this is inside the 20-thread line but not an ideal quiet window)",
+  "implementation": {
+    "std::nvm": "the node VM of that tree; the reading page names the same binary revision as this meta",
+    "std::opt": "the Camel standard optimization pipeline of that tree; the reading page records it stopping short of a fixed point on these cells (growth_budget 4096), so the nvm_opt cell is a budget-limited opt"
+  }
+}
