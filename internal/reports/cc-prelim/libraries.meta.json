@@ -1,30 +1,105 @@
 {
   "csv": "libraries.csv",
-  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 libraries",
-  "columns_from": "internal/plans/paper-data-mock/libraries.csv (header only; layout reference, no number taken from the mock)",
-  "tree": "353d36e3d1 (the reading's own tip; branch lane/cc-eval-prelim-2, sources identical to fd950804d6: git diff --name-only fd950804d6 353d36e3d1 -- src is empty)",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 libraries; the five-row set and the per-column meaning are D-1202-058, revised by D-1202-060 and D-1202-061",
+  "columns_from": "internal/plans/paper-data-mock/libraries.csv (header only; no number is taken from the mock)",
+  "tree": "28d89986de (the batch pin); every cell below is counted in that tree, not in the 11-28 reading's 353d36e3d1",
   "binary": null,
-  "backend_and_tier": "none: pure source counting (wc -l and declaration counts), no backend, no tier",
-  "machine_and_window": "build host (tangshan88, ssh 88zjwei); window=prelim-not-quiet; load not recorded in the source page",
-  "timing": "none in this CSV: every column is a count, so the build host is allowed",
-  "batch": "cc-prelim-b first batch (assemble existing readings, no new measurement)",
+  "backend_and_tier": "none: pure source counting, no backend, no tier",
+  "machine_and_window": "build host (tangshan88, ssh 88zjwei); window prelim-not-quiet; counts are load-insensitive",
+  "timing": "none in this CSV: every column is a count",
+  "batch": "the five-row table that feeds tab:library-implementation (D-1202-058; D-1202-060 and D-1202-061 changed the row set and the operator vocabulary)",
+  "counters": {
+    "lines": "benchmarks/cc/paper-data/e3-recount.py, function `code_lines(text)`: \"a line counts when, after removing `//`, `/* */` and string-literal contents, a non-blank character remains\". The counter is a re-implementation of Camel-Archive/CC2027/eval/scripts/e3_loc.py (29ea0a011); that file is not in this repository, so the in-tree counter is the authority used here. NOT `wc -l`: the physical count is recorded per row under physical_wc_l only to say how big the difference is.",
+    "rules": "`^export rule` counted per .cml file -- the declaration a ruleset exports. For the ONNX row there is no declaration syntax, so the rule count is the downgrade table read through its own accessor: `len(onnx::supported_operators())`, which returns `LoweringRegistry::instance().supported(kDefaultOpset)` (src/stdlib/onnx/module.cpp:678-681). Measure it by running the function, not by counting source lines.",
+    "operators": "the set of the paper's shared graph operations that the library calls, drawn from the vocabulary {reinterp, split, transpose, rewrite, saturate, extract, edit} (D-1202-061; `edit` = the view/edit block plus `commit`, the mechanism in paper §4.2). Judged from call sites in the code, not from words in comments.",
+    "contract": "— (unobtainable): it is paper wording and no reading pins it per library (D-1202-060 ③)",
+    "metric/value/metric2/value2": "— (unobtainable): timing or error readings; they need the workstation window and a pinned recipe (D-1202-058)"
+  },
   "cells": {
-    "library": "7 rows, the A-libraries categories",
-    "lines": "filled 7/7 from lines_wc_l",
-    "rules": "filled 3/7 where the page counts rule declarations",
-    "operators": "filled 3/7 where the page counts Camel func declarations",
-    "contract": "empty 7/7: names the cross-check target per library; no page defines it",
-    "metric": "empty 7/7: comparison metric, timing-like, not measured",
-    "value": "empty 7/7: same",
-    "metric2": "empty 7/7: same",
-    "value2": "empty 7/7: same"
+    "differentiation": {
+      "lines": 1509,
+      "lines_sum": "src/stdlib/rulesets/jvp.cml 917 + src/stdlib/rulesets/transpose.cml 592",
+      "rules": 203,
+      "rules_sum": "jvp 126 + transpose 77",
+      "operators": ["split", "transpose"],
+      "operators_basis": "the two transforms the rulesets are written against. `reinterp` is NOT listed: today `jvp` is an operator of its own with its own C++ walk (src/stdlib/transforms/jvp.cpp, registered through src/stdlib/transforms/jvp_operator.cpp) and does not go through `reinterp`; the `reinterp` in src/stdlib/transforms.cml is the module's pass and the demonstration of it, not the derivative's route. The comment at transforms.cml:12 already writes the target spelling `reinterp<jvp>`, and `dm/core-transforms` is turning the transform into `reinterp<jvp>` -- so this cell is re-read at the freeze tip, not now.",
+      "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in jvp.cml or transpose.cml",
+      "physical_wc_l": 4605
+    },
+    "batching": {
+      "lines": 247,
+      "lines_sum": "src/stdlib/rulesets/vmap.cml",
+      "rules": 27,
+      "operators": [],
+      "operators_basis": "left empty for the same reason as differentiation: today `vmap` is an operator of its own with its own C++ walk (src/stdlib/transforms/vmap.cpp, registered through src/stdlib/transforms/vmap_operator.cpp) and does not go through `reinterp`. `dm/core-transforms` is making it `reinterp<vmap>`, so this cell is re-read at the freeze tip.",
+      "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in vmap.cml",
+      "physical_wc_l": 664
+    },
+    "quantization": {
+      "lines": 7,
+      "lines_sum": "src/stdlib/rulesets/int8.cml",
+      "rules": 1,
+      "rules_named": "matmul_int8",
+      "operators": ["rewrite"],
+      "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in int8.cml",
+      "physical_wc_l": 71,
+      "status": "under review (D-1202-060 ①): the row is filled with what the tree has, and quant_scope records why it cannot be widened without a decision"
+    },
+    "optimizer": {
+      "lines": 583,
+      "lines_sum": "src/stdlib/opt.cml 326 (e3) + src/stdlib/rules.cml 257 (e3)",
+      "rules": 37,
+      "rules_sum": "opt.cml 0 + rules.cml 37",
+      "operators": ["edit", "rewrite", "saturate"],
+      "operator_evidence": {
+        "edit": "the graph module's editing interface, called from src/stdlib/opt.cml:267 `replace(ns[i], kept)`, :363 `erase(n)`, :437 `replace(n, value)`",
+        "rewrite": "opt::algebra calls `f->simplify<strict: strict>` at src/stdlib/opt.cml:509, the rules library's simplifier (src/stdlib/rules.cml)",
+        "saturate": "src/stdlib/opt.cml:522 `f->saturate_rules<concat(algebra_laws, distribution), rounds: rounds, strict: strict>`, the `saturate` imported from rewrite at opt.cml:33",
+        "extract": "not called by opt.cml -- left out"
+      },
+      "decision_maker_wording": "opt::fold / cse / dce / inline change the graph through the graph module's editing interface (replace / erase / commit) and do not call the six shared operations (D-1202-060 ②, recorded here in these words)",
+      "physical_wc_l": 1328
+    },
+    "ONNX export": {
+      "lines": 10607,
+      "lines_sum": "the 19 C++ files under src/stdlib/onnx/** (capability, emitter, exporter, lowering, lowering_grad, model, module, ort_library, passes/export, proto/onnx_writer, value; .cpp and .h), onnx.cml excluded",
+      "rules": 154,
+      "rules_method": "`len(onnx::supported_operators())` on the build host at the pin: 154 entries at kDefaultOpset",
+      "operators": [],
+      "physical_wc_l": 13366
+    }
   },
-  "empty_reasons": {
-    "contract": "no reading page pins the contract name per library",
-    "metric/value/metric2/value2": "performance comparisons; require the workstation window and a pinned recipe"
+  "quant_scope": {
+    "question": "D-1202-060 ①: which files make up the quantization library, and can the row be widened past int8.cml?",
+    "files": "exactly one: src/stdlib/rulesets/int8.cml (71 physical / 7 e3 lines, 1 `export rule` = matmul_int8)",
+    "no_other_quant_library": "`git grep -ln 'quantize|dequantize' src/stdlib src/compile` is empty: there is no quantize/dequantize op set and no int8 quant kernel set. The other `int8` hits under src/ are the dtype and its tags in the compiler (gct / gir / type), not a library.",
+    "importers": "8 probes, benchmarks/cc/q_a1_inline_capture.cml, q_a2_add_constant.cml, q_a3_inline_literal.cml, q_b_closure.cml, q_c_arg.cml, q_d_with.cml, q_e_ctl.cml, q_e_pass.cml (`import { matmul_int8 } from rulesets.int8`); they are inline/capture shape probes, not a training chain",
+    "n1_chain": "internal/reports/2026-12-01-n1-training-chain.cn.md covers a, b and c and states d (the quantization item) is not done, so there is no N1 quant training program in the tree whose imports could widen this row",
+    "consequence": "the row stays at int8.cml until the flow side decides whether the q_* probes count as part of the library; this note is the list, the decision is not taken here"
   },
-  "rows": 7,
+  "notes": [
+    "The five rows replace the seven A-libraries rows the 11-28 batch filled (autodiff_cpp, autodiff_rulesets_cml, quant_ruleset_cml, onnx_export, rules_rewrite, cxx_opt_lang, opt_cml). Those counts were taken at 353d36e3d1 and are superseded; do not mix them with these.",
+    "The earlier `5269 lines / 230 rules` total is the three autodiff rulesets under `wc -l` (2667 + 1938 + 664) and their `export rule` count (126 + 77 + 27). Under the e3 counter the same two rows are 1509 + 247 = 1756 lines with the same 230 rules; the paper's column is the e3 one, so 5269 does not appear in the table.",
+    "`lines` for the Lang rows is counted on the .cml files listed; for the ONNX row it is every .cpp/.h under src/stdlib/onnx. Both use the same counter, so the two are comparable.",
+    "`—` in a cell means unobtainable with a reason in meta, never 0 and never an empty string (D-1202-058).",
+    "Two operator cells are read from today's route, not from the paper's target: `jvp` and `vmap` are operators of their own today, so `reinterp` is not listed for either. `dm/core-transforms` is making both `reinterp<jvp>` / `reinterp<vmap>`; when it lands, both cells are re-read at the freeze tip. Until then the CSV records the tree as it is."
+  ],
+  "rows": 5,
   "implementation": {
-    "none": "pure source counting (wc -l and declaration counts): no pass runs"
-  }
+    "none": "pure source counting; no pass runs"
+  },
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28 logical processors"
+  },
+  "reps": "1: pure source counting, no repetition applies",
+  "take": "the count itself, not a statistic: `code_lines` per file for `lines`, `^export rule` per file for `rules`, the running `supported_operators()` for the ONNX row; `operators` is a set, so no repetition applies either"
 }
