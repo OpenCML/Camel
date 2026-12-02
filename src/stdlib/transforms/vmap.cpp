@@ -19,6 +19,7 @@
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
@@ -38,6 +39,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace camel::transforms {
@@ -244,6 +246,22 @@ const rt::GCGraph *calleeGraphOf(
     return nullptr;
 }
 
+/// Whether a node is written inside a branch's arm. An arm is a region of the body like any other,
+/// and a node of it is in an arm when an arm region is an ancestor of the node's own -- the walk
+/// reads through the `Block` and `Inline` regions in between (`isAncestorOf`, `graph.h`), which is
+/// why an arm's region number is not the number every node of it is written into.
+bool inArmRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
+    const uint32_t where = function.nodeRegion(ref);
+    for (uint32_t r = 1; r < function.regionCount(); ++r) {
+        const rt::GCRegion *region = function.region(r);
+        if (region != nullptr && region->kind == rt::GCRegionKind::Arm &&
+            function.isAncestorOf(r, where)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 FunctionType *vmapSignature(FunctionType *function) {
@@ -412,6 +430,26 @@ class VmapHost final : public WalkHost {
         WalkStop &stop              = st_.stop;
         const auto *body            = function.nodeBodyAs<rt::GCOperBody>(ref);
         const std::string uri(body->uri());
+        // An arm of a branch: `vmap` runs both arms of an elementwise choice over the whole batch,
+        // so an operator with an effect would run for the rows the mask did not choose. The check is
+        // made here, where the operator is met, because the walk lifts in dependency order: an arm's
+        // operators are met before the `Brch` itself. An operator that declares no effect at all is
+        // read as having one (design principles 3.3).
+        if (inArmRegion(function, ref) && camel::core::OperatorTable::instance().effectOf(uri) !=
+                                              camel::core::sem::Effect::Pure) {
+            st_.stop.construct = "a branch whose arm has an effect";
+            st_.stop.uri       = uri;
+            walk.stopAt(
+                ref,
+                "a branch whose arm has an effect",
+                uri,
+                std::format(
+                    "an arm of the branch runs `{}`, which is not pure, and both arms of an "
+                    "elementwise choice run over the whole batch: the rows the mask does not "
+                    "choose would run it too",
+                    uri));
+            return false;
+        }
         ++stop.asked;
         std::string why;
         const auto match = chooseRuleOfUri(*st_.context, function.view(), ref, uri, why);
@@ -468,6 +506,89 @@ class VmapHost final : public WalkHost {
         out     = Lift{made};
         handled = true;
         return true;
+    }
+
+    bool liftBranch(ReinterpWalk &walk, gc_node_ref_t ref, Lift &out) override {
+        // A branch under `vmap` is taken: both arms are lifted, and the walk closes the branch on
+        // the lifted type of the value it yields once the arms have yielded. Neither arm runs
+        // twice, so a branch whose arms are pure is answered here and nowhere else.
+        //
+        // An arm that writes, prints or otherwise leaves the program with a fact of its own is not
+        // lifted, and the check is made where the operator is met (`liftPrimitive` asks whether the
+        // node it is lifting lies in an arm), because the walk lifts in dependency order: an arm's
+        // operators are met before the `Brch` itself, so a scan begun here would miss them.
+        (void)walk;
+        (void)ref;
+        (void)out;
+        return true;
+    }
+
+    bool closeBranch(
+        ReinterpWalk &walk, gc_node_ref_t ref, gc_node_ref_t condition,
+        std::span<const uint32_t> arms, Lift &out) override {
+        // The value that chooses the arm is a value the walk lifted. Under this rule set every
+        // lifted value that is not a constant is a batch, so a condition that is not constant is a
+        // batch of choices: one branch cannot hold it, because a branch picks one arm for the whole
+        // of its value and the rows of the batch do not all ask for the same one. The answer is the
+        // elementwise choice of the two arms, and that choice is a rule of this family
+        // (`vmap_rule_select`), written `select(c, a, b)` over the same lifted values.
+        //
+        // The rule is asked for by its head and its arity, not through a node: a branch is not a
+        // call, so there is no callee to name and no function value to make. The rule set files a
+        // head like any primitive, and its right side is Camel the front end compiled already --
+        // `select` there is an ordinary call, so no library instance is asked of this transform.
+        const Lift &chosen = walk.lifted(condition);
+        if (chosen.valid() && !chosen.constant) {
+            const auto match = camel::core::vmapRuleByHead("select_choice", 3);
+            if (match.status != camel::core::RuleLookup::Found) {
+                walk.stopAt(
+                    ref,
+                    "a branch",
+                    "select",
+                    "the value that chooses the arm is a batch, and the rule set holds no rule for "
+                    "`select_choice` with three arguments, so the two arms cannot be chosen "
+                    "between element by element");
+                out = Lift{};
+                return false;
+            }
+            // The arms are the branch's regions of the source graph, in the order the branch
+            // writes them (`GCRegion::index`, not the region number): the values to choose between
+            // are what each of them lifted, which is what `setArmResult` was given a line ago.
+            std::vector<std::pair<uint32_t, uint32_t>> armRegions;
+            const rt::GCGraph &source = walk.source();
+            for (uint32_t r = 1; r < source.regionCount(); ++r) {
+                const rt::GCRegion *arm = source.region(r);
+                if (arm == nullptr || arm->kind != rt::GCRegionKind::Arm || arm->owner != ref) {
+                    continue;
+                }
+                if (arm->result >= source.nodeCount() || !walk.hasLift(arm->result)) {
+                    walk.stopAt(ref, "a branch", "select", "an arm of the branch was not lifted");
+                    out = Lift{};
+                    return false;
+                }
+                armRegions.emplace_back(arm->index, r);
+            }
+            std::sort(
+                armRegions.begin(),
+                armRegions.end(),
+                [](const auto &left, const auto &right) { return left.first < right.first; });
+            std::vector<gc_node_ref_t> arguments;
+            arguments.push_back(chosen.chain);
+            for (const auto &entry : armRegions) {
+                arguments.push_back(walk.lifted(source.region(entry.second)->result).chain);
+            }
+            const gc_node_ref_t made =
+                batchChoiceRule(walk, ref, match, arguments, armRegions.size());
+            if (made == rt::kInvalidNodeRef) {
+                out = Lift{};
+                return false;
+            }
+            out = Lift{made};
+            return true;
+        }
+        // A condition that does not vary with the batch: the branch is the body's own branch, on
+        // the lifted type of the value it yields.
+        return WalkHost::closeBranch(walk, ref, condition, arms, out);
     }
 
     bool acceptsAnswer(ReinterpWalk &walk, gc_node_ref_t node, const Lift &lift) override {
@@ -635,6 +756,73 @@ class VmapHost final : public WalkHost {
             }
             arguments.push_back(walk.lifted(input).chain);
         }
+        Type *resultType = liftedTypeOf(function->node(ref)->dataType());
+        return draft.call(resultType, arguments, std::span<const gc_node_ref_t>(&named, 1));
+    }
+
+    /// A rule of this family reached by its head and arity rather than by a node of the body: the
+    /// same instantiation `batchThroughRule` makes (`genericRuleInstance`, the entry's program and
+    /// callee), with the arguments given instead of read from a node's ports -- a branch is not a
+    /// call and has no operands to be a call's arguments.
+    gc_node_ref_t batchChoiceRule(
+        ReinterpWalk &walk, gc_node_ref_t ref, const camel::core::RuleMatch &match,
+        const std::vector<gc_node_ref_t> &arguments, size_t armCount) {
+        (void)armCount;
+        const rt::GCGraph *function = &walk.source();
+        WalkDraft &draft            = walk.draft();
+        WalkStop &refused           = st_.stop;
+        const auto &context         = st_.context;
+        const std::string uri("select_choice");
+        // The rule is generic in the element of the arrays it chooses between: the arms are those
+        // arrays, and their lifted values are the arguments past the mask, so the type the rule is
+        // instantiated at is the element of what the branch yields.
+        Type *elementType = ruleElementTypeOf(const_cast<Type *>(function->view().typeOf(ref)));
+        const uint64_t ruleId = ruleIdOf(*context, match.rule.name);
+        if (ruleId == 0) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = "the rule is named in the index but not registered";
+            return rt::kInvalidNodeRef;
+        }
+        const size_t at = camel::compile::gir::genericRuleInstance(
+            *context,
+            ruleId,
+            std::vector<Type *>{elementType},
+            {});
+        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
+        if (entry == nullptr || at >= entry->instances.size() || !entry->instances[at].made) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = entry != nullptr && at < entry->instances.size() &&
+                                     !entry->instances[at].why.empty()
+                                 ? entry->instances[at].why
+                                 : "no instance of the rule at this type";
+            return rt::kInvalidNodeRef;
+        }
+        std::string calleeWhy;
+        const auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        if (callee == nullptr || entry->instances[at].program == nullptr) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = calleeWhy;
+            return rt::kInvalidNodeRef;
+        }
+        const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
+        auto *functionValue     = ::Function::create(
+            entry->instances[at].program,
+            callee->id(),
+            closureType,
+            mm::autoSpace());
+        if (functionValue == nullptr) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = "the rule's function is not a graph a value can name";
+            return rt::kInvalidNodeRef;
+        }
+        const gc_node_ref_t named = draft.staticValue(
+            toSlot<::Function *>(functionValue),
+            const_cast<FunctionType *>(callee->funcType()),
+            false);
         Type *resultType = liftedTypeOf(function->node(ref)->dataType());
         return draft.call(resultType, arguments, std::span<const gc_node_ref_t>(&named, 1));
     }
