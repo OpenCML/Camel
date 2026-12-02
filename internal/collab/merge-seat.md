@@ -91,12 +91,16 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   判据在 `scripts/lib/promotion-number.mjs`；`record/promotion-<n>-<尖>` 枝**不是**编号来源。
 - `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把三份产物提交在被测提交之上
   （钩子读的是推送所在树的 HEAD，记录写不进它自己所记的提交），再推**被测提交本身**，不是记录提交；推完读回远端核对。
-- **记录页与晋级是同一步**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到被测尖上（第一父 = 被测尖，消息带
-  `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），推 `refs/heads/integration`；成功行是
-  `[publish] the records of promotion N landed on integration as <sha>`。**这一步是工具自己做的，合并席不用再去落晋级记录枝。**
+- **记录页与晋级是同一步，被抢了会重试**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到 `integration` 的尖上（第一父 = 当时的
+  `integration` 尖、第二父 = 记录提交，消息带 `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），再推 `refs/heads/integration`。
+  `integration` 在晋级期间会被合并位推进，所以**每次尝试前都重新 `fetch` integration、在新尖上重做这个合并**：non-fast-forward 就重来，
+  **最多 5 次**（记录只动 `internal/reports/`，换尖重做不会冲突）。只有那个尖**已经带着被测提交**时才做这个合并：记录提交是被测提交的子提交，尖没带着它时那笔合并会把**晋级本身**带进 `integration`，而那是要构建记录、归合并位做的一次到达；这种情况工具只写一句（`… does not carry <被测尖>: the promotion itself has not landed`）就交回合并位，不硬合。成功行仍是
+  `[publish] the records of promotion N landed on integration as <sha>`；重试过则前面还有一行
+  `[publish] landing the records of promotion N took <k> attempts: <remote>/integration moved between the merge and the push`。
+  **这一步是工具自己做的，合并席不用再去落晋级记录枝。**
 - 记录提交仍留在分支 `record/promotion-<n>-<被测提交>`（同号的两次晋级各有自己的分支，推到远端也不必覆盖别的分支），
-  它是**记录落后的退路**。落地那一推被拒（`integration` 在中间动过、远端拒、钩子不放）时，日志写
-  `[publish] the records of promotion N are in <sha> on record/promotion-<n>-<尖>, but that commit did not reach <remote>'s integration: …`，
+  它是**记录落后的退路**。**5 次都落到旧尖上**（或合并本身做不成、远端拒）时，日志写
+  `[publish] the records of promotion N were not landed after 5 attempts: <最后一次被拒原文>; the record branch record/promotion-<n>-<尖> is standing -- land it on integration as a records-only merge by hand (recordOnIntegration is false)`，
   记录枝照旧留在远端，**晋级本身已经发生：不丢 promotion、不改判词**，合并席再按这条退路把它以 records-only 合并落一次。
   成功与否同时落在 `job.json` 的 `published.recordOnIntegration`（布尔）。tag 被拒则是
   `[publish] develop is <sha>, but the tag promotion/<n> did not reach <remote>: push it by hand, or the next promotion counts from the reports directory`，

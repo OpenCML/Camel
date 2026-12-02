@@ -17,6 +17,12 @@
  * `record/promotion-<n>-<tip>` branches are not a source, and the reports directory is only the last
  * resort for a checkout that carries no tag.
  *
+ * The `landing` group covers `scripts/lib/records-landing.mjs` on a repository without a remote: the
+ * merges are real and the pushes are stubs, so the three cases -- the tip moving under the push (one
+ * retry, the records still land, the tag still names the measured tip), the ordinary path (one attempt),
+ * and five refusals (the landing is the merge seat's, `recordOnIntegration` false, the count in the
+ * log) -- are rehearsed rather than raced.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
 import fs from 'node:fs'
@@ -24,6 +30,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { nextPromotionNumber, tagNumber } from '../../scripts/lib/promotion-number.mjs'
+import { landRecords } from '../../scripts/lib/records-landing.mjs'
 
 const checks = []
 function check(group, name, holds, detail) {
@@ -136,6 +143,170 @@ try {
         'without the tag the reports directory is the last resort',
         withoutTags.number === tables + 1 && withoutTags.source === 'tables',
         `number = ${withoutTags.number}, source = ${withoutTags.source}`,
+    )
+
+    // ---- landing the records on integration, rehearsed on a repository without a remote
+    //
+    // `integration` moves while a promotion publishes: the merge is built on the tip read a moment
+    // earlier and the push is refused as a non-fast-forward. `scripts/lib/records-landing.mjs` reads
+    // the tip again, merges on it, and pushes that; the branches below are that, with the pushes as
+    // stubs and the merges real.
+    const landingRepo = path.join(root, 'landing')
+    fs.mkdirSync(landingRepo)
+    git(landingRepo, ['-c', 'init.defaultBranch=integration', 'init', '--quiet'])
+    write(path.join(landingRepo, 'README.md'), 'the tree\n')
+    commitAll(landingRepo, 'the tree')
+    write(path.join(landingRepo, 'measured.txt'), 'the measured tip\n')
+    const measuredTip = commitAll(landingRepo, 'the measured tip')
+    git(landingRepo, ['tag', 'promotion/121', measuredTip])
+    write(path.join(landingRepo, 'internal', 'reports', '2026-12-02-promotion-121.record.json'), '{ "promotion": 121 }\n')
+    const recordCommit = commitAll(landingRepo, 'promotion 121: records')
+    git(landingRepo, ['update-ref', 'refs/remotes/origin/integration', measuredTip])
+    const recordBranch = `record/promotion-121-${measuredTip.slice(0, 12)}`
+    const integrationTip = () => git(landingRepo, ['rev-parse', 'refs/remotes/origin/integration'])
+    const realMerge = (on) => {
+        git(landingRepo, ['checkout', '--quiet', '--detach', on])
+        const run = spawnSync(
+            'git',
+            [
+                '-C',
+                landingRepo,
+                '-c',
+                'commit.gpgsign=false',
+                'merge',
+                '--no-ff',
+                '--no-edit',
+                '-m',
+                `Merge ${recordBranch} into integration`,
+                '-m',
+                'Lane-Reading: docs-only',
+                recordCommit,
+            ],
+            { encoding: 'utf8' },
+        )
+        if (run.status !== 0) {
+            spawnSync('git', ['-C', landingRepo, 'merge', '--abort'], { encoding: 'utf8' })
+            return { said: run.stderr }
+        }
+        return { sha: git(landingRepo, ['rev-parse', 'HEAD']) }
+    }
+    // A merge seat lands a batch on the tip the merge was built on, in the moment between the merge and
+    // the push.
+    git(landingRepo, ['checkout', '--quiet', '-b', 'seat', measuredTip])
+    write(path.join(landingRepo, 'batch.txt'), 'a batch landed\n')
+    const stolenTip = commitAll(landingRepo, 'a batch landed on integration')
+
+    // ---- 1. the tip moves under the push: one retry, and the records land
+    const raceLog = []
+    let racePushes = 0
+    const raced = await landRecords({
+        recordBranch,
+        promotion: 121,
+        remote: 'origin',
+        measuredTip,
+        readIntegration: async () => ({ tip: integrationTip(), carries: true }),
+        mergeOnto: realMerge,
+        push: async (sha) => {
+            racePushes += 1
+            if (racePushes === 1) {
+                git(landingRepo, ['update-ref', 'refs/remotes/origin/integration', stolenTip])
+                return { code: 1, said: '! [rejected]        0000..0000 -> integration (non-fast-forward)' }
+            }
+            git(landingRepo, ['update-ref', 'refs/remotes/origin/integration', sha])
+            return { code: 0 }
+        },
+        log: (line) => raceLog.push(line),
+    })
+    check('landing', 'a tip that moved under the push is retried once', raced.landed === true && raced.attempts === 2, `landed = ${raced.landed}, attempts = ${raced.attempts}`)
+    check('landing', 'the second merge is built on the new tip', git(landingRepo, ['rev-parse', `${raced.merged}^1`]) === stolenTip, `first parent = ${git(landingRepo, ['rev-parse', `${raced.merged}^1`]).slice(0, 12)}`)
+    check('landing', 'the second parent is the record commit', git(landingRepo, ['rev-parse', `${raced.merged}^2`]) === recordCommit)
+    check(
+        'landing',
+        'the success line is the one the docs quote, unchanged',
+        raceLog.filter((line) => new RegExp(`^\\[publish\\] the records of promotion 121 landed on integration as ${raced.merged.slice(0, 12)}$`).test(line)).length === 1,
+        raceLog.find((line) => line.includes('landed on integration')) ?? 'no success line',
+    )
+    check(
+        'landing',
+        'the retry is said as a retry',
+        raceLog.some((line) => /took 2 attempts: origin\/integration moved between the merge and the push$/.test(line)),
+        raceLog.find((line) => line.includes('took 2 attempts')) ?? 'no retry line',
+    )
+    check(
+        'landing',
+        'the tag still names the measured tip, not the record commit',
+        git(landingRepo, ['rev-parse', 'refs/tags/promotion/121']) === measuredTip,
+        `tag = ${git(landingRepo, ['rev-parse', 'refs/tags/promotion/121']).slice(0, 12)}`,
+    )
+
+    // ---- 2. the ordinary path: one merge, one push, no retry
+    const plainLog = []
+    const plain = await landRecords({
+        recordBranch,
+        promotion: 121,
+        remote: 'origin',
+        measuredTip,
+        readIntegration: async () => ({ tip: integrationTip(), carries: true }),
+        mergeOnto: realMerge,
+        push: async (sha) => {
+            git(landingRepo, ['update-ref', 'refs/remotes/origin/integration', sha])
+            return { code: 0 }
+        },
+        log: (line) => plainLog.push(line),
+    })
+    check('landing', 'without a race it lands on the first attempt', plain.landed === true && plain.attempts === 1, `landed = ${plain.landed}, attempts = ${plain.attempts}`)
+    check('landing', 'and says nothing about a retry', !plainLog.some((line) => line.includes('attempt')), plainLog.join(' / ') || 'no lines')
+
+    // ---- 3. five refusals: the landing is left to the merge seat, and it says how many attempts it made
+    const giveUpLog = []
+    let giveUpPushes = 0
+    const gaveUp = await landRecords({
+        recordBranch,
+        promotion: 121,
+        remote: 'origin',
+        measuredTip,
+        readIntegration: async () => ({ tip: integrationTip(), carries: true }),
+        mergeOnto: realMerge,
+        push: async () => {
+            giveUpPushes += 1
+            return { code: 1, said: '! [rejected] 0000..0000 -> integration (non-fast-forward)' }
+        },
+        log: (line) => giveUpLog.push(line),
+    })
+    check('landing', 'five refusals leave the landing to the merge seat', gaveUp.landed === false, `landed = ${gaveUp.landed}`)
+    check('landing', 'and the pushes are five', giveUpPushes === 5, `pushes = ${giveUpPushes}`)
+    check(
+        'landing',
+        'the log says how many attempts were made and what is left',
+        giveUpLog.some((line) => /were not landed after 5 attempts/.test(line) && /recordOnIntegration is false/.test(line) && line.includes(recordBranch)),
+        giveUpLog[giveUpLog.length - 1] ?? 'no line',
+    )
+
+    // ---- 4. a tip that does not carry the measured commit: no merge is made at all, because it would
+    // bring the promotion itself into integration under a `docs-only` reading. The seat lands both.
+    write(path.join(landingRepo, 'other-line.txt'), 'integration without the promotion\n')
+    const withoutPromotion = commitAll(landingRepo, 'a tip that does not carry the promotion')
+    const notCarriedLog = []
+    let notCarriedPushes = 0
+    const notCarried = await landRecords({
+        recordBranch,
+        promotion: 121,
+        remote: 'origin',
+        measuredTip,
+        readIntegration: async () => ({ tip: withoutPromotion, carries: false }),
+        mergeOnto: realMerge,
+        push: async () => {
+            notCarriedPushes += 1
+            return { code: 0 }
+        },
+        log: (line) => notCarriedLog.push(line),
+    })
+    check('landing', 'a tip without the measured commit is not merged on', notCarried.landed === false && notCarriedPushes === 0, `landed = ${notCarried.landed}, pushes = ${notCarriedPushes}`)
+    check(
+        'landing',
+        'and the reason says so',
+        notCarriedLog.some((line) => /does not carry .*the promotion itself has not landed/.test(line)),
+        notCarriedLog[0] ?? 'no line',
     )
 } finally {
     fs.rmSync(root, { recursive: true, force: true })
