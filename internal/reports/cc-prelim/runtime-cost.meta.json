@@ -3,24 +3,30 @@
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
   "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
   "units": "ns for the commit rows, counts for the count rows, ratio elsewhere",
-  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "tree": "28d89986de for item 3 (this batch); 0e32202727057cc1a68fc3a601f3895aa87c06b3 for items 1-2 (the 06:24 window, unchanged)",
   "binary_sha256_16": "243c52618bbb34f8 (the commit rows)",
   "filled": [
     "items 1 and 2 at 10^2..10^5 (eight cells, from the quiet window of 06:24)",
-    "the program-level commit counts at 10^2..10^6"
+    "the program-level commit counts at 10^2..10^6",
+    "item 3 graph_versions_max/final and graph_collections = 44 / 44 / 19 at tree 28d89986de, build host, counters only"
   ],
   "empty": {
     "items 1/2 at 10^6": "waits for the 17:00 window; the file says so in the cell",
-    "items 3-8": "no reading in this batch"
+    "items 3": "graph_versions_max/final/collections filled; nothing else on this row is missing",
+    "items 4-6": "no reading yet: they are workstation timings (exec:plan, fvm:bytecode, the two stage shares)",
+    "items 7/8": "no reading yet: needs the per-front-end line of std::profile, then a workstation timing",
+    "total share": "needs items 3 to 6 first"
   },
   "sources": [
     "internal/reports/2026-12-02-paper-window-commit-cost.cn.md sec.1 (06:24:23 -> 06:24:37, reps=5)",
-    "D:\\Temp\\2026-12-02-program-commit-cost.cn.md sec.2 (program-level counts)"
+    "D:\\Temp\\2026-12-02-program-commit-cost.cn.md sec.2 (program-level counts)",
+    "benchmarks/cc/probes/v1_version_live.cml, its header names the exact command (item 3); run of 2026-12-02 on the build host, output kept at /tmp/v1-version-live.log on tangshan88"
   ],
   "window": "2026-12-02 06:24:23 -> 06:24:37, one camel.exe, gate _Total 12.3 % at start, three samples 25.0/16.7/8.9 % after; not pinned, no -t",
   "timing": "in-program time::timed spans around open, edit, commit (A) and open, edit, abort (B); cost = median(A) - median(B) after the first repetition; the driver load gauge column is blank by decision",
   "commands": [
-    "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 100,1000,10000,100000 --reps 5 --camel <bin> --out <csv>"
+    "node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 100,1000,10000,100000 --reps 5 --camel <bin> --out <csv>",
+    "camel --gc graph_mb=1 benchmarks/cc/probes/v1_version_live.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm  (item 3, counters)"
   ],
   "columns_from": "internal/plans/paper-data-mock/runtime-cost.csv (names and order only; the mock rows are invented and no number is taken from them)",
   "rows": 16,
@@ -30,5 +36,23 @@
   "implementation": {
     "std::nvm": "the node VM of that tree; the commit spans are measured inside the program with time::timed",
     "std::profile": "the profile build counters of that tree; the default build compiles the commit-check counter path out, which is why the counts here come from the program itself"
+  },
+  "pin_sha": "28d89986de (the batch this item 3 reading is pinned to)",
+  "reading_item3": {
+    "tree": "28d89986de",
+    "machine": "build host tangshan88 (ssh 88zjwei), load(1m) 12.7 at start",
+    "window": "window=prelim-not-quiet: counters are load-insensitive, so the build host is allowed (contract section 3)",
+    "command": "camel --gc graph_mb=1 benchmarks/cc/probes/v1_version_live.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm",
+    "read": "the exit report spaces line",
+    "values": {
+      "graph_versions_max": 44,
+      "graph_versions_final": 44,
+      "graph_collections": 19,
+      "graph_sweep_ms": 122.161,
+      "graph_programs_max": 5,
+      "graph_programs_final": 5
+    },
+    "program": "benchmarks/cc/probes/v1_version_live.cml; prints v1 rounds=10000 total=57500.000000",
+    "note": "max 44 and final 44: the versions do not fall back after the run; the counters alone say how many stay live, not who pins them"
   }
 }
