@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -277,7 +278,7 @@ class DeviceRun {
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
           resources(submission ? submission->resources() : *ownedResources) {
         const auto &p = program;
-        std::vector<bool> unusedOnDevice(p.nodes.size());
+        std::vector<bool> skipUpload(p.nodes.size());
         std::vector<bool> certifiedRates(p.launches.size());
         if (std::ranges::any_of(p.launches, [](const Launch &stage) {
                 return stage.implementation == "adam_rates_step";
@@ -305,16 +306,17 @@ class DeviceRun {
                                     guard.integerData.size() == 1 &&
                                     guard.integerData.front() == 1 &&
                                     exclusiveHostInput(inputs[3]) && exclusiveHostInput(inputs[4]);
-                unusedOnDevice[inputs[5]] = uses[inputs[5]] == 1;
+                skipUpload[inputs[5]] = uses[inputs[5]] == 1;
                 if (certifiedRates[i]) {
-                    unusedOnDevice[inputs[3]] = true;
-                    unusedOnDevice[inputs[4]] = true;
+                    skipUpload[inputs[3]] = true;
+                    skipUpload[inputs[4]] = true;
                 }
             }
         }
-        std::vector<CUdeviceptr> scalarHits;
+        std::vector<CUdeviceptr> scalarSlots;
         if (submission) {
-            scalarHits.resize(p.storage.bytes.size());
+            scalarSlots.resize(p.storage.bytes.size());
+            std::map<std::pair<DType, uint64_t>, CUdeviceptr> sharedScalars;
             std::vector<size_t> uses(p.storage.bytes.size());
             for (auto slot : p.storage.slots)
                 if (slot != SIZE_MAX)
@@ -326,26 +328,31 @@ class DeviceRun {
                 // physical slot for a later result. Such a slot and any input
                 // returned to callers must stay outside the immutable cache.
                 if (node.op != "input" || !node.shape.empty() || node.resident ||
-                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) || unusedOnDevice[id] ||
+                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) || skipUpload[id] ||
                     std::ranges::find(p.outputs, id) != p.outputs.end())
                     continue;
                 const auto key = scalarUploadKey(node);
-                if (auto hit = moduleLease.backend->readyScalar(key)) {
-                    scalarHits[slot] = hit->pointer();
+                auto [entry, first] = sharedScalars.try_emplace(std::pair{key.dtype, key.bits}, 0);
+                if (!first) {
+                    skipUpload[id] = true;
+                } else if (auto hit = moduleLease.backend->readyScalar(key)) {
+                    entry->second = hit->pointer();
                     submission->keepAlive(std::move(hit));
+                    skipUpload[id] = true;
                 } else {
+                    // This submission owns the lease until completion. Only its first use
+                    // stages a copy, on the same stream as every reader of that address.
+                    entry->second = resources.allocateStorage(p, slot);
                     scalarMisses.push_back({id, key});
                 }
+                scalarSlots[slot] = entry->second;
             }
         }
-        const auto hitAt = [&](size_t slot) {
-            return !scalarHits.empty() && slot != SIZE_MAX ? scalarHits[slot] : CUdeviceptr{0};
-        };
         std::vector<CUdeviceptr> allocations;
         allocations.reserve(p.storage.bytes.size());
         for (size_t slot = 0; slot < p.storage.bytes.size(); ++slot) {
-            const auto hit = hitAt(slot);
-            allocations.push_back(hit ? hit : resources.allocateStorage(p, slot));
+            const auto scalar = scalarSlots.empty() ? CUdeviceptr{0} : scalarSlots[slot];
+            allocations.push_back(scalar ? scalar : resources.allocateStorage(p, slot));
         }
         pointers.assign(p.nodes.size(), 0);
         for (size_t id = 0; id < p.nodes.size(); ++id)
@@ -385,8 +392,7 @@ class DeviceRun {
         size_t hostTotal = 0;
         for (size_t id = 0; id < p.nodes.size(); ++id) {
             const auto &node = p.nodes[id];
-            if (p.storage.slots[id] != SIZE_MAX && hostData(node) && !unusedOnDevice[id] &&
-                !hitAt(p.storage.slots[id])) {
+            if (p.storage.slots[id] != SIZE_MAX && hostData(node) && !skipUpload[id]) {
                 if (bytes(node) > SIZE_MAX - hostTotal)
                     throw std::overflow_error("Tiles host input staging overflows");
                 hostTotal += bytes(node);
@@ -399,8 +405,7 @@ class DeviceRun {
             auto miss         = scalarMisses.begin();
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
-                if (p.storage.slots[id] == SIZE_MAX || !hostData(node) || unusedOnDevice[id] ||
-                    hitAt(p.storage.slots[id]))
+                if (p.storage.slots[id] == SIZE_MAX || !hostData(node) || skipUpload[id])
                     continue;
                 // The bytes are the node's own element width: an f32 node copies its bits, a bf16
                 // or f16 node the value rounded once into the element type.
