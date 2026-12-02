@@ -18,7 +18,7 @@
  * which is the defect this case is about.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 type Model = { w: float }

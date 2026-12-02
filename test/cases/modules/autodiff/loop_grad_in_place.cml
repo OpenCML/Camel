@@ -8,7 +8,7 @@
  * twice, and both appended elements are read, so the gradient is 2.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 with <w: float>
 func growLiteral() => float {

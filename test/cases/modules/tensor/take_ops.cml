@@ -4,7 +4,7 @@
  * the first `with` parameter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { reshape, take, one_hot, shape, sum, abs } from tensor
 

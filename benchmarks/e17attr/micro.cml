@@ -13,7 +13,7 @@
  * Prints CAMEL_BENCH latency_ms lines like camel_bench.timed_steps.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { conv2d, sgd } from nn
 import { load_npy, set_num_threads, mean } from tensor

@@ -2,7 +2,7 @@
 // (its operators have no derivative rule); `grad` refuses where the value is built rather than
 // returning a wrong zero. The differentiated value is the first `with` parameter.
 
-import { grad } from autodiff
+import { grad } from vjp
 
 type Shape = enum {
     Circle(float),

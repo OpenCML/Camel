@@ -14,7 +14,7 @@
  * Red when: the read has no derivative rule and the run refuses with "no derivative rule for
  * operator", when the gradient lands on the wrong member, or when it is dropped.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type M = { w: f64[2, 2], b: f64[2] }

@@ -14,7 +14,7 @@
  * printed sum is `3 * k`.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 with <m: (f32[...], int)>

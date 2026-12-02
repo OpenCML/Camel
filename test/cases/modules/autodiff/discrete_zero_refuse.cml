@@ -8,7 +8,7 @@
  * discrete value's definitional zero, not every value the pass cannot differentiate.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <x: float>
 func through_map() => float {

@@ -7,7 +7,7 @@
  * they were inlined, and grad failed at run time after the first effect.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { get_env } from env
 
 with <w: float>

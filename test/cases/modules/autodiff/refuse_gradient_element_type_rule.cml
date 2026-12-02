@@ -14,7 +14,7 @@
  * mismatch: the program then runs and prints `grad=0.0`.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { vjp } from prelude
 
 func pick_rule(xs: float[], i: int, dy: float) => f32 {

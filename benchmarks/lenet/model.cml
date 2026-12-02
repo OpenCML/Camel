@@ -4,7 +4,7 @@
  * -> Flatten -> Linear(400,120) -> ReLU -> Linear(120,84) -> ReLU -> Linear(84,10).
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { weight, bench_input, run_benchmark, run_training, warm_count, step_count, log_step, log_final } from camel_bench
 import { get_env } from env
 import { conv2d, max_pool2d, sgd, save_params } from nn

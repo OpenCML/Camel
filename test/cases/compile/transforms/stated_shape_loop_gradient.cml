@@ -9,7 +9,7 @@
 //     s' = (tanh(tanh(s @ w1) @ w2) + b) * i - mean<1, true>(s)
 //
 //     camel test/cases/compile/transforms/stated_shape_loop_gradient.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { matmul, mean, reshape, sum, tanh } from tensor
 import { vjp } from vjp

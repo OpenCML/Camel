@@ -5,7 +5,7 @@
  * `ys[0] + ys[0]` with ys = [w, 2.0], so the gradient is 2.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

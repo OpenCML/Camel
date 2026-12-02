@@ -9,7 +9,7 @@
  * hand-written pass is what says the residuals are the tape: it never revisits the forward state.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { model, save } from onnx
 import { reshape, slice, sum } from tensor

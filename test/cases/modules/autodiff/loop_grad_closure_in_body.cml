@@ -11,7 +11,7 @@
  * by 1, 2, 3, so the loop's value is 6 and so is the gradient of x; every shape gives both.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 type P = { a: float, b: float }
 

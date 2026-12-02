@@ -14,7 +14,7 @@
  * arithmetic is written twice: `square` binds the weight as `with` and `square_plain` takes it
  * as a parameter. That is the two legs' only difference, and it is the one the call makes.
  */
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { vjp } from vjp
 
 with <w: float>

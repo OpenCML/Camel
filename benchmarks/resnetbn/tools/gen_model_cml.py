@@ -66,7 +66,7 @@ def main(out=print):
  */
 
 import { relu, mean, reshape, dim } from tensor
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { conv2d, batch_norm_train, sgd, save_params } from nn
 import { get_env } from env
 import { export_model } from onnx

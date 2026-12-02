@@ -5,7 +5,7 @@
  * to its shape and then to a type that leaves an extent open; grad = 2 * x * w.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { abs, reshape, sum } from tensor
 
 with <x: f32[...]>

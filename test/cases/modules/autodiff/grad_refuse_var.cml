@@ -1,5 +1,5 @@
 /** Refused: the first `with` parameter is a `var`; gradients do not flow through variables (3.5, 9.9). */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <var v: float>
 func varred(x: float) => float {

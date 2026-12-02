@@ -11,7 +11,7 @@
 // that the commit below is refused by `RuntimeDiag::PassEffectBeyondType` and not by
 // `RuntimeDiag::PassEffectOrder`.
 
-import { grad } from autodiff
+import { grad } from vjp
 import { Node, NodeKind, graph_of, nodes, op, op_name, kind, type_of, type_name, open, inline, commit } from graph
 
 // The differentiated function: `grad` differentiates the first `with` parameter (design principles

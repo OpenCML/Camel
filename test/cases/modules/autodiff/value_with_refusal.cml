@@ -5,7 +5,7 @@
  * names the operator and the parameter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func defaulted() => float {

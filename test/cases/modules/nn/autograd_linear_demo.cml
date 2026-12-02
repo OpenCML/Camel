@@ -4,7 +4,7 @@
  * captured `with` data and stay constant. A recursive train loop repeats the step.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sgd } from nn
 import { ones, shape, sum, zeros } from tensor
 

@@ -12,7 +12,7 @@
  * prints when it runs the nodes one by one (it has no kernel for the group).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { to_array } from bytes
 import { reshape, sum, to_bytes } from tensor
 

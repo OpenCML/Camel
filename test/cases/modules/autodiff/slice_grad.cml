@@ -23,7 +23,7 @@
  * noGradient entries are removed (the case refuses at the shape query).
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { abs, dim, numel, reshape, sum, transpose, zeros } from tensor
 
 with <x: f32[...]>

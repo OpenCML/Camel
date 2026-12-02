@@ -1,5 +1,5 @@
 /** Refused: the first `with` parameter is a string, which has no tangent (9.9). */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <s: string>
 func repeated(x: float) => float {

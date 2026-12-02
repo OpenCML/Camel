@@ -17,7 +17,7 @@
  * missing and the process exits 1).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sum, where } from tensor
 
 with <x: f32>

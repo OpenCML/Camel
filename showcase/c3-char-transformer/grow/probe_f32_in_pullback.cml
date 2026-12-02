@@ -3,7 +3,7 @@
 // `matmul_grad_lhs: the two operands have different element types ('f32' and 'f64')`, so one of the
 // values inside that pullback is f32 while everything is declared f64.  This program narrows it to
 // one of three compositions.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { layer_norm, softmax, sum, transpose } from tensor
 
 func mask() => float[...] {

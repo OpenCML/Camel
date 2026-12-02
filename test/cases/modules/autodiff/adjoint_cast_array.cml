@@ -16,7 +16,7 @@
  * Both gradients are printed with `{}`, so each is compared with its adjoint element by element.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 
 with <xs: float[]>

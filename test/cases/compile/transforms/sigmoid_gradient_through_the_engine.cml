@@ -20,7 +20,7 @@
 // that is not the right sum, but the pair is what is asserted, not the sum).
 //
 //     camel test/cases/compile/transforms/sigmoid_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sigmoid, sum } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9).

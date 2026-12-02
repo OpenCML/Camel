@@ -4,7 +4,7 @@
  * directly, exports fine) and X2 (tensor arms, fails).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd } from nn
 import { export_model } from onnx

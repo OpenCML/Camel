@@ -17,7 +17,7 @@
  * values this program prints and the model it exports are both checked against those by
  * ort_slice_grad_stride.py.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { reshape, sum } from tensor

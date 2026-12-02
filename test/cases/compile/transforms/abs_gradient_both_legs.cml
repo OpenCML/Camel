@@ -18,7 +18,7 @@
 //   * the correct `where(x >= 0.0, ct, -ct)`        -> [-1.0, 1.0, 1.0, -1.0].
 //
 //     camel test/cases/compile/transforms/abs_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sum } from tensor
 import { vjp } from vjp
 

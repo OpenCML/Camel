@@ -6,7 +6,7 @@
  * and the gradient is `28 x`. Two appends in a row check that the half the first one hands back is the
  * array the second one received. The engine's `grad` and the library's are compared.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 import { vjp } from vjp
 

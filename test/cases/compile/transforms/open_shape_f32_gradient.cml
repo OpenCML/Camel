@@ -9,7 +9,7 @@
 // pair is below 1e-10. Seeds are non-uniform and no shape is square.
 //
 //     camel test/cases/compile/transforms/open_shape_f32_gradient.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { matmul, mean, reshape, sum } from tensor
 import { vjp } from vjp
 

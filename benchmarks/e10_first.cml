@@ -4,7 +4,7 @@
  * The differentiated quantity (input scale t) is the with-parameter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { relu, mean, reshape } from tensor
 
 func fwd(

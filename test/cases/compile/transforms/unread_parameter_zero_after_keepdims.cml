@@ -10,7 +10,7 @@
 // central difference along an arbitrary direction (step 1e-5, bound 1e-6).
 //
 //     camel test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { max, mean, numel, reshape, sum } from tensor
 import { vjp } from vjp

@@ -10,7 +10,7 @@
 // call of one helper, and then at `skip=call-no-transpose`.
 //
 //     camel test/cases/compile/transforms/softmax_gradient_open_shape.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { log_softmax, numel, reshape, softmax, sum } from tensor
 import { vjp } from vjp

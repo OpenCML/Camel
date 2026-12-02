@@ -25,7 +25,7 @@
  * The last line is the number, and it is the same number as before this type had a name: the point
  * of the case is that naming the derivative changed nothing about taking it.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape } from tensor
 import { FirstOf, Gradient, is_same, WithOf } from types
 

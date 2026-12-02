@@ -34,7 +34,7 @@
 //     library value=12.0 d/dx numel=3 d/dx=[2.0, 2.0, 2.0] d/dw numel=1 d/dw=[6.0]
 //
 //     camel test/cases/compile/transforms/broadcast_product_gradient_of_a_stated_shape.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { numel, sum } from tensor
 import { vjp } from vjp
 

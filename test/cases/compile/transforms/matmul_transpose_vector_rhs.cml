@@ -27,7 +27,7 @@
 // declared leg on its own: green, and evidence rather than the road.
 //
 //     camel test/cases/compile/transforms/matmul_transpose_vector_rhs.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, max } from math
 import { matmul, sum } from tensor
 import { vjp } from vjp

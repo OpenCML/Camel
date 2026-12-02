@@ -14,7 +14,7 @@
  * and the hand number (`2 * w . v`); that reading prints `engine` and is not required to match it.
  */
 import rulesets.jvp
-import { grad } from autodiff
+import { grad } from vjp
 import { abs } from math
 import { reshape, sum } from tensor
 import { jvp } from transforms

@@ -9,7 +9,7 @@
 //
 // Each round builds the gradient of `h` at a call; the built program is unreachable after its round,
 // so what the counters show is how many versions stay live at once, not how many were built.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 
 with <x: float>
 func h() => float {

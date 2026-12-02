@@ -17,7 +17,7 @@
 //     both       scaled<m>(m)                       at m = 3:  d/dm of m^3 = 27 (the weight reaches the callee twice)
 //     nested     mid<m>(3.0) + m                    at m = 2:  d/dm of 9 m^2 + m = 37 (the weight crosses two callees)
 //     tensor     dot_in<w>(x)                       the gradient is `x`, which is not uniform
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 import { sum } from tensor
 

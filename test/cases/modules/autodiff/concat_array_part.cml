@@ -13,7 +13,7 @@
  * for that adjoint, and its sum, 2.0, is not the dropped zero.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { concat, reshape, sum } from tensor
 
 with <w: f64[...]>

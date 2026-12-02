@@ -3,7 +3,7 @@
  * depends on a differentiated parameter. Taking the read as a constant would drop the
  * gradient through `acc` (the true gradient of p0 is 2 * x) without any sign of it.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[] }

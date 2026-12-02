@@ -13,7 +13,7 @@
  * registry on both sides of it, and the program's own gradient is printed underneath.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { mean, reshape, sum } from tensor
 
 type P = { w: f32[...] }

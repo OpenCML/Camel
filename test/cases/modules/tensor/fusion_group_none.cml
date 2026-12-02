@@ -7,7 +7,7 @@
  * The step is a loop of `steps` rounds, so the step numbers are exercised too.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sum, zeros } from tensor
 
 type Model = { w: f32[...] }

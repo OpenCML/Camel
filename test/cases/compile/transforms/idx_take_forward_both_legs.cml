@@ -16,7 +16,7 @@
 // every position the cotangent answers `[1.0, 1.0, 1.0]` -- 5.0 along `dxs`, not 4.0. Every number
 // is exact in binary floating point (`same` is `abs(...) == 0.0`, the reading
 // `neg_gradient_both_legs.cml` takes).
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import rulesets.jvp
 import { sum } from tensor

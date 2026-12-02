@@ -24,7 +24,7 @@
 //     relu stated library value = 2.75  d = [0.0, 0.0, 1.0, 1.0]
 //
 //     camel test/cases/compile/transforms/relu_gradient_of_a_stated_shape.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { relu, sum } from tensor
 import { vjp } from vjp
 

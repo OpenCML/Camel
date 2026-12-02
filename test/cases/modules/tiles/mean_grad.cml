@@ -1,7 +1,7 @@
 // Mean's pullback queries numel; specialize that query from the invocation shape.
 // The differentiated tensor is the first `with` parameter; the derivative wrapper keeps the
 // ordinary signature that tiles::source and tiles::run specialize on.
-import { grad } from autodiff
+import { grad } from vjp
 import { exit } from process
 import { reshape, mean, abs, sum } from tensor
 import { source, run_preferred_resident, download } from tiles

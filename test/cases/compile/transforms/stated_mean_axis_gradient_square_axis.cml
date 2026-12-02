@@ -22,7 +22,7 @@
 // numbers in it, which is exactly why nothing but a reading like this one says which is right.
 //
 //     camel test/cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, mean, sum, take } from tensor
 import { vjp } from vjp
 

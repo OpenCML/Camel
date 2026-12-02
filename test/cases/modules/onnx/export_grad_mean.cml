@@ -5,7 +5,7 @@
  * asks for the model with `export_model`; the exported half is `export_grad_mean_model.cml`, whose
  * `main` is the function the plan's stage translates.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { reshape, sum, mean } from tensor

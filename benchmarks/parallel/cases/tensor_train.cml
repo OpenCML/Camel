@@ -4,7 +4,7 @@
 // The time is in the tensor kernels; the scheduler runs a few dozen nodes per step.
 // Needs std::macro before the scheduler (autodiff).
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { ones, relu, mean } from tensor
 

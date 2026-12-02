@@ -21,7 +21,7 @@
 // equality is a reading and not a citation.
 //
 //     camel test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, sum_stated } from tensor
 import { vjp } from vjp
 

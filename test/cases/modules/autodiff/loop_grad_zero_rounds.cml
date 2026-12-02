@@ -3,7 +3,7 @@
  * and the gradient of the parameter the body would have used is zero, not the seed.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 with <w: float>
 func f() => float {

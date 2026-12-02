@@ -8,7 +8,7 @@
  * gradients together.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { batch_norm_train, batch_norm_train_grad } from nn
 import { reshape, mean, sum, abs, sqrt } from tensor
 

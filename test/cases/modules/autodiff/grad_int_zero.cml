@@ -12,7 +12,7 @@
  * "a value of this type carries no gradient through the tape" (the machinery's own question, which
  * is still answered `no` for an int).
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <n: int>
 func twice(x: float) => float {

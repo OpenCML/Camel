@@ -8,7 +8,7 @@
  * parameters to CAMEL_FT_DUMP/step_<i>/ for the three-way alignment.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { weight } from camel_bench
 import { get_env } from env
 import { sqrt } from math

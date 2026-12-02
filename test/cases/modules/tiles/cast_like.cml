@@ -6,7 +6,7 @@
  * cast, while its contract list still shows that the operator was seen. The printed value is
  * the f32 gradient of `sum(x)`.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, abs } from tensor
 import { inspect } from tiles
 

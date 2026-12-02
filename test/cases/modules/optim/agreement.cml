@@ -26,7 +26,7 @@
  * (`test/cases/modules/tensor/take_ops.cml` builds its inputs the same way).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import math
 import { adam as native_adam, adam_state, sgd as native_sgd } from nn
 import { adam, adamw, constant, cosine_decay, init, linear_decay, sgd, update } from optim

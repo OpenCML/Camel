@@ -2,7 +2,7 @@
 // upstream of it, is data: it may have a tangent type (every numeric array does) and can still be
 // converted to an integer without being refused. Only the first `with` parameter of `f` is
 // differentiated, so `scale` and `labels` carry no gradient to lose (design principles 9.9).
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 
 with <w: float>

@@ -19,7 +19,7 @@
 //
 //     python -c "import math; x=[1.,2.,3.]; l=math.log(sum(math.exp(v) for v in x)); p=[math.exp(v-l) for v in x]; print([1-3*q for q in p])"
 //     camel test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { log_softmax, sum } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9).

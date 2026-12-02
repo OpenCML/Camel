@@ -10,7 +10,7 @@
 // per-row sum, and no axis argument is needed.
 //
 //     camel showcase/c3-char-transformer/grow/stage5_lm_head.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam, adam_state } from nn
 import { exp, layer_norm, log, relu, softmax, sum, take, transpose } from tensor
 

@@ -5,7 +5,7 @@
  * pool (two chained axis means), linear 512->10. x[16,3,32,32].
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { weight, bench_input, run_benchmark, run_training, warm_count, step_count, log_step, log_final } from camel_bench
 import { get_env } from env
 import { conv2d, sgd, save_params } from nn

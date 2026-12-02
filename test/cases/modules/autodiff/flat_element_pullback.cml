@@ -15,7 +15,7 @@
  * instead of answering, because the gradient of one element was scattered into a rank-2 value's
  * shape at a position that means something else there.
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 func flat(xs: float[...], i: int) => float {
     return xs[i]

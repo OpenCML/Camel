@@ -15,7 +15,7 @@
  * of the wrong shape, or the slice is not the core's (`sum` would then be the module's reduction).
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <x: f32[...]>

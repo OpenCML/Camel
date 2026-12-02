@@ -19,7 +19,7 @@
  * The f32 line is the same gradient at f32's width and must keep its numbers.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { erf, sum } from tensor
 
 with <x: f64[...]>

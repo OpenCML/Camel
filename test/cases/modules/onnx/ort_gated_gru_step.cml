@@ -5,7 +5,7 @@
  * Driven by ort_gated_gru_step.py.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd, save_params } from nn
 import { sigmoid, tanh, reshape, shape, zeros, mean, abs, load_npy, save_npy } from tensor

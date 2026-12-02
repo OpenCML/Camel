@@ -31,7 +31,7 @@
 //
 //     python -c "import math; ..." (the same arithmetic, row 0 printed above)
 //     camel test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { softmax, sum } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9); the fixed weights make

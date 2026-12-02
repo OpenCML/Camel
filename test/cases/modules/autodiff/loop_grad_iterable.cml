@@ -7,7 +7,7 @@
  * per-round scatter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

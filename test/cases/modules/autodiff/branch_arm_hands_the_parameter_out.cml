@@ -15,7 +15,7 @@
  * line prints beside it.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, reshape } from tensor
 
 // The main case: the then arm hands out the parameter `w`, the else arm a computed constant.

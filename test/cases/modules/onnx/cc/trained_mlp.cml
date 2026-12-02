@@ -7,7 +7,7 @@
  * gives, because the captured tensors travel with the model.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { model, run, save } from onnx
 import { sum, tanh } from tensor

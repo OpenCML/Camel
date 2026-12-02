@@ -4,7 +4,7 @@
  * element does (design principles 9.9, 5.4). The first extent here is open, so nothing about the
  * step is statically known: the slice runs, and its value and its gradient are the slice's.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <x: f32[...]>

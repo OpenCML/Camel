@@ -19,7 +19,7 @@
 //     tanh stated library value = -0.05887932643095051  d = [0.18070663892364858, 0.07065082485316443]
 //
 //     camel test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, tanh } from tensor
 import { vjp } from vjp
 

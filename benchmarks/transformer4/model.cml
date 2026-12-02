@@ -5,7 +5,7 @@
  * FFN of width 512). Parameters of block i live under prefix b<i>_.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { weight, bench_input, run_benchmark, run_training, warm_count, step_count, log_step, log_final } from camel_bench
 import { get_env } from env
 import { sqrt } from math

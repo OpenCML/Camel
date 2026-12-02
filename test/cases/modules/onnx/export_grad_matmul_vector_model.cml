@@ -3,7 +3,7 @@
  * 12.05, the gradient of w [[1.591, -3.712], [-1.947, 4.542], [0.9953, -2.322]] and of v
  * [-0.1339, -5.774, 3.692]; NumPy and the exported model on ONNX Runtime agree.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 type P = { w: f32[...], v: f32[...] }

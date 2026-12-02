@@ -2,7 +2,7 @@
 // the differentiated parameter. An integer's derivative is zero by definition (design principles
 // 9.9), so the int state contributes nothing and the gradient is the one of the float state: the
 // doubling of `a`, 2 -- not a refusal.
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

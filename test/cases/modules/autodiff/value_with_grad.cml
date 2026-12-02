@@ -10,7 +10,7 @@
  *   prefix, so the bound's gradient is exactly 0 and the value is still 50.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func appended() => float {

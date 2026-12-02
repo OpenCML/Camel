@@ -17,7 +17,7 @@
 // from one where the lane's cotangent had been spread down the columns instead of along the row.
 //
 //     camel test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sum, take } from tensor
 import { vjp } from vjp
 

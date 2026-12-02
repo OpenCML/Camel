@@ -28,7 +28,7 @@
 // The library's leg of the same read prints the same array in `pick_at_forward_rule.cml`.
 //
 //     camel test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { pick_at } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9).

@@ -14,7 +14,7 @@
 // the rule the build refuses with "no derivative rule for operator
 // ':tangent/scatter_slice_arr'" (exit 1).
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

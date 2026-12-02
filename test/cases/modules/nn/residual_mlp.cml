@@ -3,7 +3,7 @@
  * struct of the same shape, and sgd / adam map (model, gradient) to the updated model.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { OptimizerState, sgd, adam, adam_state } from nn
 import { full, zeros, sum, tanh } from tensor
 

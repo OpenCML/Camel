@@ -7,7 +7,7 @@
  * read from the working directory, the native values are saved there, and the step is exported
  * when ONNX_OUT is set.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { load_npy, reshape, save_npy, sum, tanh } from tensor

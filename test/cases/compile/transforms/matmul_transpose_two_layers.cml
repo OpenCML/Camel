@@ -14,7 +14,7 @@
 // difference over a trilinear function is of the order of the step squared, far inside the 1e-6 bound).
 //
 //     camel test/cases/compile/transforms/matmul_transpose_two_layers.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { matmul, sum } from tensor
 import { vjp } from vjp

@@ -6,7 +6,7 @@
  * state, and the collection costs a constant number of blocks, not one copy per round
  * (`std::mem::blocks()`, 10.5).
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func sum_losses(n: int) => float {

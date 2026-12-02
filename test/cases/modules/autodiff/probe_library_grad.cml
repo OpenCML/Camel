@@ -16,7 +16,7 @@
  * missing `vjp` as the only reason for this program to fail.
  */
 
-import { grad, with_grad, vjp } from autodiff
+import { grad, with_grad, vjp } from vjp
 
 with <w: f32>
 func f(x: f32) => f32 {

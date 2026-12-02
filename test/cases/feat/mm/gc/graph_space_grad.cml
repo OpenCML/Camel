@@ -5,7 +5,7 @@
  * Run: camel graph_space_grad.cml std::nvm   (no std::macro: grad is built when it is called)
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func sq(x: float) => float {
     return x * x

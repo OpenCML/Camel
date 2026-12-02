@@ -2,7 +2,7 @@
 // `vjp_div_neg` group, and std::nvm runs it at the tail. A node step must not stop at the members
 // (they do not execute) and must stop at the tail, where the group runs (35_debugger.md, 2).
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sum, zeros } from tensor
 
 type Model = { w: f32[...] }

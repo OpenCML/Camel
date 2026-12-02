@@ -15,7 +15,7 @@
 // with "no derivative rule"), when the scatter places the gradient at the wrong position
 // (subscript_d, reversed_d, stepped_d become nonzero), when a slice of a slice shifts it
 // (roundtrip_d), or when the rule returns zeros (nonzero=0.0).
-import { grad } from autodiff
+import { grad } from vjp
 
 with <xs: float[]>
 func subscript() => float {

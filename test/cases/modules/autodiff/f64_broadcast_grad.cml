@@ -41,7 +41,7 @@
  * becomes the column sum, or the p0 gradient the row broadcast of p0).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, reshape, sum } from tensor
 
 type M = {

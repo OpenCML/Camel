@@ -11,7 +11,7 @@
 // cuts a gradient, and which transform walks the graph is not supposed to change what a cut is.
 //
 //     camel test/cases/compile/transforms/stop_gradient_gradient_through_the_engine.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { stop_gradient } from laws
 
 /// The differentiated value is the `with` parameter, and the body hands it to `stop_gradient`.

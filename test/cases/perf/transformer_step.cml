@@ -9,7 +9,7 @@
  *   camel transformer_step.cml --arg steps=20 --arg lr=0.01 std::profile std::nvm
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam, adam_state, softmax_cross_entropy } from nn
 import { mean, relu, softmax, sqrt, sum, transpose, zeros } from tensor
 import { now } from time

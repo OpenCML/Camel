@@ -4,7 +4,7 @@
 // mean is 1/n per element, so its sum is 1.0 (design principles 9.9, 5.4). The mean of an f32
 // tensor answers f32 (the element type, not the f64 the accumulator holds), so the caller asks for
 // the f64 it prints.
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 import tensor_definitions
 

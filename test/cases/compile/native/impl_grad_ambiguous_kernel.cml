@@ -4,7 +4,7 @@
  * cannot differentiate it (design principles 10.4): a kernel implements one function.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 #op(':op/div_d')
 func div_kernel(a: float, b: float) => float

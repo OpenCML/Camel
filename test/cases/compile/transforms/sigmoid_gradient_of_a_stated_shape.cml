@@ -22,7 +22,7 @@
 //     sigmoid stated library value = 1.3807970779778822  d = [0.25, 0.10499358540350662]
 //
 //     camel test/cases/compile/transforms/sigmoid_gradient_of_a_stated_shape.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sigmoid, sum } from tensor
 import { vjp } from vjp
 

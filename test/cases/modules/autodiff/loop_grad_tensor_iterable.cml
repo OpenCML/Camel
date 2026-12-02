@@ -34,7 +34,7 @@
  * `nan`/garbage in `d` instead of the row of ones.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <w: f32[2, 3]>

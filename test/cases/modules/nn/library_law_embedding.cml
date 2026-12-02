@@ -10,7 +10,7 @@
 //
 //     camel test/cases/modules/nn/library_law_embedding.cml
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { embedding } from nn
 import rulesets.jvp
 import { sum } from tensor

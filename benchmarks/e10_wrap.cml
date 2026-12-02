@@ -3,7 +3,7 @@
  * the statically-resolvable form of second-order differentiation.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { relu, mean, reshape } from tensor
 
 func branchy(x: float) => float {

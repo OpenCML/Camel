@@ -11,7 +11,7 @@
 // differ in the last bit of a value the operator only ever flips the sign of.
 //
 //     camel test/cases/compile/transforms/neg_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sum } from tensor
 import { vjp } from vjp
 

@@ -6,7 +6,7 @@
 // 30 it fails after one round (30 -> 60), at 5 after three (5 -> 10 -> 25 -> 80), and at 3 the array
 // ends first (3 -> 6 -> 15 -> 48 -> 195), so both ways a round count is decided are read. Each stop
 // is at least 2 away from the threshold, so central differences are valid.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 
 with <x: float>

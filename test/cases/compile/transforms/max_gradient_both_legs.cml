@@ -16,7 +16,7 @@
 // linear half is a `where` over the tangent and a `sum_stated`, both of which already have laws.
 //
 //     camel test/cases/compile/transforms/max_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, max, sum } from tensor
 import { vjp } from vjp
 

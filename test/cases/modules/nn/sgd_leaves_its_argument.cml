@@ -13,7 +13,7 @@
  * into the parameter, `p.weight` prints the updated value, and the program has lost its argument.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sgd } from nn
 import { ones, sum, zeros } from tensor
 

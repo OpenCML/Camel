@@ -4,7 +4,7 @@
 //
 //     camel showcase/c3-char-transformer/grow/grad_first_step_stage4.cml
 //     python showcase/c3-char-transformer/baseline/grad_first_step.py --stage 4 --engine engine.txt
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { layer_norm, relu, softmax, sum, take, transpose } from tensor
 
 type Model = {

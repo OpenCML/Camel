@@ -8,7 +8,7 @@
  * pass, and reading a counter after the call reads the version it handed on.
  */
 import state
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 let calls = state::ref::<int>(0)
 let total = state::ref::<int>(0)

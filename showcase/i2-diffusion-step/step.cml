@@ -25,7 +25,7 @@
 //   camel showcase/i2-diffusion-step/step.cml --arg seed=7 --arg steps=3
 //   camel showcase/i2-diffusion-step/step.cml --arg seed=7 --arg steps=3 std::prl
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sqrt } from math
 import { adam, adam_state } from nn
 import { fold, key, normal } from random

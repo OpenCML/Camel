@@ -6,7 +6,7 @@
 // Each parameter's gradient is a [2, 1] tensor; the six numbers are read out one at a time by
 // multiplying with a selector, because a program cannot index a tensor at a constant here (that
 // absence is one of the walls in WALLS.cn.md).
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { softmax, sum, transpose } from tensor
 
 type Head = {

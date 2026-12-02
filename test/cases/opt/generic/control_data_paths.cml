@@ -4,7 +4,7 @@
  * differentiated value is the first `with` parameter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func sq(x: float) => float {
     return x * x

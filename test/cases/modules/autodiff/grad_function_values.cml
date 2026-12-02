@@ -8,7 +8,7 @@
  * gradient reaches the parameter through the capture. The printed gradients were checked
  * against central finite differences in float64 (grad_function_values_reference.py).
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 func make(s: float) => (t: f32[...]) => f32[...] {

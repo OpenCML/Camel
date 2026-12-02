@@ -1,7 +1,7 @@
 // A `loop` whose value has no tangent cannot carry a gradient. When it reads a value that
 // depends on a differentiated parameter, that is refused at the loop instead of being skipped:
 // the loop's value would drop the contribution without any sign of it (design principles 9.9).
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

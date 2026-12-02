@@ -4,7 +4,7 @@
  * `(x, axis)`. The input is computed from the entry argument, so nothing is folded; the gradient
  * goes through both operators.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <x: f32[...]>

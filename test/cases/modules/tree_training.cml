@@ -1,4 +1,4 @@
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, zeros, sum, abs } from tensor
 import { Device, upload, download, run_preferred_resident } from tiles
 import { tree_map, tree_reduce, tree_unzip } from tree

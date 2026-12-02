@@ -27,7 +27,7 @@
  *   * `minimum` is `maximum`'s mask flipped (`tensor:le`), on numbers where the two disagree at the
  *     same lane.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, log, maximum, minimum, sum } from tensor
 import { vjp } from vjp
 

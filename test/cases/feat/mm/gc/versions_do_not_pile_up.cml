@@ -17,7 +17,7 @@
  * live set is read at many points inside the loop rather than once at exit.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 
 with <x: float>
 func h() => float {

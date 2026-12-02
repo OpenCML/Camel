@@ -1,7 +1,7 @@
 // Layout pullbacks use a concrete shape query and the inverse of a nontrivial permutation.
 // The differentiated tensor is the first `with` parameter; the derivative wrappers keep the
 // ordinary signature that tiles::source and tiles::run specialize on.
-import { grad } from autodiff
+import { grad } from vjp
 import { exit } from process
 import { reshape, permute, sum, abs } from tensor
 import { source, run_preferred_resident, download } from tiles

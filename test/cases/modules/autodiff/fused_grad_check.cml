@@ -6,7 +6,7 @@
  * (f(x + h v) - f(x - h v)) / 2h; the weights and bias receive gradients through w_of and b_of.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, relu } from tensor
 
 func check(

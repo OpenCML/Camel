@@ -9,7 +9,7 @@
 // comparison has to stand.
 //
 //     camel test/cases/compile/transforms/pow_cube_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 
 /// The differentiated value is the `with` parameter: the body is a cube of it and nothing else.
 with <w: float>

@@ -2,7 +2,7 @@
  * Refused: the variable is read in a function the differentiated function calls. What the
  * variable holds when the callee runs is not known there.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[...] }

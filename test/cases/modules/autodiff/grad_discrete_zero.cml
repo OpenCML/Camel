@@ -9,7 +9,7 @@
  *
  * Red when: `grad` refuses the function, or answers a gradient of another type or a non-zero one.
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func side(a: float) => bool {

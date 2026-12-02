@@ -3,7 +3,7 @@
 // reached. One loss per operator, and the library's number against the engine's, so a law that is
 // reached is also a law that answers the right thing.
 
-import { grad } from autodiff
+import { grad } from vjp
 import { avg_pool2d, max_pool2d } from nn
 import { abs, reshape, sum, tanh } from tensor
 import { vjp } from vjp

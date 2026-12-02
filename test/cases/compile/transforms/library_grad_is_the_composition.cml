@@ -16,7 +16,7 @@
 // tangent pair; `sum` over an array, `softmax<1>` and `mean` at an axis stop the transpose), and the
 // library's `grad` is declared for `(x: float) => float` only. Those four places are met in the order
 // they are listed.
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { abs } from math
 import { vjp } from vjp
 

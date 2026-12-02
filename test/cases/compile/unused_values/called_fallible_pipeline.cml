@@ -1,7 +1,7 @@
 // Calling the fallible result of loss->cse->with_grad without handling its error: the pinned
 // compiler aborts (invariant in Builder::visitLinkNode) instead of giving a diagnostic.
 // intro_pipeline.cml is the handled form, which runs.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { cse } from opt
 
 with <w: float>

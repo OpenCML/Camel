@@ -24,7 +24,7 @@
 //   * the correct `(ct * -0.5) * y^3`                          -> [-0.0625, -0.5, -4.0].
 //
 //     camel test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, rsqrt, sum } from tensor
 import { vjp } from vjp
 

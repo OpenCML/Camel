@@ -4,7 +4,7 @@
  * returns the updated Linear.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { ones, shape, sum, zeros } from tensor
 

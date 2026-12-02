@@ -24,7 +24,7 @@
  *     as the derivative, `3x`) answer `8.0` and `6.0` there.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, layer_norm, softmax, sum } from tensor
 import { vjp } from vjp
 

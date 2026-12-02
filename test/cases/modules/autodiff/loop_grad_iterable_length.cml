@@ -5,7 +5,7 @@
  * and 10. Nothing about either call is in the type: only `float[]` is.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f(n: int) => float {

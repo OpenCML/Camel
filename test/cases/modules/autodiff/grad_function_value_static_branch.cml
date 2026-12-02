@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 // Refused like any branch: the condition is a constant expression, but the graph grad sees

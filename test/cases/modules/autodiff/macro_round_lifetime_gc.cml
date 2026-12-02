@@ -1,7 +1,7 @@
 // Several custom VJP expansions retain function-valued macro results across rewrite rounds.
 // Every rule is used; the regression requires safepoint stress, without importing Tiles.
 // The differentiated tensor is the first `with` parameter of every loss.
-import { grad } from autodiff
+import { grad } from vjp
 import { vjp } from prelude
 import { reshape, shape, sum, zeros } from tensor
 

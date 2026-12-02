@@ -11,7 +11,7 @@
  *   f  = sum(h2)  df/ds = sum(h0 @ d0 @ (I + 2 d1 s)) + sum(h1 @ 2 d1)
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { abs } from math
 import { reshape, sum } from tensor
 

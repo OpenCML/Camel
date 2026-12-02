@@ -6,7 +6,7 @@
  *   plain call: value 1 sum(acc) 3
  *   with_grad: value 4 sum(acc) 4.5 grad 3
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[] }

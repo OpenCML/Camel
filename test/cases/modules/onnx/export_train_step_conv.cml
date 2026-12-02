@@ -5,7 +5,7 @@
  * feeding MaxUnpool — all standard opset-17 inference operators.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { conv2d, max_pool2d, sgd } from nn
 import { export_model } from onnx

@@ -20,7 +20,7 @@
 //
 // Every number is exact in binary floating point here (`== 0.0` over the differences, the reading
 // `neg_gradient_both_legs.cml` takes), so "equal" means equal.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import rulesets.jvp
 import { jvp } from transforms

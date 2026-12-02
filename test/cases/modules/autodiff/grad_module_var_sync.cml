@@ -12,7 +12,7 @@
  * four back ends, with and without `std::opt`, and under `std::macro` + `std::opt`.
  */
 import state
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 let calls = state::ref::<int>(0)
 

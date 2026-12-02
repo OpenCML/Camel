@@ -1,5 +1,5 @@
 /** Forward values directly; transfer other waits to consumers and preserve effect order. */
-import { grad } from autodiff
+import { grad } from vjp
 import { seed, rand } from random
 
 with <x: float>

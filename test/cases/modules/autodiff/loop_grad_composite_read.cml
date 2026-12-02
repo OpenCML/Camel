@@ -9,7 +9,7 @@
  * outside the loop: the gradient of `xs[1] + xs[2]` is 2.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 with <w: float>
 func pair(n: int) => float {

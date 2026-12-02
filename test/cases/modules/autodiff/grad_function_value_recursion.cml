@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 
 // A recursive function that passes a function value on. The value is followed into the
 // function once; the recursive call is not followed again.

@@ -2,7 +2,7 @@
  * Refused: the variable is read after a call of the differentiated function that receives it
  * and may write it (`push` stores a value that depends on the parameter).
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[] }

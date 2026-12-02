@@ -10,8 +10,8 @@
  * answers can be read off as text: a scalar 1.0 beside an array [1.0, 1.0].
  */
 import rulesets.jvp
-import { with_grad } from autodiff
-import { grad } from autodiff
+import { with_grad } from vjp
+import { grad } from vjp
 import { max, min, abs } from math
 import { maximum, minimum, sum } from tensor
 

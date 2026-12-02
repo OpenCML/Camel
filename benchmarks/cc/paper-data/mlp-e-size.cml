@@ -32,7 +32,7 @@
  * has no reading from this program; the meta page beside this file records the refusal.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { mean, ones, relu, zeros } from tensor
 import { timed } from time

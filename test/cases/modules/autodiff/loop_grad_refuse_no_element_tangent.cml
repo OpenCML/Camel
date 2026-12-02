@@ -6,7 +6,7 @@
  * where the array is written; it is not a silent zero.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

@@ -3,7 +3,7 @@
  * tensor_grad_check.cml for the method).
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { conv2d, max_pool2d, avg_pool2d, embedding, softmax_cross_entropy } from nn
 import { next_key, seed, uniform } from random
 import { sum, reshape, tanh } from tensor

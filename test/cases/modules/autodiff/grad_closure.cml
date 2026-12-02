@@ -5,7 +5,7 @@
  * the captured values as arguments; gradients flow into captures that depend on the parameter.
  * The printed gradients were checked against central finite differences (float64).
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 // 1. the reproducer: a let-bound lambda capturing a value computed from the parameter

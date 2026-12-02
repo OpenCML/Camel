@@ -8,7 +8,7 @@
  * differentiated function is read there" -- and the repair that diagnostic named was to bind the
  * value with `let`, which is what the compiler now builds for this local.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[...] }

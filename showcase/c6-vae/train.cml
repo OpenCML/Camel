@@ -11,7 +11,7 @@
 //         --arg lr=0.005 --arg log_every=20 --arg threads=1 std::macro std::nvm
 
 // == imports ==
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam, adam_state } from nn
 import { exp, load_npy, mean, numel, relu, set_num_threads, shape, sum } from tensor
 import { now } from time

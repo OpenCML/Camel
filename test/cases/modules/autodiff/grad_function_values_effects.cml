@@ -5,7 +5,7 @@
  * against central finite differences in float64 (grad_function_values_reference.py, suite
  * "effects"), and every print must still happen once, in order, before the gradient is printed.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 func make(s: float) => (t: f32[...]) => f32[...] sync {

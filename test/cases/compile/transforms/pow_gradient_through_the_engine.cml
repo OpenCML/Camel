@@ -22,7 +22,7 @@
 // repeats it.
 //
 //     camel test/cases/compile/transforms/pow_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 
 /// The differentiated value is the `with` parameter: the body is a power of it and nothing else.
 with <w: float>

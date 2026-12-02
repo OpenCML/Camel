@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 // Refused: the function called is read from a tuple.

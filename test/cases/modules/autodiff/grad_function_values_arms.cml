@@ -7,7 +7,7 @@
  * were checked against central finite differences in float64
  * (grad_function_values_reference.py, suite "arms").
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, tanh } from tensor
 
 with <p: f32[...]>

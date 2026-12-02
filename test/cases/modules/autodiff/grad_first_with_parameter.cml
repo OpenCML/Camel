@@ -39,7 +39,7 @@
  * `2026-11-03-when-a-lambda-ends-with-a-with-call-what-does-split-cut.cn.md`.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { reshape, sum } from tensor
 
 // d/dx (x*y + x) = y + 1.

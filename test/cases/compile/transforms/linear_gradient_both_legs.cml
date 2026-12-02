@@ -20,7 +20,7 @@
 // bias's own adjoint (`d/db = ct`, a spread the addition's law already answers) yet.
 //
 //     camel test/cases/compile/transforms/linear_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, linear, sum } from tensor
 import { vjp } from vjp
 

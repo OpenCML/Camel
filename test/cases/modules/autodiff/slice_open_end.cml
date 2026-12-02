@@ -11,7 +11,7 @@
  * total.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <x: f32[...]>

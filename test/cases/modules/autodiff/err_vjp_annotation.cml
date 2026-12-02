@@ -2,7 +2,7 @@
  * The removed `@vjp<rule>` decorator: reported at the annotation, pointing at `#vjp(rule)`.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func rule(x: float, dy: float) => float {
     return dy

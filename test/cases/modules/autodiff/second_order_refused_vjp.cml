@@ -39,7 +39,7 @@
 // autodiff module over a static function and is built while the rewrite runs:
 // `second_order_nest.cml` (12 from the nest), `second_order.cml` (12 from the named form).
 
-import { grad } from autodiff
+import { grad } from vjp
 import { vjp } from vjp
 
 func cube(x: float) => float {

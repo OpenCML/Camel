@@ -1,6 +1,6 @@
 // The old name `value_and_grad` was deleted outright when it became `with_grad`: it is an
 // ordinary unresolved reference, not an alias and not a "retired, use with_grad" diagnostic.
-import { grad } from autodiff
+import { grad } from vjp
 
 func main() sync {
     let vg = value_and_grad(2.0)

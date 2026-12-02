@@ -10,7 +10,7 @@
 //
 //     camel test/cases/modules/nn/library_law_avg_pool2d.cml
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { avg_pool2d } from nn
 import rulesets.jvp
 import { sum } from tensor

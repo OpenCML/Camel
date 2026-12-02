@@ -7,7 +7,7 @@
  *   with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0
  *   pair: 3.0 2.0
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[] }

@@ -6,7 +6,7 @@
  *   with_grad: value 2 cnt 2
  *   with_grad: value 3 cnt 3
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type P = { p0: f64[...] }

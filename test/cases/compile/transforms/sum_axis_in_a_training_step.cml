@@ -34,7 +34,7 @@
 // everywhere would give, matches none of them.
 //
 //     camel test/cases/compile/transforms/sum_axis_in_a_training_step.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import rulesets.jvp
 import { relu, sum } from tensor
 import { jvp } from transforms

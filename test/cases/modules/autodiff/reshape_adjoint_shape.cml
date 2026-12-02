@@ -21,7 +21,7 @@
  * Run as `camel reshape_adjoint_shape.cml std::macro std::nvm` or `... std::macro std::jgir`.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <w: float[]>

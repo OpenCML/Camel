@@ -7,7 +7,7 @@
  * Both used to yield a gradient of 0 without any error.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func scale(k: int, a: float, h: float) => float {
     return h * a * float(k)

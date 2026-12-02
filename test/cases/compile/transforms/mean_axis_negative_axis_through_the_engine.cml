@@ -23,7 +23,7 @@
 // was the defect, not the law.
 //
 //     camel test/cases/compile/transforms/mean_axis_negative_axis_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { mean, sum } from tensor
 
 /// The last axis, written as `-1`.

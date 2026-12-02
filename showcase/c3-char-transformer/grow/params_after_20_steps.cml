@@ -6,7 +6,7 @@
 // too -- which is what "the small Transformer is training" actually claims.
 //
 //     camel showcase/c3-char-transformer/grow/params_after_20_steps.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam, adam_state } from nn
 import { layer_norm, softmax, sum, transpose } from tensor
 

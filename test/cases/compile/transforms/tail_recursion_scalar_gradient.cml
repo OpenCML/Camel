@@ -7,7 +7,7 @@
 // fixes the round count; the function is read at depth 0, 1, 3 and 5. The weight is an ordinary
 // parameter of the recursive function: the entry function `f` hands it over as the `with` value the
 // engine and `grad` differentiate.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 
 func go(x: float, i: int, n: int, v: float) => float {

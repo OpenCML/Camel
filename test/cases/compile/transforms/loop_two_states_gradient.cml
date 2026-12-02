@@ -7,7 +7,7 @@
 // `m` is a data value, and the function is read at m = 0, 1, 3 and 5 rounds at x = 0.5 (the state
 // stays small, so the rounds do not blow the derivative up and the central difference stays
 // accurate to better than 1e-6).
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 
 with <x: float>

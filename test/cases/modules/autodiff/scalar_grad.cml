@@ -6,7 +6,7 @@
  * parameters are data and stay constant.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { stop_gradient } from laws
 
 func sq(x: float) => float {

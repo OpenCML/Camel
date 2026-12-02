@@ -24,7 +24,7 @@
  * tangent has the element type of the parameter it belongs to.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { to_array } from bytes
 import { adam as native_adam, adam_state, sgd as native_sgd } from nn
 import { adam, constant, init, update } from optim

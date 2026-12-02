@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 import { zeros, sum, abs } from tensor
 
 type Pair = { a: f32[...], b: f32[...] }

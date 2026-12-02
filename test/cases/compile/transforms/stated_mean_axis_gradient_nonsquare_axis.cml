@@ -16,7 +16,7 @@
 //                                    0.3333333333333333]]
 //
 //     camel test/cases/compile/transforms/stated_mean_axis_gradient_nonsquare_axis.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, mean, sum, take } from tensor
 import { vjp } from vjp
 

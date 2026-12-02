@@ -13,7 +13,7 @@
  * Run by the plan with `std::nvm` (grad built at run time) and with `std::macro std::nvm` (grad
  * expanded at compile time).
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, slice, sum } from tensor
 
 type P = { w: float[4] }

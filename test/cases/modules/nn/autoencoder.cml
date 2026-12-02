@@ -4,7 +4,7 @@
  * loop repeats the step.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { sgd } from nn
 import { full, shape, sigmoid, sum, zeros } from tensor
 

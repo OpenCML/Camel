@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 import { sin } from math
 
 // math:sin has no derivative rule, so std::macro cannot expand `grad(f)`: a run-time fault at

@@ -3,7 +3,7 @@
 //   f(a) = 2*a, g(a) = f(a)*a = 2a^2, g2(a) = g(a)*a = 2a^3, g3(a) = g2(a)*a = 2a^4
 //
 // g3'(a) = 8a^3, so at a = 2: g3 = 32 and g3' = 64.
-import { grad } from autodiff
+import { grad } from vjp
 
 with <a: float>
 func f() => float {

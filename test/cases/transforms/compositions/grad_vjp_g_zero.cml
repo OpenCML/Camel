@@ -25,7 +25,7 @@
  */
 
 import { sum } from array
-import { grad } from autodiff
+import { grad } from vjp
 import { vjp } from vjp
 
 func g(v: f32[4]) => f32 {

@@ -22,7 +22,7 @@
 //
 //     camel test/cases/compile/transforms/first_step_library.cml
 //     D:\Projects\CamelTest\.venv\Scripts\python.exe D:\Temp\s2-first-step-torch.py
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { abs, max } from math
 import { vjp } from vjp
 

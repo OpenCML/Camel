@@ -6,7 +6,7 @@
  * function only arrives as a parameter (of_param), every function.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <x: float>
 func leaky() => float {

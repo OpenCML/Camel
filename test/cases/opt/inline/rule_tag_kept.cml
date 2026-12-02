@@ -15,7 +15,7 @@
 //     tag still finds it. Both sides must print the same bytes.
 
 import { declaration_tags, graph_of, tag_name } from graph
-import { grad } from autodiff
+import { grad } from vjp
 import { vjp } from prelude
 
 func scale_rule(x: float, dy: float) => float {

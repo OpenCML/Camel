@@ -9,7 +9,7 @@
  * library's `vjp` and the central difference along a direction with a different weight at every
  * position are compared.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, gelu, sum } from tensor
 import { vjp } from vjp
 

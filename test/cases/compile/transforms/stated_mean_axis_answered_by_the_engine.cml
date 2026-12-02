@@ -29,7 +29,7 @@
 // with no matching signature. Both legs still read a quarter per position -- the mean is the same
 // mean -- and the value both reach is 2.5.
 ////     camel test/cases/compile/transforms/stated_mean_axis_answered_by_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { mean, mean_axis_stated, sum } from tensor
 import { vjp } from vjp
 

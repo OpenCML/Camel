@@ -11,7 +11,7 @@
  * (`tensor::fuse safe_fp=true`) makes both gradients canonical, so the same program prints 0.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { next_key, normal, seed } from random
 import { abs, linear, max, sum } from tensor
 

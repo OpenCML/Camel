@@ -8,7 +8,7 @@
  * with the native run of the same step (ort_gated_gru_step.cml holds the same functions).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd } from nn
 import { export_model } from onnx

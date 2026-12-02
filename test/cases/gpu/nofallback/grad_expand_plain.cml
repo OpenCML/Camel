@@ -16,7 +16,7 @@
  * prints the gradient, so the refusal is the pass's rewrite and not the operator's own answer.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, reshape, sum } from tensor
 
 type M = {

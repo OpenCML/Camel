@@ -5,7 +5,7 @@
  * the gradient matters.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { next_key, seed, uniform } from random
 import { sum, mean, max, min, exp, log, sqrt, rsqrt, sigmoid, tanh, relu, gelu, erf, abs, maximum, minimum, where, softmax, log_softmax, layer_norm, matmul, linear, transpose, reshape, unsqueeze, permute, concat, dim } from tensor
 

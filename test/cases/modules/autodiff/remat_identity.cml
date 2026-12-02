@@ -13,7 +13,7 @@
  * make both partial derivatives readable at one point.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { remat } from transforms
 
 with <y: float>

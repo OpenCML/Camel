@@ -5,7 +5,7 @@
  * `string` member is refused, and the diagnostic names that member, by position, so the
  * message says which member stands in the way.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum } from tensor
 
 with <m: (f32[...], string)>

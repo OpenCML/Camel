@@ -12,7 +12,7 @@
 // take the whole cotangent -- not half of it, and not the first one alone.
 //
 //     camel test/cases/compile/transforms/min_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, min, sum } from tensor
 import { vjp } from vjp
 

@@ -6,7 +6,7 @@
  * Used where the point is what the stage does with the graph it receives -- here, that a translation
  * pass does not expand the macros the graph still contains.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { relu, mean, reshape } from tensor
 import { export_model } from onnx

@@ -10,7 +10,7 @@
  * model opens and runs; ort_grad_matmul_batched.py checks the values against NumPy.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { reshape, sum } from tensor

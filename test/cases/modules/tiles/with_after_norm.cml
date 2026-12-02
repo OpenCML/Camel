@@ -5,7 +5,7 @@
  * plan of the same derivative written the old way, and the value is the all-ones gradient of the
  * sum of the columns.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { reshape, sum, abs } from tensor
 import { inspect } from tiles
 

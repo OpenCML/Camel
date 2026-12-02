@@ -19,7 +19,7 @@
  *                graph carries the moments and the step count as extra I/O
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { stop_gradient } from laws
 import { weight, bench_input } from camel_bench
 import { get_env } from env

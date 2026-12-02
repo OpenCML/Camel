@@ -4,7 +4,7 @@
  * `with` parameter.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func risky(x: float) => float {
     return 6.0 / x

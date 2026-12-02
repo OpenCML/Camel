@@ -12,7 +12,7 @@
 // bias, which is the loss of a layer.
 //
 //     camel test/cases/compile/transforms/open_shape_products_gradient.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { matmul, mean, reshape, sum } from tensor
 import { vjp } from vjp

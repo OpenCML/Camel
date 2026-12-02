@@ -24,7 +24,7 @@
 //   * the correct `ct / x`                              -> [1.0, 0.5, 0.25].
 //
 //     camel test/cases/compile/transforms/log_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, log, sum } from tensor
 import { vjp } from vjp
 

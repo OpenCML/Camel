@@ -20,7 +20,7 @@
 // Run:
 //   camel showcase/d4-mcts/selfplay.cml
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam, adam_state } from nn
 import { Key, choice, fold, key, normal } from random
 import { relu, reshape, sum } from tensor

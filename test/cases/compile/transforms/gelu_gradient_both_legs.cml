@@ -32,7 +32,7 @@
 // parameter whose shape the type states is answered from the type, so the law is the whole law.
 //
 //     camel test/cases/compile/transforms/gelu_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, gelu, sum } from tensor
 import { vjp } from vjp
 

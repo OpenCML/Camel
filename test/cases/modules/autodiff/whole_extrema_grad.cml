@@ -11,7 +11,7 @@
  * A tie shares the gradient the way the axis form does: `strict_eq` selects both equal elements, so
  * each of them receives the cotangent in full.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { max, min } from tensor
 
 with <w: float>

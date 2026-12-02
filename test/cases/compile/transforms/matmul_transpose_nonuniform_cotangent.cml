@@ -10,7 +10,7 @@
 // to rounding and the check does not depend on a step size.
 //
 //     camel test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs } from math
 import { matmul, sum } from tensor
 import { vjp } from vjp

@@ -11,7 +11,7 @@
  * `test/cases/compile/array_shape/open_rank_reads_its_elements.cml` is the same defect read from
  * the language surface.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 
 // 1 element, slope 1.

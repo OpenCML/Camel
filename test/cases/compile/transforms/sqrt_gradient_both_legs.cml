@@ -26,7 +26,7 @@
 //   * the correct `(ct * 0.5) / sqrt(x)`                    -> [0.25, 0.3333333333333333, 1.0].
 //
 //     camel test/cases/compile/transforms/sqrt_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sqrt, sum } from tensor
 import { vjp } from vjp
 

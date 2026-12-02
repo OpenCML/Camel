@@ -1,7 +1,7 @@
 // Views read only the core's maps; custom VJPs exercise legal noncanonical dy reshapes.
 // The differentiated tensor is the first `with` parameter; the derivative wrappers keep the
 // ordinary signature that tiles::run and tiles::source specialize on.
-import { grad } from autodiff
+import { grad } from vjp
 import { get_env } from env
 import { vjp } from prelude
 import { load_npy, save_npy, reshape, permute, sum, zeros } from tensor

@@ -3,7 +3,7 @@
 // writes in its linear half. As in `probe_max_reverse`, a fault on the way becomes an error value at
 // the `attempt` boundary, and the probe prints which of the two happened.
 
-import { grad } from autodiff
+import { grad } from vjp
 import { avg_pool2d } from nn
 import { abs, reshape, sum, tanh } from tensor
 import { vjp } from vjp

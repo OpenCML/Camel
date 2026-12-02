@@ -17,7 +17,7 @@
 // compared element by element in the library case; this one only pins the engine's answer.
 //
 //     camel test/cases/compile/transforms/relu_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { relu, sum } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9): one array, masked.

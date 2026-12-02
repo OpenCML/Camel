@@ -40,7 +40,7 @@
 // the extent in the declaration were the answer, the twin operators would have no reason to exist.
 //
 //     camel test/cases/compile/transforms/matmul_transpose_vector_lhs_stated_extent.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, max } from math
 import { matmul, sum } from tensor
 import { vjp } from vjp

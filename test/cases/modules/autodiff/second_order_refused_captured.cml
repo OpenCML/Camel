@@ -15,7 +15,7 @@
 // That is the writing this refusal asks for: name the function, or write the transform inside the
 // body being differentiated.
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <x: float>
 func cube() => float {

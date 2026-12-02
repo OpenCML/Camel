@@ -4,7 +4,7 @@
  * outputs of the model (`p_w`, `p_b` in, `output_1_w`, `output_1_b` out).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { tanh, mean } from tensor
 

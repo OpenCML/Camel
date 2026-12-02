@@ -1,5 +1,5 @@
 /** Refused: the function has no `with` parameter, and grad differentiates the first `with` parameter (9.9). */
-import { grad } from autodiff
+import { grad } from vjp
 
 func ordinary(x: float) => float {
     return x * x

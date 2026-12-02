@@ -21,7 +21,7 @@
  * it. The values are the operators' either way: the table is what this program is for.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sum, zeros } from tensor
 
 type W = { w: f32[...] }

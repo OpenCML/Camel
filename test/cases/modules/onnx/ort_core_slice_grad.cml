@@ -9,7 +9,7 @@
  *
  * The gradient Camel prints is checked against ONNX Runtime by ort_core_slice_grad.py.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { Tensor, reshape, sum } from tensor

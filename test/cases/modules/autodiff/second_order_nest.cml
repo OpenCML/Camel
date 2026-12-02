@@ -12,7 +12,7 @@
 // to plan for. The two shapes that are refused are in `second_order_refused_captured.cml` and
 // `second_order_refused_vjp.cml`: there the inner transform is reached as a *function value*.
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <x: float>
 func cube() => float {

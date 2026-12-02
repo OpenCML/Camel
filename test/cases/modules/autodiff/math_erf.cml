@@ -1,6 +1,6 @@
 // Scalar erf and erfc pullbacks: 2 / sqrt(pi) * exp(-x * x) at 0.5 (0.878783), negated for erfc.
 // The differentiated value is the first `with` parameter.
-import { grad } from autodiff
+import { grad } from vjp
 import { erf, erfc, round } from math
 
 with <x: float>

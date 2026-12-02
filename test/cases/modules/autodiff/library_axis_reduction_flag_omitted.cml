@@ -10,7 +10,7 @@
  * hands back is not uniform: a law that spread a constant, or spread along the wrong axis, is a
  * different array.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, max, mean, min, sum } from tensor
 import { vjp } from vjp
 

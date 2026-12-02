@@ -9,7 +9,7 @@
 // Red when the operator-record branch of the derivation is removed: the wrapper graph then
 // reports `false` in `macro` -- the key is still printed, one entry per graph -- and any
 // derivation that answered `true` for every graph is red on the root graph's entry beside it.
-import { grad } from autodiff
+import { grad } from vjp
 
 with <xs: float[]>
 func weighted() => float {

@@ -32,7 +32,7 @@
  * bit for bit: a libm's last ulp is not this case's subject.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { to_array } from bytes
 import { reshape, sum, gelu, erf, erfc, layer_norm, to_bytes } from tensor
 

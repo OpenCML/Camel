@@ -6,7 +6,7 @@
 //   - this holds for a struct array as well as for a numeric one, because the tangent of an
 //     array is the array of the elements' tangents.
 // The differentiated value is the first `with` parameter in each function.
-import { grad } from autodiff
+import { grad } from vjp
 
 type P = { x: float, y: float }
 

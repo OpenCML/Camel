@@ -5,7 +5,7 @@
  * every round, and the refusal names that instead of saying "no lowering at this opset", which
  * would send the reader after a lowering that cannot exist.
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { sum } from tensor

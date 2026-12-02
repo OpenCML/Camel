@@ -4,7 +4,7 @@
  * state keeps both values. Three rounds add 2·w each, so the gradient is 6.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 
 with <w: float>
 func f() => float {

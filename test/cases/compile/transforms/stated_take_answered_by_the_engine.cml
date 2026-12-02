@@ -19,7 +19,7 @@
 // legs and prints them side by side so the equality is a reading and not a citation.
 //
 //     camel test/cases/compile/transforms/stated_take_answered_by_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, take, take_stated } from tensor
 import { vjp } from vjp
 

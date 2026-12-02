@@ -23,7 +23,7 @@
  * must keep these numbers (the f32 kernel's bits are pinned shape by shape in gelu_grad_bits.cml).
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { gelu, sum } from tensor
 
 with <x: f64[...]>

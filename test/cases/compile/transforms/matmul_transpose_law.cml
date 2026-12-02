@@ -30,7 +30,7 @@
 // Every one of these is exact in binary floating point, so "equal" below means equal.
 //
 //     camel test/cases/compile/transforms/matmul_transpose_law.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, max } from math
 import { matmul, sum } from tensor
 import { vjp } from vjp

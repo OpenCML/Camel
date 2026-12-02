@@ -16,7 +16,7 @@
  * 3.0)` -- the value the body computes and the gradient the rule gives, on one run of the function.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { vjp } from prelude
 
 // A deliberately different rule, so the test can tell which derivative was used: 3 * dy.

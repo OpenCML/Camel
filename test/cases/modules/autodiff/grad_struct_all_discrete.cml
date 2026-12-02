@@ -11,7 +11,7 @@
  * struct of some other shape, and the value printed for each field is that field's zero.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 
 type Plain = { n: int, flag: bool }
 

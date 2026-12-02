@@ -13,7 +13,7 @@
  *
  * Run: camel test/cases/facts/a_gradient_value.cml
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <x: float>
 func square() => float {

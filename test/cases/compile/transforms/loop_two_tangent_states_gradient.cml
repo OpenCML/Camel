@@ -7,7 +7,7 @@
 // round (`a`, `b`), and a derivative that read the wrong round's member, or swapped the two
 // cotangents, is wrong at m = 2 and m = 3. The function is read at 0, 1, 2 and 3 rounds at
 // x = 0.4 (the products stay below 10, so the central difference is accurate to 1e-6).
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 
 with <x: float>

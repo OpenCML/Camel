@@ -6,7 +6,7 @@
  * profile's operator executions are compared with.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sum, zeros } from tensor
 
 type Model = { w: f32[...] }

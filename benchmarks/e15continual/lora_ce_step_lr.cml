@@ -14,7 +14,7 @@
  *   train_ce   run the fine-tune loop (CAMEL_FT_* protocol of lora_mlp.cml)
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { stop_gradient } from laws
 import { weight } from camel_bench
 import { get_env } from env

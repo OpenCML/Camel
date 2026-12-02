@@ -6,7 +6,7 @@
 // 1e-10); the operands hold negatives, ties and positives, and the seed is non-uniform.
 //
 //     camel test/cases/compile/transforms/f32_elementwise_gradient.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, maximum, minimum, relu, reshape, rsqrt, sqrt, sum } from tensor
 import { vjp } from vjp
 

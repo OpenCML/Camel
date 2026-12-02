@@ -6,7 +6,7 @@
  * the parameter -- has both. The gradient of w + w * (1 + 2 + 3) at 2 is 7.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

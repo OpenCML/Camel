@@ -7,7 +7,7 @@
  */
 import { get_env } from env
 import { model, save } from onnx
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sgd } from nn
 import { vjp } from prelude
 import { reshape, sum, tanh, where } from tensor

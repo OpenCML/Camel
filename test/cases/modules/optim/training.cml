@@ -17,7 +17,7 @@
  * implement yet, and `to_array` is today's one conversion from a range to the integers it names.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { adam as native_adam, adam_state, softmax_cross_entropy } from nn
 import { adam, cosine_decay, init, update } from optim
 import { abs, relu, reshape, sum } from tensor

@@ -5,7 +5,7 @@
  * 2.0 (the constant array sums to 3, so f(w) = (3 + w) * 2).
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func reduced() => float {

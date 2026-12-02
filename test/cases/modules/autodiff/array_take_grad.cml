@@ -10,7 +10,7 @@
 //   xs[[0, 2, 0]] = [x0, x2, x0] with weights 2, 3, 5 -> row0 = 2 + 5, row2 = 3
 //   xs[[4, 1]]    = [x4, x1]     with weights 2, 3    -> row4 = 2, row1 = 3
 //   (xs[[2, 0]])[[0, 1]] = [x2, x0] with weights 4, 7 -> row2 = 4, row0 = 7
-import { grad } from autodiff
+import { grad } from vjp
 
 with <xs: float[]>
 func repeated() => float {

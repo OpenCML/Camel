@@ -31,7 +31,7 @@
  * changes the value (the run with the pass prints another gradient than the run without it).
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, reshape, sum } from tensor
 
 type M = {

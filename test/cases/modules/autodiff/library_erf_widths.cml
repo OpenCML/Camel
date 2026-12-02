@@ -6,7 +6,7 @@
  * for argument types (f32[...], float[...], int[], int[])"). One law serves both widths now, and the
  * two legs agree bit for bit on each.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, erf, erfc, sum } from tensor
 import { vjp } from vjp
 

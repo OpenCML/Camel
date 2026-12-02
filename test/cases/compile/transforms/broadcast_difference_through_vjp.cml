@@ -25,7 +25,7 @@
 // The engine's leg is the second reading, taken through its own pullback (`with_grad`), which
 // reduces with `sum_to` at the operator that accumulated the gradient: the two legs must agree to
 // the last bit, and every number here is exact in binary floating point.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, max } from math
 import { numel, sum } from tensor
 import { vjp } from vjp

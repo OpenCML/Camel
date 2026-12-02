@@ -27,7 +27,7 @@
 // pair.
 //
 //     camel test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, tanh } from tensor
 
 /// The differentiated value is the `with` parameter (design principles 9.9).

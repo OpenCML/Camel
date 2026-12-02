@@ -15,7 +15,7 @@
 //
 //     camel showcase/c3-char-transformer/block_train.cml
 //     python showcase/c3-char-transformer/baseline/block_train.py
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { sqrt } from math
 import { softmax, sum, transpose } from tensor
 

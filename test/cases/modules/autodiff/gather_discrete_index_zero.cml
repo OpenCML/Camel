@@ -12,7 +12,7 @@
  * derivative is, and it is decided by `take`'s rule, not by the accumulator guessing from a type.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type Model = {

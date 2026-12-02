@@ -15,7 +15,7 @@
  * shape whose rounds are not numbers, and it is refused rather than run.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sum } from tensor
 
 with <rows: f32[][]>

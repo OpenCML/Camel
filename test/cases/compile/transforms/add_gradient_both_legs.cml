@@ -20,7 +20,7 @@
 // `[-3.0, -6.0, -10.0]`. The two legs must agree to the last bit -- `max_abs_diff ... {:.12e}` is
 // the reading `broadcast_difference_through_vjp.cml` takes -- and every number here is exact in
 // binary floating point.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, max } from math
 import { sum } from tensor
 import { vjp } from vjp

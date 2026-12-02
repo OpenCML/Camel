@@ -34,7 +34,7 @@
  * not the column sums of x, or the gradient of `x` loses the row of w.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { abs, reshape, sum } from tensor
 
 type M = {

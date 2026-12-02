@@ -6,7 +6,7 @@
  * all)". The loss mixes them with the parameter so the zero has to meet a live tangent:
  * `sum(x * x + zeros) * numel(x)` has the gradient `2 * x * numel(x)`.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, numel, sum, zeros } from tensor
 import { vjp } from vjp
 

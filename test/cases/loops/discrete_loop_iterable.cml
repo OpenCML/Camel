@@ -1,7 +1,7 @@
 // A `loop` iterating over an `int[]` computed from the differentiated parameter. The elements
 // are discrete, so their derivative is zero by definition (design principles 9.9): the sum of the
 // elements is a constant of the call, 6 at w = 2, and the gradient is 0 -- not a refusal.
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

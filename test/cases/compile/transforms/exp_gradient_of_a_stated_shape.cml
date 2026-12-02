@@ -18,7 +18,7 @@
 // program rather than between two cases.
 //
 //     camel test/cases/compile/transforms/exp_gradient_of_a_stated_shape.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { exp, sum } from tensor
 import { vjp } from vjp
 

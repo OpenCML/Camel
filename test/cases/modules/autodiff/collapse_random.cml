@@ -6,7 +6,7 @@
  *   camel collapse_random.cml std::macro std::opt std::nvm
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { seed, rand } from random
 
 func sq(x: float) => float {

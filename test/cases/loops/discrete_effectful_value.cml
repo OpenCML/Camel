@@ -2,7 +2,7 @@
 // computed from `x`, and `float(n)` reads it as a number. The call boundary hides where the
 // value came from, but an integer's derivative is zero by definition (design principles 9.9), so
 // `float(n)` is the constant 20 at x = 2 and the gradient is 20, not a refusal.
-import { grad } from autodiff
+import { grad } from vjp
 
 func side(x: float) => int sync {
     println('side')

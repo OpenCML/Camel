@@ -6,7 +6,7 @@
  * (plus one If for the branch value). Loss mean(y*y), one SGD step at lr 0.01.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd } from nn
 import { export_model } from onnx

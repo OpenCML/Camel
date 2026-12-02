@@ -31,7 +31,7 @@
 // step reads and does not differentiate.
 //
 //     camel test/cases/compile/transforms/first_step_tensor.cml
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { abs, max } from math
 import rulesets.jvp
 import { matmul, sum } from tensor

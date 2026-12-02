@@ -33,7 +33,7 @@
 // `transformer_step_gradient_through_the_library.cml`.
 //
 //     camel test/cases/compile/transforms/transformer_step_gradient.cml
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import rulesets.jvp
 import { matmul, mean, relu, softmax, sqrt, sum, transpose } from tensor
 import { jvp } from transforms

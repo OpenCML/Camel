@@ -8,7 +8,7 @@
  *   camel collapse_runtime.cml --arg x=2 std::macro std::opt std::nvm
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 func sq(x: float) => float {
     return x * x

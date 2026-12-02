@@ -19,7 +19,7 @@
 //              [0.0, 1.0, 0.0]]                            (column 1, both rows)
 //
 //     camel test/cases/compile/transforms/stated_sum_axis_gradient.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sum, take } from tensor
 import { vjp } from vjp
 

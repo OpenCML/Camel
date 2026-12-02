@@ -6,7 +6,7 @@
  * second-order graph normalizes like the first-order one.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { relu, mean, reshape } from tensor
 
 func branchy(x: float) => float {

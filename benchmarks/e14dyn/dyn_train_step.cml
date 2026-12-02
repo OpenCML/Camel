@@ -15,7 +15,7 @@
  *      LOSS ('mean' | 'summean', default 'summean').
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd, save_params } from nn
 import { export_model } from onnx

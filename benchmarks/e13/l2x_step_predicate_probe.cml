@@ -12,7 +12,7 @@
  * MODE=export WHAT=fwd  : export the loss (expected good, like all forwards)
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { sgd } from nn
 import { export_model } from onnx

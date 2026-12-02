@@ -3,7 +3,7 @@
  * input Camel prints the value 7.889 and the gradient [[1.278, 2.778], [3.833, 5.556],
  * [6.389, 8.333]]; the exported model gives the same on ONNX Runtime (checked by hand).
  */
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum, mean } from tensor
 
 type P = { w: f32[...] }

@@ -4,7 +4,7 @@
 // they agree within a tolerance, not bit for bit: each line says whether the relative
 // difference sum(|g_op - g_def|) / sum(|g_op|) is below 1e-5.
 // The differentiated value is the first `with` parameter of every op/def function.
-import { grad } from autodiff
+import { grad } from vjp
 import { sum, abs, softmax, log_softmax, mean, relu, sigmoid } from tensor
 import tensor_definitions
 

@@ -13,7 +13,7 @@
  *
  * Run: camel test/cases/compile/var/step_var.cml
  */
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func loss(x: float) => float {

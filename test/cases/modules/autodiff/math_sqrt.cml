@@ -1,6 +1,6 @@
 // Scalar sqrt pullbacks, including a non-trainable integer input and a tensor coefficient.
 // The differentiated value is the first `with` parameter; everything else is data.
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { sqrt } from math
 import { reshape, sum } from tensor
 

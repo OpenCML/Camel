@@ -15,7 +15,7 @@
 // written here. The first derivative is the real one; the second refuses by name at the
 // operator instead of printing a zero.
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <xs: float[]>
 func f() => float {

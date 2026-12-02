@@ -12,7 +12,7 @@
 // equal shapes.
 //
 //     camel test/cases/compile/transforms/divide_gradient_both_legs.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, sum } from tensor
 import { vjp } from vjp
 

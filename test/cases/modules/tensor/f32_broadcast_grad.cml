@@ -11,7 +11,7 @@
  *   d/dp0 = x column sums: [0.7 + 0.4, 0.2 + 0.6, 0.9 + 0.1] = [1.1, 0.8, 1.0]
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { reshape, sum } from tensor
 
 type M = {

@@ -18,7 +18,7 @@
  * for a gradient that left the array out of the concat, which is the defect this case is about.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { concat, reshape, sum } from tensor
 
 type Model = { w: float }

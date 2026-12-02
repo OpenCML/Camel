@@ -8,7 +8,7 @@
 // or read one round's state twice is wrong at all but one of them. The round count does not change
 // within +-h of any of the four weights (the last test is at least 0.06 from the threshold), so
 // central differences are valid.
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { grad } from vjp
 
 with <x: float>

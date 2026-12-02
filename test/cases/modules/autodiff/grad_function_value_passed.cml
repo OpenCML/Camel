@@ -1,4 +1,4 @@
-import { grad } from autodiff
+import { grad } from vjp
 
 // Refused: a function value that depends on the differentiated parameter (both closures capture
 // x) is passed to a function, and which function it is is not evident where it is passed (a

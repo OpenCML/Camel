@@ -12,7 +12,7 @@
 // Without the rule the build refuses with "no derivative rule for operator
 // ':tangent/zeros_arr'" (exit 1).
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <xs: float[]>
 func f() => float {

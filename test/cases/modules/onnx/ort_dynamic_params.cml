@@ -9,7 +9,7 @@
  * Driven by ort_dynamic_params.py.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { load_npy, save_npy, reshape, sum, mean, tanh, transpose } from tensor

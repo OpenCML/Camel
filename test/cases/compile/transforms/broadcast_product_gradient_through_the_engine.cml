@@ -16,7 +16,7 @@
 // The library's side is the neighbouring `broadcast_product_gradient_through_the_library.cml`.
 //
 //     camel test/cases/compile/transforms/broadcast_product_gradient_through_the_engine.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { numel, sum } from tensor
 
 with <w: float[2, 2, 3]>

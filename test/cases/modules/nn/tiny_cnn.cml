@@ -4,7 +4,7 @@
  * loss, and a recursive train loop repeats the step.
  */
 
-import { grad, with_grad } from autodiff
+import { grad, with_grad } from vjp
 import { conv2d, sgd } from nn
 import { reshape, shape, sum, tanh } from tensor
 

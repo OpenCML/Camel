@@ -19,7 +19,7 @@
  * `max`/`min` pullback feeds on a tie is a question that ruling does not answer. The four numbers
  * above make the present answer visible, and the axis form's agreement makes it one rule and not two.
  */
-import { grad } from autodiff
+import { grad } from vjp
 import { max, min, sum } from tensor
 
 with <w: float>

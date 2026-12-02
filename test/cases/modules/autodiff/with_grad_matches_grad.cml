@@ -1,5 +1,5 @@
-import { grad } from autodiff
-import { with_grad } from autodiff
+import { grad } from vjp
+import { with_grad } from vjp
 
 // The transform `with_grad(f)` gives the value of `f` and the gradient `grad(f)` gives: the two
 // readings below are the same number when the transform is right, so a program that prints both

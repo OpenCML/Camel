@@ -18,7 +18,7 @@
  * that examined nothing cannot pass.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { to_array } from bytes
 import { adam as native_adam, adam_state, sgd as native_sgd } from nn
 import { adam, constant, init, sgd, update } from optim

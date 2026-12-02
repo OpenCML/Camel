@@ -18,7 +18,7 @@
  * `a' = a + d·sum(t)` over d = 1, 2: the gradient is `{p: {a: 4, b: 4}, c: 4}`.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 type P = { a: float, b: float }
 type T = { p: P, c: float }

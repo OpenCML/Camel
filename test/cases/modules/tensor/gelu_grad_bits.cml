@@ -25,7 +25,7 @@
  * one element.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { sha256 } from hash
 import { next_key, seed, uniform } from random
 import { gelu, sum, to_bytes } from tensor

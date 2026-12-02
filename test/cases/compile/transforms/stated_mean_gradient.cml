@@ -17,7 +17,7 @@
 //     dL/dx = 2.0 / 6 = 0.3333333333333333 at every one of the six positions
 //
 //     camel test/cases/compile/transforms/stated_mean_gradient.cml
-import { grad } from autodiff
+import { grad } from vjp
 import { abs, mean, sum } from tensor
 import { vjp } from vjp
 

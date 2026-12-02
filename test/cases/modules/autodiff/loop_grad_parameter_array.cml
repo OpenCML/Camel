@@ -6,7 +6,7 @@
  * principles 9.9). f(w) is w + w * (w + 2w + 3w), so the gradient at 2 is 25.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 
 with <w: float>
 func f() => float {

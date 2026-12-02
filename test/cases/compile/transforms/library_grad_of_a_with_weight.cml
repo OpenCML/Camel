@@ -36,7 +36,7 @@
  * value, so it pins the order alone: `mulxy(3.0, 2.0) = 6.0`, `d/dx = y = 2.0`, `d/dy = x = 3.0`.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { first_with_as_param } from transforms
 import { grad, vjp } from vjp
 

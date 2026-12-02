@@ -29,7 +29,7 @@
  * `four_stage_check.py` reads those lines and the `.npy` files to compare the configurations.
  */
 
-import { with_grad } from autodiff
+import { with_grad } from vjp
 import { get_env } from env
 import { export_model } from onnx
 import { save_params, sgd, softmax_cross_entropy } from nn
