@@ -49,6 +49,9 @@ std::string to_string(const OpCode &op) {
     case OpCode::DADD:
         return "DADD";
 
+    case OpCode::LEN:
+        return "LEN";
+
     case OpCode::ISUB:
         return "ISUB";
     case OpCode::LSUB:

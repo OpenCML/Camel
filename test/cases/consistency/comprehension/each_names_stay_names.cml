@@ -1,0 +1,9 @@
+// `each`, `find` and `race` are contextual keywords: a name that is not followed by `for` is
+// an ordinary name, and `find` is still the library function.
+import { find } from array
+
+func main() sync {
+    let each = [4, 5, 6]
+    let race = 2
+    println(each[1] + race, [3, 9, 2]->find<func (x) { x > 4 }>)
+}

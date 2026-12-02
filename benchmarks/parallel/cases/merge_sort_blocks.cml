@@ -1,0 +1,25 @@
+// test/cases/para/core/merge_sort_blocks.cml at a size that runs in seconds: 8000000 values in
+// blocks of 10000, each block ordered by the library's C++ sort operator (array::sort), the
+// recursion and the merge written in Camel. The two halves of every split share no path, so this
+// is the shape the parallel scheduler is asked to fork: the leaves are the library's work, the
+// split and the merge below them are the language's.
+
+import { sort, merge_sorted } from array
+import { seed, shuffle, next_key } from random
+
+func mergesort(arr: int[], leaf: int) => int[] {
+    return if len(arr) <= leaf then sort(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort(leaf)
+        let rhs = arr[mid..len(arr)]->mergesort(leaf)
+        return merge_sorted(lhs, rhs)
+    }
+}
+
+func main(n: int, leaf: int) sync {
+    seed(1)
+    let arr = (0 .. n)->shuffle<next_key()>
+    let res = mergesort(arr, leaf)
+    res[0..16]->println
+    res[len(res) - 4..len(res)]->println
+}

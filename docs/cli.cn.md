@@ -54,12 +54,23 @@
 - `--gc kind=<collector>`：运行时值的回收器：`generational`（默认；分代，年轻对象会被复制）或 `mark-sweep`（对象地址不变）。详见英文版 `docs/cli.md` 的 "The collector" 一节  
 - `--spaces block_mb=<megabytes>`：数据块空间的上限（默认 2048 MB，取值 1 到 2^20 MB）；它只防范失控的分配，最后一个持有者消失时块的内存立即归还  
 - `--gc graph_mb=<megabytes>`：图空间比上次回收后多出这么多时要求回收（默认 64）  
-- `--gc nursery_mb=<megabytes>,promotion_age=<n>,large_threshold_kb=<kilobytes>,large_budget_mb=<megabytes>,growth_percent=<n>,heap_limit_mb=<megabytes>`：回收器的尺寸，在堆存在之前读入：初生空间（默认 4 MB）、晋升前存活的次回收次数（默认 4）、多大算大对象（generational 默认 64 KB，mark-sweep 4 KB）、两次回收之间允许的大对象字节（默认 4 MB）、该空间的增长比例（默认 100%）、堆上限（默认无）。每一项做什么见“回收器”一节  
+- `--gc nursery_mb=<megabytes>,promotion_age=<n>,large_threshold_kb=<kilobytes>,large_budget_mb=<megabytes>,growth_percent=<n>,heap_limit_mb=<megabytes>`：回收器的尺寸，在堆存在之前读入：初生空间（默认 64 MB）、晋升前存活的次回收次数（默认 4）、多大算大对象（generational 默认 64 KB，mark-sweep 4 KB）、两次回收之间允许的大对象字节的地板（默认 64 MB）、该空间在地板之上的增长比例（默认 400%）、堆上限（默认无）。每一项做什么见“回收器”一节  
 - `--spaces segment_kb=<kilobytes>,meta_mb=<megabytes>,graph_mb=<megabytes>,perm_mb=<megabytes>`：每个可增长空间的第一个段（段小则小程序也会增长它们），以及 meta、graph、permanent 三个空间的上限；空间用尽时以 `RuntimeDiag::MemoryExhausted` 停下，并指出能抬高它的选项  
 - `--gc-stress <kind=...,alloc=...,safepoint=...>`、`--gc-check <moves,poison,verify=...,config,mark>`：在压力下回收、读回收器：`kind=minor|major|both` 指定回收种类，`alloc=N` 每 N 次分配回收一次，`safepoint=N` 每 N 个安全点回收一次；`moves` 逐行打印移动的对象，`poison` 在每个安全点覆写 from 空间，`verify=before|after|both` 在回收前后检查不变式，`config` 启动时打印解析后的配置，`mark` 把记账清掉的标记与整个图空间比对  
 - `--coll <leaf=...,fanout=...,pad=...,validate=...>`：`Map`/`Set` 树的宽度，在第一个集合建立之前读入：每个叶子的条目数（默认 64；0 表示所有集合都是一个有序数组）、每个分支的孩子数（默认 64）、`pad=off` 让根以下的表按内容分配、`validate=on` 检查每个操作返回的表  
 - `--native-stack-guard <on|off>`：嵌套调用前是否检查原生栈（默认 `on`）；`off` 只用于测量栈真正到哪里结束，不供正常使用  
-- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。  
+- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#gpu` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。  
+  
+  最小的设备程序是一个 `#gpu` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
+  `--devices cpu` 就在主机上跑同一个程序：
+  
+```
+camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile std::fvm
+```
+  
+  输出里的 `TILES_RESIDENCY` 是**图的答案**——每个值住在哪个块——`--devices 0`、`--devices cpu` 和
+  不写 `--devices` 三种情况下它逐字相同：这份报告说的是这个作用域被切给了设备，不是哪块设备跑了它。
+
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  
 - `-I`, `--include <dir>`：添加模块搜索根（可多次使用）。模块的 `import` 按这样的顺序查找：导入它的模块自己的目录，然后是按给出顺序排列的每个 `-I` 目录，然后是 `CAMEL_PACKAGES` 列出的目录，最后是标准库（设计原则 10.2）。入口程序与库模块同一条规则：它自己的目录就是入口文件所在目录，而这个目录不是任何别的模块的搜索根，所以一个库无论被谁导入，它的 import 都解析到同一处。`CAMEL_PACKAGES` 添加的是与 `-I` 同类的根：排在各个 `-I` 之后、标准库之前。相对路径按入口文件所在目录解析。不存在的 `-I` 根不会被静默跳过：无法解析的 import 是 `ModuleNotFound` 诊断，它按这个顺序列出试过的每个目录，并说明其中哪些不存在（缺的那个根就在其中）。只有 `.cml` 和 `.cmo` 是模块文件：程序旁边同名的 Markdown 文档、文本文件不是模块 `foo`；同一目录里名字 `xx` 指的是 `xx.cmo`，它旁边的 `xx.cml` 是它的声明模块  

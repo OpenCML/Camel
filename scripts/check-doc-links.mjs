@@ -150,21 +150,93 @@ function slug(heading) {
         .replace(/\s/g, '-')
 }
 
+// A fence may be indented by at most three spaces (CommonMark). A line of four or more spaces that
+// holds fence markers is an indented code block, not a fence, and the text after it is prose: with
+// "any indentation" accepted, two such lines paired up and blanked the prose between them, so a
+// broken link written there was never reported -- green here, 404 on the site, which is the worse
+// of the two ways this check can be wrong.
+const FENCE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm
+
+// A run of N backticks opens a span that only a run of exactly N closes; a longer run closes
+// nothing. Reading a span as `` `[^`\n]*` `` paired the two backticks of `` `` `` as an empty span
+// and left the text between them to be read as Markdown, so a link written inside such a span was
+// reported as a link the site never renders.
+//
+// The pairing stays inside one line. A span may cross a line ending in CommonMark, but a stray
+// backtick then pairs across lines and swallows text further down the page: one page of the tree has
+// an unpaired backtick, and with cross-line pairing the `[void](...)` in a code span far below it
+// came back as a link. Nothing in the tree writes a code span across a line.
+function blankInlineCode(text) {
+    return text
+        .split('\n')
+        .map((line) => {
+            if (!line.includes('`')) return line
+            let out = ''
+            let index = 0
+            while (index < line.length) {
+                if (line[index] !== '`') {
+                    const next = line.indexOf('`', index)
+                    const stop = next === -1 ? line.length : next
+                    out += line.slice(index, stop)
+                    index = stop
+                    continue
+                }
+                let run = 0
+                while (line[index + run] === '`') run += 1
+                const opener = '`'.repeat(run)
+                const closers = new RegExp('(?<!`)' + opener + '(?!`)', 'g')
+                closers.lastIndex = index + run
+                const found = closers.exec(line)
+                if (found === null) {
+                    out += opener
+                    index += run
+                    continue
+                }
+                const end = found.index + run
+                out += line.slice(index, end).replace(/[^\n]/g, ' ')
+                index = end
+            }
+            return out
+        })
+        .join('\n')
+}
+
+// HTML comments render as nothing, so a heading written inside one is not a heading the site has:
+// the anchor pass used to register them and a link to such an anchor passed while the site 404s.
+function withoutComments(text) {
+    return text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+}
+
+function blankFences(text) {
+    return text.replace(FENCE, (m) => m.replace(/[^\n]/g, ' '))
+}
+
 function withoutCode(text) {
     // Blank out fenced blocks and inline code, keeping line numbers.
-    let out = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, (m) => m.replace(/[^\n]/g, ' '))
-    out = out.replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length))
-    return out
+    return blankInlineCode(blankFences(text))
+}
+
+// A heading's text keeps its inline code: the site shows the code's words in the anchor, so
+// `## 6.8.6 \`loop\` 循环` has the anchor 686-loop-循环. Blanking the span there renamed the anchor
+// and every link to it went red, which is why the anchor pass blanks fences and comments only.
+function withoutFencesAndComments(text) {
+    return withoutComments(blankFences(text))
+}
+
+// What the reader sees as text: no code, no comments. Both blankings keep the line and the offset.
+function proseOf(text) {
+    return withoutComments(withoutCode(text))
 }
 
 const anchorCache = new Map()
 function anchorsOf(file) {
     if (anchorCache.has(file)) return anchorCache.get(file)
-    const text = fs.readFileSync(file, 'utf8')
-    const fenced = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '')
+    // Headings and explicit anchors are read from prose without fences or comments: a `<a name>`
+    // written inside a code sample is documentation about anchors, not an anchor.
+    const text = withoutFencesAndComments(fs.readFileSync(file, 'utf8'))
     const seen = new Map()
     const anchors = new Set()
-    for (const m of fenced.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
+    for (const m of text.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
         const base = slug(m[1])
         const n = seen.get(base) ?? 0
         seen.set(base, n + 1)
@@ -177,8 +249,10 @@ function anchorsOf(file) {
 
 function check(file) {
     const problems = []
-    const text = withoutCode(fs.readFileSync(file, 'utf8'))
-    const links = [...text.matchAll(/!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)]
+    const text = proseOf(fs.readFileSync(file, 'utf8'))
+    // A backslash before the bracket escapes it: the site shows no link there and neither does this
+    // check. (A link behind an escaped backslash is skipped too; no page writes one.)
+    const links = [...text.matchAll(/(?<!\\)!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)]
     for (const m of links) {
         const target = m[1]
         if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue

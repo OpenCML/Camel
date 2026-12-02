@@ -31,8 +31,10 @@ import { fileURLToPath } from 'node:url'
 // including the copies a `[[sweeps]]` entry generates, so it asks the runner instead of turning the
 // same plan file into tests a second time: two readings of one file drift, and the drift is silent.
 import { expandSweeps, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
-// Which plans a build host's layers read: the performance plans are not among them.
-import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
+// Which plans a build host's layers read: the performance plans are not among them, and a plan's
+// kind is also what tells the slow-layer rule below to leave the stress plans alone.
+import { excludedFromWholeTree, planKindOf } from '../test/tools/plan-kinds.mjs'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -65,7 +67,8 @@ export const FAST_TARGETS = ['test/plans']
 // developer loop but still worth reading, so it says `tier = "slow"` and its file is named here,
 // because naming the file is what makes the release gate run it. A `slow` test outside these
 // files is a problem this check reports: the fast layer would drop it and no other layer would
-// run it.
+// run it -- unless it is a stress plan's, since `stress/` is in no layer and nothing is expected
+// to run it.
 //
 // A row here is read, never skipped (see `slowLayerReading`): the check opens every named file and
 // counts what it holds per layer, so "slow" is answered by the tests' own `tier` lines and not by
@@ -125,6 +128,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/compile/tagged.plan.toml',
     'test/plans/feat/compile/tags.plan.toml',
     'test/plans/feat/compile/transforms.plan.toml',
+    'test/plans/feat/compile/transforms_reverse_rules_scan.plan.toml',
     'test/plans/feat/compile/type_identity.plan.toml',
     'test/plans/feat/compile/type_text.plan.toml',
     'test/plans/feat/compile/unused_values.plan.toml',
@@ -178,7 +182,6 @@ export const SLOW_PLANS = [
     'test/plans/feat/linear/runtime_negative.plan.toml',
     'test/plans/feat/linear/same_resource_order.plan.toml',
     'test/plans/feat/linear/sync_order.plan.toml',
-    'test/plans/feat/linear/toplevel_var.plan.toml',
     'test/plans/feat/linear/var_in_sync.plan.toml',
     'test/plans/feat/linear/var_read_before_region.plan.toml',
     'test/plans/feat/linear/var_read_before_write.plan.toml',
@@ -275,6 +278,8 @@ export const SLOW_PLANS = [
     'test/plans/feat/showcase_i2.plan.toml',
     'test/plans/feat/showcase_s1.plan.toml',
     'test/plans/feat/showcase_s2.plan.toml',
+    'test/plans/feat/probe/dpack.plan.toml',
+    'test/plans/feat/probe/dpack5.plan.toml',
     'test/plans/feat/tools/argv.plan.toml',
     'test/plans/feat/tools/arrangeable.plan.toml',
     'test/plans/feat/tools/autodiff_migration_ledger.plan.toml',
@@ -329,8 +334,6 @@ export const SLOW_PLANS = [
     'test/plans/gpu/tiles.plan.toml',
     'test/plans/gpu/tiles_rows.plan.toml',
     'test/plans/gpu/tiles_transfer.plan.toml',
-    'test/plans/probe/dpack.plan.toml',
-    'test/plans/probe/dpack5.plan.toml',
     'test/plans/smoke/core.plan.toml',
 ]
 
@@ -500,6 +503,12 @@ export function planInventoryProblems() {
         // layer's by their own `tier` lines, and the gate runs the whole file; there is nothing
         // left for this loop to decide about it.
         if (slowSet.has(key)) continue
+        // A stress plan is in no layer by design, as the note above `SLOW_PLANS` says: it is read
+        // only when someone names it. So neither question this loop asks is about it -- naming it
+        // would hand it to the release gate's slow layer, which is the one reading its header says
+        // must not happen, and leaving it unnamed is not a hole, because no layer is meant to reach
+        // its tests. The count below is over the plans a layer is expected to read.
+        if (planKindOf(key) === 'stress') continue
         slowOutside += slowTests
         if (!fastReaches(key)) {
             problems.push(
@@ -518,7 +527,8 @@ export function planInventoryProblems() {
     // `--tier slow` selects it, the merge gate never asks for that layer, and the file the release
     // gate runs by name is a different list. The line above reports each such file; this is the
     // number the whole tree reads, so a run that reports none of them can be told from one that
-    // examined none.
+    // examined none. The stress plans are not counted here: `stress/` is in no layer, so their
+    // slow tests are neither a hole nor a reading, and the count is over the plans a layer reads.
     LAST_READING.slowOutside = slowOutside
     return problems
 }
@@ -725,11 +735,7 @@ const REQUIRED_ROOTS = [
     'test/cases',
     'scripts',
     'src',
-    'src/kernel',
-    'src/parse',
-    'src/compile',
-    'src/stdlib',
-    'src/tools',
+    ...scanDirs([...ENGINE_PARTS, 'tools']), // scripts/lib/source-roots.mjs
     'examples',
     'internal/exemplars',
 ]
@@ -1356,7 +1362,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
                 `plan-inventory: slow layer: ${slow.named} named plan file(s), ${slow.read} read, ` +
                     `${slow.entries} test entries in them (${slow.byLayer.fast} fast, ${slow.byLayer.slow} slow, ` +
                     `${slow.byLayer.milestone} milestone, ${slow.byLayer.debug} debug); ${LAST_READING.slowOutside} ` +
-                    'slow test(s) in files the list does not name',
+                    'slow test(s) in files the list does not name, the stress plans aside (no layer reads ' +
+                    'them)',
             )
         }
         const selfChecks = LAST_READING.selfChecks

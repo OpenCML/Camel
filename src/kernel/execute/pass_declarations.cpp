@@ -46,12 +46,35 @@ std::vector<std::filesystem::path> declarationCandidatesFor(
     return candidates;
 }
 
+/// The file the declarations of \`module\` are in, or empty when no search root has one. A pass
+/// resolves through this for every word of the pass list, and each search builds the candidate
+/// paths and asks the file system about them, so a search that found its file is kept, under the
+/// module and the roots it searched. A search that found nothing is made again: a file may be
+/// written after the question was first asked.
 std::string declarationPathFor(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
+    static std::mutex mutex;
+    static std::map<std::string, std::string> found;
+    std::string key = module;
+    if (ctx) {
+        for (const auto &root : ctx->searchPaths()) {
+            key += '\n';
+            key += root;
+        }
+    }
+    {
+        const std::lock_guard lock(mutex);
+        if (const auto it = found.find(key); it != found.end()) {
+            return it->second;
+        }
+    }
     for (const auto &candidate : declarationCandidatesFor(module, ctx)) {
         std::error_code ec;
         if (std::filesystem::is_regular_file(candidate, ec)) {
-            return camel::utils::pathToUtf8(candidate);
+            std::string path = camel::utils::pathToUtf8(candidate);
+            const std::lock_guard lock(mutex);
+            found.emplace(key, path);
+            return path;
         }
     }
     return {};
@@ -73,7 +96,7 @@ const DeclarationFile *declarationFileOf(
         return it->second.get();
     }
     // The one installed reader, for the one cache below.
-    const DeclarationFileReader reader = declarationFileReader();
+    const PassSourceReader *reader = passSourceReader();
     DeclarationFile read;
     if (reader == nullptr) {
         // Only possible before the parse layer has loaded, which is to say never in a program:
@@ -84,7 +107,7 @@ const DeclarationFile *declarationFileOf(
                 module),
             std::nullopt};
     } else {
-        read = reader(module, path);
+        read = reader->declarationFile(module, path);
     }
     auto stored = std::make_shared<const DeclarationFile>(std::move(read));
     const DeclarationFile *result = stored.get();
@@ -95,8 +118,8 @@ const DeclarationFile *declarationFileOf(
 namespace {
 
 /// The reader the parse layer installed (or null before it has loaded).
-DeclarationFileReader &installedReader() {
-    static DeclarationFileReader reader = nullptr;
+std::optional<PassSourceReader> &installedReader() {
+    static std::optional<PassSourceReader> reader;
     return reader;
 }
 
@@ -193,12 +216,23 @@ bool passDeclarationApplies(const PassDeclaration &declaration, std::string &why
     return false;
 }
 
-void setDeclarationFileReader(DeclarationFileReader reader) {
-    installedReader() = reader;
+void setPassSourceReader(const PassSourceReader &reader) { installedReader() = reader; }
+
+const PassSourceReader *passSourceReader() {
+    const auto &reader = installedReader();
+    return reader.has_value() ? &*reader : nullptr;
 }
 
-DeclarationFileReader declarationFileReader() {
-    return installedReader();
+std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out) {
+    const PassSourceReader *reader = passSourceReader();
+    if (reader == nullptr) {
+        out = {};
+        ParamProblem problem;
+        problem.kind = ParamProblemKind::Syntax;
+        problem.text = "no reader of pass specifications is installed";
+        return problem;
+    }
+    return reader->specification(spec, out);
 }
 
 } // namespace camel::execute::detail

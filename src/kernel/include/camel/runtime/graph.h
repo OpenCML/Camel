@@ -141,6 +141,14 @@ enum class PortRole : uint8_t {
 enum GCNodeFlag : uint8_t {
     kGCNodeFlagMacro    = 1 << 0,
     kGCNodeFlagConstant = 1 << 1,
+    /// The value this node makes is a **module's top-level value** (design principles 10.1): the
+    /// program's static area holds it from the module's initialization to the program's end, so
+    /// that every function capturing it can read it there. The plan gives the reference back when
+    /// the program ends, not at the value's last use in the root graph (`exec_plan.cpp`,
+    /// `keptByProgram`); the builder sets it where a name of the root graph's top level is bound
+    /// (`builder_expr.cpp`, `topLevelValues_`). It is an ownership fact and not a scheduling one:
+    /// the graph neither moves the value out of the slot the binding writes nor reads it there.
+    kGCNodeFlagStaticHold = 1 << 2,
 };
 
 class GCGraph;
@@ -350,6 +358,9 @@ struct GCNode {
     constexpr bool hasFlag(uint8_t mask) const { return (flags & mask) != 0; }
     constexpr bool isMacro() const { return hasFlag(kGCNodeFlagMacro); }
     constexpr bool isConstant() const { return hasFlag(kGCNodeFlagConstant); }
+    /// Whether the value this node makes is held by the program's static area (a module's top-level
+    /// value): kGCNodeFlagStaticHold.
+    constexpr bool isStaticHold() const { return hasFlag(kGCNodeFlagStaticHold); }
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
 static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");
@@ -405,10 +416,9 @@ struct GCLoopBody {
 };
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
-/// How the rounds of an EACH node join into its value (the each-node cut,
-/// "汇合方式"). The design names four, and they are the four names of the repetition: which result
-/// the node's value is. An associative reduction is not among them (`reduce` stays a LOOP until the
-/// owner settles whether it is a separate name or an `assoc` declaration on the element function).
+/// How the rounds of an EACH node join into its value (the each-node cut). The design names four,
+/// and they are the four names of the repetition: which result the node's value is. An associative
+/// reduction is not among them: `reduce` is a LOOP.
 enum class EachJoin : uint8_t {
     /// Position i of the value is round i's result (`map`, `[e for x in xs]`).
     Collect = 0,
@@ -437,6 +447,18 @@ inline const char *eachJoinName(EachJoin join) {
         return "fastest";
     }
     return "collect";
+}
+
+/// Whether an EACH's rounds stop as soon as one of them has kept a result. `First` and `Fastest`
+/// both make the node's value one round's result rather than all of them, so the rounds after the
+/// first kept one have nothing to add: "the first round that keeps a result ends the EACH".
+///
+/// Which of several rounds that finish together is that first one is the scheduler's question and
+/// is not answered here: a sequential run has one order of rounds, and that is the order this rule
+/// reads. The question "does this join stop?" is answered here, once, so a plan, an executor and a
+/// reader of the payload all get the same answer.
+inline bool eachJoinStopsWhenFound(EachJoin join) {
+    return join == EachJoin::First || join == EachJoin::Fastest;
 }
 
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
@@ -937,6 +959,23 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::vector<GraphId> subGraphs() const { return refsWithRole(kGraphRefNested); }
     std::vector<GraphId> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
     std::vector<GraphId> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
+    /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
+    /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`
+    /// in the reference table (kGraphRefRule is built from those facts, graph.cpp). A pass that
+    /// would move this graph's body into its caller asks this first: the rule is the derivative of
+    /// *this function*, read through the function where it is called, and a body spliced into a
+    /// caller leaves no call to read it through -- the caller would take the rule's answer as its
+    /// own (docs/design-principles.cn.md, "内联保留来源"). Both inliners ask it, so they leave the
+    /// same calls: `opt::inline` (`expandable` in stdlib/opt.cml) and `std::cxx::inline`
+    /// (stdlib/std/cxx/opt/inline/engine.cpp).
+    bool declaresRule() const {
+        for (size_t r = 0; r < refs().size(); ++r) {
+            if (refRoles(r) & kGraphRefRule) {
+                return true;
+            }
+        }
+        return false;
+    }
     /// The graph this one was lifted from, and kInvalidGraphId for a graph that was not lifted.
     /// `jvp` writes it on every graph it builds from a primal, so a transform looking at a call of
     /// a lifted graph can reach the function the call meant without guessing from the name.
@@ -1069,11 +1108,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
             std::is_trivially_copyable_v<Body>,
             "GC node bodies must be trivially copyable.");
         const GCNode *n = node(ref);
-        ASSERT(n != nullptr && n->hasPayload(), "GCGraph node-body lookup of a node without one.");
         // A node without a payload names no body: `payload` is `kNoPayload`, so the offset below
         // would point at the bytes before the payload area and the read would return them as a
-        // body -- a value nobody wrote, in the build that ships, where the assertion above is
-        // nothing.
+        // body -- a value nobody wrote. The guard below is that report in every build, and the
+        // only one: a Debug-only assertion in front of it aborts with a wording of its own and
+        // hides this message, which `test/plans/feat/runtime/invariants.plan.toml` pins word for
+        // word (`node_body_of_a_node_without_one_is_refused`).
         GUARD(
             n != nullptr && n->hasPayload(),
             std::format(
@@ -1699,6 +1739,24 @@ class ProgramHold {
     Program *program_                       = nullptr;
 };
 
+/// A run a **holder in C++** opens for itself: it keeps `program` and the value slots a call
+/// hands back while those slots are live in C++, so the program is rooted for the whole window
+/// (ProgramHold) and the explicit collection is off for it (the run counter). The collector moves
+/// a program's static values when it collects, and a `slot_t` in a C++ local is not a root: it is
+/// only valid while a run is open and nothing may collect -- which is why the window belongs to
+/// whoever holds the slots, and not to the back end that ran the graph inside it.
+class ProgramRunScope {
+  public:
+    ProgramRunScope(camel::core::context::Context &context, const Program *program);
+    ~ProgramRunScope();
+    ProgramRunScope(const ProgramRunScope &)            = delete;
+    ProgramRunScope &operator=(const ProgramRunScope &) = delete;
+
+  private:
+    camel::core::context::Context *context_;
+    ProgramHold hold_;
+};
+
 /// The value a gate forwards: its first ordinary input, or its first context input when it has no
 /// ordinary one. A ref that is not a gate forwards itself; a gate that forwards nothing answers
 /// `kInvalidNodeRef`.
@@ -1753,6 +1811,12 @@ inline gc_node_ref_t valueBehindGates(const Reader &graph, gc_node_ref_t ref) {
     }
     return kInvalidNodeRef;
 }
+
+/// The node whose value `graph` returns, seen through forwarding gates: the last *statement* the
+/// graph does. `kInvalidNodeRef` for a null graph or when the walk finds no value. It starts at the
+/// return node (the exit node when there is none) and follows `forwardedInputOf`, then, for a gate
+/// that forwards no value, the statement it waits on.
+gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph);
 
 /// The statements a gate waits on: every ordinary input after the value it forwards. Empty when
 /// `ref` is not a gate, or a gate that waits on nothing (the same reading as `forwardedInputOf`).

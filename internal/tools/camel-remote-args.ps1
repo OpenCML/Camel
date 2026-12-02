@@ -179,3 +179,111 @@ function Get-CamelAsMergeBase {
     }
     return @{ Base = $tip; Problem = '' }
 }
+
+# The base a `-Changed` run (and the change-scoped checks of a plan run) measure against.
+#
+# Not given: the one the runner uses, asked of `scripts/lib/changed-base.mjs` in the checkout (the merge
+# base of HEAD and the integration line, `origin/develop` when that cannot be read). The rule lives
+# there only, so the runner, `check-ast-hashes` and this script cannot drift apart. A checkout it cannot
+# answer for has no base, and the caller leaves it out: the readers that take one (`check-ast-hashes`) then read the whole record, as they do on their own.
+# Given and not resolving: refused, by name -- an explicit base that is wrong is the caller's mistake and
+# must not turn into a different question.
+# Returns `@{ Ref = <ref or sha or ''>; Problem = '' }`.
+function Get-CamelChangedBase {
+    param([string]$Path, [bool]$Explicit, [string]$Value = '', [string]$Tool = '')
+    if ($Explicit) {
+        git -C $Path rev-parse --verify --quiet "$Value^{commit}" 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) { return @{ Ref = ''; Problem = "-ChangedBase $Value does not resolve to a commit here" } }
+        return @{ Ref = $Value; Problem = '' }
+    }
+    if ($Tool -and (Test-Path -LiteralPath $Tool)) {
+        # The resolver refuses (exit 2) a CAMEL_TEST_BASE that names nothing here: that is said, not skipped.
+        $errFile = [System.IO.Path]::GetTempFileName()
+        Push-Location $Path
+        $savedPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue' # a native tool's stderr is not an error record here
+        try { $said = @(& node $Tool 2> $errFile); $exit = $LASTEXITCODE } finally { $ErrorActionPreference = $savedPreference; Pop-Location }
+        $refusal = (@(Get-Content -LiteralPath $errFile -ErrorAction SilentlyContinue) -join ' ').Trim()
+        Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+        if ($exit -eq 2) { return @{ Ref = ''; Problem = $refusal } }
+        $asked = $said | Select-Object -First 1
+        if ($asked -and "$asked".Trim() -match '^[0-9a-f]{40}$') { return @{ Ref = "$asked".Trim(); Problem = '' } }
+    }
+    return @{ Ref = ''; Problem = '' }
+}
+
+# The layer a `-AsMerge` run reads: the merge selection's own, asked of the file that owns it
+# (`scripts/lib/merge-selection.mjs`, `MERGE_TIER`) rather than written here a second time. A copy of
+# the layer in this script would be a second authority for it, and a merge reading is exactly the
+# reading that must not be taken at a layer the selection did not name. Empty when the tree cannot
+# answer, and the caller then refuses a named `-Tier` instead of guessing one.
+function Get-CamelAsMergeLayer {
+    param([string]$Path)
+    $file = Join-Path $Path 'scripts/lib/merge-selection.mjs'
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    $url = 'file:///' + ($file -replace '\\', '/')
+    $said = @(& node --input-type=module -e "import('$url').then((m) => process.stdout.write(String(m.MERGE_TIER)))" 2>$null)
+    if ($LASTEXITCODE -ne 0) { return '' }
+    return (@($said) -join '').Trim()
+}
+
+# Two `--tier` words as comparable keys: `fast,slow` and `slow,fast` name one selection, `fast` does
+# not. Sorted and de-duplicated, so the comparison is about the set of layers and not about spelling.
+function Get-CamelLayerKey {
+    param([string]$Tier)
+    (@($Tier -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique) -join ',')
+}
+
+# The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.
+#
+# `-AsMerge` is the reading a merge of this branch would take: the plans and the back ends the merge
+# selection names, at the layer that selection names. A parameter naming another selection
+# (`-Plan`, `-Changed`), another layer (`-Tier` that is not the selection's own), a recording
+# (`-UpdateGolden`/`-Entry`, `-UpdateAstHashes`/`-AstOnly`/`-AstDrop`), another file to fetch
+# (`-FetchFile`/`-FromThisRun`), or a maintenance mode (`-Clean`/`-Cancel`) cannot change what this
+# run reads. Accepting one of them in silence used to mean the transcript looked like a normal run
+# while the reading was not the one asked for; each is refused before the push now, with a sentence
+# that says what to do instead. `-Backends`, `-ChangedBase` and `-Env` are honoured and are not here.
+function Get-CamelAsMergeArgRefusal {
+    param(
+        [string[]]$Plan = @(),
+        [bool]$Changed = $false,
+        [bool]$TierNamed = $false,
+        [string]$Tier = '',
+        [string]$MergeLayer = '',
+        [bool]$UpdateGolden = $false,
+        [string[]]$Entry = @(),
+        [bool]$UpdateAstHashes = $false,
+        [string[]]$AstOnly = @(),
+        [string[]]$AstDrop = @(),
+        [bool]$FetchFileNamed = $false,
+        [bool]$FromThisRun = $false,
+        [bool]$Clean = $false,
+        [bool]$Cancel = $false,
+        [string]$CancelCheckout = ''
+    )
+    if (@($Plan).Count -gt 0 -or $Changed) {
+        return '-AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+    }
+    if ($TierNamed -and "$Tier".Trim() -ne '') {
+        if ("$MergeLayer".Trim() -eq '') {
+            return ("-AsMerge reads the layer the merge selection names, and this tree cannot say which one it is (scripts/lib/merge-selection.mjs); -Tier '{0}' would be replaced in silence. Drop -Tier." -f $Tier)
+        }
+        if ((Get-CamelLayerKey $Tier) -ne (Get-CamelLayerKey $MergeLayer)) {
+            return ("-AsMerge reads the layer the merge selection names ({0}); -Tier '{1}' names another one and would be replaced in silence. Drop -Tier, or read a whole layer with -Tier all -Backends all and no -AsMerge." -f $MergeLayer, $Tier)
+        }
+    }
+    if ($UpdateGolden -or @($Entry).Count -gt 0) {
+        return '-AsMerge reads what a merge reads; -UpdateGolden and -Entry record goldens, which is not a reading of this tree.'
+    }
+    if ($UpdateAstHashes -or @($AstOnly).Count -gt 0 -or @($AstDrop).Count -gt 0) {
+        return '-AsMerge reads what a merge reads; -UpdateAstHashes, -AstOnly and -AstDrop rewrite a record of this tree, which a merge reading must not do.'
+    }
+    if ($FetchFileNamed -or $FromThisRun) {
+        return '-AsMerge fetches summary.json from its own run; -FetchFile and -FromThisRun name another file, which this mode replaces in silence.'
+    }
+    if ($Clean -or $Cancel -or "$CancelCheckout".Trim() -ne '') {
+        return '-AsMerge names a reading; -Clean, -Cancel and -CancelCheckout remove or end a checkout and read nothing.'
+    }
+    return ''
+}

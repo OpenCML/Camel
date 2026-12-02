@@ -1,0 +1,15 @@
+// Design `docs/design/graph-editing/README.cn.md` section 2, example 2 handed to a parameter
+// instead of returned: the argument position is the third place a block's type comes from, and
+// the parameter is where that declaration is written. The block's value is `G!` there too, so
+// the call compiles; the function the block makes is the one the commit gives.
+func use(g: ((x: float) => float uses var console)!) => int {
+    return 0
+}
+
+func log_by_argument(f: (x: float) => float) => int {
+    return use(edit d = f {
+        let out = exit(d)
+        let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, out)
+        replace(out, w)
+    })
+}

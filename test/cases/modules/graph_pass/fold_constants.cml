@@ -57,7 +57,7 @@ export func fold::<F>(p: F) => F! sync {
     let g0 = graphs(d)[0]
     let golden = add_constant(g0, 'h36-golden')
     let junk = churn(200)
-    let next = commit::<F>(d) !! p
+    let next = commit::<F, F>(d) !! p
     let left = len(allNodes(next)->filter<isIntAdd>)
     let ok = allNodes(next)->any<isGolden>
     if ok && left == 0 then {

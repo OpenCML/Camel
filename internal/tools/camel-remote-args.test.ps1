@@ -249,6 +249,51 @@ Check 'a branch whose merge base is not the tip is refused locally, naming both'
 $missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
 Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
 
+# --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
+$baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
+$baseRepo = Join-Path $scratch 'changed-base-repo'
+New-Item -ItemType Directory -Force -Path $baseRepo | Out-Null
+function Invoke-BaseGit { git -C $baseRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+Invoke-BaseGit init -q -b work
+Invoke-BaseGit commit -q --allow-empty -m a
+$baseNone = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool
+Check 'no base resolves: none is passed on, and nothing is refused' ($baseNone.Ref -eq '' -and $baseNone.Problem -eq '') "$($baseNone.Ref) $($baseNone.Problem)"
+$baseTip = (git -C $baseRepo rev-parse HEAD)
+Invoke-BaseGit update-ref refs/remotes/origin/integration $baseTip
+Invoke-BaseGit commit -q --allow-empty -m b
+$baseGot = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool
+Check 'not given: the merge base with the integration line, as the runner resolves it' ($baseGot.Ref -eq $baseTip -and $baseGot.Problem -eq '') "$($baseGot.Ref) $($baseGot.Problem)"
+$env:CAMEL_TEST_BASE = 'origin/no-such-env-base'
+try { $baseEnvBad = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool } finally { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue }
+Check 'a CAMEL_TEST_BASE that names nothing is refused by name, not answered with the default chain' ($baseEnvBad.Ref -eq '' -and $baseEnvBad.Problem -like '*CAMEL_TEST_BASE origin/no-such-env-base does not resolve*') "$($baseEnvBad.Problem)"
+$baseGiven = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/integration' -Tool $baseTool
+Check 'given and resolving: taken as given' ($baseGiven.Ref -eq 'origin/integration' -and $baseGiven.Problem -eq '') "$($baseGiven.Ref) $($baseGiven.Problem)"
+$baseWrong = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/no-such' -Tool $baseTool
+Check 'given and not resolving: refused by name, not replaced by another base' ($baseWrong.Ref -eq '' -and $baseWrong.Problem -like '*origin/no-such*') "$($baseWrong.Ref) $($baseWrong.Problem)"
+
+# --- -Build / -Config: one configuration, named once --------------------------
+# The two names a caller can use for the build (`-Build` by the build command's name, `-Config` by the
+# CMake name) must not disagree, and the run must say which configuration it builds before it needs a
+# host. The run is started against a scratch tree and a settings file with no host in it, so it stops
+# at "no sshHost" -- after the configuration line, before anything leaves this machine.
+$cfgTree = Join-Path $scratch 'config-tree'
+$cfgSettings = Join-Path $scratch 'config-settings.json'
+New-Item -ItemType Directory -Force -Path $cfgTree | Out-Null
+Set-Content -LiteralPath $cfgSettings -Value '{}' -Encoding utf8
+function Invoke-ConfigRun {
+    param([string[]]$Extra)
+    $lines = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $cfgSettings @Extra 2>&1
+    [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
+}
+$cfgDefault = Invoke-ConfigRun @()
+Check 'with neither named, the run says it builds the profile configuration' ($cfgDefault.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') $cfgDefault.Text
+Check 'and it stops before a host is needed, because the settings file names none' ($cfgDefault.Code -eq 2 -and $cfgDefault.Text -like '*sshHost*') "$($cfgDefault.Code) $($cfgDefault.Text)"
+$cfgRelease = Invoke-ConfigRun @('-Build', 'release')
+Check '-Build release names Release, and its own command name' ($cfgRelease.Text -like '*build configuration: Release (-Build release)*') $cfgRelease.Text
+$cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
+Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
+$cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
+Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

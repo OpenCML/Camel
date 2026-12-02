@@ -308,6 +308,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             &&label_FGE,
             &&label_DGE,
         };
+        dispatchTable[static_cast<size_t>(OpCode::LEN)] = &&label_LEN;
 
         // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole process):
         // when they are on, every entry of the dispatch table is redirected, once, to
@@ -397,6 +398,34 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             currFrame->set(bc->result, srcData);
         }
 
+        NEXT();
+    }
+
+    label_LEN: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
+        // The length of an array. The encoding is the operator's own (operators/struct.cpp
+        // `__len_arr__`: an Int64 through `toSlot`). A `fastop` is signed: a negative index is a
+        // static-area slot, whose value is not in the frame, so it is read from the static area.
+        const data_idx_t srcIdx = bc->fastop[0];
+        Array *arr              = nullptr;
+        if (srcIdx < 0) {
+            const auto *graph = currFrame->graph();
+            if (graph == nullptr || graph->staticArea() == nullptr) {
+                throw std::runtime_error(
+                    "LEN opcode on a static operand without a static area in FastVM.: the dispatch "
+                    "reached a case no handler covers");
+            }
+            arr = reinterpret_cast<Array *>(
+                graph->staticArea()->data()[static_cast<size_t>(-srcIdx)]);
+        } else {
+            arr = currFrame->get<Array *>(srcIdx);
+        }
+        fastFrameSet(currFrame, bc->result, static_cast<Int64>(arr->size()));
+
+        NEXT();
         NEXT();
     }
 
@@ -624,6 +653,23 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM direct FUNC target must have a materialized runtime graph.");
+            // The host may take this call before any frame is made for it: the arguments are taken
+            // from the caller's frame (this thread's), and the thread that runs the activation
+            // makes a frame of its own in its own pool. Offered here and nowhere else -- a direct
+            // call is the one call the criterion is about, and the instruction after it is the
+            // caller's continuation. When it is taken the caller pushes nothing and makes no frame:
+            // the callee does not return to this thread.
+            if (fastVmForkInstalled()) [[unlikely]] {
+                if (offerCallForFork(bc, currFrame)) {
+                    NEXT();
+                }
+            }
+            // The push comes before the frame is taken: `push` is where the recursion limit is
+            // checked, and it throws. A frame taken first would be in the pool but not on the call
+            // stack this activation belongs to, and the unwinding path releases by that stack,
+            // beginning with `currFrame` -- which the pool does not have on top (frame.h,
+            // `release`, `last == frame`).
+            push(pc, currFrame);
             Frame *funcFrame = acquireFrameForCall(runtimeTarget);
             // Recursive scalar functions are commonly unary after inlining/normalization. Keep that
             // arity in the bytecode hot path and fall back to the generic copier only for wider
@@ -638,17 +684,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                     dstSlots,
                     bc->directCallArgTypes());
             }
-            // The host may take this call: another thread then runs the activation on the frame the
-            // caller just filled, and the caller goes on to the next instruction and waits where it
-            // reads the value. Offered here and nowhere else -- a direct call is the one call the
-            // criterion is about, and the instruction after it is the caller's continuation. When
-            // it is taken the caller pushes nothing: the callee does not return to this thread.
-            if (fastVmForkInstalled()) [[unlikely]] {
-                if (offerCallForFork(bc, currFrame, funcFrame)) {
-                    NEXT();
-                }
-            }
-            push(pc, currFrame);
             pc        = getFuncExtraTargetPc(bc);
             currFrame = funcFrame;
             JUMP();
@@ -720,6 +755,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         GUARD(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
+        // See the offer in the JIT-enabled build above: the same one place, the same reason.
+        if (fastVmForkInstalled()) [[unlikely]] {
+            if (offerCallForFork(bc, currFrame)) {
+                NEXT();
+            }
+        }
         Frame *funcFrame = acquireFrameForCall(runtimeTarget);
         if (LIKELY(srcArgs.size() == 1)) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
@@ -730,12 +771,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 srcArgs,
                 dstSlots,
                 bc->directCallArgTypes());
-        }
-        // See the offer in the JIT-enabled build above: the same one place, the same reason.
-        if (fastVmForkInstalled()) [[unlikely]] {
-            if (offerCallForFork(bc, currFrame, funcFrame)) {
-                NEXT();
-            }
         }
         push(pc, currFrame);
         pc        = getFuncExtraTargetPc(bc);

@@ -1147,6 +1147,19 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                          calls,
                          leftCallOrigin(context.get(), draft, id, calleeGraph)});
                 };
+                // A declaration that writes a rule tag (`#vjp(rule)`, `#jvp(rule)`,
+                // `#transpose(rule)`) keeps every call of it as a call. The rule is the derivative
+                // of that function, read through the function where it is called (a declaration
+                // fact of the callee's graph, `declaration_tags` in Camel); with the body spliced
+                // into the caller there is no call left to read it through, and the caller takes
+                // the rule's answer as its own -- a gradient of the caller whose declared type is
+                // not the rule's answer is refused at run time, and a caller that calls the
+                // decorated function twice answers the rule once. `opt::inline` (`expandable`,
+                // stdlib/opt.cml) asks the same fact, so the two inliners leave the same calls.
+                if (calleeGraph->declaresRule()) {
+                    decline(InlineDecline::RuleTag);
+                    continue;
+                }
                 if (shouldSkipRecursiveInline(
                         nextGraph,
                         calleeGraph,
@@ -1428,11 +1441,11 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
     std::vector<std::pair<gc_node_ref_t, std::vector<size_t>>> joinArms;
     for (const auto &[user, missing] : callUsers) {
         const auto *userHeader = draft.header(user);
-        if (missing.empty() || !userHeader || userHeader->kind != GCNodeKind::Join) {
+        if (missing.empty() || !userHeader || !draft.view().isBranchValue(user)) {
             continue;
         }
         std::vector<size_t> arms;
-        const auto results = draft.withInputsOf(user);
+        const auto results = draft.view().armResultsOf(user);
         for (size_t arm = 0; arm < results.size(); ++arm) {
             if (results[arm] == funcNodeId) {
                 arms.push_back(arm);

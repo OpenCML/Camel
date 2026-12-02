@@ -1,0 +1,15 @@
+/**
+ * A `var` at the top level of a module has nothing to rebind: a module's top level is evaluated
+ * once, so a name written there is bound once and no later statement rebinds it (design principles
+ * 205). It is a compile error, and the message says what to write instead -- `let` for a value
+ * nothing writes, a resource the module declares for a value its own functions change.
+ */
+var hits = 0
+
+func tally() => int {
+    return hits
+}
+
+func main() => int {
+    return tally()
+}

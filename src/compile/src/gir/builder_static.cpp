@@ -469,9 +469,11 @@ void Builder::walkStaticBodyNames(
         // the body, and nothing else is (an EACH has no state and no index name of its own).
         walkStaticBodyNames(node->eachSpace(), locals, intoFunctions);
         locals.emplace_back();
-        const std::string &element = node->eachElementName();
-        if (!element.empty() && element != GCT::kDiscardName) {
-            locals.back().insert(element);
+        for (size_t i = 0; i < node->eachNameCount(); ++i) {
+            const std::string &element = node->eachElementName(i);
+            if (!element.empty() && element != GCT::kDiscardName) {
+                locals.back().insert(element);
+            }
         }
         if (const GCT::node_ptr_t condition = node->eachCondition()) {
             walkStaticBodyNames(condition, locals, intoFunctions);

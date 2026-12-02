@@ -185,6 +185,20 @@ void declareStandardTags() {
         independent.on    = Func;
         declare(std::move(independent));
 
+        // `#jit` on a function (the jit-compile plan): its calls are what the `jit::compile` pass
+        // replaces with `jit:exec` nodes, which run the function's machine code compiled by the
+        // same entry `std::jit` uses. A standard tag, so a program writes it without an import. It
+        // is a declaration fact only -- what a call to the function becomes is the pass's rewrite,
+        // not this record's -- and, like `#gpu`, a pipeline that holds no `jit::compile` warns that
+        // the label has no reader (design principles 9.4) rather than pretending the code was
+        // compiled.
+        Decl jit;
+        jit.name   = "jit";
+        jit.ident  = "jit";
+        jit.on     = Func;
+        jit.readBy = {"jit::compile"};
+        declare(std::move(jit));
+
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
         // program writes it without an import, and it is declaration-only: it says nothing about
@@ -664,6 +678,19 @@ attr::AttrKey macroKey() {
     return decl != nullptr ? decl->key : attr::kNoKey;
 }
 
+// `jit` is a standard tag of the core (design principles 13.4), read the way `macro` is: by the
+// declaration's fact, and on the exit node of the graph that declaration built.
+constexpr std::string_view kJit = "jit";
+
+attr::AttrKey jitKey() {
+    const auto id = find(std::string_view{}, kJit);
+    if (!id.has_value()) {
+        return attr::kNoKey;
+    }
+    const Decl *decl = get(*id);
+    return decl != nullptr ? decl->key : attr::kNoKey;
+}
+
 } // namespace
 
 bool declaresIndependentElements(const camel::runtime::GraphDraft &draft) {
@@ -734,6 +761,34 @@ void markMacro(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
     }
     draft.setNodeAttrs(
         exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
+}
+
+bool declaresJit(const camel::runtime::GraphDraft &draft) {
+    const attr::AttrKey key = jitKey();
+    const auto exit         = draft.exitNode();
+    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef) {
+        return false;
+    }
+    return attr::valueOf(draft.nodeAttrs(exit), key) != attr::kNoValue;
+}
+
+bool declaresJit(const camel::runtime::GCGraph &graph) {
+    const attr::AttrKey key = jitKey();
+    const auto exit         = graph.exitNodeRef();
+    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef) {
+        return false;
+    }
+    return attr::valueOf(graph.nodeAttrs(exit), key) != attr::kNoValue;
+}
+
+void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
+    const attr::AttrKey key = jitKey();
+    const auto exit         = draft.exitNode();
+    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef ||
+        attr::valueOf(declaration, key) == attr::kNoValue) {
+        return;
+    }
+    draft.setNodeAttrs(exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
 }
 
 void attachToField(

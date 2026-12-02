@@ -19,7 +19,7 @@
   owner = "coordinator"            # 对结果负责的一方：coordinator 或 decision-maker，只一个
   stage = "开发"                    # 讨论 设计 开发 合并 验收 完成 搁置 作废
   since = "2026-11-30T15:00+08:00" # 进入当前阶段的时刻
-  branches = ["lane/editview-a"]   # 立项前就有的分支照原名列；新开的一律以 lane/<编号> 或 dm/<编号> 开头
+  branches = ["lane/editview-a"]   # 立项前就有的分支照原名列；新开的一律以 lane/ 或 dm/ 加事项编号开头，后面可以加连字符和描述（lane/<编号>-<描述>）；两个编号互为前缀时归更长的那个
   criteria = ["-t 4 连跑 20 次全过", "gc_stress 的 gave_up 为 0"]  # 判据原文，验收照它读
   links = ["docs/design/parallel-scheduling/README.cn.md"]
   ```

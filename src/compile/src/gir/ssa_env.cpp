@@ -128,12 +128,28 @@ void SsaEnv::rebind(
     if (branchDepth_ > 0) {
         before_.emplace(entry->key, valueOf(entry));
     }
+    // What the arm being built wrote before this write is what it must leave when its own build
+    // ends: the entry value, kept once, so a sibling arm reads the value the branch was entered
+    // with and not the one this arm made.
     // The write itself, in the one place the value lives: the region's own binding of the name,
     // which is the binding every read of it takes -- the read of a use site, a capture, a recorder,
     // the scan of a loop's carried state. Nothing else is kept in step with it.
     for (node_scope_ptr_t scope = from; scope != nullptr; scope = scope->outer()) {
         if (!scope->has(name, false)) {
             continue;
+        }
+        // What the arm being built wrote before this write is what it must leave when its own
+        // build ends: the entry value, kept once, so a sibling arm reads the value the branch was
+        // entered with and not the one this arm made.
+        if (arm != nullptr && !arms_.empty()) {
+            ArmScope &armScope = arms_.back();
+            if (armScope.seen.emplace(entry->key, true).second) {
+                armScope.saved.push_back(
+                    ArmScope::Saved{
+                        scope,
+                        name,
+                        scope->get(name, false).value_or(node_handle_t{})});
+            }
         }
         scope->map()[name] = value;
         // A write inside an arm is what that branch's JOIN carries: the arm keeps that it ended the
@@ -161,6 +177,19 @@ void SsaEnv::endBranch() {
     --branchDepth_;
 }
 
+void SsaEnv::beginArm() { arms_.emplace_back(); }
+
+void SsaEnv::endArm() {
+    GUARD(!arms_.empty(), "An arm ends where one was begun.");
+    ArmScope &scope = arms_.back();
+    // Undone in reverse: a declaration the arm wrote twice ends where it entered, not at the
+    // value its first write replaced.
+    for (auto it = scope.saved.rbegin(); it != scope.saved.rend(); ++it) {
+        it->scope->map()[it->name] = it->value;
+    }
+    arms_.pop_back();
+}
+
 const SsaEnv::Entry *SsaEnv::liveEntryOf(const node_scope_ptr_t &from, decl_key_t key) const {
     const Entry *entry = entryOf(key);
     if (entry == nullptr) {
@@ -175,53 +204,61 @@ const SsaEnv::Entry *SsaEnv::liveEntryOf(const node_scope_ptr_t &from, decl_key_
 std::optional<SsaEnv::BranchCarry> SsaEnv::branchCarry(
     const std::vector<const ArmWrites *> &arms, const node_scope_ptr_t &from,
     const type_of_t &typeOf) const {
-    // One declaration, and one value slot: a branch whose arms write two declarations carries
-    // neither (the scan lets a branch write one such name and no more).
-    decl_key_t carried = 0;
-    bool several       = false;
+    // Every declaration the arms wrote, in declaration order: a region's value puts its own value
+    // first and the names it carries after it in the order they were declared (the design page's
+    // rule 1). A key is the counter the declaration was made with, so sorting by it is that order.
+    // The join carries all of them, as a tuple of one value slot when there is more than one.
+    std::vector<decl_key_t> carried;
     for (const ArmWrites *arm : arms) {
         if (arm == nullptr) {
             continue;
         }
         for (const decl_key_t key : arm->order()) {
-            if (carried == 0) {
-                carried = key;
-            } else if (carried != key) {
-                several = true;
+            if (std::find(carried.begin(), carried.end(), key) == carried.end()) {
+                carried.push_back(key);
             }
         }
     }
-    if (carried == 0 || several) {
-        return std::nullopt;
-    }
-    // A name declared inside an arm dies with the arm: only a declaration the branch found in scope
-    // has a value before the branch to hand to the arm that writes nothing.
-    const auto before = before_.find(carried);
-    if (before == before_.end()) {
-        return std::nullopt;
-    }
-    const Entry *entry = liveEntryOf(from, carried);
-    if (entry == nullptr) {
-        return std::nullopt;
-    }
-    Type *carriedType = typeOf(before->second);
-    if (carriedType == nullptr) {
+    std::sort(carried.begin(), carried.end());
+    if (carried.empty()) {
         return std::nullopt;
     }
     BranchCarry carry;
-    carry.type = carriedType;
-    for (const ArmWrites *arm : arms) {
-        const node_handle_t value = arm != nullptr && arm->valueOf(carried) != nullptr
-                                        ? arm->valueOf(carried)
-                                        : before->second;
-        // Every arm has to hand the join a value of the one type, or the join would carry two
-        // types: such a shape keeps its cell.
-        if (value == nullptr || typeOf(value) != carriedType) {
+    for (const decl_key_t key : carried) {
+        // A name declared inside an arm dies with the arm: only a declaration the branch found in
+        // scope has a value before the branch to hand to the arm that writes nothing.
+        const auto before = before_.find(key);
+        if (before == before_.end()) {
             return std::nullopt;
         }
-        carry.values.push_back(value);
+        const Entry *entry = liveEntryOf(from, key);
+        if (entry == nullptr) {
+            return std::nullopt;
+        }
+        Type *carriedType = typeOf(before->second);
+        if (carriedType == nullptr) {
+            return std::nullopt;
+        }
+        carry.names.push_back(entry->name);
+        carry.types.push_back(carriedType);
     }
-    carry.name = entry->name;
+    for (const ArmWrites *arm : arms) {
+        std::vector<node_handle_t> handed;
+        handed.reserve(carried.size());
+        for (size_t i = 0; i < carried.size(); ++i) {
+            const auto before         = before_.find(carried[i]);
+            const node_handle_t value = arm != nullptr && arm->valueOf(carried[i]) != nullptr
+                                            ? arm->valueOf(carried[i])
+                                            : before->second;
+            // Every arm has to hand the join a value of the one type for this name, or the join
+            // would carry two types: such a shape keeps its cell.
+            if (value == nullptr || typeOf(value) != carry.types[i]) {
+                return std::nullopt;
+            }
+            handed.push_back(value);
+        }
+        carry.values.push_back(std::move(handed));
+    }
     return carry;
 }
 

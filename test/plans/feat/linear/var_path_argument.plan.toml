@@ -83,3 +83,10 @@ name = "field_distinct_roots"
 desc = "Two `var` arguments whose paths start at two names: `combine(p.a, q.a)` returns (1 + 1) + (2 + 10) = 14 and writes 2 back into `p.a` and 12 into `q.a`."
 case = "../../../cases/linear/byref/path_arg_field_distinct_roots.cml"
 expect_stdout_exact = "14\np.a=2\nq.a=12\n"
+
+[[tests]]
+name = "field_same_root"
+desc = "Two `var` arguments whose paths start at one name: `combine(p.a, p.b)` is two write-backs into `p`, so the call is refused by the name the paths start with (`VarArgumentSameRoot`, design principles 3.5, 198)."
+case = "../../../cases/linear/byref/path_arg_field_same_root.cml"
+expect_exit = 1
+expect_stderr_contains = ["VarArgumentSameRoot", "writes back into 'p' twice"]

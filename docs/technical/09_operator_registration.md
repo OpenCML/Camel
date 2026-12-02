@@ -19,7 +19,7 @@
 | 全局内置模块（`GlobalsBuiltinModule`） | `lib/std/builtin/`，编入 libcamel | 空字符串 `""` | `Context::create` 时加载，其导出对每个用户模块默认可见 |
 | 标准库与第三方模块 | `modules/<name>/`，各自编译为 `<name>.cmo` 动态库 | 模块名，如 `math`、`tensor`、`python` | 被 `import` 时，或其协议下的算子首次被查找时加载 |
 
-libcamel 内部的模块工厂表 `builtinModuleFactories`（`kernel/core/module/builtin.cpp`）只包含全局内置模块，以及调试构建下的 `profiler`。`math`、`tensor`、`nn`、`process`、`io`、`json`、`python` 等都是 `modules/` 下的 `.cmo` 模块。
+libcamel 内部的模块工厂表 `builtinModuleFactories()`（表在 `kernel/core/module/builtin.cpp`，条目由 `lib/std/builtin/modules/factories.cpp` 在加载时登记）只包含全局内置模块，以及调试构建下的 `profiler`。`math`、`tensor`、`nn`、`process`、`io`、`json`、`python` 等都是 `modules/` 下的 `.cmo` 模块。
 
 一个例外是 `array`：它是写在 Camel 里的库（`lib/array/array.cml`），不能同时有同名的 `.cmo` 模块——那样 `lib/array/array.cml` 会变成声明模块，函数体被拒绝。它的原生算子（排序族、`argsort`、`flatten`、`unique`）的内核因此编在 libcamel 里（`lib/std/builtin/operators/array.cpp`），由全局内置模块在 `load()` 里以协议名 `array` 注册执行器工厂并声明纯性与就地形式；`array.cml` 里没有函数体的 `export func` 就是这些算子的声明，不需要第二个模块来加载它们。
 
@@ -105,13 +105,13 @@ OperatorGroup::create(
 
 ### 3.2 Executor 与 opsMap
 
-`Executor`（`lib/std/exec/include/camel/execute/executor.h`）持有 `opsMap_`：`unordered_map<string, operator_t>`。`operator_t` 的签名为：
+`Executor`（`kernel/include/camel/execute/executor.h`）持有 `opsMap_`：`unordered_map<string, operator_t>`。`operator_t` 的签名为：
 
 ```cpp
 using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &ctx);
 ```
 
-`ExecutorManager::find(uri)`（`lib/std/exec/executor.cpp`）返回 URI 对应的 `operator_t`：
+`ExecutorManager::find(uri)`（`kernel/execute/executor.cpp`）返回 URI 对应的 `operator_t`：
 
 1. 按第一个 `:` 拆分得到 protocol 和 suffix；
 2. 若该 protocol 的 Executor 已实例化，直接在其中查找 suffix；
@@ -330,7 +330,7 @@ URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显�
 - `kernel/include/camel/core/operator_semantics.h`、`kernel/include/camel/core/index_semantics.h`、`kernel/include/camel/runtime/operator_instance.h`：算子语义的记录、下标语义与归约律、节点上的实例（4.2 节）。
 - `kernel/include/camel/core/operator_traits.h`：`ValueTypeRefinerRegistry`。
 - `kernel/include/camel/core/type/resolver.h`：`FuncTypeResolver`、`StaticFuncTypeResolver`、`DynamicFuncTypeResolver`。
-- `lib/std/exec/include/camel/execute/executor.h`、`lib/std/exec/executor.cpp`：`Executor`、`ExecutorManager`，URI 解析与分派。
+- `kernel/include/camel/execute/executor.h`、`kernel/execute/executor.cpp`：`Executor`、`ExecutorManager`，URI 解析与分派。
 - `kernel/include/camel/core/module/builtin.h`、`kernel/include/camel/core/module/dynamic.h`：`BuiltinModule`、`.cmo` 的 ABI 与加载入口。
 - `lib/std/builtin/modules/globals.cpp`、`lib/std/builtin/executors/builtin.cpp`：全局内置模块的算子组、实现表与性质登记。
 - `cmake/camel_module.cmake`：`.cmo` 模块的 CMake 封装。

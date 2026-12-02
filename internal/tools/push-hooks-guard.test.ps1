@@ -198,7 +198,7 @@ cat | sh "$top/scripts/hooks/pre-push" "$@"
     Write-FixtureFile $repo '.husky/pre-push' @'
 top=$(git rev-parse --show-toplevel 2>/dev/null) || top='.'
 cat | sh "$top/scripts/hooks/pre-push" "$@"
-echo "process-traces: refs/heads/integration adds no commit no remote holds; nothing judged"
+echo "process-traces: refs/heads/integration adds no non-merge commit no remote holds; nothing judged"
 '@
     $nothingJudged = Test-PushHookGuard -Tree $repo -Target integration
     Check "a hook whose trace check says it had nothing to judge is answered (a fresh tree's HEAD is on a remote)" `

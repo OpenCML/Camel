@@ -1,0 +1,41 @@
+// A function that declares its derivative (`#vjp(rule)`), called from `main` directly and from a
+// wrapper `use` whose gradient `main` takes. Both inliners must leave every call of it as a call:
+// the rule is the derivative *of `scale`*, read through the function where it is called, and a body
+// spliced into a caller leaves no call to read it through -- `grad(use)` would come back as the
+// derivative of the inlined body (2.0) instead of through the rule (5.0).
+//
+// The direct call is what puts `scale` in front of the C++ inliner: it walks the graphs the entry
+// reaches through calls, and a graph only a `grad` holds is not one of them.
+//
+// The two readings the plan takes from this program:
+//   - the graph: after `opt::inline` / `std::cxx::inline`, `main` still holds a FUNC node naming
+//     `scale` and `use` still holds its own, so the call was not spliced into its caller;
+//   - the value and the tag: `grad(use)` answers 5.0 (the rule), and the tag is still on the
+//     function -- `declaration_tags(graph_of(scale))` is one tag, `vjp`, so a stage that reads the
+//     tag still finds it. Both sides must print the same bytes.
+
+import { declaration_tags, graph_of, tag_name } from graph
+import { grad } from autodiff
+import { vjp } from prelude
+
+func scale_rule(x: float, dy: float) => float {
+    return 5.0 * dy
+}
+
+#vjp(scale_rule)
+func scale(x: float) => float {
+    return x * 2.0
+}
+
+with <x: float>
+func use() => float {
+    return scale(x) + 1.0
+}
+
+func main() sync {
+    let v = scale(3.0)
+    let d = grad(use)<2.0>()
+    let tags = declaration_tags(graph_of(scale))
+    let names = if len(tags) == 0 then "none" else tag_name(tags[0])
+    'rule_tag_kept value={} grad={} tags={}'->format<v, d, names>->println
+}

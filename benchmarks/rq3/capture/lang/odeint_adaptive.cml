@@ -1,0 +1,50 @@
+// Port of the adaptive step-size loop of `torchdiffeq`.
+//
+// Source: https://github.com/rtqichen/torchdiffeq
+// Commit: 657943acefa826ef04c025ebeb1ff5e9d60dc268
+// License: MIT
+// Functions taken: `_impl/rk_common.py::_adaptive_step` and the loop of `integrator`'s caller
+// (`while next_t > rk_state.t1`, each round's step being the previous round's answer).
+//
+// The amount integrated is carried in thousandths, so the three back ends read the same bits and a
+// comparison of their output is a comparison of the program rather than of two float formattings.
+// What the table reads is kept: the loop runs until the run reaches its end time, and how many
+// rounds that takes is decided round by round -- the step the error test picks is the next
+// round's length.
+
+// The right side of `dy/dt = (1 - y) / 8`, in thousandths.
+func rhs(t: int, y: int) => int {
+    return (1000 - y) / 8
+}
+
+// `_adaptive_step`: take the step, test its error, and answer the step the next round should try.
+func adaptiveStep(t: int, y: int, h: int) => (int, int, int) {
+    let slope = rhs(t, y)
+    let nextY = y + h * slope / 1000
+    let error = if slope < 0 then -slope else slope
+    let tried = if error > 40 then h / 2 else (if error < 10 then h * 2 else h)
+    let nextH = if tried < 5 then 5 else (if tried > 250 then 250 else tried)
+    return (t + h, nextY, nextH)
+}
+
+// `while next_t > rk_state.t1`: the rounds, the value they reached, and how many they took.
+func integrate(y0: int, t1: int) => (int, int, int) {
+    let out: (int, int, int, int) = loop t = 0, y = y0, h = 50, rounds = 0
+        while t < t1 do
+        stepOrEnd(t, y, h, rounds, t1)
+    (out.0, out.1, out.3)
+}
+
+// One round, with the end time as the source's clamp: a step that would run past it stops at it.
+func stepOrEnd(t: int, y: int, h: int, rounds: int, t1: int) => (int, int, int, int) {
+    let step = adaptiveStep(t, y, h)
+    let reached = if step.0 > t1 then t1 else step.0
+    return (reached, step.1, step.2, rounds + 1)
+}
+
+func main() sync {
+    let result = integrate(0, 4000)
+    println(result.0)
+    println(result.1)
+    println(result.2)
+}

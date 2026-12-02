@@ -103,8 +103,11 @@ export type CheckReport = { rows: CheckRow[] }
 /// synchronization can still demand the input.
 /// These choices do not disable structural validation or prove whole-program equivalence.
 /// @fails error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow
-/// @example-fragment a rule set comes from the caller
-/// @example f->rewrite<rules>
+/// @example-context import { int_add_zero } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     let rules = [int_add_zero]
+///     let g = f->rewrite<rules> !! f
+///     g(3)    // 3
 #op('rewrite:rewrite')
 with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
 export func rewrite::<F>(f: F) => F! panic when is_function::<F>()
@@ -118,8 +121,11 @@ export func rewrite::<F>(f: F) => F! panic when is_function::<F>()
 /// `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 /// remain searchable, and an explicit commutativity rule may still add exchanged writings.
 /// @fails error value `RuleInvalid` when a rule does not compile
-/// @example-fragment a rule set comes from the caller
-/// @example f->saturate<rules, rounds: 20>
+/// @example-context import { int_add_zero } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     let rules = [int_add_zero]
+///     let saturated = f->saturate<rules, rounds: 20> !! f
+///     saturated    // every writing the rules found; extract chooses one
 #op('rewrite:saturate')
 with <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
 export func saturate::<F>(f: F) => F! panic when is_function::<F>()
@@ -128,8 +134,13 @@ export func saturate::<F>(f: F) => F! panic when is_function::<F>()
 /// a writing is `cost(n, inputs)`: the node and the costs of the writings of its inputs. The node
 /// arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 /// of its operands and what the operator's own record says, and judges by those and not by a name.
-/// @example-fragment the cost function comes from `rules`
-/// @example f->extract<rules::nodes>
+/// @example-context import { int_add_zero } from rules
+/// @example-context import { nodes as size_cost } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     let rules = [int_add_zero]
+///     let saturated = f->saturate<rules> !! f
+///     let g = saturated->extract<size_cost> !! saturated
+///     g(3)    // 3
 #op('rewrite:extract')
 with <cost: (n: Node, inputs: float[]) => float>
 export func extract::<F>(f: F) => F! when is_function::<F>()
@@ -141,8 +152,12 @@ export func extract::<F>(f: F) => F! when is_function::<F>()
 /// Recording is off unless it is asked for, so a plain application pays nothing for it.
 /// `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
 /// @fails error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow
-/// @example-fragment a rule set comes from the caller
-/// @example f->run<rules, rounds: 8, explain: true>
+/// @example-context import { int_add_zero } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     match f->run<[int_add_zero], rounds: 8, explain: true> {
+///         case error e => { }
+///         case r => r.rewrites    // 1: int_add_zero fired once, and the second round found nothing
+///     }
 #op('rewrite:run')
 with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
 export func run::<F>(f: F) => Run<F>! panic when is_function::<F>()
@@ -199,8 +214,16 @@ export let coverage_table: string
 /// away names it too. When two chains are equally short both are printed, in the order the
 /// rewrites were made.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function; error value `NoChain` when no rewrite connects the two values
-/// @example-fragment a run and two of its values come from the caller
-/// @example r->explain<a, b>
+/// @example-context import { int_add_zero } from rules
+/// @example-context import { graph_of, nodes } from graph
+/// @example let f = func (x: int) => int { x + 0 }
+///     match f->run<[int_add_zero], rounds: 8, explain: true> {
+///         case error e => { }
+///         case r => {
+///             let ns = nodes(graph_of(r.result))
+///             r->explain<ns[0], ns[0]>    // the chain from a value to itself
+///         }
+///     }
 #op('rewrite:explain')
 with <a: Node, b: Node>
 export func explain::<F>(r: Run<F>) => Proof!
@@ -209,8 +232,13 @@ export func explain::<F>(r: Run<F>) => Proof!
 /// graph and the nodes that matched, were produced and were erased. This is the full record
 /// `explain` narrows to one chain.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function
-/// @example-fragment a run comes from the caller
-/// @example explain_all(r)
+/// @example-context import { int_add_zero } from rules
+/// @example-context import { graph_of, nodes } from graph
+/// @example let f = func (x: int) => int { x + 0 }
+///     match f->run<[int_add_zero], rounds: 8, explain: true> {
+///         case error e => { }
+///         case r => explain_all(r)    // every rewrite the run made, in order
+///     }
 #op('rewrite:explain_all')
 export func explain_all::<F>(r: Run<F>) => Proof!
 
@@ -219,8 +247,16 @@ export func explain_all::<F>(r: Run<F>) => Proof!
 /// permission, or the rule's condition being false with the values it read. A rule that did fire
 /// at `v` is reported as such.
 /// @fails error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function
-/// @example-fragment a run, a rule and a value come from the caller
-/// @example r->why_not<target, v>
+/// @example-context import { int_add_zero } from rules
+/// @example-context import { graph_of, nodes } from graph
+/// @example let f = func (x: int) => int { x + 0 }
+///     match f->run<[int_add_zero], rounds: 8, explain: true> {
+///         case error e => { }
+///         case r => {
+///             let ns = nodes(graph_of(r.result))
+///             r->why_not<int_add_zero, ns[0]>    // whether the rule fired there, or why not
+///         }
+///     }
 #op('rewrite:why_not')
 with <rule: Rule, v: Node>
 export func why_not::<F>(r: Run<F>) => string! panic

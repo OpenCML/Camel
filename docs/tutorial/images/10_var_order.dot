@@ -24,24 +24,22 @@ digraph GraphIR {
             }
             O02 [label="EXIT", type="EXIT", style=dashed, shape=circle];
             N06 [label="0", type="DATA", shape=circle, style=solid, value_type="int", tooltip="0"];
-            N07 [label=":op/\ncopy", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/copy"];
-            N08 [label=":var\n/new", type="OPER", shape=diamond, style=solid, value_type="var int", tooltip=":var/new"];
+            N07 [label=":var\n/new", type="OPER", shape=diamond, style=solid, value_type="var int", tooltip=":var/new"];
+            N08 [label="bump", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="int", tooltip="bump"];
             N09 [label="bump", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="int", tooltip="bump"];
-            N0A [label="bump", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="int", tooltip="bump"];
-            N0B [label=":var\n/get", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":var/get"];
-            N0C [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="int", tooltip="GATE"];
-            N0C -> O02 [label="0", type="EXIT", style=solid];
+            N0A [label=":var\n/get", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":var/get"];
+            N0B [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="int", tooltip="GATE"];
+            N0B -> O02 [label="0", type="EXIT", style=solid];
             N06 -> N07 [label="0|0", type="NORM"];
             N07 -> N08 [label="0|0", type="NORM"];
-            N08 -> N09 [label="0|0", type="NORM"];
-            N08 -> N0A [label="1|0", type="NORM"];
+            N07 -> N09 [label="1|0", type="NORM"];
+            N08 -> N09 [label="0|0", type="CTRL", style=dashed, arrowhead=empty];
+            N08 -> N09 [label="ORDER", type="ORDER", style=dotted];
+            N08 -> N09 [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
+            N07 -> N0A [label="2|0", type="NORM"];
             N09 -> N0A [label="0|0", type="CTRL", style=dashed, arrowhead=empty];
-            N09 -> N0A [label="ORDER", type="ORDER", style=dotted];
-            N09 -> N0A [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
-            N08 -> N0B [label="2|0", type="NORM"];
-            N0A -> N0B [label="0|0", type="CTRL", style=dashed, arrowhead=empty];
-            N0B -> N0C [label="0|0", type="NORM"];
-            N0A -> N0C [label="1|0", type="CTRL", style=dashed, arrowhead=empty];
-            N0A -> N0C [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
+            N0A -> N0B [label="0|0", type="NORM"];
+            N09 -> N0B [label="1|0", type="CTRL", style=dashed, arrowhead=empty];
+            N09 -> N0B [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
         }
 }

@@ -17,6 +17,7 @@ FunctionCallScope::FunctionCallScope(core::context::Context &context, FunctionIn
     currentScope = this;
 }
 FunctionCallScope::~FunctionCallScope() { currentScope = previous_; }
+bool hasCallScope() { return currentScope != nullptr; }
 slot_t invokeFunction(
     core::context::Context &context, Function *function, std::span<const slot_t> withArguments,
     std::span<const slot_t> normalArguments) {

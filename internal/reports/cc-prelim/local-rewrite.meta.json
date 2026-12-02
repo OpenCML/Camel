@@ -1,0 +1,39 @@
+{
+  "csv": "local-rewrite.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
+  "units": "per the mock header; the layout is the RQ2 ablation (10 rows x 8 configs)",
+  "filled": [],
+  "empty": {
+    "all": "the readings taken so far are the W4 C0-C3 end-to-end 12 cells, and that reading page says in so many words: do not put those 12 cells into local-rewrite.csv unless the flow side confirms the two tables are the same. The RQ2 ablation itself (benchmarks/rq2/ablation.py + rq2-h2-parts.ps1) has no reading in this tree yet"
+  },
+  "sources": [
+    "D:\\Temp\\2026-12-02-paper-window-local-rewrite.cn.md sec.2 boundary (the W4 12 cells, explicitly not this table)"
+  ],
+  "next": "needs the RQ2 ablation measured, or a ruling that the W4 12 cells are this table",
+  "columns_from": "internal/plans/paper-data-mock/local-rewrite.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 16,
+  "tree": "",
+  "binary": "",
+  "backend_and_tier": "not filled yet: no reading for this table",
+  "machine_and_window": "not measured yet",
+  "timing": "the layout is the RQ2 ablation table (10 rows x 8 configs), not the W4 end-to-end table",
+  "implementation": {
+    "rq2 ablation": null
+  },
+  "implementation_note": "the RQ2 ablation harness has no reading in this tree at the commit of this file, so no sentence can say which set answered it; tree and binary are empty for the same reason",
+  "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
+  "machine_facts": {
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_processors": 28,
+    "sockets": 1,
+    "memory_gb": 63.7,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB (present: nvidia-smi answers)",
+    "os": "Windows 11 Pro, 10.0.26340",
+    "read_at": "2026-12-02, read-only (Win32_Processor / Win32_OperatingSystem / Win32_VideoController / nvidia-smi)",
+    "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
+  },
+  "reps": "no reading yet",
+  "take": "no reading yet; the freeze night writes both (the file's `next` field says which window)"
+}

@@ -1,0 +1,36 @@
+/**
+ * The graph space's live set does not grow with the number of rounds. Each round builds the
+ * gradient of `h` at a call (`with_grad(h)<0.5>()`, with `opt::cse` in the pipeline), and the
+ * program that round built is unreachable as soon as its round is over: what stays live is the
+ * pipeline's own programs and the versions they hold, whatever the number of rounds.
+ *
+ * Read from the allocator's statistics line (`std::profile gc_stats=1`): `graph_programs_max` and
+ * `graph_versions_max` are the largest live set any collection found, `graph_collections` says how
+ * many collections looked. The plan runs this at two round counts and asserts the same bound on
+ * both, so a program or a graph version the loop keeps -- a cache keyed on the program, a handle
+ * never given back, a pin never raised -- makes the second reading larger and the case red.
+ *
+ * Run (the probe's own command, `benchmarks/cc/probes/v1_version_live.cml`):
+ *   camel --gc graph_mb=1 versions_do_not_pile_up.cml opt::cse \
+ *         std::profile gc_stats=1 report=false hints=false --arg rounds=1000 std::fvm
+ * `graph_mb=1` is what makes the graph space ask for a collection every megabyte it grows, so the
+ * live set is read at many points inside the loop rather than once at exit.
+ */
+
+import { with_grad } from autodiff
+
+with <x: float>
+func h() => float {
+    return x * x + 3.0 * x
+}
+
+func step(acc: float, i: int) => float {
+    let g = with_grad(h)
+    let (value, slope) = g<0.5>()
+    return acc + value + slope
+}
+
+func main(rounds: int) sync {
+    let total = (0 .. rounds)->reduce<step, 0.0>
+    `versions rounds=${rounds} total=${total:.6f}`->println
+}

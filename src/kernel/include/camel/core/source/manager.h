@@ -88,9 +88,6 @@ struct SourceFile {
     std::string content; // Original file text; all span offsets are relative to it.
     std::vector<size_t> lineStarts = {
         0}; // Byte offset of each line start for fast line/column lookup.
-    /// Byte offset of each code point, plus the end of the text; empty for pure ASCII text.
-    /// The parser reports positions as character indices, spans store byte offsets.
-    std::vector<uint32_t> codePointOffsets;
 };
 
 /// Canonicalized source span. All stages reference it indirectly via SpanId instead of copying
@@ -147,8 +144,6 @@ class SourceManager {
     const SourceFile *file(source_file_id_t id) const;
     /// Line and column (both 0-based) of a byte offset; the column counts code points.
     camel::core::error::CharPos offsetToPos(source_file_id_t fileId, size_t offset) const;
-    /// The byte offset of the `index`-th code point of the file.
-    size_t codePointToByteOffset(source_file_id_t fileId, size_t index) const;
     /// The text of a 0-based line without its line terminator; empty when out of range.
     std::string_view lineText(source_file_id_t fileId, size_t line) const;
 
@@ -265,11 +260,11 @@ class SourceContext {
 
     /// A span of `fileId` from byte offset `startOffset` to `endOffset` (half-open).
     span_id_t createSpan(source_file_id_t fileId, size_t startOffset, size_t endOffset);
-    /// Announces about `count` spans and origins to come (the AST of a file has one of each per
-    /// node): the tables grow once instead of doubling their way up.
-    void reserveOrigins(size_t count) {
-        spans_.reserve(count);
-        origins_.reserve(count);
+    /// Announces `spans` spans and `origins` origins to come, on top of those there are: the
+    /// tables grow once instead of doubling their way up, and the ones already made stay put.
+    void reserveOrigins(size_t spans, size_t origins) {
+        spans_.reserve(spans);
+        origins_.reserve(origins);
     }
 
     origin_id_t createOrigin(

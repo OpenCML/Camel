@@ -15,6 +15,7 @@
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/region_roots.h"
+#include "graph/graph_view.h"
 
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
@@ -77,20 +78,6 @@ void RunPrograms::end() {
     others_.clear();
     main_    = nullptr;
     context_ = nullptr;
-}
-
-ProgramRunScope::ProgramRunScope(
-    camel::core::context::Context &context, const camel::runtime::Program *program)
-    : context_(&context), hold_(context, program) {
-    // Rooted first, collection off second: a collection may be requested from another thread at
-    // any moment, and the window is only safe once both are in place.
-    context_->enterRun();
-}
-
-ProgramRunScope::~ProgramRunScope() {
-    context_->leaveRun();
-    // The pin goes next, on the way out of `hold_`: from here the program lives as long as
-    // something reaches it, which is the state `begin`/`end` leave it in as well.
 }
 
 void RunPrograms::note(const camel::runtime::Program *program) {
@@ -372,8 +359,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (brch == camel::runtime::kInvalidNodeRef) {
             return camel::runtime::kInvalidNodeRef;
         }
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCBrchBody>(brch);
-        return body != nullptr ? body->join : camel::runtime::kInvalidNodeRef;
+        return graph->view().branchValueOf(brch);
     };
 
     std::function<void(gc_node_ref_t)> visit = [&](gc_node_ref_t index) {
@@ -726,63 +712,12 @@ gc_node_ref_t resolveRuntimeForwardedValueRef(camel::runtime::GCGraph *graph, gc
 
     // The walk is `camel/runtime/graph.h#valueBehindGates`: a gate hands on its **first** ordinary
     // input (design principles 3.1) and the inputs after it are the reads the region's writes are
-    // held by. Reading the inputs again here is what made a body returning `x + 1` hand on the value
-    // of its last write instead (`test/cases/compile/diag_json/dropped_effects_forward.cml`), and a
-    // second copy of the reading is what drifts from the one every other walker of a graph asks
-    // (`resolveRuntimeTailValueRef` beside this one asks it already).
+    // held by. Reading the inputs again here is what made a body returning `x + 1` hand on the
+    // value of its last write instead (`test/cases/compile/diag_json/dropped_effects_forward.cml`),
+    // and a second copy of the reading is what drifts from the one every other walker of a graph
+    // asks
+    // (`camel::runtime::resolveRuntimeTailValueRef` asks it already).
     return camel::runtime::valueBehindGates(*graph, ref);
-}
-
-gc_node_ref_t resolveRuntimeTailValueRef(camel::runtime::GCGraph *graph) {
-    if (!graph) {
-        return camel::runtime::kInvalidNodeRef;
-    }
-    auto current = graph->returnNodeRef();
-    if (current == camel::runtime::kInvalidNodeRef) {
-        current = graph->exitNodeRef();
-    }
-    while (current != camel::runtime::kInvalidNodeRef) {
-        const auto *node = graph->node(current);
-        GUARD(node != nullptr, "Runtime tail-value lookup resolved to null.");
-        if (node->kind != camel::runtime::GCNodeKind::Gate) {
-            break;
-        }
-        // What a gate passes on is the kernel's one reading of it
-        // (`camel/runtime/graph.h#forwardedInputOf`: the first ordinary input, else the first
-        // context input), and this walk asks that function rather than reading the inputs again:
-        // a copy here is what would drift from the reading every other walker of a graph uses.
-        if (const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(*graph, current);
-            forwarded != camel::runtime::kInvalidNodeRef) {
-            current = forwarded;
-            continue;
-        }
-        // Below is **not** that reading, and it is not a second copy of it: a gate that forwards no
-        // value still stands somewhere in the graph, and this walk asks a different question -- the
-        // last *statement* the graph does, seen through forwarding gates -- so a gate with no value
-        // falls back to what it waits on instead of answering "no tail". The sync predecessor
-        // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
-        // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
-        // waits for are two different questions.
-        const auto syncInputs = graph->syncPredsOf(current);
-        if (!syncInputs.empty()) {
-            current = syncInputs.back().pred;
-            continue;
-        }
-        // A legacy picture: a graph encoded before a GATE's wait was a sync predecessor carries
-        // that wait as a control input and has no sync edge to follow, so the control kind is read
-        // here and nowhere else. The fallback can go when no stored picture and no cached program
-        // predates the sync form -- the same condition that lets the encoder stop writing the kind,
-        // which is the `control` row of the table in docs/technical/gir-interchange.md, "Ordering
-        // edges in the two versions": version 1 (default) and version 2 (`canonical=true`) both
-        // write the control waits today, so the fallback ends with the version that stops.
-        const auto ctrlInputs = graph->ctrlInputsOf(current);
-        if (!ctrlInputs.empty()) {
-            current = ctrlInputs.back();
-            continue;
-        }
-        return camel::runtime::kInvalidNodeRef;
-    }
-    return current;
 }
 
 bool runtimeNodeOutputsContain(
@@ -860,16 +795,16 @@ bool runtimeArmEndsWithValue(
 }
 
 std::vector<gc_node_ref_t>
-collectRuntimeTailJoinArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t tailJoinRef) {
-    GUARD(graph != nullptr, "Runtime tail-join collection requires a graph.");
+collectRuntimeTailBranchArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t tailBranchRef) {
+    GUARD(graph != nullptr, "Runtime tail-branch collection requires a graph.");
     std::vector<gc_node_ref_t> values;
-    std::vector<gc_node_ref_t> joins{tailJoinRef};
+    std::vector<gc_node_ref_t> joins{tailBranchRef};
     const camel::runtime::ControlRegions regions(*graph);
     while (!joins.empty()) {
         const gc_node_ref_t joinRef = joins.back();
         joins.pop_back();
-        const auto branch = graph->normInputsOf(joinRef);
-        for (gc_node_ref_t armRef : graph->withInputsOf(joinRef)) {
+        const gc_node_ref_t branch = graph->view().branchOf(joinRef);
+        for (gc_node_ref_t armRef : graph->view().armResultsOf(joinRef)) {
             const gc_node_ref_t value = resolveRuntimeForwardedValueRef(graph, armRef);
             const auto *node =
                 value != camel::runtime::kInvalidNodeRef ? graph->node(value) : nullptr;
@@ -878,7 +813,7 @@ collectRuntimeTailJoinArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t ta
             }
             // A value computed outside the branch is not the arm's: a call there runs whichever
             // arm is taken.
-            if (branch.empty() || !regions.inBranch(value, branch.front())) {
+            if (branch == camel::runtime::kInvalidNodeRef || !regions.inBranch(value, branch)) {
                 continue;
             }
             // The arm does something after producing the value (an effect the forwarding
@@ -888,7 +823,7 @@ collectRuntimeTailJoinArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t ta
                 continue;
             }
             values.push_back(value);
-            if (node->kind == camel::runtime::GCNodeKind::Join) {
+            if (graph->view().isBranchValue(value)) {
                 joins.push_back(value);
             }
         }
@@ -928,8 +863,8 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
             armIndex,
             brchIndex));
     const uint32_t armRegion = arms[armIndex];
-    const auto *brchBody     = graph->nodeBodyAs<camel::runtime::GCBrchBody>(brchIndex);
-    GUARD(brchBody != nullptr, "Runtime BRCH body is missing.");
+    const gc_node_ref_t branchValue = graph->view().branchValueOf(brchIndex);
+    GUARD(branchValue != camel::runtime::kInvalidNodeRef, "Runtime BRCH has no value node.");
 
     std::vector<uint8_t> member(graph->nodeCount(), 0);
     for (gc_node_ref_t n = 0; n < graph->nodeCount(); ++n) {
@@ -938,11 +873,11 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
         }
         member[n] = regions.within(regions.controlOf(n), armRegion);
     }
-    const auto joinInputs = graph->withInputsOf(brchBody->join);
+    const auto joinInputs = graph->view().armResultsOf(brchIndex);
     RuntimeBranchArmRegion arm{
         .tailIndex =
             armIndex < joinInputs.size() ? joinInputs[armIndex] : graph->region(armRegion)->result,
-        .joinIndex   = brchBody->join,
+        .joinIndex   = branchValue,
         .topoIndices = {},
     };
     // In the order the nodes depend on one another: from the tail, then the nodes nothing in the
@@ -1018,8 +953,8 @@ BranchArmEntries::BranchArmEntries(
         if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Brch) {
             continue;
         }
-        const auto *body = graph.nodeBodyAs<camel::runtime::GCBrchBody>(ref);
-        const auto arms  = regions.armsOf(ref);
+        const gc_node_ref_t value = graph.view().branchValueOf(ref);
+        const auto arms           = regions.armsOf(ref);
         GUARD(
             arms.size() >= graph.armCountOf(ref),
             std::format("Graph '{}': branch {} has arms without a region.", graph.name(), ref));
@@ -1028,10 +963,52 @@ BranchArmEntries::BranchArmEntries(
         for (size_t k = 0; k < graph.armCountOf(ref); ++k) {
             const size_t start = arms[k] != 0 ? first[regions.tin(arms[k])] : kNone;
             const size_t end   = arms[k] != 0 ? last[regions.tin(arms[k])] : kNone;
-            entries.push_back(start != kNone ? topoOrder[start] : body->join);
-            tails.push_back(end != kNone ? topoOrder[end] : body->join);
+            entries.push_back(static_cast<uint32_t>(start != kNone ? start : position.at(value)));
+            tails.push_back(static_cast<uint32_t>(end != kNone ? end : position.at(value)));
         }
     }
+}
+
+const camel::runtime::ExecBranch *
+runtimeBranchOfHead(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
+    const camel::runtime::ExecPlan &plan = graph.execPlan();
+    if (brchRef >= plan.topoIndexByRef.size() ||
+        plan.topoIndexByRef[brchRef] == camel::runtime::ExecPlan::kNotInPlan) {
+        return nullptr;
+    }
+    const size_t at = plan.topoIndexByRef[brchRef];
+    return plan.step[at] == camel::runtime::ExecStep::BranchHead ? plan.branchAtStep(at) : nullptr;
+}
+
+const camel::runtime::ExecBranch *
+runtimeBranchOfMerge(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
+    const camel::runtime::ExecPlan &plan = graph.execPlan();
+    if (ref >= plan.topoIndexByRef.size() ||
+        plan.topoIndexByRef[ref] == camel::runtime::ExecPlan::kNotInPlan) {
+        return nullptr;
+    }
+    const size_t at = plan.topoIndexByRef[ref];
+    return plan.step[at] == camel::runtime::ExecStep::BranchMerge ? plan.branchAtStep(at) : nullptr;
+}
+
+slot_t mergeRuntimeBranch(
+    const camel::runtime::GCGraph &graph, const camel::runtime::ExecBranch &branch,
+    const camel::runtime::GCNode &node, Frame &frame) {
+    const auto armResults = graph.view().armResultsOf(branch.brch);
+    const int32_t chosen  = frame.get<int32_t>(branch.choiceSlot);
+    GUARD(
+        chosen >= 0 && static_cast<size_t>(chosen) < armResults.size(),
+        "The branch's chosen arm is out of range at its merge.");
+    if (node.dataIndex == 0) {
+        return NullSlot;
+    }
+    if (node.dataType() == camel::core::type::Type::Void()) {
+        frame.set(node.dataIndex, NullSlot);
+        return NullSlot;
+    }
+    const slot_t result = frame.get<slot_t>(graph.node(armResults[chosen])->dataIndex);
+    frame.set(node.dataIndex, result);
+    return result;
 }
 
 namespace {

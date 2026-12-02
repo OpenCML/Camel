@@ -925,8 +925,30 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
         return true;
     }
     // Two different fresh allocations, or a fresh one and a received value: different objects.
-    // Two received values may be one (a caller passes one cell twice).
-    return x.kind == ValueOrigin::Kind::Port && y.kind == ValueOrigin::Kind::Port;
+    if (x.kind != ValueOrigin::Kind::Port || y.kind != ValueOrigin::Kind::Port) {
+        return false;
+    }
+    // Two received values may be one: a caller passes one cell twice. Two `var` parameters of this
+    // graph are the case that cannot happen -- a call that gives one name to both is refused as
+    // `VarArgumentSameRoot` (design principles 3.5), so the two cells are
+    // two cells however a caller reaches them. A handle is what that refusal leaves out: two names
+    // of one handle (`var b = a`) are two names and one object, so a `var` parameter of a handle
+    // type keeps the conservative answer.
+    const auto varFormalOf = [&graph](gc_node_ref_t port) -> bool {
+        const auto norm = graph.normPorts();
+        const auto at   = std::find(norm.begin(), norm.end(), port);
+        if (at == norm.end()) {
+            return false;
+        }
+        const size_t index                               = static_cast<size_t>(at - norm.begin());
+        const camel::core::type::FunctionType *signature = graph.funcType();
+        if (signature == nullptr || index >= signature->normTypesCount() ||
+            !signature->normIsVarAt(index)) {
+            return false;
+        }
+        return !sem::isHandleType(signature->normTypeAt(index));
+    };
+    return !(varFormalOf(x.node) && varFormalOf(y.node));
 }
 
 sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) const {
@@ -1559,7 +1581,13 @@ BeyondCoverage beyondCoverage(
     }
     // An effect outside the program that names no resource: a concrete reading only, because an
     // undeclared operator's "may have an external effect" is a possibility, not a fact.
-    if (footprint.declared && footprint.external && !declared.external) {
+    //
+    // What a `pure` promise forbids is the write, not the read (design principles 3.3: what a call
+    // reads is a dependency, and `covers` answers a pure promise with "no write" alone), so an
+    // effect outside the program that only reads -- `fs::exists` reaching `fs` -- keeps it, and the
+    // promise that a footprint is not covered by `covers` is what this line adds.
+    if (footprint.declared && footprint.external && !declared.external &&
+        !sem::covers(declared, signatureOfFootprint(footprint, withCount))) {
         beyond.push_back("an effect outside the program");
     }
     std::sort(beyond.begin(), beyond.end());
@@ -1827,6 +1855,10 @@ std::string_view commitCheckName(CommitCheck check) {
         return "effect";
     case CommitCheck::Order:
         return "order";
+    case CommitCheck::DeclaredSignature:
+        return "declared signature";
+    case CommitCheck::DeclaredEffect:
+        return "declared effect";
     }
     return "effect";
 }
@@ -1917,8 +1949,9 @@ enum class EffectReader : uint8_t {
 /// something the commit is about to do or something the compiler already handed over.
 std::optional<CommitViolation> effectBeyondDeclaration(
     const Program &program, const GCGraph &graph, FootprintWalk &walk, const NodeAccessTable &table,
-    EffectReader reader) {
-    const auto *type = graph.funcType();
+    EffectReader reader, const camel::core::type::FunctionType *declaration = nullptr,
+    bool asDeclaration = false) {
+    const auto *type = declaration != nullptr ? declaration : graph.funcType();
     if (type == nullptr) {
         return std::nullopt; // nothing declares anything here
     }
@@ -1962,19 +1995,25 @@ std::optional<CommitViolation> effectBeyondDeclaration(
             resources.accesses.end(),
             [](const NodeAccess &access) { return access.resource.cls == ResourceClass::Unknown; });
         if (coverage.unnamed && unknown != resources.accesses.end()) {
+            // The declared reading names the resource the declaration leaves out, one report per
+            // resource (the repair is the clause to write); the edit's own reading keeps the whole
+            // sentence. An access no clause can name has no resource to name, so the reading says
+            // what it is instead.
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, makes an access no clause can name "
-                    "({}): {} -- the commit would publish a body that reaches past its own "
-                    "declared effect",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    nodeAccessText(*unknown),
-                    unnamedReasonOf(program, graph, ref)),
+                .text   = asDeclaration
+                              ? std::string("an access no clause can name")
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, makes an access no "
+                                    "clause can name ({}): {} -- the commit would publish a body "
+                                    "that reaches past its own declared effect",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    nodeAccessText(*unknown),
+                                    unnamedReasonOf(program, graph, ref)),
             };
         }
         for (const NodeAccess &access : resources.accesses) {
@@ -1986,32 +2025,37 @@ std::optional<CommitViolation> effectBeyondDeclaration(
                 continue;
             }
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, makes an access the type does not "
-                    "cover ({}): {}",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    nodeAccessText(access),
-                    closing),
+                .text   = asDeclaration
+                              ? std::string(access.resource.name)
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, makes an access the "
+                                    "type does not cover ({}): {}",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    nodeAccessText(access),
+                                    closing),
             };
         }
         if (resources.external &&
             std::find(beyond.begin(), beyond.end(), std::string("an effect outside the program")) !=
                 beyond.end()) {
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, has an effect outside the program: {}",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    closing),
+                .text   = asDeclaration
+                              ? std::string("an effect outside the program")
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, has an effect outside "
+                                    "the program: {}",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    closing),
             };
         }
     }
@@ -2266,11 +2310,64 @@ void forEachUnorderedPair(
     }
 }
 
+/// What a commit may read the graph a copy was copied from for: the source, the record of which of
+/// its nodes the copy has, and the source's own reads of the program that published it.
+///
+/// A pass that specializes or clones a graph publishes a graph with no version in the program the
+/// commit started from, so `before` is null for that graph and every pair of accesses it carries
+/// would be judged as new. But a pair the source already left unordered is not this commit's doing,
+/// and refusing it would refuse the program for what it already was -- the reading an edit made in
+/// place gets from `before`. The source is read for the order question only, at the one pair a
+/// commit is about to refuse, and only a pair both of whose nodes the copy has is asked: a node the
+/// copy added (`kInvalidNodeRef` in `nodeSources`) has no source, so any pair it takes part in is
+/// judged as it is for a new graph, and a record of nothing exempts nothing.
+struct DerivedSource {
+    const GCGraph *graph = nullptr;
+    std::span<const gc_node_ref_t> nodeSources;
+    const Resolver *resolver = nullptr;
+};
+
+/// Whether the graph this copy was copied from already left this pair of accesses unordered, read
+/// under the declarations that published it.
+bool sourceLeftPairUnordered(
+    const DerivedSource &derived, gc_node_ref_t first, gc_node_ref_t second) {
+    if (derived.graph == nullptr || derived.resolver == nullptr ||
+        first >= derived.nodeSources.size() || second >= derived.nodeSources.size()) {
+        return false;
+    }
+    const gc_node_ref_t sourceFirst  = derived.nodeSources[first];
+    const gc_node_ref_t sourceSecond = derived.nodeSources[second];
+    if (sourceFirst == kInvalidNodeRef || sourceSecond == kInvalidNodeRef ||
+        !derived.graph->containsNodeRef(sourceFirst) ||
+        !derived.graph->containsNodeRef(sourceSecond)) {
+        return false;
+    }
+    const NodeAccessTable table(*derived.graph, *derived.resolver);
+    const gc_node_ref_t pair[2] = {sourceFirst, sourceSecond};
+    bool unordered              = false;
+    forEachUnorderedPair(
+        *derived.graph,
+        table,
+        pair,
+        [&unordered](
+            gc_node_ref_t /*x*/,
+            gc_node_ref_t /*y*/,
+            gc_node_ref_t /*first*/,
+            gc_node_ref_t /*second*/,
+            const ResourceConflict &) {
+            unordered = true;
+            return false;
+        });
+    return unordered;
+}
+
 /// The order question as the commit asks it: the first pair in the regions the commit touched that
-/// no path orders, and that the graph did not already leave unordered (`already`).
+/// no path orders, that the graph did not already leave unordered (`already`), and that the graph
+/// this one was copied from, if it was, did not leave unordered either (`derived`).
 std::optional<CommitViolation> orderIncomplete(
     const Program &program, const GCGraph &graph, const NodeAccessTable &table,
-    std::span<const gc_node_ref_t> scope, const std::vector<UnorderedPair> &already) {
+    std::span<const gc_node_ref_t> scope, const std::vector<UnorderedPair> &already,
+    const DerivedSource *derived = nullptr) {
     std::optional<CommitViolation> found;
     forEachUnorderedPair(
         graph,
@@ -2286,6 +2383,11 @@ std::optional<CommitViolation> orderIncomplete(
                 // The graph left these two unordered before this commit touched either of them, so
                 // this commit did not break it: refusing here would refuse the program for what it
                 // already was, which is a question for the pass boundary and not for an edit.
+                return true;
+            }
+            if (derived != nullptr && sourceLeftPairUnordered(*derived, first, second)) {
+                // The graph this copy was copied from left these two free already, and it is the
+                // same pair of accesses: the pass that copied it did not take an order away.
                 return true;
             }
             const uint64_t origin =
@@ -2572,7 +2674,9 @@ std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made,
     std::span<const gc_node_ref_t> changed, const GCGraph *before, const Program *beforeProgram,
     bool asksEffects, bool asksOrder, const EditNote *edits, size_t editCount,
-    CommitCheckWalks *walks) {
+    CommitCheckWalks *walks, const camel::core::type::FunctionType *declaration,
+    bool declarationStated, const GCGraph *derivedFrom,
+    std::span<const gc_node_ref_t> derivedNodes) {
     // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
@@ -2610,8 +2714,14 @@ std::optional<CommitViolation> commitViolation(
         }
         return withEditOrigin(violation);
     };
+    // The block's declaration is a claim about the function the block publishes, not about what the
+    // edit did: a block that edits nothing still publishes a function and still answers for it, so
+    // the declaration's questions are owed whenever the block stated one (design `graph-editing` 2
+    // and 8). The commit's own questions stay what the edit's tier asks; the declaration adds its
+    // own on top, and never takes the place of one.
+    const bool asksDeclaration = declaration != nullptr && declarationStated;
     if (!asksEffects && !asksOrder) {
-        if (!signatureChanged) {
+        if (!signatureChanged && !asksDeclaration) {
             return std::nullopt;
         }
         asksEffects = true;
@@ -2627,7 +2737,7 @@ std::optional<CommitViolation> commitViolation(
     }
     FootprintWalk &walk = walks->impl_->walks();
     const NodeAccessTable table(graph, *walks->impl_->resolver);
-    if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged) {
+    if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged && !asksDeclaration) {
         return std::nullopt;
     }
     // The two readings the in-place half owes are asked of what the edit *did*, and the graph it
@@ -2678,6 +2788,14 @@ std::optional<CommitViolation> commitViolation(
                         before->name(),
                         beforeBeyond->text));
             }
+            // The order of the questions is the order of the promises: the commit first answers
+            // for the edit -- the published body against the type the graph itself declares, which
+            // is the function that was opened -- and only a commit that passed that is asked the
+            // question the block's declaration adds (`DeclaredEffect`): the body against the type
+            // the block's position wrote. The first reading is not the declaration's and the
+            // declaration's is not the first: a body that reaches past the function it was opened
+            // on is a broken edit whatever the block declares, and a body within it may still
+            // reach past a narrower declaration.
             if (auto effect = effectBeyondDeclaration(
                     program,
                     graph,
@@ -2685,6 +2803,18 @@ std::optional<CommitViolation> commitViolation(
                     table,
                     EffectReader::Publishing)) {
                 return withSignatureNote(*effect);
+            }
+            if (declaration != nullptr) {
+                if (auto effect = effectBeyondDeclaration(
+                        program,
+                        graph,
+                        walk,
+                        table,
+                        EffectReader::Publishing,
+                        declaration,
+                        /*asDeclaration=*/true)) {
+                    return withSignatureNote(*effect);
+                }
             }
         }
         if (asksOrder) {
@@ -2707,6 +2837,41 @@ std::optional<CommitViolation> commitViolation(
                 effectBeyondDeclaration(program, graph, walk, table, EffectReader::Publishing)) {
             return withSignatureNote(*effect);
         }
+        if (declaration != nullptr) {
+            if (auto effect = effectBeyondDeclaration(
+                    program,
+                    graph,
+                    walk,
+                    table,
+                    EffectReader::Publishing,
+                    declaration,
+                    /*asDeclaration=*/true)) {
+                return withSignatureNote(*effect);
+            }
+        }
+    }
+    // A graph this commit made whole has no version in the program it started from, so it has
+    // nothing to be compared against and `before` is null for it -- but a graph a pass built by
+    // copying another one does have a source (`derivedFrom`, `derivedNodes`: the record the session
+    // keeps of what the draft copied, `RuntimeGraphDraftSession::noteDerivation`). The pairs the
+    // source already left unordered are not this commit's doing, and the order reading passes over
+    // exactly those (see `DerivedSource`): it asks the source about the one pair it is about to
+    // refuse, so a graph whose pairs are all ordered costs nothing and no list of the source's
+    // pairs is built.
+    //
+    // The source is read with the commit's before-walks: they are the reads of the program that
+    // published it (`CommitCheckWalks`), built once per commit and only when something asks. When
+    // the commit was given no walks it builds none here and the source is not read -- the pairs are
+    // judged as the new graph's, which refuses rather than excuses.
+    DerivedSource derivedSource;
+    if (asksOrder && alreadyUnordered.empty() && before == nullptr && derivedFrom != nullptr &&
+        !derivedNodes.empty() && walks != nullptr) {
+        walks->impl_->walksBefore();
+        derivedSource = DerivedSource{
+            .graph       = derivedFrom,
+            .nodeSources = derivedNodes,
+            .resolver    = &*walks->impl_->beforeResolver,
+        };
     }
     if (!asksOrder) {
         return std::nullopt;
@@ -2721,7 +2886,13 @@ std::optional<CommitViolation> commitViolation(
     if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
         return withSignatureNote(*eachWrite);
     }
-    return orderIncomplete(program, graph, table, scope, alreadyUnordered);
+    return orderIncomplete(
+        program,
+        graph,
+        table,
+        scope,
+        alreadyUnordered,
+        derivedSource.graph != nullptr ? &derivedSource : nullptr);
 }
 
 bool commitAddsAccess(
@@ -2751,6 +2922,10 @@ void reportCommitViolation(
             return core::error::RuntimeDiag::PassEffectBeyondType;
         case CommitCheck::Order:
             return core::error::RuntimeDiag::PassEffectOrder;
+        case CommitCheck::DeclaredSignature:
+            return core::error::RuntimeDiag::DeclaredSignatureMismatch;
+        case CommitCheck::DeclaredEffect:
+            return core::error::RuntimeDiag::DeclaredEffectExceeded;
         }
         return core::error::RuntimeDiag::PassEffectBeyondType;
     }();

@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_writes.h"
 #include "runtime/graph_build.h"
 
 #include "camel/core/context/frame.h"
@@ -1182,6 +1183,14 @@ void GraphDraft::replaceNodeStorage(gc_node_ref_t id, DraftNode *nodePtr) {
     nodePtr->header.owner  = this;
     nodePtr->header.selfId = id;
     nodesById_[id]         = nodePtr;
+    // A node's body is where its arguments are: the slots it writes (or stops writing) are read
+    // off the body that now stands at this id (draft_writes.h, WrittenSlotsIndex).
+    if (writtenSlots_) {
+        writtenSlots_->noteUser(*this, id);
+        if (nodePtr->header.kind == GCNodeKind::Gate) {
+            writtenSlots_->noteGateChanged();
+        }
+    }
 }
 
 void GraphDraft::removeUserRef(gc_node_ref_t id, gc_node_ref_t userId, DraftEdgeSlot slot) {
@@ -1361,7 +1370,10 @@ gc_node_ref_t GraphDraft::addNode(const DraftNodeInit &init) {
     gc_node_ref_t id = static_cast<gc_node_ref_t>(nodesById_.size());
     touchRefs();
     nodesById_.push_back(rebuildNode(id, init));
-    // Constants and ports are not executed: they belong to the body, whatever arm is being written.
+    // A constant is not executed and belongs to the body, whatever arm is being written. A port is
+    // not executed either, but where it stands is a different question from whether it runs: a
+    // region's parameter belongs to that region, and `setRegionPorts` puts it there. A port made
+    // here starts in the body and moves to its region when that region's ports are written.
     const bool bodyKind           = init.kind == GCNodeKind::Data || init.kind == GCNodeKind::Port;
     nodesById_[id]->header.region = init.region != 0 ? init.region : bodyKind ? 0 : insertRegion_;
     sourceRefsById_.push_back(kInvalidNodeRef);
@@ -1386,6 +1398,13 @@ gc_node_ref_t GraphDraft::addNode(const DraftNodeInit &init) {
     }
     for (gc_node_ref_t input : init.syncInputs) {
         appendUserRef(input, id, DraftEdgeSlot::Sync);
+    }
+    // A node the draft made can write an argument from the first moment it stands there.
+    if (writtenSlots_) {
+        writtenSlots_->noteUser(*this, id);
+        if (init.kind == GCNodeKind::Gate) {
+            writtenSlots_->noteGateChanged();
+        }
     }
     return id;
 }
@@ -1998,6 +2017,8 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
             "erase draft node {}, which this graph does not have (it holds {} nodes)",
             id,
             nodesById_.size()));
+    // What the node was decides what the written-slot index owes after it is gone (below).
+    const GCNodeKind erasedKind = draftNode->header.kind;
     // The low-level entry of the edit record (src/kernel/runtime/draft_edit.cpp): the node goes and
     // the region it stood in changed, recorded before the body does -- an erased node has no region
     // to read afterwards, and a `BRCH` or `LOOP` takes the regions under it with it.
@@ -2081,6 +2102,15 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
         setOutputNode(kInvalidNodeRef);
     if (returnNode_ == id) {
         setReturnNode(kInvalidNodeRef, GCReturnKind::None);
+    }
+    // The index forgets what the node wrote and what was written through it; the values a write
+    // lands in are not known from the chains of a graph a gate left, so a gate that went is
+    // answered by walking again (draft_writes.h, WrittenSlotsIndex).
+    if (writtenSlots_) {
+        writtenSlots_->noteErased(id);
+        if (erasedKind == GCNodeKind::Gate) {
+            writtenSlots_->noteGateChanged();
+        }
     }
 }
 

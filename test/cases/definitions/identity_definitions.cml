@@ -1,0 +1,21 @@
+// The library test::content_identity reads the definitions of
+// (src/stdlib/test/content_identity.cpp): three functions that take the operator's one operand.
+// The first two compute the same thing and are written at two places; the third differs from them
+// by one constant, and that one difference is what the content hash has to answer.
+
+import { softmax } from tensor
+
+/// Declared for tensor:softmax: the first of the pair written alike.
+export func same_written_once(x: f32[...]) => f32[...] {
+    return softmax<0>(x) * 1.0
+}
+
+/// Declared for tensor:log_softmax: the same computation, written again at another place.
+export func same_written_twice(x: f32[...]) => f32[...] {
+    return softmax<0>(x) * 1.0
+}
+
+/// Declared for tensor:relu: the same computation with one constant changed.
+export func one_constant_different(x: f32[...]) => f32[...] {
+    return softmax<0>(x) * 2.0
+}

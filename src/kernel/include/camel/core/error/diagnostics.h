@@ -87,7 +87,7 @@ resolveSourceRange(const SourceRange &range, const camel::source::source_context
 
 // ---- Warning policy (command line: -Wno-<name>, -Werror, -Werror=<name>) ----
 /// Process-wide. Names are diagnostic names without the type prefix, compared without regard to
-/// case, '-' and '_' ("ignored-side-effect" names IgnoredSideEffect).
+/// case, '-' and '_' ("unused-assigned-value" names UnusedAssignedValue).
 struct WarningPolicy {
     bool disableAll  = false;
     bool allAsErrors = false;

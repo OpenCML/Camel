@@ -63,6 +63,24 @@ struct ExecNode {
     }
 };
 
+/// What a position of the plan stands for. A branch is two positions: the head, where the arm to
+/// run is chosen, and the merge, where the arms meet and the branch has its value. Every other
+/// position is a node of the graph that runs there.
+enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
+
+/// A branch of the graph as a back end runs it: the one place that says where its head and its
+/// merge are in the order, where each arm starts and ends, and which slot carries the choice from
+/// the head to the merge. A back end does not look at how the graph stores a branch; it reads this.
+struct ExecBranch {
+    gc_node_ref_t brch  = kInvalidNodeRef; // the BRCH: its inputs are the selector and the cases
+    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's
+    uint32_t head       = 0;               // the position where the arm is chosen
+    uint32_t merge      = 0;               // the position where the arms meet
+    uint32_t armCount   = 0;
+    uint32_t armBegin   = 0;      // the arms' entries and tails: branchArmEntries[armBegin + arm]
+    gc_data_idx_t choiceSlot = 0; // written by the head with the arm taken, read by the merge
+};
+
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
 /// frame of the graph (docs/technical/39_loops.md). In `topo` the nodes of the condition are one
 /// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
@@ -101,6 +119,14 @@ struct ExecLoop {
         /// holds -- the `if` of a comprehension (`[e for x in xs if c]` keeps `e`; `filter` is the
         /// case `e = x`). A round whose condition does not hold runs no body and joins nothing.
         Keep = 2,
+        /// The value is one round's result: the rounds stop at the first round that keeps one. The
+        /// slot is a `T?` -- one slot: the null slot when nothing was kept, an ordinary one-slot
+        /// tuple otherwise (`docs/technical/29_nullable_and_fallible_values.md:65-81`), so reading
+        /// whether a value was found is a null test and no tag or second slot exists.
+        First = 3,
+        /// The same one-round rule for `race`: the first round to finish wins. Which round that is
+        /// belongs to the scheduler; a sequential run's answer is the order its rounds run in.
+        Fastest = 4,
     };
     Join join = Join::Loop;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of
@@ -213,25 +239,30 @@ class ExecPlan {
     /// Per topo index: the FUNC node's value is the graph's result and nothing but forwarding
     /// follows it (a tail call), or it feeds a tail JOIN through forwarding.
     std::vector<uint8_t> directCallTailEligible;
-    std::vector<uint8_t> directCallFeedsTailJoin;
+    std::vector<uint8_t> directCallFeedsTailBranch;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
     /// directCallArgSlots[directCallArgOffsets[i] ..< directCallArgOffsets[i + 1]].
     std::vector<uint32_t> directCallArgOffsets;
     std::vector<gc_data_idx_t> directCallArgSlots;
-    /// For the BRCH at topo index i, branchArmEntries[branchArmEntryOffsets[i] + arm] is the node
-    /// where that arm starts executing: its first node in `topo` (whatever that node does; the
-    /// events of a loop that starts there run before it), or the JOIN when the arm has nothing to
-    /// execute.
-    std::vector<uint32_t> branchArmEntryOffsets;
-    std::vector<gc_node_ref_t> branchArmEntries;
-    /// The same for where the arm ends: the last node of the arm in `topo`; the JOIN when the arm
-    /// has nothing to execute.
-    std::vector<gc_node_ref_t> branchArmTails;
+    /// What each position of `topo` stands for.
+    std::vector<ExecStep> step;
+    /// The branches of the graph, in the order of their heads, and per position the branch the
+    /// position is the head or the merge of (an index into `branches`, kNoBranch for any other).
+    static constexpr uint32_t kNoBranch = UINT32_MAX;
+    std::vector<ExecBranch> branches;
+    std::vector<uint32_t> branchAt;
+    /// For a branch, branchArmEntries[branch.armBegin + arm] is the position where that arm starts
+    /// executing: its first position in `topo` (whatever that node does; the events of a loop that
+    /// starts there run before it), or the merge when the arm has nothing to execute.
+    std::vector<uint32_t> branchArmEntries;
+    /// The same for where the arm ends: the last position of the arm in `topo`; the merge when the
+    /// arm has nothing to execute.
+    std::vector<uint32_t> branchArmTails;
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
     gc_node_ref_t tailValueRef = kInvalidNodeRef;
     size_t tailValueTopoIndex  = 0;
-    bool tailValueIsJoin       = false;
+    bool tailValueIsBranch     = false;
     /// The tail value is the last thing the graph does but forwarding GATEs: a call that is the
     /// tail value, or feeds a tail JOIN through forwarding, replaces the rest of the graph (a
     /// tail call). This is the one rule every back end uses.
@@ -239,9 +270,9 @@ class ExecPlan {
     /// The FUNC nodes in tail position (by node reference, sorted): the tail value itself and the
     /// calls that feed a tail JOIN.
     std::vector<gc_node_ref_t> tailCalls;
-    /// The JOIN nodes in tail position: the tail value when it is a JOIN, and every JOIN whose
-    /// value it yields through forwarding GATEs.
-    std::vector<gc_node_ref_t> tailJoins;
+    /// The nodes whose value is a branch's and that are in tail position: the tail value when it is
+    /// one, and every one whose value it yields through forwarding GATEs.
+    std::vector<gc_node_ref_t> tailBranchValues;
     bool isTailCall(gc_node_ref_t ref) const {
         return std::binary_search(tailCalls.begin(), tailCalls.end(), ref);
     }
@@ -526,23 +557,18 @@ class ExecPlan {
             directCallArgSlots.data() + directCallArgOffsets[topoIndex],
             directCallArgOffsets[topoIndex + 1] - directCallArgOffsets[topoIndex]};
     }
-    /// Where each arm of the BRCH `brch` starts executing (see branchArmEntries).
-    std::span<const gc_node_ref_t> branchArmEntriesOfNode(gc_node_ref_t brch) const {
-        return branchArmEntriesOf(topoIndexByRef[brch]);
+    /// The branch whose head or merge is at position `topoIndex`; null for any other position.
+    const ExecBranch *branchAtStep(size_t topoIndex) const {
+        const uint32_t at = topoIndex < branchAt.size() ? branchAt[topoIndex] : kNoBranch;
+        return at == kNoBranch ? nullptr : &branches[at];
     }
-    std::span<const gc_node_ref_t> branchArmEntriesOf(size_t topoIndex) const {
-        return {
-            branchArmEntries.data() + branchArmEntryOffsets[topoIndex],
-            branchArmEntryOffsets[topoIndex + 1] - branchArmEntryOffsets[topoIndex]};
+    /// Where each arm of the branch starts executing, by position (see branchArmEntries).
+    std::span<const uint32_t> armEntriesOf(const ExecBranch &branch) const {
+        return {branchArmEntries.data() + branch.armBegin, branch.armCount};
     }
-    /// Where each arm of the BRCH `brch` ends (see branchArmTails).
-    std::span<const gc_node_ref_t> branchArmTailsOfNode(gc_node_ref_t brch) const {
-        return branchArmTailsOf(topoIndexByRef[brch]);
-    }
-    std::span<const gc_node_ref_t> branchArmTailsOf(size_t topoIndex) const {
-        return {
-            branchArmTails.data() + branchArmEntryOffsets[topoIndex],
-            branchArmEntryOffsets[topoIndex + 1] - branchArmEntryOffsets[topoIndex]};
+    /// Where each arm of the branch ends, by position (see branchArmTails).
+    std::span<const uint32_t> armTailsOf(const ExecBranch &branch) const {
+        return {branchArmTails.data() + branch.armBegin, branch.armCount};
     }
 };
 

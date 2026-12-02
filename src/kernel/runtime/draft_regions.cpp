@@ -107,6 +107,39 @@ void GraphDraft::setRegionPorts(uint32_t id, std::span<const gc_node_ref_t> port
     regions_[id].portBegin = static_cast<uint32_t>(regionPorts_.size());
     regions_[id].portCount = static_cast<uint32_t>(ports.size());
     regionPorts_.insert(regionPorts_.end(), ports.begin(), ports.end());
+    // A port node belongs to the region it serves, as the nodes that read it do. A port node is not
+    // executed -- that is the other question, and `addNode` answers it by putting the node in the
+    // body -- but where it stands is this one, and the statement that writes the region's
+    // parameters is the place that knows it. Without it a port of a region answers `nodeRegion`
+    // with the body, so every reader that asks where a read comes from (region visibility, a loop's
+    // external inputs, the exporter's binding) takes the loop's own parameter for a value from
+    // outside. Idempotent for a front end that already put its ports in their region.
+    //
+    // Only a port node moves. A value a region's port list names is computed where it is computed
+    // and is handed to the region; moving it would make an executing node a member of the block
+    // that only reads it, and the membership is part of the record (`test::regions` counts it as
+    // `in_outer`). The kind is read before the node is brought in, so a value node is left alone
+    // altogether -- and a ref that names no node at all is kept as written, for the commit to
+    // refuse (`ports_outside_table_refused`).
+    for (const gc_node_ref_t port : ports) {
+        if (port == kInvalidNodeRef) {
+            continue;
+        }
+        const DraftNode *held = node(port);
+        GCNodeKind kind       = GCNodeKind::Data;
+        if (held != nullptr) {
+            kind = held->header.kind;
+        } else if (
+            const GCGraph *source = baseGraph(); source != nullptr && port < source->nodeCount()) {
+            if (const GCNode *sourceNode = source->node(port); sourceNode != nullptr) {
+                kind = sourceNode->kind;
+            }
+        }
+        if (kind != GCNodeKind::Port) {
+            continue;
+        }
+        setNodeRegion(ensureDraftNode(port), id);
+    }
 }
 
 void GraphDraft::setRegionInline(uint32_t id, GraphId callee, gc_node_ref_t callSite) {

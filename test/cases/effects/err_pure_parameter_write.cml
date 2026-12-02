@@ -9,11 +9,13 @@
  * the rule). The resource the type spells is the same either way.
  */
 
-var total = 0
+import state
+
+let total = state::ref::<int>(0)
 
 func add(x: int) => int sync {
-    total = total + x
-    return total
+    state::set(total, state::get(total) + x)
+    return state::get(total)
 }
 
 func usePure(f: (x: int) => int pure) => int {

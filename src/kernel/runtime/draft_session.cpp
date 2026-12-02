@@ -24,16 +24,20 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/profile.h"
 #include "camel/utils/log.h"
 #include "camel/utils/pointer_set.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <format>
 #include <mutex>
 #include <queue>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace camel::runtime {
@@ -1228,6 +1232,31 @@ bool RuntimeGraphDraftSession::hasDraft(const GCGraph *graph) const {
     return graph != nullptr && drafts_.contains(const_cast<GCGraph *>(graph));
 }
 
+void RuntimeGraphDraftSession::noteDerivation(
+    const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources) {
+    // What a copy copies is what the draft it was made with copied, and only a draft that kept its
+    // node ids can answer for a pair of the source at all -- one that numbered its nodes anew names
+    // none of them. The caller is the one that knows the draft, so it says so by recording nothing.
+    if (made == nullptr || source == nullptr || source == made || nodeSources.empty()) {
+        return;
+    }
+    derivations_[toValue(made->id())] = Derivation{
+        .source      = source,
+        .nodeSources = std::move(nodeSources),
+    };
+}
+
+const GCGraph *RuntimeGraphDraftSession::derivationSourceOf(GraphId graph) const {
+    const auto at = derivations_.find(toValue(graph));
+    return at == derivations_.end() ? nullptr : at->second.source;
+}
+
+std::span<const gc_node_ref_t> RuntimeGraphDraftSession::derivationNodesOf(GraphId graph) const {
+    const auto at = derivations_.find(toValue(graph));
+    return at == derivations_.end() ? std::span<const gc_node_ref_t>{}
+                                    : std::span<const gc_node_ref_t>(at->second.nodeSources);
+}
+
 GraphTransaction *RuntimeGraphDraftSession::tryDraft(const GCGraph *graph) {
     if (!graph) {
         return nullptr;
@@ -1717,11 +1746,16 @@ const Program *RuntimeGraphDraftSession::commitChecked() {
     return commit();
 }
 
-const Program *RuntimeGraphDraftSession::commit(bool detached) { return runCommit(false, detached); }
+const Program *RuntimeGraphDraftSession::commit(
+    bool detached, const camel::core::type::FunctionType *declaration, bool declarationStated) {
+    return runCommit(false, detached, declaration, declarationStated);
+}
 
 const Program *RuntimeGraphDraftSession::prepared() { return runCommit(true, false); }
 
-const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
+const Program *RuntimeGraphDraftSession::runCommit(
+    bool staged, bool detached, const camel::core::type::FunctionType *declaration,
+    bool declarationStated) {
     if (!runtimeRoot_) {
         return nullptr;
     }
@@ -1900,7 +1934,9 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
             fresh.at(graph),
             allocatedBytes.at(graph));
     };
-    const auto heldBefore = [&](GCGraph *graph) { return program_->graph(graph->id()) == graph; };
+    const auto heldBefore = [&](const GCGraph *graph) {
+        return program_->graph(graph->id()) == graph;
+    };
 
     std::vector<GCGraph *> first;
     for (auto *graph : closure) {
@@ -2136,6 +2172,24 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
     // compared against and no draft that says what was edited in it.
     const bool checkAll = context_->commitChecksAll();
     std::vector<std::pair<GCGraph *, const GCGraph *>> asked(fresh.begin(), fresh.end());
+    // A commit that edits nothing still publishes a function, and a block that states a type
+    // answers for it (`graph-editing` design 2 and 8: the declaration is a claim about what the
+    // block publishes, not about what the edit did). The graphs above are the ones the draft's
+    // record names, so a block whose body only reads -- no edit, no graph in `fresh` -- would be
+    // asked nothing at all; the graph the draft was opened on is asked here, as a graph the commit
+    // makes whole (nothing was edited in it, so every node of it is what the commit publishes).
+    if (declarationStated) {
+        const GraphId publishedId = runtimeRoot_->id();
+        const bool askedAlready =
+            std::any_of(asked.begin(), asked.end(), [publishedId](const auto &entry) {
+                return entry.first != nullptr && entry.first->id() == publishedId;
+            });
+        if (!askedAlready) {
+            if (const GCGraph *published = committed->graph(publishedId); published != nullptr) {
+                asked.emplace_back(nullptr, published);
+            }
+        }
+    }
     if (checkAll) {
         std::unordered_set<const GCGraph *> encoded;
         for (const auto &entry : fresh) {
@@ -2145,6 +2199,38 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
             if (!encoded.contains(held)) {
                 asked.emplace_back(nullptr, held);
             }
+        }
+    }
+    // A reading, not a check: how many graphs this commit actually asks, against how many the
+    // program it publishes holds (`--commit-check all` is the option under test, and a count is
+    // the only thing that tells "all asked every graph" from "all asked what tiered asks").
+    //
+    // It is off unless `std::profile commit_check_counts=true` asks for it, which is the
+    // parameter's declared default (`src/stdlib/std.cml`): a run that never names the parameter
+    // writes nothing, and a reader can read this block as a reading of its own rather than as part
+    // of every profile run's stderr. `kProfile` is the second, independent condition -- a Release
+    // or Debug build has no counters to print and discards the block, so the flag stays in every
+    // build while only one build can act on it.
+    //
+    // The numbers answer the question the paper's table cannot, with no timing in them:
+    //   tier       the option's reading for this commit;
+    //   committed  graphs the published program holds (`Program::graphs`, every graph by id);
+    //   before     graphs the program this session started from held (the same count, before the
+    //              commit: a commit that publishes one graph out of a wide program shows up here);
+    //   encoded    graphs this commit re-encoded (`fresh`);
+    //   asked      entries the check loop below walks.
+    if constexpr (camel::profile::kProfile) {
+        if (camel::profile::commitCheckCounts()) {
+            const Program *before = program_.get();
+            std::fprintf(
+                stderr,
+                "[commit-check-count] tier=%s committed_graphs=%zu before_graphs=%zu encoded=%zu "
+                "asked=%zu\n",
+                checkAll ? "all" : "tiered",
+                committed->graphs().size(),
+                before != nullptr ? before->graphs().size() : 0,
+                fresh.size(),
+                asked.size());
         }
     }
     // The walks this commit's questions share (`CommitCheckWalks`, resources.h): a commit that
@@ -2217,6 +2303,23 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 notes = at->second->transaction->edit().editNotes();
             }
         }
+        // The graph this commit made the whole of, when it made it by copying another one: a pass
+        // that specializes or clones opens a draft decoded from the source graph, and the session
+        // records what that draft copied when it encodes the copy (`noteDerivation`). It is the
+        // order question's `before` for a graph that has none: the pairs of accesses the source
+        // already left unordered are not this commit's doing, and only a pair both of whose nodes
+        // the copy has is passed over (`commitViolation`'s `derivedFrom`). A source the commit did
+        // not start from is not read -- this commit publishes new declarations for what it rewrote,
+        // and an old version is not the promise the graph was published under.
+        const GCGraph *derivedFrom = nullptr;
+        std::span<const gc_node_ref_t> derivedNodes;
+        if (owned && copy != nullptr) {
+            if (const GCGraph *source = derivationSourceOf(copy->id());
+                source != nullptr && heldBefore(source)) {
+                derivedFrom  = source;
+                derivedNodes = derivationNodesOf(copy->id());
+            }
+        }
         // `graph` is the version this session started from, and `program_` is the program that holds
         // it: the reading of what the commit started from is taken there and not in `*committed`
         // (`resources.h`, `beforeProgram`), because this commit is publishing new declarations for
@@ -2232,7 +2335,11 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 tier.order,
                 notes.data(),
                 notes.size(),
-                sharedWalks ? &*sharedWalks : nullptr)) {
+                sharedWalks ? &*sharedWalks : nullptr,
+                declaration,
+                declarationStated,
+                derivedFrom,
+                derivedNodes)) {
             throw GraphCommitRefused(*violation);
         }
     }

@@ -292,6 +292,19 @@ pwsh -NoProfile -File ... -Path <wt> -Clean                        # 收尾：�
 ⇒ 三条口令，写进每条派工：① **动手前先 `git log -1 --format='%h %s'` 确认 HEAD 是自己那条支**，不是就停下报；② 发现 HEAD 被别人换过 ⇒ **不要 reset、不要 checkout、不要往那棵树写**，先报；③ 接手别人的树要 `git reset --hard origin/integration` 之前，先 `git status --porcelain`（非空就停 —— 那可能是别人的未提交内容）。
 因此上面第 1、2 条判据只用于**删池子以外的树**；池子内的树按下面的收工动作处理。
 
+**槽是排他租约，不是"看一眼没人就占"（2026-12-01 `D-1201-065` ②，事故当晚就发生了一次）**
+
+`console-res` 在 06:36 被判 `free clean detached`、06:44 被另一条车道领走，而先领者的计划还在跑 206 秒 ⇒ 两条车道同用一棵树，先领者的 `-AsMerge` 读数作废、`-Release` 被拒。**根子是"空闲"被当成了瞬时判断**：`detached 且干净` 只说明"上一刻没人在写"，不说明"接下来归我"。
+
+工具侧随之改成**租约**（`lane/cap-slot-lease`）：领槽时写持有记录（槽名 + 领槽时刻 + 领槽时的 sha + 领槽者），**已被持有就拒、绝不覆盖**；`-Release` 只接受持有者；**到期不自动回收**，下一个人领到时记录 `lease expired, taken over by X at sha Y`，**旧持有者的读数一律作废**；`[provenance]` 必须带 `slot=<槽名> lease=<领槽时刻> slot_sha=<领槽时 sha>`。
+
+车道侧四条口径（写进每条用到槽的派工）：
+
+1. **领槽前先读持有记录**：已被持有就**不领**，报告持有者与到期时刻；**不"覆盖"、不"我在跑所以留着"**。
+2. **领到就记三样**进读数：`slot` / `lease` / `slot_sha`。**读数里没有这三样的，按"没有槽信息"退回**，不算读数。
+3. **发现槽被换手**（别人的租约落在自己正在跑的树上）：**立刻停、作废本次读数、报协调者**，不得继续跑完再把结果交上来——"跑完再说"交上来的是一份**污染读数**，比没有更坏。
+4. **释放只由持有者做**；非持有者释放会被拒，别绕（`git checkout` 到别的枝不算释放）。
+
 **收工动作（每天最后一轮做一次，不进任何定时流程）**
 1. 列空闲槽（detached 且干净）——git worktree list --porcelain 里 detached 且 git -C <树> status --porcelain 为空的就是：
 2. 空闲槽 **> 16** 时，`git worktree remove` 掉**最旧的、`build/` 最小的**那些，留 16 棵（构建产物留着，下条车道是增量构建）。
@@ -760,3 +773,73 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 **① `--changed` 必须在 rebase 到当尖之后跑。** 它比的是 `origin/integration`（或 `-ChangedBase` 给的基）与 HEAD，枝落后当尖时，**尖上有而枝上缺的提交会被当成"改动"**进来（今天一条车道因此得到 108 个文件 / 25 个计划的选择面，其中大部分是它落后的 5 笔）。正确顺序：`git fetch origin integration` → `git rebase origin/integration` → 再 `--changed`。
 
 **② 工时测量要挑窗口，窗口是我给的、失败算我的。** W2·E8 那次给了 18:03–18:07 的窗口，同期别的车道在编译、文档批在推，两档 `[load]` 中位 3–18.5、峰 11–26，三轮全过闸 ⇒ 只能记"不可比"。**教训**：给测量窗口前先看宿主与工作站有没有别的活；读数只能写"在这个窗口里测不出差"，不能写成"改动没效果"——后者是结论，前者才是读数。
+
+## 新工作树的 `.husky/_` 是 1 字节占位文件时，push guard 是哑的（2026-12-01，车道撞到并自己修好）
+
+`.husky/_` 若是个 1 字节的占位文件而不是那 17 个 shim，`npx husky` 什么都不装，`new-worktree.ps1 -Reuse` 的 push guard 就会用一行占位串代替真的 trace 检查（`the hook answered, but the process-trace check did not`，读数像 `scanned N files, M comment lines`）。修法：删掉那个 1 字节文件，从主检出复制 `.husky/_/*`（`h`、`husky.sh` 等共 17 个 shim）进新树的 `.husky/_`，再 `new-worktree.ps1 -VerifyOnly -Path <树>` 就不再报 STOPPED。
+
+**为什么记在这里**：这条与铁律 29「钩子一律不绕过」同一条线——guard 哑掉时看上去像「检查过了」，其实没检查；谁开新树都会撞。
+## 提交纪律：仓库里只放结论与可重跑的那一份（2026-12-01 立，`D-1201-080`，负责人看的图）
+
+**背景读数（负责人自己数的）**：过去 24 小时 666 笔里只有约 **71 笔碰代码**，一大半是 `internal:` 的过程提交，真正的改动被埋住了。**砍的是过程，不是结论。**
+
+1. **不写"每轮一笔"的日志提交**（`docs: the round from X to Y` 这一类）。一轮做了什么，留在 oversight 通道的消息里；**进仓库的只有结论**。
+2. **文档批最多两小时合一次**，与晋级对齐，**一批一笔合并**（带 `Lane-Reading: docs-only`）。不再一小时合好几次；一天里零散的小结论先在 `docs/notes6` 上攒着。
+3. **`internal/work/*/history.md` 只写结论**：裁定、判据、根因、`file:line`、**读数出处（命令 + 树 sha）**。不写"几点到几点做了什么"，不写过程叙述（谁先猜了什么、第几轮排除了什么——**只留"排除了什么"这一条结论**）。**已有的流水账不回头删改**（旧的留在那里当记录，新的按新规矩写）。
+4. **原始读数不进仓库**：日志、中间表、探针输出放构建机或 `D:\Temp`；仓库里只留**论文要引用、能重跑的那一份**与**产生它的脚本**。
+5. **生成物随产生它的改动同一笔**，减少单独的"regenerated on the merged tree"提交；合并树上的重生成**只在确实变了时**才提交（这要求先 `--check` 判红，再决定要不要写）。
+6. **`internal/reports/` 只为两件事而写**：论文要引用的一页，或一项**待裁的决定**。**一件事一页，更新就改原页**，不另起新页（冻结页、论文数字页、红表就是这三类）。
+7. 这一节随**下一批文档**合入 integration（不单独推）。
+
+**协调者自查（写成三条动作，不做口号）**
+- 每次想提交文档时先问："这是结论吗？是论文要引用的吗？是待裁决定的依据吗？"——**三问有一问否，就不进仓库**（进通道消息或 `D:\Temp`）。
+- 一批文档里**先攒够**再合：与晋级时间对齐，一次 `merge --no-ff docs/notes6`。
+- `history.md` 一次只加"结论段"，形如：`## <日期> 结论：<一句> / 判据：<命令 + 读数> / 根因：<file:line> / 证据：<路径>`。
+
+## 推文档时最容易撞的两条（2026-12-01，协调者自己撞了，各作废过一次推）
+
+**① 钩子只认"推上去的那个尖本身就是合并提交"**（`scripts/hooks/pre-push:225-268 check_integration_shape`）：它沿**第一父链**从被推的尖走到远端尖，链上**每一笔都必须是合并**。所以"先合并、再重生成表、再提交"这种顺序会**被拒**——重生成那笔是单亲，正好落在第一父链上（原文：`pre-push: refusing … is a lane commit that went straight in` / `(it has one parent) every arrival is a merge`）。
+正确顺序只有一种：**在文档枝上先重生成并提交 → `git checkout -B tmp origin/integration` → `git merge --no-ff <文档枝>` → 推这个合并提交**。推的尖是合并，第一父链每笔都是合并，重生成那笔只在第二父一侧。
+
+**② `git reset --hard origin/integration` 不能写在"推失败也照跑"的位置**：一次循环里推被拒之后照跑 reset，把刚做的那笔文档提交从枝上抹掉了（只剩 reflog：`git reflog show <文档枝>`）。本轮丢的是 `a036790e17`（`D-1201-111` 的读数页），靠 `git reset --hard a036790e17` 找回。
+⇒ 落地脚本里 reset / 快进只在 `$LASTEXITCODE -eq 0` 分支里做；推被拒就**保留本地枝**并报出来。
+
+## `out/latest` 重建期间，同一棵树的毒化批次读数不可用（2026-12-01，`lane-block-hash` 实测并自行作废）
+
+那一遍毒化批次与 `-AsMerge` 并发跑，得到 `[map/poison-default]` **116/300 非正确**、`[map/poison-t8]` **21/300**；不并发后复跑 100/100，完整八批 **2400/2400** 全对。差别在 `-AsMerge` **重建了 `out/latest`**：批次用的是"复制出来的可执行文件"，**可执行文件复制了，`out/latest/lib` 里的 `.so` 没复制**，跑到一半被换掉。
+⇒ 规则：**任何"毒化/压力批次"读数必须与"重建 `out/latest`"互斥**；复制可执行文件躲不掉，只能等重建结束。作废的读数要在交回里写明作废，不许混进判据。
+
+## 读数的三种"假阴性"（2026-12-01，一天里撞了三次，每次都让我把结论报错给决策者）
+
+**① `Select-Object -First N` 之后的空当 ≠ 不存在。** `lane-ssa-residue` 第一次找 `vmap`/`reinterp` 用了 `-List | Select-Object -First 10`，命中的前 10 条全是 `docs/design/` 下的文档（字母序在 `src/` 之前），于是"截断"被当成了"树里没有"，我据此向决策者报了"`vmap` 不存在"——**`vmap` 就在 `src/stdlib/array.cml:419`**，批处理规则也全在（`src/stdlib/rulesets/vmap.cml`、`transforms/vmap.cpp`、`transforms.cml` 的 `reinterp`），是决策者亲自点回来的。
+⇒ 规则：**搜树里的能力（symbol / 文件名 / 机制）一律不加 `-First`，先搜 `src/stdlib` 与 `test/cases`，再搜全树**；报告"不存在"时必须给**命令原文 + 命中数 + 搜过的路径**，三者缺一不许下"不存在"的结论。
+
+**② 一条用例红，可能只是它读错了流。** `fixes_apply` 的 `leading-zero-09` 一直只报一条文本格式红，看着像"慢性渲染缺"；实际是 `test/cases/compile/diag_fixes/proof.mjs:191` 用 `shown.stdout.split('\n')` 找 `help:` 行，而**诊断全在 stderr** ⇒ 12+ 条检查一直拿空串判红，**计划日志只显示一条，是运行器把 stdout 尾部截断了**。改一行（`(shown.stdout + shown.stderr)`）后宿主上 **15 checks failed → 1**。
+⇒ 规则：**读数说"只在某一条上红"时，先核这条读的是哪个流、日志有没有被截断**；两样都能把 12 条红伪装成 1 条。
+
+**③ 同一内容的另一组 sha 会伪装成"没合过"。** `paper-data` 那一车读数全绿，推送时尖被推走，从新尖重跑判 `the merge changes nothing`；`hot-programs` 那一车的唯一一笔在换底时被 git 判"已应用"而跳过——两处都是**同一内容另一组 sha 已经进尖**，而"尖 vs 枝"的反向账（`git diff --numstat 尖 枝`）里表现为"这枝会**删掉**九个文件"。
+⇒ 规则：**判一辆车要不要合，看 `尖 vs 枝` 的差量与方向**，不看标题也不看"是否 ahead"；出现"反向账"一律按"已合、作废"，并记一行**是谁把它带进去的**（`git log --oneline 尖 -- <路径>`），别重做第三遍。
+
+**④ 本机生成的文件送不到构建机：同步范围是 allowlist，不是全树。** `test/results/**`、`benchmarks/artifacts/**` 在构建机上**看不见**（`Error: Cannot open file …`），同步得到的是 `benchmarks/cc/**`、`test/plans/**` 这类目录。同一件事一天里撞了两次：`gen_w10.mjs --out` 那轮成，是因为**文件由远端写**；把同一形状的 chain 程序在**本机**生成再送过去就失败。
+⇒ 规则：**生成物要么落在同步得到的目录，要么把生成器放进去、让构建机自己生成**；报告"跑不了"时先分辨是"程序不对"还是"文件根本没到"。要改同步清单属于元层（铁律 18），车道不碰。
+
+**⑤ 同一轮里"生成"的文件，到这一轮末尾就没了**（上面 ④ 的另一半，`lane-ssa-residue` 2026-12-01 在 `cse` 四档表上撞到的）。八个格子取回七个空结果，报的是 `Error: Cannot open file …/benchmarks/artifacts/w10gen/w10chain40.cml`——那正是**同一轮**里由生成器写出来的文件。反证是同一份探针在 `std::stats` 前后都读到 `nodes 86 / edges 85 / opers 41`：程序没问题、图不为空，是**文件在轮末被清掉了**。改成"第一轮只生成、第二轮只读"（`-Jobs 1` 各一次）之后八格全取到；运行器自己那句话是 `[TREE] N paths appeared in the checkout and were gone again by the end of the run`。
+⇒ 规则：**不准同轮生成同轮读**——跨轮才留得住。探针要读自己生成的东西时，拆成两次调用（生成一次、读一次），或让**远端**自己生成（生成器随同步过去的目录走，见 ④）。这条与并发无关：`-Jobs 1` 也一样清。
+
+## `.cml` 注释里引用别的 `.cml` 写 `file.cml#Symbol`，不写字号（2026-12-01，`lane-ssa-residue` 自伤换来的）
+
+`check-doc-links --citations` 会拒 `'array.cml:400-425': names a line; cite 'array.cml#Symbol' instead`——**一次 `-AsMerge` 因此 exit 1**，而读数看着像闸门红。⇒ 写在 `.cml` 文件头部的说明里引用别处的程序，用 `#Symbol` 形式；`.md` 页里的行号引用不受这条限制。
+
+### 6. 派工前要问"这枝现在归谁"，不只看"这枝还在不在"
+
+`lane/opt-specialize-order` 这件事栽过一次：我按铁律 25 查了旧枝、验了 `merge-tree` 无冲突、就把它派给一条车道"换底复用"；**另一条车道已经在做同一件、并在同一枝上提了交回**（`a76b9404b1`，5 文件 +201/−8，判据齐到可以直落）。两条车道撞同一枝，先派的那条白做了诊断的一半。
+
+**规矩**：派"复用某条旧枝"之前，除铁律 25 的三查之外加两查——① `internal/work/*/item.toml` 的 `branches=` 里这枝挂在哪个事项下（那件事项现在是 `stage = 开发` 还是 `搁置`）；② `git worktree list` 里有没有别的树 check out 着它、那棵树属于哪条车道。**"枝还在、无冲突"不等于"枝没人要"。**
+
+同理适用于"同一个判据派给两条车道"：判据一样、枝名不同也不行——先问要交回的是哪一个。
+
+### 7. "跑不起来"先问脚本到没到那台机器上，不是先怀疑路径
+
+`prl` 序 2 的 300 次 poison 驱动器在构建机上三次 `spawnSync` ENOENT，试了三种取法都不行；真相是那份脚本**从未被跟踪、从未进枝**，主机那份检出里根本没有它（旧版脚本的输出里没有诊断行，这本身就是"跑的不是我这版"的实证）。**先让脚本自证身份**：第一行打出自己的 `sha256`、`cwd`、`CAMEL_HOME`、`PATH` 前三项、候选二进制的 `existsSync`；再谈取法。
+
+顺带查实了一处**同一条约定三处实现**：`test/tools/run-tests.mjs` 自己解析 `camelBinary`/`camelInstall` 并给子进程设 `CAMEL_HOME`（`:684/:698/:718-721`）；`benchmarks/cc/paper-data/paper-data.mjs:524` 只吃外部 `--camel`、不自己找；`internal/tools/camel-remote.ps1` 只传 `--build`、不设环境。写到新脚本里之前，先看这三家怎么取，**别发明第四种**。

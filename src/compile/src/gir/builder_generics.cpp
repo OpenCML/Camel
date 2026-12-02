@@ -2023,8 +2023,8 @@ void Builder::settleGenericOperatorArguments(
     // A name that still has no function value: a generic function, or a name with several
     // functions (overloads of the program, an operator with several signatures).
     const auto isOverloaded = [&](const Argument &arg) {
-        if (arg.node == nullptr || !nodeIsKind(arg.node, runtime::GCNodeKind::Dref) ||
-            genericDrefs_.contains(arg.node) || boundWithArgs_.contains(arg.node)) {
+        if (arg.node == nullptr || !isDrefNode(arg.node) || genericDrefs_.contains(arg.node) ||
+            boundWithArgs_.contains(arg.node)) {
             return false;
         }
         const auto &target = nodeGraphOf(arg.node)->drefTarget(arg.node);
@@ -2742,8 +2742,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         buildFuncBody(tmpl->func, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
-        // tag::declaresMacro rather than written as a flag.
+        // tag::declaresMacro rather than written as a flag, and `#jit` another (tag::declaresJit).
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
+        camel::core::tag::markJit(graph->edit(), tags.declaration);
         leaveScope();
     } catch (const BuildAbortException &) {
         markFailed();

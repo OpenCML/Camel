@@ -1,5 +1,5 @@
 let base = 10
-var cnt = 0
+let cnt = 0
 
 func helper(x: int) => int {
     return x * base

@@ -86,10 +86,19 @@ item('design', { stage: '设计', age: 2 })
 item('slow', { stage: '合并', age: 20, history: `# slow\n\n## ${stamp(20)} 协调者：阶段\n\nx\n\n## ${stamp(1)} 车道：交接\n\ny\n` })
 item('late', { stage: '合并', age: 20, history: `# late\n\n## ${stamp(5)} 车道：读数\n\ny\n` })
 item('over', { stage: '讨论', age: 30 })
+const readingLate = (id) => `# ${id}
+
+## ${stamp(5)} 车道：读数
+
+y
+`
+item('merged', { stage: '合并', age: 20, branches: ['lane/gone'], history: readingLate('merged') }) // branch deleted, merge message on the line
+item('unseen', { stage: '合并', age: 20, branches: ['dm/unseen'], history: readingLate('unseen') }) // branch this machine cannot see, no merge message
 item('closed', { stage: '完成', age: 100 })
 fs.writeFileSync(path.join(root, 'internal', 'work', 'README.md'), 'not an item\n')
 sh(['add', '.'])
 sh(['commit', '-q', '-m', 'items'], hoursBefore(1))
+sh(['commit', '-q', '--allow-empty', '-m', 'Merge lane/gone into integration'], hoursBefore(1))
 sh(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
 fs.rmSync(path.join(root, 'internal', 'work', 'work'), { recursive: true }) // the working tree no longer has it
 
@@ -105,7 +114,7 @@ check('a design item inside its day is on time', byId.get('design').overrun.leng
 check('merge counts from the last hand-over', byId.get('slow').overrun.length === 0 && byId.get('late').overrun.length === 1)
 check('discussion over a day overruns', /讨论超一天/.test(byId.get('over').overrun[0] ?? ''))
 check('the lane named for the item is found without being listed', byId.get('work').branches.some((b) => b.name === 'lane/work' && b.found))
-check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并'].join())
+check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并', '合并', '合并'].join())
 
 // ---- a git that fails is not "no item" -------------------------------------------------------
 {
@@ -151,9 +160,10 @@ const table = { rows: withHands, orphans }
 const rule = (id) => RULES.find((r) => r.id === id)
 {
     const found = rule('item-overrun').check({ items: table })
-    check('item-overrun names each overdue item that is not landed, with its stage', found && ['work', 'over'].every((id) => found.text.includes(id)) && !found.text.includes('late') && !found.text.includes('design（'), found && found.text)
-    const landedLate = rule('item-landed').check({ items: table })
-    check('the merge-stage item whose branch is nowhere to be found moves to item-landed', landedLate && landedLate.text.includes('late'), landedLate && landedLate.text)
+    check('item-overrun names each overdue item that is not landed, with its stage', found && ['work', 'late', 'over', 'unseen'].every((id) => found.text.includes(id)) && !found.text.includes('merged') && !found.text.includes('design（'), found && found.text)
+    const landedRows = rule('item-landed').check({ items: table })
+    check('only the item whose branch has its merge message on the line is landed; branches this machine cannot see, with no message, are not', landedRows && landedRows.text.includes('merged') && !landedRows.text.includes('unseen') && !landedRows.text.includes('late'), landedRows && landedRows.text)
+    check('a branch not found is marked with the merge commit when the line holds its message, and not otherwise', byId.get('merged').branches[0].mergedByMessage?.length === 40 && byId.get('unseen').branches[0].mergedByMessage === undefined && byId.get('merged').branches[0].found === false)
     const quiet = rule('item-overrun').check({ items: { rows: withHands.filter((r) => r.overrun.length === 0), orphans: [] } })
     check('item-overrun is silent when nothing is overdue', quiet === null)
     check('item-overrun is silent when the table cannot be read', rule('item-overrun').check({ items: { unreadable: 'x' } }) === null)
@@ -162,15 +172,17 @@ const rule = (id) => RULES.find((r) => r.id === id)
 {
     const stuck = { id: 'stuck', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/stuck', found: true, inIntegration: false }] }
     const landed = { id: 'landed', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/landed', found: true, inIntegration: true }] }
-    const gone = { id: 'gone', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/gone', found: false }] }
+    const gone = { id: 'gone', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/gone', found: false, mergedByMessage: 'a'.repeat(40) }] }
+    const unseen = { id: 'unseen', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'dm/unseen', found: false }] }
     const half = { id: 'half', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/a', found: true, inIntegration: true }, { name: 'lane/b', found: true, inIntegration: false }] }
-    const rows = { rows: [stuck, landed, gone, half], orphans: [] }
+    const rows = { rows: [stuck, landed, gone, half, unseen], orphans: [] }
     const overrun = rule('item-overrun').check({ items: rows })
-    check('item-overrun keeps the rows whose branch is not in the integration line', overrun && overrun.text.includes('stuck') && overrun.text.includes('half') && !overrun.text.includes('landed') && !overrun.text.includes('gone'), overrun && overrun.text)
+    check('item-overrun keeps the rows whose branch is not in the integration line', overrun && overrun.text.includes('stuck') && overrun.text.includes('half') && overrun.text.includes('unseen') && !overrun.text.includes('landed') && !overrun.text.includes('gone'), overrun && overrun.text)
     const landedFound = rule('item-landed').check({ items: rows })
-    check('item-landed names the rows whose branches are all in, or all gone, and says what to do', landedFound && landedFound.text.includes('已合入、阶段没转 2 件') && landedFound.text.includes('landed') && landedFound.text.includes('gone') && !landedFound.text.includes('stuck') && landedFound.text.includes('验收'), landedFound && landedFound.text)
+    check('item-landed names the rows whose found branches are all in, or whose merge message is on the line, and says what to do; a branch nobody can see and no message do not count', landedFound && landedFound.text.includes('已合入、阶段没转 2 件') && landedFound.text.includes('landed') && landedFound.text.includes('gone') && !landedFound.text.includes('stuck') && !landedFound.text.includes('unseen') && landedFound.text.includes('验收'), landedFound && landedFound.text)
     check('item-landed is quiet, and its key is its own set', rule('item-landed').level === 'quiet' && landedFound.key === 'gone,landed', landedFound && landedFound.key)
     check('item-overrun is silent when every late row has landed', rule('item-overrun').check({ items: { rows: [landed, gone], orphans: [] } }) === null)
+    check('item-landed ignores a row with no branch at all', rule('item-landed').check({ items: { rows: [{ id: 'bare', stage: '合并', overrun: ['x'], branches: [] }], orphans: [] } }) === null)
     check('item-landed is silent when nothing has landed', rule('item-landed').check({ items: { rows: [stuck, half], orphans: [] } }) === null)
 }
 {
@@ -201,10 +213,14 @@ const rule = (id) => RULES.find((r) => r.id === id)
 }
 
 {
-    const refs = new Map(['lane/prl', 'lane/prl-2', 'lane/prl-handoff', 'dm/prl-step3', 'lane/sprl'].map((n) => [n, n]))
-    const owned = items.branchNames({ id: 'prl', branches: [] }, refs)
-    check('an item owns its own name and its numbered branches, not another item whose name starts with it',
-        JSON.stringify(owned) === JSON.stringify(['lane/prl', 'lane/prl-2']), JSON.stringify(owned))
+    const names = ['lane/ssa', 'lane/ssa-2', 'lane/ssa-fold-arrays', 'dm/ssa-x', 'lane/ssa-x-foo', 'lane/ssa-x-2', 'lane/sssa', 'lane/other-thing']
+    const refs = new Map(names.map((n) => [n, n]))
+    const ids = ['ssa', 'ssa-x', 'other']
+    const owned = (id) => items.branchNames({ id, branches: [] }, refs, ids)
+    check('a branch with a descriptive suffix belongs to the item whose id it starts with', owned('ssa').includes('lane/ssa-fold-arrays') && owned('other').join() === 'lane/other-thing', JSON.stringify([owned('ssa'), owned('other')]))
+    check('with two ids that are prefixes of each other the longer one owns its branches', JSON.stringify(owned('ssa-x')) === JSON.stringify(['dm/ssa-x', 'lane/ssa-x-foo', 'lane/ssa-x-2']) && !owned('ssa').includes('lane/ssa-x-foo') && !owned('ssa').includes('dm/ssa-x'), JSON.stringify([owned('ssa'), owned('ssa-x')]))
+    check('the id alone and the id with a number still belong to the item, and a name that only shares letters does not', owned('ssa').includes('lane/ssa') && owned('ssa').includes('lane/ssa-2') && !owned('ssa').includes('lane/sssa'), JSON.stringify(owned('ssa')))
+    check('a name no id is a prefix of has no owner', items.branchOwner(ids, 'sssa') === null && items.branchOwner(ids, 'ssa-x-foo') === 'ssa-x' && items.branchOwner(ids, 'ssa') === 'ssa')
 }
 
 // The plugin loads measure.js as a single copy under its hot directory, where it cannot import its
@@ -255,6 +271,62 @@ const rule = (id) => RULES.find((r) => r.id === id)
     const byName = Object.fromEntries(((got && got.d) || []).map((one) => [one.branch, one.code]))
     check('measure.js copied alone still reads each delivery branch\'s class through the pushed reading-scope', got && got.e === null && byName['lane/code'] === true && byName['lane/docs'] === false, `${out.stdout}${out.stderr}`)
     fs.rmSync(sandbox, { recursive: true, force: true })
+}
+
+// ---- a git that cannot answer with `merge-tree --write-tree` is not "not in the line" ------------
+// git 2.38 added the option and 2.34 (what the build host runs) refuses it. Refused, the question is
+// asked again through the patch ids `git cherry` compares, so a branch whose change landed under
+// another commit still reads as landed instead of reading as distance behind the line.
+{
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-oldgit-'))
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+    const run = (args) => {
+        const out = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env })
+        if (out.status !== 0) throw new Error(`git ${args.join(' ')}: ${out.stderr}`)
+        return out.stdout.trim()
+    }
+    run(['init', '-q', '-b', 'main'])
+    fs.writeFileSync(path.join(repo, 'base.txt'), 'base\n')
+    run(['add', '.'])
+    run(['commit', '-q', '-m', 'base'])
+    run(['checkout', '-q', '-b', 'lane/carried'])
+    fs.writeFileSync(path.join(repo, 'change.txt'), 'change\n')
+    run(['add', '.'])
+    run(['commit', '-q', '-m', 'lane/carried'])
+    run(['checkout', '-q', 'main'])
+    fs.mkdirSync(path.join(repo, 'internal', 'work', 'carried'), { recursive: true })
+    fs.writeFileSync(
+        path.join(repo, 'internal', 'work', 'carried', 'item.toml'),
+        `title = "carried"\nowner = "coordinator"\nstage = "开发"\nsince = "${stamp(40)}"\nbranches = ["lane/carried"]\ncriteria = []\nlinks = []\n`,
+    )
+    fs.writeFileSync(path.join(repo, 'internal', 'work', 'carried', 'history.md'), '# carried\n')
+    run(['add', '-A'])
+    run(['commit', '-q', '-m', 'items'])
+    run(['cherry-pick', 'lane/carried'])
+    run(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
+    run(['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
+    const oldLines = { integration: 'origin/integration', develop: 'origin/develop' }
+    const readCarried = async (aGit) => {
+        const rows = (await items.readAll(aGit, items.gitSource(aGit, 'origin/integration'), oldLines, NOW)).rows
+        return rows.find((row) => row.id === 'carried')
+    }
+    const refusing = async (args) => {
+        if (args[0] === 'merge-tree') throw new Error(`git merge-tree: error: unknown option \`write-tree'`)
+        return run(args)
+    }
+    const answered = await readCarried(async (args) => run(args))
+    const refused = await readCarried(refusing)
+    check(
+        'a branch whose change landed under another commit reads as in the line',
+        answered.branches[0].inIntegration === true && answered.branches[0].behind === 2,
+        JSON.stringify(answered.branches[0]),
+    )
+    check(
+        'a git that refuses merge-tree --write-tree still answers through the patch ids',
+        refused.branches[0].inIntegration === true,
+        JSON.stringify(refused.branches[0]),
+    )
+    fs.rmSync(repo, { recursive: true, force: true })
 }
 
 fs.rmSync(root, { recursive: true, force: true })

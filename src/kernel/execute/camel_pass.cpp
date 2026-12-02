@@ -15,7 +15,6 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/typevar.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/definitions.h"

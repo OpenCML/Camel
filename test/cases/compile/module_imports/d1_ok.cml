@@ -1,18 +1,18 @@
 import { pure, scaled, viaTen } from mi_values
 
 let base = 1000
-var total = 0
 
 func mine(x: int) => int {
     return x + base
 }
 
-func add(x: int) => int sync {
+func add(x: int, var total: int) => int sync {
     total = total + x
     return total
 }
 
 func main() sync {
     println(pure(1), scaled(2, base), viaTen(1))
-    println(mine(1), add(5), add(6))
+    var total = 0
+    println(mine(1), add(5, total), add(6, total))
 }

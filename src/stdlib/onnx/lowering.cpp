@@ -1014,6 +1014,157 @@ LowerFn tangentZerosArrOp() {
     };
 }
 
+/// `:tangent/init_arr(xs)`: the cotangent of the array an `append` grew -- every cotangent but the
+/// last. The reverse of `append` splits the cotangent of the result along the axis into this half
+/// and `:tangent/last_arr`, so both read one array and each keeps one side of the split.
+///
+/// ONNX states no "all but the last element" bound: an end of -1 is the axis' last *position*,
+/// which keeps the whole array instead of dropping the last element. The end is therefore the
+/// number of elements the result keeps, `extent - 1` -- the number itself when the facts state the
+/// extent, and `Shape(xs)[0] - 1` in the graph when they do not.
+Value lowerTangentInitArr(const LowerContext &ctx) {
+    Emitter &e        = ctx.emitter();
+    const auto facts  = ctx.facts(0);
+    const size_t rank = facts.shape ? facts.shape->size() : 0;
+    if (rank != 1) {
+        throw ExportError(
+            std::format(
+                "'{}': the cotangent of an appended array is one-dimensional, this one has rank {}",
+                ctx.uri(),
+                rank));
+    }
+    tensor::StaticShape shape = *facts.shape;
+    const int64_t zero[] = {0}, one[] = {1}, axis[] = {0}, steps[] = {1};
+    std::string kept; // extent - 1: the end of the slice, exclusive
+    if (const std::optional<int64_t> extent = shape[0]) {
+        if (*extent < 1) {
+            throw ExportError(
+                std::format(
+                    "'{}': the cotangent of an appended array has no element to drop",
+                    ctx.uri()));
+        }
+        const int64_t end[] = {*extent - 1};
+        kept                = e.int64s(end);
+        shape[0]            = *extent - 1;
+    } else {
+        kept = e.node(
+            "Sub",
+            {e.node(
+                 "Gather",
+                 {e.node("Shape", {ctx.input(0)}), e.int64s(zero)},
+                 {intAttr("axis", 0)}),
+             e.int64s(one)});
+        shape[0] = std::nullopt;
+    }
+    return Value::symbolic(
+        e.node("Slice", {ctx.input(0), e.int64s(zero), kept, e.int64s(axis), e.int64s(steps)}),
+        facts.dtype,
+        shape);
+}
+
+/// `:tangent/last_arr(xs)`: the cotangent of the value an `append` appended -- the last element of
+/// the cotangent of the result, which is the other half of the same split. A Slice keeps that one
+/// position and a Squeeze takes the axis away, because a Camel scalar is a rank-0 tensor in the
+/// graph.
+///
+/// A start of -1 is the axis' last position and an end of the axis' own length is one past it, so
+/// the pair keeps exactly the last element at any length. The end is the number the facts state,
+/// and the length `Shape(xs)[0]` gives otherwise.
+Value lowerTangentLastArr(const LowerContext &ctx) {
+    Emitter &e        = ctx.emitter();
+    const auto facts  = ctx.facts(0);
+    const size_t rank = facts.shape ? facts.shape->size() : 0;
+    if (rank != 1) {
+        throw ExportError(
+            std::format(
+                "'{}': the cotangent of an appended array is one-dimensional, this one has rank {}",
+                ctx.uri(),
+                rank));
+    }
+    const std::optional<int64_t> extent = (*facts.shape)[0];
+    const int64_t last[] = {-1}, zero[] = {0}, axis[] = {0}, steps[] = {1};
+    std::string end;
+    if (extent) {
+        if (*extent < 1) {
+            throw ExportError(
+                std::format(
+                    "'{}': the cotangent of an appended array has no last element",
+                    ctx.uri()));
+        }
+        const int64_t length[] = {*extent};
+        end                    = e.int64s(length);
+    } else {
+        end = e.node(
+            "Gather",
+            {e.node("Shape", {ctx.input(0)}), e.int64s(zero)},
+            {intAttr("axis", 0)});
+    }
+    const std::string kept =
+        e.node("Slice", {ctx.input(0), e.int64s(last), end, e.int64s(axis), e.int64s(steps)});
+    // The answer is the one element the Squeeze takes the axis from, so it is a rank-0 tensor of
+    // the cotangent's own element type. Both are written here rather than read from the call: the
+    // `:tangent/*` operators state no inference in the tensor registry, so `ctx.result()` would
+    // build a value with neither an element type nor a rank, and the operator that reads that value
+    // next asks `tensorOf` for its type with both facts empty -- a refusal by name
+    // (`MissingElementType`), not a type this operator may hand out.
+    return Value::symbolic(
+        e.node("Squeeze", {kept, e.int64s(axis)}),
+        facts.dtype,
+        tensor::StaticShape{});
+}
+
+/// `:tangent/scatter_add_arr(base, i, delta[, axis])`: `base` with `delta` added at the position
+/// `i` along `axis` (the default axis is the first one). The kernel does the addition by hand
+/// (`builtin/executors/builtin.cpp`, the accumulator a reverse pass writes through), and ONNX says
+/// exactly that with `ScatterElements`' `reduction="add"` (opset 16): the updates are added into
+/// the positions the indices name instead of replacing them. The position is where the forward read
+/// was, so this is the reverse of `arr[i]`, not a slice of one.
+///
+/// What is refused is the shape whose indices would be a coordinate per element: a scatter into an
+/// array of rank 2 adds a whole row, and the ONNX indices for that are one coordinate tuple per
+/// element of the row -- a `Range` per dimension, which is another lowering's business.
+Value lowerTangentScatterAddArr(const LowerContext &ctx) {
+    const auto facts = ctx.facts(0);
+    if (!facts.shape || facts.shape->empty()) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' of an array of unknown rank is not supported");
+    }
+    if (facts.shape->size() != 1) {
+        throw ExportError(
+            std::format(
+                "':tangent/scatter_add_arr' into an array of rank {}: this exporter writes the "
+                "positions of a rank-1 array as one index each, and a scatter into a higher rank "
+                "adds "
+                "a whole slab whose ONNX indices are one coordinate tuple per element",
+                facts.shape->size()));
+    }
+    if (!facts.dtype) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' of an array whose element type the model cannot state");
+    }
+    Emitter &e               = ctx.emitter();
+    const auto index         = ctx.facts(1);
+    const bool indexIsScalar = index.shape.has_value() && index.shape->empty();
+    if (!indexIsScalar) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' at a position that is not one integer: this exporter "
+            "writes one position per node");
+    }
+    // `ScatterElements` takes the indices and the update in the data's rank: one position and one
+    // value, each a one-element vector along the axis the index is on.
+    const int64_t first[] = {0};
+    const std::string position =
+        e.node("Unsqueeze", {ctx.input(1, TypeCode::Int64), e.int64s(first)});
+    const std::string update = e.node("Unsqueeze", {ctx.input(2, *facts.dtype), e.int64s(first)});
+    return Value::symbolic(
+        e.node(
+            "ScatterElements",
+            {ctx.input(0, *facts.dtype), position, update},
+            {intAttr("axis", 0), Attribute::makeString("reduction", "add")}),
+        facts.dtype,
+        facts.shape);
+}
+
 /// sum(t) / mean(t) over all elements: a Camel float.
 LowerFn reduceAllOp(std::string opType) {
     return [opType = std::move(opType)](const LowerContext &ctx) {
@@ -1505,6 +1656,17 @@ LoweringRegistry::LoweringRegistry() {
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
     add(":tangent/zeros_arr", tangentZerosArrOp(), 9);
+    // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
+    // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
+    // registration below names 16 rather than the 13 the other scatters take.
+    add(":tangent/scatter_add_arr", lowerTangentScatterAddArr, 16);
+    // The two halves the reverse of `append` reads off the cotangent of its result: the array's
+    // (every element but the last) and the appended value's (the last element). Both are a Slice
+    // on the axis, and the second one squeezes the axis away to the scalar the callee's argument
+    // carries; from opset 13 the squeeze takes its axes as an input, and the slice's own axes and
+    // steps are inputs from opset 10.
+    add(":tangent/init_arr", lowerTangentInitArr, 13);
+    add(":tangent/last_arr", lowerTangentLastArr, 13);
     addGradientLowerings(add);
     add("math:sqrt", scalarOp("Sqrt", 1));
 

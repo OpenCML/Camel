@@ -1,0 +1,25 @@
+/**
+ * A call to a function that writes a `Ref` handle, in the body of a function that also holds a loop,
+ * differentiated under the library. The call answers a pair (value, the variable's new state) and the
+ * graph the lift builds reads it as a plain `int`: the pass stops with an internal error naming the
+ * graph, not with a diagnostic about the program.
+ */
+import state
+import { with_grad } from vjp
+
+let writes = state::ref::<int>(0)
+
+func note(tag: int) => int sync {
+    state::set(writes, state::get(writes) + 1)
+    return tag
+}
+
+with <w: float>
+func looped(x: float) => float sync {
+    let t = note(1)
+    return loop s = x for i in [1.0, 2.0] do s * w + i
+}
+
+func main() sync {
+    println(with_grad(looped)<0.9>(1.0))
+}

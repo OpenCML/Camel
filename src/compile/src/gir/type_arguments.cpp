@@ -52,7 +52,7 @@ FunctionType *Builder::signatureForArgumentContext(node_handle_t target, size_t 
     if (nodeTypeOf(target)->code() == TypeCode::Function) {
         return static_cast<FunctionType *>(nodeTypeOf(target));
     }
-    if (!nodeIsKind(target, runtime::GCNodeKind::Dref))
+    if (!isDrefNode(target))
         return nullptr;
     const auto &named = nodeGraphOf(target)->drefTarget(target);
     if (std::holds_alternative<graph_vec_ptr_t>(named)) {
@@ -376,7 +376,7 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
         }
         return value;
     }
-    if (nodeIsKind(target, runtime::GCNodeKind::Dref) &&
+    if (isDrefNode(target) &&
         std::holds_alternative<oper_group_ptr_t>(nodeGraphOf(target)->drefTarget(target))) {
         if (!given.empty()) {
             diags_->of(SemanticDiag::InvalidTypeArgument)

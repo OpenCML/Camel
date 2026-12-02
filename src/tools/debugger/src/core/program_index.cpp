@@ -30,7 +30,6 @@ const char *kindName(GCNodeKind kind) {
     // (see GCNodeKind), so the shared table's names for them are not printed here.
     switch (kind) {
     case GCNodeKind::Bind:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return "NODE";
     default:

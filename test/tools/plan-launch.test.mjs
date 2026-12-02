@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Four properties of how the runner starts an entry, each read from a real nested run of a fixture
+// Five properties of how the runner starts an entry, each read from a real nested run of a fixture
 // plan (the fixture lives in `test/results/`, which is gitignored, and `--camel` names an empty
 // stand-in file because nothing here starts the compiler):
 //   * a `skip_unless` probe that fails skips the entry at once, and it takes no card: a host whose
@@ -9,7 +9,10 @@
 //   * a probe that does not return within `skip_unless_timeout_ms` ends the entry with a failure
 //     that names the probe, and the run goes on to the entries after it;
 //   * `--entry` selects entries in an ordinary run, and a pattern that names nothing is a refusal;
-//   * a plan file target runs all of its entries, and says so only when `--tier` was typed.
+//   * a plan file target is read at the layer like any other target: it starts the entries its layer
+//     declares, leaves the others out, and names the count it started;
+//   * a plan file target whose entries all belong to another layer starts nothing, and that is a
+//     failure of the run rather than a green run of zero tests.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -96,10 +99,24 @@ check('--entry selects one entry of an ordinary run', r.status === 0 && /total: 
 r = run([...entry('a'), ...entry('b')], '--entry', 'nothing_like_this')
 check('--entry that names nothing refuses the run', r.status === 2 && /--entry matched no entry/.test(r.out), `exit ${r.status}`)
 
+r = run([...entry('a')], '--tier', 'fast')
+check(
+    'a plan file target runs the entries its layer declares, and names the count',
+    r.status === 0 && /total: 1, pass: 1/.test(r.out) && /read at --tier fast: 1 entry of 1 plan file\(s\) started/.test(r.out),
+    r.out.slice(0, 600),
+)
+r = run([...entry('a'), ...entry('b', ['tier = "slow"'])], '--tier', 'fast')
+check(
+    'a plan file target leaves out the entries of another layer',
+    r.status === 0 && /\[PASS\] a\b/.test(r.out) && !/\[PASS\] b\b/.test(r.out) && /total: 1, pass: 1/.test(r.out),
+    r.out.slice(0, 600),
+)
 r = run([...entry('a')], '--tier', 'slow')
-check('a plan file with an explicit tier says the tier does not filter it', /--tier slow does not filter/.test(r.out), r.out.slice(0, 600))
-r = run([...entry('a')])
-check('a plan file at the default tier says nothing about a tier', !/does not filter/.test(r.out))
+check(
+    'a plan file target that declares none of the layer fails the run',
+    r.status === 1 && /this run selected no test at all/.test(r.out) && !/\[PASS\] a\b/.test(r.out),
+    r.out.slice(0, 600),
+)
 
 fs.rmSync(WORK, { recursive: true, force: true })
 console.log(`plan-launch: ${checks} checks, ${failed} failed`)

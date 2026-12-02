@@ -92,6 +92,33 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
     CallResolutionInputs inputs;
     inputs.statics       = callStaticsFor(withInputs, normInputs);
     inputs.explicitTypes = takeExplicitTypesOf(target);
+    if (blockCommitTargets_.contains(target)) {
+        // The call an edit block's lowering makes to hand its draft over (the construction mark,
+        // not a name). Its declaration is the block's, not the callee's: `F` is the function the
+        // draft was opened on -- read off the argument's own `Draft<F>`, which is what `open(f)`
+        // answered
+        // -- and `G` is the type the block states, or `F` when it states none (design
+        // `graph-editing` 2: without an expectation the declaration is the original function's
+        // type). Both are written here, in the layer that lowers the block: the type checker knows
+        // no operator by name and has no default to fill.
+        blockCommitTargets_.erase(target);
+        const camel::core::type::Type *draftType = nullptr;
+        for (const Argument &input : normInputs) {
+            if (input.left || input.node == nullptr) {
+                continue;
+            }
+            draftType = nodeTypeOf(input.node);
+            break;
+        }
+        const auto *draft = dynamic_cast<const camel::core::type::OtherType *>(draftType);
+        if (draft != nullptr && draft->typeArguments() && draft->paramCount() >= 1) {
+            camel::core::type::Type *opened = draft->paramsSpan()[0];
+            inputs.explicitTypes.insert(inputs.explicitTypes.begin(), opened);
+            if (inputs.explicitTypes.size() < 2) {
+                inputs.explicitTypes.push_back(opened);
+            }
+        }
+    }
     return inputs;
 }
 
@@ -104,7 +131,7 @@ Builder::callCandidateSignatures(node_handle_t target) const {
     // unordered map, but it is indexed by the call's node and is never walked to order
     // candidates.
     std::vector<camel::core::type::FunctionType *> entries;
-    if (target == nullptr || !nodeIsKind(target, runtime::GCNodeKind::Dref)) {
+    if (target == nullptr || !isDrefNode(target)) {
         return entries;
     }
     // The rules of a group, each as the signature it declares: a rule that is declared has its
@@ -556,7 +583,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             throw BuildAbortException();
         }
     }
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         // An operator that declares it takes the position of its call at this many arguments
         // (CallSpec::callSiteAtArity; `error(kind, message)`: an error value records where it
         // was made, design principles 3.9) gets that position as one more, constant argument.
@@ -598,7 +625,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // whose words after the value are the axis, the two bounds, the step and the mask saying both
     // bounds were written. The with-arguments become those ordinary words, so there is one node
     // and one rule for every consumer of it (its derivative, its checks, its lowering).
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         const auto &sliceTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(sliceTarget) &&
             std::get<oper_group_ptr_t>(sliceTarget)->name() == "slice" && normInputs.size() == 1 &&
@@ -892,7 +919,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     {
         FunctionType *knownCalleeType = nullptr;
         if (!genericDrefs_.contains(targetNode)) {
-            if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+            if (isDrefNode(targetNode)) {
                 const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
                 if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
                     auto graphs = asCompileGraphVec(drefTarget);
@@ -921,7 +948,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (boundWithArgs_.contains(node)) {
                 return false;
             }
-            if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+            if (!isDrefNode(node)) {
                 return false;
             }
             if (genericDrefs_.contains(node)) {
@@ -942,7 +969,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         const auto settle = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {
             for (size_t i = 0; i < inputs.size(); ++i) {
                 node_handle_t node = inputs[i].node;
-                if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+                if (node == nullptr || !isDrefNode(node)) {
                     continue;
                 }
                 if (with && restTemplate != nullptr && callableName(node)) {
@@ -955,7 +982,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // an operator tries the instances its other arguments suggest
                     // (settleGenericOperatorArguments). Any other callee says nothing.
                     const bool later = genericDrefs_.contains(targetNode) ||
-                                       (nodeIsKind(targetNode, runtime::GCNodeKind::Dref) &&
+                                       (isDrefNode(targetNode) &&
                                         std::holds_alternative<oper_group_ptr_t>(
                                             nodeGraphOf(targetNode)->drefTarget(targetNode)));
                     if (later) {
@@ -998,8 +1025,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     chosen =
                         overloadValueFor(node, tt::as_ptr<FunctionType>(expected), inputs[i].expr);
                 }
-                if (chosen == nullptr && !boundWithArgs_.contains(node) &&
-                    nodeIsKind(targetNode, runtime::GCNodeKind::Dref) &&
+                if (chosen == nullptr && !boundWithArgs_.contains(node) && isDrefNode(targetNode) &&
                     !genericDrefs_.contains(targetNode) &&
                     std::holds_alternative<oper_group_ptr_t>(
                         nodeGraphOf(targetNode)->drefTarget(targetNode))) {
@@ -1091,15 +1117,44 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         return entered;
     };
+    // The argument types a candidate is read against: a headed block's own value states the type
+    // its position writes (design `docs/design/graph-editing/README.cn.md` 2, 15.1), so this
+    // argument is read as its parameter's own type -- a declaration, not a value entering the
+    // type. Only the block's mark says so: every other argument is the type it was written
+    // with, compared exactly as before, and the value is not converted (the call builder states
+    // the type on the node once a candidate is chosen).
+    const auto declaredArgumentTypes =
+        [&](FunctionType *funcType, std::vector<Argument> &inputs, type_vec_t types, bool with) {
+            const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
+            for (size_t i = 0; i < types.size() && i < count && i < inputs.size(); ++i) {
+                if (inputs[i].expr != nullptr &&
+                    GCT::Tree::of(inputs[i].expr)->isBlockValue(inputs[i].expr)) {
+                    types[i] = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+                }
+            }
+            return types;
+        };
     const auto accepts = [&](FunctionType *funcType, bool entering) {
         StaticFuncTypeResolver resolver(funcType);
         if (!entering) {
-            return resolver.resolve(withInputTypes, normInputTypes).has_value();
+            return resolver
+                .resolve(
+                    declaredArgumentTypes(funcType, withInputs, withInputTypes, true),
+                    declaredArgumentTypes(funcType, normInputs, normInputTypes, false))
+                .has_value();
         }
         return resolver
             .resolve(
-                enteringTypes(funcType, withInputs, withInputTypes, true),
-                enteringTypes(funcType, normInputs, normInputTypes, false))
+                declaredArgumentTypes(
+                    funcType,
+                    withInputs,
+                    enteringTypes(funcType, withInputs, withInputTypes, true),
+                    true),
+                declaredArgumentTypes(
+                    funcType,
+                    normInputs,
+                    enteringTypes(funcType, normInputs, normInputTypes, false),
+                    false))
             .has_value();
     };
     // The node a call links for one argument. An argument that reads a variable is linked from
@@ -1207,6 +1262,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             for (size_t i = 0; i < inputs.size() && i < count; ++i) {
                 Type *param      = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
                 const bool isVar = with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i);
+                // A headed block's own value states the type its position writes (design
+                // `docs/design/graph-editing/README.cn.md` 2, 15.1): the block is where the
+                // declaration is written, and the commit is what keeps it. So the type is declared
+                // on that node and this one conversion is skipped -- the value is not converted
+                // into the type, and no other argument is matched any differently. The only thing
+                // this branch reads is the block's own mark: a value that is not a headed block's
+                // value never takes it, whatever its type.
+                if (param != nullptr && param != types[i] &&
+                    GCT::Tree::of(inputs[i].expr)->isBlockValue(inputs[i].expr)) {
+                    node_handle_t &declared = linkedNode(inputs[i]);
+                    setNodeType(declared, param);
+                    types[i] = param;
+                    continue;
+                }
                 if (isVar || param == nullptr || containsTypeVar(param) ||
                     (param->assignableFrom(types[i]) && !isRankZeroEdge(param, types[i]))) {
                     continue;
@@ -1273,7 +1342,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // of the instance are concrete now, and the set is built from them, so an overload found
     // both there and through an import of this module stays one candidate.
     oper_group_ptr_t calleeGroup;
-    if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    if (isDrefNode(targetNode)) {
         const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
             const auto &ops = std::get<oper_group_ptr_t>(drefTarget);
@@ -1539,7 +1608,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             bindInstance(withInputTypes, true);
             bindInstance(normInputTypes, false);
         }
-    } else if (nodeIsKind(targetNode, runtime::GCNodeKind::Dref)) {
+    } else if (isDrefNode(targetNode)) {
         const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
             auto graphs = asCompileGraphVec(drefTarget);
@@ -2007,7 +2076,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // signature in the operator table, not in the name's own set).
                 for (auto *inputs : {&withInputs, &normInputs}) {
                     for (Argument &input : *inputs) {
-                        if (nodeIsKind(input.node, runtime::GCNodeKind::Dref)) {
+                        if (isDrefNode(input.node)) {
                             rejectNameWithoutValue(
                                 input.node,
                                 input.expr->type() == GCT::NodeKind::DREF ? input.expr->name()
@@ -2154,15 +2223,26 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // calling it (`graphs_of` reads the graphs the value names) leaves a `var`
                 // parameter a writing convention of a call that never happens here, and the call
                 // reaches no rule for its own reason -- the "no matching function" report below.
-                const auto &operatorTableForVar = camel::core::OperatorTable::instance();
-                bool groupCallsGraphs           = false;
-                for (size_t rule = 0; rule < ops->resolvers().size(); ++rule) {
-                    const camel::core::OperId oper = ops->operAt(rule);
-                    if (oper != camel::core::kNoOper && operatorTableForVar.callsGraphs(oper)) {
-                        groupCallsGraphs = true;
-                        break;
+                //
+                // This question and the one `selectedCallsItsArgument` answers below are two
+                // questions at two moments, and neither can stand for the other: here nothing is
+                // chosen yet, so the answer has to be "some candidate would call it" -- the
+                // conservative one -- or a group whose chosen rule never calls the value would
+                // refuse a `var` parameter for a reason that is not the reason. The asymmetries
+                // are deliberate and known: this side skips a candidate without an operator
+                // identity (`kNoOper`) where the selected side reads it as "calls arguments", and
+                // this side asks nothing about a macro where the selected side answers no for one.
+                const auto groupCallsItsArgument = [](const auto &group) {
+                    const auto &table = camel::core::OperatorTable::instance();
+                    for (size_t rule = 0; rule < group.resolvers().size(); ++rule) {
+                        const camel::core::OperId oper = group.operAt(rule);
+                        if (oper != camel::core::kNoOper && table.callsGraphs(oper)) {
+                            return true;
+                        }
                     }
-                }
+                    return false;
+                };
+                const bool groupCallsGraphs = groupCallsItsArgument(*ops);
                 for (const auto *inputs : {&withInputs, &normInputs}) {
                     for (const Argument &input : *inputs) {
                         Type *type = valueTypeOf(nodeTypeOf(input.node));
@@ -2597,9 +2677,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             };
             const auto &operatorTable = camel::core::OperatorTable::instance();
             const bool targetIsMacro  = operatorTable.isMacro(targetOperator->uri());
+            // The other question, asked after resolution has picked the rule that runs: "will the
+            // one chosen call it". It cannot be answered by the group question above -- a group may
+            // hold both a rule that calls the value and one that only reads the graphs it names --
+            // and the two asymmetries between them are deliberate: a macro operator answers no here
+            // (the group side asks nothing about macros), and an operator with no operator identity
+            // answers yes here (the group side skips those candidates).
+            const auto selectedCallsItsArgument = [](bool isMacro, camel::core::OperId oper) {
+                if (isMacro) {
+                    return false;
+                }
+                return oper == camel::core::kNoOper ||
+                       camel::core::OperatorTable::instance().callsGraphs(oper);
+            };
             const bool callsArguments =
-                !targetIsMacro && (targetOperator->oper() == camel::core::kNoOper ||
-                                   operatorTable.callsGraphs(targetOperator->oper()));
+                selectedCallsItsArgument(targetIsMacro, targetOperator->oper());
             for (const auto *inputs : {&withInputs, &normInputs}) {
                 for (const Argument &input : *inputs) {
                     Type *type = valueTypeOf(nodeTypeOf(input.node));
@@ -3359,33 +3451,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         callValues_[targetNode] = std::move(value);
     }
-    std::vector<node_handle_t> capturedWrites;
     for (const CapturedUse &use : captured) {
         orderAfterLastWriter(use.variable, targetNode);
-        if (use.written) {
-            capturedWrites.push_back(use.origin);
-        }
-    }
-    if (!synced_ && !capturedWrites.empty()) {
-        // A `var` argument is a value passed in and handed back: the write it takes is written back
-        // where the call stands (design principles 3.1 and 3.5), so a
-        // call that takes one is not reported for that reason -- `sync` has nothing to do with it,
-        // and an assignment (`__assn__`, whose first parameter is a `var`) is that same shape.
-        // What stays reported here is a write to a variable the callee captured: that write is not
-        // handed back at the call, so where the call stands still decides whether it runs.
-        const std::string subject =
-            std::format("The call of '{}: {}'", targetName, targetFuncType->toString());
-        // The graphs whose writes count here: the callee's, and the one of each function value
-        // the call hands to a parameter whose resources are the value's.
-        std::vector<DraftGraphBuilder *> writingGraphs;
-        if (targetGraph) {
-            writingGraphs.push_back(targetGraph.get());
-        }
-        for (const compile_graph_ptr_t &value : argumentFunctions) {
-            writingGraphs.push_back(value.get());
-        }
-        unit_->pendingIgnoredWrites.push_back(
-            {std::move(writingGraphs), capturedWrites, gct->origin(), subject, "it writes"});
     }
     for (const Passed &arg : passed) {
         if (arg.written != nullptr) {

@@ -158,6 +158,24 @@ BYTES = re.compile(r"\b\d+(?:\.\d+)?\s?(?:KiB|MiB|GiB|B)\b")
 # The install this case measures: `--camel <path>` names it; without it this tree's `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
 CAMEL, ARGV = camel_from_argv(REPO_ROOT)
 
+LAST_STDERR = ""
+
+
+def not_recorded(stderr: str) -> str:
+    """The line a build that keeps no counts prints instead of the report, or ''.
+
+    Release and the profile build each give a case one reading, and exactly one: this is the other.
+    The two fragments are quoted from the prints that write it (src/kernel/profile/profile.cpp and the
+    modules' refusal sites), so nothing here restates the sentence in other words.
+    """
+    if "not recorded: " not in stderr or "kept only by a profile build" not in stderr:
+        return ""
+    for line in stderr.splitlines():
+        if "not recorded: " in line:
+            return line.strip()
+    return ""
+
+
 
 def camel_exe() -> str:
     return CAMEL
@@ -177,6 +195,8 @@ def run(program: Path, passes: list[str], report: Path | None = None, args: list
         argv.extend(["std::profile", "report=true", f'json="{report.as_posix()}"', "top=0"])
     argv.extend(passes)
     proc = subprocess.run(argv, env=env, capture_output=True, text=True, cwd=REPO_ROOT, encoding="utf-8")
+    global LAST_STDERR
+    LAST_STDERR = proc.stderr
     return proc.returncode, proc.stdout
 
 
@@ -184,9 +204,24 @@ def profile_json(program: Path, passes: list[str], args: list[str] | None = None
     with tempfile.TemporaryDirectory() as t:
         report = Path(t) / "profile.json"
         code, out = run(program, passes, report, args)
-        if not report.exists():
-            raise SystemExit(f"std::profile wrote no JSON report:\n{out}")
-        return code, out, json.loads(report.read_text(encoding="utf-8"))
+        said = not_recorded(LAST_STDERR)
+        counted = False
+        if report.exists():
+            doc = json.loads(report.read_text(encoding="utf-8"))
+            counted = bool(doc.get("operator_rows"))
+        # Release and the profile build each give this case one reading, and exactly one: the report's
+        # operator rows, or that line. Both at once, or neither, fails in either build -- the same
+        # "exactly one" the plan entries state, read here because the plan only greps this script's
+        # stdout and the PASS line is this script's to print.
+        if counted == bool(said):
+            raise SystemExit(
+                f"the run gave both readings or neither: refused={bool(said)} counted={counted}: "
+                f"{said or out}"
+            )
+        if not counted:
+            print(f"fusion group profile: PASS -- this build keeps no counts, and the run says so: {said}")
+            raise SystemExit(0)
+        return code, out, doc
 
 
 def rows_by_uri(doc: dict) -> dict[str, dict]:
@@ -403,6 +438,20 @@ def main() -> int:
         # here, which is why the golden says `std::nvm`.
         steps = ["--arg", "steps=3"]
         code, text = run(NONE, [], None, steps + ["std::profile", "top=0", "std::nvm"])
+        # Release and the profile build each give this case one reading, and exactly one: the recorded
+        # report below, or the line that names what a non-profile build does not keep. What the run just
+        # made is the reading, so what is printed here is that line, not a paraphrase of it; a build that
+        # printed the report and the line both fails here, as it does in the plan entries.
+        said = not_recorded(LAST_STDERR)
+        counted = "PROFILE camel" in text
+        if counted == bool(said):
+            raise SystemExit(
+                f"the run gave both readings or neither: refused={bool(said)} counted={counted}: "
+                f"{said or text}"
+            )
+        if said:
+            print(f"fusion group profile: PASS -- this build keeps no counts, and the run says so: {said}")
+            return 0
         check(code == 0, f"exit code 0 (got {code})")
         check(
             normalize_text(text) == GOLDEN_TEXT.read_text(encoding="utf-8"),

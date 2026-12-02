@@ -25,7 +25,7 @@ func eraseAll::<F>(d: Draft<F>, hits: Node[]) => F! sync {
     hits->foreach<func (n: Node) {
         erase(n)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 // A round that found nothing commits nothing: the draft is dropped and the function it started

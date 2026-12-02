@@ -1,0 +1,15 @@
+// The shape a weighted function has: `#jit` on a function whose weight is a `with` parameter. The
+// tag is on the function, so both calls are compiled -- the call's `with` values follow the function
+// onto `jit:exec`'s `with` list and reach the callee's graph as its `with` arguments -- and the
+// second call finds the prepared state the first one made, the same reading `twice_jit.cml` gives
+// for a call that binds nothing.
+#jit
+with <factor: int>
+func scale(x: int) => int {
+    x * factor
+}
+
+func main() sync {
+    println(scale<3>(7))
+    println(scale<5>(7))
+}

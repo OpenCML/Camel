@@ -2,6 +2,7 @@ tier = "fast"
 
 [[tests]]
 name = "prl.stats_on"
+kind = "behavior"
 tier = "fast"
 desc = "`std::prl stats=true` says, on one line of stderr, how many calls of a hosted fragment were offered to a worker, how many a worker took, and how many were therefore run by the thread that offered them."
 case = "../../../cases/para/core/println_whole_lines.cml"
@@ -9,6 +10,13 @@ args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = input.normalized.stderr.includes('offered=')
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
 assert(input.normalized.stderr.includes('offered='), `no offered= line: ${input.normalized.stderr}`)
 assert(input.normalized.stderr.includes('taken='), `no taken= field: ${input.normalized.stderr}`)
 assert(input.normalized.stderr.includes('inlined='), `no inlined= field: ${input.normalized.stderr}`)
@@ -17,6 +25,7 @@ assert(input.normalized.stderr.includes('inlined='), `no inlined= field: ${input
 
 [[tests]]
 name = "prl.stats_off"
+kind = "behavior"
 tier = "fast"
 desc = "Without the parameter the run writes no such line: the parameter is the pass's own setting, and adding it leaves every other run's output unchanged."
 case = "../../../cases/para/core/println_whole_lines.cml"

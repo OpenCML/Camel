@@ -1,0 +1,32 @@
+/**
+ * The same function as `export_branch_pass.cml`, saved from inside the program instead of by the
+ * pass: the program names the function itself and `save` writes the model `model` read. Its pair is
+ * the case next door, and `pass_export.py` compares the two models (checker full check, ONNX Runtime
+ * outputs bit-identical) -- one rule table, two doors.
+ *
+ * The same weights (there are none: `gate` folds nothing but its own constants), the same example
+ * input and the same declared shape `f32[4]` as `export_branch_pass.cml`, asked through the operator
+ * instead of through the command line.
+ */
+
+import { get_env } from env
+import { model, save } from onnx
+import { reshape, relu } from tensor
+
+func gate(t: f32[...]) => f32[...] {
+    return if t[0] > 0.5 then relu(t) * 2.0 else t * (t[1] * 2.0) - 1.0
+}
+
+func main() => string! sync {
+    let x = reshape<[4]>([1.0, -2.0, 3.0, 0.5] as f32[])
+    return match model(func (t: f32[4]) => f32[...] {
+        gate(t)
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''> {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'saved'
+        }
+    }
+}

@@ -179,8 +179,7 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
-bool FastVMSchedPass::offerCallForFork(
-    const Bytecode *site, ctx::Frame *callerFrame, ctx::Frame *calleeFrame) {
+bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
     const FastVmForkHook &hook      = fastVmForkHook();
     const bool direct               = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
     camel::runtime::GCGraph *callee = direct ? getFuncExtraRuntimeGraph(site) : nullptr;
@@ -193,7 +192,7 @@ bool FastVMSchedPass::offerCallForFork(
     const uint64_t openCalls             = static_cast<uint64_t>(stackDepth_ + nestedCalls_);
     const bool worth = direct && callerFrame->pendingFork() == nullptr &&
                        openCalls <= kForkDepthCeiling && costIsUnbounded(callee);
-    const FastVmForkCall call{
+    FastVmForkCall call{
         callee,
         direct ? getFuncExtraTargetPc(site) : 0,
         site,
@@ -201,32 +200,25 @@ bool FastVMSchedPass::offerCallForFork(
         openCalls,
         worth,
         site->result,
-        calleeFrame};
+        {}};
+    if (worth) {
+        // The arguments are taken where they are stable: this frame is this thread's, and it goes
+        // on running the caller after the offer. The thread that runs the activation fills a frame
+        // of its own from these values and gives it back to the pool it came from.
+        captureCallArgValues(callerFrame, site->directCallSrcArgs(), call.argValues);
+    }
     void *handle = hook.took(hook.host, call);
     if (handle == nullptr) {
         // The caller runs the call, in the order a run without a hook had.
         return false;
     }
     callerFrame->setPendingFork(handle, site, call.resultSlot);
-
-    // The frame stays here, in the pool it came from, until the caller has the value: the thread
-    // that runs it never gives it back, because a pool belongs to its own interpreter.
-    forkedFrames_.emplace(handle, calleeFrame);
     return true;
 }
 
-void FastVMSchedPass::releaseForkedFrame(void *handle) noexcept {
-    auto it = forkedFrames_.find(handle);
-    if (it == forkedFrames_.end()) {
-        return;
-    }
-    if (it->second != nullptr) {
-        framePool_.release(it->second);
-    }
-    forkedFrames_.erase(it);
-}
-
-slot_t FastVMSchedPass::callPrepared(size_t pc, ctx::Frame *frame, size_t hostOpenCalls) {
+slot_t FastVMSchedPass::callPrepared(
+    const Bytecode *site, camel::runtime::GCGraph *graph, size_t entryPc,
+    std::span<const slot_t> argValues, size_t hostOpenCalls) {
     // The entry a worker uses for an activation whose frame the caller owns and keeps: as
     // callHosted, but nothing is acquired or released here.
     const size_t savedNested = nestedCalls_;
@@ -235,13 +227,26 @@ slot_t FastVMSchedPass::callPrepared(size_t pc, ctx::Frame *frame, size_t hostOp
     // frame, and a recursion that crosses the fork must reach its limit at the same call as one
     // that does not.
     nestedCalls_ = hostOpenCalls + 1 > stackDepth_ ? hostOpenCalls + 1 - stackDepth_ : 0;
+    // The frame is this thread's, from its own pool: the caller that offered the call never made
+    // one, so there is no frame of another pool to give back here.
+    ctx::Frame *frame = acquireFrameForCall(graph);
+    populateDirectCallFrameFromValues(
+        frame,
+        site->directCallDstSlots(),
+        site->directCallArgTypes(),
+        argValues);
     try {
-        const CallResult result = callBorrowed(pc, frame);
+        const CallResult result = callBorrowed(entryPc, frame);
         nestedCalls_            = savedNested;
+        releaseFrameForCall(frame);
         return result.result;
     } catch (...) {
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
+        // A fault left the activation with every frame it held released already (the loop unwinds
+        // its own stack); `releaseFrameForCall` asks the pool first, so a frame already given back
+        // is not given back twice.
+        releaseFrameForCall(frame);
         throw;
     }
 }
@@ -271,10 +276,9 @@ void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept { tlsCurrentPass = pas
 
 slot_t FastVMSchedPass::takePendingFork(ctx::Frame *frame) {
     // One wait, in the one place: the child is done when the join returns (a fault of the child
-    // comes out of the join), and whatever it says, the frame the caller kept for it goes back to
-    // the pool it came from and the waiting on the caller's frame ends. A fault is re-raised after
-    // both: a frame that outlived its wait, or a handle left behind in `forkedFrames_`, is what
-    // makes a later fork get the address of a finished one.
+    // comes out of the join), and the waiting on the caller's frame ends. The frame the child runs
+    // on is the child thread's own, taken and given back there: the caller never had it, so there
+    // is nothing to give back here -- only the handle, whose lifetime the host owns.
     void *handle               = frame->pendingFork();
     const FastVmForkHook &hook = fastVmForkHook();
     slot_t raw;
@@ -282,11 +286,9 @@ slot_t FastVMSchedPass::takePendingFork(ctx::Frame *frame) {
         raw = hook.join(hook.host, handle);
     } catch (...) {
         frame->clearPendingFork();
-        releaseForkedFrame(handle);
         throw;
     }
     frame->clearPendingFork();
-    releaseForkedFrame(handle);
     return raw;
 }
 
@@ -851,10 +853,31 @@ void FastVMSchedPass::reportConfig(std::ostream &os) const {
        << " stats=" << (statsPath_.empty() ? std::string("(none)") : statsPath_) << '\n';
 }
 
+const camel::runtime::Program *FastVMSchedPass::applyFrom(
+    const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+    std::ostream &os) {
+    if (entry == nullptr) {
+        return apply(program, os);
+    }
+    // The graph this run starts from, handed to `apply` the way its own body reads it; `apply`
+    // clears it, so a later run of this pass starts at the program's entry again.
+    // Held for the length of the call and cleared on the way out, including through an exception:
+    // the member is read by `apply`, and a throw out of it must not leave a later run starting from
+    // a graph this call named.
+    struct ClearOnExit {
+        const camel::runtime::GCGraph **field;
+        ~ClearOnExit() { *field = nullptr; }
+    } clearOnExit{&entryGraph_};
+    entryGraph_ = entry;
+    return apply(program, os);
+}
+
 const camel::runtime::Program *
 FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
-    GUARD(program->root() != nullptr, "FastVM requires a non-null runtime root graph.");
+    GUARD(
+        entryGraph_ != nullptr || program->root() != nullptr,
+        "FastVM requires a non-null runtime root graph.");
 
 #if !ENABLE_FASTVM_JIT
     // `std::jit` in a build whose JIT has no code generator for this processor: the pass is
@@ -896,7 +919,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
 #endif
     }
 
-    auto *runtimeRoot = program->root();
+    auto *runtimeRoot = entryGraph_ != nullptr ? const_cast<camel::runtime::GCGraph *>(entryGraph_)
+                                               : program->root();
+    entryGraph_       = nullptr;
     camel::execute::RunScope runScope(programs_, *context_, program);
     precompile(*program, runtimeRoot);
 
@@ -2133,7 +2158,7 @@ const PassKernel fastVmKernel(
         config.reportConfig = args.getBool("config");
         // `counts=true` asks for the plan-reach reading on stderr; the command line asks for it,
         // so the environment does not (design principles 9.3).
-        camel::execute::execPlanCountsAsked() = args.getBool("counts");
+        camel::execute::askExecPlanCounts(args.getBool("counts"));
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
@@ -2145,7 +2170,7 @@ const PassKernel fastVmJitKernel(
         const int64_t threshold = args.getInt("hot_threshold");
         config.jitHotThreshold  = threshold < 0 ? 0 : static_cast<size_t>(threshold);
         // The same reading `std::fvm` gives, asked for the same way: on the command line.
-        camel::execute::execPlanCountsAsked() = args.getBool("counts");
+        camel::execute::askExecPlanCounts(args.getBool("counts"));
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 

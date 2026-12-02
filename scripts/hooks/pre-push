@@ -121,6 +121,72 @@ done <<EOF
 $refs
 EOF
 
+# --- what a push sends carries no leftover conflict marker -----------------------
+#
+# A conflict marker is the defect no build catches: `<<<<<<<` is a valid line in most of what this
+# repository stores, so a run of the layer says nothing about it. On 2026-11-30 a merge arrived on
+# `integration` with the markers of the merge itself inside `internal/work/tools/item.toml`: the
+# test layer never opened the file, and the reading that would have noticed was taken on the lane's
+# branch, before the merge. Nothing on the way in asked the question, so it is asked here, at the
+# one moment every arrival passes: the push. Documentation and code are asked alike -- the merge
+# that carried the markers was a documentation merge, and "docs only" is a fact about the diff, not
+# about whether the file is whole.
+#
+# The question is git's own: `git diff --check` over the range the push sends. It also names
+# trailing whitespace and a new blank line at EOF, and those are all over this repository's history
+# (45 of the 449 merges of one day are named for them); refusing a push over a space would be a
+# gate people work around, so only its conflict-marker lines are read. The judgement stays git's: a
+# marker is a line that begins with seven of `<<<<<<<`'s, `|||||||`'s, `=======`'s or `>>>>>>>`'s
+# character, so a comment quoting one inside a line is a sentence and not a defect, and no pattern
+# of this hook's own decides which lines those are.
+#
+# A push that creates a ref has no base to read a range from; the tree it publishes is read against
+# the empty tree, so the first push of a branch is asked the same question as its last.
+check_conflict_markers() {
+    empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        [ -n "$local_sha" ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_sha" in
+            '' | *[!0]*) base="$remote_sha" ;;
+            *) base="$empty_tree" ;;
+        esac
+        [ -n "$base" ] || base="$empty_tree"
+        # A commit this repository does not hold cannot be sent either -- git refuses that push
+        # itself -- so there is nothing here to read and nothing to refuse. The pointer is what a
+        # synthetic sha in a test of this hook is.
+        git cat-file -e "$local_sha^{commit}" 2>/dev/null || continue
+        report=$(git diff --check "$base" "$local_sha" 2>&1)
+        state=$?
+        if [ "$state" -ne 0 ] && [ "$state" -ne 2 ]; then
+            echo "pre-push: refusing to push $local_ref at $local_sha: the range $base..$local_sha could not be read (git diff exit $state)." >&2
+            echo 'pre-push: an unreadable range is not a clean one.' >&2
+            exit 1
+        fi
+        markers=$(printf '%s\n' "$report" | grep -F 'leftover conflict marker' || true)
+        [ -n "$markers" ] || continue
+        whitespace=$(printf '%s\n' "$report" | grep -c -E ': (trailing whitespace\.|new blank line at EOF\.)$' || true)
+        echo "pre-push: refusing to push $local_ref at $local_sha: what this push sends still carries a conflict marker." >&2
+        printf '%s\n' "$markers" | sed -e 's/: leftover conflict marker$//' -e 's/^/pre-push: refusing: leftover conflict marker in /' >&2
+        echo 'pre-push: the line is the file line after this push. Resolve the conflict and commit the resolution;' >&2
+        echo 'pre-push: deleting the marker line alone leaves a file nobody merged.' >&2
+        if [ "$whitespace" -gt 0 ]; then
+            echo "pre-push: note: $whitespace other whitespace problem(s) are in the same range and did not refuse this push;" >&2
+            echo "pre-push: a clean check is not this hook: git diff --check $base $local_sha shows them." >&2
+        fi
+        exit 1
+    done <<EOF4
+$refs
+EOF4
+}
+
+check_conflict_markers
+
 # --- the project's remote carries no working branches ----------------------------
 #
 # A lane's branch, a seat's batch branch and an archive tag are working state of the machine that
@@ -238,16 +304,31 @@ check_integration_readings() {
             exit 1
         fi
         missing=''
+        unreadable=''
+        # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
+        # of "without" are reported apart, because the sentence a reader needs differs: a reading that
+        # is in the message but folded onto a second line is not a trailer the parser reads (the
+        # trailer block is the last paragraph, one `<key>: <value>` per line), and telling its author
+        # that the merge carries no Lane-Reading sends them looking for a line that is already there.
         for merge in $merges; do
             reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
-            if [ -z "$reading" ]; then
+            if [ -n "$reading" ]; then
+                continue
+            fi
+            if git log -n 1 --format=%B "$merge" 2>/dev/null | grep -q '^Lane-Reading:'; then
+                unreadable="$unreadable $merge"
+            else
                 missing="$missing $merge"
             fi
         done
-        if [ -n "$missing" ]; then
+        if [ -n "$missing" ] || [ -n "$unreadable" ]; then
             echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
             for merge in $missing; do
                 echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+            done
+            for merge in $unreadable; do
+                echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
             done
             echo 'pre-push: merge lanes with scripts/merge-batch.mjs, which writes the lane reading into the message;' >&2
             echo 'pre-push: a merge that only changes documentation carries "Lane-Reading: docs-only".' >&2
@@ -260,6 +341,44 @@ EOF2
 
 if [ -n "$integration_pushes" ]; then
     check_integration_readings
+fi
+
+# --- the item files this push carries must read ---------------------------------
+#
+# `internal/work/<id>/item.toml` is the channel's table of what is in flight, and one reader reads it
+# (internal/tools/camel-oversight/items.js): one key per line, arrays on one line. A file outside that
+# subset takes its item out of the table for everyone, and four items stopped being listed because their
+# `branches = [` was spread over lines -- the file looked as right as TOML allows and the reader stopped
+# at it. Nothing on the way in asked the question, so it is asked here, at the one moment every arrival
+# passes: the push, on the tree doing the push, with the command the tool already exposes.
+# This is a content red and not a tool error: the reading names the file, the line and the column, and the
+# push waits for the file to be fixed. A `node` that is not there refuses rather than passing silently,
+# because a check that did not run must not read like one that passed.
+check_work_panel() {
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || top=''
+    if [ -z "$top" ]; then
+        echo "pre-push: refusing to push to $integration_ref: the tree doing the push could not be found, so internal/work could not be read." >&2
+        exit 1
+    fi
+    if ! command -v node >/dev/null 2>&1; then
+        echo "pre-push: refusing to push to $integration_ref: node is not on PATH, so internal/work could not be checked." >&2
+        echo 'pre-push: the item files are read by internal/tools/camel-oversight/items.js through scripts/work.mjs.' >&2
+        exit 1
+    fi
+    report=$(node "$top/scripts/work.mjs" --check --no-fetch 2>&1)
+    state=$?
+    if [ "$state" -ne 0 ]; then
+        echo "pre-push: refusing to push to $integration_ref: internal/work does not read." >&2
+        printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
+        echo 'pre-push: one reader (internal/tools/camel-oversight/items.js) reads every item file, and it reads' >&2
+        echo 'pre-push: "one key per line, arrays on one line"; a file outside that subset takes its item out of' >&2
+        echo 'pre-push: the channel table. Fix the file and push again.' >&2
+        exit 1
+    fi
+}
+
+if [ -n "$integration_pushes" ]; then
+    check_work_panel
 fi
 
 # --- a change the build reads arrives on `integration` built -----------------------
@@ -324,6 +443,37 @@ check_integration_built() {
                     echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit has reds the newest promotion does not list ($(grep '^new=' "$common/camel-read/$commit" 2>/dev/null | head -n 1))." >&2
                     echo "pre-push: a batch with new reds is not pushed; the seat decides which lane brought them (scripts/merge-batch.mjs prints them)." >&2
                     exit 1
+                fi
+                # A record written by `scripts/read-record.mjs` names the run it came from and the
+                # digest of the summary that run left, and the summary is copied beside the record.
+                # The name is checked against that copy: a record that says a run measured this tree
+                # must name the summary standing next to it, byte for byte. A record without a `run=`
+                # line -- the merge batch's own, and every record written before this -- is read as
+                # it was, which is why this narrows nothing about which records are accepted.
+                run_id=$(sed -n 's/^run=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                if [ -n "$run_id" ]; then
+                    summary_beside="$common/camel-read/$commit.summary.json"
+                    if [ ! -f "$summary_beside" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says it is run $run_id, and no summary.json of that run stands beside it." >&2
+                        echo "pre-push: a record is the summary of a run that measured the tree; write it with scripts/read-record.mjs --summary <the run's summary.json>." >&2
+                        exit 1
+                    fi
+                    said=$(sed -n 's/^summary=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    actual=$(node -e 'const c = require("crypto"), fs = require("fs"); process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$summary_beside") || {
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the summary beside the reading of $commit could not be read." >&2
+                        exit 1
+                    }
+                    if [ -z "$said" ] || [ "$said" != "$actual" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit names run $run_id but not this summary (record says ${said:-nothing}, the file beside it is $actual)." >&2
+                        echo "pre-push: the record and the summary beside it are one run's; write both with scripts/read-record.mjs, which copies the summary it read." >&2
+                        exit 1
+                    fi
+                    path_run=$(sed -n 's|^summary_path=.*/fetched/\([^/]*\)/summary\.json$|\1|p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    if [ -z "$path_run" ] || [ "$path_run" != "$run_id" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says run $run_id and its summary_path names ${path_run:-no run}." >&2
+                        echo "pre-push: the run id and the fetched path are one run's; write the record with scripts/read-record.mjs." >&2
+                        exit 1
+                    fi
                 fi
                 read_seen=1
             fi

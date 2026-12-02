@@ -84,6 +84,13 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
+    /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
+    /// The entry of a program a program named is a sub-execution: it does not take the process exit
+    /// code, since that is the entry `main`'s answer and this one is not it.
+    const camel::runtime::Program *applyFrom(
+        const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+        std::ostream &os) override;
+
     /// Runs `function`'s body with `arguments` for its ordinary parameters and `withArguments` for
     /// its `with` parameters, and returns its value. This is the entry point for calling a function
     /// *value*: what its body captured where it was written lives in the closure the value was made

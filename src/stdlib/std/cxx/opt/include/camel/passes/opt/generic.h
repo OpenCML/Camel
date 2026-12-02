@@ -44,15 +44,15 @@
 class ConstantFoldPass : public RuntimeGraphRewritePass {
   public:
     explicit ConstantFoldPass(
-        const camel::core::context::context_ptr_t &ctx,
-        size_t constantBudgetBytes = kDefaultConstantBudgetBytes)
+        const camel::core::context::context_ptr_t &ctx, size_t constantBudgetBytes)
         : RuntimeGraphRewritePass(ctx), constantBudgetBytes_(constantBudgetBytes) {}
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
-    /// Bytes of constants this pass may materialize (kDefaultConstantBudgetBytes, and the
-    /// `constant_budget` parameter the pass declares).
+    /// Bytes of constants this pass may materialize: the `constant_budget` parameter the pass
+    /// declares, read by the pipeline (`constantBudgetOf`). The number is the declaration's and no
+    /// default is stated here (config.h).
     size_t constantBudgetBytes_;
 };
 
@@ -135,18 +135,27 @@ struct OptimizeRewriteConfig;
  * which `fusion_group.profile.none` would read as a worse step.
  *
  * Returns the program to continue with (the same one when nothing folded).
+ *
+ * `constantBudgetBytes` is the caller's declared `constant_budget` (the pipeline's
+ * `constantBudgetOf`, kernel/execute/registration.cpp): the fold is `std::cxx::fold`'s, and a pass
+ * that runs it as a step of its own declares the same parameter in its own declaration
+ * (`tiles::compile`, stdlib/tiles.cml) and hands the value here. No default is stated -- a number
+ * written beside the declarations would be a second source of one fact, and the two drift with no
+ * reading to show it (config.h).
  */
 const camel::runtime::Program *foldTypedOperators(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    size_t constantBudgetBytes = kDefaultConstantBudgetBytes);
+    size_t constantBudgetBytes);
 
 /**
  * The std::opt fixpoint on `program`, with `config` for its call-rewrite rounds. `program` may
  * be detached from the running program (a function being exported); then the program is left as
  * it is. Stops after `maxRounds` rounds (each unrolls about one more level of a recursion of
- * static depth). Returns the rewritten program.
+ * static depth). `maxRounds` is the caller's number: the entries that call this function state
+ * their own bound, and no default is written here -- a caller that names no round is a compile
+ * error rather than a bound it never chose. Returns the rewritten program.
  */
 const camel::runtime::Program *simplifyGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    const OptimizeRewriteConfig &config, std::ostream &os, size_t maxRounds = 16,
+    const OptimizeRewriteConfig &config, std::ostream &os, size_t maxRounds,
     GraphIRPass *caller = nullptr);

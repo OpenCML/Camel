@@ -19,7 +19,7 @@ namespace camel::runtime {
 namespace {
 
 /// How much of the naming work was computed and how much came out of the cache, for
-/// lockFormHashWork: a reading, not an input.
+/// blockFormHashWork: a reading, not an input.
 uint64_t gGraphHashesComputed = 0;
 uint64_t gGraphHashesCached   = 0;
 

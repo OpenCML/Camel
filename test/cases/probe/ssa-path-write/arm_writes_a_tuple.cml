@@ -1,0 +1,23 @@
+/**
+ * An arm that writes a `var` whose value is a tuple: `t = (5, 6)` is a write like any other, and
+ * what the arm hands the JOIN is the value it wrote. The tuple literal's operands stand in an `EXEC`
+ * the lowering introduced, not in a block the program wrote, so a read inside it is not a use that
+ * crosses a region -- the shape of the value a name holds does not decide whether the name can be
+ * carried. Read before that rule was stated, this program was refused as `a branch arm`.
+ *
+ * `pick` writes a fresh tuple on each path and the answer is `11` and `15`; the read after the
+ * branch takes the members of the value the arm wrote, and the two lowerings agree word for word.
+ */
+func pick(n: int) => int {
+    var t = (1, 2)
+    if n > 0 then {
+        t = (5, 6)
+    } else {
+        t = (7, 8)
+    }
+    t.0 + t.1
+}
+
+func main() sync {
+    'pick(1) = {} pick(-1) = {}'->format<pick(1), pick(-1)>->println
+}

@@ -60,3 +60,32 @@ expect_exit = 0
 expect_stdout_contains = ["label=\":op/pow_i\"", "label=\":op/pow_l\"", "label=\":op/pow_f\"", "label=\":op/pow_d\"", "label=\":op/pow_bf\"", "label=\":op/pow_f6\"", "label=\":op/pow_c\"", "label=\":op/pow_c_i\"", "label=\":op/pow_c_l\"", "label=\":op/pow_z\"", "label=\":op/pow_z_i\"", "label=\":op/pow_z_l\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
+# A canonical document of a program whose graph calls itself. The keys that number the graphs are
+# refined by their callees' keys, and a self-calling graph put the key of the round before into the
+# key of this round whole -- doubling it every round, sixteen rounds, a string that never stopped
+# growing. `std::jgir canonical=true` on `benchmarks/rq1/binary-trees` ran past 25 s with no output at
+# all (its stack was inside `std::string`'s append under `CanonicalDocument::graphKeyOf`); the keys
+# fold a callee's key to a digest now, so the round ends.
+#
+# The reading is what a hang cannot give: the run comes back, exits 0, and the whole document is
+# there. The count is a floor and not the number of lines this program has today: a floor says "the
+# document was written", while an exact count would turn every later change of the document into a
+# red that has nothing to do with this.
+[[tests]]
+name = "canonical.recursive_program_terminates"
+desc = "`std::opt std::jgir canonical=true` on a program whose graph calls itself (`benchmarks/rq1/binary-trees`, `max_depth=2`) comes back inside the timeout with the canonical document itself -- 3000+ lines and `\"canonical\": true` -- instead of the walk that never returned."
+kind = "behavior"
+case = "../../../../benchmarks/rq1/binary-trees/model.cml"
+args = ["${case}", "--arg", "max_depth=2", "std::opt", "std::jgir", "canonical=true", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.exit_code === 0)
+  assert(input.timed_out !== true, 'the canonical document did not come back inside the timeout')
+  const lines = input.normalized.stdout.split('\n').filter((line) => line.length > 0)
+  assert(lines.length >= 3000, `expected 3000+ lines of the canonical document, got ${lines.length}`)
+  assert(input.normalized.stdout.includes('"canonical": true'), 'the document is not the canonical one')
+}
+"""
+timeout_ms = 20000

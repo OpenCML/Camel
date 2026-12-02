@@ -46,6 +46,10 @@
 #   -Pool <dir>                                    list the worktrees under <dir>: free (detached and
 #                                                  clean) or busy, the branch, clean or dirty, and
 #                                                  whether the branch is merged into -Integration.
+#                                                  A tree the settings name as `mergeWorktree` -- the
+#                                                  promotion's publish tree, which lives in the same
+#                                                  directory as the slots -- is listed `reserved`
+#                                                  and is never counted free nor handed out.
 #
 # Exit codes: 0 the tree exists and its guard spoke; 2 refused before anything was made (the path or
 # the branch is taken, the base does not resolve); 1 the tree exists and is NOT guarded -- the
@@ -81,7 +85,10 @@ param(
     # List the worktrees under this directory: branch, clean or not, merged or not, free or busy.
     [string] $Pool,
     # The line a slot returns to and a branch counts as merged into.
-    [string] $Integration = 'origin/integration'
+    [string] $Integration = 'origin/integration',
+    # How long a lease on a slot lasts. An expired lease is not reclaimed on its own: the next
+    # taker records the takeover and takes it.
+    [int] $LeaseMinutes = 120
 )
 
 $ErrorActionPreference = 'Stop'
@@ -131,6 +138,31 @@ function Copy-GateSettings {
     } else {
         Write-Host "warning: $settingsSource does not exist, so the new tree has no settings file; a develop push from it will be refused until one is written" -ForegroundColor Yellow
     }
+}
+
+# Trees a lane may not take, whatever their state: the promotion's publish trees. They are the
+# settings' `mergeWorktree` -- the same list the pre-push hook reads as "the one worktree allowed to
+# push develop" -- and the publish tree usually sits *inside* the pool's directory. "Detached and
+# clean, therefore free" is the pool's own rule, and it hands that tree to a lane; a lane's work there
+# leaves the next promotion measuring a whole layer and then refusing to publish, because the publish
+# commits its records in that tree. The listing marks one of these `reserved` and the take refuses it,
+# so the pool cannot hand it out.
+function Get-ReservedTrees {
+    $file = Join-Path $repoRoot 'internal/tools/camel-gate.local.json'
+    if (-not (Test-Path -LiteralPath $file)) { return @() }
+    try { $settings = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json } catch { return @() }
+    $value = $settings.PSObject.Properties['mergeWorktree']
+    if ($null -eq $value) { return @() }
+    $text = if ($value.Value -is [System.Array]) { (@($value.Value) | ForEach-Object { "$_" }) -join ';' } else { "$($value.Value)" }
+    @(($text -split ';') | Where-Object { "$_".Trim() } | ForEach-Object {
+        try { ([System.IO.Path]::GetFullPath("$_".Trim())).TrimEnd('\', '/') } catch { '' }
+    } | Where-Object { $_ })
+}
+$reservedTrees = @(Get-ReservedTrees)
+function Test-ReservedTree {
+    param([string] $Given)
+    $full = ([System.IO.Path]::GetFullPath($Given)).TrimEnd('\', '/')
+    @($reservedTrees | Where-Object { $_ -ieq $full }).Count -gt 0
 }
 
 # The claim "husky exited 0" is about a directory; this claim is about a push. Exits 1 when the guard
@@ -232,6 +264,183 @@ if ($VerifyOnly) {
     exit 2
 }
 
+# --- the pool: a slot is a lease ---------------------------------------------------
+# A slot is a lease and not a suggestion. "detached and clean" says nothing about a run that is
+# still going on the tree: a slot read that way can be taken while the first run is measuring, and
+# both runs then write readings from one checkout -- the first one's `-AsMerge` reading is void and
+# its `-Release` is refused. So taking a slot writes a lease (holder, the time, the commit the slot
+# was left at and when the lease runs out), a held slot is refused rather than overwritten, a
+# release is checked against the holder, and an expired lease is taken over with the old holder's
+# readings marked void.
+#
+# The leases live in the git common directory, not in a worktree, so they are shared by every
+# worktree of this repository and never show up as a tracked or untracked change in one.
+#
+#
+# An expired lease is not reclaimed on its own: the next lane to take the slot records the
+# takeover ("lease expired, taken over by X at sha Y"), marks the old holder's readings void,
+# and gets a fresh lease. A holder is named by CAMEL_SLOT_HOLDER when that is set, and by
+# user@machine#pid otherwise: two runs of one lane that must own the same slot throughout set
+# the variable once.
+function Get-LeaseStorePath {
+    $common = "$(& git -C $repoRoot rev-parse --git-common-dir 2>$null)".Trim()
+    if (-not $common) { return $null }
+    if (-not [System.IO.Path]::IsPathRooted($common)) { $common = Join-Path $repoRoot $common }
+    return (Join-Path $common 'camel-slot-leases.json')
+}
+function Read-Leases {
+    $path = Get-LeaseStorePath
+    $out = @{}
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $out }
+    try { $doc = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json } catch { return $out }
+    if ($doc) { foreach ($prop in $doc.PSObject.Properties) { $out[$prop.Name] = $prop.Value } }
+    return $out
+}
+function Write-Leases {
+    param([hashtable] $Leases)
+    $path = Get-LeaseStorePath
+    if (-not $path) { return }
+    $dir = Split-Path -Parent $path
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $ordered = [ordered]@{}
+    foreach ($key in ($Leases.Keys | Sort-Object)) { $ordered[$key] = $Leases[$key] }
+    ($ordered | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $path -Encoding utf8
+}
+# The lease is written while nobody else can write it: a check that only reads would let two lanes
+# pass the same test at the same moment and both switch the tree -- which is the accident, one
+# layer down. The lock is a file made with CreateNew, which fails when it exists, so it is a mutex
+# between processes and not only between threads of one.
+function Invoke-UnderLeaseLock {
+    param([scriptblock] $Body)
+    $path = Get-LeaseStorePath
+    if (-not $path) { return (& $Body) }
+    $lockPath = "$path.lock"
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        try {
+            $stream = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            break
+        } catch {
+            if ((Get-Date) -gt $deadline) {
+                Write-Stop "the lease store is locked" @(
+                    "Another process has held $lockPath for more than 15 s. Nothing was changed.",
+                    'A lock left behind by a process that died can be removed by hand; it is not a lease.')
+            }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    try { return (& $Body) } finally { $stream.Dispose(); Remove-Item -LiteralPath $lockPath -ErrorAction SilentlyContinue }
+}
+# An instant from the store: PowerShell's JSON reader hands back a DateTime for an ISO string, and a
+# DateTime read back as text loses the zone it was written with. Comparing a lease's expiry without
+# settling that turned a live lease into an expired one in the same second it was written -- a
+# takeover of a slot whose holder was still reading it. Everything is compared in UTC.
+function ConvertTo-UtcInstant {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    $text = "$Value".Trim()
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    if ($text -match '(Z|[+-]\d{2}:?\d{2})$') {
+        return [datetime]::Parse($text, $invariant, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
+    }
+    return [datetime]::Parse($text, $invariant, [System.Globalization.DateTimeStyles]::AssumeUniversal)
+}
+function Get-HolderName {
+    if ($env:CAMEL_SLOT_HOLDER) { return "$($env:CAMEL_SLOT_HOLDER)".Trim() }
+    return ("{0}@{1}#{2}" -f [Environment]::UserName, [Environment]::MachineName, $PID)
+}
+function Get-LeaseExpiry {
+    return (Get-Date).ToUniversalTime().AddMinutes($LeaseMinutes).ToString('o')
+}
+# A slot that is leased is not free, whatever its tree looks like: the holder's run is what
+# the tree is for. Returns the lease (or $null) and never changes anything.
+function Get-LeaseOf {
+    param([string] $SlotName)
+    $leases = Read-Leases
+    if ($leases.ContainsKey($SlotName)) { return $leases[$SlotName] }
+    return $null
+}
+function Assert-LeaseFree {
+    param([string] $SlotName, [string] $Commit)
+    # Read-check-and-write under the lock: the lease is written before the tree is touched, so a
+    # second lane sees it at once and is refused; the switch below only confirms the commit.
+    Invoke-UnderLeaseLock { Assert-LeaseFreeLocked -SlotName $SlotName -Commit $Commit } | Out-Null
+}
+function Assert-LeaseFreeLocked {
+    param([string] $SlotName, [string] $Commit)
+    $leases = Read-Leases
+    if (-not $leases.ContainsKey($SlotName)) { Write-Lease -SlotName $SlotName -Commit $Commit; return }
+    $lease = $leases[$SlotName]
+    $me = Get-HolderName
+    $now = (Get-Date).ToUniversalTime()
+    $expired = $true
+    if ($lease.expiresAt) { try { $expires = ConvertTo-UtcInstant $lease.expiresAt; $expired = ($null -eq $expires) -or ($expires -le $now) } catch { $expired = $true } }
+    if ($lease.holder -eq $me) { return }
+    if (-not $expired) {
+        Write-Stop "the slot '$SlotName' is held" @(
+            ("slot {0} is held by {1} until {2}: {3}" -f $SlotName, $lease.holder, $lease.expiresAt, $lease.sha),
+            "That holder's run is reading that tree. This script does not take a held slot over and does not overwrite its lease. Nothing was changed.",
+            'Wait for it to be released, or take another slot.') 3
+    }
+    # Expired: the next taker may have it, and the record says so. The old holder's readings are
+    # void from this moment -- the tree is about to be switched, so anything it measured after this
+    # point was measured on somebody else's checkout.
+    $voided = @()
+    if ($lease.voided) { $voided = @($lease.voided) }
+    $voided += [pscustomobject][ordered]@{
+        holder = $lease.holder
+        sha = $lease.sha
+        claimedAt = $lease.claimedAt
+        expiresAt = $lease.expiresAt
+        reason = 'lease expired'
+        voidedAt = $now.ToString('o')
+    }
+    $takeover = [pscustomobject][ordered]@{
+        holder = $me
+        sha = $Commit
+        at = $now.ToString('o')
+        from = $lease.holder
+    }
+    $leases[$SlotName] = [pscustomobject][ordered]@{
+        slot = $SlotName
+        holder = $me
+        claimedAt = $now.ToString('o')
+        expiresAt = (Get-LeaseExpiry)
+        sha = $Commit
+        takenOver = $takeover
+        voided = $voided
+    }
+    Write-Leases $leases
+    Write-Host ("lease expired, taken over by {0} at {1} (was {2})" -f $me, $Commit, $lease.holder) -ForegroundColor Yellow
+}
+function Write-Lease {
+    param([string] $SlotName, [string] $Commit)
+    $leases = Read-Leases
+    $now = (Get-Date).ToUniversalTime()
+    $previous = if ($leases.ContainsKey($SlotName)) { $leases[$SlotName] } else { $null }
+    $entry = [ordered]@{
+        slot = $SlotName
+        holder = (Get-HolderName)
+        claimedAt = $now.ToString('o')
+        expiresAt = (Get-LeaseExpiry)
+        sha = $Commit
+    }
+    if ($previous -and $previous.voided) { $entry.voided = $previous.voided }
+    if ($previous -and $previous.takenOver) { $entry.takenOver = $previous.takenOver }
+    $leases[$SlotName] = [pscustomobject]$entry
+    Write-Leases $leases
+    Write-Host ("lease: slot {0} held by {1} until {2} at {3}" -f $SlotName, $entry.holder, $entry.expiresAt, $Commit) -ForegroundColor Green
+}
+function Clear-Lease {
+    param([string] $SlotName)
+    $leases = Read-Leases
+    if (-not $leases.ContainsKey($SlotName)) { return $false }
+    $leases.Remove($SlotName)
+    Write-Leases $leases
+    return $true
+}
+
 # --- the pool: which slots are free ---------------------------------------------
 if ($Pool) {
     if (-not $NoFetch) { Invoke-FetchOrStop 'Nothing was listed.' }
@@ -240,8 +449,13 @@ if ($Pool) {
         Write-Stop "'$Integration' does not resolve to a commit" @('The listing says whether a branch is merged into it. Nothing was listed.')
     }
     $poolFull = [System.IO.Path]::GetFullPath($Pool).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
-    $slots = @(Get-Worktrees | Where-Object { $_.Path.StartsWith($poolFull, [System.StringComparison]::OrdinalIgnoreCase) })
+    $inPool = @(Get-Worktrees | Where-Object { $_.Path.StartsWith($poolFull, [System.StringComparison]::OrdinalIgnoreCase) })
+    $reservedHere = @($inPool | Where-Object { Test-ReservedTree $_.Path })
+    $slots = @($inPool | Where-Object { -not (Test-ReservedTree $_.Path) })
     Write-Host "pool $($poolFull.TrimEnd('\')): $($slots.Count) worktrees, merged into $Integration at $($integrationSha.Substring(0, 9))"
+    foreach ($tree in $reservedHere) {
+        Write-Host ("{0,-16} reserved  (the promotion's publish tree; never a slot, whatever its state)" -f (Split-Path -Leaf $tree.Path))
+    }
     $free = 0
     foreach ($slot in ($slots | Sort-Object Path)) {
         $name = Split-Path -Leaf $slot.Path
@@ -256,10 +470,12 @@ if ($Pool) {
             & git -C $repoRoot merge-base --is-ancestor $slot.Branch $integrationSha 2>$null
             $merged = if ($LASTEXITCODE -eq 0) { 'yes' } else { 'no' }
         }
-        $isFree = $detachedSlot -and $clean
+        $heldLease = Get-LeaseOf $name
+        $isFree = $detachedSlot -and $clean -and (-not $heldLease)
         if ($isFree) { $free++ }
         $where = if ($detachedSlot) { "detached @ $($slot.Head.Substring(0, [Math]::Min(9, $slot.Head.Length)))" } else { $slot.Branch }
-        Write-Host ("{0,-16} {1,-5} {2,-8} merged={3,-3} {4}" -f $name, $(if ($isFree) { 'free' } else { 'busy' }), $(if ($clean) { 'clean' } else { 'dirty' }), $merged, $where)
+        $leaseNote = if ($heldLease) { " leased by $($heldLease.holder) until $($heldLease.expiresAt)" } else { "" }
+        Write-Host ("{0,-16} {1,-5} {2,-8} merged={3,-3} {4}{5}" -f $name, $(if ($isFree) { 'free' } elseif ($heldLease) { 'leased' } else { 'busy' }), $(if ($clean) { 'clean' } else { 'dirty' }), $merged, $where, $leaseNote)
     }
     Write-Host "free: $free of $($slots.Count) (a slot is free when it is detached and clean; merged=yes on a branch with no commits of its own is a lane that has just started)"
     exit 0
@@ -268,6 +484,13 @@ if ($Pool) {
 # --- the pool: give a slot back ---------------------------------------------------
 if ($Release) {
     $slotPath = Resolve-SlotOrStop $Release
+    $releaseName = Split-Path -Leaf $slotPath
+    $heldLease = Get-LeaseOf $releaseName
+    if ($heldLease -and $heldLease.holder -ne (Get-HolderName)) {
+        Write-Stop "the slot '$releaseName' is not yours to release" @(
+            ("slot {0} is held by {1} until {2}: only that holder may release it" -f $releaseName, $heldLease.holder, $heldLease.expiresAt),
+            'Nothing was changed.') 3
+    }
     Stop-UnlessEmpty $slotPath 'released'
     if (-not $NoFetch) { Invoke-FetchOrStop 'Nothing was changed.' }
     $integrationSha = "$(& git -C $repoRoot rev-parse --verify --quiet "$Integration^{commit}" 2>$null)".Trim()
@@ -278,6 +501,7 @@ if ($Release) {
     Switch-Slot $slotPath @('--detach', $integrationSha)
     Remove-Untracked $slotPath
     $left = if ($wasOn) { " (branch $wasOn is left for whoever merged it to delete)" } else { '' }
+    if (Clear-Lease $releaseName) { Write-Host "lease: slot $releaseName released" }
     Write-Host "released ${slotPath}: detached at $Integration $($integrationSha.Substring(0, 9))$left" -ForegroundColor Green
     exit 0
 }
@@ -291,6 +515,16 @@ if ($Reuse) {
         Write-Stop "no -Branch and no -Detach" @('Give the branch the slot switches to, or -Detach <ref>. Nothing was changed.')
     }
     $slotPath = Resolve-SlotOrStop $Reuse
+    if (Test-ReservedTree $slotPath) {
+        Write-Stop "$slotPath is the promotion's publish tree, not a slot" @(
+            'It is the settings'' mergeWorktree: the tree scripts/promote.mjs checks out the measured',
+            'commit in, commits the records in and pushes develop from. A lane in it leaves the next',
+            'promotion measuring a whole layer and then refusing to publish.',
+            'Take a slot the pool lists as free instead. Nothing was changed.')
+    }
+    $claimName = Split-Path -Leaf $slotPath
+    $claimSha = if ($Detach) { "$Detach" } else { "$Base" }
+    Assert-LeaseFree -SlotName $claimName -Commit $claimSha
     Stop-UnlessEmpty $slotPath 'taken'
     if ($Branch -and "$(& git -C $repoRoot rev-parse --verify --quiet "refs/heads/$Branch" 2>$null)".Trim()) {
         Write-Stop "the branch '$Branch' already exists" @(
@@ -306,6 +540,7 @@ if ($Reuse) {
     Remove-Untracked $slotPath
     $reuseName = if ($Detach) { "detached $Detach" } else { $Branch }
     Write-Host "took ${slotPath} on $reuseName at $($reuseSha.Substring(0, 9))"
+    Write-Lease -SlotName $claimName -Commit $reuseSha
     Copy-GateSettings $slotPath
     $guard = Confirm-PushGuard -Tree $slotPath -Target $(if ($Detach) { 'the commit it publishes' } else { $Branch }) -Made 'taken'
     Write-Host ''
@@ -429,3 +664,6 @@ $guard = Confirm-PushGuard -Tree $pathFull -Target $(if ($detached) { 'the commi
 Write-Host ''
 Write-Host "ready: $pathFull on $checkoutName at $($baseSha.Substring(0, 9)), hooks at $($guard.HookFile)" -ForegroundColor Green
 exit 0
+
+
+

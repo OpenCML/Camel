@@ -1,0 +1,25 @@
+// `len` of a `Map` answers how many entries it holds, and the same Map read the other way -- through
+// `items()` -- answers the same number: `:coll/len` reads the table's own count, and `items()` draws
+// that table. Every line pairs the two readings, so a count that was not the entries the map holds
+// shows as a pair that disagrees. The array and the string beside them are the two lengths `len`
+// answers for the other collections (the readings the same program would print for them).
+//
+// The readings this pins, and why the count is the entries rather than the table's shape: the table
+// behind a map is a tree whose leaves and branches a build may choose (`--coll leaf=2,fanout=4`), and
+// `len` must not move with that choice -- `map_len` reads the same numbers under the default shape,
+// and this entry reads them beside `items()`.
+//
+// In a program the length is the table's size. Inside a pass the length is the pass executor's
+// own slot, and no pass takes len(Map) today, so that reading is not pinned by this case.
+
+func main() sync {
+    var m: Map<string, int> = [] as Map<string, int>
+    println(len(m), len(m->items()))
+    m = m->put<'a', 1>
+    println(len(m), len(m->items()))
+    m = m->put<'b', 2>->put<'c', 3>
+    println(len(m), len(m->items()))
+    let shrunk = m->remove<'a'>->remove<'b'>
+    println(len(shrunk), len(shrunk->items()))
+    println(len([1, 2, 3]), len("abcd"))
+}

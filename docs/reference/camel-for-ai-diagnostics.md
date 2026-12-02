@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 243
+**Semantic — errors** (`SemanticDiag`) — 248
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -113,6 +113,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EmptyArrayWithoutType` | '{0}' is bound to an empty array '[]' that has no element type. |
 | `PartialApplicationRefused` | The context arguments <{0}> cannot be bound to '{1}' as a value: {2}. |
 | `ComprehensionSourceRefused` | The source of this list comprehension has type '{0}', which has no elements to take. |
+| `EachBodyGivesNoValue` | The body of this 'each' gives no value, and an 'each' is a value built from what its rounds give. |
 | `LogicalOperandNotBool` | The {1} side of '{0}' has type '{2}', not 'bool'. |
 | `ModuleValueCycle` | The value '{0}' depends on itself: {1}. |
 | `CaptureAfterRecursiveCall` | The function '{1}' uses '{0}' only after it is called in its own recursion, where the call could not pass it. |
@@ -303,11 +304,15 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `IndexAxisOutOfRange` | The axis {0} is out of range for a value of rank {1}. |
 | `LoweringNotImplemented` | --lowering ssa does not handle {0} yet: {1}. |
 | `BlockBodyExitSkipsTheCommit` | 块走到尾才结束；不想改就不写编辑 |
+| `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
+| `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
+| `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
+| `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 
-| `IgnoredSideEffect` | {0} is not in a sync block, and {1}. |
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
+| `EachFallbackToOrderedLoop` | '{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
 | `NullTestNeverNull` | {0} has type '{1}', which is never null: this test is always {2}. |
 | `KnownNotNull` | '{0}' is known not to be null here (it has type '{1}'): the null case of '{2}' is never taken. |
@@ -322,7 +327,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 44
+**Run time and passes — errors** (`RuntimeDiag`) — 48
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -340,6 +345,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassEffectContainment` | Pass '{0}' returned a program whose call site reaches past the type it declares: {1} |
 | `PassEffectBeyondType` | '{0}' committed a graph that reaches past the effect its own type declares: {1} |
 | `PassEffectOrder` | '{0}' committed a graph whose conflicting effects are not ordered: {1} |
+| `DeclaredSignatureMismatch` | '{0}' committed a graph whose signature is not the one the edit block declares: {1} |
+| `DeclaredEffectExceeded` | '{0}' committed a graph that touches resource '{1}', which the edit block's declaration does not name |
 | `MacroEvaluationFailed` | '{0}' could not be evaluated by std::macro: {1}. |
 | `EntryArgumentMissing` | No value was given for the {0} {1} of 'main'. |
 | `EntryArgumentInvalid` | Cannot bind the argument '{0}' of 'main': {1}. |
@@ -360,6 +367,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `SliceOutOfRange` | The range {0} to {1} is out of range for {2} of length {3}. |
 | `InvalidPassParameter` | Invalid pass specification '{0}': {1}. |
 | `PassNeedsExtraction` | Pass '{0}' cannot take the program: some values of it have several writings. |
+| `PassCalledFromInsideItsOwnRun` | Cannot run '{0}' from inside a program: this road does not return into the caller, so the call is refused. |
 | `PassNotProvidedByModule` | Module '{0}' provides no pass '{1}'; it provides {2}. |
 | `PassNotExportedByModule` | Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}. |
 | `DeviceUnavailable` | CUDA device {0} was named by --devices but is not available: {1}. |
@@ -368,6 +376,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
 | `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
+| `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 6
 

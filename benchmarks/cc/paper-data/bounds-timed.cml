@@ -1,0 +1,45 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Template for perf-bounds.csv: one copy per program under test, the three bodies below replaced
+// with that program's own work. The head comment is the contract; the copy keeps it.
+// For the five programs of `benchmarks/cc/paper-data/bounds/` the bound is read per `bounds.json` (the sum of their serial segments); the leaf/merge >=95% rule below does not apply to them.
+//
+// The column is a bound, not a time. It is the ratio of two spans measured inside the program:
+//
+//   bound = T1 / T_serial
+//
+//   T1        the whole work, inside one span, measured with one worker (`-t 1`).
+//   T_serial  the work that runs serially. It is measured as two separate spans, because which of
+//             them is the serial part is a property of the program and not of the machine:
+//               - the leaf segment: a leaf block's own sorting;
+//               - the merge segment: the merging of the merge recursion.
+//             T_serial is whichever of the two holds at least 95 percent of the work under `-t 1`.
+//             If neither reaches 95 percent, both spans are written down and no single segment is
+//             named serial: the ratio is reported with both shares beside it, and the program's
+//             meta says so. Choosing one silently in that case would put a number in the table that
+//             nothing in the program supports.
+//
+// The two segment spans are measured on their own, then the whole work is measured once more; the
+// ratio never leaves this file, so no clock outside the program is read and no wall time is divided
+// by anything. Each program's meta records which of the two segments it took, with its share.
+
+// The three placeholder bodies below are constant-folded, so the spans this file prints for them
+// carry no meaning: what a copy keeps is the shape, not the nanoseconds.
+
+import { timed } from time
+
+func main() sync {
+    // <FILL: the leaf segment — a leaf block's own sorting — as one call>
+    let (leaf_result, leaf_ns) = timed(func (u: int) => int { return u + 1 }, 7)
+
+    // <FILL: the merge segment — the merging of the merge recursion — as one call>
+    let (merge_result, merge_ns) = timed(func (u: int) => int { return u * 3 }, 7)
+
+    // <FILL: the whole work, with both segments inside it, as one call under -t 1>
+    let (work_result, total_ns) = timed(func (u: int) => int { return u * u }, 7)
+
+    'BOUNDS total_ns={} leaf_ns={} merge_ns={} check={}'
+        ->format<total_ns, leaf_ns, merge_ns, work_result + leaf_result + merge_result>
+        ->println
+}

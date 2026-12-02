@@ -1,0 +1,4 @@
+# 3 failed in this layer; 1 taken in as known, 0 as flaky; 2 left in this table
+# plan	test	class	evidence
+probe.editview	editview.sec2_log	exit	status=fail
+transforms	transpose_loop_escape.two_values_of_two_kinds.nvm	assertion	verify_ms=36.3, status=fail

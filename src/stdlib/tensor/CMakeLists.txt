@@ -49,24 +49,24 @@ add_camel_module(
 # CMakeLists.txt), the GEMM units included: matmul's canonical algorithm is a chain of fused
 # multiply-adds in ascending k (design principles 7.1), and gemm_blocked.inl writes each one
 # explicitly, so every unit computes the same bits, with or without FMA hardware.
-# The unary units (exp, tanh, sigmoid, gelu: bounded, not correctly rounded) are compiled with
-# contraction on: their polynomials may then round differently on processors with and without
-# FMA, within the functions' declared error bounds; the correctly rounded operators among them
-# (neg, abs, sqrt, rsqrt, relu) contain no multiply-add to contract.
-set_source_files_properties(kernels/unary_generic.cpp
-  PROPERTIES COMPILE_OPTIONS "-ffp-contract=on")
-# The fused GELU gradient's AVX2 unit follows the same rule: its tangent is the unary unit's
-# tangent, so that unit carries the unary units' contraction opt-in, and the polynomial and the
-# slope around it opt back out with a pragma in gradient_loops.inl (their products are the operator
-# chain's, which ran with the project's -ffp-contract=off).
 #
-# The portable unit (kernels/gradient_generic.cpp) takes no opt-in of its own. It is the one
-# `--tensor-isa generic` selects, so its bits have to be the same on every machine (design
-# principles 11.5), and contraction is the one thing that would make them depend on the target: the
-# arm64 baseline has an FMA instruction and the x86-64 baseline does not, so a portable unit built
-# with the opt-in gave the vector unit's digests on arm64 and its own on x86-64. It is compiled with
-# the project's -ffp-contract=off like every other unit, and nothing about it names an instruction
-# set.
+# No unit of this module opts back in. The unary units (exp, tanh, sigmoid, gelu: bounded, not
+# correctly rounded) used to be compiled with "-ffp-contract=on", on the argument that their
+# declared error bounds cover the difference a fused multiply-add makes. The opt-in also makes the
+# bits depend on the optimization level: -O0 does not contract and -O2 does, so the Debug build and
+# the Release build of the same source printed different digests, and the entries that pin them
+# could only agree with one of the two (`kernels` and `kernels_expanded` in
+# test/plans/feat/modules/definitions.plan.toml, `gelu_grad.bits` in
+# test/plans/feat/modules/tensor.plan.toml). Design principles 11.5 wants one source to print the
+# same bytes in both builds, so the opt-in is gone: a unit that wants a fused multiply-add writes
+# `std::fma` (gemm_blocked.inl does), and the fusion is then part of the source rather than of the
+# flags. The correctly rounded operators among the unary ones (neg, abs, sqrt, rsqrt, relu) contain
+# no multiply-add to contract either way.
+#
+# The portable unit (kernels/gradient_generic.cpp) never took the opt-in: it is the one
+# `--tensor-isa generic` selects, so its bits have to be the same on every machine, and contraction
+# is the one thing that would make them depend on the target -- the arm64 baseline has an FMA
+# instruction and the x86-64 baseline does not.
 
 # x86-64: add AVX2+FMA and AVX-512F GEMM and unary units, selected at runtime after a CPU check.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64|X86_64")
@@ -76,21 +76,22 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64|X86_64")
   set_source_files_properties(kernels/gemm_avx2.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
   set_source_files_properties(kernels/unary_avx2.cpp
-    PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-ffp-contract=on")
+    PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
   set_source_files_properties(kernels/gemm_avx512.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx2;-mfma")
   set_source_files_properties(kernels/unary_avx512.cpp
-    PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx2;-mfma;-ffp-contract=on")
+    PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx2;-mfma")
   # The fused update is the one per-ISA unit whose arithmetic must stay rounded as written: its
   # values are the bits the scalar loop it replaced produced, so it is compiled with the project's
-  # -ffp-contract=off, not with the unary units' opt-in.
+  # -ffp-contract=off like every other unit.
   set_source_files_properties(kernels/update_avx2.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
-  # The fused GELU gradient is compiled with the unary units' contraction opt-in, because the
-  # tangent inside it is the unary unit's tangent; the polynomial and the slope opt back out with
-  # a pragma in gradient_loops.inl, so their products stay rounded as written.
+  # The fused GELU gradient carries the same rule as the unary units it shares its tangent with:
+  # no contraction opt-in, so its bits do not depend on the optimization level or on the FMA
+  # hardware (the pragmas in gradient_loops.inl that opted the polynomial and the slope back out
+  # are now redundant but harmless).
   set_source_files_properties(kernels/gradient_avx2.cpp
-    PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-ffp-contract=on")
+    PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
   target_compile_definitions(tensor_cmo_objects PRIVATE CAMEL_TENSOR_HAS_AVX2_UNIT=1)
 endif()
 
@@ -131,3 +132,4 @@ if(CAMEL_TENSOR_BLAS)
     message(STATUS "CAMEL_TENSOR_BLAS: no CBLAS found (library=${CAMEL_CBLAS_LIBRARY}, cblas.h=${CAMEL_CBLAS_INCLUDE_DIR}); the builtin GEMM is the library path")
   endif()
 endif()
+

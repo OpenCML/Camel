@@ -17,10 +17,15 @@
 
 const readable = (value) => value && !value.unreadable && !value.unconfigured
 
-// A merge-stage row past its limit whose branches have all landed in the integration line, or that has
-// none left to find (a branch deleted after it landed): the work is in, the stage was not moved on.
-const landedInMergeStage = (row) =>
-    row.stage === '合并' && row.overrun.length > 0 && (row.branches || []).every((branch) => !branch.found || branch.inIntegration === true)
+// A merge-stage row past its limit whose branches have landed in the integration line: every branch
+// found is in it, and at least one was found or has its merge message in the line (a branch deleted
+// after it landed). A branch nobody here can find says nothing: a decision maker's `dm/` branches stay
+// on its own machine, so "not found" is not "landed".
+const landedInMergeStage = (row) => {
+    if (row.stage !== '合并' || row.overrun.length === 0) return false
+    const branches = row.branches || []
+    return branches.every((branch) => !branch.found || branch.inIntegration === true) && branches.some((branch) => branch.found || branch.mergedByMessage)
+}
 
 // Which development slots are not at work: the ones with no child bound at all, and the bound ones
 // whose child is idle.
@@ -195,6 +200,26 @@ export const RULES = [
                 // The set of overdue items is the news; the same set stays quiet for the cooldown.
                 key: ids.join(','),
                 text: `事项超过停留上限 ${late.length} 件：${late.map((row) => `${row.id}（${row.stage}：${row.overrun.join('；')}）`).join('、')}。逐件催办或改判：交回了就推合并，没人做就派人，方案变了写进 history.md。`,
+            }
+        },
+    },
+    {
+        // An item in development that the binding table says nobody holds: the lane was never bound (the
+        // row is missing, stale, or has no item), or it finished without patching the item, and either way
+        // the table reads as work in flight with no hand on it. The item table is the only place this is
+        // visible, so it is said here rather than left to whoever reads the panel.
+        id: 'item-unattended',
+        level: 'wake',
+        hold: 0,
+        cooldown: 120,
+        check: ({ items }) => {
+            if (!readable(items)) return null
+            const loose = items.rows.filter((row) => row.stage === '开发' && Array.isArray(row.hands) && row.hands.length === 0)
+            if (loose.length === 0) return null
+            const ids = loose.map((row) => row.id).sort()
+            return {
+                key: ids.join(','),
+                text: `开发中无人经手 ${loose.length} 件：${ids.join('、')}。绑定表里没有车道认领它们（或那一行已过期）：用 oversight_bind 补上 slot、lane 与 item，或把阶段改到实际的样子；没人做的说一句。`,
             }
         },
     },

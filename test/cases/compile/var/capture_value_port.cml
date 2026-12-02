@@ -9,7 +9,7 @@
 // longer there: the builder aborted in `settleStreamLinearity` (`nodeTypeOf`, "Draft node is
 // null"). The two prints are the same program written the two ways the port has to serve: the call
 // made directly, and the same function reached through the value.
-var c = 5
+let c = 5
 
 func read_c(a: int) => int {
     return a + c

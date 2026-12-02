@@ -58,6 +58,13 @@ void reportSpaceUsage(std::ostream &os);
 /// last counts of live Programs and versions.
 void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanoseconds);
 
+/// The live set a graph space holds, recorded where a version is bound or freed rather than only at
+/// a collection: a run that never collects a graph space still has a reading, and a reading that
+/// was never taken says so instead of printing zero (a zero is "no version was alive", a claim
+/// about the run). Counts the versions a program holds, not the ones a pass has encoded and no
+/// program bound yet. Same switch as the rest of the allocator's statistics line.
+void noteGraphVersionCount(size_t versions);
+
 /// One line with the block space's counters (`[camel] blocks: ...`): blocks alive now, the bytes
 /// they hold, the high-water mark of those bytes, and how many blocks were ever created and
 /// released. A block's bytes are the data the program holds, so this line answers what the data
@@ -112,11 +119,12 @@ std::optional<CollectorMode> parseCollectorMode(std::string_view text);
 /// `promotion_age`, `large_threshold_kb`, `large_budget_mb`,
 /// `growth_percent`, `heap_limit_mb`, `--spaces segment_kb`).
 struct AllocatorSizing {
-    size_t nurseryMb        = 0; // the birth space, default 4 MB
+    size_t nurseryMb        = 0; // the birth space, default 64 MB
     size_t promotionAge     = 0; // minor collections before promotion, default 4 (1 to 15)
     size_t largeThresholdKb = 0; // what counts as a large object, default 64 KB (4 KB mark-sweep)
-    size_t largeBudgetMb    = 0; // large-object bytes between collections, default 4 MB
-    size_t growthPercent    = 0; // growth of the large-object space, default 100 %
+    size_t largeBudgetMb =
+        0; // the floor of the large-object bytes between collections, default 64 MB
+    size_t growthPercent     = 0; // growth of the large-object space above the floor, default 400 %
     size_t heapLimitMb      = 0; // the heap limit, default none
     size_t spaceSegmentKb   = 0; // the first segment of every growable space, default as it was
     size_t metaSpaceLimitMb  = 0; // the meta space's limit (--spaces meta_mb)

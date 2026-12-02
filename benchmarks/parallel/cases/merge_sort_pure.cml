@@ -19,9 +19,6 @@
 
 import { seed, shuffle, next_key } from random
 
-/** The block length the recursion stops at; set from the run's argument in `main`. */
-var blockSize: int = 16
-
 /** One block in ascending order. Insertion sort: the block is small by construction. */
 func sort_block(block: int[]) => int[] {
     var out = block[0..len(block)]
@@ -56,21 +53,23 @@ func merge_pair(lhs: int[], rhs: int[]) => int[] {
     return out
 }
 
-/** The split: two independent calls, the cut through `blockSize`. */
-func mergesort(arr: int[]) => int[] {
+/** The split: two independent calls, the cut through `blockSize`, which is the run's argument
+ * `block` handed down as a parameter. It used to be a module `var`; a name at a module's top level
+ * is bound once and nothing rebinds it (design principles 205), so the value travels with the
+ * calls that read it. */
+func mergesort(arr: int[], blockSize: int) => int[] {
     return if len(arr) <= blockSize then sort_block(arr) else {
         let mid = len(arr) / 2
-        let lhs = arr[0..mid]->mergesort
-        let rhs = arr[mid..len(arr)]->mergesort
+        let lhs = arr[0..mid]->mergesort(blockSize)
+        let rhs = arr[mid..len(arr)]->mergesort(blockSize)
         return merge_pair(lhs, rhs)
     }
 }
 
 func main(n: int, block: int) sync {
     seed(1)
-    blockSize = block
     let arr = (0 .. n)->shuffle<next_key()>
-    let res = arr->mergesort
+    let res = arr->mergesort(block)
     res[0..16]->println
     res[len(res) - 4..len(res)]->println
 }

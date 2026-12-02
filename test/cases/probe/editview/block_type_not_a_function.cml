@@ -1,0 +1,22 @@
+// The position expects a value (`int!`) and an edit block yields a function: the new type of the
+// function it edits (design `graph-editing` 2). Nothing here runs: the block is refused where the
+// position's type is compared with what the block yields, so the body's print, the commit of `inc`
+// and the two prints after the block are all unreached.
+
+func declares_a_plain_value(f: (x: int) => int) => int! {
+    return edit d = f {
+        print("BODY RAN")
+        42
+    }
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() => int! {
+    let g = declares_a_plain_value(inc)
+    print("AFTER THE BLOCK")
+    print(g)
+    return g
+}

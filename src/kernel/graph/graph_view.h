@@ -49,8 +49,7 @@
  *  - JOIN does not appear: a BRCH owns one region per arm and its value is the selected arm's
  *    result, so the two paired payloads (`GCBrchBody::join`, `GCJoinBody::brch`) and the arm count
  *    each of them repeats are gone.
- *  - DREF and DEAD do not appear: a dead place is a tombstone of the numbering, not a node, and a
- *    draft's placeholder is the front end's -- the encoder drops it before a graph exists.
+ *  - DEAD does not appear: a dead place is a tombstone of the numbering, not a node.
  *  - a control input is not an edge of its own. What it said first -- "this node belongs to that
  *    arm" -- is said by the region a node belongs to. What it said second -- "this one runs after
  *    that one" -- is a wait, and a wait is written in either of two forms: a representation keeps
@@ -385,15 +384,14 @@ class GraphView {
     ///
     /// This is **not** the question "can this ref be asked about at all", and the difference is
     /// deliberate: a JOIN holds a node record and answers its ports (`inputs`, `users`,
-    /// `predecessors`) while answering false here, and so does a DREF while its representation
-    /// still holds it. A port list is a fact about the graph's edges. A kind is one of the nine,
-    /// and `kindOf` still answers for these places -- with the nearest kind, not with "no kind":
-    /// a JOIN is `Brch` (each adapter's `viewKind` maps it there: one kind for a branch and its
-    /// merge point) and a DREF or a dead place is `Data`. That answer is not a fact about a node --
-    /// nothing in this face reads it as one -- because there is no tenth kind for a place the
-    /// vocabulary does not carry. A dead place is where the two representations part: a frozen
-    /// graph keeps its record, so its port lists are the graph's (empty once it has none), while a
-    /// draft keeps only the number, so `inputs` answers nothing there.
+    /// `predecessors`) while answering false here. A port list is a fact about the graph's edges. A
+    /// kind is one of the nine, and `kindOf` still answers for these places -- with the nearest
+    /// kind, not with "no kind": a JOIN is `Brch` (each adapter's `viewKind` maps it there: one
+    /// kind for a branch and its merge point) and a dead place is `Data`. That answer is not a fact
+    /// about a node -- nothing in this face reads it as one -- because there is no tenth kind for a
+    /// place the vocabulary does not carry. A dead place is where the two representations part: a
+    /// frozen graph keeps its record, so its port lists are the graph's (empty once it has none),
+    /// while a draft keeps only the number, so `inputs` answers nothing there.
     ///
     /// Do not "fix" that by letting a JOIN into `nodes()`: `nodes()` answers what nodes the graph
     /// has, and whether a JOIN -- the merge point of a branch, not a value the graph computes -- is
@@ -523,6 +521,25 @@ class GraphView {
     /// Empty for every other kind. Replaces `loopRegionOf(ref, part)` and the arm/join pairing, and
     /// `armCountOf` is this list's size -- a count is a query, not a second stored field.
     virtual std::vector<RegionId> regionsOwnedBy(NodeRef ref) const = 0;
+
+    // -- a branch and the value it hands on ----------------------------------------------------
+    /// The node that carries the value of the branch `brch`: the node a reader of the branch's
+    /// value reads, and the one that holds its type. `kNoNode` for a ref that is not a BRCH, and
+    /// for a branch that has no value node yet.
+    virtual NodeRef branchValueOf(NodeRef brch) const = 0;
+    /// The BRCH that `ref` is, or the BRCH whose value `ref` carries; `kNoNode` for any other node.
+    virtual NodeRef branchOf(NodeRef ref) const = 0;
+    /// True when `ref` is the node that carries the value of a branch.
+    virtual bool isBranchValue(NodeRef ref) const = 0;
+    /// What each arm of the branch hands on when it is taken, in arm order: the values the branch
+    /// chooses among. Empty when `ref` is neither a BRCH nor the value node of one. Together with
+    /// `branchValueOf`, `branchOf` and `isBranchValue` this is the only way to ask these questions:
+    /// a reader does not look at how a branch's value is stored.
+    std::span<const NodeRef> armResultsOf(NodeRef ref) const {
+        const NodeRef brch  = branchOf(ref);
+        const NodeRef value = brch == kNoNode ? kNoNode : branchValueOf(brch);
+        return value == kNoNode ? std::span<const NodeRef>{} : inputs(value, PortGroup::Context);
+    }
 
     // -- the payloads that are typed, not bytes ----------------------------------------------
     /// The callee of a FUNC node, by name or by value; `Kind::None` for another kind, and for a

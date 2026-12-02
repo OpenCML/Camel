@@ -338,6 +338,8 @@ class Walker {
             return ifExpr(cst::IfExpr(node));
         case NK::LoopExpr:
             return loopExpr(cst::LoopExpr(node));
+        case NK::EachExpr:
+            return eachExpr(cst::EachExpr(node));
         case NK::EditExpr:
         case NK::ViewExpr:
             return blockHeadedExpr(node);
@@ -716,6 +718,31 @@ class Walker {
             walkBlockBody(cst::StmtBlock(body));
         } else {
             walk(body);
+        }
+        popScope();
+    }
+
+    /// each for x in xs, y in ys if c do body: the spaces are outside the scope of the names; the
+    /// condition and the body are inside it. Without `do` the body is the one name itself.
+    void eachExpr(cst::EachExpr ctx) {
+        for (const auto clause : ctx.all<cst::EachFor>()) {
+            walk(clause.expr());
+        }
+        const Range whole = rangeOf(ctx);
+        pushScope(ScopeKind::Arm, whole);
+        for (const auto clause : ctx.all<cst::EachFor>()) {
+            if (auto ident = clause.get<cst::IdentDef>(); ident && nameOf(ident)) {
+                declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
+            }
+        }
+        walk(ctx.get<cst::EachIf>().expr());
+        if (ctx.tok(TK::KwDo)) {
+            const syn::Node body = ctx.lastChild().node();
+            if (body && body.is(NK::StmtBlock)) {
+                walkBlockBody(cst::StmtBlock(body));
+            } else {
+                walk(body);
+            }
         }
         popScope();
     }

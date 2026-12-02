@@ -53,8 +53,11 @@ class Builder {
             }
         }
         if (sourceContext_) {
-            // One span and one origin per AST node, a few more for the anchors of names.
-            sourceContext_->reserveOrigins(tree.nodeCount() + tree.nodeCount() / 2);
+            // One span and one origin per AST node, a few more for the anchors of names; the
+            // construction tree built from it makes about as many origins again.
+            sourceContext_->reserveOrigins(
+                tree.nodeCount() + tree.nodeCount() / 2,
+                tree.nodeCount() * 2);
         }
         root_ = nullptr;
         namespaceStack_.clear();
@@ -189,6 +192,7 @@ class Builder {
     /// IfExpr, MatchExpr, MatchTypeExpr, StaticForExpr.
     Value visitCtrlExpr(syntax::Node context);
     Value visitLoopExpr(syntax::cst::LoopExpr context);
+    Value visitEachExpr(syntax::cst::EachExpr context);
     Value visitEditExpr(syntax::cst::EditExpr context);
     Value visitViewExpr(syntax::cst::ViewExpr context);
     /// The two above, which differ only in the node kind the block is built as.

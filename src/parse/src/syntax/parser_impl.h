@@ -384,6 +384,7 @@ class ParserImpl {
     /// `fieldPosition` reads a `fieldPattern` (`identRef | '_'`) instead of a whole `pattern`.
     void parsePattern(bool fieldPosition = false);
     void parseLoop();
+    void parseEachExpr();
     void parseEditExpr();
     void parseViewExpr();
     /// The two productions above, which differ only in the word that opens them and the node kind

@@ -21,7 +21,10 @@
  *   cases=whole|narrowed  `narrowed` when only some cases of the plans ran (`--changed`'s case list or
  *                     `--entry`): such a reading says nothing about the plans as a whole
  *   plans=<a,b>       the plan targets, relative to the repository root
- *   backends=<a,b>    the back ends read; absent when every back end was
+ *   backends=<a,b>    the back ends the run was limited to; absent when every back end was read
+ *   backends_read=<a,b>  the back ends that actually ran, by name (from the cases that expanded
+ *                     over back ends): ll is not a name a reader can count, so the record says
+ *                     the names, and ackends_covered=<n> says how many there were
  *   tier=<layer>      the layer the run read
  *   total=, pass=, fail=   the run's own summary numbers
  *   red=<plan>\t<case>\t<plan file>\t<flaky text>   one line per red of the fast layer
@@ -42,9 +45,29 @@ export function formatLaneRecord(record) {
         `mode=${record.mode}`,
         `base=${record.base ?? ''}`,
         `dirty=${record.dirty}`,
+        // The change a dirty run carried, by content: `dirty=` says how many paths, this says which change.
+        // Two readings of one HEAD with different patches under them are not the same reading, and without
+        // the hash the only thing left to compare is the count.
+        ...(record.patch ? [`patch=${record.patch}`] : []),
         `cases=${record.cases}`,
         `plans=${record.plans.map(toSlashes).join(',')}`,
         ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
+        // The names that actually ran, and how many. `backends=` keeps its old meaning (absent = every
+        // back end), which an older record's reader reads without change; these two say the same thing
+        // in a form that can be counted, so "every back end ran" and "the limit chose two of four" do
+        // not read alike. Absent when the run expanded no case over back ends.
+        ...(record.backendsRead ? [`backends_read=${record.backendsRead.join(',')}`] : []),
+        ...(Number.isFinite(record.backendsCovered) ? [`backends_covered=${record.backendsCovered}`] : []),
+        // The declared copies the run did not read because the back-end limit did not choose them.
+        // Beside `backends=` because the two answer different questions: `backends=` says which back
+        // ends ran, this says how many cases the reading is short of, and of which back ends -- a
+        // reading that is short is not a reading that found nothing.
+        ...(record.backEndsNotSelected
+            ? [
+                  `backends_not_selected=${record.backEndsNotSelected}`,
+                  `backends_not_selected_names=${(record.backEndsNotSelectedNames || []).join(',')}`,
+              ]
+            : []),
         `tier=${record.tier}`,
         `total=${record.total}`,
         `pass=${record.pass}`,
@@ -59,7 +82,7 @@ export function formatLaneRecord(record) {
 
 /** The record a text holds, or null when it lacks the lines a reader cannot do without. */
 export function parseLaneRecord(text) {
-    const out = { reds: [], backends: null }
+    const out = { reds: [], backends: null, backendsRead: null, backendsCovered: null }
     for (const raw of String(text).split(/\r?\n/)) {
         const at = raw.indexOf('=')
         if (at <= 0) continue
@@ -70,6 +93,8 @@ export function parseLaneRecord(text) {
             out.reds.push({ plan, test, plan_path: planPath, flaky })
         } else if (key === 'plans') out.plans = value.split(',').filter(Boolean)
         else if (key === 'backends') out.backends = value.split(',').filter(Boolean)
+        else if (key === 'backends_read') out.backendsRead = value.split(',').filter(Boolean)
+        else if (key === 'backends_covered') out.backendsCovered = Number(value)
         else out[key] = value
     }
     if (!out.commit || !out.tree || !out.plans || !out.tier || !out.cases) return null
@@ -106,9 +131,10 @@ function planRead(have, need) {
 
 /**
  * Whether a lane's own reading covers what a merge would read: every plan the merge's selection
- * names, on the fast layer, whole, on every back end the merge reads. `plans` and `backends` are the
- * merge's own answers (`--changed --list`, `--changed --list-backends`; a null `backends` is "every
- * back end"). Returns `{ ok: true }` or `{ ok: false, why }`.
+ * names, on the layers the merge reads (`tier`, `fast,slow` since a merge reads both), whole, on
+ * every back end the merge reads. `plans` and `backends` are the merge's own answers
+ * (`--changed --list`, `--changed --list-backends`; a null `backends` is "every back end").
+ * Returns `{ ok: true }` or `{ ok: false, why }`.
  */
 export function laneReadingCovers(record, { plans, backends, tier = 'fast' }) {
     if (record.tier !== tier) return { ok: false, why: `it read the ${record.tier} layer, the merge reads ${tier}` }

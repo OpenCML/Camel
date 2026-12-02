@@ -90,17 +90,25 @@ bool opensRegion(GCT::NodeKind kind) {
 /// to the branch's JOIN, a loop body hands it to the loop head's port, and
 /// every other region -- a closure's body, a block of its own, a static loop's body, a loop's
 /// condition -- has nowhere to put it, so a name used across one of those keeps its cell.
+/// `Arm` is this region's old name: a branch whose value is used takes the same carrying rule as a
+/// statement branch (what it brings out is its value, then the names its arms wrote), so the arm of
+/// either kind of branch is this one region and there is no second road.
 enum class SsaRegion : uint8_t { Other, Arm, LoopBody };
 
 /// One region the walk below is inside: the depth of the body it holds, what it can carry, and the
 /// node that opened it. The node kind is what a refusal names, and it is kept apart from what the
-/// region can carry: an arm of a branch whose value is used carries nothing (the join's one slot
-/// holds the branch's own value), and a `var` read in it is still refused as an arm -- naming it a
-/// captured `var` sends the reader to the closures, where there is nothing to find.
+/// region can carry: an arm carries what the JOIN takes from it, which for a branch whose value is
+/// used is the branch's own value and the names its arms wrote together, and a `var` read in it
+/// that the branch does not bring out is still refused as an arm -- naming it a captured `var`
+/// sends the reader to the closures, where there is nothing to find.
 struct OpenRegion {
     size_t contentDepth = 0;
     SsaRegion kind      = SsaRegion::Other;
     GCT::NodeKind opened = GCT::NodeKind::TYPE;
+    /// The node that opened the region: two arms of one branch are told apart by it, and an arm of
+    /// one branch from an arm of another. A refusal that named only the kind would say "an arm" for
+    /// a use in the arm that wrote the name and for a use in a sibling arm that did not.
+    const GCT::Node *opener = nullptr;
 };
 
 /// The scan's walk: a node, the region depth it stands at, the call it is an argument of (null when
@@ -123,10 +131,8 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
     std::unordered_map<const GCT::Node *, SsaAnswer> eligible;
     std::unordered_map<const GCT::Node *, size_t> declaredIn;
     // The regions the walk is inside, outermost first: the chain between a declaration and a use is
-    // what says whether the value can be carried (a branch's JOIN or a loop head), and the
-    // innermost arm decides which join's one-value limit a write counts against.
+    // what says whether the value can be carried (a branch's JOIN or a loop head).
     std::vector<OpenRegion> regions;
-    std::map<size_t, std::set<const GCT::Node *>> branchWrites;
     std::vector<std::unordered_map<std::string, const GCT::Node *>> scopes(1);
     const auto lookup = [&](const std::string &name) -> const GCT::Node * {
         for (size_t i = scopes.size(); i-- > 0;) {
@@ -216,12 +222,6 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             if (!carriedAsAHandle) {
                 answer.asHandle = false;
             }
-            if (carried && !regions.empty() && regions.back().kind == SsaRegion::Arm) {
-                // One join carries one value: a branch whose arms write two names carries neither,
-                // settled after the walk. A loop head carries as many values as its body writes, so
-                // a write inside a loop body is not counted here.
-                branchWrites[depth].insert(decl);
-            }
         }
         if (call != nullptr && argumentMayWriteBack(call, index, scopes)) {
             answer.asValue  = false; // written by the callee through its `var` parameter
@@ -274,19 +274,35 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             // (`armBody`), and its statements are statements of the arm.
             // A branch is a region of the walk on the SSA path, where the arms of a statement
             // branch are the depth whose writes the JOIN carries.
+            //
+            // An `EXEC` the lowering introduced is not a block the program wrote: it holds the
+            // operands of a composite literal (`{ a: f(), b: g() }`, `(x, y)`) or the names of a
+            // destructuring declaration (`let (p, q) = f()`), and `GCT::Node::operands` says which
+            // of the two an `EXEC` is. Its expressions take the ordering of the block they stand
+            // in, so it opens no region and refuses no name carried across it. Read as a block, it
+            // made a `var` written as a tuple in an arm (`t = (t.0 + 1.0, t.1 * 2.0)`) look like a
+            // write across a region nothing carries, and the shape of the value decided whether the
+            // name could be carried -- which is the one thing the carrying rule must not depend on.
+            //
+            // Asked on the SSA path only, where the region is a carrying decision: the cell
+            // lowering keeps the walk it has always had, so this reading of an `EXEC` does not
+            // reach it and its answers do not move.
             const bool opens =
-                opensRegion(node->type()) || (armRegions && node->type() == GCT::NodeKind::BRCH);
+                (opensRegion(node->type()) &&
+                 !(armRegions && node->type() == GCT::NodeKind::EXEC && node->operands())) ||
+                (armRegions && node->type() == GCT::NodeKind::BRCH);
             const bool region  = node != body && opens && !(armRegions && armBody);
             const size_t inner = declares ? depth : (region ? depth + 1 : depth);
-            // The arms of a statement branch are a depth whose writes are carried, and a loop
-            // body is another. A branch whose value is used fills the join's only value slot
-            // with its own value, so its arms are not carried -- the red line, settled before any
-            // carry is written. The branch node itself is the region that says so: `if` as a
-            // statement is a BRCH whose value is dropped, and its arms may carry.
+            // The arms of a branch are a depth whose writes are carried, and a loop body is
+            // another. A branch whose value is used carries that value as the tuple's first member,
+            // under the same rule as a statement branch: what a region brings out is one thing, and
+            // a value of its own plus the names its arms wrote are several things, which is a
+            // tuple. So there is one carrying rule for both kinds of branch, and `Arm` is that
+            // region's old name -- it no longer says "a statement branch", because the other kind
+            // is not a second road.
             const bool arm =
                 node->type() == GCT::NodeKind::CASE || node->type() == GCT::NodeKind::TCASE;
-            const bool statementBranch =
-                statement && (arm || (armRegions && node->type() == GCT::NodeKind::BRCH));
+            const bool statementBranch = arm || (armRegions && node->type() == GCT::NodeKind::BRCH);
             // Anything written directly in a region body is a statement of that body.
             const bool childStatement = region || node == body || armBody;
             // The single child of an arm is the block the arm's body is written as: part of the
@@ -305,7 +321,8 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                         inner,
                         statementBranch ? SsaRegion::Arm
                                         : (carries ? SsaRegion::LoopBody : SsaRegion::Other),
-                        node->type()});
+                        node->type(),
+                        node});
             }
             if (declares) {
                 // `var x = e` is a `VARI` over the one name it declares. Any other shape (the names
@@ -502,25 +519,14 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             }
         };
     walk(body, 0, nullptr, 0, false, false, false, false);
-    // A branch that writes two declarations carries neither: its JOIN has one value slot. The
-    // census over the corpus found that shape only in a generator's carried state, which a capture
-    // keeps a cell anyway; if a plain branch ever writes two names, the join has to grow the tuple form.
-    for (const auto &[depth, names] : branchWrites) {
-        if (names.size() >= 2) {
-            for (const GCT::Node *decl : names) {
-                eligible[decl].asValue  = false;
-                eligible[decl].asHandle = false;
-                if (eligible[decl].refusal == SsaRefusal::None) {
-                    // The branch's arms write more than one `var`, and the join has one value slot
-                    // to carry a write with: the shape has no answer on this path, and the
-                    // construct it names is the arm. Naming the flat class here would say the
-                    // declaration and its reads are what this lowering cannot build, which is not
-                    // the case.
-                    eligible[decl].refusal = SsaRefusal::Arm;
-                }
-            }
-        }
-    }
+    // A name read in one arm and written in another used to be refused here: the binding held the
+    // write the scan saw last, the sibling arm's, so the read took a value the program never had.
+    // The arm is a region whose writes end with it: the SSA environment puts the value the branch
+    // was entered with back when the arm is over, so the read takes that value and the shape is
+    // built like any other arm.
+    // A branch whose arms write several declarations is carried too: the join has one value slot,
+    // and the declarations reach it as a tuple of them (builder_control.cpp, visitBranchNode). No
+    // write is refused merely because it shares its branch with another.
     return eligible;
 }
 

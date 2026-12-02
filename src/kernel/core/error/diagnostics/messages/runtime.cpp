@@ -142,6 +142,22 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::DeclaredSignatureMismatch,
+            {
+                "DeclaredSignatureMismatch",
+                "'{0}' committed a graph whose signature is not the one the edit block declares: {1}",
+                "An `edit` block is a declaration position: the type it writes is the whole promise its value makes, and the proof that the promise holds belongs to the commit that publishes it. A commit that publishes another function does not keep that promise, so the message names the signature the draft produced and the one the block declares.",
+            },
+        },
+        {
+            RuntimeDiag::DeclaredEffectExceeded,
+            {
+                "DeclaredEffectExceeded",
+                "'{0}' committed a graph that touches resource '{1}', which the edit block's declaration does not name",
+                "A block's declaration is the whole of what its value may do: a resource it does not name is one the value would use without saying so, and a caller of the declared type does not expect it. The message names the resource the declaration leaves out, one message per resource, so that the repair names what to write.",
+            },
+        },
+        {
             RuntimeDiag::MacroEvaluationFailed,
             {
                 "MacroEvaluationFailed",
@@ -302,6 +318,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::PassCalledFromInsideItsOwnRun,
+            {
+                "PassCalledFromInsideItsOwnRun",
+                "Cannot run '{0}' from inside a program: this road does not return into the caller, so the call is refused.",
+                "The bytecode VM is the engine this call names, and a program that calls it on a function value re-enters the engine while its own frame is still live. On this road -- the pass named directly, from inside the running program -- the run does come back, and the process then dies on the instruction after the call instead of the program going on with the answer. That defect is tracked as its own item; until it is fixed this road is closed by name, and the run stops with this diagnostic where the call is written. '->run' on the same function value is the road that works today, and 'std::fvm' from the command line, outside a program, is not affected.",
+            },
+        },
+        {
             RuntimeDiag::PassNotProvidedByModule,
             {
                 "PassNotProvidedByModule",
@@ -363,6 +387,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
                 "NullSlotUnwrapped",
                 "The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make.",
                 "The unwrap is placed where the compiler has already read the tag, so a null here means the value the slot should have held was never written. Nothing in the program's own logic repairs that: report the program together with the pipeline, and the branch that should have written the slot before this read is what to fix.",
+            },
+        },
+        {
+            RuntimeDiag::JitExecHasNoKernel,
+            {
+                "JitExecHasNoKernel",
+                "`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.",
+                "The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.",
             },
         },
         {

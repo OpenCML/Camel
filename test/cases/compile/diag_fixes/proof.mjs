@@ -189,9 +189,12 @@ function expectFix({ label, file, name, title, edits, accepted }) {
     // carries, so this compares the two formats with each other and not with a copy of one of them.
     {
         const shown = run(path.join(CASE_DIR, file), ['--diag-format', 'text', '--color', 'never'])
-        const lines = shown.stdout.split('\n')
+        // A report in the text format goes to stderr -- stdout carries the program's output, and a
+        // case this file repairs may run -- so both streams are searched, and the failure line
+        // prints what was looked at rather than the empty stdout.
+        const lines = (shown.stdout + shown.stderr).split('\n')
         const heading = lines.indexOf(`help: ${title}`)
-        check(heading >= 0, `${label}: the text format names the fix in a help: line`, shown.stdout)
+        check(heading >= 0, `${label}: the text format names the fix in a help: line`, shown.stdout + shown.stderr)
         if (heading >= 0) {
             const replaced = edits.every((e) => e.replacement === '')
                 ? source.split('\n')[edits[0].range.start.line]
@@ -390,6 +393,31 @@ expectFix({
     title: 'write the number without its leading zero',
     edits: [{ range: { start: { line: 8, character: 12 }, end: { line: 8, character: 14 } }, replacement: '9' }],
     accepted: true,
+})
+
+// A `var` at a module's top level names a value that is bound once, so the text to write is `let`:
+// the same three characters in the same place, and what the fix leaves behind compiles.
+expectFix({
+    label: 'top-level-var',
+    file: 'compile/module_root/top_level_var_refused.cml',
+    name: 'SemanticDiag::TopLevelVarMutable',
+    title: "write 'let'",
+    edits: [
+        {
+            range: { start: { line: 6, character: 0 }, end: { line: 6, character: 3 } },
+            replacement: 'let',
+        },
+    ],
+    accepted: true,
+})
+
+// An edit block in a position that expects a value: the advice is to write the block where a
+// function type is expected, which is not one edit -- so the report carries no fix, and the
+// registry does not promise one.
+expectNoFix({
+    label: 'edit-block-type',
+    file: 'probe/editview/block_type_not_a_function.cml',
+    name: 'SemanticDiag::EditBlockTypeNotAFunction',
 })
 
 // A name that resolves to nothing: the compiler does not know which name was meant, and a fix that

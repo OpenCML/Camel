@@ -6,17 +6,21 @@ rewrite, so the five order edges of one node could be printed in two different o
 binary on the same input -- 472 lines both times, the same lines, five of them moved. Any gate that
 compares dumps byte for byte then reddened about once in ten runs.
 
-This reads `test/cases/linear/byref/captured_write_graph.cml` twenty times in twenty processes
+This reads `test/cases/linear/byref/order_before_after.cml` twenty times in twenty processes
 (each with its own heap, which is what made the order move) and asks for one hash. The file is a
-by-reference capture program whose graph carries the ORDER edges the two orders were observed on.
+by-reference program -- `modify` takes a `var` -- whose sync body orders the three calls
+A -> modify -> B, so the graph it prints carries the ORDER edges the two orders were observed on.
 
-The file this case was written against, `var_capture_reference.cml`, is a refusal program since
-`81fa0bac9` (2026-11-16): a closure may not write a `var` of the body around it
-(`SemanticDiag::ClosureAssignsCapturedName`), and `feat/linear/var_reference.plan.toml` now pins
-that refusal on it with `expect_exit = 1`. A `std::gir` dump of a refused program never runs, so
-the probe read "run 1 exited 1" and could not answer its own question. The subject is the same
-family and still compiles: `captured_write_graph.cml` is green under `std::gir` in
-`feat/linear/captured_writes.plan.toml#captured_write_graph.edges`.
+The two files this case was written against are gone. `var_capture_reference.cml` became a refusal
+program at `81fa0bac9` (2026-11-16), a closure may not write a `var` of the body around it
+(`SemanticDiag::ClosureAssignsCapturedName`), and `feat/linear/var_reference.plan.toml` pins that
+refusal on it with `expect_exit = 1`. The substitute that replaced it,
+`captured_write_graph.cml`, was deleted with two siblings by `b59dcd8fea` (2026-12-01), when a
+`var` at a module's top level became a refusal. A `std::gir` dump of a refused program never runs
+and a deleted one cannot be opened, so the probe read "run 1 exited 1" and could not answer its own
+question. `order_before_after.cml` is the same family, still in the tree, and green under `std::gir`
+in `feat/linear/var_reference.plan.toml#order_graph.before_after`, which asserts the ORDER edges on
+the very dump this case hashes.
 """
 import hashlib
 import subprocess
@@ -24,7 +28,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CASE = ROOT / "test/cases/linear/byref/captured_write_graph.cml"
+CASE = ROOT / "test/cases/linear/byref/order_before_after.cml"
 RUNS = 20
 
 

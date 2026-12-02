@@ -22,6 +22,7 @@
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
@@ -109,11 +110,6 @@ node_handle_t Builder::literalDataInType(const GCT::node_ptr_t &gct, Type *expec
         }
         node_handle_t result = currGraph_->addStaticDataNode(typed);
         rememberConstant(result, typed);
-        if (varied_ && currGraph_->outerGraph().get() != nullptr) {
-            // A constant read in a varied graph is copied into the round that reads it, and that
-            // copy is a call of `copy` rather than the node kind it used to be (plan 2.3, step 1).
-            result = copyNodeOf(result, typed->type());
-        }
         registerNodeOrigin(context_, result, gct, "gir.data.literal");
         return result;
     }
@@ -367,10 +363,6 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
 
     node = currGraph_->addStaticDataNode(data);
     rememberConstant(node, data);
-    if (varied_ && currGraph_->outerGraph().get() != nullptr) {
-        // See the composite-literal path above: the copy is a call of `copy`.
-        node = copyNodeOf(node, data->type());
-    }
 
     registerNodeOrigin(context_, node, gct, "gir.data");
 
@@ -615,10 +607,16 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     }
     if (currGraph_ == rootGraph_ && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
-        // A value of the top level of the module: what the functions that use it capture.
+        // A value of the top level of the module: what the functions that use it capture. The
+        // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
+        // which is the ownership fact the plan reads instead of working the hold out from the
+        // tail-call chain (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it
+        // in this graph, so a give-back at its last use here would release a box the binding's slot
+        // still names.
         topLevelValues_[bound] = {module_.get(), ident};
+        setNodeStaticHold(bound, true);
     }
-    if (recorder_ && !nodeIsKind(bound, runtime::GCNodeKind::Dref)) {
+    if (recorder_ && !isDrefNode(bound)) {
         recordDeclaration(ident, bound, gct);
     }
     LEAVE("NREF");
@@ -1017,6 +1015,19 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const oper_group_ptr_t group = internalOperatorGroup(*oper);
         node_handle_t drefNode{currGraph_->addDrefNode(
             std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{group})};
+        if (tree_->isBlockCommit(gct)) {
+            // The construction, not the name: this call is the commit an edit block's lowering
+            // makes, and the call's resolution gives it the two type arguments it means (the
+            // function the draft was opened on, and the type the block states).
+            blockCommitTargets_.insert(drefNode);
+        }
+        if (const auto *typeArgs = tree_->typeArgsOf(gct);
+            typeArgs != nullptr && !typeArgs->empty()) {
+            // The compiler stated the type arguments of the call this DREF is the callee of
+            // (`commit::<F, G>` a block's lowering writes): they are handed to the resolver the way
+            // a program's written `f::<T>` is, and nothing else about this path knows a name.
+            explicitOperatorTypes_[drefNode] = *typeArgs;
+        }
         registerNodeOrigin(context_, drefNode, gct, "gir.dref");
         if (recorder_) {
             std::vector<std::string> signatures;
@@ -1157,7 +1168,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             }
             node = captureInto(currGraph_, node, name);
         }
-        if (recorder_ && !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        if (recorder_ && !isDrefNode(node)) {
             recorder_->valueReferenced(
                 gct->origin(),
                 name,
@@ -1382,6 +1393,11 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                     return drefNode;
                 }
             }
+            // A pass whose declaration states what it touches (`uses var driver`) is a value like
+            // any other: the operator it answers on is the general pass call, which has no clause
+            // of its own, and the declaration's clause is what that operator's type publishes
+            // (`declareNativeOperator`, builder_modules.cpp). So this name is not refused here; a
+            // name the module does not export still is.
             diags_->of(SemanticDiag::ImportNameNotExported).atOrigin(gct->origin()).commit(name);
             throw BuildAbortException();
         }
@@ -1461,7 +1477,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // through a capture port in a function.
             node_handle_t node = exportedValueNode(
                 *static_cast<ExportedValue *>(camel::core::module::detail::EntityAccess::node(e)));
-            if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+            if (isDrefNode(node)) {
                 // A name bound to a set of overloads or to an operator has no value of its own.
                 rejectNameWithoutValue(node, name, gct);
             }
@@ -1667,10 +1683,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             }
             node_handle_t node = currGraph_->addStaticDataNode(converted);
             rememberConstant(node, converted);
-            if (varied_ && currGraph_->outerGraph().get() != nullptr) {
-                // See the composite-literal path above: the copy is a call of `copy`.
-                node = copyNodeOf(node, converted->type());
-            }
+
             registerNodeOrigin(context_, node, gct, "gir.data");
             LEAVE("CAST");
             return node;
@@ -1687,7 +1700,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         node_handle_t node = valueNodeOf(visit(gct->at(0)));
         if (genericDrefs_.contains(node)) {
             node = genericValueFor(node, wanted, gct->at(0));
-        } else if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        } else if (isDrefNode(node)) {
             node_handle_t chosen{};
             if (boundWithArgs_.contains(node)) {
                 chosen = partialApplicationOf(node, gct->at(0), wanted);

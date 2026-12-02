@@ -357,13 +357,16 @@ expect_output_not_contains = ["[Warn]"]
 # reading `array_sort_kernels.plan.toml#array_sort_kernels.paths` takes), and the entry keeps its
 # name for the same reason that one keeps its own.
 #
-# The four rebindings that bind a name to a sorted array are the old value's last use, so their
-# update is in place -- `in-place` (proved) or `by-count` (the array's own count decides at run
-# time), never `copied`. The first `xs = xs->sort` is not one of the four: `before` still holds that
-# value there, so that line is `before`'s last use of it and not the old value's. The closure's
-# `fs->sort` is not one either: it reads `fs` and returns the sorted array without binding it back,
-# so `fs` still holds the unsorted array and the sort may copy -- which the case prints beside the
-# sorted one, and `new_values.sort_rebinding` above pins.
+# The four rebindings that bind a name to a sorted array: the three that sort a value the
+# declaration made are the old value's last use, so their update is in place -- `in-place` (proved)
+# or `by-count` (the array's own count decides at run time), never `copied`. The float
+# `gs = gs->sort` is the fourth and copies: `[-1.0, 0.5, 2.5]` is a static-area constant, and a
+# constant read is the constant itself (no `:op/copy` is built for it at the declaration), so its
+# storage may not be written -- the plan's copy takes it instead. The first `xs = xs->sort` is not
+# one of the four: `before` still holds that value there, so that line is `before`'s last use of it
+# and not the old value's. The closure's `fs->sort` is not one either: it reads `fs` and returns the
+# sorted array without binding it back, so `fs` still holds the unsorted array and the sort may
+# copy -- which the case prints beside the sorted one, and `new_values.sort_rebinding` above pins.
 #
 # What it reads, and the red this entry is owned for: `COPIES main updates 9
 # in-place 0 by-count 0 declared 0 copied 9`, with the four `sort_kernel` rows of `main` each
@@ -380,7 +383,7 @@ expect_output_not_contains = ["[Warn]"]
 # would print a sorted `before`.
 [[tests]]
 name = "new_values.sort_rebinding.copies"
-desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- six in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
+desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- four in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
@@ -394,8 +397,8 @@ verify_script = """
   // where it has one: both counts are non-zero, which is what this entry reads. The per-row list
   // belongs to a graph and a row line does not carry its graph's name, so the counts are read off
   // the three summaries below rather than by walking the rows.
-  const main = 'COPIES main updates 9 in-place 6 by-count 0 declared 0 copied 3'
-  assert(lines.includes(main), 'main counts six in place and three copied: ' + lines.join(' | '))
+  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5'
+  assert(lines.includes(main), 'main counts four in place and five copied: ' + lines.join(' | '))
   // The `var` parameter is a cell, so its sort is the two-layer answer and not this decision: the
   // plan lays no row for it and the array's own count decides (`by-count`).
   const param = 'COPIES sorted_param updates 1 in-place 0 by-count 1 declared 0 copied 0'
@@ -430,24 +433,30 @@ verify_script = """
     assert(tally, `main's tally is not in the reading: ${JSON.stringify(lines)}`)
     const reading = `${rows.size} row(s), ${tally}`
     const verdicts = ['in-place', 'by-count', 'declared', 'copied']
-    // The four rebindings, at the place the case writes each of them. `sort_rebinding.cml:36:14`
-    // is deliberately absent: `before` still holds that value there, so the update must copy.
+    // The four rebindings, at the place the case writes each of them, with the verdict each one
+    // earns. `sort_rebinding.cml:36:14` is deliberately absent: `before` still holds that value
+    // there, so the update must copy.
+    //
+    // The three on a value the declaration made are at the old value's last use and reuse its
+    // storage -- proved (`in-place`) or counted (`by-count`), never copied (design principles
+    // 10.5). The float `gs = gs->sort` is not: `[-1.0, 0.5, 2.5]` is a static-area constant, and a
+    // constant read is the constant itself now (`:op/copy` is no longer built for it at the
+    // declaration), so the sort may only copy it -- `initialValueMadeHere` answers false for a
+    // `Data` node with `dataIndex < 0`, and the plan's one copy takes the constant's storage.
     const rebindings = [
-        ['sort_rebinding.cml:26:12', 'sorted_param: v = v->sort'],
-        ['sort_rebinding.cml:39:10', 'main: xs = sort(xs)'],
-        ['sort_rebinding.cml:42:10', 'main: xs = sort(xs)'],
-        ['sort_rebinding.cml:57:14', 'main: gs = gs->sort'],
+        ['sort_rebinding.cml:26:12', 'sorted_param: v = v->sort', ['by-count']],
+        ['sort_rebinding.cml:39:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
+        ['sort_rebinding.cml:42:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
+        ['sort_rebinding.cml:57:14', 'main: gs = gs->sort', ['copied']],
     ]
-    for (const [place, what] of rebindings) {
+    for (const [place, what, allowed] of rebindings) {
         const row = rows.get(place)
         assert(row, `the rebinding at ${place} (${what}) has a row: ${reading}`)
         assert(row.name === 'sort_kernel', `the row at ${place} (${what}) names the sort: ${row.name}`)
         assert(verdicts.includes(row.verdict),
             `the row at ${place} (${what}) gives one of the four verdicts: ${row.verdict}`)
-        // The old value's last use, so the update is in place: proved (`in-place`) or counted
-        // (`by-count`), never copied (design principles 10.5).
-        assert(row.verdict === 'in-place' || row.verdict === 'by-count',
-            `the rebinding at ${place} (${what}) is at the old value's last use and must not copy: ${reading}`)
+        assert(allowed.includes(row.verdict),
+            `the rebinding at ${place} (${what}) reads ${allowed.join(' or ')}: ${reading}`)
     }
 }
 """

@@ -112,8 +112,8 @@ function run(planPath, tier) {
     check('a plan that starts what it declares is not red', out.status === 0, `status ${out.status}\n${out.output}`)
 }
 
-// A named plan runs in full, so it starts entries of another layer too: declared below started, and
-// that direction is the feature, not a failure.
+// A named plan file is read at the layer too, so it starts only the entries that layer declares: the
+// entry of another layer stays unstarted, and the runner says which words would reach it.
 {
     const plan = writePlan('mixed', 'milestone', [
         { name: 'probe.mixed.slow' },
@@ -121,8 +121,8 @@ function run(planPath, tier) {
     ])
     const out = run(plan, 'milestone')
     check(
-        'declared below started is printed and not red',
-        /\[tier\] milestone: 1 plan file\(s\), 1 declared test entries, 2 started/.test(out.output) && out.status === 0,
+        "a named plan file starts only the entries its layer declares, and the runner names the word for the rest",
+        /\[tier\] milestone: 1 plan file\(s\), 1 declared test entries, 1 started/.test(out.output) && out.status === 0 && /the entries of the other layers need --tier all/.test(out.output),
         `status ${out.status}\n${out.output}`,
     )
     check('it does not report the plans that declare more than they start', !/declare more tests/.test(out.output), out.output)

@@ -111,6 +111,7 @@ OperatorTraits OperatorTable::traitsOf(const sem::OperatorSemantics &facts) {
         .foldable        = facts.foldable,
         .mayNotTerminate = facts.mayNotTerminate,
         .withAfterNorm   = facts.withAfterNorm,
+        .freshResult     = facts.freshResult,
     };
 }
 
@@ -274,6 +275,7 @@ void OperatorTable::set(std::string_view uri, OperatorTraits traits) {
     facts.foldable        = traits.foldable;
     facts.mayNotTerminate = traits.mayNotTerminate;
     facts.withAfterNorm   = traits.withAfterNorm;
+    facts.freshResult     = traits.freshResult;
     // "Never faults" is the empty fault table. Saying it may fault (the default) does not take
     // back a declared empty table; a declaration that does contradict it is refused when the
     // semantics are declared (checkSemantics).
@@ -386,6 +388,11 @@ bool OperatorTable::mayBeRecomputed(std::string_view uri) const {
     return id && mayBeRecomputed(*id);
 }
 
+bool OperatorTable::freshResult(std::string_view uri) const {
+    const auto id = lookup(uri);
+    return id && freshResult(*id);
+}
+
 bool OperatorTable::writesForTheRegion(OperId id) const {
     const sem::OperatorSemantics *facts = record(id);
     // An operator nobody declared writes the global resource (design principles 3.3), which is
@@ -402,40 +409,6 @@ namespace {
 
 /// The resource declaration against the `var` parameters of the signature (design principles
 /// 3.3); an empty string when they agree or the signature does not say.
-/// True when the rule registered for the operator says which of its parameters are `var`, and what
-/// its signature is: the two facts the agreement with the declared resources is read from.
-struct RuleRoles {
-    bool known = false;
-    std::vector<bool> with, norm;
-    std::string text;
-};
-
-/// The roles of the rule, as the operator's entry keeps them.
-RuleRoles
-ruleRoles(const std::vector<bool> &varWith, const std::vector<bool> &varNorm, std::string text) {
-    RuleRoles roles;
-    roles.known = !text.empty();
-    roles.with  = varWith;
-    roles.norm  = varNorm;
-    roles.text  = std::move(text);
-    return roles;
-}
-
-std::string checkVarAgainstResources(
-    std::string_view uri, const sem::ResourceSpec &resources, const RuleRoles &roles) {
-    if (!roles.known) {
-        return {};
-    }
-    if (auto problem = sem::checkVarParameters(resources, roles.with, roles.norm)) {
-        return std::format(
-            "The resources declared for the operator '{}' disagree with its signature {}: {}.",
-            uri,
-            roles.text,
-            *problem);
-    }
-    return {};
-}
-
 std::string checkVarAgainstResources(
     std::string_view uri, const sem::ResourceSpec &resources,
     const type::FuncTypeResolver *resolver) {
@@ -499,19 +472,11 @@ OperId OperatorTable::checkResolver(std::string_view uri, const type::resolver_p
             throw std::invalid_argument(problem);
         }
     }
-    // The roles of the rule are kept, so that the same agreement is checked when the resources
-    // are declared after it: a semantics declared for an operator whose rule came first is still
-    // held to the signature that answers for it. The rule itself is not kept.
-    std::vector<bool> with, norm;
-    if (resolver != nullptr && resolver->varParameters(with, norm)) {
-        entry.varWith  = with;
-        entry.varNorm  = norm;
-        entry.ruleText = resolver->signature();
-    } else {
-        entry.varWith.clear();
-        entry.varNorm.clear();
-        entry.ruleText.clear();
-    }
+    // The rule is remembered without being kept alive, so that the same agreement is checked when
+    // the resources are declared after it: a semantics declared for an operator whose rule came
+    // first is still held to the signature that answers for it, for as long as the context that
+    // owns the rule does. Nothing of the rule is read until then.
+    entry.rule = resolver;
     return id;
 }
 
@@ -1079,10 +1044,8 @@ void OperatorTable::declareSemantics(std::string_view uri, sem::OperatorSemantic
     // rule itself is the context's; the entry keeps only which of its parameters are `var` and its
     // signature as text, which is what the check reads (checkResolver records them).
     if (problem.empty() && semantics.resources) {
-        const std::string disagreement = checkVarAgainstResources(
-            uri,
-            *semantics.resources,
-            ruleRoles(entry.varWith, entry.varNorm, entry.ruleText));
+        const std::string disagreement =
+            checkVarAgainstResources(uri, *semantics.resources, entry.rule.lock().get());
         if (!disagreement.empty()) {
             throw std::invalid_argument(disagreement);
         }
@@ -1156,6 +1119,38 @@ void OperatorTable::declareResources(std::string_view uri, sem::ResourceSpec res
     record.resources = std::move(resources);
     lock.unlock();
     declareSemantics(uri, std::move(record));
+}
+
+void OperatorTable::declareOutsideRegionKernel(std::string_view uri, bool outside) {
+    // A fact added to the operator's record, as declareResources adds one: a record of its own
+    // when the operator has none, otherwise the same record one minor version up. Only a
+    // declaration that says something new moves the version, so declaring the fact twice is one
+    // fact. Load time only: the read of the old record and the declaration are not one step, as
+    // for every declaration.
+    std::unique_lock lock(mutex_);
+    const OperId id                   = internLocked(uri);
+    Entry &entry                      = entries_[id];
+    const sem::OperatorSemantics *old = entry.facts.load(std::memory_order_relaxed);
+    sem::OperatorSemantics record;
+    if (old != nullptr && entry.declared.load(std::memory_order_relaxed) != nullptr) {
+        record = *old;
+        if (record.outsideRegionKernel != outside) {
+            ++record.key.minor;
+        }
+    } else {
+        record     = old != nullptr ? *old : sem::OperatorSemantics{};
+        record.key = sem::OperatorKey::of(uri);
+    }
+    record.outsideRegionKernel = outside;
+    lock.unlock();
+    declareSemantics(uri, std::move(record));
+}
+
+void OperatorTable::declareOutsideRegionKernel(
+    std::string_view protocol, std::initializer_list<std::string_view> operators) {
+    for (const std::string_view name : operators) {
+        declareOutsideRegionKernel(std::string(protocol) + ":" + std::string(name));
+    }
 }
 
 void OperatorTable::declareFaults(std::string_view uri, std::vector<sem::FaultSpec> faults) {

@@ -1,0 +1,70 @@
+# the red baseline, read at 09678ed8e8fa on 2026-12-01 (whole layer, -Plan test/plans -Tier all -Backends all)
+# one row per red: plan/test, tier, owner, note. The owner is the area that answers for it, not a fix promise.
+# NOT comparable to 2026-11-30 daily-all: that table included perf/**, mm.gc_poison_sweep, probe.editview and
+# parse.frontend; this one reads test/plans only. The next comparison must use the same selection, or it cannot name a new red.
+# publish rule: a red may be published only when its row names an owner (D-1201-065 item 3).
+compile.diag_catalog/catalog.coverage_zero	slow	coordinator	taibi (the test surface)
+compile.diag_catalog/catalog.pinned_coverage	slow	coordinator	taibi (the test surface)
+compile.diag_fixes/fixes_apply	slow	coordinator	not looked at yet
+opt.progen/progen_check	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): trans.cpp/agree_with_fvm	slow	lane-kinds-oper	under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt.fvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt.jit	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt_twice.fvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt_twice.jit	slow	lane/fvm-value-return	taibi / under investigation
+opt.effects_kept/pass_written.inventory.nvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.rounds_warning/budget.spent_is_not_a_fixpoint	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): trans.print_determinism/gir_prints_one_hash	slow	lane-kinds-oper	under investigation
+linear.var_reference/var_pipelines	slow	lane-kinds-oper	not looked at yet
+consistency.runner/runner.backend_matrix	slow	lane-oper-shape-guard	not looked at yet
+# retired at 82380b14f2 (green there): opt.inline_use/inline_keeps_stdout.drop.nvm	slow	lane/fvm-value-return	taibi / under investigation
+modules.checkpoints/native_state_checkpoints	slow	unassigned (first item after the freeze)	not looked at yet
+modules.autodiff/grad_captured_var_written.macro.opt	slow	lane-arrangeable	SIGABRT; root cause bisected to b59dcd8fea (var-paths resource accounting)
+modules.onnx/resnetbn_train_step_export	slow	lane-block-hash	not looked at yet
+modules.onnx/pass_export_equals_export_model	slow	lane-block-hash	not looked at yet
+modules.onnx/ort_core_slice	slow	lane-block-hash	not looked at yet
+modules.onnx/export_loop_for	slow	lane-block-hash	not looked at yet
+linear.backend_differential/backend_differential.tree	slow	lane-kinds-oper	not looked at yet
+mm.capacity/capacity.fold_clone_limit	slow	unassigned (first item after the freeze)	same ground as capacity.fold_clone_limit
+modules.stdlib_registry/registry.signatures_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.result_types_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.parameter_types_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.docs_complete	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.migrations_stay_migrated	slow	lane-stdlib-reds	same ground as the five @example additions
+step_counts/step.count	slow	coordinator	step_counts pair: the guard stopped at eb20efab7b
+step_counts/step.elementwise	slow	coordinator	step_counts pair: behaviour changed 495676 -> 251199 bytes, needs a bisect
+tools.load_class/load_class.tree	slow	lane-oper-shape-guard	the tool chain
+tools.autodiff_migration_ledger/tools.autodiff_migration_ledger.ratchet	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): tools.selfchecks/selfchecks.merge_batch	slow	lane-oper-shape-guard	the tool chain
+tools.selfchecks/selfchecks.host_tokens	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): docs.links/docs.snippets_compile	slow	coordinator	the docs gates
+# retired at 82380b14f2 (green there): gate.plan_inventory/gate.plan_inventory	slow	coordinator	the gate side
+# retired at 82380b14f2 (green there): gate.case_ledger/gate.case_ledger	slow	coordinator	the gate side
+# retired at 82380b14f2 (green there): tools.plan_launch/plan_launch.probe_and_selection	slow	lane-oper-shape-guard	the tool chain
+gate.conformance/gate.conformance_matrix	slow	coordinator	the gate side
+# retired at 82380b14f2 (green there): docs.headers/docs.headers.canonical	slow	coordinator	the docs gates
+transforms/transpose_loop_escape.two_values_of_two_kinds.nvm	fast	coordinator	the fast-layer baseline red; in the 105/106 tables
+feat.tools.exit_reporting/runner.exit_reporting_names_the_signal	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): feat.tools.layer_accounting/runner.tier_declared_against_started	slow	lane-oper-shape-guard	the tool chain
+# 2026-12-01 08:4x 作废三行（在 09678ed8e8 上已绿，冻结夜重跑后重出）：docs.headers/docs.headers.canonical（a5916897de）、gate.plan_inventory/gate.plan_inventory（4b57aee19b + 060a048efa）、gate.case_ledger/gate.case_ledger（1bc59927bf）。
+# 2026-12-01 08:5x 再作废一行：docs.links/docs.snippets_compile —— 在 **82380b14f2** 上 `-Plan test/plans/feat/docs_links.plan.toml -Tier all` ⇒ `[PASS] docs.snippets_compile`、`[SUMMARY] total: 27, pass: 27, fail: 0`；`perf/docs_links -Tier all` ⇒ `1/1`。根因不是笔误：`b59dcd8fea` 之后顶层 `var` 是编译错误（`SemanticDiag::TopLevelVarMutable`），而语言参考还在教"顶层 `var` 是本模块资源"的计数器写法 ⇒ 三处（`05_modules` 规则句+示例、`07_statements` 散文）改成"顶层只有 `let`，`var` 是编译错误"，中英各一份；页外另改 `export` 列举里的 `var` 与作用域句。仍红（docs/gate 面）只有：gate.conformance/gate.conformance_matrix（cases.json 停在 11-15 的入口值约定，闸门整列失明）。
+# 2026-12-01 09:1x the whole-layer reading moved to 82380b14f2: 30 rows (2 new, 15 green, 0 renamed). Two rows below are the 2 new reds.
+consistency.attempt/attempt.translate.cpp	all	coordinator	expected output still says the graph form: 'Function(graph=risky, tupleSlots=0)' (pinned at test/plans/feat/consistency/attempt.plan.toml:468); 25cd1dd67c made the generated C++ print the function's signature instead, so the pin is stale -- being re-recorded
+mm.gc_poison_sweep/poison:consistency.attempt:attempt.translate.cpp	all	coordinator	the same example seen through gc_poison_sweep; goes green with the pin re-record above, not separately
+# --- read again on 2026-12-01 09:40 at abfd390a1e (whole layer, -Plan test/plans -Tier all -Backends all, build host) ---
+# [SUMMARY] total: 16281, pass: 16082, fail: 28, skip: 134, known failures: 37, killed by a signal: 2
+# provenance: tip fd150cbf3891b3e91362b0a35a7ad2ca68bfe484 | sha256 550f342219ee | tier all | jobs 8
+# (read at fd150cbf38; abfd390a1e differs from it only by documentation commits.)
+# The 30 rows above were verified name for name against their own tree (82380b14f2): same 30, no transcription error.
+# At this tree the whole layer is 28: 24 rows still red, 6 retired (below), 4 new (below). No row changed its name.
+# retired at abfd390a1e (green or known-failure there): gate.conformance/gate.conformance_matrix	slow	coordinator	now [PASS] 4.23 s
+# retired at abfd390a1e (now [KNOWN] xfail): modules.onnx/pass_export_equals_export_model	slow	lane/pass-as-function	the pass refuses the rewritten programs; tracked as known
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.signatures_match	slow	lane-stdlib-reds	[PASS] 497.47 ms
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.result_types_match	slow	lane-stdlib-reds	[PASS] 449.65 ms
+# retired at abfd390a1e (green there): modules.stdlib_registry/registry.parameter_types_match	slow	lane-stdlib-reds	[PASS] 453.68 ms
+# retired at abfd390a1e (green there): opt.effects_kept/pass_written.inventory.nvm	slow	lane-arrangeable	[PASS] 2.74 s
+docs.ai_reference/docs.ai_reference.current	slow	coordinator	a generated page is stale; regenerating it needs a tree with a built install (generator runs `camel inspect --ops`)
+mm.gc_poison_sweep/poison:modules.rules:rules.every_exported_rule_enters_the_check	slow	lane/block-hash	the bound is the work's own time, not a bound: used 312687 ms of CPU against a 1200000 ms timeout, below the 4x margin
+mm.gc_poison_sweep/poison:para.handoff:shapes.prl	slow	lane/prl-parallel	NOT a wording problem: prl reads a moved object under the poisoned GC (20 runs: 4 wrong values, 1 SIGSEGV rc=139; nvm 10/10 correct, prl unpoisoned 10/10 correct). Triaged 2026-12-01, not fixed; the freeze night must write it as a real defect with one slot.
+modules.stdlib_registry/registry.reference_is_generated	slow	coordinator	a generated page is stale: `docs/stdlib-reference.md is out of date: run node scripts/stdlib-reference.mjs --write`; regenerating needs a built install
+# Note: consistency.attempt/attempt.translate.cpp and its poison copy are still red here; lane/plan-inventory-gaps (feba36c82c) removes them, after which this layer reads 26. The freeze night must count on the freeze commit, not on this number.

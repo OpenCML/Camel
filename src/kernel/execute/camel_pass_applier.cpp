@@ -20,7 +20,6 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
-#include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/detail/camel_pass_tools.h"
 
@@ -85,8 +84,23 @@ class CamelPassApplier final : public GraphIRPass {
             context_->definitions()
                 .libraryFunction(module_, function_, problem, &where, nullptr, expected);
         if (!tool.has_value()) {
+            // The reason a person has to act on: the library's own sentence, and the position it
+            // carries. A refusal that names the package and the pass but not the line is a fine
+            // with no address. The range is the library's first error, so the position is the line
+            // that has to be fixed, not the line that called into it.
+            std::string reason = problem.empty()
+                                     ? std::string("the pass cannot be built for this program")
+                                     : problem;
             if (where.has_value()) {
-                problem += ": " + where->message;
+                reason += ": " + where->message;
+                if (const auto *range = std::get_if<camel::core::error::CharRange>(&where->range);
+                    range != nullptr && !where->path.empty()) {
+                    reason += std::format(
+                        " (at {}:{}:{})",
+                        where->path,
+                        range->start.line + 1,
+                        range->start.character + 1);
+                }
             }
             // The instance for this program's function cannot be built (its `when` refuses the
             // type, or its body is in error): the pass is not applicable, and the reason is the
@@ -94,8 +108,7 @@ class CamelPassApplier final : public GraphIRPass {
             failWithErrorValue(
                 camel::core::rtdata::makeError(
                     "PassNotApplicable",
-                    problem.empty() ? std::string("the pass cannot be built for this program")
-                                    : problem,
+                    reason,
                     "<" + module_ + "::" + function_ + ">"));
             return nullptr;
         }
@@ -156,11 +169,11 @@ class CamelPassApplier final : public GraphIRPass {
         // function value, is what `callGraph` is for.
         //
         // This frame holds a program and the slots a call hands back, so it opens the run they are
-        // only valid inside (graph_runtime_support.h, ProgramRunScope): the collector moves a
+        // only valid inside (camel/runtime/graph.h, ProgramRunScope): the collector moves a
         // program's static values when it collects, and a `slot_t` in a C++ local is not a root.
         // The reference executor opens its own run inside this one -- the window is the holder's,
         // and the back end that runs the graph is not this file's business.
-        camel::execute::ProgramRunScope runScope(*context_, tool->program);
+        camel::runtime::ProgramRunScope runScope(*context_, tool->program);
         const slot_t result = camel::execute::detail::graphCaller()(
             context_,
             tool->program,

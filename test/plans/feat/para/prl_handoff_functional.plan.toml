@@ -1,0 +1,90 @@
+tier = "fast"
+
+# The functional criteria of the `prl-handoff` item, each as a case the build machine can re-run:
+# four threads running the handoff shapes, a program whose parallelism nests three levels, and the
+# two collector stress runs that used to end in `double free`. The timing criteria of the same item
+# (`T_1/T_S`, `-t 4` faster than `-t 1`, `T_P`) are measured on the workstation and are not here:
+# this machine decides right and wrong, not fast and slow.
+
+[[tests]]
+name = "prl.four_threads_shapes"
+kind = "behavior"
+tier = "fast"
+desc = "The handoff shapes on four threads, with the run's own account of the handoff: `std::prl stats=true` writes one line `[prl] offered=<n> taken=<n> inlined=<n>`, and this entry requires `offered > 0` and `taken > 0` -- a run whose calls stayed with the thread that offered them exercises no handoff at all, and the line is the only place that says so. The output is the one every back end answers for the case."
+case = "../../../cases/para/handoff/shapes.cml"
+args = ["-t", "4", "${case}", "std::prl", "stats=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
+expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
+timeout_ms = 60000
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[prl\] offered=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
+const m = input.normalized.stderr.match(/\[prl\] offered=(\d+) taken=(\d+) inlined=(\d+)/)
+assert(m, `no [prl] stats line: ${input.normalized.stderr}`)
+const offered = Number(m[1]), taken = Number(m[2]), inlined = Number(m[3])
+assert(offered > 0, `offered=${offered}: no call of a hosted fragment was offered to a worker`)
+assert(taken > 0, `taken=${taken}: no worker took a call, so this run exercised no handoff`)
+assert(inlined === offered - taken, `inlined=${inlined} is not offered-taken=${offered - taken}`)
+}
+"""
+
+[[tests]]
+name = "prl.nested_depth_three"
+kind = "behavior"
+tier = "fast"
+desc = "Parallelism three levels deep: an element function of the outer `map` runs a `map` whose element functions run one more. A worker running an outer item offers middle items, which offer inner items, so three hosting levels stand at once. The total is a sum over the whole product of the three ranges and does not depend on which worker ran what; a deadlock ends in the runner's timeout, a lost or repeated item changes the number."
+case = "../../../cases/probe/prl/nested_three_deep.cml"
+args = ["-t", "4", "${case}", "${run_prl}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout = "nested total: 432\n"
+expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
+timeout_ms = 60000
+
+[[tests]]
+name = "prl.gc_stress_generational"
+kind = "behavior"
+tier = "fast"
+desc = "The generational collector with a verified minor collection at every safepoint, four workers on the handoff shapes. The run reports the collector gate's own counters (`std::prl gc_stats=1` writes `[taskflow] gc: ... gave_up=<n> ...`), and this entry requires `gave_up=0`: a gate that gave up means a thread was inside a collection for longer than the wait allows, which is how the collector starves under the handoff."
+case = "../../../cases/para/handoff/shapes.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
+expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
+timeout_ms = 120000
+verify_script = """
+({ input, assert }) => {
+const m = input.normalized.stderr.match(/\[taskflow\] gc:.*?gave_up=(\d+)/)
+assert(m, `no [taskflow] gc: line: ${input.normalized.stderr}`)
+assert(Number(m[1]) === 0, `gave_up=${m[1]}: the gate gave up on a collection`)
+}
+"""
+
+[[tests]]
+name = "prl.gc_stress_major"
+kind = "behavior"
+tier = "fast"
+desc = "The same with the default collector and a verified major collection at every safepoint, four workers: `gave_up=0` and the case's output."
+case = "../../../cases/para/handoff/shapes.cml"
+args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
+expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
+timeout_ms = 120000
+verify_script = """
+({ input, assert }) => {
+const m = input.normalized.stderr.match(/\[taskflow\] gc:.*?gave_up=(\d+)/)
+assert(m, `no [taskflow] gc: line: ${input.normalized.stderr}`)
+assert(Number(m[1]) === 0, `gave_up=${m[1]}: the gate gave up on a collection`)
+}
+"""

@@ -11,6 +11,11 @@
 # is what makes a widened run (`[tier] fast: 387 plan file(s)` for two small directories) readable as
 # widened rather than as the directories' own contents.
 #
+# A target that names nothing is not described and then sent: it is refused here, before the push,
+# with the path as the caller wrote it. The reading behind that is a batch that travelled to the
+# host, made a run directory under `.remote-runs`, synced the tree and only then heard the runner
+# refuse a path the file system on this side had already answered about.
+#
 #   pwsh -NoProfile -File internal/tools/camel-remote-targets.test.ps1
 #
 # Everything here is local: no host, no build, no checkout modified.
@@ -76,16 +81,30 @@ $line = Format-CamelPlanTargetLine -Targets $oneDir -Tier ''
 Check 'one directory is singular in the sentence and counts its own plans (3)' ($line -like '*you named 1 directory*' -and $line -like '*3 plan file(s)*' -and $line -like '*plans under it*') $line
 Check 'a named -Tier replaces the default in the sentence' ((Format-CamelPlanTargetLine -Targets $oneDir -Tier 'slow') -like '*tier slow*') (Format-CamelPlanTargetLine -Targets $oneDir -Tier 'slow')
 
-# --- 2. a plan file is not read at a layer -----------------------------------
+# --- 2. a plan file is read at the layer, like a directory --------------------
 $fileTarget = @(Resolve-CamelPlanTarget -Values @('test/plans/alpha/two.plan.toml') -Root $scratch)
 $line = Format-CamelPlanTargetLine -Targets $fileTarget -Tier 'slow'
 Check 'a plan file is one plan file' ($fileTarget.Count -eq 1 -and $fileTarget[0].Kind -eq 'file' -and $fileTarget[0].Plans -eq 1) "$($fileTarget[0].Kind):$($fileTarget[0].Plans)"
-Check 'and the sentence says it runs in full whatever -Tier says' ($line -like '*runs in full, whatever -Tier says*') $line
+Check 'and the sentence says it is read at the layer, like a directory' ($line -like '*is read at the layer too, as a directory is*') $line
 
-# --- 3. a path that names nothing --------------------------------------------
+# --- 3. a path that names nothing is refused here, not described and sent ----
+# The target is judged against this tree's own file system before the push: a path that names nothing
+# must never become a host run -- a transfer, a queue place, a build slot and a `.remote-runs`
+# directory all paid for a typo -- so it is refused with the caller's own spelling and a sentence
+# that says nothing left this side.
 $gone = @(Resolve-CamelPlanTarget -Values @('test/plans/nothing-here') -Root $scratch)
 $line = Format-CamelPlanTargetLine -Targets $gone -Tier ''
-Check 'a path that names nothing says so, and says the runner will refuse it' ($gone[0].Kind -eq 'missing' -and $line -like '*names nothing in this tree*') $line
+Check 'a path that names nothing is missing, and reaches no plan file' ($gone[0].Kind -eq 'missing' -and $gone[0].Plans -eq 0) "$($gone[0].Kind):$($gone[0].Plans)"
+Check 'its sentence says it names nothing in this tree' ($line -like '*names nothing in this tree*') $line
+$goneRefusal = @(Get-CamelPlanTargetRefusal -Targets $gone -Tier '')
+Check 'a missing target is refused' ($goneRefusal.Count -gt 0) ($goneRefusal -join ' / ')
+Check 'the refusal says `no such plan file:` and the path as typed' (@($goneRefusal | Where-Object { $_ -like '*no such plan file: test/plans/nothing-here*' }).Count -eq 1) ($goneRefusal -join ' / ')
+Check 'and says nothing was sent to the host on the same line' (@($goneRefusal | Where-Object { $_ -like '*no such plan file: test/plans/nothing-here;*' -and $_ -like '*nothing was sent to the host*' }).Count -eq 1) ($goneRefusal -join ' / ')
+Check 'and names what a -Plan target is, so the reader knows what to type' (@($goneRefusal | Where-Object { $_ -like '*a -Plan target is a plan file or a directory of plan files in this tree*' }).Count -eq 1) ($goneRefusal -join ' / ')
+Check 'two missed paths are two lines, each with its own spelling' (@(Get-CamelPlanTargetRefusal -Targets @(Resolve-CamelPlanTarget -Values @('test/plans/nothing-here', 'test/plans/gone-too') -Root $scratch) -Tier '').Count -eq 3) 'two refusals and the explaining line'
+Check 'a -Tier does not excuse a path that names nothing' ((@(Get-CamelPlanTargetRefusal -Targets $gone -Tier 'fast')).Count -gt 0) 'the layer is not the question a missing path asks'
+Check 'nor does -UpdateGolden' ((@(Get-CamelPlanTargetRefusal -Targets $gone -Tier '' -Golden)).Count -gt 0) 'a recording names the plans it rewrites, and a path that names nothing is not one'
+Check 'a plan file that exists is not refused' ((@(Get-CamelPlanTargetRefusal -Targets $fileTarget -Tier '')).Count -eq 0) 'the file target resolves'
 
 # --- 4. `all` and the plans root are the whole tree --------------------------
 $treeTargets = @(Resolve-CamelPlanTarget -Values @('all') -Root $scratch)

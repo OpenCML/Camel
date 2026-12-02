@@ -35,7 +35,7 @@ kind = "behavior"
 case = "../../../cases/opt/generic/control_chain.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["1", "2"]
+expect_stdout_matches = ["^1$", "^2$"]
 expect_stdout_not_contains = ["CONTROL topology"]
 timeout_ms = 10000
 

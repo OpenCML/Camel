@@ -1,5 +1,5 @@
 /**
- * Feature-sized Monte Carlo estimator: the same parallel map-reduce as monte_carlo_pi, with a
+ * Feature-sized Monte Carlo estimator: the same parallel `each`-reduce as monte_carlo_pi, with a
  * workload that fits a routine test budget (the full-size case lives in the perf plan).
  */
 
@@ -11,9 +11,8 @@ func main() sync {
     let total_samples = repeat * samples_per_worker
     let base_seed = 0
     
-    let total_hits = (0 .. repeat)->map<func (i: int) => int {
-        pi_hits(samples_per_worker, base_seed + i * 7919)
-    }>->reduce<func (acc: int, cur: int) => int {
+    let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, base_seed + i * 7919)
+    let total_hits = hits->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     let pi = 4.0 * float(total_hits) / float(total_samples)

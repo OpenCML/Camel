@@ -109,21 +109,20 @@ Value Builder::visitMatchCase(cst::MatchCase context) {
         }
         patterns.push_back(pattern);
     }
-    // The guard of the case, read once and shared by its arms as the body is: each arm builds
-    // its own copy of it, in the scope of that arm's pattern, so the names the pattern binds
-    // are the ones it reads (and one arm's guard never sees another arm's bindings).
-    node_ptr_t guardNode = nullptr;
-    if (const auto whenClause = context->get<cst::WhenClause>()) {
-        guardNode = any2node(visitExpr(whenClause->expr()));
-    }
+    // The guard of the case, built once per arm as the body is: each arm builds its own copy of
+    // it, in the scope of that arm's pattern, so the names the pattern binds are the ones it
+    // reads (and one arm's guard never sees another arm's bindings). One copy per arm is also
+    // what the tree asks for -- a node belongs to one parent (tree.h, `operator<<`) -- so an arm
+    // cannot hang the node its neighbour already hung.
+    const auto whenClause = context->get<cst::WhenClause>();
     std::vector<node_ptr_t> caseNodes;
     for (const node_ptr_t &pattern : patterns) {
         node_ptr_t caseNode = createNodeAs<MatchCaseLoad>();
         setNodeTokenRangeByContext(caseNode, context);
         node_ptr_t exprNode = any2node(visitBlockExpr(context->lastChild().node()));
         *caseNode << pattern << exprNode;
-        if (guardNode) {
-            *caseNode << guardNode;
+        if (whenClause) {
+            *caseNode << any2node(visitExpr(whenClause->expr()));
         }
         registerAstSemanticBundle(
             caseNode,
@@ -396,11 +395,14 @@ Value Builder::visitCtrlExpr(syn::Node context) {
             // one whose condition is true. Reading the name has no effect, so dropping the
             // read is not observable; a subject that is a call is kept in the general form
             // below, which evaluates it.
+            // The arm's body is taken out of the case it was built in rather than hung here a
+            // second time: the case is dropped in this form, and a node belongs to one parent
+            // (tree.h, `operator<<`).
             ctrlNode = createNodeAs<IfExprLoad>();
             setNodeTokenRangeByContext(ctrlNode, context);
             node_ptr_t condNode = createNodeAs<LiteralLoad>(Literal(LiteralType::Boolean, "true"));
             setNodeTokenRangeByContext(condNode, context);
-            node_ptr_t thenNode      = casesNode->at(0)->at(1);
+            node_ptr_t thenNode      = casesNode->at(0)->takeAt(1);
             node_ptr_t elseBlockNode = createNodeAs<OptionalLoad>("StmtBlock");
             setNodeTokenRangeByContext(elseBlockNode, wildcardCase->lastChild().node());
             *elseBlockNode << any2node(visitBlockExpr(wildcardCase->lastChild().node()));
@@ -1591,6 +1593,57 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
 }
 
 /*
+eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)? ;
+The children of the node are described at EachExprLoad. A body that is not written is the one
+loop variable read as a value, in a block of its own, as the body of `do x` would be.
+*/
+Value Builder::visitEachExpr(cst::EachExpr context) {
+    ENTER("EachExpr");
+    using camel::core::RepetitionForm;
+    const std::string word = context->firstToken().text();
+    const RepetitionForm form =
+        word == "find" ? RepetitionForm::Find
+                       : (word == "race" ? RepetitionForm::Race : RepetitionForm::Each);
+    std::vector<Reference> names;
+    node_ptr_t spaces = createNodeAs<RepeatedLoad>("Data");
+    setNodeTokenRangeByContext(spaces, context);
+    syn::Node lastName;
+    for (const auto clause : context->all<cst::EachFor>()) {
+        lastName = clause->get<cst::IdentDef>();
+        names.emplace_back(lastName->text());
+        *spaces << any2node(visitExpr(clause->expr()));
+    }
+    node_ptr_t eachNode = createNodeAs<EachExprLoad>(form, names);
+    setNodeTokenRangeByContext(eachNode, context);
+    *eachNode << spaces;
+    node_ptr_t condition = createNodeAs<OptionalLoad>("Data");
+    if (const auto clause = context->get<cst::EachIf>()) {
+        setNodeTokenRangeByContext(condition, clause);
+        *condition << any2node(visitExpr(clause->expr()));
+    }
+    *eachNode << condition;
+    if (context->tok(TK::KwDo)) {
+        *eachNode << any2node(visitBlockExpr(context->lastChild().node()));
+    } else {
+        // `do` left out: the value is the loop variable.
+        node_ptr_t value = createNodeAs<RefDataLoad>(names.front());
+        setNodeTokenRangeByContext(value, lastName);
+        node_ptr_t stmt = createNodeAs<ExprStmtLoad>();
+        setNodeTokenRangeByContext(stmt, lastName);
+        node_ptr_t block = createNodeAs<StmtBlockLoad>();
+        setNodeTokenRangeByContext(block, lastName);
+        node_ptr_t stmts = createNodeAs<RepeatedLoad>("Stmt");
+        setNodeTokenRangeByContext(stmts, lastName);
+        *stmt << value;
+        *stmts << stmt;
+        *block << stmts;
+        *eachNode << block;
+    }
+    LEAVE("EachExpr");
+    return eachNode;
+}
+
+/*
 editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock ;
 viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock ;
 The children of the node are described at BlockHeadLoad. The third child is the block the head
@@ -1667,19 +1720,23 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
         // would give the value of the block the head stands for and the hand-over written after it
         // would be a statement after a `return` -- refused, and the block would give the returned
         // expression instead of its function.
+        // The statements under this child are a copy of the body's, not the body's own nodes: the
+        // body keeps its own (child [1] is what the source wrote), and this child is the block the
+        // head stands for (child [2]). A node belongs to one parent (tree.h, `operator<<`), so the
+        // second child cannot hang what the first already hung.
         if (type == DataType::EditExpr) {
             node_ptr_t bodyBlock = createNodeAs<StmtBlockLoad>();
             setNodeTokenRangeByContext(bodyBlock, context);
             node_ptr_t bodyStmts = createNodeAs<RepeatedLoad>("Stmt");
             setNodeTokenRangeByContext(bodyStmts, context);
             for (const auto &stmt : *bodyNode->atAs<RepeatedLoad>(0)) {
-                *bodyStmts << stmt;
+                *bodyStmts << stmt->clone();
             }
             *bodyBlock << bodyStmts;
             *stmts << bodyBlock;
         } else {
             for (const auto &stmt : *bodyNode->atAs<RepeatedLoad>(0)) {
-                *stmts << stmt;
+                *stmts << stmt->clone();
             }
         }
         // An edit block's value is the function its commit gives, not the last expression its

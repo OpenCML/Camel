@@ -1,0 +1,13 @@
+/** The smallest graph `rewrite::extract` built a broken one on: two array materialisations in a
+ * `sync` block.
+ *
+ * `saturate` leaves both `map` results with more than one writing; the extraction then folds them
+ * away, and before the guard in `src/kernel/runtime/writings_extract.cpp` the fold handed the same
+ * chain place to one replacement twice, so the seal reported `sync chain forks at node 6 (kind 11)`
+ * and `node 6 (11): lies on a cycle of inputs`. Nothing here reads `a` or `b`: the shape is the
+ * materialisation in a block whose statements are one chain, not the use of the values.
+ */
+func main() sync {
+    var a: float[] = (0 .. 4)->map<func (i: int) => float { 1.0 }>
+    var b: float[] = (0 .. 4)->map<func (i: int) => float { 2.0 }>
+}

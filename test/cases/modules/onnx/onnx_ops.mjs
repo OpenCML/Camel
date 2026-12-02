@@ -109,3 +109,70 @@ export function readOnnxModel(path) {
     }
     return model
 }
+
+/// The numbers an int64 tensor holds. `int64_data` (field 7) is the packed varints of a type that
+/// has negatives, and each one travels as a ten-byte two's-complement varint, which is why the bits
+/// are widened to 64 before the sign is read; `raw_data` (field 9) is the same numbers as eight
+/// bytes each, little-endian, when the writer chose one buffer. Both readings are here because
+/// which one a model uses is the writer's choice, not the test's.
+const int64Values = (buf, f, packed) => {
+    const values = []
+    if (!packed) {
+        for (let pos = f.start; pos + 8 <= f.end; pos += 8) values.push(Number(buf.readBigInt64LE(pos)))
+        return values
+    }
+    let pos = f.start
+    while (pos < f.end) {
+        let bits = 0n
+        let shift = 0n
+        for (;;) {
+            const byte = buf[pos++]
+            bits |= BigInt(byte & 0x7f) << shift
+            if ((byte & 0x80) === 0) break
+            shift += 7n
+        }
+        values.push(Number(BigInt.asIntN(64, bits)))
+    }
+    return values
+}
+
+/// The graph's nodes with the names they take and give, and the int64 tensors they carry, keyed by
+/// the initializer's name: what a test needs to read the bounds a Slice was given (its starts, ends,
+/// axes and steps) or the axes a Squeeze was given, none of which `readOnnxModel`'s op list can
+/// answer. A bound that is not an initializer is a name the graph computes, which is how a test
+/// separates a number the model carries from one it works out.
+export function readOnnxNodes(path) {
+    const buf = fs.readFileSync(path)
+    const nodes = []
+    const int64s = {}
+    for (const f of fields(buf)) {
+        if (f.field !== 7 || f.wire !== 2) continue
+        for (const g of fields(buf, f.start, f.end)) {
+            if (g.wire !== 2) continue
+            if (g.field === 1) {
+                const inputs = []
+                const outputs = []
+                for (const i of fields(buf, g.start, g.end)) {
+                    if (i.wire !== 2) continue
+                    if (i.field === 1) inputs.push(text(buf, i))
+                    else if (i.field === 2) outputs.push(text(buf, i))
+                }
+                nodes.push({ op: firstString(buf, g, 4), inputs, outputs })
+            } else if (g.field === 5) {
+                const name = firstString(buf, g, 8)
+                // TensorProto.data_type is field 2 (field 1 is the dims), and it is read on its own
+                // pass because the order of a message's fields is the writer's. ONNX's INT64 is 7.
+                let type = 0
+                for (const t of fields(buf, g.start, g.end)) {
+                    if (t.field === 2 && t.wire === 0) type = Number(t.value)
+                }
+                if (type !== 7) continue
+                for (const t of fields(buf, g.start, g.end)) {
+                    if (t.field === 7 && t.wire === 2) int64s[name] = int64Values(buf, t, true)
+                    else if (t.field === 9 && t.wire === 2) int64s[name] = int64Values(buf, t, false)
+                }
+            }
+        }
+    }
+    return { nodes, int64s }
+}

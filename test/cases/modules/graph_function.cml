@@ -34,7 +34,7 @@ func main() spelling sync {
     nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
         replace(n, inputs(n)[0])
     }>
-    let g = commit::<(x: int) => int>(d) !! target
+    let g = commit::<(x: int) => int, (x: int) => int>(d) !! target
     println(adds(g))
     println(g(5))
     println(target(5))

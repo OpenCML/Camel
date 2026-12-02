@@ -189,6 +189,9 @@ class DefinitionStore {
         /// The library is not there (no file found for its name, or it is not written in
         /// Camel) rather than there and refused (its load or compile failed).
         bool absent = false;
+        /// The first error of a library that failed to compile, with its position: a refusal that
+        /// says only "the library does not compile" leaves the reader without the line to fix.
+        std::optional<camel::core::error::DiagLabel> errorLocation;
     };
     const LibraryEntry &importLibrary(const std::string &name);
 

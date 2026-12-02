@@ -1,7 +1,7 @@
 // A sequential driver that calls a parallel inner function at every step. The driver is a
-// tail-recursive loop of 40 steps; a step calls `inner_sum`, a `map` over 16 independent elements
+// tail-recursive loop of 40 steps; a step calls `inner_sum`, an `each` over 16 independent elements
 // (each a scalar recursion), and then does scalar work of its own through small helpers
-// (`churn`: 20000 iterations of `mix`). The driver and `inner_sum` have a `map` below them; `fib`,
+// (`churn`: 20000 iterations of `mix`). The driver and `inner_sum` have an `each` below them; `fib`,
 // `mix` and `churn` have nothing to run concurrently.
 
 func fib(n: int) => int {
@@ -17,9 +17,8 @@ func churn(i: int, n: int, acc: int) => int {
 }
 
 func inner_sum(seed: int) => int {
-    return (0 .. 16)->map<func (i: int) => int {
-        fib(18 + (seed + i) % 3)
-    }>->reduce<func (acc: int, cur: int) => int {
+    let parts = each for i in 0 .. 16 do fib(18 + (seed + i) % 3)
+    return parts->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
 }

@@ -16,6 +16,7 @@ namespace ctx = camel::core::context;
 struct CompileStrategy {
     bool enableTailCallDetection = true;
     bool enableInlineOperators   = false;
+    bool enableInlineArrayOperators = true;
 
     // optimization strategies to apply
     OptimizationStrategyCode optimizationStrategies = OptimizationStrategyCode::None;

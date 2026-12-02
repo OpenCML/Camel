@@ -10,9 +10,9 @@
  * is the same assignment either way -- what this case is about is where the conversion lands.
  */
 
-type Acc = { best: float?, count: int }
+import state
 
-var seen: float? = null
+type Acc = { best: float?, count: int }
 
 func main() sync {
     var best: float? = null
@@ -27,13 +27,14 @@ func main() sync {
     count = step
     println(best, acc.best, xs, count)
     
+    let seen = state::ref::<float?>(null)
     let note = func (v: float) => void sync {
-        seen = v
+        state::set(seen, v as float?)
     }
     note(4.5)
-    println(seen)
+    println(state::get(seen))
     [1.0, 2.0]->foreach<func (x: float) => void sync {
-        seen = x
+        state::set(seen, x as float?)
     }>
-    println(seen)
+    println(state::get(seen))
 }

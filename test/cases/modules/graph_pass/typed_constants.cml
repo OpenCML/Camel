@@ -48,7 +48,7 @@ export func make::<F>(p: F) => F! sync {
     let b = add_constant(g, true)
     let s = add_constant(g, 'h36b-typed')
     let junk = churn(100)
-    let next = commit::<F>(d) !! p
+    let next = commit::<F, F>(d) !! p
     let ns = allNodes(next)
     println(countInt(ns, 12345))
     println(countFloat(ns, 2.5))

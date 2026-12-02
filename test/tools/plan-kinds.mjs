@@ -36,10 +36,11 @@ export const MIRRORED_KINDS = ['feat', 'regress']
 /**
  * The kinds "the whole plan tree" leaves out -- no target, `all`, `test/plans` -- so that asking for
  * everything starts neither. A kind is read only when a target names it (`test/plans/perf`,
- * `--perf`, `test/plans/stress/mm/gc_soak.plan.toml`). `stress` is left out on every host; `perf` is
- * left out too, because the only reading of it is the workstation's measurement line, which names it.
+ * `--perf`). `perf` is left out because the only reading of it is the workstation's measurement
+ * line, which names it; `stress` is read, because a stress plan asks whether the answer is right, and
+ * that is the reading a build host judges.
  */
-export const WHOLE_TREE_EXCLUDED_KINDS = ['perf', 'stress']
+export const WHOLE_TREE_EXCLUDED_KINDS = ['perf']
 
 /** The id prefix a plan of a kind carries; feature plans keep their `<dir>.<stem>` ids unprefixed. */
 export const ID_PREFIX = { feat: '', regress: 'regress.', perf: 'perf.', stress: 'stress.' }

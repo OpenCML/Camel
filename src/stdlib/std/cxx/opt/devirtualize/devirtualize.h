@@ -9,7 +9,10 @@
 class DevirtualizeRewritePass : public RuntimeGraphRewritePass {
   public:
     explicit DevirtualizeRewritePass(
-        const camel::core::context::context_ptr_t &ctx, const GrowthBudget &growthBudget = {})
+        const camel::core::context::context_ptr_t &ctx,
+        // `GrowthBudget{}` spends nothing: a pass built without the pass arguments has no
+        // declaration behind it, so it has no budget either (config.h, GrowthBudget::nodes).
+        const GrowthBudget &growthBudget = {})
         : RuntimeGraphRewritePass(ctx), growthBudget_(growthBudget) {}
     ~DevirtualizeRewritePass() override = default;
 

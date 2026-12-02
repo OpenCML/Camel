@@ -33,6 +33,14 @@ import { isRedStatus } from './run-tests.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs');
 
+// This self-test builds its own repositories, its own integration tips and its own base commit, and
+// it asks `--changed` about those. A `CAMEL_TEST_BASE` present in the caller's environment -- a gate
+// that exported one, a lane mid-rebase -- is inherited by every child process below and makes
+// `--changed` answer about a tree these scratch repositories never had, so the run goes red for the
+// caller's environment instead of for the tool. Removed once, here, so what the children see is the
+// base this file makes.
+delete process.env.CAMEL_TEST_BASE;
+
 const checks = [];
 function check(name, holds, detail) {
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' });
@@ -369,6 +377,15 @@ write(
     'internal/reports/2026-01-02-promotion-3-reds.tsv',
     '# newest\nplan_a\tknown_red\nlegacy_red\ttest/plans/feat/compile.plan.toml\tfast\t\n',
 );
+// The daily table of the all-layer reading: the baseline of the slow layer. It is what a slow red
+// is compared with -- the promotion's table has no slow row at all -- and it makes no claim about
+// the fast layer.
+write(readMaker, 'internal/reports/2026-01-03-daily-all-abc123-reds.tsv', '# all layers\nplan_a\tslow_known\n');
+write(
+    readMaker,
+    'internal/reports/2026-01-03-daily-all-abc123.record.json',
+    JSON.stringify({ red_table: '2026-01-03-daily-all-abc123-reds.tsv', comparison: { with: '2026-01-01-daily-all-0000000-reds.tsv', comparable: true } }) + '\n',
+);
 write(readMaker, 'internal/reports/2026-01-02-promotion-3-reds-extra.tsv', 'plan_a\tnot_a_table\n');
 // Promotions 2 and 3 published develop; promotion 4 found new reds and did not, so its table (which
 // lists the reds it found, here every name the plan run reports) is not a baseline.
@@ -446,13 +463,76 @@ check(
 );
 const record = knownTip && fs.existsSync(path.join(common, 'camel-read', knownTip)) ? fs.readFileSync(path.join(common, 'camel-read', knownTip), 'utf8') : '';
 check(
-    'the reading record is written for the tip: scope, plans, back ends, red count, the newest table as baseline, new=0',
+    'the reading record is written for the tip: scope, plans, back ends, red count, both tables as baselines, both layers, new=0',
     record.includes('scope=selected\nplans=test/plans/smoke,test/plans/feat/compile\nbackends=fvm\n') &&
         record.includes('reds=2\n') &&
-        record.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') &&
-        record.includes('tier=fast\nnew=0\n'),
+        record.includes('baseline=2026-01-02-promotion-3-reds.tsv') &&
+        record.includes('2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n') &&
+        record.includes('tier=fast,slow\nnew=0\n'),
     record,
 );
+
+// A promotion that published and whose records are not landed yet: its red table is on its records
+// branch (`record/promotion-<n>-<sha>`) and nowhere else. The tables in the seat's own tree stop one
+// promotion short, so a batch that read only its tree would compare against the table before last: a
+// red the newest promotion already knows -- and listed -- would come back as new. The batch reads the
+// newest table where it is, and its answer says which table and where it came from.
+fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
+git(readMaker, ['checkout', '--quiet', '-B', 'record/promotion-5-abc123', readBase]);
+write(
+    readMaker,
+    'internal/reports/2026-01-04-promotion-5-reds.tsv',
+    '# newest: on the records branch, not on integration yet\nplan_a\tknown_red\nplan_a\tfrom_records_branch\n',
+);
+write(readMaker, 'internal/reports/2026-01-04-promotion-5.record.json', '{"promotion": 5, "pushed_develop_sha": "5555555555555555555555555555555555555555"}\n');
+commit(readMaker, 'promotion 5: the records, on their own branch');
+git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-5-abc123']);
+git(readMaker, ['checkout', '--quiet', 'lane/code']);
+git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-5-abc123:refs/remotes/origin/record/promotion-5-abc123']);
+const fromBranch = runRead(
+    [row('plan_a', 'known_red', 'fail'), row('plan_a', 'from_records_branch', 'fail'), row('plan_a', 'fine', 'pass')],
+    ['--base', readBase, '--no-fetch'],
+);
+const fromBranchTip = fromBranch.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const fromBranchRecord =
+    fromBranchTip && fs.existsSync(path.join(common, 'camel-read', fromBranchTip)) ? fs.readFileSync(path.join(common, 'camel-read', fromBranchTip), 'utf8') : '';
+check(
+    'a red the newest promotion already listed is not new when that promotion\'s records are still on their own branch: the newest table is compared against, and the answer names it and where it came from',
+    fromBranch.status === 0 &&
+        fromBranch.out.includes('fast red (baseline 2026-01-04-promotion-5-reds.tsv from record/promotion-5-abc123)') &&
+        fromBranchRecord.includes(
+            'baseline=2026-01-04-promotion-5-reds.tsv (from record/promotion-5-abc123) and 2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n',
+        ) &&
+        !fromBranch.out.includes('new red'),
+    `${fromBranch.out}${fromBranchRecord}`,
+);
+
+// The promotion the batch has just compared against is the newest one, not the one landed in its tree:
+// the branch is not merged, so the next run must not keep using it as the newest (the rest of this file
+// reads the tables its tree holds).
+git(readSeat, ['update-ref', '-d', 'refs/remotes/origin/record/promotion-5-abc123']);
+git(readMaker, ['push', '--quiet', 'origin', '--delete', 'record/promotion-5-abc123']);
+git(readMaker, ['branch', '--quiet', '-D', 'record/promotion-5-abc123']);
+
+// A records branch that names a newer promotion whose table cannot be read is not a table that is not
+// there: the newest comparison is unavailable, which is not "no new red" (a red the tool cannot place
+// must not pass). The tool stops and names the branch it could not read.
+fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
+git(readMaker, ['checkout', '--quiet', '-B', 'record/promotion-6-empty', readBase]);
+write(readMaker, 'internal/reports/2026-01-04-promotion-6-reds-extra.tsv', '# not a table name: the promotion names 6 and holds no table for it\nplan_a\tknown_red\n');
+commit(readMaker, 'promotion 6: a records branch with no table in it');
+git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-6-empty']);
+git(readMaker, ['checkout', '--quiet', 'lane/code']);
+git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-6-empty:refs/remotes/origin/record/promotion-6-empty']);
+const unreadable = runRead([row('plan_a', 'known_red', 'fail')], ['--base', readBase, '--no-fetch']);
+check(
+    'the newest promotion\'s table being unreadable stops the tool rather than being read as "no new red"',
+    unreadable.status === 2 && /the newest promotion's red table cannot be read/.test(unreadable.out) && /record\/promotion-6-empty/.test(unreadable.out),
+    unreadable.out,
+);
+git(readSeat, ['update-ref', '-d', 'refs/remotes/origin/record/promotion-6-empty']);
+git(readMaker, ['push', '--quiet', 'origin', '--delete', 'record/promotion-6-empty']);
+git(readMaker, ['branch', '--quiet', '-D', 'record/promotion-6-empty']);
 
 // One red the newest table does not list, and one that only the older table lists: both are new.
 // The tool pushes nothing, writes no record, prints each with its plan, and exits 5.
@@ -474,24 +554,36 @@ check(
     held.out,
 );
 
-// A plan file named as a target runs its slow cases too, and the table is measured on the fast tier:
-// a slow-tier red the table does not list is not compared, and a fast-tier one is.
+// A plan file named as a target runs its slow cases too. The reading asks for both layers, and each
+// red is compared with the table that measures its layer: the fast entries with the promotion's
+// table, the slow ones with the daily all-layer table, which is the only one with a slow row. A slow
+// red the daily table does not list is new -- the promotion's silence about it says nothing -- and a
+// slow red it lists is known.
 fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
 const slow = runRead(
     [row('plan_a', 'known_red', 'fail'), row('plan_a', 'slow_new', 'fail', 'slow'), row('plan_a', 'slow_ok', 'pass', 'slow')],
     ['--base', readBase, '--no-fetch'],
 );
-const slowTip = slow.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
-const slowRecord = slowTip && fs.existsSync(path.join(common, 'camel-read', slowTip)) ? fs.readFileSync(path.join(common, 'camel-read', slowTip), 'utf8') : '';
 check(
-    'a slow-tier red that the table does not list is not a new red: exit 0, and the record counts only the fast tier',
-    slow.status === 0 && !slow.out.includes('new red') && slowRecord.includes('reds=1\n') && slowRecord.includes('tier=fast\n'),
-    `${slow.out}${slowRecord}`,
+    'a slow-tier red the daily table does not list is new: exit 5, named, and no reading record',
+    slow.status === 5 && slow.out.includes('new red  plan_a  slow_new\n') && !fs.existsSync(path.join(common, 'camel-read')),
+    slow.out,
+);
+const slowKnown = runRead([row('plan_a', 'known_red', 'fail'), row('plan_a', 'slow_known', 'fail', 'slow')], ['--base', readBase, '--no-fetch']);
+const slowKnownTip = slowKnown.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const slowKnownRecord = slowKnownTip && fs.existsSync(path.join(common, 'camel-read', slowKnownTip)) ? fs.readFileSync(path.join(common, 'camel-read', slowKnownTip), 'utf8') : '';
+check(
+    'a slow-tier red the daily table lists is known: exit 0, and the record says both layers and both tables',
+    slowKnown.status === 0 &&
+        slowKnownRecord.includes('reds=2\n') &&
+        slowKnownRecord.includes('tier=fast,slow\n') &&
+        /^baseline=.*2026-01-02-promotion-3-reds\.tsv.*2026-01-03-daily-all-abc123-reds\.tsv \(comparable=true\)/m.test(slowKnownRecord),
+    `${slowKnown.out}${slowKnownRecord}`,
 );
 const mixed = runRead([row('plan_a', 'slow_new', 'fail', 'slow'), row('plan_a', 'fast_new', 'fail', 'fast')], ['--base', readBase, '--no-fetch']);
 check(
-    'a fast-tier red that the table does not list is new beside a slow one, and only it is named',
-    mixed.status === 5 && mixed.out.includes('new red  plan_a  fast_new\n') && !mixed.out.includes('slow_new'),
+    'a fast red and a slow red outside their own tables are both new, and both are named',
+    mixed.status === 5 && mixed.out.includes('new red  plan_a  fast_new\n') && mixed.out.includes('new red  plan_a  slow_new\n'),
     mixed.out,
 );
 // A red outside the table on a case whose plan declares it flaky is printed and recorded, and does
@@ -648,15 +740,28 @@ check(
 );
 
 // A page that arrives meanwhile and conflicts with the batch's own change to it is refused, not forced.
+// A batch of pages and records builds nothing and reads nothing, so nothing of the batch runs while it
+// runs: the arrival is pushed before the batch starts, the batch's push from the moved tip is refused,
+// and the re-merge it would need conflicts -- which is a refusal, not a force.
 laneFrom('lane/conflict', 'internal/contested.md', 'the batch side\n');
 const conflictBefore = remoteTip();
-const conflictArrive = runArrival('lane/conflict', 'internal/contested.md');
+const conflictArrival = spawnSync(process.execPath, [arrivalStub, readMaker, 'internal/contested.md'], { encoding: 'utf8', timeout: 60000 });
+const conflictPush = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/conflict=adds a unit; plan smoke green',
+        '--build', 'node -e 0', '--base', 'origin/integration', '--no-fetch', '--push',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+const conflictArrive = { status: conflictPush.status ?? -1, out: `${conflictPush.stdout ?? ''}${conflictPush.stderr ?? ''}` };
 check(
     'a page that arrives meanwhile and conflicts with the batch: the push is refused and nothing of the batch lands',
-    conflictArrive.status === 3 &&
+    conflictArrival.status === 0 &&
+        conflictArrive.status === 3 &&
         conflictArrive.out.includes('the batch does not merge onto') &&
         !git(readRemote, ['log', '--format=%s', `${conflictBefore}..integration`]).includes('lane/conflict'),
-    conflictArrive.out,
+    `${conflictArrival.stdout || ''}${conflictArrival.stderr || ''}\n${conflictArrive.stdout || ''}${conflictArrive.stderr || ''}`,
 );
 
 // A batch that changes cases and no path the build reads is read through the plans the selector maps
@@ -873,7 +978,7 @@ function sameRecord(sha, over = {}, built = true) {
         dirty: 0,
         plans: ['test/plans/smoke', 'test/plans/feat'],
         backends: ['fvm', 'nvm'],
-        tier: 'fast',
+        tier: 'fast,slow',
         total: 10,
         pass: 9,
         fail: 1,
@@ -921,7 +1026,9 @@ const sameRead = fs.existsSync(path.join(common, 'camel-read', sameRun.tip ?? 'n
 const sameBuilt = fs.existsSync(path.join(common, 'camel-built', sameRun.tip ?? 'none')) ? fs.readFileSync(path.join(common, 'camel-built', sameRun.tip), 'utf8') : '';
 check(
     'the build and reading records the hook asks for are written on the merge commit, naming where they came from',
-    sameRead.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') && sameRead.includes(`same-tree-as=${sameA}\n`) && sameRead.includes('new=0\n') && sameBuilt.includes(`carried-from=${sameA}\n`),
+    sameRead.includes(
+        'baseline=2026-01-02-promotion-3-reds.tsv (from the seat tree) and 2026-01-03-daily-all-abc123-reds.tsv (comparable=true)\n',
+    ) && sameRead.includes(`same-tree-as=${sameA}\n`) && sameRead.includes('new=0\n') && sameBuilt.includes(`carried-from=${sameA}\n`),
     `${sameRead}${sameBuilt}`,
 );
 
@@ -977,7 +1084,9 @@ check(
     const plans = ask('--changed', '--list');
     const backends = ask('--changed', '--list-backends');
     const lines = (text) => text.split(/\r?\n/).map((one) => one.trim()).filter(Boolean);
-    const wantPlans = lines(plans.stdout).filter((one) => !one.startsWith('[') && !one.startsWith('(no plan')).map((one) => path.relative(repo, one).replace(/\\/g, '/'));
+    // The selector's plans, and the AST record's plan when a .cml the record covers changed: the merge seat's own function.
+    const { selectedPlans } = await import('../../scripts/lib/merge-selection.mjs');
+    const wantPlans = selectedPlans(repo, git(repo, ['rev-parse', 'HEAD~1']));
     const wantBackends = lines(backends.stdout).filter((one) => !one.startsWith('['));
     const gotLines = lines(asMerge.stdout);
     const gotBackends = gotLines.filter((one) => one.startsWith('backends: ')).map((one) => one.slice('backends: '.length));
@@ -1075,6 +1184,106 @@ check(
     toolRun.status === 0 && toolRun.builds === 1 && toolRun.read && toolRun.out.includes('the difference reaches the cases or the tools (scripts/arrived-tool.mjs)'),
     toolRun.out,
 );
+
+// The AST record covers every `.cml` outside internal/, so a lane that only adds one under benchmarks/
+// changes what the cases read; a text file there, or a `.cml` under internal/, changes nothing a reading reads.
+{
+    const scope = await import('../../scripts/lib/reading-scope.mjs');
+    check(
+        'a .cml outside internal/ is in the AST record\'s scope wherever it lives; a .txt, internal/ and a skipped directory are not',
+        scope.inAstScope('benchmarks/rq3/x.cml') && scope.inAstScope('src/stdlib/std.cml') && !scope.inAstScope('benchmarks/x.txt') &&
+            !scope.inAstScope('internal/x.cml') && !scope.inAstScope('out/x.cml') && !scope.inAstScope('benchmarks/out_lr1/x.cml'),
+        '',
+    );
+    check(
+        'adding benchmarks/x.cml reaches the cases and is not a cheap arrival; benchmarks/x.txt and internal/x.cml reach nothing',
+        scope.reachesCases(['benchmarks/x.cml']) && scope.arrivalClass(['benchmarks/x.cml']) === 'read' &&
+            !scope.reachesCases(['benchmarks/x.txt']) && !scope.reachesCases(['internal/x.cml']) && scope.arrivalClass(['internal/x.cml']) === 'cheap',
+        `${scope.arrivalClass(['benchmarks/x.cml'])} ${scope.arrivalClass(['benchmarks/x.txt'])} ${scope.arrivalClass(['internal/x.cml'])}`,
+    );
+}
+function fileLane(name, rel, text = 'let x = 1\n') {
+    git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+    git(readMaker, ['checkout', '--quiet', '-B', name, 'origin/integration']);
+    write(readMaker, rel, text);
+    commit(readMaker, `add ${rel}`);
+    git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
+    git(readSeat, ['fetch', '--quiet', 'origin', `+${name}:${name}`]);
+    return git(readSeat, ['rev-parse', name]);
+}
+const astLane = fileLane('lane/ast-cml', 'benchmarks/rq3/x.cml');
+const astRun = runSame('lane/ast-cml', astLane);
+check(
+    'a lane that only adds benchmarks/x.cml is read (which plans is the selector\'s answer, held by selection-ast-scope.test.mjs)',
+    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed'),
+    `${astRun.out}${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}`,
+);
+const txtLane = fileLane('lane/ast-txt', 'benchmarks/rq3/x.txt');
+const txtRun = runSame('lane/ast-txt', txtLane);
+check(
+    'a lane that only adds benchmarks/x.txt is judged as before: no reading',
+    txtRun.status === 0 && !txtRun.read && txtRun.out.includes('not needed'),
+    txtRun.out,
+);
+const intLane = fileLane('lane/ast-internal', 'internal/notes/x.cml');
+const intRun = runSame('lane/ast-internal', intLane);
+check(
+    'a lane that only adds internal/x.cml is judged as before: no reading',
+    intRun.status === 0 && !intRun.read && intRun.out.includes('not needed'),
+    intRun.out,
+);
+// The ratchet on plan files is read as a delta: what the merged tree has that the batch's starting tip does
+// not. The stand-in check prints a finding for every plan file holding MISSING_KIND, in the real check's
+// --report-only format, and works on the checkout --root names.
+movedAfter(
+    'test/tools/check-plan-fields.mjs',
+    [
+        "import fs from 'node:fs';",
+        "import path from 'node:path';",
+        "const at = process.argv.indexOf('--root');",
+        "const root = at > 0 ? process.argv[at + 1] : process.cwd();",
+        'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));',
+        "const dir = path.join(root, 'test', 'plans');",
+        "const bad = fs.existsSync(dir) ? walk(dir).filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
+        "for (const file of bad.sort()) console.log('plan-field ' + path.relative(root, file).split(path.sep).join('/') + ':2 entry [<none>] kind-unread kind (no kind)');",
+        "console.log('plan-fields fields=31 findings=' + bad.length + ' mode=report');",
+        '',
+    ].join('\n'),
+);
+const badPlan = fileLane('lane/plan-bad', 'test/plans/probe/bad.plan.toml', 'name = "x"\nMISSING_KIND\n');
+const badBefore = remoteTip();
+const badRun = runSame('lane/plan-bad', badPlan);
+check(
+    'a batch that adds a finding the starting tip does not have (0 -> 1) is stopped before the push',
+    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check found 1 entry the batch adds') && badRun.out.includes('test/plans/probe/bad.plan.toml'),
+    badRun.out,
+);
+const goodPlan = fileLane('lane/plan-good', 'test/plans/probe/good.plan.toml', 'name = "x"\n');
+const goodRun = runSame('lane/plan-good', goodPlan);
+check('a batch that changes a plan and adds no finding goes through, with the delta read', goodRun.status === 0 && goodRun.out.includes('0 finding(s) the batch adds'), goodRun.out);
+
+// The tip carries two findings of its own (nobody's batch): a batch that changes another plan adds none.
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
+write(readMaker, 'test/plans/probe/old-one.plan.toml', 'name = "x"\nMISSING_KIND\n');
+write(readMaker, 'test/plans/probe/old-two.plan.toml', 'name = "x"\nMISSING_KIND\n');
+commit(readMaker, 'the tip carries two findings');
+git(readMaker, ['push', '--quiet', 'origin', 'integration']);
+const stillTwo = fileLane('lane/plan-two', 'test/plans/probe/other.plan.toml', 'name = "x"\n');
+const stillTwoRun = runSame('lane/plan-two', stillTwo);
+check('2 findings on the tip and 2 after the batch: not the batch\'s, it goes through', stillTwoRun.status === 0 && stillTwoRun.out.includes('0 finding(s) the batch adds'), stillTwoRun.out);
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'lane/plan-fix', 'origin/integration']);
+fs.rmSync(path.join(readMaker, 'test/plans/probe/old-one.plan.toml'));
+commit(readMaker, 'fix one of the findings');
+git(readMaker, ['push', '--quiet', '--force', 'origin', 'lane/plan-fix']);
+git(readSeat, ['fetch', '--quiet', 'origin', '+lane/plan-fix:lane/plan-fix']);
+const fixRun = runSame('lane/plan-fix', git(readSeat, ['rev-parse', 'lane/plan-fix']));
+check('2 findings on the tip and 1 after the batch fixes one: goes through', fixRun.status === 0 && fixRun.out.includes('0 finding(s) the batch adds'), fixRun.out);
+const worseLane = fileLane('lane/plan-worse', 'test/plans/probe/bad3.plan.toml', 'name = "x"\nMISSING_KIND\n');
+const worseBefore = remoteTip();
+const worseRun = runSame('lane/plan-worse', worseLane);
+check('1 finding on the tip and 2 after the batch: the one it adds stops it', worseRun.status === 2 && remoteTip() === worseBefore && worseRun.out.includes('found 1 entry the batch adds'), worseRun.out);
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
 const sameH = sameLane('lane/same-h');
@@ -1235,9 +1444,11 @@ const genTwo = generatedScenario('gen-two', (work) => {
     return ['lane/a', 'lane/b'];
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
-check('the file is regenerated once for the batch and its check runs once', genTwo.calls.join(',') === 'write,check', genTwo.calls.join(','));
+check('the file is checked, regenerated once for the batch, and checked again on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check,check', genTwo.calls.join(','));
 
-// Two listed files that one command writes and checks: the command runs once, not once per file.
+// Two listed files that one command writes and checks: the step walks the entries and runs that check
+// for each of them, and a current file is not rewritten, so the batch pays two checks and no write;
+// the gate before the push runs the same two checks again on the tree it sends.
 const genSharedBase = {
     ...generatedBase,
     'generated2.txt': 'second\n',
@@ -1259,7 +1470,7 @@ const genShared = addedScenario(
     genSharedBase,
 );
 const sharedCalls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
-check('files that share one command are regenerated and checked by it once', genShared.status === 0 && sharedCalls.join(',') === 'write,check', `${genShared.out}\n${sharedCalls.join(',')}`);
+check('files that share one command are each checked by it, and neither is rewritten', genShared.status === 0 && sharedCalls.join(',') === 'check,check,check,check', `${genShared.out}\n${sharedCalls.join(',')}`);
 const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
 check(
     'the tree holds the regenerated file, with both lanes sources',
@@ -1269,7 +1480,7 @@ check(
 check(
     'the regeneration is one merge commit with a Lane-Reading trailer',
     git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
-        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files regenerated on the merged tree' &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files checked and regenerated on the merged tree' &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() !== '',
     git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
 );
@@ -1379,6 +1590,109 @@ check(
     'a lane of only reports and records, with record-only commits, is merged as it is',
     noiseDocs.status === 0 && noiseDocs.out.includes('merged    1') && !noiseDocs.out.includes('change only generated files'),
     noiseDocs.out,
+);
+
+// --- the seat is read as a committed tree, or the batch does not start ------
+// A batch names a commit and reads that commit: a path no commit holds is read by the build and the
+// plan run while the push carries only the commits. The readings below are the guard's contract -- a
+// dirty seat stops it before the build and the list names every path, whatever kind of path it is; a
+// clean seat starts as before; and ignored build output is not a dirty seat.
+function guardScenario(tag, prepare) {
+    const dir = path.join(root, `guard-${tag}`);
+    const bare = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'maker');
+    const seatDir = path.join(dir, 'seat');
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', bare]);
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
+    identity(work);
+    git(work, ['remote', 'add', 'origin', bare]);
+    write(work, 'base.txt', 'base\n');
+    // The repository's own arrangement: the build and the test output are ignored, and they exist in
+    // the seat after a build whether or not anyone committed anything.
+    write(work, '.gitignore', 'out/\ntest/results/\n');
+    commit(work, 'integration tip');
+    const branches = prepare(work);
+    git(work, ['push', '--quiet', 'origin', '--all']);
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
+    identity(seatDir);
+    for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    return {
+        seat: seatDir,
+        run: () => {
+            fs.rmSync(buildLog, { force: true });
+            const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], {
+                encoding: 'utf8',
+            });
+            return {
+                status: result.status ?? -1,
+                out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+                builds: fs.existsSync(buildLog) ? fs.readFileSync(buildLog, 'utf8').split('\n').filter(Boolean).length : 0,
+            };
+        },
+    };
+}
+
+const guarded = guardScenario('seat', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+
+write(guarded.seat, 'uncommitted-note.txt', 'a note nobody committed\n');
+const dirtyUntracked = guarded.run();
+check(
+    'an untracked file stops the batch before the build, and the diagnosis names the file',
+    dirtyUntracked.status === 2 &&
+        dirtyUntracked.builds === 0 &&
+        dirtyUntracked.out.includes('reads only committed trees') &&
+        dirtyUntracked.out.includes('uncommitted-note.txt') &&
+        !dirtyUntracked.out.includes('merged    1'),
+    dirtyUntracked.out,
+);
+
+fs.rmSync(path.join(guarded.seat, 'uncommitted-note.txt'));
+fs.appendFileSync(path.join(guarded.seat, 'base.txt'), 'edited in the seat\n');
+const dirtyTracked = guarded.run();
+check(
+    'an edit to a tracked file stops it as well, with the file in the list and the reason stated',
+    dirtyTracked.status === 2 &&
+        dirtyTracked.builds === 0 &&
+        dirtyTracked.out.includes('reads only committed trees') &&
+        dirtyTracked.out.includes('base.txt'),
+    dirtyTracked.out,
+);
+git(guarded.seat, ['checkout', '--', 'base.txt']);
+
+// A record a seat holds but has not committed is the same kind of path: the batch reads the commit,
+// so the records a seat writes before a batch are committed first.
+write(guarded.seat, 'internal/work/item/history.md', 'a record written in the seat\n');
+const dirtyRecord = guarded.run();
+check(
+    'a record the seat has not committed stops it too, so the seat commits its records before a batch',
+    dirtyRecord.status === 2 &&
+        dirtyRecord.builds === 0 &&
+        dirtyRecord.out.includes('reads only committed trees') &&
+        dirtyRecord.out.includes('internal/work/item/history.md'),
+    dirtyRecord.out,
+);
+fs.rmSync(path.join(guarded.seat, 'internal'), { recursive: true, force: true });
+
+// The build's own output is not work: it exists after every build and the seat is still clean.
+write(guarded.seat, 'out/latest/build-info.json', '{}\n');
+write(guarded.seat, 'test/results/run/summary.json', '{}\n');
+const ignoredOnly = guarded.run();
+check(
+    'ignored build output is not a dirty seat: the batch starts and merges the lane',
+    ignoredOnly.status === 0 && ignoredOnly.out.includes('merged    1') && !ignoredOnly.out.includes('reads only committed trees'),
+    ignoredOnly.out,
+);
+
+const afterClean = guarded.run();
+check(
+    'with every path committed or gone, the seat reads as before',
+    afterClean.status === 0 && !afterClean.out.includes('reads only committed trees'),
+    afterClean.out,
 );
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });

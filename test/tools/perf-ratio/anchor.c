@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 /*
  * The anchor of the performance ratio gate: a small native program that never changes.
  *

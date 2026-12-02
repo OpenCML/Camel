@@ -157,7 +157,18 @@ function Invoke-PushHookProbe {
 # reads only the commits no remote holds, so a probe of a tree whose HEAD a remote already holds
 # gets the hook's own `nothing judged` line: the check was reached and said why it read nothing,
 # which is an answer, not a silence.
-$script:PushHookGuardReadingPattern = 'process traces in comments:|scanned \d+ files, \d+ comment lines|process-traces: .* adds no commit no remote holds; nothing judged'
+#
+# The hook has spelled that empty range two ways -- `adds no commit no remote holds` and, now that
+# it says which commits were looked at, `adds no non-merge commit no remote holds`. Both are the
+# same answer, so both are matched: a guard that pins one spelling of a sentence it does not own
+# turns a working hook into a silence, and the sentence that follows is about whether the hook ran
+# at all. What is matched is the shape (`adds no ... commit no remote holds; nothing judged`), not
+# the wording the hook happens to use this month.
+#
+# The trace check speaks about two things now: the comments the range adds and the messages of the
+# commits it carries, and a range whose only trace is in a message answers with the second line
+# alone. Both are that check's reading, so both count as the half of the hook that reads traces.
+$script:PushHookGuardReadingPattern = 'process traces in comments:|process traces in commit messages:|scanned \d+ files, \d+ comment lines|process-traces: .* adds no (non-merge )?commit no remote holds; nothing judged'
 $script:PushHookGuardLockPattern = 'pre-push: probe answered by scripts/hooks/pre-push'
 
 function Test-PushHookGuard {

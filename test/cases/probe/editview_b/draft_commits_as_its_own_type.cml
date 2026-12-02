@@ -9,7 +9,7 @@ func inc(x: int) => int {
 
 func edited(f: (x: int) => int) => ((x: int) => int)! {
     let d = open(f)
-    return commit(d)
+    return commit::<(x: int) => int, (x: int) => int>(d)
 }
 
 func main() => int sync {

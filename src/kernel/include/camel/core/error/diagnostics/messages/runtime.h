@@ -37,6 +37,8 @@ enum class RuntimeDiag : uint32_t {
     PassEffectContainment     = 0x0001AF,
     PassEffectBeyondType      = 0x0001B0,
     PassEffectOrder           = 0x0001B1,
+    DeclaredSignatureMismatch = 0x0001CA,
+    DeclaredEffectExceeded    = 0x0001CB,
     MacroEvaluationFailed     = 0x00000E,
     EntryArgumentMissing      = 0x000010,
     EntryArgumentInvalid      = 0x000011,
@@ -64,7 +66,8 @@ enum class RuntimeDiag : uint32_t {
     InvalidPassParameter = 0x000060,
     // A pass that does not know values with several writings was given a program that has them
     // (graph store design 3.7); an extraction before it fixes the pipeline.
-    PassNeedsExtraction = 0x000062,
+    PassNeedsExtraction           = 0x000062,
+    PassCalledFromInsideItsOwnRun = 0x000063,
     // A pass named as `<module>::<name>` whose module is there and compiles but provides no such
     // pass. The name is what is wrong, so the message names the module and the passes it
     // does provide and says nothing else; a module that declares the function without exporting
@@ -115,6 +118,13 @@ enum class RuntimeDiag : uint32_t {
     // never isolated by
     // `attempt` (`isIsolatableFault`: a defect of the compiler is not a fault of the program).
     NullSlotUnwrapped = 0x0001B2,
+    // A call of a `#jit` function reached `jit:exec` and the machine code for it is not there: the build
+    // has no code generator, the backend that met the call is not the fast VM, or the code generator
+    // refused this graph version. The refusal is the promise itself -- `#jit` is never replayed on the
+    // interpreter -- so it is a fault of the run, found where the operator runs, and it names what it
+    // could not compile: the function, and the operator when the back end named one (a refusal after the
+    // blocker scan names none, and the message says so rather than guessing one).
+    JitExecHasNoKernel = 0x0001B6,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

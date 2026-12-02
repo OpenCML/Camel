@@ -29,6 +29,10 @@
 //   /// @pure                      or  @effect <what the effect is>
 //   /// @fails <fault or error and when>          (required when the result is `T!`)
 //   /// @example <code>    // <result>
+//   /// @example-context <a line of the program, above the wrapper>   (optional; repeatable: the
+//   //      import of the rules the example puts in a rule set, a rule of the example's own)
+//   /// @example-clause <a clause of the function that carries the example>   (optional; the
+//   //      reading needs a capability -- `spelling` -- and a body has nowhere to write one)
 //   /// @example-fragment <why it is not a program of its own>   (optional; the example is then
 //   ///                                                          shown but not compiled)
 //   #op('protocol:operator')                       (only when the URI is not `<module>:<name>`;
@@ -340,6 +344,22 @@ const MODULES = [
         source: 'tiles.cml',
         declaration: true,
         computed: 'signatures/tiles.cml',
+    },
+    {
+        name: 'jit',
+        title: '`jit`: functions that run as machine code',
+        kind: 'cpp',
+        // `exec` (the operator a `#jit` call becomes) and `compile` (the pass) are declared in
+        // stdlib/jit.cml, and the declaration is the one source of the signature (design principles
+        // 6.4): the kernels, the executor and the pass live in src/stdlib/jit/, and the module keeps
+        // no signature file of its own -- a declaration cannot write a rest parameter with a type,
+        // so `exec` names one parameter and the kernel reads the arguments as the function's list.
+        // The C++ side registers the pass and no operator, and this entry is why it is not an
+        // operator module; `passes_only` holds it to the two things such a module must have (a
+        // `registerModulePass` under its own directory and a declaration of it in `jit.cml`).
+        source: 'jit.cml',
+        declaration: true,
+        passes_only: true,
     },
     {
         name: 'pyplot',
@@ -893,8 +913,10 @@ function readDeclarations(file, module, options = {}) {
                 fragments: [],
                 uri: `${module.name}:${dynamicMatch[1]}`,
             }
-            for (const text of doc) {
-                if (text.startsWith('@pure')) entry.purity = 'pure'
+            for (const text of tagBlocks(doc)) {
+                if (text.startsWith('@example-context')) (entry.contexts ||= []).push(text.slice('@example-context'.length).trim())
+                else if (text.startsWith('@example-clause')) (entry.clauses ||= []).push(text.slice('@example-clause'.length).trim())
+                else if (text.startsWith('@pure')) entry.purity = 'pure'
                 else if (text.startsWith('@effect')) {
                     entry.purity = 'effect'
                     entry.effect = text.slice('@effect'.length).trim()
@@ -931,8 +953,10 @@ function readDeclarations(file, module, options = {}) {
                 fragments: [],
                 uri: null,
             }
-            for (const text of doc) {
-                if (text.startsWith('@example-fragment')) entry.fragments.push(text.slice('@example-fragment'.length).trim())
+            for (const text of tagBlocks(doc)) {
+                if (text.startsWith('@example-context')) (entry.contexts ||= []).push(text.slice('@example-context'.length).trim())
+                else if (text.startsWith('@example-clause')) (entry.clauses ||= []).push(text.slice('@example-clause'.length).trim())
+                else if (text.startsWith('@example-fragment')) entry.fragments.push(text.slice('@example-fragment'.length).trim())
                 else if (text.startsWith('@example')) entry.examples.push(text.slice('@example'.length).trim())
                 else if (!text.startsWith('@')) entry.doc.push(text)
             }
@@ -1025,7 +1049,7 @@ function readDeclarations(file, module, options = {}) {
                 return one !== null && answer !== null && one[1] === answer[1]
             })()
             if (!relative.startsWith('stdlib/signatures/') && !declarationBody(after, lines, i) &&
-                passShaped && pendingUri === null &&
+                passShaped && pendingUri === null && !(options.registered?.get(module.name)?.has(name) ?? false) &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(after)) {
                 doc = []
                 withText = ''
@@ -1067,8 +1091,10 @@ native: !declarationBody(after, lines, i),
                 fragments: [],
                 uri: null,
             }
-            for (const text of doc) {
-                if (text.startsWith('@pure')) entry.purity = 'pure'
+            for (const text of tagBlocks(doc)) {
+                if (text.startsWith('@example-context')) (entry.contexts ||= []).push(text.slice('@example-context'.length).trim())
+                else if (text.startsWith('@example-clause')) (entry.clauses ||= []).push(text.slice('@example-clause'.length).trim())
+                else if (text.startsWith('@pure')) entry.purity = 'pure'
                 else if (text.startsWith('@effect')) {
                     entry.purity = 'effect'
                     entry.effect = text.slice('@effect'.length).trim()
@@ -1106,7 +1132,7 @@ native: !declarationBody(after, lines, i),
 // operator, the signature file that keeps the computed ones. The computed entries come first:
 // they are the module's entry points (`encode`, `decode_as`), and the rest follow in the order
 // of the declaration file.
-function parseDeclarations(module) {
+function parseDeclarations(module, options = {}) {
     const files = [sourceOf(module)]
     if (module.computed) {
         files.unshift(computedOf(module))
@@ -1115,7 +1141,7 @@ function parseDeclarations(module) {
     const sectionNotes = new Map()
     const sections = []
     for (const file of files) {
-        const part = readDeclarations(file, module)
+        const part = readDeclarations(file, module, options)
         for (const [name, notes] of part.sectionNotes) {
             // A section may be declared in both files (the computed file and the declarations):
             // the introduction is the one that has text, so a bare `// ---- name ----` used only to
@@ -1182,7 +1208,7 @@ function signatureText(entry) {
     return `${entry.name}: ${withPart}(${entry.norm.join(', ')}) => ${stated || (entry.inferred ? '?' : 'void')}${clause}`
 }
 
-function renderDoc() {
+function renderDoc(registered = new Map()) {
     const out = []
     out.push('# Standard Library Reference')
     out.push('')
@@ -1234,7 +1260,7 @@ out.push('Not in this reference: the profiler (`perf`).')
     out.push('|---|---|---|')
     const parsed = MODULES.filter((module) => pendingReason(module) === null).map((module) => ({
         module,
-        entries: parseDeclarations(module),
+        entries: parseDeclarations(module, { registered }),
     }))
     for (const { module, entries } of parsed) {
         const anchor = module.name === 'globals' ? 'built-in-functions' : module.name
@@ -1336,11 +1362,27 @@ out.push('Not in this reference: the profiler (`perf`).')
                     out.push(`- Failure: ${fails}.`)
                 }
                 for (const example of entry.examples) {
-                    const [code, result] = example.split(/\s{2,}\/\/\s*/)
-                    if (entry.fragments.length > 0) {
-                        out.push(result ? `- Example (a fragment, not compiled): \`${code}\` gives \`${result}\`` : `- Example (a fragment, not compiled): \`${code}\``)
+                    const code = [...(entry.contexts || []), exampleCode(example)].join('\n')
+                    const result = example
+                        .split('\n')
+                        .map((line) => /\s{2,}\/\/\s*(.*)$/.exec(line))
+                        .filter(Boolean)
+                        .map((match) => match[1])
+                        .pop()
+                    const label = entry.fragments.length > 0 ? 'Example (a fragment, not compiled)' : 'Example'
+                    // One line stays a code span; a program written over several lines is shown as a
+                    // block, because a code span cannot hold a line end without losing the shape.
+                    if (code.includes('\n')) {
+                        out.push(`- ${label}:`)
+                        out.push('')
+                        out.push('```camel')
+                        for (const line of code.split('\n')) out.push(line)
+                        out.push('```')
+                        if (result) out.push(`- Gives: \`${result}\``)
+                    } else if (result) {
+                        out.push(`- ${label}: \`${code}\` gives \`${result}\``)
                     } else {
-                        out.push(result ? `- Example: \`${code}\` gives \`${result}\`` : `- Example: \`${code}\``)
+                        out.push(`- ${label}: \`${code}\``)
                     }
                 }
                 for (const reason of entry.fragments) out.push(`- Why it is not compiled: ${reason}`)
@@ -1358,9 +1400,35 @@ const BUILTIN_TYPES = new Set([
     'Map', 'Set', 'Bytes', 'T', 'U', 'V', 'K', 'P', 'R', 'A', 'F',
 ])
 
-// The code an `@example` line shows, without the `// result` a page may append to it.
+// A tag takes the lines written under it: `/// @example let f = ...` followed by
+// `///     grad(f)` is one example written over two lines, and the indentation is what says so --
+// a line that starts a column is prose again, and the block ends at a blank line or the next tag.
+// A tag with nothing indented under it is the one-line form every tag had before, unchanged.
+function tagBlocks(doc) {
+    const blocks = []
+    let underTag = false
+    for (const text of doc) {
+        if (text.startsWith('@')) {
+            blocks.push(text)
+            underTag = /^@example(?:-fragment|-context)?\b/.test(text)
+        } else if (underTag && text.trim() !== '' && /^\s/.test(text)) {
+            blocks[blocks.length - 1] += '\n' + text.trimEnd()
+        } else {
+            blocks.push(text)
+            underTag = false
+        }
+    }
+    return blocks
+}
+
+// The code an `@example` shows, without the `// result` a page may append to it. The comment is
+// taken off every line, so the lines of a multi-line example survive it.
 function exampleCode(example) {
-    return example.split(/\s{2,}\/\/\s*/)[0].trim()
+    return example
+        .split('\n')
+        .map((line) => line.split(/\s{2,}\/\/\s*/)[0].trimEnd())
+        .join('\n')
+        .trim()
 }
 
 // The call of the entry's own name in an example, with the receiver of `->` and the text of the
@@ -1672,6 +1740,9 @@ async function valueImportsOf(module, entries, entry, code) {
 async function exampleSource(module, entries, entry, code, asStatement = false) {
     const names = [...new Set(entries.map((e) => e.name))]
     const lines = []
+    // The program-level lines the example needs and a body cannot carry: an import of the rule
+    // declarations it puts in a rule set, a rule of its own. They are the program's first lines.
+    for (const line of entry.contexts || []) lines.push(line)
     if (module.name !== 'globals') {
         lines.push(`import { ${names.join(', ')} } from ${module.name}`)
     }
@@ -1693,12 +1764,21 @@ async function exampleSource(module, entries, entry, code, asStatement = false) 
     // An example that returns an error value leaves a function declared to return a `T!`, so it
     // compiles in a fallible body.
     const fallible = /^return\s+error\(/.test(code.trim())
-    lines.push(`func __doc_example(${params}) => ${fallible ? 'int!' : 'void'} {`)
+    const clause = (entry.clauses || []).join(' ')
+    lines.push(`func __doc_example(${params}) => ${fallible ? 'int!' : 'void'}${clause ? ' ' + clause : ''} {`)
     // A call of a `void` function has no value to bind, so it is a statement, not an expression.
+    // An example is written as it stands, line for line: a body that declares the names it uses
+    // (`let f = ...` then `grad(f)`) is a program of its own, and the wrapper is what reads it
+    // whole rather than a single expression.
+    const body = code
+        .trim()
+        .split('\n')
+        .map((line) => `    ${line.trim()}`)
+        .join('\n')
     if (asStatement || entry.result === 'void' || STATEMENT_STARTS.test(code.trim())) {
-        lines.push(`    ${code.trim()}`)
+        lines.push(body)
     } else {
-        lines.push(`    let __doc_example = ${code.trim()}`)
+        lines.push(`    let __doc_example = ${body.trim()}`)
     }
     lines.push('}')
     lines.push('func main() => int sync { return 0 }')
@@ -1714,9 +1794,52 @@ async function exampleSource(module, entries, entry, code, asStatement = false) 
 //     `CAMEL_TEST_EXTRA_LIB_DIRS`, `:`-separated (the runner joins them the same way). Without it a
 //     reader who runs this script by hand gets "GLIBCXX_3.4.36 not found" from a binary that the
 //     gate runs without trouble, and learns to skip the check rather than to set the path.
+// The library every example is compiled against, copied once per run out of the install. The copy
+// is what makes the run a measurement: `scripts/collect-out.js` replaces `out/<tag>/stdlib` whole --
+// it removes the root and then copies the files back one by one -- so a run reading the install's own
+// path compiles against a library that can be half-written at that moment, and a module that loses a
+// name for the length of a copy turns every example that used it into "does not compile". The copy
+// is read by `CAMEL_STD_LIB`, the same way `test/tools/check-vjp-ruleset.mjs` pins a library of its
+// own; the bytes are the install's, so nothing about what is compiled changes.
+let libraryCopy = null
+
+function librarySnapshot(exe) {
+    if (libraryCopy !== null && libraryCopy.exe === exe) return libraryCopy
+    const installed = path.join(path.dirname(path.dirname(exe)), 'stdlib')
+    let root = null
+    if (fs.existsSync(installed)) {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-lib-'))
+        fs.cpSync(installed, root, { recursive: true })
+        process.once('exit', () => fs.rmSync(root, { recursive: true, force: true }))
+    }
+    libraryCopy = { exe, installed, root }
+    return libraryCopy
+}
+
+/**
+ * Whether a location the compiler printed is inside one of the two library roots: the copy this run
+ * reads, and the install path it was copied from. A diagnostic standing on either is a reading about
+ * the library and not about the example -- the program the example wrote is under the run's own
+ * temporary directory, never here.
+ */
+function inLibrary(location, cwd, copy) {
+    if (location === undefined || location === null) return false
+    const full = path.resolve(cwd, location)
+    for (const root of [copy.root, copy.installed]) {
+        if (!root) continue
+        const rel = path.relative(path.resolve(root), full)
+        if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return true
+    }
+    return false
+}
+
 function installEnvironment(exe) {
     const env = { ...process.env }
     env.CAMEL_HOME = path.dirname(path.dirname(exe))
+    // The copy, not the install: see `librarySnapshot` above. A missing `stdlib` beside the install
+    // leaves the variable unset rather than pointing at a directory that is not there.
+    const copy = librarySnapshot(exe)
+    if (copy.root !== null) env.CAMEL_STD_LIB = copy.root
     const extra = process.env.CAMEL_TEST_EXTRA_LIB_DIRS
     if (extra && process.platform !== 'win32') {
         const dirs = extra.split(':').filter(Boolean)
@@ -1740,6 +1863,27 @@ function runCamelCompile(file, cwd) {
         child.on('error', (error) => resolve({ ok: false, message: error.message }))
         child.on('close', (code) => {
             if (code === 0) return resolve({ ok: true })
+            // Where the compiler stood when it stopped. A diagnostic whose location is inside the
+            // library was read while the library was being replaced under the run -- the program the
+            // example wrote is a file of the run's own temporary directory, never one of the
+            // library's -- so it says nothing about the example and must not be filed as "the
+            // example does not compile". Both shapes of location are read: the `--> <file>:<line>:<col>`
+            // line of the text format, and the inline `<file>:<line>:<col>` a diagnostic carries in the
+            // one-line form, which may be prefixed by the module it was read in (`(rulesets.jvp)/…`,
+            // `(main)/tmp/…`).
+            const copy = librarySnapshot(exe)
+            const located = [...output.matchAll(/(?:^|[\s("'[{])((?:\([^)\r\n]*\))?[^\s()"'\]]+?):(\d+):(\d+)/g)].map((one) =>
+                one[1].replace(/^\([^)]*\)/, ''),
+            )
+            const elsewhere = located.find((one) => inLibrary(one, cwd, copy))
+            if (elsewhere !== undefined) {
+                const first = output.split(/\r?\n/).map((entry) => entry.trim()).find(Boolean) || `exit ${code}`
+                return resolve({
+                    ok: false,
+                    infrastructure: true,
+                    message: `the installed library changed under the run: ${elsewhere} was read while it was being replaced (${first.slice(0, 160)})`,
+                })
+            }
             const line = output
                 .split(/\r?\n/)
                 .map((entry) => entry.trim())
@@ -1768,12 +1912,23 @@ async function compileExample(job) {
         const bindings = bindArguments(entry, code).map((binding) => binding.name)
         fs.writeFileSync(file, await exampleSource(module, entries, entry, code))
         const result = await runCamelCompile(file, dir)
-        if (!result.ok && !STATEMENT_STARTS.test(code)) {
+        // A run that could not be read is not retried as a statement: the second compile would meet
+        // the same library and record a different answer for the same reason.
+        if (!result.ok && !result.infrastructure && !STATEMENT_STARTS.test(code)) {
             fs.writeFileSync(file, await exampleSource(module, entries, entry, code, true))
             const asStatement = await runCamelCompile(file, dir)
             if (asStatement.ok) return { ...job, ok: true, bindings }
         }
-        return { ...job, ok: result.ok, message: result.message, diagnostic: result.diagnostic, bindings }
+        // The state travels with the result: the calls above decide on it, and the report below reads
+        // it to keep an interrupted example out of the counts.
+        return {
+            ...job,
+            ok: result.ok,
+            infrastructure: result.infrastructure === true,
+            message: result.message,
+            diagnostic: result.diagnostic,
+            bindings,
+        }
     } finally {
         fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -1918,6 +2073,10 @@ function exampleStopClass(result) {
 // It needs a built compiler, like --verify-ops.
 async function verifyDocs() {
     const problems = []
+    // The examples the compiler could not be asked about because the library itself moved under the
+    // run (`runCamelCompile` reports those as `infrastructure`): kept apart from `problems`, because
+    // nothing about the documentation was measured for them.
+    const unread = []
     let checked = 0
     let fragments = 0
     // What happened to every example of every module, so that none of them is dropped: how many were
@@ -1971,7 +2130,10 @@ async function verifyDocs() {
         coverage.written += compiled.declared
         coverage.programs += compiled.results.length
         fragments += compiled.fragments.length
-        for (const result of compiled.results) tally(result)
+        for (const result of compiled.results) {
+            if (result.infrastructure) unread.push(result)
+            else tally(result)
+        }
         if (pending !== null) {
             // Not compiled as a problem -- the module is left out on purpose -- but compiled all the
             // same, because "the examples compile now" is the signal that the omission is over and
@@ -1991,6 +2153,9 @@ async function verifyDocs() {
         }
         problems.push(...docProblems(entries))
         for (const result of compiled.results) {
+            // A run the library interrupted was already put aside above; counting it here would
+            // report it as an example of this module and repeat the same line once per example.
+            if (result.infrastructure) continue
             checked++
             // A marked fragment that does not compile is what the marker is for: the run counts it
             // and the class table says why. An example the page presents as a program has to
@@ -2006,7 +2171,53 @@ async function verifyDocs() {
             }
         }
     }
+    // The examples the library interrupted: named once each, with the line that says what happened,
+    // and the run refuses to answer at all. The counts below would otherwise carry a library that was
+    // being replaced as if it were a property of the documentation, and "does not compile" is the
+    // wrong sentence for a program whose import was mid-copy. Exit 2 is this script's refusal (see
+    // `refuseInstallNotOfThisTree`): the measurement was not taken, so no verdict is reported.
+    if (unread.length > 0) {
+        for (const one of unread) {
+            console.log(`${one.file}:${one.line}: '${one.name}' was not read: ${one.message}`)
+        }
+        console.log(
+            `${unread.length} example(s) could not be read: the installed library was being replaced while ` +
+                'the run compiled them -- the examples do not compile is not what this run measured',
+        )
+        process.exit(2)
+    }
     return { problems, checked, fragments, coverage }
+}
+
+// `--only`: compile one example and show the whole of it -- the file, the member, the program the
+// wrapper writes around it, and the compiler's line. "example problem(s) between the run and the
+// script's records" says that an example entered or left; this says what it needs. It reads one
+// module (the one the member names), so a question about a single example costs a module.
+async function verifyOnly(spec) {
+    const wanted = spec.replace(/\\/g, '/')
+    for (const module of MODULES) {
+        const entries = parseDeclarations(module)
+        const relative = entries.length > 0 ? entries[0].file : null
+        if (relative === null || !(relative === wanted.split('#')[0] || relative.endsWith('/' + wanted.split('#')[0]))) continue
+        const compiled = await compileExamples(module, entries)
+        const hit = compiled.results.find(
+            (one) => one.member === wanted || one.member.endsWith('/' + wanted),
+        )
+        if (!hit) {
+            console.log(`no example named ${spec} in ${relative}`)
+            process.exit(2)
+        }
+        const source = await exampleSource(module, entries, hit.entry, hit.code)
+        console.log(`${hit.file}:${hit.line}: '${hit.name}' (${hit.member})${hit.fragment ? ', marked a fragment' : ''}`)
+        console.log('---- the program the wrapper writes ----')
+        console.log(source)
+        console.log('---- what the compiler answered ----')
+        console.log(hit.ok ? 'it compiles' : hit.message)
+        if (hit.bindings && hit.bindings.length > 0) console.log(`bound: ${hit.bindings.join(', ')}`)
+        process.exit(hit.ok ? 0 : 1)
+    }
+    console.log(`no module reads ${spec}`)
+    process.exit(2)
 }
 
 // The Camel a doc example compiles as: the entry inside `main`, with the module's names in
@@ -2017,9 +2228,15 @@ async function verifyDocs() {
 // ---- checking against the registered operators --------------------------------------------
 
 // The install a run measures: `--camel <path>` on the command line, else this tree's `out/latest`.
-// The stamp check runs once per process, the first time a mode actually needs the compiler, so
-// `--write` / `--verify-doc` / `--audit` -- which read the tree only -- need no install at all, and
-// a mode that compiles pays for one `build-info.js check` rather than one per example.
+// The stamp check runs once per process, the first time a mode actually needs the compiler, so a mode
+// that compiles pays for one `build-info.js check` rather than one per example.
+//
+// The operator lists come from the compiler, not from the tree: `--write` and `--verify-doc` render
+// the page through `registeredOperators()`, which asks the installed `camel --verify-ops` what this
+// tree registers, and `--verify-docs` compiles the examples it documents. Every mode therefore needs
+// this tree's install (or `--camel <path>` pointing at one); none of them reads the tree alone, which
+// is why a seat that does not build cannot run the page's check and the merge step that needs it runs
+// on the build host.
 let installChecked = false
 
 function thisTreeCamel(why) {
@@ -2031,6 +2248,17 @@ function thisTreeCamel(why) {
     return exe
 }
 
+// The registered operators grouped by module. One `camel inspect --ops` answers every module, so the
+// caller reads it once and hands the table down: a declaration whose name the module registers as an
+// operator is not the pass the same shape also describes, and the page must print it either way.
+function registeredByModule(operators) {
+    const table = new Map()
+    for (const op of operators) {
+        if (!table.has(op.module)) table.set(op.module, new Set())
+        table.get(op.module).add(op.name)
+    }
+    return table
+}
 function registeredOperators() {
     const exe = thisTreeCamel('--verify-ops')
     const run = spawnSync(exe, ['inspect', '--ops', PROBE], {
@@ -3034,6 +3262,8 @@ const EXCEPTIONS = {
                 'the rule writes `(x: T, ...rest)`, a pack with no type, so no position maps to the declaration',
             'println (:io/println)#parameter':
                 'the rule writes `(x: T, ...rest)`, a pack with no type, so no position maps to the declaration',
+            'inline (graph:inline)#parameter':
+                'the rule writes `(at: Node, fn: G, ...args) => Node uses var at`, a pack with no type, so no position maps to the declaration',
         },
         'function-typed parameter': {
             'attempt (:mark/attempt)#parameter':
@@ -3108,20 +3338,6 @@ const EXAMPLE_STOPS = {
     // is missing, so a member that enters this list says which example stopped and why, and one that
     // leaves says which example the marker no longer excuses.
     'a semantic error': {
-        'src/stdlib/state.cml#set#1':
-            'the example writes through `r`, a handle the surrounding program holds: an example program has no box to write',
-        'src/stdlib/state.cml#update#1':
-            'the example updates through `r`, a handle the surrounding program holds: an example program has no box to update',
-        'src/stdlib/graph.cml#constant#1':
-            '`n` is a node of the surrounding pass, and no example program has one',
-        'src/stdlib/graph.cml#name#1':
-            'the example reads the name of a graph, and reading it is a capability a declaration writes in its clause; an example program is a body with no declaration to write it in (design principles 9.5)',
-        'src/stdlib/graph.cml#origin#1':
-            'the example reads the origin of `n`, which is a node of the surrounding pass, and the reading needs the `spelling` capability no example program can declare (design principles 9.5)',
-        'src/stdlib/graph.cml#show#1':
-            'the example prints a node, which is its spelling: the reading needs the `spelling` capability, and an example program is a body with no declaration to write it in (design principles 9.5)',
-        'src/stdlib/graph.cml#creation_id#1':
-            'the example reads the creation number of a handle, which is its spelling: the reading needs the `spelling` capability, and an example program is a body with no declaration to write it in (design principles 9.5)',
         'src/stdlib/prelude.cml#len#3':
             'the `Bytes` overload\'s example builds its value with `encode(\'h€\')`, which is `bytes`\'s name',
         'src/stdlib/prelude.cml#slice#3':
@@ -3130,34 +3346,12 @@ const EXAMPLE_STOPS = {
             'the last operand is the stream a tee reads, and no example program has one',
         'src/stdlib/python.cml#call#1':
             'the callable is a Python object from `attr`, and `sqrt` is a name the surrounding program binds',
-        'src/stdlib/rewrite.cml#explain#1':
-            'a run and two of its values come from the caller, and `a` is one of those values',
-        'src/stdlib/rewrite.cml#explain_all#1':
-            'a run comes from the caller, and `r` is it',
-        'src/stdlib/rewrite.cml#extract#1':
-            'the cost function comes from `rules`, and `rules::nodes` is not a name the page binds',
-        'src/stdlib/rewrite.cml#rewrite#1':
-            'a rule set comes from the caller, and `rules` is it',
-        'src/stdlib/rewrite.cml#run#1':
-            'a rule set comes from the caller, and `rules` is it',
-        'src/stdlib/rewrite.cml#saturate#1':
-            'a rule set comes from the caller, and `rules` is it',
-        'src/stdlib/rewrite.cml#why_not#1':
-            'a run, a rule and a value come from the caller, and `target` is one of them',
-        'src/stdlib/vjp.cml#grad#1':
-            '`grad` is generic in the function it takes (`F`), so the checker can write no value for the parameter: the function whose first `with` parameter is differentiated is a declaration in the surrounding program',
-        'src/stdlib/autodiff/signatures/autodiff.cml#grad#1':
-            '`loss` must have a `with` parameter for its gradient to exist, and only a declaration in the surrounding program gives it one',
-        'src/stdlib/autodiff/signatures/autodiff.cml#grad#2':
-            'the function must return a pair whose first element is the loss, which only a declaration in the surrounding program writes',
-        'src/stdlib/autodiff/signatures/autodiff.cml#with_grad#1':
-            '`loss` must have a `with` parameter for its gradient to exist, and only a declaration in the surrounding program gives it one',
-        'src/stdlib/autodiff/signatures/autodiff.cml#with_grad#2':
-            'the function must return a pair whose first element is the loss, which only a declaration in the surrounding program writes',
-        'src/stdlib/transforms/signatures/transforms.cml#first_with_as_param#1':
-            'the example reinterprets a function that has a `with` parameter, and a `with` list is written on a declaration: no lambda this page can write inline has one',
-        'src/stdlib/onnx.cml#save#1':
-            'the example names `fn` and `example`, values the surrounding program holds: neither is a parameter of `save`, so an example program has nothing to bind them to, and the marker cannot say which name it needs',
+        'src/stdlib/hot.cml#read_profile#1':
+            'the example writes `empty` for the error it expects, and `empty` comes from `stream`, which this module does not import',
+        'src/stdlib/hot.cml#is_hot#1':
+            'the example passes `empty` as the profile, and `empty` comes from `stream`, which this module does not import',
+        'src/stdlib/hot.cml#optimize_hot#1':
+            'the example passes `empty` as the profile, and `empty` comes from `stream`, which this module does not import',
         },
     // `an internal error` is gone. The class held the examples that reached the
     // compiler with a function-typed parameter bound by name: `split`'s own example, which kept a
@@ -3513,14 +3707,14 @@ function verifyOps() {
         const ops = allOps.filter((op) => !op.name.includes('::'))
         if (allOps.length === 0) {
             // A module whose only native kernels are private exports no operator to verify.
-            if (!parseDeclarations(module).some((e) => !e.value && e.native)) continue
+            if (!parseDeclarations(module, { registered: registeredByModule(allOps) }).some((e) => !e.value && e.native)) continue
             problems.push(`${file}: the module '${registeredName}' registers no operator (is it imported by ${path.relative(REPO_ROOT, PROBE)}?)`)
             continue
         }
         // Values are not operators: inspect --ops does not list them. Only the body-less
         // declarations are verified, whichever language the module is written in: a function
         // with a body is a Camel function, not an operator.
-        const entries = parseDeclarations(module).filter(
+        const entries = parseDeclarations(module, { registered: registeredByModule(allOps) }).filter(
             (e) => !e.value && e.native,
         )
         // The same module's private operators: a kernel an `#impl` function runs is declared
@@ -3940,12 +4134,16 @@ function verifyMatchType(declarationFile, probeFile) {
 // ---- main -----------------------------------------------------------------------------------
 
 const USAGE =
-    'usage: node scripts/stdlib-reference.mjs --write | --verify-doc | --verify-ops | --verify-docs | --audit | --verify-match-type <declarations> <probes> [--compile] [--camel <path>]'
+    'usage: node scripts/stdlib-reference.mjs --write | --verify-doc | --verify-ops | --verify-docs | --audit | --verify-match-type <declarations> <probes> [--compile] [--camel <path>] [--only <file#name#k>]'
 
 // `--camel <path>` names the install a mode that needs a compiler measures; it is taken out of the
 // arguments here so the mode stays the first word that is not a flag.
 const argv = process.argv.slice(2)
 const flags = []
+// `--only <file#name#k>` names one example -- the member `EXAMPLE_STOPS` uses -- and prints the
+// program the wrapper makes of it plus what the compiler answered. A diagnosis mode: it settles what
+// one entry needs without reading a four-hundred-line run.
+let onlySpec = null
 for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--camel') {
         if (i + 1 >= argv.length) {
@@ -3956,12 +4154,22 @@ for (let i = 0; i < argv.length; i++) {
         camelPath = path.resolve(argv[++i])
     } else if (argv[i].startsWith('--camel=')) {
         camelPath = path.resolve(argv[i].slice('--camel='.length))
+    } else if (argv[i] === '--only') {
+        if (i + 1 >= argv.length) {
+            console.log('--only needs an example: <file#name#k>')
+            console.log(USAGE)
+            process.exit(2)
+        }
+        onlySpec = argv[++i]
+    } else if (argv[i].startsWith('--only=')) {
+        onlySpec = argv[i].slice('--only='.length)
     } else {
         flags.push(argv[i])
     }
 }
 
 const mode = flags[0] || '--verify-doc'
+const only = onlySpec
 const bodyProblems = signatureBodyProblems()
 if (bodyProblems.length > 0) {
     for (const problem of bodyProblems) console.log(problem)
@@ -3970,7 +4178,7 @@ if (bodyProblems.length > 0) {
 }
 if (mode === '--write' || mode === '--verify-doc') {
     announcePending()
-    const text = renderDoc()
+    const text = renderDoc(registeredByModule(registeredOperators()))
     const rendered = (text.match(/^#### /gm) || []).length
     if (rendered === 0) {
         console.log('the reference would have no entry: MODULES and the declarations it reads produced nothing')
@@ -4089,6 +4297,9 @@ if (mode === '--write' || mode === '--verify-doc') {
     }
     console.log(`the module table matches the library: ${MODULES.length} entry(ies), ${unread.length} file(s) it does not read`)
 } else if (mode === '--verify-docs') {
+    if (only !== null) {
+        await verifyOnly(only)
+    }
     announcePending()
     const { problems, checked, fragments, coverage } = await verifyDocs()
     for (const problem of problems) console.log(problem)
@@ -4264,4 +4475,3 @@ if (mode === '--write' || mode === '--verify-doc') {
     console.log(USAGE)
     process.exit(2)
 }
-

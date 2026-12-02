@@ -99,7 +99,7 @@ func outlined() => int spelling sync {
     // in this draft's program, which the handle does not name).
     let callReads = len(inputs(made))
     let callIsCall = isCall(made)
-    let edited = commit::<(x: int) => int>(d) !! subject
+    let edited = commit::<(n: int) => int, (n: int) => int>(d) !! subject
     let after = graphs_of(edited)
     let newId = idNotIn(after, before, 0)
     println(`[outline] graphs=${len(before)}->${len(after)} new_id=${newId} in_committed=${holdsId(after, newId, 0)} group=${groupText}`)
@@ -121,7 +121,7 @@ func outlined() => int spelling sync {
 func control() => int spelling sync {
     let before = graphs_of(subject)
     let d = open(subject)
-    let edited = commit::<(x: int) => int>(d) !! subject
+    let edited = commit::<(n: int) => int, (n: int) => int>(d) !! subject
     let after = graphs_of(edited)
     let newId = idNotIn(after, before, 0)
     println(`[control] graphs=${len(before)}->${len(after)} new_id=${newId}`)

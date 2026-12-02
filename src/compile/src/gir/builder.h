@@ -198,6 +198,9 @@ class Builder {
             std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>> rules;
         };
         std::vector<NativeOperators> nativeOperators;
+        // The position of each name's group in `nativeOperators`, so a declaration finds the
+        // group of its name without reading every group.
+        std::unordered_map<std::string, size_t> nativeOperatorIndex;
         // The groups those declarations make, by name: the ones the module exports and the
         // private ones, which only its own bodies call. A module's
         // private operator is not an entity of the module.
@@ -226,7 +229,6 @@ class Builder {
         std::set<std::string> operatorOnlyNames;
         // What the link step reports per module, collected while its bodies are built.
         std::vector<compile_graph_ptr_t> builtBodies;
-        std::vector<PendingIgnoredWrite> pendingIgnoredWrites;
         // The names the module's source declares anywhere: a function or a type declared, and the
         // NREF that binds a name in any body (`let`, `var`, a parameter). Read once, on the first
         // name the declaration-site check cannot resolve (resolveGenericTemplateNames); the module
@@ -293,6 +295,22 @@ class Builder {
     };
     std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>
         nativeRuleConditions_;
+    // The rules of the built-in operator groups the prelude's declarations claim, by group name and
+    // then by URI: a group is read from the built-in module once, however many of its rules the
+    // prelude declares.
+    std::unordered_map<
+        std::string,
+        std::unordered_map<std::string, std::vector<camel::core::type::resolver_ptr_t>>>
+        builtinRulesByName_;
+    // What a declaration's condition answered for one set of type arguments, while declarations
+    // are compared with the others of their name (declareNativeOperator): a condition is asked
+    // once per type, however many declarations of its name it is held against. Keyed by the
+    // condition node, the module it is read in and the bindings; only answers are kept, so a
+    // condition that throws is asked again.
+    std::map<
+        std::tuple<const void *, const ModuleUnit *, camel::core::type::type_bindings_t>,
+        WhenResult>
+        declaredWhenAnswers_;
     // generic instance of one, a lambda at the top level): the root graph lists as its own
     // functions only the entry module's, so that what the program does not use of the
     // modules it imports is not part of it.
@@ -883,6 +901,13 @@ class Builder {
     void linkCaptureSites();
     // The decorated form of each function declared with decorators, by its own graph.
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
+    // The closure each fault-isolation value wraps (`attempt(f)`), by the graph that value's
+    // signature belongs to. The transform's own body is the marked call of that closure, and the
+    // closure reaches it through a capture port -- a value the walk cannot follow back to a
+    // function -- so the graph's reach is measured from the closure's own body instead
+    // (`footprintOf` reads this first; the signature is still the measurement, never a written
+    // set).
+    std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> faultIsolationBodies_;
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
     std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
@@ -1621,16 +1646,6 @@ class Builder {
         node_handle_t origin;
         bool written = false;
     };
-    // A write of captured variables outside a sync block, reported once every body
-    // is built: while a recursive function's body is open its writes are only an upper bound.
-    struct PendingIgnoredWrite {
-        std::vector<DraftGraphBuilder *> graphs;
-        std::vector<node_handle_t> variables;
-        camel::source::origin_id_t origin;
-        std::string subject;
-        std::string verb;
-    };
-    // (ModuleUnit::pendingIgnoredWrites.)
     // Dropped effects (design principles 3.1): outside a sync block an effectful expression
     // whose result nothing uses is not connected to the graph's exit and does not run. That
     // is legal; the builder warns about it. Graphs whose exit depends on an effect, and the
@@ -1664,6 +1679,19 @@ class Builder {
     // wrote `uses`/`pure` keeps the clause (its contract with its callers), and one that wrote no
     // clause carries what its body was measured to reach (design principles 3.3).
     std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
+    // The bodies whose measurement is running right now, with the least fixed point's value so far
+    // (design principles 3.3: a body's reach is measured on the calls' strongly connected
+    // components as a least fixed point). A call to a body that is still being written is a call
+    // inside the cycle that body closes, so it reads the value here -- bottom to begin with, which
+    // is the fixed point's start -- rather than the unknown a call with no measurement reads. That
+    // unknown made a pure recursive function's footprint unnameable (`anyOf`: `eachRoundsConflict`
+    // then names the fallback `unnamed`), which is a fact about a cycle, not a resource.
+    mutable std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+        inProgressReach_;
+    // Whether the measurement just taken read a body that was still open, so it is a provisional
+    // value of a cycle rather than the settled one: the settle (`measureInferredResources`)
+    // publishes that body's set, and this measurement does not promise it on the signature.
+    mutable bool measuredThroughOpenCallee_ = false;
     // The signature a declared function's values are made from, by the graph whose body was
     // declared for it: the one place a conflict between two occurrences of a type variable is
     // resolved back to a declaration, to report it there and to read the settled set from
@@ -1736,6 +1764,10 @@ class Builder {
         ~ExpectedValueScope() { current = outer; }
     };
     std::unordered_map<node_handle_t, camel::core::type::type_vec_t> explicitOperatorTypes_;
+    // The DREFs that are an edit block's commit (the graph's construction mark, `setBlockCommit`):
+    // their call resolution states both type arguments itself -- the function the draft was opened
+    // on (`Draft<F>`'s `F`) and the type the block declares -- so no name is read there.
+    std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
     // The templates of functions written in place (anonymousTemplateOf): nothing else owns
     // them.
@@ -2928,8 +2960,6 @@ class Builder {
     // the access node of the part of a call that wrote it; nullptr when the write produced no
     // value of its own, and the read is ordered after the write with a control input instead.
     node_handle_t valueVersionOf(node_handle_t variable);
-    // Reports the writes of captured variables that turned out to be real.
-    void reportIgnoredCapturedWrites();
     // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
     // state-only, a call of a function whose clause names a resource or whose exit depends on one,
     // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):
@@ -3070,6 +3100,19 @@ class Builder {
         draft_node_ref_t id, const camel::core::sem::ResourceBinding &where,
         camel::core::sem::ElementShape shape) const;
     void readUnknownValue(BodyReach &walk) const;
+    // Merges the measured reach of a closure the program writes where an operator takes it into a
+    // body's own reach: what the operator runs is what that body reaches, so the ambient, class,
+    // allocation, external and spelling parts of the measurement are the caller's too. Nothing is
+    // placed: a reach is merged where it was measured, not moved onto an operand, which is why the
+    // closure's parameters and captures are not read here (`readFunctionOperandReach` reads a
+    // closure with no parameters only; that is this round's scope, not the rule's shape -- a
+    // closure that takes parameters says its footprint at each call site, and that instantiation is
+    // not measured yet). The measurement is the one `footprintOf` takes from the
+    // closure's own statements -- a signature is what a body was measured to reach, never the other
+    // way round.
+    void mergeKnownClosureReach(
+        BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
+        const std::vector<std::string> &handleKeys) const;
     bool reachOfOper(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;
@@ -3569,17 +3612,34 @@ class Builder {
     bool eachRoundsConflict(
         DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
         std::string *reason) const;
-    /// The LOOP a comprehension falls back to when its rounds conflict: it collects the rounds'
-    /// values in the rounds' order, the shape `values.cml`'s non-conflicting entries keep and the
-    /// one a `for` with `xs->append<v>` has (design principles 3.10, 4.2). The EACH draft is given
-    /// up first -- its regions end and the nodes the arms made are erased -- because a region's
-    /// kind cannot change once it is made. `reason` is the criterion `eachRoundsConflict` named;
-    /// the LOOP carries it as `fallback.reason` (a symbol), so a reader of the graph can tell a
-    /// fallback apart from a loop the program wrote and say which criterion made it one.
+    /// The LOOP a repetition falls back to when its rounds conflict: the EACH draft is given up
+    /// (its regions end and the nodes the arms made are erased, because a region's kind cannot
+    /// change once it is made) and the rounds run in the rounds' order, in the shape the join asks
+    /// for. `collect` and `keep` collect the rounds' values into an array -- the shape
+    /// `values.cml`'s non-conflicting entries keep, the one a `for` with `xs->append<v>` has
+    /// (design principles 3.10, 4.2). `find` and `race` keep one round's result in a `T?` and stop
+    /// at the first round that gave one: `if c then v else state` with `while state is null`, so
+    /// the rounds after the hit are not started at all -- which is what a `find` is even when the
+    /// rounds are not ordered (`docs/design/repetition`), and the round an ordered `race` meets
+    /// first. A range's space is materialized as the array it stands for (`to_array`, the
+    /// prelude's declaration): the EACH form computes a round's element from the two bounds and
+    /// the round's number, and a LOOP has no such round. `reason` is the criterion
+    /// `eachRoundsConflict` named; the LOOP carries it as `fallback.reason` (a symbol), so a reader
+    /// of the graph can tell a fallback apart from a loop the program wrote and say which
+    /// criterion made it one.
     node_handle_t buildCollectedLoop(
-        const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-        const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
-        const std::string &reason);
+        const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
+        Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+        std::vector<draft_node_ref_t> &made, const std::string &reason);
+    /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
+    /// and the bracket comprehension collect by position (or keep, when a condition tells the
+    /// rounds apart); `find` stops at the first round whose condition holds and `race` at the
+    /// fastest round, and both take one round's result, so their value is a `T?` (W8).
+    struct EachCombiner {
+        runtime::EachJoin join;
+        bool unordered; ///< the program declared that the rounds have no order
+    };
+    EachCombiner eachJoinOf(const GCT::node_ptr_t &gct);
     /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the
     /// rounds are the pulls of the stream's step function, so the loop is the `while` the graph
     /// already has, whose state is the pull together with the state the program wrote. `sequence`
@@ -3726,6 +3786,12 @@ class Builder {
     void setArmResult(ArmBuild &arm, node_handle_t result);
     /// The arm enters the form `target` at its end (the `CAST` is part of the arm).
     void coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_ptr_t &origin);
+    /// Gives arm `arm` the tuple its JOIN carries when the branch carries several declarations: the
+    /// components in the join's order, filled in the arm's own region (the tuple is the arm's
+    /// result, not a node of the branch's region).
+    node_handle_t branchArmTuple(
+        const arm_ptr_t &arm, Type *tupleType, const std::vector<node_handle_t> &components,
+        const GCT::node_ptr_t &origin);
     /// Whether the branch `gct` stands where nothing takes its value: the statement whose value
     /// its block drops (visitExecNode), or a position written `void` (the value of a `return` in
     /// a function that returns nothing, the tail of such a body). A `let` without a type has no
@@ -3743,15 +3809,13 @@ class Builder {
     /// The tail every statement whose parts are regions shares (a branch, a loop): running the
     /// parts is like entering an arm, so the statement uses every variable they used and writes
     /// those they wrote. `mergeArmVariables` puts that on `node`, the node the statement's value
-    /// is; the parts' callees become callees of the arm the statement is in; a write by one of
-    /// those callees to a variable it captured is reported, and `subject` and `verb` are how that
-    /// report names the statement and the write; and the statement takes its one place in the
-    /// block's chain, which enters `chainEntry` and continues from `chainExit`. `versionOf` is the
-    /// variable whose version `node` becomes, when there is one (a branch: what its JOIN joins).
+    /// is; the parts' callees become callees of the arm the statement is in; and the statement
+    /// takes its one place in the block's chain, which enters `chainEntry` and continues from
+    /// `chainExit`. `versionOf` is the variable whose version `node` becomes, when there is one (a
+    /// branch: what its JOIN joins).
     void attachRegionStatement(
         node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-        node_handle_t chainEntry, node_handle_t chainExit, const std::string &subject,
-        const char *verb, node_handle_t versionOf = nullptr);
+        node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf = nullptr);
     /// The names of a block that is not a graph (an arm).
     void enterBlockScope();
     void leaveBlockScope();
@@ -4299,13 +4363,7 @@ class Builder {
     /// that it can fail.
     node_handle_t refineExtentNodeOf(
         node_handle_t value, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
-    /// A copy written as the operator it is (`copy::<T>` of the prelude): an OPER node whose one
-    /// written type argument is the type copied and whose one ordinary operand is the value, which
-    /// is the whole of what a copy is about -- nothing about it configures the call. Where no
-    /// declaration answers, the call is still written, by its URI (`:op/copy`), which no name in
-    /// scope can shadow. The caller registers the origin, as it does today: what a copy of a
-    /// constant says about where it came from is the constant's own answer.
-    node_handle_t copyNodeOf(node_handle_t value, camel::core::type::Type *type);
+
     /// A construction written as the operator it is (`fill::<T, ...F>` of the prelude): an OPER
     /// node whose ordinary operands are the template the compiler made and then the values, in
     /// component order. Nothing about a construction configures the call -- `with` is what says

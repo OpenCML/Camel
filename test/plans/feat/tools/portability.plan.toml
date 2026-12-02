@@ -22,6 +22,21 @@ expect_stdout_contains = ["every standard header used is reached through its inc
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# The list of C++ source roots every scanning script reads (scripts/lib/source-roots.mjs): a directory
+# under src/ or test/passes/ that holds C++ files and that no root owns, or a root that is no longer in
+# the tree, fails here instead of making the scripts scan fewer files while they report green.
+[[tests]]
+name = "portability.source_roots"
+desc = "Every directory holding C++ files under src/ and test/passes/ is owned by exactly one source root, and every root is in the tree."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lib/source-roots.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["is owned by exactly one"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # The source tree is not an install. A `.cmo` is a module binary and a `.so` / `.dll` /
 # `.pdb` / `.o` is a linker output: both belong in `build/` or `out/<tag>/`, and the module loader
 # finds modules beside the executable and under `CAMEL_HOME`, so nothing has to be written next to

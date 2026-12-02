@@ -92,13 +92,16 @@ class SsaEnv {
         std::vector<decl_key_t> order_;
     };
 
-    /// What a branch's JOIN carries: the declaration its arms wrote, the type every arm hands it
-    /// in, and the value each arm hands it -- the value the declaration had before the branch for
-    /// an arm that wrote nothing -- in the join's order.
+    /// What a branch's JOIN carries: the declarations its arms wrote, the type every arm hands each
+    /// of them in, and the value each arm hands it -- the value the declaration had before the
+    /// branch for an arm that wrote nothing -- in the join's order. One declaration is the common
+    /// case and reaches the join as one value; two or more reach it as a tuple of one value slot,
+    /// which is how a loop with several states already hands its round to the next head.
     struct BranchCarry {
-        std::string name;
-        Type *type = nullptr;
-        std::vector<node_handle_t> values;
+        std::vector<std::string> names;
+        std::vector<Type *> types;
+        /// `values[arm][i]`: the value arm `arm` hands the join for `names[i]`.
+        std::vector<std::vector<node_handle_t>> values;
     };
 
     /// How the graph builder asks what a value's type is. The environment holds values, not types
@@ -141,6 +144,12 @@ class SsaEnv {
     /// one's values are the ones the joins hand an arm that wrote nothing).
     void beginBranch();
     void endBranch();
+    /// An arm begins: the value a declaration has now is the value the arm reads, and every write
+    /// the arm makes is undone when it ends. An arm is a region, and what it does to a name that
+    /// outlives it is the JOIN's business, not the next arm's: a sibling arm reads the value the
+    /// branch was entered with, not the one the arm before it left.
+    void beginArm();
+    void endArm();
     /// What the branch whose arms these are carries: the one declaration they wrote, at the type
     /// they all hand it in. Null when nothing is carried -- no arm wrote, more than one declaration
     /// was written, a declaration was written whose value before the branch is unknown, or the
@@ -184,6 +193,23 @@ class SsaEnv {
     /// first arm writes it: the write has already replaced the binding by the time the join is
     /// built, so the value it has to hand the arm that wrote nothing can only be taken here.
     std::unordered_map<decl_key_t, node_handle_t> before_;
+    /// The arms being built, innermost last. A write made inside one is the arm's own: the value
+    /// the declaration had when the arm was entered is kept here, and put back when the arm ends.
+    /// One frame per arm, each remembering the values its own arms did not see replaced.
+    struct ArmScope {
+        /// One write the arm made, and the value the binding it wrote had: the scope it wrote and
+        /// the name in it, so the value goes back where it was replaced.
+        struct Saved {
+            node_scope_ptr_t scope;
+            std::string name;
+            node_handle_t value = nullptr;
+        };
+        std::vector<Saved> saved;
+        /// The declarations this arm has already saved a value for: the first write is the one
+        /// whose value before it is the arm's entry value.
+        std::unordered_map<decl_key_t, bool> seen;
+    };
+    std::vector<ArmScope> arms_;
     decl_key_t nextKey_ = 1;
     int branchDepth_    = 0;
     std::unordered_map<node_handle_t, camel::source::origin_id_t> writes_;

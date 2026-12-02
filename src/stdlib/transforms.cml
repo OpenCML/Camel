@@ -27,4 +27,5 @@ import { is_function } from types
 /// graph is the transform's own (a member of one draft group), not the function's.
 ///
 ///     camel f.cml transforms::reinterp std::nvm
+/// @example reinterp(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
 export func reinterp::<F>(f: F) => F! when is_function::<F>()

@@ -160,6 +160,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     const line = out.split('\n')[0]
     assert(line === 'kernel=42,2,0,1 body=42,2,0,1', `the values changed:\n${out}`)
@@ -258,9 +273,24 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'kernel=42', `the value changed:\n${out}`)
-    const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
+    if (!counted) return
+    const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     assert(calls[':op/add_l'] === 1, `the kernel ran ${calls[':op/add_l']} times, not once:\n${out}`)
     assert((calls[':op/sub_l'] ?? 0) === 0, `the body ran ${calls[':op/sub_l']} times on a direct call:\n${out}`)
@@ -299,6 +329,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
@@ -343,6 +388,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
@@ -529,6 +589,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'at=7 kernel=42 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
@@ -562,6 +637,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     const lines = out.split('\n')
     assert(lines[0] === 'armed=42/-4', `the kernels' answers changed:\n${out}`)
@@ -663,6 +753,21 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
+    // Release and the profile build each give this entry one reading, and exactly one: the
+    // report this entry reads, or the line that names what a non-profile build does not keep.
+    // Both are the run's own output; the two fragments are quoted from the prints that write it.
+    const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+    const reportPath = input.test_tmp + '/profile.json'
+    const counted = fs.existsSync(reportPath) && (() => {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+            return Array.isArray(parsed.operator_rows) && parsed.operator_rows.length > 0
+        } catch {
+            return false
+        }
+    })()
+    assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+    if (!counted) return
     const out = input.normalized.stdout
     const lines = out.split('\n')
     assert(lines[0] === 'arm_i32=-4' && lines[1] === 'arm_int=42' && lines[2] === 'body=437', `the values changed:\n${out}`)

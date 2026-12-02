@@ -86,11 +86,13 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import {
     Children,
@@ -203,6 +205,55 @@ function localSettings(repo) {
     }
 }
 
+/**
+ * The tree a publish runs in: the one the job was started with, else the settings' `mergeWorktree` --
+ * the one worktree the pre-push hook allows to push `develop` -- else a tree of the promotion's own
+ * under the state directory. `publish` and the start-time check both ask this one function, so a
+ * pre-check cannot pass on a tree the publish would then refuse.
+ */
+function publishTreeOf(flagsOrConfig, repo, dir) {
+    let tree = flagsOrConfig.publishWorktree || flagsOrConfig['publish-worktree'] || null
+    if (!tree) tree = localSettings(repo).mergeWorktree
+    if (Array.isArray(tree)) tree = tree[0]
+    if (typeof tree === 'string' && tree.includes(';')) tree = tree.split(';')[0]
+    if (!tree || tree.startsWith('<')) tree = path.join(path.dirname(path.dirname(dir)), 'publish-tree')
+    return tree
+}
+
+/**
+ * Why `tree` cannot take a publish right now, or null when it can.
+ *
+ * The answer is wanted *before* the layer runs, so that a tree which cannot take the publish costs a
+ * second instead of a measured layer. A lane that checks this tree out leaves its work in it, and the
+ * publish then refuses: it commits the records in that tree, and it checks the measured commit out
+ * there, so the tree has to be a worktree of its own, empty of work and standing on no branch. The
+ * settings' `mergeWorktree` names it, and it sits in the same directory as the pool's slots:
+ *  - absent, or not yet a worktree: the publish makes it, so that is not a refusal;
+ *  - a main checkout: its HEAD is a person's, and the publish would move it;
+ *  - not clean: the publish commits records in that tree, and it would commit somebody's work too;
+ *  - on a branch: a branch there is a lane's, and the publish tree is not lent to a lane.
+ */
+function publishTreeRefusal(tree) {
+    if (!fs.existsSync(tree)) return null
+    if (!fs.existsSync(path.join(tree, '.git'))) {
+        return `the publish tree ${tree} exists but is not a git worktree, so a publish cannot run in it`
+    }
+    if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
+        return `the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`
+    }
+    const status = git(tree, ['status', '--porcelain'], { allowFailure: true })
+    if (status === null) return `the publish tree ${tree} could not be read`
+    if (status !== '') {
+        const said = status.split('\n').map((line) => line.trim()).filter(Boolean)
+        return `the publish tree ${tree} is not clean (${said.slice(0, 3).join('; ')}${said.length > 3 ? `, and ${said.length - 3} more` : ''}); commit or discard that work there, detach the tree, and start again`
+    }
+    const branch = git(tree, ['rev-parse', '--abbrev-ref', 'HEAD'], { allowFailure: true })
+    if (branch && branch !== 'HEAD') {
+        return `the publish tree ${tree} is on branch ${branch}: a branch there is a lane's, and the publish tree is not lent to a lane; move that lane to a pool slot and detach this tree (git -C "${tree}" checkout --detach <the commit integration is at>)`
+    }
+    return null
+}
+
 function stateRootOf(flags, repo) {
     const dir = flags['state-dir'] || localSettings(repo).stateDir
     if (!dir || String(dir).startsWith('<')) {
@@ -227,6 +278,95 @@ function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
     fs.writeFileSync(changed, files + String.fromCharCode(10))
     const names = listBackends({ tree, args: ['--changed-files', changed] })
     return names ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
+}
+
+/**
+ * The entries of a tree's fast layer that run over more than one back end, and the copies they make:
+ * `{ entries, copies, names }`. A plan entry with `backends = ["nvm", "fvm", ...]` is one case per
+ * back end, and only the copies a run is told to read are read -- so this is the count of entries
+ * whose other copies a promotion would not reach if it were not told `all`.
+ *
+ * Read with the runner of the tree being measured (`loadPlanEntries`, `testTier`), not by parsing the
+ * plan files a second way: two readings of a plan file drift, and the one that drifts is this one. The
+ * plan tree is walked the way the runner walks it for a directory target, and the layer of each entry
+ * is the runner's own answer.
+ */
+async function multiBackendEntries(tree) {
+    const plansRoot = path.join(tree, 'test', 'plans')
+    const runnerFile = path.join(tree, 'test', 'tools', 'run-tests.mjs')
+    // A tree with no plan tree of its own has no layer to count -- the layer command would find
+    // nothing to read there either. That answer is named, not turned into a zero: a promotion whose
+    // plan tree went missing would otherwise read fvm alone and say nothing about it.
+    if (!fs.existsSync(plansRoot)) return { entries: 0, copies: 0, names: [], unreadable: `${plansRoot} does not exist` }
+    if (!fs.existsSync(runnerFile)) return { entries: 0, copies: 0, names: [], unreadable: `${runnerFile} does not exist` }
+    const runner = await import(pathToFileURL(runnerFile).href)
+    const planFiles = []
+    const walk = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) walk(full)
+            else if (entry.name.endsWith('.plan.toml')) planFiles.push(full)
+        }
+    }
+    walk(plansRoot)
+    const names = new Set()
+    let entries = 0
+    let copies = 0
+    for (const planPath of planFiles) {
+        let loaded
+        try {
+            loaded = runner.loadPlanEntries(planPath)
+        } catch {
+            // A plan file the runner cannot read is a defect that plan's own run reports; it is not
+            // an entry of the layer here, and inventing one would make the count disagree with the
+            // layer the command goes on to read.
+            continue
+        }
+        const plan = { ...loaded.doc, __planPath: planPath }
+        for (const test of loaded.entries) {
+            const backends = Array.isArray(test.backends) ? test.backends : null
+            if (!backends || backends.length < 2) continue
+            if (runner.testTier(plan, test) !== 'fast') continue
+            entries += 1
+            copies += backends.length
+            for (const name of backends) names.add(name)
+        }
+    }
+    return { entries, copies, names: [...names].sort() }
+}
+
+/**
+ * The back ends the whole-layer reading of a promotion reads, and why.
+ *
+ * The selection file answers which back ends a *change* reaches (fvm plus the sources it touches), and
+ * that answer is right for a merge, which reads what its batch touched. A promotion reads the whole
+ * layer, and the layer holds entries that declare several back ends -- one case per back end, of which
+ * only the copies a run names are read. With the selection's answer those entries are read on fvm
+ * alone, so a defect only the other copies show is one the layer never looks for: it takes somebody
+ * naming the back end on purpose. So when the layer holds even one such entry the whole layer is read
+ * on `all` -- every copy the entries declare -- and when it holds none the selection's answer stands
+ * and nothing is added. The cost is bounded by what the entries declare: an entry with no `backends`
+ * list is one run either way, and `all` adds no copy to an entry that names a single one.
+ */
+async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
+    const selection = backendsToRead({ repo, tree, dir, tip, remote, develop })
+    const multi = await multiBackendEntries(tree)
+    if (multi.unreadable) {
+        return {
+            ...selection,
+            multi,
+            why: `the layer could not be counted (${multi.unreadable}), so the selection's answer stands: ${selection.text}`,
+        }
+    }
+    if (multi.entries === 0) return { ...selection, multi, why: 'no entry of the fast layer declares more than one back end' }
+    return {
+        list: null,
+        text: 'all',
+        multi,
+        why:
+            `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
+            `(${multi.copies} copies), so every one of them is read rather than the selection's ${selection.text}`,
+    }
 }
 
 function fill(template, values) {
@@ -436,6 +576,14 @@ function doStart(flags) {
         fail(2, `${remote}/${develop} (${developAt.slice(0, 12)}) is not an ancestor of ${tip.slice(0, 12)}, so a publish would not be a fast-forward; merge ${develop} into the integration branch first`)
     }
 
+    // A publish needs the publish tree, and that need is known before the layer runs. Asking here
+    // costs a second; not asking costs a whole measured layer and a promotion that cannot be
+    // published. The tree is resolved the way `publish` resolves it, by the same function.
+    if (flags.publish === true) {
+        const why = publishTreeRefusal(publishTreeOf({ publishWorktree: flags['publish-worktree'] || null }, repo, path.join(root, 'job')))
+        if (why) fail(2, `${why}; nothing was measured`)
+    }
+
     // The tool that judges must be the one the measured commit carries.
     const differ = toolsThatDiffer(SCRIPT_REPO, repo, tip)
     if (differ.length > 0) {
@@ -538,6 +686,13 @@ function doStatus(flags, positional) {
     if (job.verdict) {
         say(`verdict: ${job.verdict}`)
         if (job.promotion) say(`promotion ${job.promotion}, compared with ${job.comparedWith}`)
+        // Beside the verdict, because the verdict is about a reading and this says what the reading
+        // read: "no new red" from a whole layer on every back end and "no new red" from fvm alone are
+        // the same words for different answers.
+        if (job.backends) {
+            const names = job.backends.names ? ` (${job.backends.names.join(',')})` : ''
+            say(`back ends: ${job.backends.read}${names}`)
+        }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         if ((job.newReds || []).length) {
             say('merges in range (bisect these):')
@@ -612,6 +767,79 @@ function listPlanTree(config, tree, values) {
     }
     if (cases.size === 0) throw new Error('the plan tree listing held no case')
     return cases
+}
+
+/**
+ * The plan files the whole fast layer is read from, as the list, the count and a content digest.
+ *
+ * A promotion reads the whole layer, not the plans a change selected: the merge gate is the place that
+ * narrows a reading to the plans a batch touched, and a promotion that inherited a selection would call
+ * every case the selection left out absent (or compare a partial reading against a whole one). The list
+ * is read through the runner's own loading and tier filter (`loadPlans`), the same functions the layer
+ * run uses, so the count here and the `[tier] fast: N plan file(s)` the run prints are two readings of
+ * one rule rather than two rules; the job records whether they agreed (`count_matches_run`).
+ *
+ * The digest covers the list *and* each plan file's bytes, so a change inside a plan that leaves the
+ * list the same still changes the hash: a job that says "the same 456 plans" about a tree whose plans
+ * were edited would otherwise be right about the names and wrong about the reading.
+ */
+async function layerPlans(tree) {
+    const root = path.join(tree, 'test', 'plans')
+    const list = []
+    // A tree this script can measure without a plan tree is the fixture kind (the self-test's stub
+    // repository): there is no layer to name, and saying `0 plan file(s)` with the reason is a fact,
+    // while refusing here would make every stub promotion fail for a property of the stub.
+    if (fs.existsSync(root)) {
+        // The tree's own runner, not this worker's: a target that *is* the plans root is filtered of the
+        // directories the whole tree leaves out (perf, stress), and `plansOfTarget` decides that by
+        // comparing the target with *its own* module's plans root. Imported from this worker, the root is
+        // this checkout's, so a target in the measuring tree never looked like the layer's root and the
+        // list came back one plan longer than the run's own count (a perf plan the layer leaves out). The
+        // runner in the measuring tree is the one the layer ran, so its rule is the run's rule.
+        const runner = await import(pathToFileURL(path.join(tree, 'test', 'tools', 'run-tests.mjs')).href)
+        const selected = runner.loadPlans([root], 'fast')
+        for (const plan of selected.plans) list.push(path.relative(tree, plan.__planPath).split(path.sep).join('/'))
+        list.sort()
+    }
+    const digest = crypto.createHash('sha256')
+    for (const rel of list) {
+        const content = crypto.createHash('sha256').update(fs.readFileSync(path.join(tree, rel))).digest('hex')
+        digest.update(`${rel}\t${content}\n`)
+    }
+    return {
+        scope: 'test/plans (the whole plan tree), tier fast',
+        list,
+        count: list.length,
+        hash: digest.digest('hex'),
+        ...(fs.existsSync(root) ? {} : { note: 'the tree has no test/plans, so there is no layer to name' }),
+    }
+}
+
+/**
+ * The plan count a layer run itself printed, from the worker's log (`[tier] fast: N plan file(s)`), so the
+ * job can say whether reading the layer and reading the plan list agreed. Null when no layer run happened
+ * (a promotion that reused the merge seat's reading) or when the line is not there: "not compared" is a
+ * fact to record, not a pass.
+ */
+function layerRunPlanCount(dir) {
+    const logPath = path.join(dir, 'worker.log')
+    if (!fs.existsSync(logPath)) return null
+    const text = fs.readFileSync(logPath, 'utf8')
+    const found = [...text.matchAll(/\[tier\] fast: (\d+) plan file\(s\)/g)]
+    return found.length ? Number(found[found.length - 1][1]) : null
+}
+
+/**
+ * Writes one step's record into `job.json` under its own name. `updateJob` merges at the top level, so a
+ * step that passed `{ steps: { measure: … } }` would replace the whole `steps` object and drop the other
+ * step's record; this keeps the others and only rewrites its own, which is what "each step writes its own
+ * record, the plan step and the report step do not write over each other" means in practice.
+ */
+function recordStep(dir, name, patch) {
+    const job = readJob(dir)
+    const steps = { ...((job && job.steps) || {}) }
+    steps[name] = { ...((steps[name] || {})), ...patch, recordedAt: new Date().toISOString() }
+    updateJob(dir, { steps })
 }
 
 function parseRedTable(text) {
@@ -799,8 +1027,25 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
-        const reading = config.batchReading ? { list: config.batchReading.backends ?? null, text: 'the merge reading' } : backendsToRead({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
+        const reading = config.batchReading
+            ? { list: config.batchReading.backends ?? null, text: 'the merge reading', multi: null, why: 'the batch read the whole layer; its record names the back ends' }
+            : await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
         values.backends = reading.text
+        // What this reading reads, in the job as well as in the record: a promotion that says only
+        // "no new red" cannot be told from one that read fvm alone, and that is the difference a
+        // later reader has to be able to see without the log.
+        const backendsRead = {
+            read: reading.text,
+            why: reading.why,
+            entries_declaring_more_than_one: reading.multi?.entries ?? 0,
+            copies: reading.multi?.copies ?? 0,
+            names: reading.multi ? reading.multi.names : reading.list,
+        }
+        updateJob(dir, { backends: backendsRead })
+        appendLog(
+            dir,
+            `[layer] back ends: ${reading.text}${reading.multi ? ` (${reading.multi.names.join(',')})` : ''} -- ${reading.why}`,
+        )
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
@@ -816,6 +1061,28 @@ async function runWorker(flags) {
             appendLog(dir, `[layer] exit ${layer.code}`)
         }
         if (at() !== tip) throw new Error('the measuring tree moved while the layer ran, so the reading is not about the tip')
+
+        // ---- the plan list this reading stands for
+        // What the promotion read, said as a list and a count, so `job.json` can be checked against the
+        // run it claims to summarise: the whole fast layer, not a selection. The run's own
+        // `[tier] fast: N plan file(s)` is the other side of that check.
+        const layerPlanList = await layerPlans(tree)
+        const layerPlanCount = config.batchReading ? null : layerRunPlanCount(dir)
+        const countMatchesRun = layerPlanCount === null ? null : layerPlanCount === layerPlanList.count
+        updateJob(dir, {
+            plans: { ...layerPlanList, layer_count: layerPlanCount, count_matches_run: countMatchesRun },
+        })
+        recordStep(dir, 'measure', {
+            plans: layerPlanList,
+            layer_count: layerPlanCount,
+            count_matches_run: countMatchesRun,
+            backends: values.backends,
+            reading_source: config.batchReading ? 'merge batch' : 'layer run',
+        })
+        appendLog(
+            dir,
+            `[plans] ${layerPlanList.count} plan file(s) in the whole fast layer${layerPlanCount === null ? ', not compared with a run this job started' : countMatchesRun ? `, the run printed ${layerPlanCount}` : `, but the run printed ${layerPlanCount}`}`,
+        )
 
         // ---- the reading has to be complete
         // A run that finished exits 0 (every case green or known) or 1 (some case red, or the
@@ -957,10 +1224,28 @@ async function runWorker(flags) {
             : []
         const display = (key) => key.replace('\t', ' ')
         const verdict = newReds.length === 0 ? 'no new red' : 'new red'
-        const promotion = previous.n + 1
+        // The number is develop's, not the reports directory's: the records of a promotion land above
+        // the tip they name and reach `integration` after it, so two promotions of one tip read the
+        // same table and took the same number. develop moves only when a promotion publishes, so its
+        // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
+        // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
+        // tip is the last resort for a checkout that carries no tag.
+        const numbering = nextPromotionNumber({
+            read: (args) => git(repo, args, { allowFailure: true }) ?? '',
+            remote: config.remote,
+            develop: config.develop,
+            tables: previous.n,
+        })
+        const promotion = numbering.number
+        appendLog(
+            dir,
+            `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
+                `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
+        )
         updateJob(dir, {
             verdict,
             promotion,
+            promotionNumber: numbering.from,
             comparedWith: previous.table || 'nothing (no earlier promotion)',
             newReds: newReds.map(display),
             mergesInRange: merges,
@@ -994,7 +1279,14 @@ async function runWorker(flags) {
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: WHOLE_SCOPE,
-            jobs: config.jobs,
+              // Which back ends this reading read, and why: ll when the layer holds entries that
+              // declare more than one (every copy of them is read), else the selection's answer. A row
+              // that said only the totals would let a reading on fvm alone and a reading on every back
+              // end look the same to the next person comparing the two.
+              backends: backendsRead,
+              // The same list, count and digest the job records, so the record on the records branch and
+              // the job's own account of the reading cannot say different things about what was read.
+              plans: layerPlanList,            jobs: config.jobs,
             measured_at: new Date().toISOString(),
             readings,
             comparison: {
@@ -1025,6 +1317,12 @@ async function runWorker(flags) {
         }
         fs.writeFileSync(path.join(out, recordName), JSON.stringify(record, null, 2) + '\n')
         updateJob(dir, { files: [redsName, durationsName, recordName].map((name) => path.join(out, name)) })
+        recordStep(dir, 'records', {
+            plans: layerPlanList,
+            promotion,
+            red_table_rows: red.size,
+            files: [redsName, durationsName, recordName],
+        })
         appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
 
         // ---- publish
@@ -1074,11 +1372,7 @@ function notFastForward(config, repo, developBefore, tip) {
 async function publish({ config, repo, tip, dir, out, names, promotion, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
     const refused = notFastForward(config, repo, developBefore, tip)
     if (refused) throw new Error(refused)
-    let tree = config.publishWorktree
-    if (!tree) tree = localSettings(repo).mergeWorktree
-    if (Array.isArray(tree)) tree = tree[0]
-    if (typeof tree === 'string' && tree.includes(';')) tree = tree.split(';')[0]
-    if (!tree || tree.startsWith('<')) tree = path.join(path.dirname(path.dirname(dir)), 'publish-tree')
+    const tree = publishTreeOf(config, repo, dir)
     if (!fs.existsSync(path.join(tree, '.git'))) {
         setPhase('publish-tree')
         await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: true, what: 'publish' })
@@ -1086,11 +1380,10 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     }
     // The publish checks out the tip in its tree. A main checkout -- a `.git` directory rather than
     // the `.git` file a linked worktree has -- is where a person works, and its HEAD is not the
-    // promotion's to move: the publish runs only in a worktree made for it.
-    if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
-        throw new Error(`the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`)
-    }
-    if (git(tree, ['status', '--porcelain']) !== '') throw new Error(`the publish tree ${tree} is not clean`)
+    // promotion's to move: the publish runs only in a worktree made for it. The same questions `start`
+    // asks before measuring are asked again here, because the tree can be taken between the two.
+    const why = publishTreeRefusal(tree)
+    if (why) throw new Error(why)
     git(tree, ['checkout', '--quiet', '--detach', tip])
     const reportsDir = path.join(tree, config.reports)
     fs.mkdirSync(reportsDir, { recursive: true })
@@ -1170,11 +1463,18 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
                 `\n  the worker's environment is in ${environmentPath}`,
         )
     }
+    // The develop the push actually left behind, read from the remote rather than assumed: the record
+    // says which commit was measured and this says where the branch now is, and a promotion whose job
+    // did not say it left the next reader comparing logs with the remote by eye. Read even when the
+    // check is off -- it is one `ls-remote` -- and left out when the answer cannot be had: an empty or
+    // unreadable answer is not a develop tip, and writing a guess here is worse than writing nothing.
+    const developListed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
+    const developTip = developListed.split(/\s+/)[0] || ''
+    const pushedDevelop = /^[0-9a-f]{40}$/.test(developTip) ? developTip : null
     if (verify) {
-        const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
-        const there = listed.split(/\s+/)[0]
-        if (there !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${there || 'unreadable'}, not the measured ${tip}`)
+        if (developTip !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${developTip || 'unreadable'}, not the measured ${tip}`)
     }
+    if (pushedDevelop) appendLog(dir, `[publish] ${config.remote}/${config.develop} is ${pushedDevelop}`)
     // The record is what the next merge and the next promotion compare against, and they find it in
     // the tree they read: a record left on a local branch is a promotion the next comparison never
     // hears of, and every batch after it is held to an older table. The branch goes to the remote with
@@ -1186,8 +1486,104 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     } else {
         appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
     }
+    // The number goes onto develop with the promotion: the tag is read by the next promotion as the
+    // last number develop took, so it cannot be derived from records that have not arrived yet. It is
+    // written after the develop push, so it can only name a commit develop carries; a tag that does not
+    // reach the remote is said, not swallowed, because the next promotion would then count from the
+    // reports directory and could take a number this one already used.
+    const tag = `promotion/${promotion}`
+    git(repo, ['tag', '-f', tag, tip])
+    const tagPush = await children.run(`git -C "${repo}" push ${config.remote} refs/tags/${tag}`, { label: 'publish-tag', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    const tagged = !tagPush.error && tagPush.code === 0
+    if (tagged) {
+        appendLog(dir, `[publish] ${tag} names ${tip.slice(0, 12)} on ${config.remote}; the next promotion counts from it`)
+    } else {
+        appendLog(dir, `[publish] develop is ${tip.slice(0, 12)}, but the tag ${tag} did not reach ${config.remote}: push it by hand, or the next promotion counts from the reports directory`)
+    }
+    // The records land on integration with the promotion, not after it. They are committed above the
+    // measured tip, so a records-only merge whose first parent is that tip is exactly the arrival the
+    // push hook asks for: one merge, on the tip it landed on, carrying `Lane-Reading: docs-only`. A push
+    // the remote refuses leaves the record branch standing, as before, and is said rather than thrown:
+    // the promotion itself has already happened by this point and cannot be undone.
+    const landed = await landRecords({ config, tree, dir, tip, recordCommit, recordBranch, promotion, publishEnv, children })
     // Forced: a job that ended before its publish (see `publishLater`) is past the phase guard.
-    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0, ...how } }, { force: true })
+    // `pushedDevelop` is the develop the push left behind, and it is written only here, after the
+    // push succeeded: a job that did not publish carries no such field, so the field never means
+    // "the last place a push was tried".
+    updateJob(
+        dir,
+        {
+            published: {
+                sha: tip,
+                recordCommit,
+                recordBranch,
+                recordPushed: !recordPush.error && recordPush.code === 0,
+                promotionTag: tagged ? tag : null,
+                recordOnIntegration: landed,
+                ...how,
+            },
+            ...(pushedDevelop ? { pushedDevelop } : {}),
+        },
+        { force: true },
+    )
+}
+
+/**
+ * Lands the records of a promotion on `integration` in the same step as the promotion itself.
+ *
+ * The records are committed above the measured tip, so a records-only merge whose first parent is that
+ * tip is exactly the arrival the pre-push hook asks of `integration`: one merge, on the tip it landed
+ * on, whose message carries `Lane-Reading: docs-only`. `--no-ff` is not decoration: merging the record
+ * commit onto the tip it names would otherwise be a fast-forward, and a fast-forward is not an arrival
+ * the hook takes.
+ *
+ * Answers whether the records reached `integration`. A refusal -- the branch moved meanwhile, the remote
+ * is protected, the hook said no -- is logged with its own words and the record branch is left where it
+ * was: the promotion has already happened by this point and cannot be undone.
+ */
+async function landRecords({ config, tree, dir, tip, recordCommit, recordBranch, promotion, publishEnv, children }) {
+    git(tree, ['checkout', '--quiet', '--detach', tip])
+    const mergeRun = spawnSync(
+        'git',
+        [
+            '-C',
+            tree,
+            '-c',
+            'commit.gpgsign=false',
+            'merge',
+            '--no-ff',
+            '--no-edit',
+            '-m',
+            `Merge ${recordBranch} into integration`,
+            '-m',
+            'Lane-Reading: docs-only',
+            recordCommit,
+        ],
+        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    )
+    if (mergeRun.status !== 0) {
+        git(tree, ['merge', '--abort'], { allowFailure: true })
+        const said = (mergeRun.stderr || mergeRun.error?.message || '').trim()
+        appendLog(dir, `[publish] the records of promotion ${promotion} were not merged onto ${tip.slice(0, 12)}: ${said}`)
+        return false
+    }
+    const merged = git(tree, ['rev-parse', 'HEAD'])
+    const push = await children.run(`git -C "${tree}" push ${config.remote} ${merged}:refs/heads/integration`, {
+        label: 'publish-records',
+        cwd: tree,
+        env: publishEnv,
+        limitSeconds: config.shortTimeout,
+    })
+    if (push.error || push.code !== 0) {
+        appendLog(
+            dir,
+            `[publish] the records of promotion ${promotion} are in ${merged.slice(0, 12)} on ${recordBranch}, but that commit did not reach ` +
+                `${config.remote}'s integration: land the record branch as a records-only merge by hand`,
+        )
+        return false
+    }
+    appendLog(dir, `[publish] the records of promotion ${promotion} landed on integration as ${merged.slice(0, 12)}`)
+    return true
 }
 
 // ---------------------------------------------------------------- publish later

@@ -3,12 +3,13 @@
  * the rule): a `with <var t: T>` parameter is passed in and written back by
  * the call, and the function value `f<w>` makes has no call of its own to write it back to.
  *
- * The cell bound here is a module `var`, which is the shape whose name in the report used to be
- * one the compiler made (`'$tagged0'`): the refusal was the closure rule's, borrowed through the
- * forwarder graph's body, so the message named a temporary instead of the binding the program
- * wrote. The name it prints must be `total`, the name in the source.
+ * The cell bound here is a `var` of `main`. The binding used to be a module `var`, which is the
+ * shape whose name in the report was one the compiler made (`'$tagged0'`): the refusal was the
+ * closure rule's, borrowed through the forwarder graph's body, so the message named a temporary
+ * instead of the binding the program wrote. A module's top level holds no `var` (design principles
+ * 205), so the cell is declared where it is used. The name it prints must be `total`, the name in
+ * the source, in either shape.
  */
-var total: int = 0
 
 with <var acc: int>
 func add(x: int) => int sync {
@@ -17,6 +18,7 @@ func add(x: int) => int sync {
 }
 
 func main() sync {
+    var total = 0
     let g = add<total>
     println(g(1), total)
 }

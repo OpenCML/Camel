@@ -1,0 +1,20 @@
+// The other half of the same rule: the block's reach is measured, so a body that writes a resource
+// the declaration does not name is reported as that resource -- not as "anything". The enclosing
+// function promises `console`; the block writes a file; the check names `fs`.
+import { write_text } from fs
+import graph
+func inc(x: int) => int { return x + 1 }
+
+func ok(f: (x: int) => int uses var console) => int uses var console sync {
+    let g = edit d = f {
+        let _ = 'a'->write_text<'bfp.txt'>
+    }
+    return match g {
+        case error e => -1
+        case h => h(2)
+    }
+}
+
+func main() sync {
+    println('answer =', ok(inc))
+}

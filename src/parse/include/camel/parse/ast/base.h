@@ -85,7 +85,7 @@ class Load {
 
 class Node : public AbstractTreeNode<load_ptr_t, Node> {
   public:
-    Node(load_ptr_t load) : AbstractTreeNode(load) {}
+    Node(load_ptr_t load) : AbstractTreeNode(std::move(load)) {}
     virtual ~Node() = default;
 
     LoadType type() const { return load_->type(); }

@@ -1632,3 +1632,129 @@ node test/cases/runtime/graph_draft_ledger/check.mjs --record --force
 **闸门里的另外两条**（`-Jobs 8`，88）：`feat/compile` `[SUMMARY] total: 2662, pass: 2646, fail: 0,
 known failures: 16`；`feat/runtime/graph_draft_ledger` `[SUMMARY] total: 2, pass: 2, fail: 0`，
 其中 `[PASS] runtime.graph_draft_ledger.never_rises`。**`known failures: 16` 不是 `pass`，不许互相顶账。**
+
+## 66. `files` 65 → 64：**两处是住户、一处是拼写**（本笔，`1637e53be0`）
+
+**读数**（`node test/cases/runtime/graph_draft_ledger/check.mjs`，`6703be71ab`）：
+
+```
+[LEDGER] files 65 member(s), constructions 1 member(s), decode 3 member(s), compared with the list member by member
+[LEDGER] zero files ok: lib/graph/handle.h, lib/graph/handle.cpp, lib/graph/read.cpp, lib/rewrite/fact.cpp, lib/rewrite/module.cpp name the type nowhere
+[LEDGER] RED entered files: src/kernel/include/camel/runtime/graph_edit.h  (first at src/kernel/include/camel/runtime/graph_edit.h:28: GraphDraft &draft, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,)
+[LEDGER] RED entered files: src/kernel/runtime/graph_edit.cpp  (first at src/kernel/runtime/graph_edit.cpp:16: GraphDraft &draft, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,)
+[LEDGER] RED entered files: src/stdlib/jit/src/compile_pass.cpp  (first at src/stdlib/jit/src/compile_pass.cpp:104: GraphDraft &draft     = session.edit(graph).edit();)
+[LEDGER] RED an entered member is a new direct connection to the type this step removes: take it out, or record it with --record --force in a commit that says why it stays
+[LEDGER] RED the list is test\cases\runtime\graph_draft_ledger\baseline.json: 3 entered, 0 left
+```
+
+三处都是 `a6d4f48234`（11-30 20:20，"jit: the #jit tag, module, operator, pass and graph-edit edge"）
+带进来的同一笔；那笔的正文没有一句提账本，`baseline.json` 也没动。
+
+### 判"真的必须吗"：一处不必，两处必须
+
+**① `src/stdlib/jit/src/compile_pass.cpp` —— 不必，改拼写。** 整词命中只有一处，是 `replaceCalls`
+里的局部绑定 `GraphDraft &draft = session.edit(graph).edit();`。与它共用这份边规则的另一个 pass
+`src/stdlib/tiles/src/region_outline.cpp`（`tiles::compile`）整篇写的是
+`auto &draft = session.edit(graph).edit();`，树里这种写法有一百多处。⇒ 改 `auto &`，
+这个文件的整词命中 1 → **0**，文件自己离开名单，`files` 65 → 64。
+**这不是"藏在 `auto` 后面"**：藏形参才会留下同一个依赖和删除类型时要改的那一行；这里的这一行
+在类型删掉时不用改——它拿的是会话递出来的那一个，不是那个类型。
+
+**② `src/kernel/include/camel/runtime/graph_edit.h` ＋ `src/kernel/runtime/graph_edit.cpp` —— 必须，记账。**
+`moveStatementPlaceOnto` 与 `replaceValueUsesOnto` 是自由函数，**形参类型必须写出来**；把它们改成
+模板或内联回调用方，正是 §62 判过的"数掉下去、东西没动"。它们**不新建草稿**（`constructions` 仍是 1）、
+**不解码**（`decode` 仍是 3），只是接收宿主已经开好的草稿；这个文件存在的理由正是让
+`tiles::compile` 与 `jit::compile` 共用一条边规则（`docs/design/effects/edges.cn.md` 第 4 节），
+而不是各留一份会漂移的副本。
+
+### 记录
+
+```
+node test/cases/runtime/graph_draft_ledger/check.mjs --record --force
+[LEDGER] --force: recording members that entered; the diff of baseline.json says so
+[LEDGER] RED the list is test\cases\runtime\graph_draft_ledger\baseline.json: 2 entered, 0 left
+[LEDGER] recorded files 64 member(s), constructions 1 member(s), decode 3 member(s) in test\cases\runtime\graph_draft_ledger\baseline.json
+```
+
+`baseline.json` 的 `files` **62 → 64**，diff 恰好两行（`src/kernel/include/camel/runtime/graph_edit.h`、
+`src/kernel/runtime/graph_edit.cpp`），别人的条目一条没动：`--record` 会把 `test/passes/test/*`
+那十条按路径序重排，本笔把重排撤回、只留两行，判据仍是"逐个成员比对"，没有容差。
+`check.mjs` 与 `runtime.graph_draft_ledger.plan.toml` 一个字没动。
+**"只许降"没有被放宽**：涨的两条是住户且写明为什么删不掉，删得掉的那一条（`compile_pass.cpp`）
+在同一笔里删掉了——与 §64 的两条腿（住户记账 / 拼写归位）是同一条口径。
+
+### 读数（同一台主机 88，`-Backends nvm,fvm,jit,prl`）
+
+| 树 | 层 | `[SUMMARY]` |
+|---|---|---|
+| 改前 `6703be71ab` | `feat/runtime` fast | `total: 37, pass: 37, fail: 0`（**红的这条不在 fast 层**） |
+| 改前 `6703be71ab` | `feat/runtime` slow | `total: 1, pass: 0, fail: 1` |
+| 改后 `1637e53be0` | `feat/runtime` fast | `total: 37, pass: 37, fail: 0` |
+| 改后 `1637e53be0` | `feat/runtime` slow | `total: 1, pass: 1, fail: 0` |
+
+`[provenance]`（改后两次）：`tip 1637e53be079123716eb67de82e0ed1ae650dd41 | binary built
+2026-12-01T05:58:34 / 05:58:58 +08:00 | sha256 ca65bb3d8b77 | tier fast / slow | jobs 16`。
+`[load]` 12.07–16.23（1m），**时间读数不可与安静主机比较**，这一节没有任何 timing 判据。
+
+**阴性对照**：`zero files ok` 的五个文件两次都干净；`constructions 1` / `decode 3` 两次相同——
+这一笔只把一处拼写换成会话递出来的那一个、登记了两个接收草稿的自由函数，
+**没有动任何一个造图点或读入口**。
+
+**行为**：`jit::compile` 自己的计划 `test/plans/feat/opt/jit_compile.plan.toml` 改后
+`total: 7, pass: 7, fail: 0`（`1637e53be0`，sha256 `ca65bb3d8b77`）——拼写改动没有动行为。
+
+**这一格最容易再犯的地方**：`runtime.graph_draft_ledger.never_rises` 的 `tier` 是 **slow**，
+而它所在的计划文件与另一条条目都是 fast；`-Tier fast` 读 `test/plans/feat/runtime` 时这条根本
+不启动（`[tier] fast: 19 plan file(s), 37 declared test entries`，全绿也说明不了这一格）。
+要读这一格必须 `-Tier slow`，或直接点名这个计划文件。
+
+## 67. 两个住户为什么现在只能这样，冻结后各走哪个入口（D-1201-063 ⑨ 的条件）
+
+`1637e53be0` 记了两条住户，裁定批了 `--record --force`，条件是把理由**逐文件**写清、并且每个文件
+各立一条冻结后的待办。这一节就是那个条件；本笔**不动源码**，两份名单仍是记下的那两份。
+
+### `src/kernel/include/camel/runtime/graph_edit.h`
+
+这个头文件只声明。声明没法不给形参名字，而实参永远是**一次已经开着的编辑递出来的那张草稿**：
+两个调用方都先开事务——`src/stdlib/jit/src/compile_pass.cpp` 在 `:104` 绑
+`session.edit(graph).edit()`，`src/stdlib/tiles/src/region_outline.cpp` 是同一行——而这两个函数写的
+就是**同一次**编辑（调用方刚在上面写过它：`compile_pass.cpp:140-143` 的 `setNodeRegion` / `setInsertRegion`
+/ `setNormInputs`，`:146` 才调进来）。递出草稿的入口是 `RuntimeGraphDraftSession::edit(GCGraph*)`
+→ `GraphTransaction::edit()`（`camel/runtime/graph_txn.h:42`）；让这两个函数自己去开，就是在一次开着的
+编辑里再开一次——那是事务自己的冲突路径，不是这条边规则的活。所以今天这个声明**必须**写出
+`GraphDraft`：它就是"开着的编辑递出来的那一个"的类型，没有第二个名字。
+
+### `src/kernel/runtime/graph_edit.cpp`
+
+这个文件是上面两个声明的身子，而身子正是**调草稿自己的编辑面**的地方：`takeStatementPlace`、
+`ctrlInputsOf` / `setCtrlInputs`、`replaceAllValueUses`、`outputNode` / `setOutputNode`、
+`exitNode` / `setExitNode`、`returnNode` / `setReturnNode` / `returnKind`。这些今天是 `GraphDraft` 的方法，
+定义不写出声明它们的那个类型就调不了；`auto` 在这里帮不上忙——这里做的是方法调用，不是持有。
+而且这些写必须落在调用方打开的那一次编辑里（`compile_pass.cpp` 在 `:140-143` 就已经在同一张草稿上
+写了节点区域与输入），换它自己去开会把"谁开这次编辑"搬走。
+
+### 冻结后：各走哪个入口
+
+- **`graph_edit.h`**：两个声明改成**接收事务**，不接收它的产物——
+  `moveStatementPlaceOnto(GraphTransaction &transaction, const GCGraph &graph, …)`，体内第一行
+  `auto &draft = transaction.edit();`。入口是 `camel/runtime/graph_txn.h` 的 `GraphTransaction::edit()`，
+  而那份文件是事务的墙（§0 第 1 条：`graph_txn.h` / `graph_txn.cpp` 不计）。两个调用点
+  （`compile_pass.cpp:146`，`region_outline.cpp` 里 `tiles::compile` 的那处）把今天的 `draft` 换成
+  `session.edit(graph)`。那时这个头文件写的是事务的类型、不是被删的类型，**从名单里离开**。
+- **`graph_edit.cpp`**：同一个签名改动；体内那些 `draft.` 调用改成对
+  `auto &draft = transaction.edit()` 的调用——那些操作随类型搬到事务的图上，文件不再写那个名字，
+  **同样离开名单**。
+
+这两条是**改动**不是记账：落地那天 `files` 实测 64 → 62、名单也由 `--record` 记成 62（成员离开是
+"记成离开"，不需要 `--force`）。
+
+**一句要摆明的话**：这两条待办其实**不依赖冻结**——`GraphTransaction::edit()` 今天返回的就是
+`GraphDraft &`，入口已经在，今天换签名就能落地。本笔没有动它，是因为裁定 ⑨ 批的是"理由 + 待办"，
+换成"改入口"就换了这笔的性质（并且会让刚记下的两条住户离开）；要不要提前做，留给裁定。
+本笔也没有试过那两处改动的编译，所以这里只记成待办，不写成读数。
+
+### 为什么这些理由不在 `baseline.json` 里
+
+JSON 没有注释；而 `check.mjs` 的 `--record` 写的是**恰好** `{comment, lists}` 两个键
+（`check.mjs:481-495`），任何别的键下一次 `--record` 就会把它抹掉——**被下一次记录抹掉的注记比没有更坏**。
+所以逐文件理由与待办写在这里和提交正文里，`baseline.json` 不动（本笔的提交正文点名了这一句）。

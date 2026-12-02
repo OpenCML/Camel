@@ -61,16 +61,21 @@ verify_script = """
     const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
     const tally = lines.find((l) => /^COPIES main updates \d+ in-place \d+ by-count \d+ declared \d+ copied \d+$/.test(l))
     assert(tally, `main's tally is not in the reading: ${JSON.stringify(lines)}`)
-    const [updates, inPlace, byCount, copied] = tally.match(/\d+/g).map(Number)
+    // Five numbers in the tally: updates, in-place, by-count, declared, copied.
+    const [updates, inPlace, byCount, declared, copied] = tally.match(/\d+/g).map(Number)
     // Ten sort sites, and the plan is asked about all ten: four rebindings of a name
     // (`v_i = v_i->sort`) and six calls on an array that is still read afterwards.
     assert(updates === 10, `the sort sites the plan was asked about: ${tally}`)
-    // The four rebindings are the old value's last use, so the update is in place: proved
-    // (`in-place`) or counted (`by-count`), never copied (design principles 10.5).
-    assert(inPlace + byCount >= 4,
-        `four rebindings of the old value's last use must reuse its storage (in-place or by-count): ${tally}`)
-    // The other six sorts leave their argument live, so they may copy -- and only they.
-    assert(copied <= 6, `only the six sorts whose argument is still read may copy: ${tally}`)
+    // Every one of the ten copies now. The arrays these sorts take start from literals, and a
+    // constant read is no longer given a build-time copy (design principles 3.5): the plan answers
+    // `initialValueMadeHere` false for a `Data` node with `dataIndex < 0`, so a sort over it may
+    // not write its storage in place and copies instead. The four rebindings still take their
+    // sort's answer -- they just get a copy of the constant's storage, where they used to get one
+    // made at the declaration, so the number of copies is the one this program always made; what
+    // moved is where it is decided.
+    assert(inPlace === 0 && byCount === 0,
+        `no sort over a static-area constant may reuse its storage in place: ${tally}`)
+    assert(copied === 10, `all ten sorts ask the plan for a copy of the constant's storage: ${tally}`)
 }
 """
 timeout_ms = 60000

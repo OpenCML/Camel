@@ -335,9 +335,17 @@ async function buildHostOf(host, probe) {
 
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
 /// every other number is read from the references it refreshes.
-export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null }) {
+export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null, refsRefreshed = null }) {
     const git = (args) => run('git', args, { cwd: repo })
-    const fetched = fetch ? await attempt(async () => (await git(['fetch', 'origin', '--prune']), 'ok')) : 'skipped'
+    // A caller that already refreshed the references this beat says so with `refsRefreshed`: the outcome
+    // is taken from it and nothing is fetched twice. A caller that does not (an older host) gets the fetch.
+    const fetched = refsRefreshed
+        ? refsRefreshed.error
+            ? { unreadable: refsRefreshed.error }
+            : 'ok'
+        : fetch
+          ? await attempt(async () => (await git(['fetch', 'origin', '--prune']), 'ok'))
+          : 'skipped'
     // A failed fetch leaves the remote references as they were: a branch's age read from them would
     // say "has not moved" about a branch that may well have, so those readings are not taken at all.
     const stale = fetched !== 'ok' && fetched !== 'skipped' ? { unreadable: 'fetch failed; remote references not refreshed' } : null

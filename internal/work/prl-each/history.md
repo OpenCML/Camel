@@ -1,0 +1,48 @@
+# prl-each
+
+## 2026-12-01 立项（决策者 `D-1201-087`）
+
+**为什么立**：负责人新要求——**prl 的测试用例最后要用 `each` 一族的语法写**，尽量排进冻结前。顺序：① 先修回 `merge_sort` 两半串行的回退（`D-1201-083`/`D-1201-086`，最高优先、不变）；② prl 执行 EACH（四种取法）；③ 把 prl 用例改写成 `each`/`find`/`race`；④ 删 `unordered_foreach` 与 `:mark/*_arr`；⑤ 库函数 `find`/`any`/`all` 与列表推导式的糖；⑥ `dm/each-syntax` 的 7 笔逐笔判是否已被取代。
+
+**前一步不绿不开下一步**；第 ② 步的设计与准备与第 ① 步并行。冻结前做到第几步就是第几步，没做完的接着做、不进定版树；**第 ① 步没有商量余地**。
+
+**这一轮的开局**：① 两条车道在跑（加速期参照 + 构建机二分）；② `lane-editview-a` 领 `lane/prl-each-exec`；⑥ `lane-parked-rebase` 领 `lane/prl-each-dm-triage`（判读活，绑 `misc`）。
+
+## 2026-12-01 `std::prl` 执行 EACH（决策 ②）交回
+
+枝 `lane/prl-each-exec @ 7fd3cb9357`（基点 `1a9ae29813`，1 笔）：`src/stdlib/std/prl/taskflow.cpp +460` / `taskflow.h +16`。落点：`buildGraphPlan` 标出"轮可并行"的重复（EACH 且两区不含其它重复、无尾调用）；线性走查在 Begin 事件把它交给 `runEachInBlocks`，按 join 归并——`collect`（各轮写自己位置，不归并）、`keep`（每块私有数组按块序追加）、`first`（最低命中轮，其上的轮不再开始）、`fastest`（CAS 先到者胜，已运行的轮跑完丢弃，**不加取消**）；故障取最小轮；`prl diag=true` 打印 `N of M round(s) started`（这是唯一的轮数计数源，见缺陷 ③）。
+
+**判据**：① `each` 在 `nvm/fvm/prl` 一致 `24/24`（树的 each/find/race 用例 + comprehension 降级 + 四 join 探针；顺序 10/10 精确；效果形态三后端同文）；② `prl -t 8` 64×400000 负载：cpu/wall **4.1**（load 51）/ **6.9**（load 29），`-t 1` ≈0.76–0.98；③ 4096 轮 `find if x>3` 只起 **5–8** 轮、`find if x>3000` 起 3003、`race do x` 起 2、`collect` 控制 4096。
+
+**四条既有缺陷（不在本枝修）**：① 效果形态的 `each/find/race` 回落成 LOOP，而 LOOP over `Range` 被拒（`it iterates over a 'Range'`）⇒ 效果形态的 EACH 轮不可达；② join 跟体形不跟关键字（`find … if mark(x)` → `keep`/`collect`，`race … do pick(x)` → `collect`）；③ `std::profile` 看不见这些轮（`profile.cpp:665` 在非记录线程上提前返回）；④ `state::fetch_add` 在 EACH 体里被拒（branch-arm invariant）⇒ **语言内的计数源今天不可用**，轮数只能从运行时读。
+
+## 2026-12-01 合入 integration（`bda957f9f3`）
+
+EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 `8 plan(s), 0 red, 0 new`，宿主真建 39.8 s，记录 `.lane` 与无后缀两份都在。这是最干净的一种车形（`builds 1 / 0 red / 0 new / 两份记录都在`），可当模板。
+
+
+## 2026-12-02（夜）
+
+- **`each` 的体给不出值时不再打死进程**（`D-1202-005 ②`）：原来 `each for x in xs do note(x)` 触发编译期不变量 `builder_control.cpp(3182)` ⇒ **rc=134** `Camel Invariant Violation`。改成点名诊断 `SemanticDiag::EachBodyGivesNoValue`（`rc=1`、位置指向体、help 给"只为效应遍历"的写法），**不再出 Invariant Violation**；`each for x in xs do x * 2` ⇒ `[2, 4, 6]` 不受影响。
+- **一处语言面缺口（报决策者）**：决策者那句提示写的 **`loop for x in xs do …` 在当尖不是关键字**——parser 报 `SyntaxDiag::UnexpectedToken: Unexpected 'for'; expected '}'`；本树能跑的"只为效应遍历"是内建 `foreach`：`xs->foreach<func (x: int) { println(x) }>` ⇒ 打印 1/2/3、rc=0（实测）。诊断 help 因此写**能编译的形状**并注明"设计原则里的 `loop for … do` 是同一件事，本树拼作 `foreach`"；要不要补这个关键字归决策者。
+
+## 2026-12-02（夜）：`loop for x in xs do …` 无状态循环头（车 18）
+
+- 枝 `lane/loop-without-state @ 6e59a5c4c4`（基 `53adf1758d`，2 笔 / 11 文件 +116/−33）：`loopExpr` 不再要求状态；`loop for x in xs do println(x)` 能解析、能跑、**值是 `void`**；声明了状态的头一字未动；`loop while c do …` 仍拒（`KeywordAsIdentifier: 'while' is a keyword`）。
+- **一处非显然的实现事实（这条最值钱）**：**LOOP 节点本身的值不能改成 `void`**——核里要求它的值等于机器状态（`()` 或携带的 `var`）。第一版把节点标成 `void`，`loop for x in xs do total = total + x`（体里写外层 `var`）立刻报 `Runtime graph 'main' has LOOP node 16: its value is a 'void', the state is 'int'`。定稿：节点仍按状态定型，**程序看到的值另给一个 void 静态值**（`materializeStaticValue(NullSlot, Type::Void())`，只在 `declaredStates == 0` 时用）；核里只放宽"无状态的 for 循环"那一条守卫（`norm.size() < iterableAt`）。**这就是"不为让检查变绿改语义"的正面例子：改的是"程序可见的值"，不是"机器状态"。**
+- 读数：`loops` 计划 `-Backends all` 163/163（新 case 四后端全 PASS，`without_state` 33.17/29.36/27.36/44.95 ms）；`benchmarks` 23/23；`feat/linear` 1053 里 3 红全是既有红；与 `foreach` 对跑逐值相同（nvm/fvm/jit 三后端 `[1,2,3]`）；金行 `e83c78fc9b0ea6af ok test/cases/loops/without_state.cml`；`snapshot` 5086 files / 0 not in snapshot；`-AsMerge @ 6e59a5c4c4` 5259 / 2940 pass / 1 fail（唯一红 = `transpose_loop_escape…nvm`）。
+- **文档本来就写好了这条**：`docs/language/06_expressions.md` 6.8.6 早有"不写状态：循环的值是 `void`"与 `loop for x in [1,2,3] do println(x)` 的例子——**是解析器落后于文档**，所以这枝只补了生成的语法块（`check-grammar.mjs --write`，否则 `parse.frontend.grammar.reference_in_step` 会红）与 01 引言那一句。
+- 待办：`each`-void 诊断的 `help` 改回字面 `loop for x in xs do println(x)`（`lane/prl-each-help-loop-for`，要在车 14 进尖之后开枝）。
+## 2026-12-02（晨）：`each` 串行开销 A 落尖、B1 交接
+
+- **A 落尖**（枝 `lane/prl-each-serial-overhead @ 46eae0c529`，合 `e2f77bdab162`，读数 8 plan、0 red、0 new）：把 `each` 每轮的机械开销降下来，`map_light` `-t 1` each/map = **1.52–1.55×**（145 对 94 ms）。
+- **B1**（枝 `lane/prl-each-serial-overhead-b`，尖 **`7907b02270`**）：每轮机械 **147 → 120 ns（−18%）**、每算子节点 **50 → 31 ns（−38%）**，`map_light -t 1` 降到 **1.21–1.24×**，`-t 8` each 48–51 对 map 62–69 ms（更快、5 次 md5 全同）。**自我更正一条**：`step.hasRows` 原用 `refProducedAt|refTakesAt`，而 `applyRefEntryForNode` 走 `refActionsAt(position)`（计数句柄 retain/give-back）——用错表会在"有行但两张旧表都为 0"处静默跳掉计数调整；已改成 `!plan->shared->refActionsAt(position).empty()`、与早退条件逐字同源。
+- `C-1202-29` 仍是既有缺陷：`k2` poison `-t 8` 20/20 挂、无 poison 5/5 正确；`map_light` **仍未改回 `each`**（要等 ≤1.05× 且 `C-1202-29` 绿）。B2 只做设计 + 一次 ~20 行原型测量。
+
+## 2026-12-02 13:51（协调者，绑车道）
+
+- **经手人：`lane-kinds-oper`**（枝 `lane/prl-each-single-overhead`，5 提交，`4b3cacb1fa` 带边绑定备忘：`fillClosureCallFrame` 复制槽 vs `fillFrameForDirectInvoke` 每轮重读 caller/callee 图记录 ⇒ 每轮调用 161 ns / 每元素 78 ns / 骨架 6 ns）。
+- **次序按 `D-1202-073`**：第 1 件 = `each` 单线程调用体开销 **1.47× → ≤1.05×**（推导式切 EACH 的前提，核心队列第 5 件等它）；**B7 执行侧并发**（判据里 execution-path 那条）排在决策者编译侧第 9 件之后，本事项不提前动。
+- **等什么**：14:30–15:20 工作站窗做 A/B（`1f99ac9f1d` 基 vs 枝 7 轮 + `serial`/手写 `loop for` 三形状），17:20 后做归并 5× 的 `-t 20`/`-t 28` 并排；**读数窗之外不占工作站**（铁律 22）。预计 15:20 前交出 1.47× 那件的 A/B 读数。
+- 已绿的部分（不进判据）：`feat/para`+`smoke` 79/45/0、`feat/linear`+`feat/modules` 2533/1579/0，alias 用例 `a=7 b=0 c=9 len=12000 sum=296094000` 两树两线程数一致。
+- 2026-12-02 17:38（协调者）**第 0 片交回**：枝 `lane/prl-each-slice0`、提交 `a5ad0f136e`（基点 `ef319f365a`），只动 `compile.h`/`compile.cpp`/`fastvm.h`/`fastvm.cpp`（+97/−6），`exec_plan.h` 未碰。零行为变化三条：整份 `diag` stderr（72 行/6037 字节）改前改后**逐字节相同**；三形状 × map/each **六个数逐位相同**；`feat/para --tier fast` `total 76 / pass 42 / fail 0 / skip 34`。**清单 2(b)「编码时登记 pc」被证据推翻**（优化器 `rotate`/`erase` 使 pc 漂），按意图改成「优化后按 `loopPayload()` 反查最终镜像」，接口与成员位置照清单；清单的验证程序 `each_vs_map_timed.cml` 只在未并的 `lane/prl-each-single-overhead`，用临时副本跑、跑完删。下一步：换底当尖重跑 `-AsMerge` 后排车。

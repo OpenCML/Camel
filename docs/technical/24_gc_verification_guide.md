@@ -90,11 +90,11 @@ Use these controls for deterministic GC validation:
 | `--gc kind=generational` | Run the generational collector: young objects are copied. The older `CAMEL_GC_ENABLE_YOUNG_COPYING` is not read and changes nothing. |
 | `--gc-check poison` | Safepoint poisoning: every safepoint moves every young object and poisons where it was (`36_gc_handle_rules.md` section 8). Implies the generational collector. |
 | `--gc promotion_age= N` | Minor collections an object survives before promotion (1 to 15, default 4). |
-| `--gc large_threshold_kb= N`, `--gc nursery_mb= N` | Size above which an object is born old (default 4 KB with mark-sweep, 64 KB generational), and the size of the birth space (default 4 MB). |
+| `--gc large_threshold_kb= N`, `--gc nursery_mb= N` | Size above which an object is born old (default 4 KB with mark-sweep, 64 KB generational), and the size of the birth space (default 64 MB). |
 | `--gc heap_limit_mb= N` | Limit on what the elder and large-object spaces hold; reaching it is `RuntimeDiag::MemoryExhausted` (`docs/cli.md`, "The collector"). |
 | `--gc-check config` | Print the effective GC diagnostic configuration to stderr at allocator initialization. |
-| `--gc large_budget_mb= N` | Floor (MB) of the large-object allocation between collections, and of the block bytes promoted to the elder space that ask for a major collection; default 4. It is in force only while the growth setting gives less. Not a diagnostic switch: it tunes production pacing. |
-| `--gc growth_percent= N` | Large-object allocation between collections, and promoted block bytes between major collections, in percent of the volume the last sweep left alive; default 100 (the space doubles). Lower: less garbage held, more collections, in proportion. Not a diagnostic switch: it tunes production pacing. |
+| `--gc large_budget_mb= N` | Floor (MB) of the large-object allocation between collections, and of the block bytes promoted to the elder space that ask for a major collection; default 64. It is in force only while the growth setting gives less. Not a diagnostic switch: it tunes production pacing. |
+| `--gc growth_percent= N` | Large-object allocation between collections, and promoted block bytes between major collections, in percent of the volume the last sweep left alive; default 400 (the space holds at most five times what it holds alive). Lower: less garbage held, more collections, in proportion. Not a diagnostic switch: it tunes production pacing. |
 | `std::profile gc_stats=1|2` | Print the allocator's pacing statistics to stderr at exit (1), and one line per major collection (2). Also prints the occupancy of the graph, permanent and meta spaces (`[camel] spaces: ...`). |
 | `--spaces graph_mb= N`, `--spaces perm_mb= N`, `--spaces meta_mb= N` | Total (MB) the graph, permanent or meta space may reserve; default 256 each. Not diagnostic switches: they bound the size of the compiled program. Reaching one is `RuntimeDiag::MemoryExhausted`. |
 | `--spaces segment_kb= N` | First segment (KB) of the graph, permanent and meta spaces (default 64, 32 and 16 MB). A test control: small segments make the spaces grow with small programs. |
@@ -348,3 +348,6 @@ Use this rule when extending GC coverage:
   setters or forgot to record the actual old owner.
 - A foreign-resource self-test failure usually points to incorrect dispose idempotency, wrapper
   finalization, rooted handle tracing, or an unsafe pinned-handle assumption.
+
+
+

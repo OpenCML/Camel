@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Correctness and residual-size readings of the differentiation programs (counts, no timing).
 
   python3 check.py --camel <CAMEL_HOME>/bin/camel [--out readings.json]

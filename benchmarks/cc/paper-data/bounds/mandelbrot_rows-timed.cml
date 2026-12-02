@@ -1,0 +1,81 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// perf-bounds variant of `benchmarks/parallel/cases/mandelbrot_rows.cml`: the same work, wrapped in
+// the spans the bound is read from. The original case is not touched.
+//
+//   T1        the whole work (every row's pixels, and the two folds over them), as one
+//             `time::timed` span, run with `std::prl -t 1`.
+//   T_serial  this program's serial segments, summed. It has one kind: a single row's pixel loop --
+//             the pixels inside a row are computed one after another, the rows themselves are
+//             independent. Rows do not all cost the same (the top and bottom of the grid are
+//             mostly outside the set, so they escape early), so the serial segment taken here is
+//             the **longest** row, measured by timing every row in turn -- an upper bound is the
+//             longest chain, not an average one. The mean and the extreme rows are printed beside
+//             it so the spread is visible; the instrument records them too.
+//
+// `--arg n=` is the grid side, as the original; the two printed numbers are the original's.
+
+import { timed } from time
+
+func escape_count(cr: float, ci: float) => int sync {
+    var zr = 0.0
+    var zi = 0.0
+    var i = 0
+    loop step = 0 while step < 200 && zr * zr + zi * zi <= 4.0 do {
+        let nr = zr * zr - zi * zi + cr
+        let ni = 2.0 * zr * zi + ci
+        zr = nr
+        zi = ni
+        i = i + 1
+        step + 1
+    }
+    return i
+}
+
+func row(r: int, n: int) => (int, int) sync {
+    let cr = float(r) * 3.0 / float(n) - 2.0
+    var inside = 0
+    var work = 0
+    loop c = 0 while c < n do {
+        let v = escape_count(cr, float(c) * 2.0 / float(n) - 1.0)
+        inside = inside + (if v == 200 then 1 else 0)
+        work = work + v
+        c + 1
+    }
+    return (inside, work)
+}
+
+func run(n: int) => (int, int) sync {
+    let rows = [ row(r, n) for r in 0 .. n ]
+    let inside = loop acc = 0 for p in rows do acc + p.0
+    let work = loop acc = 0 for p in rows do acc + p.1
+    return (inside, work)
+}
+
+// The serial segment: every row is timed on its own; the answer carries (longest, shortest, sum).
+func row_spans(n: int) => (int, int, int) sync {
+    var best = 0
+    var worst = 0
+    var sum = 0
+    loop r = 0 while r < n do {
+        let pair = timed(func (u: int) => (int, int) { row(r, n) }, 0)
+        let ns = pair.1
+        best = (if ns > best then ns else best)
+        worst = (if r == 0 then ns else (if ns < worst then ns else worst))
+        sum = sum + ns
+        r + 1
+    }
+    return (best, worst, sum)
+}
+
+func main(n: int) sync {
+    let (whole, total_ns) = timed(run, n)
+    let (serial_ns, shortest_ns, sum_ns) = row_spans(n)
+    let mean_ns = sum_ns / n
+    println(whole.0)
+    println(whole.1)
+    'BOUNDS program=mandelbrot_rows total_ns={} serial_ns={} segments=1 check={} row_mean_ns={} row_min_ns={}'
+        ->format<total_ns, serial_ns, whole.0 + whole.1 + serial_ns + shortest_ns, mean_ns, shortest_ns>
+        ->println
+}

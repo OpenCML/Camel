@@ -137,7 +137,7 @@ expect_output_contains = ["name=SemanticDiag::VarContextParameterCannotBeBound",
 
 [[tests]]
 name = "partial_application.err_var_context_parameter"
-desc = "The cell a partial application binds is a module `var`, `total`: the same refusal (design principles 3.5), and the name in the message is the one the program wrote. This is the shape whose name used to be `'$tagged0'` -- a name the compiler made -- because the printed name came from `Builder::bindTemporary`'s temporary through `Builder::originNames_`, and the reported value was the capture port this scope made for the module cell, not a cell a declaration had named. The message now quotes the argument's source text, so no shape can print a temporary."
+desc = "The cell a partial application binds is a `var` of `main`, `total`: the same refusal (design principles 3.5), and the name in the message is the one the program wrote. This is the shape whose name used to be `'$tagged0'` -- a name the compiler made -- because the printed name came from `Builder::bindTemporary`'s temporary through `Builder::originNames_`, and the reported value was the capture port this scope made for the module cell, not a cell a declaration had named. The message now quotes the argument's source text, so no shape can print a temporary."
 kind = "negative"
 case = "../../../cases/consistency/partial_application/err_var_context_parameter.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -145,10 +145,10 @@ backends = ["nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VarContextParameterCannotBeBound"
 expect_diagnostic_code = "0x03000216"
-expect_diagnostic_line = 20
+expect_diagnostic_line = 22
 expect_diagnostic_column = 13
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "$tagged"]
-expect_output_contains = ["name=SemanticDiag::VarContextParameterCannotBeBound", "'total'", "err_var_context_parameter.cml:20:13:"]
+expect_output_contains = ["name=SemanticDiag::VarContextParameterCannotBeBound", "'total'", "err_var_context_parameter.cml:22:13:"]
 
 [[tests]]
 name = "partial_application.err_ambiguous"

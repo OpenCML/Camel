@@ -252,7 +252,7 @@ node_handle_t Builder::inPlaceRebindingOf(const GCT::node_ptr_t &gct) {
     type_vec_t withTypes;
     for (size_t i = 1; withArgs && i < callee->size(); ++i) {
         node_handle_t value = valueOf(visitOperand(callee->at(i), callee));
-        if (nodeIsKind(value, runtime::GCNodeKind::Dref) || boundWithArgs_.contains(value)) {
+        if (isDrefNode(value) || boundWithArgs_.contains(value)) {
             rejectNameWithoutValue(value, "the argument", callee->at(i));
         }
         withTypes.push_back(valueTypeOf(nodeTypeOf(value)));
@@ -463,8 +463,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
         if (step.isIndex) {
             // The index is a value of the program: evaluated once, and named for the set below.
             node_handle_t indexValue = valueOf(visitOperand(step.node->at(2), step.node));
-            if (nodeIsKind(indexValue, runtime::GCNodeKind::Dref) ||
-                boundWithArgs_.contains(indexValue)) {
+            if (isDrefNode(indexValue) || boundWithArgs_.contains(indexValue)) {
                 rejectNameWithoutValue(indexValue, "the index", step.node->at(2));
             }
             step.selector        = bindTemporary(indexValue);
@@ -493,7 +492,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     {
         ExpectedValueScope valueScope(expectedValueType_, type);
         node_handle_t right = valueOf(visitOperand(written, gct));
-        if (nodeIsKind(right, runtime::GCNodeKind::Dref) || boundWithArgs_.contains(right)) {
+        if (isDrefNode(right) || boundWithArgs_.contains(right)) {
             rejectNameWithoutValue(right, "the value", written);
         }
         if (plainGroup.has_value()) {

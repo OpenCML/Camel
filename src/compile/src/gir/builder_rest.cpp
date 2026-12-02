@@ -205,7 +205,7 @@ node_handle_t Builder::inlineRestCall(
         if (genericDrefs_.contains(argument.node)) {
             return true;
         }
-        if (argument.node == nullptr || !nodeIsKind(argument.node, runtime::GCNodeKind::Dref) ||
+        if (argument.node == nullptr || !isDrefNode(argument.node) ||
             boundWithArgs_.contains(argument.node)) {
             return false;
         }

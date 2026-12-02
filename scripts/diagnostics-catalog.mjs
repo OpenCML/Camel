@@ -68,6 +68,7 @@ import { fileURLToPath } from 'url'
 // reference page and the suite cannot disagree about what a test is.
 import { expandArgs, loadPlanTests } from '../test/tools/run-tests.mjs'
 import { scopeFor } from './lib/plan-scope.mjs'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_REL = 'src/kernel/diagnostics/registry.tsv'
@@ -624,10 +625,9 @@ function walk(dir, predicate, out = []) {
 // the rewrite that carried the move will not touch it, and a root list that no longer exists makes
 // every code look unproduced, which is the reading this function exists to deny. Both layouts are
 // listed: the four blocks under `src/` since the move, and their own names before it.
-const PRODUCER_ROOTS = ['src/kernel', 'src/compile', 'src/parse', 'src/stdlib', 'kernel', 'compile', 'parse', 'lib']
 
 function producedNames(root) {
-    const files = PRODUCER_ROOTS.flatMap((dir) =>
+    const files = scanDirs(ENGINE_PARTS, root).flatMap((dir) =>
         walk(path.join(root, dir), (f) => /\.(cpp|h|hpp|cc)$/.test(f))
     ).filter((f) => !/[\\/]diagnostics[\\/]messages[\\/]/.test(f))
     const names = new Set()
@@ -650,15 +650,21 @@ function producedNames(root) {
 
 function loadTests(root) {
     const tests = []
+    const unread = []
     for (const planPath of walk(path.join(root, 'test', 'plans'), (f) => f.endsWith('.plan.toml')).sort()) {
         let read
         try {
             read = loadPlanTests(planPath)
-        } catch {
+        } catch (error) {
+            unread.push(`${path.relative(root, planPath).split(path.sep).join('/')}: ${String(error.message).split('\n')[0]}`)
             continue
         }
         for (const test of read.tests) tests.push({ ...test, planPath })
     }
+    // A plan that cannot be read has no tests to count, and every figure built from these tests (the
+    // page's examples, the pins) would be smaller than the tree's and read as the tree's. List them
+    // and stop.
+    if (unread.length > 0) fail(unread.map((line) => `plan not read: ${line}`))
     return tests
 }
 
@@ -1492,8 +1498,18 @@ const PINNED_COVERAGE_EXCEPTIONS = [
 // `SemanticDiag::ResidualsAreNotVisible` lost the only case that asserted it when
 // `split_residuals_destructured` moved to `SemanticDiag::TypeNotIndexable`, which put
 // the count at 17; the diagnostic itself was then deleted, 307 codes -> 306,
-// and `--pinned-coverage` now prints "289 of 306 (1 named exception(s), 16 with no assertion)". The
+// and `--pinned-coverage` printed "289 of 306 (1 named exception(s), 16 with no assertion)". The
 // number moved because coverage moved in both directions, not because the gate was relaxed.
+//
+// 19 was the number the night three codes arrived without a case asserting them by code:
+// `SemanticDiag::EachBodyGivesNoValue`, `SemanticDiag::EachFallbackToOrderedLoop` and
+// `RuntimeDiag::PassCalledFromInsideItsOwnRun` each stood only in free text
+// (`expect_output_contains`/`expect_stderr_contains`), which this gate does not read, so
+// `--pinned-coverage` printed "322 of 344 (3 named exception(s), 19 with no assertion)" -- past the
+// 16 recorded here. The three are pinned with `expect_diagnostic_name` in the commit that says so,
+// which puts the reading at "325 of 344 (3 named exception(s), 16 with no assertion)". The record
+// did not move, and it is not raised to 19 to admit the gap: a code that arrives without a case
+// that asserts it is a case to write, not a floor to lower.
 const PINNED_COVERAGE_RECORDED = 16
 
 if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {

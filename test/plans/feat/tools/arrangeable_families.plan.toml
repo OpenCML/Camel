@@ -1,4 +1,4 @@
-# The per-family reading of the arrangeable question (`test::facts_compare`, src/stdlib/test/
+# The per-family reading of the arrangeable question (`test::facts_compare`, test/passes/test/
 # facts_compare.h, the `answers_family` and `answers_kind` lines).
 #
 # What this file measures is `core.arrangeable`'s own answer, cut by the family it comes from. The

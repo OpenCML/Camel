@@ -140,7 +140,7 @@ func fuse_round::<F>(f: F) => F! sync {
     orders->foreach<func (muls: Node[]) => void {
         fuse_of(muls)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 // The same round read against the spelling. It calls the spelling query, so its own declaration
@@ -151,7 +151,7 @@ func fuse_round_by_creation::<F>(f: F) => F! spelling sync {
     graphs(d)->foreach<func (g: Graph) => void {
         fuse_of(by_creation(g))
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// The greedy fusion: pairs the multiplications two at a time in the canonical order the opened

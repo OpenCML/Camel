@@ -217,7 +217,7 @@ tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 
-**`transforms`** — import { ... } from transforms — 6 name(s)
+**`transforms`** — import { ... } from transforms — 7 name(s)
 
 ```text
 jvp: (f: F) => Jvp<F> when is_function::<F>()
@@ -226,6 +226,7 @@ transpose: (f: F) => Transpose<F> when is_function::<F>()
 vmap: (f: F) => Vmap<F> when is_function::<F>()
 remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
+reinterp: (f: F) => F! when is_function::<F>()
 ```
 
 **`vjp`** — import { ... } from vjp — 4 name(s)
@@ -237,7 +238,7 @@ with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
-**`tensor`** — import { ... } from tensor — 83 name(s)
+**`tensor`** — import { ... } from tensor — 85 name(s)
 
 ```text
 zeros: (shape: int[]) => T[...] when is_numeric::<T>()
@@ -269,7 +270,7 @@ shape: (t: T) => ShapeOf<T>
 numel: (t: T[...]) => int when is_numeric::<T>()
 dim: <axis: int> (t: T[...]) => int when is_numeric::<T>()
 dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
-pick_at: (t: T[...], position: int, length: int) => T when is_numeric::<T>()
+pick_at: (t: T[...], position: int, length: int) => T
 sum: (t: T[...]) => T
 sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
 mean: (t: T[...]) => T
@@ -323,7 +324,9 @@ gemm_backend: () => string
 gemm_threads: () => int
 gemm_library_threads: () => int
 gemm_library: () => string
+fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
 sum_to: (t: T[...], at: int[]) => T[...] when is_float::<T>()
+sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
 broadcast_like: (t: T, like: S) => S
 ```
 
@@ -662,7 +665,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 61 name(s)
+**`graph`** — import { ... } from graph — 70 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -671,24 +674,32 @@ nodes: (d: Graph) => Node[]
 nodes_before_edits: (d: Graph) => Node[]
 graphs: (d: Graph) => Graph[]
 params: (d: Graph) => Node[]
-exit: (d: Graph) => Node?
+exit: (d: Graph) => Node
 inputs: (n: Node) => Node[]
 with_inputs: (n: Node) => Node[]
 sync_inputs: (n: Node) => Node[]
 order_inputs: (n: Node) => Node[]
 users: (n: Node) => Node[]
+alive: (n: Node) => bool
 value_users: (n: Node) => Node[]
 kind: (n: Node) => NodeKind
 op: (n: Node) => Op?
 op_name: (o: Op) => string
 is_pure: (n: Node) => bool
 may_be_recomputed: (n: Node) => bool
+fresh_result: (n: Node) => bool
 may_fault: (n: Node) => bool
 may_be_rearranged: (n: Node) => bool
 is_anchor: (n: Node) => bool
 is_written_slot: (n: Node) => bool
+touches_variable: (n: Node) => bool
+ungated: (n: Node) => Node
+reaches: (a: Node, b: Node) => bool
+control_regions: (n: Node) => int[]
+attributes_merge: (a: Node, b: Node) => bool
 is_constant: (n: Node) => bool
 constant_bytes: (n: Node) => int
+bit_pattern: (n: Node) => int?
 type_of: (n: Node) => TypeRef?
 type_name: (t: TypeRef) => string
 callee: (n: Node) => Graph?
@@ -716,17 +727,18 @@ relative_cost: (n: Node) => float
 open: (f: F) => Draft<F> when is_function::<F>()
 replace: (old: Node, new: Node) => void
 erase: (n: Node) => void
+merge_attributes: (kept: Node, other: Node) => bool
 eval: (n: Node) => Node?
 order: (before: Node, after: Node) => void
-inline: (at: Node, fn: G) => Node when is_function::<G>()
+inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 inline_call: (at: Node) => Node
 callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
-commit: (d: Draft<F>) => F! when is_function::<F>()
-commit_of: (d: Draft<F>, f: F) => F! when is_function::<F>()
+commit: (d: Draft<F>) => G! when is_function::<F>()
 abort: (d: Graph) => void
+probe_handle: (f: F) => F! when is_function::<F>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 
@@ -750,7 +762,7 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 9 name(s)
+**`tiles`** — import { ... } from tiles — 12 name(s)
 
 ```text
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
@@ -762,6 +774,16 @@ benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var
 regions: <fn: (a: f32, b: f32) => f32> () => string
 available: () => bool uses var driver
 device: () => string! uses var driver
+compile: <constant_budget: int = 8388608> (f: F) => F! uses var driver when is_function::<F>()
+census: (f: F) => F! when is_function::<F>()
+test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
+```
+
+**`jit`** — import { ... } from jit — 2 name(s)
+
+```text
+exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+compile: (f: F) => F! when is_function::<F>()
 ```
 
 **`pyplot`** — import { ... } from pyplot — 1 name(s)
@@ -791,7 +813,7 @@ to_py: (x: T) => PyObject! panic when has_python_form::<T>()
 from_py: (obj: PyObject) => T! panic when has_python_form::<T>()
 ```
 
-**`nn`** — import { ... } from nn — 22 name(s)
+**`nn`** — import { ... } from nn — 23 name(s)
 
 ```text
 conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...]
@@ -803,6 +825,7 @@ conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding
 conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...]
 max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
 avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
+avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...]
 max_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
 avg_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
 batch_norm: (input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
@@ -818,6 +841,21 @@ sgd: (params: P, grads: P, lr: float) => P
 adam_state: (params: P) => OptimizerState
 adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState)
 save_params: (params: P, dir: string) => void
+```
+
+**`analysis`** — import { ... } from analysis — 1 name(s)
+
+```text
+parallelism: (f: F) => Parallelism when is_function::<F>()
+```
+
+**`hot`** — import { ... } from hot — 4 name(s)
+
+```text
+read_profile: (path: string) => Profile!
+executed: (profile: Profile, graph_name: string) => int
+is_hot: <profile: Profile, threshold: int> (f: F) => bool spelling when is_function::<F>()
+optimize_hot: <profile: Profile, threshold: int> (f: F) => F! spelling when is_function::<F>()
 ```
 
 **`optim`** — import { ... } from optim — 10 name(s)
@@ -864,10 +902,11 @@ div_cotangent_c: (x: T, c: T, ct: T) => T when is_float::<T>()
 stop_gradient: (x: T) => T pure
 ```
 
-**`rulesets.jvp`** — import { ... } from rulesets.jvp — 16 name(s)
+**`rulesets.jvp`** — import { ... } from rulesets.jvp — 25 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
+zero_tangent: (x: T) => Tangent<T>
 mul_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
 mul_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 sub_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
@@ -875,14 +914,22 @@ sub_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 div_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
 div_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
-append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+append_tangent: (dxs: T[], dv: T) => T[]
 softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
 lane_extents: (x: T[...], axis: int) => int[] when is_float::<T>()
 softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()
-layer_norm_tangent: (gamma: T[...], dgamma: T[...], dbeta: T[...], xhat: T[...], jx: T[...]) => T[...] when is_float::<T>()
-layer_norm_neutral: (t: T[...], v: float) => T[...] when is_float::<T>()
+layer_norm_tangent: (x: T[...], gamma: T[...], dx: T[...], dgamma: T[...], dbeta: T[...], sg: int[], sx: int[]) => T[...] when is_float::<T>()
 pow_tangent: (x: T, w: T, dx: T, dw: T) => T when is_float::<T>()
 permute_jvp: (dx: T[...], perm: int[]) => T[...] when is_float::<T>()
+conv2d_over: (x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...] when is_float::<T>()
+avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
+avg_pool2d_over: (x: T[...], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
+bn_flat_extents: (x: T[...]) => int[] when is_float::<T>()
+bn_sample_extents: (x: T[...]) => int[] when is_float::<T>()
+bn_channel_extents: (x: T[...]) => int[] when is_float::<T>()
+bn_xhat: (x: T[...], eps: float) => T[...] when is_float::<T>()
+bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
+bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
 ```
 
 **`rulesets.vmap`** — import { ... } from rulesets.vmap — 28 name(s)
@@ -925,11 +972,12 @@ pi_hits: (samples: int, seed: int) => int panic
 asian_call_price: (paths: int, steps: int, seed: int) => float panic
 ```
 
-**`onnx`** — import { ... } from onnx — 5 name(s)
+**`onnx`** — import { ... } from onnx — 6 name(s)
 
 ```text
 supported_operators: () => string[]
 export_model: <out: string, dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => void! when is_function::<F>()
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
 save: <out: string> (m: Model<F>) => void!
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()
 run: <model: Model<F>> (args: A) => ResultOf<F>! when is_function::<F>()

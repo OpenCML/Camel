@@ -929,6 +929,15 @@ void registerBuiltinOperatorTraits() {
     registry.declareCallForm(
         ":struct/append_arr_owned",
         {.name = "append", .minArgs = 1, .declaredByModule = true});
+    // The private copy a loop state starts from (`__copy_arr__`): its result is the holder's own
+    // storage, which the rounds append to in place, and that is what `freshResult` states. A pass
+    // that folded the call into a constant would leave every run of the graph one array, and the
+    // in-place append would carry the first run's elements into the second (design principles
+    // 11.3: writing in place needs the value to be no one else's). The fact is declared here, with
+    // the operator, and both folds read it (`opt.cml`, `std/cxx/opt/generic`): neither knows this
+    // name. `:struct/append_arr` is not marked -- it builds a new array without writing one, and
+    // whether a pass may answer it is the foldable/written-slot question, not this one.
+    registry.set(":struct/copy_arr", {.pure = true, .freshResult = true});
     // What the compiler does at a call because of the operator (design principles log 2.17).
     // The message may be left out, so both arities take the position of the call.
     registry.declareCallSpec(":op/error_new", {.callSiteAtArity = 2, .callSiteAtArityFrom = 1});

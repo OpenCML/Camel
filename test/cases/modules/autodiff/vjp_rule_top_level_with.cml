@@ -1,8 +1,7 @@
 /**
  * The `with` form of a function that declares `#vjp(rule)` with a rule that is not its body's
  * derivative (`3 * dy` against `2 * x * dy`), differentiated as the function itself. A `#vjp` rule is
- * the function's reverse wherever it is differentiated; the library reads it (3.0) and the engine
- * differentiates the body at the top level (4.0). The parity script lists the difference as known.
+ * the function's reverse wherever it is differentiated; the engine and the library both read it (3.0).
  */
 
 import { grad } from autodiff

@@ -2,7 +2,7 @@ id = "regress.nested_loop_stale_read"
 order = 401
 tier = "fast"
 tags = ["regress", "compile", "loops"]
-desc = "A variable that only a nested loop writes was kept as a cell when an array element was written at an index made of it, so the loop around the nested one started every round from the value the variable was declared with and the program never finished (fannkuch). The smallest shape, and fannkuch itself at n = 5, 6 and 7 against the reference's checksum and flip count."
+desc = "A variable that only a nested loop writes was kept as a cell when an array element was written at an index made of it, so the loop around the nested one started every round from the value the variable was declared with and the program never finished (fannkuch). The smallest shape, and fannkuch itself at n = 2, 3, 4, 5, 6 and 7 against the reference's checksum and flip count."
 
 [[tests]]
 name = "nested_loop_counter_in_index"
@@ -47,3 +47,41 @@ expect_exit = 0
 expect_stdout_exact = "228\nPfannkuchen(7) = 16\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
+
+# n = 2, 3 and 4 sit below the sizes above and exercise the same loop with less work. What the
+# entries assert is the present behaviour: the program terminates at these sizes and prints the
+# reference's two lines. A time-out is not a value, so no entry can pin one -- the reading that
+# recorded one is history, and history is the commit message.
+
+[[tests]]
+name = "fannkuch_n2"
+desc = "fannkuch-redux at n = 2 on the default lowering terminates and prints the same order's answer: checksum -1 and 1 flip at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=2", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "-1\nPfannkuchen(2) = 1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "fannkuch_n3"
+desc = "fannkuch-redux at n = 3 on the default lowering terminates and prints the same order's answer: checksum 2 and 2 flips at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=3", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "2\nPfannkuchen(3) = 2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "fannkuch_n4"
+desc = "fannkuch-redux at n = 4 on the default lowering terminates and prints the same order's answer: checksum 4 and 4 flips at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=4", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\nPfannkuchen(4) = 4\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

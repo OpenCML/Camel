@@ -1,0 +1,34 @@
+/**
+ * The same write-then-read through a handle, once straight and once through a closure made after the
+ * call: both read the write.
+ *
+ * A call through a function value that writes a box prints the box with the write in it (`5`). A
+ * closure made after that call holds the box, and calling it is a read of the box (design principles
+ * 158: the type of a closure says what it holds, and a handle it carries is read in it), so the read
+ * is ordered after the write and prints `5` as well.
+ */
+import state
+
+func straight(f: () => void, counter: state::Ref<int>) => int {
+    f()
+    return state::get(counter)
+}
+
+func through_a_closure(f: () => void, counter: state::Ref<int>) => int {
+    f()
+    let read = func () {
+        state::get(counter)
+    }
+    return read()
+}
+
+func main() sync {
+    let first = state::ref::<int>(1)
+    println(straight(func () {
+        state::set(first, 5)
+    }, first))
+    let second = state::ref::<int>(1)
+    println(through_a_closure(func () {
+        state::set(second, 5)
+    }, second))
+}

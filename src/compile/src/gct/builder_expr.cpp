@@ -25,6 +25,7 @@
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/limits.h"
 #include "camel/parse/ast/type.h"
 #include "camel/utils/escape.h"
 #include "camel/utils/number_text.h"
@@ -88,7 +89,7 @@ node_ptr_t Builder::visitExitStmt(const AST::node_ptr_t &ast) {
             // Lowered once: lowering twice and dropping the first result would double the
             // work at every `return` nested in the returned expression (2^n lowerings at
             // depth n) and repeat the diagnostics of the expression.
-            *exitNode << visitData(dataNodes->front());
+            *exitNode << visitValueExpecting(dataNodes->front(), currentReturnType());
         } else {
             // Case 2: Multiple data nodes - build once with Factory to avoid recomputing the type.
             TupleDataFactory tupleFactory;
@@ -204,7 +205,7 @@ body uses from outside is captured as any block's is.
 Both kinds have the same lowering here. What differs -- `view` has no draft, `edit` commits one --
 is what the body does with the binding and what the block hands on.
 */
-node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
+node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected) {
     ENTER("BlockHeaded");
     // The body has no `return` (design 2, 15.1): the body ends where it ends, and the commit of an
     // edit block is written after it, so a `return` in the body would end the body before that
@@ -275,6 +276,9 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         // it opened). Both operators are named by id: the compiler knows which operator it emits,
         // and a program that shadows the module's names cannot change what a block lowers to.
         const auto openOper   = camel::core::OperatorTable::instance().lookup("graph:open");
+        // The compiler's commit, not the program's: a block is a declaration position, so its
+        // commit is the one that answers for the declaration as well (the two questions the block's
+        // type makes). `commit` stays the entry a program writes.
         const auto commitOper = camel::core::OperatorTable::instance().lookup("graph:commit");
         if (!openOper || !commitOper) {
             // A block names `graph`'s operators through its head's import, so the module is
@@ -290,8 +294,46 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         node_ptr_t openCall      = tree_->makeLink(2);
         *openCall << tree_->makeDRef(*openOper, "open") << tree_->makeDRef(overName);
         *draftNameNode << openCall;
+        // The type the position outside the block declares, when it declares one: the block is a
+        // declaration position, and the commit answers for the type written there (design
+        // `graph-editing` 2: the expectation is the declaration the commit answers for). The block
+        // hands the type to the commit as its second type argument, the way a program names a type
+        // argument of its own -- no name of the callee is read, and a program that shadows `commit`
+        // changes nothing here: the operator is named by id.
+        std::vector<Type *> declaredTypeArgs;
+        if (expected != nullptr) {
+            Type *payload = determinedByPosition(expected);
+            // Whether the payload is a function type is asked of the type, not of a cast: `as_ptr`
+            // is a static cast (kernel/utils/type.h), so on a release build it answers with a
+            // pointer for every type and the test would be true for an `int`. The commit's second
+            // type argument is the function the block yields, and handing it anything else is how a
+            // block's value came to be read as an integer that was never written.
+            if (payload != nullptr &&
+                (tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
+                declaredTypeArgs.push_back(payload);
+            } else if (isEdit && payload != nullptr) {
+                // An edit block yields a function: the new type of the function it edits (design
+                // `graph-editing` 2, and the block's value is `G!`, `G` being that new type). A
+                // position that expects anything else cannot hold that value, and the commit
+                // cannot answer for a type nobody asked for: the block is refused here, where the
+                // outside's expectation is compared with what the block yields -- at compile time,
+                // so nothing runs and nothing is committed. The report names the type the position
+                // expected and the block's own place, and says what the position would have to be.
+                diags_->of(SemanticDiag::EditBlockTypeNotAFunction)
+                    .at(ast->loadAs<AST::BlockHeadLoad>()->tokenRange())
+                    .commit(payload->toString());
+            }
+        }
         node_ptr_t commit = tree_->makeLink(2);
-        *commit << tree_->makeDRef(*commitOper, "commit") << tree_->makeDRef(headRoot);
+        node_ptr_t commitCallee =
+            declaredTypeArgs.empty()
+                ? tree_->makeDRef(*commitOper, "commit")
+                : tree_->makeDRef(*commitOper, "commit", std::move(declaredTypeArgs));
+        // The mark the graph builder reads: this call is an edit block's commit, whatever the
+        // module's names are (a program that shadows `commit` changes nothing here, and nothing
+        // downstream asks for the callee's name).
+        tree_->setBlockCommit(commitCallee);
+        *commit << commitCallee << tree_->makeDRef(headRoot);
         setOriginFromAst(
             context_,
             commit,
@@ -319,6 +361,34 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
     const bool hasRootParam = !isEdit && rootType != nullptr && !headRoot.empty();
     if (hasRootParam) {
         factory.addNormArg(headRoot, rootType, false);
+    }
+    // The block's value is the type the position outside gives it (design `2`, `15.1`): the block
+    // is where the declaration is written, so the closure's result is `G`, the expectation's
+    // payload, and `attempt` hands out `G!`. Without a position the result stays open and the
+    // commit's `F!` is the value -- the page's fallback. The payload must be a function type: a
+    // block is a function either way, and an expectation of any other kind is not one the block
+    // can take.
+    Type *declaredResult = nullptr;
+    if (expected != nullptr) {
+        // The expectation itself, not its payload: an edit block's body ends with the commit, whose
+        // value is `F!`, and `attempt` adds no second `!` -- so declaring the closure's result `G!`
+        // is what makes the block's value `G!`. A view block's value is its body's, and its
+        // expectation is that body's type; both are the type the position wrote.
+        Type *payload = determinedByPosition(expected);
+        // An edit block's position states the function it yields; a view block's states the value
+        // its body gives, at whatever type that is. So only an edit's payload is asked to be a
+        // function, and the question goes to the type rather than to a cast: `as_ptr` is a static
+        // cast (kernel/utils/type.h), so a release build answers non-null for every type while a
+        // build that keeps the assertion aborts here for a view block standing where its body's
+        // value is expected. An edit block whose position expects anything but a function is
+        // refused below, where it is told what the position would have to be.
+        if (payload != nullptr &&
+            (!isEdit || tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
+            declaredResult = expected;
+        }
+    }
+    if (declaredResult != nullptr) {
+        factory.setExitType(declaredResult);
     }
     FunctionType *type  = factory.buildOpen();
     node_ptr_t typeNode = tree_->makeType(type);
@@ -390,6 +460,10 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         ast,
         camel::source::OriginKind::GctNode,
         "gct.block.call");
+    // What this node is: the block's own value, the place the type the position gives the block is
+    // stated. A position that knows a type states it on this node instead of converting the value
+    // to it (`design/graph-editing` 2, 15.1: the block is where the declaration is written).
+    tree_->setBlockValue(valueNode);
     LEAVE("BlockHeaded");
     return valueNode;
 }
@@ -419,6 +493,20 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
     setOriginFromAst(context_, linkNode, ast, camel::source::OriginKind::GctNode, "gct.block.call");
     LEAVE("DecoratedBlock");
     return linkNode;
+}
+
+node_ptr_t Builder::visitValueExpecting(const AST::node_ptr_t &ast, Type *expected) {
+    // Only a block-headed expression has a type to take from its position here: a block's value
+    // is `G!`, the expectation (`design/graph-editing` 2, 15.1), and the block is the one place
+    // the declaration is written, so the block takes it while it is lowered. Every other value is
+    // built as it stands and checked where it is used, which is where it was checked before.
+    if (expected != nullptr && ast != nullptr && ast->type() == AST::LoadType::Data) {
+        const auto dataType = ast->loadAs<AST::DataLoad>()->dataType();
+        if (dataType == AST::DataType::EditExpr || dataType == AST::DataType::ViewExpr) {
+            return visitBlockHeaded(ast, expected);
+        }
+    }
+    return visitData(ast);
 }
 
 node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) {
@@ -518,6 +606,19 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
 
 node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     ENTER("Data");
+    // The same refusal as the GIR builder's (builder.cpp, `Builder::visit`): the AST is walked
+    // one operand at a time, so a chain of `n` binary operators is `n` frames of this descent and
+    // the native stack is what pays. About 2 KiB an operand here against about 13 KiB there, which
+    // is why the limit is the stack's usage and not a count -- one count would refuse a legal
+    // depth of one shape and still crash on the other.
+    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
+        const size_t usedKib  = camel::execute::nativeStackUsed() / 1024;
+        const size_t totalKib = camel::execute::nativeStackSize() / 1024;
+        diags_->of(SemanticDiag::ExpressionNestedTooDeep)
+            .atOrigin(ast->load()->origin())
+            .commit(usedKib, totalKib);
+        throw camel::core::error::BuildAbortException{};
+    }
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for visitData");
     const auto &data    = ast->loadAs<AST::DataLoad>();
     node_ptr_t dataNode = nullptr;
@@ -552,6 +653,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
         break;
     case AST::DataType::LoopExpr:
         dataNode = visitLoopExpr(ast);
+        break;
+    case AST::DataType::EachExpr:
+        dataNode = visitEachExpr(ast);
         break;
     case AST::DataType::EditExpr:
     case AST::DataType::ViewExpr:
@@ -1668,6 +1772,69 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     registerGctSemantic(context_, loopNode, ast);
     LEAVE("LoopExpr");
     return loopNode;
+}
+
+/*
+EachExpr(form, names) : Repeated Data spaces, Optional Data condition, StmtBlock body ;
+`each`, `find` and `race` (design repetition). They build the node a bracket comprehension builds,
+the COMPREHENSION, with the form the program wrote: the iteration space, the condition's EXEC when
+it has one, and the body's. Several spaces are one: `for x in xs, y in ys` pairs the spaces by
+position, which is what `zip(xs, ys)` is, so the space is that call (the one built-in `zip`, not
+what the name means where the repetition is written) and a round's element is the tuple, whose
+fields the names take. One space is the space itself.
+*/
+node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
+    ENTER("EachExpr");
+    const auto &load = ast->loadAs<AST::EachExprLoad>();
+    std::vector<std::string> names;
+    for (const Reference &name : load->names()) {
+        if (!validateIdent(name.ident())) {
+            diags_->of(SemanticDiag::ReservedIdentifier).at(ast->load()->tokenRange()).commit();
+            throw BuildAbortException();
+        }
+        names.push_back(name.ident());
+    }
+    const auto &spaces  = ast->atAs<AST::RepeatedLoad>(0);
+    const auto &condAst = ast->optAtAs<AST::DataLoad>(1);
+    const auto place    = [&](const node_ptr_t &node, const char *what) {
+        setOriginFromAst(context_, node, ast, camel::source::OriginKind::GctNode, what);
+        return node;
+    };
+    const bool keep     = load->form() == camel::core::RepetitionForm::Each && condAst != nullptr;
+    node_ptr_t eachNode = place(tree_->makeComprehension(names, keep, load->form()), "gct.each");
+    const ValueUseScope valueUseScope(*this);
+    valueUse_ = {};
+    if (spaces->size() == 1) {
+        *eachNode << visitData(spaces->at(0));
+    } else {
+        node_ptr_t zipCall = place(tree_->makeLink(spaces->size()), "gct.each.zip");
+        *zipCall << place(
+            tree_->makeDRef(camel::core::compilerNamedOperator("zip")),
+            "gct.each.zip");
+        for (const auto &space : *spaces) {
+            *zipCall << visitData(space);
+        }
+        *eachNode << zipCall;
+    }
+    if (condAst) {
+        *eachNode << visitRepetitionRegion(condAst, "gct.each.cond");
+    }
+    // The body is a block of its own, as the body of a loop is: its statements may write, and its
+    // value is the round's.
+    enterArmOf(ast, false);
+    *eachNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2));
+    registerGctSemantic(context_, eachNode, ast);
+    LEAVE("EachExpr");
+    return eachNode;
+}
+
+node_ptr_t Builder::visitRepetitionRegion(const AST::node_ptr_t &expr, const char *what) {
+    const ValueUseScope valueUseScope(*this);
+    valueUse_           = {};
+    node_ptr_t bodyNode = makeExec(false);
+    setOriginFromAst(context_, bodyNode, expr, camel::source::OriginKind::GctNode, what);
+    *bodyNode << visitData(expr);
+    return bodyNode;
 }
 
 /*

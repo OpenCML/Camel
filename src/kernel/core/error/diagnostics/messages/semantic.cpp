@@ -438,6 +438,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::EachBodyGivesNoValue,
+            {
+                "EachBodyGivesNoValue",
+                "The body of this 'each' gives no value, and an 'each' is a value built from what its rounds give.",
+                "A list comprehension 'each for x in xs do <body>' collects the body's value for every round, so the body has to give one: 'each for x in xs do x * 2' collects those products. A body that only has an effect gives nothing to collect -- a walk that keeps no value is 'loop for x in xs do println(x)'.",
+            },
+        },
+        {
             SemanticDiag::LogicalOperandNotBool,
             {
                 "LogicalOperandNotBool",
@@ -1958,6 +1966,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::EditBlockTypeNotAFunction,
+            {
+                "EditBlockTypeNotAFunction",
+                "An edit block yields a function (the new type of the function it edits); this position expects {0}.",
+                "An edit block hands on the function its commit commits -- the new type of the function it edits -- so the place the block stands in has to expect a function type. A place that expects a value cannot hold that function: the commit would answer for a type the block does not yield, and the block's value would be read as a type nobody gave it. Write the block where a function type is expected, or declare the place with the type the block yields.",
+            },
+        },
+        {
             SemanticDiag::VarArgumentSameRoot,
             {
                 "VarArgumentSameRoot",
@@ -1966,11 +1982,19 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::IgnoredSideEffect,
+            SemanticDiag::TopLevelVarMutable,
             {
-                "IgnoredSideEffect",
-                "{0} is not in a sync block, and {1}.",
-                "Put it in a sync block ('sync {{ ... }}', or a function body 'func f() => T sync {{ ... }}'): the block runs whether or not anything needs it, so the write runs with it. Outside one, the write runs only if something reads the variable afterwards. A 'var' argument is not reported this way: it is a value passed in and handed back, and the write is made where the call stands (design principles 3.1, 3.5).",
+                "TopLevelVarMutable",
+                "A `var` at the top level of a module has nothing to rebind: write `let`.",
+                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
+            },
+        },
+        {
+            SemanticDiag::ExpressionNestedTooDeep,
+            {
+                "ExpressionNestedTooDeep",
+                "The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.",
+                "The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.",
             },
         },
         {
@@ -1979,6 +2003,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "ExitInUnusedBranch",
                 "This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function.",
                 "An arm of an 'if' or 'match' is a graph of its own: '{0}' in an arm ends the arm and gives the value of the branch, as it does in any block. Here the branch is a statement whose value nothing takes, so the '{0}' has no effect and the function goes on with the next statement. To return from the function through a branch, make the '{1}' the last expression of the function body, or write 'return' in front of it ('return if ... then ... else ...').",
+            },
+        },
+        {
+            SemanticDiag::EachFallbackToOrderedLoop,
+            {
+                "EachFallbackToOrderedLoop",
+                "'{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another.",
+                "The reach of a round is measured from the calls its arm makes. A call through a function value names no resource, so the repetition is lowered as an ordered loop (fallback.reason='{1}'). Call a function the program writes by name, or accept the order the loop runs in.",
             },
         },
         {

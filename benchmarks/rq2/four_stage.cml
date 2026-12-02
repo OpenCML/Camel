@@ -1,0 +1,201 @@
+/**
+ * RQ2 H2 -- the four-section training program of the design, run one section at a time.
+ *
+ * The design is sections 6.3/6.4 of the archived CC evaluation design, read through the
+ * repository's account of what is still missing:
+ * `internal/plans/2026-11-30-cc-data-gaps.cn.md` section 一: a training program with four
+ * sections -- read data, scalar features, train, evaluate -- and a cumulative ablation over it
+ * (C0 `std::fvm`, C1 plus `#jit`, C2 plus `#gpu` through `tiles::compile`, C3 the inference
+ * section taken to ONNX). The program is the stand-in `benchmarks/mlp/model.cml` grown to those
+ * four sections; it is not a port of a public program yet (that is the remaining half of the item).
+ *
+ * The sections are separate runs of this one program, chosen by `CAMEL_RQ2_STAGE`, so each of
+ * them can be read on its own:
+ *
+ *   read    tensor:load_npy of the dataset and of the net's starting parameters (`make_data.py`
+ *           writes them; the seed lives there) -- the effectful half of the program
+ *   scalar  the per-feature mean and standard deviation, computed as scalars from the dataset and
+ *           used to standardize it; writes the standardized features where `train` reads them
+ *   train   the training loop: `with_grad` of the cross entropy, one SGD step per round, the
+ *           parameters of round i feeding round i + 1; writes the trained parameters
+ *   eval    the forward pass alone over the standardized features, the loss and the logits of the
+ *           trained parameters; with `CAMEL_RQ2_EXPORT` set it exports that forward pass to ONNX
+ *           instead, which is C3
+ *
+ * Directories: `CAMEL_RQ2_DATA` is where every section finds its inputs and `CAMEL_RQ2_OUT` is
+ * where a section writes what the next one reads (defaults: `benchmarks/artifacts/rq2` and `.`).
+ *
+ * Every path through a section prints `CAMEL_RQ2 <section> <key>=<value>` lines; the runner
+ * `four_stage_check.py` reads those lines and the `.npy` files to compare the configurations.
+ */
+
+import { with_grad } from autodiff
+import { get_env } from env
+import { export_model } from onnx
+import { save_params, sgd, softmax_cross_entropy } from nn
+import { load_npy, mean, numel, relu, save_npy, sqrt, sum } from tensor
+import { now } from time
+
+type Net = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+func data_dir() => string {
+    return get_env('CAMEL_RQ2_DATA') ?? 'benchmarks/artifacts/rq2'
+}
+
+func out_dir() => string {
+    return get_env('CAMEL_RQ2_OUT') ?? '.'
+}
+
+func steps() => int {
+    return int(get_env('CAMEL_RQ2_STEPS') ?? '200')
+}
+
+// ---- the model ---------------------------------------------------------------------------
+
+/// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
+/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
+/// difference between the C0 and C2 sources (design section 6.3).
+with <m: Net>
+func logits(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func cross_entropy(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(logits<m>(x), int(y))
+}
+
+func net_from(dir: string, w1: string, b1: string, w2: string, b2: string) => Net sync {
+    return {
+        w1: load_npy::<f32>(dir + '/' + w1),
+        b1: load_npy::<f32>(dir + '/' + b1),
+        w2: load_npy::<f32>(dir + '/' + w2),
+        b2: load_npy::<f32>(dir + '/' + b2)
+    }
+}
+
+// ---- 1. read data ------------------------------------------------------------------------
+
+/// The dataset and the starting parameters, read from files: the section has no in-memory input
+/// of its own, so a run of it is a run of the effectful half of the program.
+func section_read(dir: string) => int sync {
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let m = net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    'CAMEL_RQ2 read samples={} features={} labels={} w1={} w2={}'->format<numel(y), numel(x) / numel(y), numel(y), numel(m.w1), numel(m.w2)>->println
+    'CAMEL_RQ2 read x_sum={} y_sum={}'->format<sum(x), sum(y)>->println
+    return 0
+}
+
+// ---- 2. scalar features ------------------------------------------------------------------
+
+/// The dataset as scalars: the mean and the standard deviation of each feature, then the
+/// standardized features (the two scalars are the whole feature engineering of the program).
+/// The standardized matrix is written where `train` and `eval` read it.
+func section_scalar(dir: string, out: string) => int sync {
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let mu = mean<0>(x)
+    let centred = x - mu
+    let sd = sqrt(mean<0>(centred * centred))
+    let xs = centred / sd
+    save_npy(xs, out + '/x_std.npy')
+    'CAMEL_RQ2 scalar features={} mean_of_means={} mean_of_stds={}'->format<numel(mu), mean(mu), mean(sd)>->println
+    'CAMEL_RQ2 scalar sum_of_means={} sum_of_stds={}'->format<sum(mu), sum(sd)>->println
+    return 0
+}
+
+// ---- 3. train ----------------------------------------------------------------------------
+
+func step(m: Net, x: f32[...], y: f32[...], lr: float) => (float, Net) {
+    let vg = with_grad(cross_entropy)<m>(x, y)
+    return (vg.0, sgd(m, vg.1, lr))
+}
+
+/// The stateful loop: round `i` starts from the parameters round `i - 1` produced.
+func train_loop(m: Net, x: f32[...], y: f32[...], lr: float, i: int, total: int) => Net {
+    return if i >= total then m else sync {
+        let r = step(m, x, y, lr)
+        return train_loop(r.1, x, y, lr, i + 1, total)
+    }
+}
+
+/// The training section: the first round's loss, the last round's loss, and the trained
+/// parameters written where `eval` reads them.
+func section_train(dir: string, out: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let m = net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let lr = float(get_env('CAMEL_RQ2_LR') ?? '0.05')
+    let total = steps()
+    let start = now()
+    let first = cross_entropy<m>(xs, y)
+    let trained = train_loop(m, xs, y, lr, 0, total)
+    let elapsed = now() - start
+    save_params(trained, out + '/params')
+    'CAMEL_RQ2 train steps={} lr={} loss_first={} loss_last={}'->format<total, lr, first, cross_entropy<trained>(xs, y)>->println
+    'CAMEL_RQ2 train train_ms={} (wall time of the loop, not a performance reading)'->format<elapsed * 1000.0>->println
+    return 0
+}
+
+// ---- 4. evaluate / infer -----------------------------------------------------------------
+
+/// The evaluation section: the forward pass over the standardized features with the trained
+/// parameters, the loss and the logits. With `CAMEL_RQ2_EXPORT` set it exports that forward pass
+/// -- the parameters closed over, the features as the graph's input -- instead, which is C3.
+func section_eval(dir: string, out: string, export_path: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let m = net_from(out + '/params', 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let forward = func (x: f32[...]) => f32[...] {
+        return logits<m>(x)
+    }
+    return if export_path != '' then export_infer(forward, xs, export_path) else sync {
+        let z = forward(xs)
+        save_npy(z, out + '/logits.npy')
+        'CAMEL_RQ2 eval samples={} classes={} loss={}'->format<numel(y), numel(z) / numel(y), cross_entropy<m>(xs, y)>->println
+        'CAMEL_RQ2 eval logits_sum={} logits_mean={}'->format<sum(z), mean(z)>->println
+        return 0
+    }
+}
+
+func export_infer(f: (x: f32[...]) => f32[...], x: f32[...], path: string) => int sync {
+    let r = export_model<out: path>(f, x)
+    return match r {
+        case error e => sync {
+            println(e)
+            return 1
+        }
+        case _ => sync {
+            'CAMEL_RQ2 eval exported={}'->format<path>->println
+            return 0
+        }
+    }
+}
+
+// ---- the whole program -------------------------------------------------------------------
+
+func all(dir: string, out: string) => int sync {
+    let r1 = section_read(dir)
+    let r2 = section_scalar(dir, out)
+    let r3 = section_train(dir, out)
+    let r4 = section_eval(dir, out, '')
+    return r1 + r2 + r3 + r4
+}
+
+func main() sync {
+    let dir = data_dir()
+    let out = out_dir()
+    let stage = get_env('CAMEL_RQ2_STAGE') ?? 'all'
+    let exportPath = get_env('CAMEL_RQ2_EXPORT') ?? ''
+    return if stage == 'read' then section_read(dir)
+    else if stage == 'scalar' then section_scalar(dir, out)
+    else if stage == 'train' then section_train(dir, out)
+    else if stage == 'eval' then section_eval(dir, out, exportPath)
+    else all(dir, out)
+}

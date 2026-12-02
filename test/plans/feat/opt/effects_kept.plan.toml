@@ -276,7 +276,7 @@ args = ["${case}"]
 # One run: the check runs the binary itself over the cases it names.
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=4 nodes=5", "[FAMILY] :enum/make cases=0 nodes=0", "[FAMILY] ok"]
+expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=5 nodes=12", "[FAMILY] :enum/make cases=1 nodes=6", "[FAMILY] ok"]
 expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
 
@@ -371,7 +371,10 @@ expect_stdout_exact = ""
 # another value, so the stretch is the scope's rest -- and the case is refused.
 #
 # What the dead-write judgement still reads is the program the graph keeps a root for
-# (`dead_write_held_by_program`), which is not refused: its write reaches a cell the module names.
+# (`dead_write.opt.still_there`), which is not refused: its write reaches a cell the graph names. The
+# two programs that read the judgement on a module's top-level cell (`dead_write_held_by_program`,
+# `dead_write_aggregate_two_members`) went with that cell: a module's top level holds no `var`
+# (design principles 205).
 #
 # The judgement itself has its own reading below (`test::deadwrite`), which prints the answer for
 # each write without a pipeline around it.
@@ -388,7 +391,7 @@ expect_diagnostic_code = "0x03000214"
 
 [[tests]]
 name = "dead_write_dropped_closure.opt"
-desc = "The same program through `std::opt`: refused before the fold runs, because the write of `c` after the closure `h` is made is `CapturedVarWrittenAfterTheClosure` (design principles 3.5, 198). What this entry used to read -- `std::opt` folding `w * 0` and leaving a write with no reader and no root -- is read on `dead_write_held_by_program` and `dead_write.opt.still_there` now."
+desc = "The same program through `std::opt`: refused before the fold runs, because the write of `c` after the closure `h` is made is `CapturedVarWrittenAfterTheClosure` (design principles 3.5, 198). A fold that leaves a write with no reader and no root is read on `dead_write.opt.still_there`."
 kind = "negative"
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -412,39 +415,6 @@ case = "../../../cases/opt/effects/dead_write_rooted_closure.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = "41\n41\n"
-
-[[tests]]
-name = "dead_write.judgement_rooted"
-desc = "The same judgement where the place the write writes into is one the graph names: the module's cell is a root, so the write is no dead write, and the answer names the half that says so."
-kind = "behavior"
-case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
-args = ["${case}", "std::opt", "test::deadwrite", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["oper=:op/assn_l", "rooted=1 read=0 dead=0"]
-
-[[tests]]
-name = "dead_write_held_by_program.reference"
-desc = "No pass: the write's only reader is folded nowhere, and the program prints the 41 it wrote, twice."
-case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
-args = ["${case}", "${backend}"]
-expect_exit = 0
-expect_stdout_exact = "41\n41\n"
-
-[[tests]]
-name = "dead_write_held_by_program.opt"
-tier = "slow"
-desc = "The module's cell is a place the graph names, so the write stays: the same 41 is printed after the fold."
-case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
-args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
-expect_stdout_exact = "41\n41\n"
-# A constant branch whose taken arm holds a chain of its own: two effects written one after the
-# other, one effect nested behind a further constant branch, one effect in each arm, and the
-# recursion shape `exemplars/05_effect_order` has. Each one names its lines in order, so an effect
-# that stops running is a missing line -- the branch's statements take the branch's place in the
-# block's chain (design principles 5.7), and the statements written after the branch follow the
-# arm's tail, so nothing the arm prints is stepped over.
 
 [[tests]]
 name = "fold_keeps_arm_effect_chain.reference"
@@ -568,35 +538,6 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
-[[tests]]
-name = "dead_write.aggregate_two_members_reading"
-desc = "The shape that reaches the judgement: arity 2 with one input, which says the members are not the aggregate's inputs but the frame slots it names -- the reading this rule was built on is wrong."
-kind = "behavior"
-case = "../../../cases/opt/effects/dead_write_aggregate_two_members.cml"
-args = ["${case}", "test::deadwrite", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["AGGREGATE graph=probe"]
-
-[[tests]]
-name = "dead_write.aggregate_reading"
-desc = "The aggregate reading: the arity, the member nodes and the verdict for every aggregate left after opt, so a refusal names its guard. Read on the two-member aggregate case, whose write stands before the closure since 2026-11-16 (written after it the program is refused: design principles 3.5, 198)."
-kind = "behavior"
-case = "../../../cases/opt/effects/dead_write_aggregate_two_members.cml"
-args = ["${case}", "std::opt", "test::deadwrite", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["AGGREGATE graph=probe"]
-# The positive control for the ordering the commit's order check asks, read on the graph and with no
-# pass at all. An effect written before a branch and an effect inside one of its arms reach one
-# resource, so the front end writes an order edge between the statement and the node owning the arm
-# -- the branch, which stands in the block for what runs under it (edges.cn.md 4.6), and which is
-# the node `runtime::orderIncomplete` pairs a neighbour with. Without that edge a body statement and
-# a branch's arm are two writes to `stdout` with no path between them: the graph is one a commit
-# refuses, and an inline splice copies it verbatim into the caller (edges.cn.md 4.2, 5.7), where
-# `std::cxx::inline` / `std::opt` then refuse -- `fold_keeps_arm_effect` above is that refusal.
-# This entry exists so a fix cannot pass by making the check blind to the pair: it reads the edge
-# itself, in the graph the front end built.
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
 desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an order edge -- the front end's own, which a splice copies and a commit asks about."

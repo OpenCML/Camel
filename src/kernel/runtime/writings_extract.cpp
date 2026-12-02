@@ -30,6 +30,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace camel::runtime {
 
@@ -235,6 +236,43 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
         }
     }
 
+    // A rewrite adds edges at this node and at no other: the wait the folded writing carried is
+    // handed to the node that takes its place (`node -> to`), and an input written by a class now
+    // reads the representative (`representative -> node`). A cycle a step closes therefore holds
+    // the edge the step adds, and so holds this node: walking the three input kinds from this node
+    // and asking whether the walk comes back finds every cycle the step introduces, and it costs
+    // the walk instead of the sweep. A whole-graph search would answer the same question;
+    // re-checking the nodes the step did not touch would answer it too, and their edges are
+    // unchanged -- they were checked when they were written. If a step ever changes an edge that
+    // does not touch its own node, this argument no longer holds and this check is not enough
+    // (`graph_edges.cpp` `checkSyncEdges` is not it either: it reads the chain edges and their
+    // kinds, never the value ones, and it looks for no cycle).
+    const auto reachesBack = [&](gc_node_ref_t from, gc_node_ref_t node) {
+        std::vector<gc_node_ref_t> stack{from};
+        std::unordered_set<gc_node_ref_t> seen{from};
+        while (!stack.empty()) {
+            const gc_node_ref_t at = stack.back();
+            stack.pop_back();
+            if (at == node) {
+                return true;
+            }
+            // The four kinds of input, read through the helper above rather than enumerated a
+            // second time: a walk that missed one kind would look right and stay blind to the cycle
+            // that kind closes (`spectral_norm` closes its own with a sync edge and a value edge).
+            for (gc_node_ref_t input : inputsOf(at)) {
+                if (seen.insert(input).second) {
+                    stack.push_back(input);
+                }
+            }
+        }
+        return false;
+    };
+    // The writings a rolled-back node reads stay with the class they belong to: a node whose
+    // rewrite could not stand keeps reading what it read, and erasing those writings would leave it
+    // reading a node the graph does not have.
+    std::unordered_set<gc_node_ref_t> keptByRollback;
+    std::unordered_set<gc_node_ref_t> unfoldedClasses;
+
     // The nodes that stay read the writings that stay.
     for (gc_node_ref_t node = 0; node < slots; ++node) {
         if (!selected[node]) {
@@ -272,7 +310,21 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
                 }
                 for (gc_node_ref_t wait : draft_.ctrlInputsOf(member)) {
                     const gc_node_ref_t to = chosen[classOf[wait]];
-                    if (to != node && std::find(ctrl.begin(), ctrl.end(), to) == ctrl.end()) {
+                    if (to == kInvalidNodeRef || to == node) {
+                        continue;
+                    }
+                    // A wait that already reads this node would close a cycle of inputs: the
+                    // representative would wait on `to` while `to` reads the representative. One
+                    // hop is what this guard can see -- the draft has no transitive input query --
+                    // so a longer cycle is still left to `checkSyncEdges`, which stays as it is.
+                    bool toReadsNode = false;
+                    for (gc_node_ref_t input : inputsOf(to)) {
+                        if (input == node) {
+                            toReadsNode = true;
+                            break;
+                        }
+                    }
+                    if (!toReadsNode && std::find(ctrl.begin(), ctrl.end(), to) == ctrl.end()) {
                         ctrl.push_back(to);
                         rewired = true;
                     }
@@ -280,10 +332,65 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             }
         }
         if (rewired) {
-            draft_.setNormInputs(node, norm);
-            draft_.setWithInputs(node, with);
-            draft_.setCtrlInputs(node, ctrl);
-            ++stats.rewired;
+            const std::vector<gc_node_ref_t> beforeNorm(
+                draft_.normInputsOf(node).begin(),
+                draft_.normInputsOf(node).end());
+            const std::vector<gc_node_ref_t> beforeWith(
+                draft_.withInputsOf(node).begin(),
+                draft_.withInputsOf(node).end());
+            const std::vector<gc_node_ref_t> beforeCtrl(
+                draft_.ctrlInputsOf(node).begin(),
+                draft_.ctrlInputsOf(node).end());
+            const auto write = [&] {
+                draft_.setNormInputs(node, norm);
+                draft_.setWithInputs(node, with);
+                draft_.setCtrlInputs(node, ctrl);
+            };
+            // The waits this step adds, and only those: one that stood there before is not this
+            // step's to take away.
+            std::vector<gc_node_ref_t> pushed;
+            for (gc_node_ref_t wait : ctrl) {
+                if (std::find(beforeCtrl.begin(), beforeCtrl.end(), wait) == beforeCtrl.end()) {
+                    pushed.push_back(wait);
+                }
+            }
+            write();
+            // Undo the waits this step added that close a cycle. A wait orders a write; when its
+            // target already reads the value this node now takes, the value edge orders it, and the
+            // wait is the one edge this step can give back without losing a value. Undoing a wait
+            // makes the graph smaller, never larger, so the walk is asked again after each one.
+            for (gc_node_ref_t wait : pushed) {
+                if (!reachesBack(wait, node)) {
+                    continue;
+                }
+                ctrl.erase(std::remove(ctrl.begin(), ctrl.end(), wait), ctrl.end());
+                write();
+            }
+            // The value edges are not this step's to give back: an input that reads back to this
+            // node is a cycle the fold cannot make, so the step is put back as it was and the
+            // writings it reads stay (the class they belong to is the one left unfolded).
+            bool cyclic            = false;
+            const auto closesCycle = [&](const std::vector<gc_node_ref_t> &part) {
+                for (gc_node_ref_t input : part) {
+                    if (input == node || reachesBack(input, node)) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            cyclic = closesCycle(norm) || closesCycle(with) || closesCycle(ctrl);
+            if (cyclic) {
+                draft_.setNormInputs(node, beforeNorm);
+                draft_.setWithInputs(node, beforeWith);
+                draft_.setCtrlInputs(node, beforeCtrl);
+                keptByRollback.insert(beforeNorm.begin(), beforeNorm.end());
+                keptByRollback.insert(beforeWith.begin(), beforeWith.end());
+                keptByRollback.insert(beforeCtrl.begin(), beforeCtrl.end());
+                keptByRollback.insert(node);
+                unfoldedClasses.insert(classOf[node]);
+            } else {
+                ++stats.rewired;
+            }
         }
     }
     if (entry != draft_.entryNode()) {
@@ -304,7 +411,7 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
         }
     }
     for (gc_node_ref_t node = 0; node < slots; ++node) {
-        if (draft_.alive(node) && !selected[node]) {
+        if (draft_.alive(node) && !selected[node] && keptByRollback.count(node) == 0) {
             // Replacing a node hands its sync edge and its order edges to the replacement
             // (docs/design/effects/edges.cn.md 4, the rule for the three kinds): the statements
             // written after the writing being folded away wait for the writing that takes its value
@@ -314,8 +421,20 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // (src/stdlib/std/cxx/opt/generic/generic.cpp); a node a chain does not hold is erased
             // as it was.
             const gc_node_ref_t replacement = multi[node] ? chosen[classOf[node]] : node;
-            if (replacement != node && replacement != kInvalidNodeRef &&
-                draft_.alive(replacement) && !draft_.syncUsersOf(node).empty()) {
+            // A place in a chain belongs to one node. A replacement that already holds one cannot
+            // receive a second: the statements written after both would follow it, which is the
+            // fork `sync chain forks at node N: statements A, B, C follow it` names. The chain
+            // place is what this step moves besides the value edges, so it is the third edge kind a
+            // step adds at its own node -- and the one that closes the cycle `spectral_norm` ends
+            // with, where the moved place meets the value edge the rewrite wrote (a sync edge and a
+            // value edge; `checkSyncEdges` reads neither as a cycle). Checked before the move: the
+            // move is undone by not making it, and the node is then erased as a node a chain does
+            // not hold is.
+            const bool replacementHasNoPlace =
+                replacement != node && replacement != kInvalidNodeRef &&
+                draft_.alive(replacement) && draft_.syncInputsOf(replacement).empty() &&
+                draft_.syncUsersOf(replacement).empty();
+            if (replacementHasNoPlace && !draft_.syncUsersOf(node).empty()) {
                 draft_.handChainPlaceTo(node, replacement);
             }
             draft_.eraseNode(node);
@@ -327,6 +446,7 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
     index_ = std::make_unique<Index>();
     pending_.clear();
     queued_.clear();
+    stats.classesLeftUnfolded = unfoldedClasses.size();
     return stats;
 }
 

@@ -53,8 +53,9 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 }
 ```
 
+
 - 两种块都是**表达式**，能出现在任何表达式的位置上（与原则 3.4 同步块当值同一规则）。**块体里不写 `return`**：块走到尾才结束，`return` 会跳过块尾的提交，所以它是编译错误——「块走到尾才结束；不想改就不写编辑」。要判断该不该改，先在 `view` 里查清，再决定进不进 `edit`；"写了又撤回"没有这种写法（第 11 节：`abort` 随之删除）。块的值两种块不同：`view` 块里最后一个表达式是块的值；`edit` 块的体是语句，块的值是提交得到的新函数（第 6 节），体里最后一个表达式不是块的值。
-- `edit d = f { … }` 的值类型是 `G!`：`G` 由块外的期望类型给出（`let` 标注、函数的返回类型、实参位置），没有期望类型时就是 `f` 的类型；它就是提交时核对的声明。块头不写类型（与 `loop` 同形，见第 15 节）。
+- `edit d = f { … }` 的值类型是 `G!`：`G` 由块外的期望类型给出（`let` 标注、函数的返回类型、实参位置），没有期望类型时就是 `f` 的类型；它就是提交时核对的声明。块头也可以用 `=> 类型` 直接写出 `G`（`edit g = f => Step { … }`，负责人 2026-11-23，见第 15 节）。
 - `view d = f { … }` 的值类型由体推出，和普通块一样；块外要写明类型就照常写 `let n: int = view d = f { … }`。
 - `edit` 本身是纯的：它不改 `f`，交出一个新函数，`f` 对其他持有者不变（原则 9.1）。体里写了外部访问，整个表达式才有那个效应。单独写成一条语句、值没人用，报"结果没人用"。
 - 块可以嵌套，内层块对的是另一个函数值。
@@ -109,6 +110,8 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 4. **任何失败**（局部检查失败、体里出现未处理的错误值或故障、提交被拒）：放弃整份草稿，程序里不留下改了一半的图，块的值是一个错误值，说明哪一步、为什么。
 5. **没有"程序"这一层**（负责人 2026-11-18："程序就是普通的函数，或者说就是 main"，与"遍是函数"同一个出发点）：`edit d = f` 的草稿就是 `f` 加上从 `f` 可达的全部图（`graphs(d)` 列出它们），以及这次编辑新造的图（`outline` 交出的函数值），块尾一次提交，全成或全不成。编辑一个被调函数 `g`，得到的是新的 `g'`，交出的 `f'` 调用 `g'`；别处持有的 `g` 不变（图是值，9.1）。整个程序的遍就是对 `main` 的一次编辑，遍的形状仍是 `(f: F) => F!`。
 6. **确定性**：`nodes`、`graphs` 按规范顺序返回；读拼写的查询（图名、创建编号、源码位置）照原则 9.5 要求类型里声明只读资源 `spelling`，两种块都不放宽。
+
+**两处"序"不是一处——先在图上算、再在草稿上施加的遍必须当心**（2026-12-02，`opt::cse` 一条硬故障的根因）：`nodes(g)` 在**发布图**上答**规范顺序**，而**草稿**的 `nodes` 答节点**被造出来**的顺序——`inline` 造节点就改它，两者在同一个下标上不是同一个节点。所以"读计划"与"施加计划"不能各读一次 `nodes` 再用同一组下标对上：那样施加时会换错节点，甚至把锚定整张图的出口也当成可替换的（`graph.replace` 拒绝，整轮停在那里而不是合并其余部分）。正确形状是 `src/stdlib/graph.cml#nodes_before_edits`：它在草稿里答"草稿开之前那个规范序"、给的是草稿自己的句柄，于是计划里的下标在两侧指同一个节点。这一条属于"两侧序不同"的一整类坑，凡是"发布图上分析、草稿上施加"的遍都适用。
 
 `view` 没有草稿、没有提交，读的是已提交的图，块尾什么也不做。
 
@@ -201,8 +204,8 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
     - `Txn<F>`：公开面 `src/stdlib/graph.cml#Graph`（草稿的公开面就是这个类型；`export type` 表里没有 `Txn<F>`）｜谁在调 无（编译器与库都不引用这个名字；`src/stdlib/graph.cml#TxnUsed` 只是错误值名）｜能删 已落地。
     - `graph_of`：公开面 `src/stdlib/graph.cml#graph_of`｜谁在调 编译器降级发它取块根（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；例子与文档面也写着它（如 `examples/case-study/README.md`）｜能删 不能：降级依赖，且要先把块根句柄改成不发它。
     - `graphs_of`：公开面 `src/stdlib/graph.cml#graphs_of`｜谁在调 `src/stdlib/opt.cml#cse` 与 `src/stdlib/opt.cml#fold`（入口判断）、`examples/case-study/edits.cml#all_nodes`、`examples/case-study/edits.cml#break_rate`｜能删 要迁移那两个遍与例子，不是删一行。
-    - `open`：公开面 `src/stdlib/graph.cml#open`｜谁在调 编译器降级（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`，块闭包体的第一句）、`src/stdlib/opt.cml#merge_hits`、`src/stdlib/opt.cml#dead_values`、`src/stdlib/opt.cml#fold_rounds`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 不能：降级与库都依赖，这一项欠收口、不欠迁移。
-    - `commit`：公开面 `src/stdlib/graph.cml#commit`｜谁在调 编译器降级**不**发它（块写的是内部的 `src/stdlib/graph.cml#commit`，发出处 `src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；Camel 面 `src/stdlib/opt.cml#merge_hits`、`src/stdlib/opt.cml#erased`、`src/stdlib/opt.cml#committed`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 先把那几处与例子换成块写法或 `commit_of`，再收口；只删名字会断库。
+    - `open`：公开面 `src/stdlib/graph.cml#open`｜谁在调 编译器降级（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`，块闭包体的第一句）、`src/stdlib/opt.cml#merge_round`、`src/stdlib/opt.cml#dead_values`、`src/stdlib/opt.cml#fold_rounds`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 不能：降级与库都依赖，这一项欠收口、不欠迁移。
+    - `commit`：公开面 `src/stdlib/graph.cml#commit`｜谁在调 编译器降级**不**发它（块写的是内部的 `src/stdlib/graph.cml#commit`，发出处 `src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；Camel 面 `src/stdlib/opt.cml#merge_round`、`src/stdlib/opt.cml#erased`、`src/stdlib/opt.cml#committed`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 先把那几处与例子换成块写法或 `commit_of`，再收口；只删名字会断库。
     - `abort`：公开面 `src/stdlib/graph.cml#abort`｜谁在调 `src/stdlib/opt.cml#abandoned`（`fold` 一轮没折成时）、`test/cases/modules/graph_facts/draft_facts.cml#main`、`test/cases/modules/graph_pass/neutral.cml#abandon`；编译器不发｜能删 欠收口，且收口前先定"显式放弃"这个写法还要不要。
     - `inline` / `outline` / `order` / `exit`：公开面 `src/stdlib/graph.cml#inline` / `#outline` / `#order` / `#exit`｜谁在调 `test/cases/modules/graph_function/inline.cml#atPureThenOrder`、`test/cases/modules/graph_function/commit_effect.cml#main`、`test/cases/modules/graph_function/outline.cml#outlined`、`test/cases/modules/graph_pass/orderprobe.cml#order_add`｜能删 已落地（新增完成）。
     - `add_constant`：公开面 `src/stdlib/graph.cml#add_constant`｜谁在调 `test/cases/modules/graph_pass/fold_constants.cml#foldAdd`、`test/cases/modules/graph_pass/typed_constants.cml#make`、`test/cases/modules/graph_draft_id.py#main`｜能删 未落地；换 `inline(at, () => v)` 之前先改那三个用例。
@@ -298,7 +301,7 @@ view g = f { 表达式 }          // 读：值是体的值
 ```
 
 - **块头与 `loop` 同形**：`loop s = init …` 读作"以 `init` 为初值的状态 `s`"，`edit d = f` 读作"以 `f` 为底的草稿 `d`"；等号是引入绑定，不是赋值。`d` 只在块里可见。不用 `f as d`（`as` 在 Camel 里是类型转换，也是 `import` 的改名，块头不再借用它）。
-- **块头不写类型**：结果类型由块外的期望类型给出（`let` 标注、函数的返回类型、实参位置），与给 `loop` 的结果标类型一样；没有期望类型时就是原函数的类型。期望类型就是提交时核对的声明——改了签名或加了效应，在块外写出新类型：
+- **块交出的类型**：块头可以用 `=> 类型` 写出（`edit g = f => Step { … }`、`view s = f => int { … }`，负责人 2026-11-23，取代 11-18 的"块头不写类型"）；不写时由块外的期望类型给出（`let` 标注、函数的返回类型、实参位置），与给 `loop` 的结果标类型一样；再没有就是原函数的类型。这个类型就是提交时核对的声明——改了签名或加了效应，在块头或块外写出新类型：
   ```camel
   func log_result(f: (x: float) => float) => ((x: float) => float uses var console)! {
       return edit d = f { … }

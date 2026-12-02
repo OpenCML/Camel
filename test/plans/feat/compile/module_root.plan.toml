@@ -16,43 +16,6 @@ timeout_ms = 8000
 # ---- Exported functions use the top level of their own module ----
 
 [[tests]]
-name = "root.own_values"
-desc = "An exported function reads and writes a top-level `var` of its module and reads a `let` of it."
-kind = "behavior"
-case = "../../../cases/compile/module_root/own_values.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "2\n4\n4\n"
-
-[[tests]]
-name = "root.own_values_fvm"
-desc = "The same on the bytecode VM."
-kind = "behavior"
-case = "../../../cases/compile/module_root/own_values.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_exact = "2\n4\n4\n"
-
-[[tests]]
-name = "root.own_values_prl"
-tier = "slow"
-desc = "The same on the parallel scheduler."
-kind = "behavior"
-case = "../../../cases/compile/module_root/own_values.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_exact = "2\n4\n4\n"
-
-[[tests]]
-name = "root.own_values_shadow"
-desc = "The importing module has a `let` and a `var` of the same names: the imported functions use their own module's."
-kind = "behavior"
-case = "../../../cases/compile/module_root/own_values_shadow.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "2\n2\n1000 1000\n"
-
-[[tests]]
 name = "root.lib_uses"
 desc = "A function of another module reaches its module's values directly, through a private function, as a generic instance, as a function value and as an element function."
 kind = "behavior"
@@ -186,3 +149,14 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImportNameConflict"
 expect_diagnostic_line = 3
 expect_output_contains = ["The name 'limit' is imported from the modules 'value_conflict_a' and 'value_conflict_b' with a value in both"]
+
+[[tests]]
+name = "root.top_level_var_refused"
+desc = "A `var` at the module's top level is a compile error (design principles 205): the top level is evaluated once, so a name written there is bound once and no later statement rebinds it, and `var` says the name may be rebound. The message says what to write instead -- `let`, or a resource the module declares for a value its own functions change -- and the refusal is the builder's, where every top-level declaration is lowered, so it is the same reading for this module and for an imported one."
+kind = "negative"
+case = "../../../cases/compile/module_root/top_level_var_refused.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
+expect_diagnostic_line = 7
+expect_output_contains = ["has nothing to rebind: write `let`"]

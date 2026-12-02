@@ -1,0 +1,15 @@
+// The same program, on the node VM: `f->nvm` runs `f`, not the program's entry.
+import { nvm } from std
+
+func answer() => int sync {
+    println(42)
+    return 7
+}
+
+func main() sync {
+    let f = answer
+    match f->nvm {
+        case error e => println(`error ${e.kind}: ${e.message}`)
+        case r => println(`ok`)
+    }
+}

@@ -3,12 +3,13 @@
 
 // The pass specification of the pipeline, `name key=value ...`: parsing and binding to the
 // parameters the pass declares in the standard library. Internal to src/execute; the public API
-// is pass/params.h.
+// is pass/params.h. Reading the text of a specification or of a declaration needs the parser, which
+// is the parse layer's work (src/parse/src/pass_spec_reader.h) and reaches the pipeline through the
+// reader in pass_declarations.h.
 
 #pragma once
 
 #include "camel/execute/pass/params.h"
-#include "camel/parse/ast/base.h"
 
 #include <optional>
 #include <string>
@@ -57,16 +58,12 @@ struct ParsedSpec {
     std::vector<WrittenParam> params;
 };
 
-/// Reads the parameters a pass declaration writes in its `with <...>` list: their names, the
-/// types the declaration gives them (a scalar, `int[]`, and the `?` of a nullable one), and the
-/// constants their defaults evaluate to. The declaration is an ordinary Camel function
-/// declaration, so this reads the same nodes the language's own signature does.
-std::vector<PassParam>
-readPassParams(const camel::parse::ast::node_ptr_t &withParams, std::string_view passName);
+/// The kind of a parameter value as a message names it: `bool`, `int`, `float`, `int[]`, `null`
+/// or `string`.
+const char *passValueKind(const PassParamValue &value);
 
-/// Splits the specification into the pass name and the `key=value` words after it, reading each
-/// value as a Camel constant expression with the language's own parser.
-std::optional<ParamProblem> parseSpec(const std::string &spec, ParsedSpec &out);
+/// Whether `value` is a value of the declared type (`null` only where the declaration wrote `T?`).
+bool passValueFits(PassParamType type, bool nullable, const PassParamValue &value);
 
 /// Checks the written parameters against the declaration and fills `args` (defaults for the
 /// parameters not written). A default is never evaluated here: the declaration already holds

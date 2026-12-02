@@ -119,9 +119,10 @@ class RunPrograms {
 ///
 /// The scope a **back end** opens for the graph it is running. The other side of the same rule is
 /// the holder's: a C++ frame that keeps a program and the value slots a call handed it must be
-/// inside a run for as long as it keeps them (ProgramRunScope), and a back end that runs inside
-/// that frame nests its own run there. The run is a counter and the program roots are a multiset
-/// (GCGraphManager::enterRun / leaveRun / rootForRun), so neither side has to know the other's.
+/// inside a run for as long as it keeps them (camel::runtime::ProgramRunScope), and a back end that
+/// runs inside that frame nests its own run there. The run is a counter and the program roots are a
+/// multiset (GCGraphManager::enterRun / leaveRun / rootForRun), so neither side has to know the
+/// other's.
 class RunScope {
   public:
     RunScope(
@@ -136,25 +137,6 @@ class RunScope {
 
   private:
     RunPrograms &programs_;
-};
-
-/// A run a **holder in C++** opens for itself: it keeps `program` and the value slots a call
-/// hands back while those slots are live in C++, so the program is rooted for the whole window
-/// (ProgramHold) and the explicit collection is off for it (the run counter). The collector moves
-/// a program's static values when it collects, and a `slot_t` in a C++ local is not a root: it is
-/// only valid while a run is open and nothing may collect -- which is why the window belongs to
-/// whoever holds the slots, and not to the back end that ran the graph inside it.
-class ProgramRunScope {
-  public:
-    ProgramRunScope(
-        camel::core::context::Context &context, const camel::runtime::Program *program);
-    ~ProgramRunScope();
-    ProgramRunScope(const ProgramRunScope &)            = delete;
-    ProgramRunScope &operator=(const ProgramRunScope &) = delete;
-
-  private:
-    camel::core::context::Context *context_;
-    camel::runtime::ProgramHold hold_;
 };
 
 struct RuntimeBranchArmRegion {
@@ -201,7 +183,6 @@ std::vector<camel::runtime::gc_node_ref_t>
 computeExecutionOrder(const camel::runtime::GCGraph *graph);
 camel::runtime::gc_node_ref_t
 resolveRuntimeForwardedValueRef(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref);
-camel::runtime::gc_node_ref_t resolveRuntimeTailValueRef(camel::runtime::GCGraph *graph);
 bool runtimeNodeOutputsContain(
     const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
     camel::runtime::gc_node_ref_t targetRef);
@@ -213,11 +194,12 @@ bool runtimeNodeOutputsContain(
 bool runtimeArmEndsWithValue(
     camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t armTailRef,
     camel::runtime::gc_node_ref_t valueRef);
-// The values a tail JOIN can yield, seen through forwarding GATEs: the arm values of the
-// JOIN and, recursively, of every JOIN among them (a nested branch in tail position). An arm
-// whose value is not the last thing it does (runtimeArmEndsWithValue) contributes nothing.
-std::vector<camel::runtime::gc_node_ref_t> collectRuntimeTailJoinArmValues(
-    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t tailJoinRef);
+// The values the branch whose value node is `tailBranchRef` can yield, seen through forwarding
+// GATEs: the arm values of the branch and, recursively, of every branch among them (a nested
+// branch in tail position). An arm whose value is not the last thing it does
+// (runtimeArmEndsWithValue) contributes nothing.
+std::vector<camel::runtime::gc_node_ref_t> collectRuntimeTailBranchArmValues(
+    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t tailBranchRef);
 bool hasOnlyTrivialRuntimeTailSuffixAfter(
     const camel::runtime::GCGraph *graph, std::span<const camel::runtime::gc_node_ref_t> topoOrder,
     size_t anchorIndex);
@@ -225,27 +207,39 @@ bool hasOnlyTrivialRuntimeTailSuffixAfter(
 /// depend on one another (the region of the arm names them; see GCRegion).
 RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
     camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchIndex, size_t armIndex);
-/// Where each arm of each BRCH of `graph` starts in the execution order `topoOrder`: the first node
-/// of the arm region that runs something, the JOIN when none does.
+/// Where each arm of each BRCH of `graph` starts in the execution order `topoOrder`, as a position
+/// of that order: the first node of the arm region that runs something, the merge of the branch
+/// when none does.
 class BranchArmEntries {
   public:
     BranchArmEntries(
         const camel::runtime::GCGraph &graph,
         std::span<const camel::runtime::gc_node_ref_t> topoOrder);
-    camel::runtime::gc_node_ref_t entry(camel::runtime::gc_node_ref_t brch, size_t arm) const {
+    uint32_t entry(camel::runtime::gc_node_ref_t brch, size_t arm) const {
         return entries_.at(brch)[arm];
     }
-    /// The last node of the arm in the order; the JOIN when the arm has none.
-    camel::runtime::gc_node_ref_t tail(camel::runtime::gc_node_ref_t brch, size_t arm) const {
+    /// The last position of the arm in the order; the merge when the arm has none.
+    uint32_t tail(camel::runtime::gc_node_ref_t brch, size_t arm) const {
         return tails_.at(brch)[arm];
     }
 
   private:
-    std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<camel::runtime::gc_node_ref_t>>
-        entries_;
-    std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<camel::runtime::gc_node_ref_t>>
-        tails_;
+    std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> entries_;
+    std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> tails_;
 };
+/// The branch the BRCH `brchRef` is the head of, in the execution plan of `graph`; null when it is
+/// not in the plan.
+const camel::runtime::ExecBranch *
+runtimeBranchOfHead(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t brchRef);
+/// The branch whose merge is the node `ref`, in the execution plan of `graph`; null when `ref` is
+/// not the merge of a branch.
+const camel::runtime::ExecBranch *
+runtimeBranchOfMerge(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref);
+/// Runs the merge of a branch: copies the value of the arm the head chose into the slot of the
+/// branch's value node `node`, and returns it (a null slot when the branch carries no value).
+slot_t mergeRuntimeBranch(
+    const camel::runtime::GCGraph &graph, const camel::runtime::ExecBranch &branch,
+    const camel::runtime::GCNode &node, camel::core::context::Frame &frame);
 size_t selectRuntimeBranchArm(
     camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchRef,
     camel::core::context::Frame *frame);

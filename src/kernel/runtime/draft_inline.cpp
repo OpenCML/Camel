@@ -206,7 +206,6 @@ bool isExecutableEntryKind(GCNodeKind kind) {
     switch (kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
-    case GCNodeKind::Dref:
         return false;
     default:
         return true;
@@ -513,8 +512,7 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
             canonicalId = normInputs.front();
             continue;
         }
-        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone ||
-            header->kind == GCNodeKind::Dref) {
+        if (camel::runtime::shapeOfKind(header->kind) == camel::ops::OperShape::Clone) {
             const auto normInputs = draft.normInputsOf(canonicalId);
             canonicalId           = normInputs.empty() ? kInvalidNodeRef : normInputs.front();
             continue;
@@ -765,6 +763,22 @@ GCGraph *encodeSpecializedGraph(
         draft.setTypeSpecializationRoot(baseGraph->id());
     }
     auto *encoded = draft.encode(mangledName, name);
+    // What this copy took from the graph it was decoded from: the session keeps it, and the commit
+    // reads it to answer for the pairs of accesses the source already left unordered, which a graph
+    // the commit made whole has no version to be compared against. Read off the draft here because
+    // the draft dies at the encode. A draft that numbered its nodes anew names none of the
+    // source's, and a draft that was built has no source: neither records anything.
+    if (draft.baseGraph() != nullptr && draft.keepsNodeIds()) {
+        std::vector<gc_node_ref_t> nodeSources(draft.nodeSlotCount(), kInvalidNodeRef);
+        for (gc_node_ref_t draftId = 0; draftId < draft.nodeSlotCount(); ++draftId) {
+            // The source node this node was copied from; a node the copy added has none and keeps
+            // `kInvalidNodeRef`, so no pair through one is ever passed over.
+            if (draft.alive(draftId)) {
+                nodeSources[draftId] = draft.sourceRefOf(draftId);
+            }
+        }
+        session.noteDerivation(encoded, draft.baseGraph(), std::move(nodeSources));
+    }
     session.adoptGraph(encoded);
     return encoded;
 }
@@ -1143,8 +1157,46 @@ GCGraph *specializeGraphWithBindings(
             binding.index = *rootIndex;
         }
     }
-    const std::vector<RuntimeSpecializationBindingKey> merged =
+    std::vector<RuntimeSpecializationBindingKey> merged =
         mergeBindingKeys(accumulated, std::move(incoming));
+    // The copy has to state the formals this call still passes, one for one: the call drops an
+    // argument for every formal its own bindings erase, and gets back the callee's ports minus
+    // exactly those. Rebuilding from the root is only the same copy when the entry it is rebuilt
+    // from erases the formals the callee it names does: an entry one erasure short states another
+    // signature than the call was written against, and the call would be handed the copy's next
+    // formals' arguments (a string where the copy's first parameter expects an int, which the
+    // commit reads as a broken graph). Such a call is specialized from the graph it names, as it
+    // was before there was an entry at all.
+    if (onCopy) {
+        const auto callGone = [&bindings](FormalKind kind) {
+            return std::ranges::count_if(bindings, [kind](const DraftFormalBinding &binding) {
+                return binding.bindsValue() && binding.kind == kind;
+            });
+        };
+        const auto keyGone = [&merged](RuntimeSpecializationBindingKind kind) {
+            return std::ranges::count_if(
+                merged,
+                [kind](const RuntimeSpecializationBindingKey &binding) {
+                    return binding.kind == kind && binding.value != NullSlot;
+                });
+        };
+        const bool sameNorm =
+            root->normPorts().size() - keyGone(RuntimeSpecializationBindingKind::Norm) ==
+            baseGraph->normPorts().size() - callGone(FormalKind::Norm);
+        const bool sameWith =
+            root->withPorts().size() - keyGone(RuntimeSpecializationBindingKind::With) ==
+            baseGraph->withPorts().size() - callGone(FormalKind::With);
+        const bool sameClosure = root->closureNodes().size() -
+                                     keyGone(RuntimeSpecializationBindingKind::Closure) -
+                                     keyGone(RuntimeSpecializationBindingKind::Lift) ==
+                                 baseGraph->closureNodes().size() - callGone(FormalKind::Closure);
+        if (!sameNorm || !sameWith || !sameClosure) {
+            root        = baseGraph;
+            accumulated = {};
+            onCopy      = false;
+            merged      = makeRuntimeSpecializationKey(baseGraph, bindings).bindings;
+        }
+    }
     if (onCopy && merged == accumulated) {
         // The call names no formal the copy does not already carry: the copy is that binding set.
         return const_cast<GCGraph *>(baseGraph);
@@ -1581,15 +1633,14 @@ bool specializeDirectFuncInDraft(
                 break;
             }
             const camel::ops::OperShape oper = camel::runtime::shapeOfKind(header->kind);
-            const bool carriesValue          = oper == camel::ops::OperShape::Clone ||
-                                               oper == camel::ops::OperShape::Conversion ||
-                                               header->kind == GCNodeKind::Dref;
+            const bool carriesValue =
+                oper == camel::ops::OperShape::Clone || oper == camel::ops::OperShape::Conversion;
             if (header->kind != GCNodeKind::Gate && !carriesValue) {
                 break;
             }
-            // A gate answers through the kernel; a copy, a conversion and Dref carry the value in
-            // their first input too, so the walk reads the same end for all four. Which of the
-            // four a node is is asked by its shape, not its kind.
+            // A gate answers through the kernel; a copy and a conversion carry the value in
+            // their first input too, so the walk reads the same end for all three. Which of the
+            // three a node is is asked by its shape, not its kind.
             if (header->kind == GCNodeKind::Gate) {
                 current = forwardedInputOf(draft, current);
                 continue;
@@ -1834,6 +1885,25 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 bool nodeOwnsRegions(GCNodeKind kind) {
     return kind == GCNodeKind::Brch || kind == GCNodeKind::Join || kind == GCNodeKind::Loop ||
            kind == GCNodeKind::Each;
+}
+
+/// Whether the draft declares `id` a port: one of the graph's own parameters (`normPorts`,
+/// `withPorts`), one of the values it captures (`closureNodes`), or a form port of a region
+/// (`regionPortsOf`). A `PORT` the draft declares none of is a carrier of nothing -- no descent
+/// gives it a value, and no reader of it can be given one.
+bool declaredPort(const GraphDraft &draft, gc_node_ref_t id) {
+    const auto names = [id](std::span<const gc_node_ref_t> ports) {
+        return std::find(ports.begin(), ports.end(), id) != ports.end();
+    };
+    if (names(draft.normPorts()) || names(draft.withPorts()) || names(draft.closureNodes())) {
+        return true;
+    }
+    for (uint32_t r = 0; r < draft.regionCount(); ++r) {
+        if (names(draft.regionPortsOf(r))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// The nodes a spliced body's order edges have to cover (docs/design/effects/edges.cn.md 5.7): the
@@ -2457,6 +2527,26 @@ DraftInlineResult inlineCallableInDraft(
         if (erasedFormals.insert(formalId).second && draft.alive(formalId)) {
             draft.eraseNode(formalId);
         }
+    }
+    // A port of nothing is such a placeholder too, and the formal list is not the whole of them: a
+    // callee carries a port whose region a rewrite had already ended in the callee's own session --
+    // the port then stands in the region around that one, in no port table at all -- and the clone
+    // copies it into the region the body came into. Nothing assigns it there either, so left in the
+    // caller it is a port with no value, which a translation pass can only refuse (`std::cpp`: "a
+    // port of ... has no value"). A port something reads is not a placeholder: it is kept, and the
+    // commit refuses the graph by name rather than handing on a value nothing writes.
+    for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
+         ++id) {
+        const DraftNodeHeader *header = draft.header(id);
+        if (header == nullptr || !draft.alive(id) || header->kind != GCNodeKind::Port ||
+            draft.nodeRegion(id) != inlineRegion) {
+            continue;
+        }
+        if (!draft.normUsersOf(id).empty() || !draft.withUsersOf(id).empty() ||
+            declaredPort(draft, id)) {
+            continue;
+        }
+        draft.eraseNode(id);
     }
 
     // The entry roots take over the call's predecessors: each of them waits on the predecessors
