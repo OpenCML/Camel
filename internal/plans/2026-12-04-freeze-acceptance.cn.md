@@ -50,6 +50,7 @@
 | 程序变换是三个图算子之上的库 | `dev-transforms-2`，`dm/core-transforms` | `jvp`、`vmap` 是 `reinterp` 的一行库写法；一份通用走图、剩余重复为 0；闭包按 `nested-transforms` 2.5 一条规则；`Jvp<F>`/`Vmap<F>` 与解析器同一份定义；`jvp(vjp f)`、`grad(grad f)`、`vmap(grad f)` 各一条用例过闸，对照 JAX（`grad(grad f)` 另加中心差分）；库求导答出引擎能答的全部，C++ 求导引擎删除 |
 | 改图只有 `view`/`edit` 块 | `dev-editblocks`，`dm/core-editblocks` | `opt.cml` 与全部用例是块写法；句柄出块由类型检查报命名错误，标签不进图；`open`/`commit`/`graph_of`/`abort`/`graphs_of` 公开接口删除；`feat/opt` 的 C++ 与 Camel 对照照旧全过 |
 | 图的释放只有一条路；Debug 两处内核断言 | `dev-release`，`dm/core-release` | `capacity.fold_clone_limit` 不再段错误；两种回收都经同一个释放函数通知事实层；Debug 构建下那 12 条转绿 |
+| 语义层没有程序对象 | `dev-release`（排在它的两件小事之后），`dm/core-no-publish` | 提交只交回新函数值，不替换上下文里的"当前运行程序"；流水线把遍的结果作为值传给下一个遍；提交之间的比较并交换、rebase、冲突合并删除；读"当前程序"的地方逐处清点并改掉（负责人 12-02：底层可以有表，语义层面不能有） |
 | 二阶反向 `grad(grad f)` | 下一个空出的开发名额，基于 `BIND` | 按 `nested-transforms` 2.5 的 `split` 一行；`grad(grad(x⁴))` 在 2 处为 48 |
 
 ## 三、论文读数（CC，截稿北京 12-04 20:00）
