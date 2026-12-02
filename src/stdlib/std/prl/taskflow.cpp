@@ -9,6 +9,7 @@
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/blocking.h"
+#include "camel/core/mm/native_kernel.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
@@ -347,38 +348,42 @@ void TaskflowGcGate::reportStats(std::ostream &os) const {
 
 namespace {
 
-// A wait runs outside every GC region (C24, MG/R5/BE/6). A worker that blocks holds its region
-// for as long as it waits, and that is what makes a cooperative stop-the-world collection give
-// up; leaving the region for the wait and re-entering it after lets the collector in, so a
-// blocked worker stops being what stops the world. The depth is kept and put back exactly, so
-// nesting works and a region is as deep after the wait as it was before it.
-thread_local uint32_t blockingWaitNesting = 0;
-thread_local uint32_t blockingSavedDepth  = 0;
+// Something that is not region work runs outside every GC region (C24, MG/R5/BE/6): a wait
+// (mm/blocking.h) or a long native kernel that computes (mm/native_kernel.h). A worker that holds
+// a region while it does either one is what makes a cooperative stop-the-world collection give up;
+// leaving the region for it and re-entering it after lets the collector in, so such a worker stops
+// being what stops the world. The two announcements differ in what the leaf promises -- a wait
+// touches nothing, a kernel touches only block bytes and roots what it holds -- and not in the
+// mechanics, so both are registered with this one pair. The depth is kept and put back exactly, so
+// nesting works (a kernel that waits, a wait inside a kernel) and a region is as deep after the
+// announcement as it was before it.
+thread_local uint32_t regionEscapeNesting    = 0;
+thread_local uint32_t regionEscapeSavedDepth = 0;
 
-void taskflowBlockingWaitEnter() {
-    if (blockingWaitNesting++ != 0) {
+void taskflowRegionEscapeEnter() {
+    if (regionEscapeNesting++ != 0) {
         return;
     }
     TaskflowGcGate &gate            = TaskflowGcGate::instance();
     TaskflowGcGate::ThreadState &ts = gate.self();
-    blockingSavedDepth              = ts.depth;
+    regionEscapeSavedDepth          = ts.depth;
     while (ts.depth > 0) {
         gate.leave(ts);
     }
 }
 
-void taskflowBlockingWaitLeave() {
-    if (blockingWaitNesting == 0 || --blockingWaitNesting != 0) {
+void taskflowRegionEscapeLeave() {
+    if (regionEscapeNesting == 0 || --regionEscapeNesting != 0) {
         return;
     }
     TaskflowGcGate &gate            = TaskflowGcGate::instance();
     TaskflowGcGate::ThreadState &ts = gate.self();
-    for (uint32_t i = 0; i < blockingSavedDepth; ++i) {
+    for (uint32_t i = 0; i < regionEscapeSavedDepth; ++i) {
         // Re-entering waits for a collector already in, as every region entry does: the thread
         // joins the world at a safepoint, not in the middle of a collection.
         gate.enter(ts);
     }
-    blockingSavedDepth = 0;
+    regionEscapeSavedDepth = 0;
 }
 
 } // namespace
@@ -788,6 +793,9 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         }
         oper.end      = static_cast<uint32_t>(plan->operArgs.size());
         oper.prepared = true;
+        // Whether its kernel may leave the region, from the declaration the operator carries.
+        oper.outsideRegionKernel =
+            OperatorTable::instance().outsideRegionKernel(graph->nodeBodyAs<GCOperBody>(ref)->oper);
     }
 
     // What the walk does at each node of the linear order, and -- for an operator whose function is
@@ -821,6 +829,7 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
             step.withBegin = plan->opers[ref].withBegin;
             step.normBegin = plan->opers[ref].normBegin;
             step.end       = plan->opers[ref].end;
+            step.outsideRegionKernel = plan->opers[ref].outsideRegionKernel;
         }
     }
 
@@ -1603,10 +1612,15 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // holds the region and a collector that finds it gives up, which is the path the escalation
     // diagnostic reports on.
     if (options_.blockingLeaves) {
-        camel::core::mm::setBlockingWaitHooks(taskflowBlockingWaitEnter, taskflowBlockingWaitLeave);
+        camel::core::mm::setBlockingWaitHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
     } else {
         camel::core::mm::setBlockingWaitHooks(nullptr, nullptr);
     }
+    // And how a long native kernel announces itself, so that an operator whose declaration says
+    // its kernel may run outside the region can take its thread out for it (mm/native_kernel.h).
+    // The permission is per call and comes from that declaration, so a kernel of an operator that
+    // declared nothing stays inside whatever this pair says: the pair only opens the door.
+    camel::core::mm::setNativeKernelHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
     prepareBytecodeHandoff(graph);
     // The bytecode side of the run, on the line after the collector's.
     const auto reportHandoff = [this]() {
@@ -2603,11 +2617,22 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
         return result;
     };
     slot_t result = NullSlot;
-    if (camel::execute::hasCallScope()) {
-        camel::execute::FunctionCallScope invocation(*context_, camel::execute::FunctionInvoker{});
-        result = call();
-    } else {
-        result = call();
+    {
+        // The permission this call's declaration gives its kernel, for this call alone: a kernel
+        // that announces itself (mm/native_kernel.h) may then take the thread out of its region
+        // while it computes, and it is back in it before the rows below touch any object.
+        std::optional<camel::core::mm::NativeKernelPermission> outsideRegion;
+        if (step.outsideRegionKernel) {
+            outsideRegion.emplace(true);
+        }
+        if (camel::execute::hasCallScope()) {
+            camel::execute::FunctionCallScope invocation(
+                *context_,
+                camel::execute::FunctionInvoker{});
+            result = call();
+        } else {
+            result = call();
+        }
     }
     // The rows run after the call and before the value is published, in this position's order --
     // the order `callOperator` gave them when every backend ran them itself.
@@ -3131,6 +3156,12 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
     region.enter();
     camel::execute::FunctionInvoker invoker;
     const auto *operatorBody = graph->nodeBodyAs<GCOperBody>(nodeRef);
+    // Whether this node's kernel may leave the region, read once here from the plan's copy of the
+    // declaration (or, on a graph with no plan, from the table itself).
+    const bool operatorOutsideRegion =
+        plan != nullptr && nodeRef < plan->opers.size()
+            ? plan->opers[nodeRef].outsideRegionKernel
+            : OperatorTable::instance().outsideRegionKernel(operatorBody->oper);
     if (OperatorTable::instance().callsGraphs(operatorBody->oper)) {
         invoker =
             [&](Function *function, std::span<const slot_t> with, std::span<const slot_t> normal) {
@@ -3166,11 +3197,20 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
         if (anchorWanted) {
             boxes.begin();
         }
-        const slot_t result = camel::execute::callOperator(
-            {plan != nullptr && plan->shared != nullptr ? *plan->shared : graph->execPlan(),
-             *frame,
-             nodeRef},
-            [&] { return function(with, normal, *context_); });
+        const slot_t result = [&]() -> slot_t {
+            // The permission this call's declaration gives its kernel, for this call alone
+            // (mm/native_kernel.h): outside the lambda the thread is back in its region, and the
+            // publish below hands the value on from inside it.
+            std::optional<camel::core::mm::NativeKernelPermission> outsideRegion;
+            if (operatorOutsideRegion) {
+                outsideRegion.emplace(true);
+            }
+            return camel::execute::callOperator(
+                {plan != nullptr && plan->shared != nullptr ? *plan->shared : graph->execPlan(),
+                 *frame,
+                 nodeRef},
+                [&] { return function(with, normal, *context_); });
+        }();
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
         }

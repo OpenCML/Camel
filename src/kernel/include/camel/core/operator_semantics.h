@@ -524,6 +524,17 @@ struct OperatorSemantics {
     /// a plain operator says nothing and ends; a block over a body with a loop or a recursive call
     /// states it, and the fact layer's termination term reads it instead of a constant.
     bool mayNotTerminate = false;
+    /// Its kernel may run outside the GC region of the thread that calls it: one long native
+    /// computation that reads and writes only the bytes of `mm::Block`s -- data the type system
+    /// proved holds no reference to a Camel object, and that the block space never moves -- and
+    /// that allocates nothing while it runs. A cooperative collection runs only while every
+    /// thread is outside its region, so a kernel that holds one for as long as it computes is
+    /// what makes a collector give up (mm/native_kernel.h). The kernel still decides, call by
+    /// call, whether the values it was handed qualify (an array whose bytes are inline in the
+    /// object moves with it and must stay inside); this fact says the declaration allows the
+    /// question to be asked. False -- the default -- keeps the call inside the region, which is
+    /// what every kernel did before this fact existed.
+    bool outsideRegionKernel = false;
 
     // ---- The effect, derived (docs/design/op-semantics/README.cn.md 4.2) ----------------------
 
