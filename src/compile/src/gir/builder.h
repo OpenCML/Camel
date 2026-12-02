@@ -12,6 +12,7 @@
 #include "name_layers.h"
 
 #include <string_view>
+#include <unordered_set>
 
 namespace camel::compile::gir {
 
@@ -351,6 +352,11 @@ class Builder {
     // functions only the entry module's, so that what the program does not use of the
     // modules it imports is not part of it.
     std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
+    // The root subgraphs that are instances of a generic function. Their body is the template's, so
+    // the unit they belong to is the one that asked for the instance and the file their nodes are
+    // written in is the template's: a reader that compares the two has to know them apart from a
+    // graph a unit wrote.
+    std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
     // What is being built on demand, outermost first: a top-level value or function. A value
     // asked for while it is in here depends on itself (ModuleValueCycle).
     std::vector<TopLevelDeclaration *> buildStack_;
@@ -461,6 +467,12 @@ class Builder {
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
+    // Notes the nodes of the root graph added since `firstNode` as nodes of the module each one is
+    // written in, and of the current module when it is written in no module's file (a port, a
+    // constant the build made): the build does not make a node of one unit while it is being a
+    // piece of another, so tracing the origin is the answer that stays right when the node is made
+    // outside any unit's body. Used where the nodes are not made by one unit's build -- linking.
+    void claimRootNodesFromSource(size_t firstNode);
     // Reads the two ownership tables against the source each root node and root subgraph came from,
     // and logs the counts. A root node whose owner module is not the module its origin is written
     // in names a piece of one unit that a build of another unit produced; the same for a subgraph.

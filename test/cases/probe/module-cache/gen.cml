@@ -1,0 +1,8 @@
+/**
+ * A unit that declares a generic function and never instantiates it: the instance of it belongs to
+ * whichever unit asks, and this one asked for nothing.
+ */
+
+export func first_of::<T>(a: T, b: T) => T {
+    return a
+}

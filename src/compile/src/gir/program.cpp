@@ -234,6 +234,53 @@ Builder &Builder::of(const context_ptr_t &context) {
     return *std::static_pointer_cast<Builder>(session);
 }
 
+void Builder::claimRootNodesFromSource(size_t firstNode) {
+    const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
+    const std::size_t count   = rootGraph_->view().nodeSlotCount();
+    if (rootNodeOwners_.size() < count) {
+        rootNodeOwners_.resize(count, nullptr);
+    }
+    if (sourceContext == nullptr) {
+        for (std::size_t id = firstNode; id < count; ++id) {
+            if (rootNodeOwners_[id] == nullptr) {
+                rootNodeOwners_[id] = unit_;
+            }
+        }
+        return;
+    }
+    std::unordered_map<std::string, const ModuleUnit *> unitOfFile;
+    for (const ModuleUnit *unit : unitOrder_) {
+        if (unit->module != nullptr) {
+            unitOfFile.emplace(unit->module->path(), unit);
+        }
+    }
+    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    for (std::size_t id = firstNode; id < count; ++id) {
+        if (rootNodeOwners_[id] != nullptr) {
+            continue;
+        }
+        const ModuleUnit *owner = unit_;
+        if (view.contains(static_cast<camel::graph::NodeRef>(id))) {
+            const auto origin = static_cast<camel::source::origin_id_t>(
+                view.originOf(static_cast<camel::graph::NodeRef>(id)));
+            if (origin != camel::source::kInvalidOriginId) {
+                const std::string file = sourceContext->pathForOrigin(origin);
+                if (!file.empty()) {
+                    const auto found = unitOfFile.find(file);
+                    if (found != unitOfFile.end()) {
+                        owner = found->second;
+                    }
+                }
+            }
+        }
+        // A node written in no module's file was made by the build, not by a unit's source: the
+        // link makes capture ports and the call of the entry that way. It is the current unit's,
+        // and the reading counts them apart so that "the current unit's" never quietly becomes a
+        // place a node of another unit hides.
+        rootNodeOwners_[id] = owner;
+    }
+}
+
 void Builder::claimRootNodes(size_t firstNode) {
     const size_t count = rootGraph_->view().nodeSlotCount();
     if (rootNodeOwners_.size() < count) {
@@ -296,9 +343,11 @@ void Builder::reportUnitOwnership() const {
                 file);
         }
     }
-    size_t graphCount    = 0;
-    size_t unownedGraphs = 0;
-    size_t crossGraphs   = 0;
+    size_t graphCount     = 0;
+    size_t unownedGraphs  = 0;
+    size_t crossGraphs    = 0;
+    size_t instanceGraphs = 0;
+    std::string instanceOwners;
     std::string firstCrossGraph;
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
         ++graphCount;
@@ -306,6 +355,17 @@ void Builder::reportUnitOwnership() const {
         const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : nullptr;
         if (owner == nullptr) {
             ++unownedGraphs;
+            continue;
+        }
+        // An instance's body is the template's: it belongs to the unit that asked for it while its
+        // nodes are written in the declaring unit's file, and the two naming different files is the
+        // point. Who asked is the reading a unit's piece of the program needs, so it is named here.
+        if (genericInstanceGraphs_.contains(graph.get())) {
+            ++instanceGraphs;
+            if (instanceOwners.find(owner->module->name()) == std::string::npos) {
+                instanceOwners += instanceOwners.empty() ? "" : ",";
+                instanceOwners += owner->module->name();
+            }
             continue;
         }
         const std::string file = fileOf(
@@ -326,7 +386,7 @@ void Builder::reportUnitOwnership() const {
     CAMEL_LOG_INFO_S(
         "UnitOwnership",
         "root nodes {} (unowned {}, no file {}, cross-unit {}); root subgraphs {} (unowned {}, "
-        "cross-unit {}); first cross-unit: {}{}{}",
+        "cross-unit {}, generic instances {}, asked by {}); first cross-unit: {}{}{}",
         nodeCount,
         unownedNodes,
         sourcelessNodes,
@@ -334,6 +394,8 @@ void Builder::reportUnitOwnership() const {
         graphCount,
         unownedGraphs,
         crossGraphs,
+        instanceGraphs,
+        instanceOwners.empty() ? std::string("none") : instanceOwners,
         firstCrossNode.empty() ? std::string("none") : firstCrossNode,
         firstCrossGraph.empty() ? "" : "; ",
         firstCrossGraph);
@@ -1226,7 +1288,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             diags_->add(std::move(d));
             ok = false;
         }
-        claimRootNodes(firstNode);
+        claimRootNodesFromSource(firstNode);
         // The tables are complete here and this is the last moment the whole program is in them:
         // the prunings below drop the graphs the program does not run and the imported module's
         // own.
