@@ -52,6 +52,9 @@ enum class PortGroupId : uint8_t {
     Callee,
     /// What a BRCH chooses by: a bool, or the value a `match` is matched against.
     Selector,
+    /// The value each arm of a BRCH hands it, in the arms' order: the branch's value is the one of
+    /// the arm taken.
+    ArmResults,
     /// The values the cases of a `match` compare with, in the order they are written.
     CaseValues,
     /// The collection a For or ForWhile loop walks.
@@ -157,7 +160,10 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Brch:
         return makeInfo(
-            true, {{PortGroupId::Selector, N, 1}, {PortGroupId::CaseValues, C, kPortRest}});
+            true,
+            {{PortGroupId::Selector, N, 1},
+             {PortGroupId::ArmResults, N, kPortRest},
+             {PortGroupId::CaseValues, C, kPortRest}});
     case NodeKind::Loop:
         return makeInfo(
             true,
