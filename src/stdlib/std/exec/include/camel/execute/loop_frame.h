@@ -96,6 +96,20 @@ CAMEL_ALWAYS_INLINE slot_t loopStateComponent(
 /// starts, and again where a round ends, because a round after the first resumes at the condition
 /// and `loopBegin` is not run again. The body's ports are bound by `loopTest`, after the `if` said
 /// the round's result is kept.
+/// Whether the space of an EACH has a round numbered `round`: an array has as many as its first
+/// dimension, a range as its two bounds say (the same reading `bindEachRound` and `loopTest` take).
+CAMEL_ALWAYS_INLINE bool eachRoundExists(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+    if (loop.intervalIterates) {
+        const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
+        const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
+        const uint64_t elements =
+            to > from ? static_cast<uint64_t>(to) - static_cast<uint64_t>(from) : uint64_t{0};
+        return static_cast<uint64_t>(round) < elements;
+    }
+    return round < frame.get<::Array *>(loop.iterableSlot)->size();
+}
+
 CAMEL_ALWAYS_INLINE void bindEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
     uint32_t first, uint32_t count) {
@@ -488,6 +502,13 @@ inline bool loopEnd(
         if (camel::profile::enabledInline()) [[unlikely]] {
             camel::profile::loopRound(loop.origin);
         }
+        // An EACH with a condition would run the condition once more for a round that does not
+        // exist: it ends here, as the stop the test writes does (the guard of the first round is
+        // ExecLoop::guard).
+        if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
+            frame.set(loop.roundSlot, toSlot(int64_t{-1}));
+            return loopEnd(frame, loop, roundDone);
+        }
         // The condition's ports name the next round: this is where a round after the first gets
         // them, because it resumes at the condition without running `loopBegin` again.
         detail::bindEachRound(frame, loop, static_cast<size_t>(round + 1), 0, loop.condPortCount);
@@ -559,6 +580,11 @@ inline size_t stepLoops(
         const uint32_t index                 = code / 3;
         const camel::runtime::ExecLoop &loop = plan.loops[index];
         const auto event                     = static_cast<ExecLoopEvent>(code % 3);
+        // The guard of an EACH with a condition (ExecLoop::guard) tests the first round only: a round
+        // after it is found missing where the one before it ends (loopEnd).
+        if (loop.guard && resumedHere != kNoLoop && plan.loops[resumedHere].guardIndex == index) {
+            continue;
+        }
         // Going back to the start of a round of a loop is not starting or testing the loops
         // around it, which are in the middle of a round; those inside it start again.
         if (resumedHere != kNoLoop && event != ExecLoopEvent::End &&

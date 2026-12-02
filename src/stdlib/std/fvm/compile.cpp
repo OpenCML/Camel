@@ -254,6 +254,14 @@ static bytecode_vec_t compileRuntimeGraph(
                 case camel::runtime::ExecLoopEvent::Test:
                     appendBytecode(bytecodes, OpCode::LTST, 0, {0}, {}, {}, true, {.loop = &loop});
                     loopTestPc[code / 3] = eventPc;
+                    if (loop.guard) {
+                        // A round after the first starts past the guard, whose test is the first round's.
+                        for (size_t parent = 0; parent < plan.loops.size(); ++parent) {
+                            if (plan.loops[parent].guardIndex == code / 3) {
+                                loopRoundStart[parent] = bytecodes.size();
+                            }
+                        }
+                    }
                     break;
                 case camel::runtime::ExecLoopEvent::End:
                     bytecodes[loopTestPc.at(code / 3)].fastop[0] = as_index(eventPc);
