@@ -13,6 +13,12 @@
   lists one item's chain, and where items differ in cost the most expensive one is used, because
   an upper bound is the longest chain.
 
+The serial span is measured **inside** the total span, in the same run: `T_serial <= T1` holds by
+construction, and a program whose whole work is serial has both spans over the same region, so its
+ratio is 1 plus the outer span's own overhead. A ratio below 1 would claim a program can be sped up
+past its own serial part, which is arithmetic and not a reading: the instrument refuses a row whose
+serial spans add up to more than its total.
+
 The instrument is `benchmarks/cc/paper-data/bounds.mjs`; the machine-readable declarations it
 reads are in `bounds.json` (this page is the same table for a reader). The variants under
 `bounds/` are copies of the cases with the bodies wrapped in the spans; **the cases themselves are
