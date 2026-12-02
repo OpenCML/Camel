@@ -1,0 +1,39 @@
+# The reverse rules of the tangent library, read at shapes and seeds that would hide a wrong spread:
+# one entry prints a table row per rule and shape (the case itself prints it), the other reads the
+# row-operand law at the shapes and widths the older cases do not use.
+#
+# `slow` because a scan over eleven rules is a survey rather than one behaviour: the fast layer does
+# not run it, `--tier all` does.
+tier = "slow"
+
+[[tests]]
+name = "reverse_rules_scan"
+desc = "Every operator the tangent library declares a reverse rule for, at a non-square shape and a non-uniform seed: the library's cotangent against the engine's gradient and a central difference, with the maximum relative error printed per row; the last line repeats the two rows the display trims and counts the rows."
+kind = "behavior"
+case = "../../../cases/compile/transforms/reverse_rules_scan.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = [
+  "rule=matmul shape=vector_x_matrix_3x3 max_rel_err=0.000e+00 verdict=ok",
+  "rule=reshape shape=2x3_to_3x2 max_rel_err=0.000e+00 verdict=ok",
+  "scan_summary rows=12 add_err=0.000e+00 add_ok=true subtract_err=0.000e+00 subtract_ok=true",
+]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "matmul_transpose_outer_product"
+desc = "A rank-one left operand of `matmul`: the cotangent of the matrix is the outer product of the operand and the seed, read at a non-square shape in `float` and at the square and narrow shapes in `f32`, each against the engine's gradient of the same loss."
+kind = "behavior"
+case = "../../../cases/compile/transforms/matmul_transpose_outer_product.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = [
+  "outer narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
+  "outer32 square max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
+  "outer32 narrow max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00",
+]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
