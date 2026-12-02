@@ -1,0 +1,16 @@
+/**
+ * A recursion with two stop conditions written as an else-if chain: the recursive call is the last
+ * thing the inner arm does, under a branch nested in the outer arm. The sum of residuals the outer
+ * arm carries holds the inner branch's own sum, so the backward half picks the arms the forward half
+ * took at both levels.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 then x else if i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

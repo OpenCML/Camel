@@ -1,0 +1,11 @@
+// `reinterp` takes a rule set, the `rules` value a ruleset module exports. A number in its place is
+// refused at the call with the sentence that says what it takes.
+import { reinterp } from transforms
+
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let d = reinterp<3>(square)
+}

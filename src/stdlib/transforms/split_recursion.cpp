@@ -182,15 +182,11 @@ bool refuseRecursion(
                 }
             }
         }
-        if (construct.empty() && !isLastInItsRegion(function, at)) {
-            construct = "a recursive call that is not the last thing its arm does";
-            sentence  = "transforms: split cannot cut a recursion whose call is not in tail "
-                        "position: '" +
-                        source + "' uses the result of '" + source +
-                        "(...)' after it returns; write the recursive call as the last thing its "
-                        "arm does";
-        }
-        if (construct.empty()) {
+        // A recursive call that is not the last thing its arm does is a call of a known graph, the
+        // one being cut: its forward half is the forward half under construction and its linear
+        // half is the pullback the call answers, a field of the arm's variant like the linear half
+        // of any other call (`planBranch`).
+        if (construct.empty() && isLastInItsRegion(function, at)) {
             construct = "a recursive call that was not rewritten into a loop";
             sentence  = "transforms: split cannot cut '" + source +
                         "': its recursive call in tail position was not rewritten into a loop";

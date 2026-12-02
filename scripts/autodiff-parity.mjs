@@ -264,6 +264,7 @@ const targets = all.filter((file) => {
 // silent wrong answer to be read first.
 const KNOWN_DIFFERENCES = new Map([
     ['test/cases/trans/macro/grad_wrapper_graph.cml', 'the case counts the nodes of the graph, not a derivative'],
+    ['test/cases/feat/mm/gc/gc_training_peak.cml', 'the case measures the allocator peak of the run: the loss is the same, the memory is what each leg holds'],
 ])
 
 const rows = new Array(targets.length)
