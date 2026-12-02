@@ -20,6 +20,9 @@
 #include "array.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm.h"
+#include "camel/core/mm/native_kernel.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
@@ -155,6 +158,25 @@ ARRAY_ARGSORT_IMPL(f6, Float16)
 
 // ---- the sort ----
 
+// A sort of enough elements is one long native computation over a block's bytes, so it runs
+// outside the GC region of the thread that calls it (mm/native_kernel.h; the declaration fact is
+// `sem::OperatorSemantics::outsideRegionKernel`, and this is where the kernel asks for it). Two
+// things make that safe and both are checked here, not by the caller:
+//
+//   * the array the kernel fills must own a block: block data does not move and does not live in
+//     the collected heap (camel/core/mm/block.h), and a compact block holds pure data only, so a
+//     collection during the kernel changes nothing the kernel reads. An array whose bytes are
+//     inline in the object (smaller than `kInlineBlockBytes`) moves with the object, and such an
+//     array stays inside the region -- the length test below is on the same side as the storage
+//     test for exactly that reason;
+//   * the array itself is a collected object and does move, so it is rooted across the kernel
+//     (camel/core/mm/root_handle.h) and the handle is re-read after it. Nothing else is held.
+//
+// Below the length here the two hooks, the root and the re-read cost more than the wait they
+// save: the crossover is measured, not guessed (see the module's tests; a sort this short is also
+// one whose region the collector is not waiting on).
+constexpr size_t kOutsideRegionMinElements = 4096;
+
 // Sorts `arr` and returns it: a copy of it, as the array a program passes is never changed
 // (design principles 11.3), or, for the in-place form (`inPlace`), the array itself, which the
 // compiler hands over only when no one else refers to it (design principles 11.3;
@@ -178,6 +200,17 @@ Array *sortedSlots(Array *arr, const ArrayType *arrType, bool inPlace) {
     Array *target = ownStorage ? arr : static_cast<Array *>(arr->clone(mm::autoSpace(), arrType));
     if (n <= 1) {
         return target;
+    }
+    // A block-backed array of enough elements sorts outside the region: root the array, take its
+    // bytes from the handle, and re-read the handle afterwards (see the comment above).
+    if (n >= kOutsideRegionMinElements && target->block() != nullptr) {
+        mm::RootHandle root(mm::autoSpace(), target, arrType, "array::sort");
+        T *vals = static_cast<Array *>(root.get())->dataAs<T>();
+        {
+            mm::NativeKernelScope outsideTheRegion;
+            std::stable_sort(vals, vals + n, [](T a, T b) { return numberLess(a, b); });
+        }
+        return root.getAs<Array>();
     }
     T *vals = target->dataAs<T>();
     std::stable_sort(vals, vals + n, [](T a, T b) { return numberLess(a, b); });
@@ -224,16 +257,9 @@ template <typename T> bool inOrder(const T *values, size_t count) {
     return true;
 }
 
-template <typename T> slot_t mergeSortedOf(ArgsView &norm) {
-    Array *xs           = norm.get<Array *>(0);
-    Array *ys           = norm.get<Array *>(1);
-    const auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
-    const size_t n      = xs->size();
-    const size_t m      = ys->size();
-    Array *result       = Array::create(mm::autoSpace(), arrType, n + m);
-    const T *x          = n > 0 ? xs->dataAs<T>() : nullptr;
-    const T *y          = m > 0 ? ys->dataAs<T>() : nullptr;
-    T *out              = n + m > 0 ? result->dataAs<T>() : nullptr;
+// The merge body, over element pointers alone: it is the same work inside the region and outside
+// it, so the two paths cannot mean two different merges.
+template <typename T> void mergeSlots(const T *x, size_t n, const T *y, size_t m, T *out) {
     if (inOrder(x, n) && inOrder(y, m)) {
         size_t i = 0, j = 0, k = 0;
         while (i < n && j < m) {
@@ -250,6 +276,38 @@ template <typename T> slot_t mergeSortedOf(ArgsView &norm) {
         std::copy(y, y + m, out + n);
         std::stable_sort(out, out + n + m, [](T a, T b) { return numberLess(a, b); });
     }
+}
+
+template <typename T> slot_t mergeSortedOf(ArgsView &norm) {
+    Array *xs           = norm.get<Array *>(0);
+    Array *ys           = norm.get<Array *>(1);
+    const auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
+    const size_t n      = xs->size();
+    const size_t m      = ys->size();
+    Array *result       = Array::create(mm::autoSpace(), arrType, n + m);
+    // A merge of enough elements runs outside the region like the sort does, and the three arrays
+    // have to qualify for it: the result is a fresh collected object, so it is rooted across the
+    // kernel and its bytes are taken from the handle, and the two inputs must own blocks -- an
+    // array whose bytes are inline in the object moves, and its elements would not be where the
+    // kernel last looked. Only element pointers cross the scope: no `Array *` does.
+    if (n + m >= kOutsideRegionMinElements && result->block() != nullptr &&
+        (n == 0 || xs->block() != nullptr) && (m == 0 || ys->block() != nullptr)) {
+        mm::RootHandle root(mm::autoSpace(), result, arrType, "array::merge_sorted");
+        const T *x = n > 0 ? xs->dataAs<T>() : nullptr;
+        const T *y = m > 0 ? ys->dataAs<T>() : nullptr;
+        T *out     = n + m > 0 ? static_cast<Array *>(root.get())->dataAs<T>() : nullptr;
+        {
+            mm::NativeKernelScope outsideTheRegion;
+            mergeSlots(x, n, y, m, out);
+        }
+        return toSlot(root.getAs<Array>());
+    }
+    mergeSlots(
+        n > 0 ? xs->dataAs<T>() : nullptr,
+        n,
+        m > 0 ? ys->dataAs<T>() : nullptr,
+        m,
+        n + m > 0 ? result->dataAs<T>() : nullptr);
     return toSlot(result);
 }
 
@@ -437,4 +495,14 @@ void declareArrayOperatorFacts() {
                 .result   = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0},
             });
     }
+    // The two kernels that sort and merge: one long native computation each, over a block's pure
+    // bytes and nothing else, so they may take the thread out of its GC region for the work
+    // (mm/native_kernel.h). The fact is about the kernel, not about a call: a call whose arrays
+    // are short, or keep their bytes inline in the object, stays inside the region, and the kernel
+    // is what decides that.
+    table.declareOutsideRegionKernel("array", {"sort_i", "sort_l", "sort_f", "sort_d"});
+    table.declareOutsideRegionKernel(
+        "array", {"sort_i_in_place", "sort_l_in_place", "sort_f_in_place", "sort_d_in_place"});
+    table.declareOutsideRegionKernel(
+        "array", {"merge_sorted_i", "merge_sorted_l", "merge_sorted_f", "merge_sorted_d"});
 }
