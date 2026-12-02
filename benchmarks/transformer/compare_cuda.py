@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import re
-from statistics import median
 import sys
 import time
 
@@ -20,10 +19,13 @@ sys.path.insert(0, str(BENCH))
 from common.models import D_MODEL, D_FF, TRANSFORMER
 from common.weights import _draw
 from common.stats import DEFAULT_CONFIDENCE, DEFAULT_RESAMPLES, bootstrap_ci, ratio_ci
-from e16gpu.c2_cuda import installation, leg, report_distribution, timed_windows
+from e16gpu.c2_cuda import installation, leg, report_distribution, torch_window_work
 
 NAMES = [w.name for w in TRANSFORMER.weights]
 SOURCE = BENCH / 'transformer/model.cml'
+WARMUP = 3
+WINDOW_MARKER = 'transformer.whole_loop'
+FENCE_MARKER = 'transformer.finish_fence'
 
 
 def prepare(work, small, cuda):
@@ -44,36 +46,69 @@ def prepare(work, small, cuda):
             if source.count('\n' + anchor) != 1:
                 raise ValueError('benchmark declaration changed: ' + anchor)
             source = source.replace('\n' + anchor, '\n#gpu\n' + anchor)
-    witness = ' + '.join(f'float(reshape<[-1]>(m.{n})[0])' for n in NAMES)
+    fields = ', '.join(f'{name}: trained.{name}' for name in NAMES)
     source += '''
 import { timed } from time
 import { input } from io
 import { set_num_threads } from tensor
-import tiles
+@DEVICE_IMPORT@
 
-func observe(m: Block) => float { return @WITNESS@ }
 func load(u: int) => (Block, f32[...]) { WEIGHTS
     return (m, bench_input())
 }
 
-func main(steps: int) sync {
+func train(model: Block, x: f32[...], steps: int, prior: float[]) => (Block, float[]) {
+    let (trained, i, losses) = loop m = model, step_index = 0, values = prior
+        while step_index < steps do {
+        let (loss, next) = step(m, x)
+        (next, step_index + 1, values->append<loss>)
+    }
+    return (trained, losses)
+}
+
+func start_window(setup: int, losses: float[]) => int sync {
+    @FENCE@
+    let _ = input(`TX_READY ${setup}\\n`)
+    return len(losses)
+}
+
+@HOST_TAG@
+func finish_window(model: Block, losses: float[]) => (Block, float[]) sync {
+    @FENCE@
+    return (model, losses)
+}
+
+func finish_control(losses: float[]) => (Block?, float[]) sync {
+    @FENCE@
+    return (null as Block?, losses)
+}
+
+func main(steps: int, warmup: int) sync {
     set_num_threads(1)
     let (data, setup) = timed(load, 0)
-    let _ = input(`TX_READY ${setup}\\n`)
-    let (trained, count, durations, losses, checks) = loop m = data.0, i = 0,
-        ns = [] as int[], ls = [] as float[], ws = [] as float[] while i < steps do {
-        let (r, elapsed) = timed(func (p: Block) => (float, Block, float) {
-            let next = step(p, data.1)
-            return (next.0, next.1, observe(next.1))
-        }, m)
-        (r.1, i + 1, ns->append<elapsed>, ls->append<r.0>, ws->append<r.2>)
+    let (model, x) = data
+    let (warmed, prior) = train(model, x, warmup, [] as float[])
+    let ready = start_window(setup, prior)
+    let (result, elapsed) = timed(func (u: int) => (Block?, float[]) {
+        if steps == 0 then {
+            return finish_control(prior)
+        } else {
+            let (trained, losses) = train(warmed, x, steps, prior)
+            let snapshot: Block = {@FIELDS@}
+            let done = finish_window(snapshot, losses)
+            return (done.0 as Block?, done.1)
+        }
+    }, ready)
+    let _ = match result.0 {
+        case null => 0
+        case weights => save_params(weights, get_env('CAMEL_BENCH_PARAMS') ?? '')
     }
-    save_params(trained, get_env('CAMEL_BENCH_PARAMS') ?? '')
-    println(`TX_NS ${durations}`)
-    println(`TX_LOSSES ${losses}`)
-    println(`TX_WITNESSES ${checks}`)
+    println(`TX_TRAIN_NS ${elapsed}`)
+    println(`TX_LOSSES ${result.1}`)
 }
-'''.replace('@WITNESS@', witness).replace('WEIGHTS', weights)
+'''.replace('WEIGHTS', weights).replace('@FIELDS@', fields).replace(
+        '@DEVICE_IMPORT@', 'import tiles' if cuda else '').replace(
+        '@FENCE@', 'tiles::synchronize()' if cuda else '').replace('@HOST_TAG@', '#cpu' if cuda else '')
     (work / 'model.cml').write_text(source, encoding='utf8')
     return shape
 
@@ -88,53 +123,61 @@ def torch_worker(args):
     torch.backends.cudnn.allow_tf32 = False
     start = time.perf_counter_ns()
     w = {n: np.load(args.out / 'weights' / (n + '.npy')) for n in NAMES}
-    x = torch.from_numpy(np.load(args.out / 'input.npy')).to(device)
+    x = torch.from_numpy(np.load(args.out / 'input.npy'))
     model = torch_model('transformer', w)
     mapping = _match_parameters(model, w)
     if len(set(p for p, t in mapping.values())) != 16:
         raise ValueError('expected 16 uniquely matched parameters')
-    model.to(device)
-    params = dict(model.named_parameters())
-    opt = torch.optim.SGD(model.parameters(), lr=.01, foreach=False)
+    opt = None
+    losses = []
     sync = (lambda: torch.cuda.synchronize(device)) if device.type == 'cuda' else (lambda: None)
+
+    def train(count):
+        nonlocal x, opt
+        if count and opt is None:
+            x = x.to(device)
+            model.to(device)
+            opt = torch.optim.SGD(model.parameters(), lr=.01, foreach=False)
+        for _ in range(count):
+            opt.zero_grad(set_to_none=True)
+            loss = torch_loss(model, x)
+            loss.backward()
+            opt.step()
+            losses.append(loss.detach().double().item())
+
+    train(args.warmup)
     sync()
-    print('TX_TORCH', json.dumps(dict(version=torch.__version__, device=str(x.device),
+    print('TX_TORCH', json.dumps(dict(version=torch.__version__, device=str(device),
           hardware=torch.cuda.get_device_name(device) if device.type == 'cuda' else 'CPU')), flush=True)
     print('TX_READY', time.perf_counter_ns() - start, flush=True)
     sys.stdin.readline()
-    ns, losses, checks = [], [], []
     capture = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
                     torch.profiler.ProfilerActivity.CUDA]) if args.trace else nullcontext()
-    with capture as profile:
-        for _ in range(args.steps):
-            marker = torch.profiler.record_function('transformer.training_step') if args.trace else nullcontext()
-            with marker:
-                start = time.perf_counter_ns()
-                opt.zero_grad(set_to_none=True)
-                loss = torch_loss(model, x)
-                loss.backward()
-                opt.step()
-                with torch.no_grad():
-                    witness = sum(params[mapping[n][0]].flatten()[0].double() for n in NAMES).item()
-                    value = loss.item()
-                sync()
-                ns.append(time.perf_counter_ns() - start)
-            losses.append(value)
-            checks.append(witness)
-    if any(p.grad is None or p.grad.device != x.device or p.dtype != torch.float32 for p in params.values()):
-        raise ValueError('unexpected gradient device or parameter dtype')
+    marker = torch.profiler.record_function(WINDOW_MARKER) if args.trace else nullcontext()
+    with capture as profile, marker:
+        start = time.perf_counter_ns()
+        train(args.steps)
+        params = dict(model.named_parameters())
+        snapshot = ({name: params[param].detach().cpu().numpy() for name, (param, _) in mapping.items()}
+                    if args.steps else {})
+        fence = torch.profiler.record_function(FENCE_MARKER) if args.trace else nullcontext()
+        with fence:
+            sync()
+        elapsed = time.perf_counter_ns() - start
+    if args.steps + args.warmup and (x.device != device or any(
+            p.grad is None or p.grad.device != device or p.dtype != torch.float32 for p in params.values())):
+        raise ValueError('unexpected input or gradient device, or parameter dtype')
     if args.trace:
         profile.export_chrome_trace(str(args.trace))
-    for name, (param, transpose) in mapping.items():
-        a = params[param].detach().cpu().numpy()
+    for name, a in snapshot.items():
+        _, transpose = mapping[name]
         np.save(args.saved / name, a.T if transpose else a)
-    for label, data in [('NS', ns), ('LOSSES', losses), ('WITNESSES', checks)]:
-        print('TX_' + label, json.dumps(data))
+    print('TX_TRAIN_NS', elapsed)
+    print('TX_LOSSES', json.dumps(losses))
 
 
 def check(row, dirs, work):
-    for field in ('losses', 'witnesses'):
-        np.testing.assert_allclose(row['camel'][field], row['torch'][field], atol=1e-5, rtol=2e-5)
+    np.testing.assert_allclose(row['camel']['losses'], row['torch']['losses'], atol=1e-5, rtol=2e-5)
     max_error = 0.
     changed = False
     for n in NAMES:
@@ -144,7 +187,7 @@ def check(row, dirs, work):
             raise ValueError('invalid output: ' + n)
         da, db = a.astype(float) - initial, b.astype(float) - initial
         np.testing.assert_allclose(da, db, atol=3e-6, rtol=3e-4, err_msg=n)
-        changed |= bool(np.any(da))
+        changed |= bool(np.any(da) and np.any(db))
         max_error = max(max_error, float(np.abs(da - db).max()))
     if not changed:
         raise ValueError('missing parameter update')
@@ -157,7 +200,8 @@ def records(log, label):
 
 def pullback_bodies(log):
     start = re.search(r'(?m)^\{\s*"format":', log)
-    graphs = json.JSONDecoder().raw_decode(log[start.start():])[0]['graphs'] if start else []
+    document = json.JSONDecoder().raw_decode(log[start.start():])[0] if start else {}
+    graphs = document.get('graphs', [])
     by_id = {g['id']: g for g in graphs}
     reports = records(log, 'TILES_CALL_TARGETS')
     schema_ok = len(reports) == 1 and reports[0].get('schema') == 1
@@ -170,8 +214,56 @@ def pullback_bodies(log):
     active = set()
     structural = {'DATA', 'PORT', 'ACCS', 'FILL', 'GATE', 'OPER', 'FUNC', 'CALL'}
     allowed = {'tiles:retain_block', 'tiles:exec_block', 'tiles:download_block', ':op/access'}
+
     def blocks(g):
         return sum(n['kind'] == 'OPER' and n['label'] == 'tiles:exec_block' for n in g['nodes'])
+
+    def target_of(gid, node):
+        matches = evidence.get((gid, node['id']), [])
+        if len(matches) != 1:
+            return None, 'missing or duplicate call evidence'
+        row = matches[0]
+        target = row.get('callee')
+        if (row.get('kind') != node['kind'] or row.get('status') != 'singleton'
+                or not isinstance(target, str) or target not in by_id):
+            return None, 'unverified target'
+        if node['kind'] == 'FUNC' and node.get('callee') != target:
+            return target, 'direct target disagrees with GIR'
+        if row.get('callee_exec_blocks') != blocks(by_id[target]):
+            return target, 'target block count disagrees with GIR'
+        return target, None
+
+    def calls_of(gid):
+        return [n for n in by_id[gid]['nodes'] if n['kind'] in ('FUNC', 'CALL')]
+
+    def named_targets(gid, name):
+        return [(n['id'], target) for n in calls_of(gid) for target, reason in [target_of(gid, n)]
+                if reason is None and by_id[target]['name'] == name]
+
+    def operand(g, node, index):
+        sources = [e['source'] for e in g['edges'] if e['target'] == node['id']
+                   and e['kind'] == 'normal' and e['targetIndex'] == index]
+        if len(sources) == 1:
+            return next(n for n in g['nodes'] if n['id'] == sources[0])
+        return {}
+
+    # Follow the generated entry point and time:timed's closure operand. The setup timer
+    # has no train call. A same-named step in any other graph does not establish reachability.
+    paths = []
+    root = document.get('root')
+    for _, main in named_targets(root, 'main') if root in by_id else []:
+        graph = by_id[main]
+        for timer in (n for n in graph['nodes'] if n['kind'] == 'OPER' and n['label'] == 'time:timed'):
+            fn = operand(graph, timer, 0)
+            if fn.get('kind') == 'FILL':
+                fn = operand(graph, fn, 0)
+            closure = fn.get('callee') if fn.get('kind') == 'DATA' else None
+            if closure not in by_id or fn.get('function', {}).get('graph') != closure:
+                continue
+            for train_call, train in named_targets(closure, 'train'):
+                for step_call, step in named_targets(train, 'step'):
+                    paths.append(dict(main=main, timer=timer['id'], closure=closure,
+                                      train_call=train_call, train=train, step_call=step_call, step=step))
 
     def visit(gid):
         if gid in verified:
@@ -182,27 +274,13 @@ def pullback_bodies(log):
         residual = sorted(operators - allowed)
         unknown = sorted({n['kind'] for n in g['nodes']} - structural)
         calls = []
-        for node in g['nodes']:
-            if node['kind'] not in ('FUNC', 'CALL'):
-                continue
-            matches = evidence.get((gid, node['id']), [])
-            row = matches[0] if len(matches) == 1 else {}
-            target = row.get('callee')
-            if len(matches) != 1:
-                reason = 'missing or duplicate call evidence'
-            elif (row.get('kind') != node['kind'] or row.get('status') != 'singleton'
-                  or not isinstance(target, str) or target not in by_id):
-                reason = 'unverified target'
-            elif node['kind'] == 'FUNC' and node.get('callee') != target:
-                reason = 'direct target disagrees with GIR'
-            elif row.get('callee_exec_blocks') != blocks(by_id[target]):
-                reason = 'target block count disagrees with GIR'
-            elif target in active:
-                reason = 'recursive call'
-            elif not visit(target):
-                reason = 'callee body unverified'
-            else:
-                reason = None
+        for node in calls_of(gid):
+            target, reason = target_of(gid, node)
+            if reason is None:
+                if target in active:
+                    reason = 'recursive call'
+                elif not visit(target):
+                    reason = 'callee body unverified'
             calls.append(dict(node=node['id'], kind=node['kind'], callee=target, reason=reason))
         active.remove(gid)
         direct_blocks = blocks(g)
@@ -212,9 +290,7 @@ def pullback_bodies(log):
                              residual=residual, unknown_kinds=unknown, all_device=ok)
         return ok
 
-    # The timing closure calls the model's unique step declaration. Other benchmark
-    # drivers can instantiate the same pullback without ever calling it in this run.
-    steps = [g['id'] for g in graphs if g['name'] == 'step']
+    steps = [path['step'] for path in paths]
     if len(steps) == 1:
         visit(steps[0])
     reachable = set(verified)
@@ -232,27 +308,13 @@ def pullback_bodies(log):
     active_ids = ids & reachable
     return dict(instances=[dict(verified[g['id']], reachable_from_step=g['id'] in reachable)
                            for g in pullbacks],
-                other_callees=[v for k, v in verified.items() if k not in ids],
+                other_callees=[dict(v, reachable_from_step=k in reachable)
+                               for k, v in verified.items() if k not in ids],
                 call_report_schema=1 if schema_ok else None,
-                step=steps, step_call_coverage=complete,
+                step=steps, timed_paths=paths, step_call_coverage=complete,
                 step_all_device=(len(steps) == 1 and verified[steps[0]]['all_device']),
                 all_device=(complete and required <= {by_id[k]['name'] for k in active_ids}
                             and all(verified[k]['all_device'] for k in active_ids)))
-
-
-def torch_waits(events):
-    spans = [e for e in events if e.get('cat') == 'user_annotation' and
-             e.get('name') == 'transformer.training_step' and 'dur' in e]
-    waits = {}
-    for e in events:
-        if e.get('cat') not in ('cuda_runtime', 'cuda_driver'):
-            continue
-        name = e.get('name', '')
-        if not re.match(r'^(?:cu|cuda)(?:Ctx|Device|Event|Stream)Synchronize(?:_|$)', name):
-            continue
-        if any(s['pid'] == e['pid'] and s['ts'] <= e['ts'] < s['ts'] + s['dur'] for s in spans):
-            waits[name] = waits.get(name, 0) + 1
-    return len(spans), waits
 
 
 def gemm_shapes(trace):
@@ -284,14 +346,16 @@ def compare(args):
     env['CUBLAS_LOGINFO_DBG'] = '0'
     device = str(int(args.device.split(':')[1])) if cuda else 'cpu'
     steps = args.steps or (2 if args.smoke else 32)
-    results = dict(status='smoke' if args.smoke else 'preflight', shape=shape, seed=TRANSFORMER.seed,
-                   steps=steps, installation=fingerprint, device=args.device, raw=[], inputs_sha256={
+    windows = {'cold': {'steps': 1, 'warmup': 0}, 'steady': {'steps': steps, 'warmup': WARMUP}}
+    results = dict(schema=2, status='smoke' if args.smoke else 'preflight', shape=shape,
+                   seed=TRANSFORMER.seed, steps=steps, windows=windows,
+                   installation=fingerprint, device=args.device, raw=[], inputs_sha256={
                        p.relative_to(work).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in [work / 'input.npy', *sorted((work / 'weights').glob('*.npy'))]})
     def save():
         (work / 'report.json').write_text(json.dumps(results, indent=2), encoding='utf8')
 
-    def pair(label, count, order, audit=False):
+    def pair(label, count, warmup, order, audit=False):
         row, dirs = {}, {}
         for engine in order:
             dest = work / (label + '-' + engine)
@@ -299,91 +363,129 @@ def compare(args):
             dirs[engine] = dest
             local = dict(env, CAMEL_BENCH_PARAMS=str(dest))
             if engine == 'camel':
-                cmd = [str(exe), '--devices', device, '--arg', f'steps={count}', str(work / 'model.cml')]
+                cmd = [str(exe), '--devices', device, '--arg', f'steps={count}',
+                       '--arg', f'warmup={warmup}', str(work / 'model.cml')]
                 if audit:
                     cmd += ['std::profile', 'json=' + str(dest / 'profile.json')]
                     local.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG=str(dest / 'vendor.log'))
                 cmd += ['std::macro'] + (['tiles::compile'] if cuda else [])
-                if audit and count == 2:
+                if audit and count:
                     cmd += ['report_calls=true', 'std::jgir']
                 cmd += ['std::fvm']
             else:
                 cmd = [sys.executable, __file__, '--worker', '--device', args.device, '--out', str(work),
-                       '--steps', str(count), '--saved', str(dest)]
+                       '--steps', str(count), '--warmup', str(warmup), '--saved', str(dest)]
                 if audit:
                     cmd += ['--trace', str(dest / 'trace.json')]
-            row[engine] = leg(cmd, local, count, 600, prefix='TX', log_path=dest / 'run.log')
+            row[engine] = leg(cmd, local, count + warmup, 600, prefix='TX', log_path=dest / 'run.log',
+                              require_witnesses=False)
             row[engine].pop('placements', None)
         if count:
             row['max_delta_error'] = check(row, [dirs['camel'], dirs['torch']], work)
+        row['steps'] = count
+        row['warmup'] = warmup
         return row
 
     reasons = [] if args.quiet_window_confirmed else ['quiet window not confirmed by operator']
     results['quiet_window_confirmed'] = args.quiet_window_confirmed
-    if cuda:
-        # Zero-step control isolates setup and final saving from the first update.
-        counters = []
-        for count in (0, 1, 2):
-            label = f'audit-{count}'
-            evidence = pair(label, count, ['camel', 'torch'] if count else ['camel'], True)
+    def audit_window(kind, steps, warmup):
+        blockers = []
+        counters, readings = {}, {}
+        for name, count in [('control', 0), ('measured', steps)]:
+            label = f'audit-{kind}-{name}'
+            readings[name] = pair(label, count, warmup, ['camel', 'torch'], True)
             cdir, tdir = work / (label + '-camel'), work / (label + '-torch')
             profile = cdir / 'profile.json'
-            cuda_work = json.loads(profile.read_text())['device_work'] if profile.exists() else {}
-            events = (json.loads((tdir / 'trace.json').read_text(encoding='utf8'))['traceEvents']
-                      if count else [])
-            copies = {key: sum(e['args']['bytes'] for e in events if e.get('cat') == 'gpu_memcpy'
-                      and direction in e.get('name', '')) for key, direction in
-                      [('to_device_bytes', 'Memcpy HtoD'), ('to_host_bytes', 'Memcpy DtoH')]}
-            spans, waits = torch_waits(events)
-            if count and (spans != count or not waits):
-                reasons.append('PyTorch in-step synchronization evidence incomplete')
-            counters.append(dict(camel=cuda_work, torch=dict(**copies, syncs=sum(waits.values())),
-                                 torch_waits_by_api=waits, torch_step_spans=spans))
+            trace_path = tdir / 'trace.json'
+            profile_report = json.loads(profile.read_text()) if profile.exists() else {}
+            cuda_work = profile_report.get('device_work', {})
+            events = json.loads(trace_path.read_text(encoding='utf8'))['traceEvents'] if trace_path.exists() else []
+            try:
+                torch_work = torch_window_work(events, WINDOW_MARKER, 1)
+                torch_fence = torch_window_work(events, FENCE_MARKER, 1)
+            except (KeyError, ValueError):
+                torch_work, torch_fence = {}, {}
+            camel_fences = sum(row['calls'] for row in profile_report.get('operator_rows', [])
+                               if row['uri'] == 'tiles:synchronize' and row['device'] == 'cuda')
+            if camel_fences != 2 or torch_fence.get('syncs') != 1 or not torch_work.get('syncs'):
+                blockers.append(f'{name} whole-window fence evidence incomplete')
             if count and not any(e.get('cat') == 'kernel' for e in events):
-                reasons.append('PyTorch trace contains no CUDA kernel')
+                blockers.append('PyTorch trace contains no CUDA kernel')
+            counters[name] = dict(camel=cuda_work, torch=torch_work, camel_fences=camel_fences,
+                                  torch_closing_fence=torch_fence)
+        for engine in ('camel', 'torch'):
+            if not np.allclose(readings['control'][engine]['losses'],
+                               readings['measured'][engine]['losses'][:warmup], atol=1e-5, rtol=2e-5):
+                blockers.append(f'{engine} control and timed process executed different warmups')
         log = (cdir / 'run.log').read_text(encoding='utf8')
         pullbacks = pullback_bodies(log)
         if not pullbacks['all_device']:
-            reasons.append('post-compile pullback retains host or unverified operations or calls')
+            blockers.append('post-compile pullback retains host or unverified operations or calls')
         if not pullbacks['step_all_device']:
-            reasons.append('post-compile step retains host or unverified operations or calls')
+            blockers.append('post-compile step retains host or unverified operations or calls')
         fallback = records(log, 'TILES_PLACEMENT_FALLBACK')
         host_edges = [dict(graph=g['graph'], **edge) for g in records(log, 'TILES_RESIDENCY')
                       for edge in g['calls'] if edge['caller'] == 'device' and edge['callee_at'] == 'host']
         scopes = {g['graph'] for g in records(log, 'TILES_PLACEMENT') if g['body'] == 'gpu-required'}
-        if fallback or host_edges or not {'step', 'loss', 'forward', 'attention'} <= scopes:
-            reasons.append('scope fallback, host call, or missing required scope')
         vendor = cdir / 'vendor.log'
         trace = vendor.read_text(errors='replace') if vendor.exists() else ''
         vendor_devices = sorted(set(re.findall(r'\bGPU=(\d+)', trace)))
-        if vendor_devices != [device] or evidence['torch']['torch']['device'] != args.device:
-            reasons.append('CUDA device identity unverified')
+        if vendor_devices != [device] or readings['measured']['torch']['torch']['device'] != args.device:
+            blockers.append('CUDA device identity unverified')
         calls = gemm_shapes(trace)
         batch, seq, width = shape
         hidden = 12 if args.smoke else D_FF
         signatures = {(c['m'], c['n'], c['k'], c.get('batchCount', 1)) for c in calls}
         if (seq, seq, width // 4, batch * 4) not in signatures:
-            reasons.append('missing f32 batched attention GEMM')
+            blockers.append('missing f32 batched attention GEMM')
         for m, n in [(width, hidden), (hidden, width)]:
             if not any((a, b) == (m, n) and k * batches == seq * batch
                        for a, b, k, batches in signatures):
-                reasons.append('missing f32 FFN weight-gradient GEMM')
-        differences = []
+                blockers.append('missing f32 FFN weight-gradient GEMM')
+        differences = {}
         fields = ('to_device_bytes', 'to_host_bytes', 'syncs')
-        if not all(all(f in c['camel'] for f in fields) for c in counters) or not all(
-                c['camel'].get('kernels', 0) > 0 for c in counters[1:]):
-            reasons.append('Camel device profile unavailable')
+        control, measured = counters['control'], counters['measured']
+        if kind == 'cold' and any(control['camel'].get(f) != expected for f, expected in
+                                  [('syncs', 2), ('to_device_bytes', 0), ('to_host_bytes', 0),
+                                   ('kernels', 0), ('compiles', 0)]):
+            blockers.append('cold control did not isolate the two fences')
+        if (not all(f in control['camel'] and f in measured['camel'] and f in measured['torch']
+                    for f in fields) or control['torch'].get('syncs') != 1 or any(
+                        control['torch'].get(f) != 0 for f in fields[:2])):
+            blockers.append('whole-window transfer or wait counters unavailable')
         else:
-            for previous, current in zip(counters, counters[1:]):
-                delta = {f: {k: current[k][f] - previous[k][f] for k in ('camel', 'torch')}
-                         for f in fields}
-                differences.append(delta)
-                for field, sizes in delta.items():
-                    if min(sizes.values()) < 0 or sizes['camel'] != sizes['torch']:
-                        reasons.append('different measured ' + field)
-        results['audit'] = dict(fallback=fallback, host_edges=host_edges, required_scopes=sorted(scopes),
-                                vendor_devices=vendor_devices, float32_gemm_shapes=calls,
-                                counters=counters, per_step_work=differences, pullbacks=pullbacks)
+            # The control has the same warmup and both fences. Its empty timed interval
+            # contributes only the final fence, which belongs in the measured window.
+            differences = {f: {'camel': measured['camel'][f] - control['camel'][f] + (f == 'syncs'),
+                               'torch': measured['torch'][f]} for f in fields}
+            for field, values in differences.items():
+                if min(values.values()) < 0 or values['camel'] != values['torch']:
+                    blockers.append('different measured whole-window ' + field)
+            parameter_bytes = sum(np.load(p, mmap_mode='r').nbytes for p in (work / 'weights').glob('*.npy'))
+            if min(differences['to_host_bytes'].values()) < parameter_bytes + steps * 8:
+                blockers.append('missing measured weight or loss payload')
+            if kind == 'cold' and min(differences['to_device_bytes'].values()) < (
+                    parameter_bytes + np.load(work / 'input.npy', mmap_mode='r').nbytes):
+                blockers.append('missing cold input or parameter upload payload')
+        kernel_delta = measured['camel'].get('kernels', -1) - control['camel'].get('kernels', -1)
+        compile_delta = measured['camel'].get('compiles', -1) - control['camel'].get('compiles', -1)
+        if kernel_delta <= 0:
+            blockers.append('Camel measured window did not prove new CUDA kernels')
+        if kind == 'steady' and (any('compiles' not in r['camel'] for r in counters.values())
+                                 or compile_delta != 0):
+            blockers.append('steady window has unverified or additional NVRTC compiles')
+        reasons.extend(f'{kind}: {reason}' for reason in blockers)
+        return dict(placement_intent=dict(fallback=fallback, host_edges=host_edges,
+                                          required_scopes=sorted(scopes)),
+                    vendor_devices=vendor_devices, float32_gemm_shapes=calls, counters=counters,
+                    whole_window_work=differences, cuda_kernels=kernel_delta,
+                    nvrtc_compiles=compile_delta, pullbacks=pullbacks, readings=readings)
+
+    if cuda:
+        results['audit'] = {}
+        for kind, window in windows.items():
+            results['audit'][kind] = audit_window(kind, **window)
+            save()
     results['formal_blockers'] = sorted(set(reasons))
     if reasons and not args.smoke:
         results['status'] = 'ineligible'
@@ -391,29 +493,36 @@ def compare(args):
         raise SystemExit('Formal comparison blocked; see ' + str(work / 'report.json'))
     for trial in range(1 if args.smoke else 11):
         order = ['camel', 'torch'] if trial % 2 == 0 else ['torch', 'camel']
-        row = pair(f'trial-{trial}', steps, order)
-        row['order'] = order
-        if not args.smoke:
-            windows = timed_windows(row, 3, 10)
-            row['windows'] = windows
-            for k in order:
-                row[k]['first_ms'] = row[k]['ns'][0] / 1e6
-                row[k]['steady_ms'] = median(w['ms_per_step'][k] for w in windows)
-                row[k]['fastest_window_ms'] = min(w['ms_per_step'][k] for w in windows)
+        row = dict(order=order)
+        for name, window in windows.items():
+            reading = pair(f'trial-{trial}-{name}', window['steps'], window['warmup'], order)
+            for engine in order:
+                reading[engine]['window_ms'] = reading[engine]['train_ns'] / 1e6
+                reading[engine]['ms_per_step'] = reading[engine]['window_ms'] / window['steps']
+            row[name] = reading
+            if not args.smoke and name == 'steady' and min(reading[k]['window_ms'] for k in order) < 10:
+                reasons.append(f'{name} trial {trial}: whole window shorter than 10 ms')
         results['raw'].append(row)
         save()
+        if reasons and not args.smoke:
+            results['status'] = 'ineligible'
+            results['formal_blockers'] = sorted(set(reasons))
+            save()
+            raise SystemExit('Formal comparison blocked; see ' + str(work / 'report.json'))
     if installation(exe) != fingerprint:
         raise ValueError('Camel installation changed during the run')
     if not args.smoke:
         results['summary'] = {}
         results['bootstrap'] = dict(retained_pairs=10, resamples=DEFAULT_RESAMPLES,
                                     confidence=DEFAULT_CONFIDENCE, seed=1004)
-        for metric in ('startup_ms', 'first_ms', 'steady_ms', 'fastest_window_ms'):
-            samples = {k: [r[k][metric] for r in results['raw'][1:]] for k in ('camel', 'torch')}
-            results['summary'][metric] = {k: report_distribution(v, 1004) for k, v in samples.items()}
+        for name, window, field in [('startup_ms', 'cold', 'startup_ms'),
+                                    ('first_ms', 'cold', 'window_ms'),
+                                    ('steady_ms_per_step', 'steady', 'ms_per_step')]:
+            samples = {k: [r[window][k][field] for r in results['raw'][1:]] for k in ('camel', 'torch')}
+            results['summary'][name] = {k: report_distribution(v, 1004) for k, v in samples.items()}
             for k, v in samples.items():
-                results['summary'][metric][k]['min_ci95_ms'] = bootstrap_ci(v, stat=min, seed=1004)
-            results['summary'][metric]['camel_over_torch_ci'] = ratio_ci(*samples.values(), paired=True, seed=1004)
+                results['summary'][name][k]['min_ci95_ms'] = bootstrap_ci(v, stat=min, seed=1004)
+            results['summary'][name]['camel_over_torch_ci'] = ratio_ci(*samples.values(), paired=True, seed=1004)
         results['status'] = 'complete'
     save()
     print(work / 'report.json')
@@ -428,6 +537,7 @@ if __name__ == '__main__':
     p.add_argument('--quiet-window-confirmed', action='store_true',
                    help='operator attests exclusive use of an otherwise idle GPU for the run')
     p.add_argument('--steps', type=int)
+    p.add_argument('--warmup', type=int, default=0, help=argparse.SUPPRESS)
     p.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--saved', type=Path, help=argparse.SUPPRESS)
     p.add_argument('--trace', type=Path, help=argparse.SUPPRESS)
