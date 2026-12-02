@@ -62,6 +62,36 @@ def observe(exe, data, steps, batch, device):
             'counters': {k: work[k] for k in COUNTERS}}
 
 
+def reconcile_payload(batch, features, delta):
+    images = batch * features * 4  # f32
+    labels = batch * 8  # i64
+    loss = 8  # f64
+    expected = {'to_device_bytes': images + labels, 'to_host_bytes': loss}
+    difference = {key: delta[key] - expected[key] for key in expected}
+    negative = [key for key in COUNTERS if delta[key] < 0]
+    if negative or delta['kernels'] == 0:
+        status = 'inconclusive'
+    elif any(difference.values()):
+        status = 'differs_from_batch_and_loss'
+    else:
+        status = 'matches_batch_and_loss'
+    return {
+        'status': status,
+        'logical_payload_bytes': {'batch_images': images, 'batch_labels': labels, 'loss': loss},
+        'expected_delta': expected,
+        'observed_minus_expected': difference,
+        'negative_counter_deltas': negative,
+        'extra_step_has_device_kernels': delta['kernels'] > 0,
+        'measurement': 'Net difference of the two runs in std::profile device_work. '
+                       'A surplus or shortfall does not identify an individual transfer.',
+        'excluded_from_profile_transfer_counters': [
+            'CUDA driver traffic, including kernel launch arguments',
+            'Tiles kernel pointer table uploads',
+            'Tiles device fault record initialization and readback',
+        ],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--camel', type=Path, required=True, help='executable from npm run profile')
@@ -91,11 +121,14 @@ def main():
     before, after = observations
     if before['losses'] != after['losses'][:-1] or installation(exe) != info:
         raise ValueError('training prefix or installed executable changed between runs')
+    delta = {k: after['counters'][k] - before['counters'][k] for k in COUNTERS}
+    reconciliation = reconcile_payload(args.batch, manifest['features'], delta)
     report = {
         'installation': info, 'dataset_id': manifest['dataset_id'], 'device': args.device,
-        'batch': args.batch, 'logical_batch_bytes': args.batch * (4 * manifest['features'] + 8),
+        'batch': args.batch, 'logical_batch_bytes': reconciliation['expected_delta']['to_device_bytes'],
         'runs': observations,
-        'extra_step_delta': {k: after['counters'][k] - before['counters'][k] for k in COUNTERS},
+        'extra_step_delta': delta,
+        'payload_reconciliation': reconciliation,
         'scope': 'Whole training process including evaluation and checkpoint reload. '
                  'The difference is for one extra update and does not label individual transfers.',
     }

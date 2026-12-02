@@ -60,13 +60,22 @@ def train(camel, work, model, device):
     env["PATH"] = os.pathsep.join([str(home / "bin"), str(home / "libs"), env.get("PATH", "")])
     passes = ["std::macro"]
     if device != "cpu":
-        passes.append("tiles::compile")
+        passes.extend(["tiles::census", "tiles::compile"])
         env.update(CUBLAS_LOGINFO_DBG="1", CUBLAS_LOGDEST_DBG=str(work / "vendor.log"))
     cmd = [camel, "--devices", device, model, *passes, "std::fvm"]
     run = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, encoding="utf8", timeout=90)
     (work / (saved.name + ".log")).write_text(run.stdout + run.stderr, encoding="utf8")
     if run.returncode:
         raise RuntimeError(run.stderr + run.stdout)
+    if device != "cpu":
+        report = run.stdout + "\n" + run.stderr
+        summary = re.findall(r"^TILES_CENSUS ops=\d+ device=\d+ gap=(\d+) static=\d+$", report, re.M)
+        device_ops = set(re.findall(r"^TILES_CENSUS_DEVICE (\S+)$", report, re.M))
+        expected = {"nn:sgd", "tensor:permute_inverse", "tensor:matmul_grad_lhs",
+                    "tensor:matmul_grad_rhs", "tensor:gelu_grad", "tensor:softmax_grad",
+                    "tensor:layer_norm_grad"}
+        if summary != ["0"] or not expected <= device_ops:
+            raise ValueError(f"incomplete Transformer census: gaps={summary}, missing={sorted(expected - device_ops)}")
     before = re.findall(r"^CAMEL_BENCH warm_ms=\S+ loss=(\S+) step=0 ", run.stdout, re.M)
     after = re.findall(r"^CAMEL_BENCH final_params_loss=(\S+)$", run.stdout, re.M)
     if len(before) != 1 or len(after) != 1:
