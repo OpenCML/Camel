@@ -1084,7 +1084,11 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
 void Builder::writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place) {
     // The read is the variable as the call left it: the call is the cell's last writer
     // (recordWrite), so the read takes the version after it and is ordered after it.
-    const std::string value = bindTemporary(readVariable(cell));
+    writePathValue(readVariable(cell), place);
+}
+
+void Builder::writePathValue(node_handle_t result, const GCT::node_ptr_t &place) {
+    const std::string value = bindTemporary(result);
     GCT::node_ptr_t assign  = tree_->makeAssign(GCT::AssignmentForm::Plain);
     assign->setOrigin(place->origin());
     GCT::node_ptr_t written = tree_->makeDRef(value);

@@ -2990,7 +2990,7 @@ void Builder::checkDeclaredReturn(
     if (funcType == nullptr || !funcType->hasExitType() || resultType == nullptr) {
         return;
     }
-    Type *declared = funcType->exitType();
+    Type *declared = declaredResultOf(funcType);
     // Not judged here: a body without a value (its last statement decides nothing about the
     // type), and types that are not resolved yet.
     if (declared == nullptr || declared == resultType || resultType->code() == TypeCode::Void ||

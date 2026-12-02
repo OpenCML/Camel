@@ -9,6 +9,7 @@
 #pragma once
 
 #include "builder_types.h"
+#include "camel/compile/var_results.h"
 #include "lowering_mode.h"
 #include "name_layers.h"
 
@@ -1092,8 +1093,7 @@ class Builder {
         LoopCarried,
         Captured,
         PathWrite,
-        ExportedValue,
-        VarArgument
+        ExportedValue
     };
     struct SsaAnswer {
         bool asValue  = true;
@@ -3328,6 +3328,27 @@ class Builder {
     /// name: a function, a tag, a constant, or a `var` of this module.
     std::optional<node_handle_t> importedModuleVariableCell(const std::string &name);
     bool isVariable(node_handle_t node) const { return variables_.contains(node); }
+    /// Whether a `var` parameter is a cell the caller made. In the SSA lowering it is not: the
+    /// parameter's port holds the value, and the callee hands the value it ends with back
+    /// (var_results.h).
+    bool varCells() const { return lowering_ != LoweringMode::Ssa; }
+    /// The result the function declares apart from what its `var` parameters hand back.
+    Type *declaredResultOf(const FunctionType *type) const {
+        return varCells() ? type->exitType() : camel::compile::declaredResultOf(type);
+    }
+    /// A `var` parameter of the function being built: its port is the name's first value, and a
+    /// write of the name is a rebinding like any other (`ssaAssignmentOf`).
+    void bindVarParameter(node_handle_t port, Type *type);
+    /// The value a function with `var` parameters hands back: `value` -- the function's own result,
+    /// null for none -- and the final value of each `var` parameter, as one tuple of the pack the
+    /// signature states (var_results.h). `value` itself when the function has no `var` parameter.
+    node_handle_t packVarResults(
+        const compile_graph_ptr_t &graph, node_handle_t value, const GCT::node_ptr_t &origin);
+    /// The node a tuple of `type` made of `members` is: the source itself when the members are the
+    /// parts `0..n-1` of one node of that very type (a tuple rebuilt from its own parts is that
+    /// tuple), null otherwise. What a function with `var` parameters hands on from a call it
+    /// makes in tail position is then the call, not a copy of its parts.
+    node_handle_t wholeOfParts(Type *type, const std::vector<node_handle_t> &members);
     // A new variable holding the value of `value` (`:var/new`).
     node_handle_t newVariable(node_handle_t value);
     /**
@@ -3432,6 +3453,9 @@ class Builder {
     // assigned to `place` the way `place = value` is written (pathAssignmentOf, 3.5, 210), so the
     // whole variable the path starts at is rebound.
     void writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place);
+    /// `place = result`, as the program writes a path assignment: the final value a call handed
+    /// back for a `var` argument that is a path.
+    void writePathValue(node_handle_t result, const GCT::node_ptr_t &place);
 
     std::any visit(const GCT::node_ptr_t &gct);
 

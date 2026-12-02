@@ -3062,6 +3062,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // The port carries the version the variable's nearest write made, so the call is ordered
         // after that write by the data edge itself and needs no control input for it.
         bool readsVersion = false;
+        // The argument stands at a `var` position of a function that hands the parameter's final
+        // value back (var_results.h): the value goes in, and the value that comes back with the
+        // call's result is the name's -- or the place's -- value from the call on.
+        bool varResult = false;
+        GCT::node_ptr_t place;
     };
     // A path handed to a `var` parameter: the fresh cell the callee writes, and the place the
     // value it leaves there is written back into once the call is built (writeBackPath).
@@ -3183,6 +3188,15 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // `f32[]`, and the caller's type never said it could hold one.
             if (param != nullptr) {
                 Type *have = valueTypeOf(nodeTypeOf(arg.node));
+                // The type of a variable built as a value is the one it was declared with, not
+                // that of the value it holds now.
+                if (!varCells() && arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
+                    const SsaEnv::Entry *entry =
+                        ssa_.find(nodeScope_, moduleLevelName(arg.expr->name()));
+                    if (entry != nullptr && entry->type != nullptr) {
+                        have = entry->type;
+                    }
+                }
                 if (have == nullptr || !param->assignableFrom(have) ||
                     !have->assignableFrom(param)) {
                     diags_->of(SemanticDiag::VarArgumentTypeMismatch)
@@ -3194,6 +3208,18 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             have != nullptr ? have->toString() : std::string("void"));
                     throw BuildAbortException();
                 }
+            }
+            if (!varCells() && targetOperator == nullptr) {
+                // The value goes in; the callee's final value of the parameter comes back with the
+                // call's result and is bound to the argument's name (or written into its place)
+                // once the call is built.
+                Passed byValue{
+                    arg.early != nullptr ? arg.early : valueOf(arg.node),
+                    node_handle_t{},
+                    LinkType::Norm};
+                byValue.varResult = true;
+                byValue.place     = arg.expr;
+                return byValue;
             }
             const bool named = isVariable(arg.node);
             // The cell the port states: a cell of the parameter's type. Two cell types whose
@@ -3423,8 +3449,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             writtenMask = mask->second;
         }
     }
-    const bool callReturnsValue = targetFuncType != nullptr && targetFuncType->hasExitType() &&
-                                  !isVoidGraphExitType(targetFuncType->exitType());
+    // A function with `var` parameters hands their final values back with its result: the call's
+    // value is the pack (var_results.h), and the result the position takes is its first part.
+    const bool packedCall = !varCells() && targetOperator == nullptr && targetFuncType != nullptr &&
+                            camel::compile::hasPackedResult(targetFuncType);
+    const bool callReturnsValue =
+        packedCall ? camel::compile::packHoldsResult(targetFuncType)
+                   : targetFuncType != nullptr && targetFuncType->hasExitType() &&
+                         !isVoidGraphExitType(targetFuncType->exitType());
     if (writtenMask != 0) {
         CallValue value;
         value.hasReturn  = callReturnsValue;
@@ -3538,6 +3570,32 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     for (const PathWriteBack &back : pathWriteBacks) {
         writeBackPath(back.cell, back.place);
     }
+    if (packedCall) {
+        // The final value of each `var` argument came back in the pack, after the result when the
+        // function declares one, in the order the arguments are written: a name is bound to it
+        // from here on, a place (`v[i]`, `s.f`) is assigned it as an ordinary path write.
+        size_t part = callReturnsValue ? 1 : 0;
+        for (const Passed &arg : passed) {
+            if (!arg.varResult) {
+                continue;
+            }
+            node_handle_t returned = callValuePartOf(targetNode, part++);
+            if (arg.place == nullptr) {
+                continue;
+            }
+            if (arg.place->type() == GCT::NodeKind::DREF) {
+                const std::string name = moduleLevelName(arg.place->name());
+                if (ssa_.find(nodeScope_, name) != nullptr) {
+                    ssa_.rebind(nodeScope_, name, returned);
+                    noteLoopStateWrite(name, returned);
+                }
+            } else if (const GCT::Node *root = placeRootOf(arg.place);
+                       root != nullptr && root != arg.place &&
+                       isWritableNameRoot(moduleLevelName(root->name()))) {
+                writePathValue(returned, arg.place);
+            }
+        }
+    }
     if (targetOperator == nullptr && (!dimValues.empty() || !dimPacks.empty()) &&
         targetFuncType != nullptr && targetFuncType->hasExitType()) {
         // The return type may speak about the names the parameters bound (`: f32[n, k]`).
@@ -3641,10 +3699,24 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return gate;
     }
     LEAVE("LINK");
-    if (writtenMask != 0 && callReturnsValue && valueWanted) {
+    if ((writtenMask != 0 || packedCall) && callReturnsValue && valueWanted) {
         // The value the position takes is the call's return value, the first part of what the
         // call hands on. A call whose value nothing wants builds no access node for it.
         return callValuePartOf(targetNode, 0);
+    }
+    if (packedCall && !(callReturnsValue && valueWanted)) {
+        // What the call stands for where no result is taken is nothing: the pack is the
+        // call's way of handing the arguments back, not a value of the program. The call is
+        // what the gate waits on.
+        node_handle_t empty = currGraph_->addStaticDataNode(Data::null());
+        node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(empty));
+        linkNodes(LinkType::Norm, empty, gate);
+        if (synced_) {
+            writeSyncLink(lastSyncedNode_, gate);
+        } else {
+            writeControlLink(targetNode, gate);
+        }
+        return gate;
     }
     if (writtenMask != 0 && !valueWanted && !unusedStatement && expectedResult != nullptr &&
         isVoidGraphExitType(expectedResult)) {

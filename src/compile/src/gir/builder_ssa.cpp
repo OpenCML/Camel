@@ -11,6 +11,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/compile/var_results.h"
 #include "camel/core/trace.h"
 #include <format>
 
@@ -223,15 +224,8 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 answer.asHandle = false;
             }
         }
-        if (call != nullptr && argumentMayWriteBack(call, index, scopes)) {
+        if (varCells() && call != nullptr && argumentMayWriteBack(call, index, scopes)) {
             answer.asValue  = false; // written by the callee through its `var` parameter
-            answer.asHandle = false;
-            if (answer.refusal == SsaRefusal::None) {
-                // The name escapes to a call that may write it back. A value is not a place the
-                // callee can write, so this shape has no answer here -- and it is not the flat
-                // class: the declaration and its reads are flat, the call is what is missing.
-                answer.refusal = SsaRefusal::VarArgument;
-            }
         }
     };
     SsaWalk walk =
@@ -819,6 +813,103 @@ Builder::SsaRefusal Builder::ssaDeclarationRefusal(const GCT::node_ptr_t &decl) 
     }
     const auto found = scanned->second.find(decl);
     return found == scanned->second.end() ? SsaRefusal::None : found->second.refusal;
+}
+
+void Builder::bindVarParameter(node_handle_t port, Type *type) {
+    if (varCells()) {
+        variables_.insert(port);
+        return;
+    }
+    // The name is declared where the port is bound: a write of it from here on is a rebinding of
+    // the name, and what the function hands back is the value the name has when it ends.
+    ssa_.declare(nodeScope_, currGraph_->nodePortName(port), nullptr, type);
+}
+
+node_handle_t Builder::packVarResults(
+    const compile_graph_ptr_t &graph, node_handle_t value, const GCT::node_ptr_t &origin) {
+    FunctionType *funcType = graph != nullptr ? graph->funcType() : nullptr;
+    if (varCells() || funcType == nullptr) {
+        return value;
+    }
+    const std::vector<Type *> varTypes = camel::compile::varParamTypesOf(funcType);
+    if (varTypes.empty()) {
+        return value;
+    }
+    // The final value of each `var` parameter, `with` parameters first: the value the name has now.
+    std::vector<node_handle_t> finals;
+    const auto collect = [&](const auto &ports, const bool with) {
+        const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
+        for (size_t i = 0; i < ports.size() && i < count; ++i) {
+            if (!(with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i))) {
+                continue;
+            }
+            const node_handle_t port = graph->view().ref(ports[i]);
+            const SsaEnv::Entry *entry = ssa_.find(nodeScope_, graph->nodePortName(port));
+            const node_handle_t current = entry != nullptr ? ssa_.valueOf(entry) : nullptr;
+            finals.push_back(current != nullptr ? current : port);
+        }
+    };
+    collect(graph->view().withPorts(), true);
+    collect(graph->view().normPorts(), false);
+    GUARD(finals.size() == varTypes.size(), "Every `var` parameter has a port.");
+    std::vector<Type *> parts;
+    std::vector<node_handle_t> members;
+    // Whether the result is part of the pack: the signature says when it states one, and the value
+    // does when the function leaves its result type to be inferred.
+    const bool hasValue = funcType->hasExitType() && camel::compile::hasPackedResult(funcType)
+                              ? camel::compile::packHoldsResult(funcType) && value != nullptr
+                              : value != nullptr && !isVoidGraphExitType(nodeTypeOf(value));
+    if (hasValue) {
+        parts.push_back(nodeTypeOf(value));
+        members.push_back(value);
+    }
+    for (size_t i = 0; i < finals.size(); ++i) {
+        parts.push_back(varTypes[i]);
+        members.push_back(finals[i]);
+    }
+    if (funcType->hasExitType() && camel::compile::hasPackedResult(funcType)) {
+        // The signature states the pack: the tuple is built to that type, member by member.
+        const auto *stated = static_cast<const TupleType *>(funcType->exitType());
+        if (stated->size() == members.size()) {
+            parts.clear();
+            for (size_t i = 0; i < members.size(); ++i) {
+                parts.push_back(stated->typeAt(i));
+            }
+        }
+    }
+    Type *packType = TupleType::create(parts);
+    if (const node_handle_t whole = wholeOfParts(packType, members); whole != nullptr) {
+        return whole;
+    }
+    return fillStaticValues(packType, members, origin, "gir.var.result");
+}
+
+node_handle_t Builder::wholeOfParts(Type *type, const std::vector<node_handle_t> &members) {
+    if (type == nullptr || type->code() != TypeCode::Tuple || members.empty() ||
+        static_cast<TupleType *>(type)->size() != members.size()) {
+        return nullptr;
+    }
+    node_handle_t source = nullptr;
+    for (size_t i = 0; i < members.size(); ++i) {
+        const node_handle_t member = members[i];
+        if (member == nullptr || normInputsOf(member).empty()) {
+            return nullptr;
+        }
+        const node_handle_t from = nodeDraftOf(member)->ref(normInputsOf(member).front());
+        if (from == nullptr || (source != nullptr && from != source)) {
+            return nullptr;
+        }
+        source = from;
+        const Type *sourceType = nodeTypeOf(source);
+        if (sourceType == nullptr || !sourceType->equals(type)) {
+            return nullptr;
+        }
+        const auto part = accessedPartOf(member, sourceType);
+        if (!part.has_value() || *part != i) {
+            return nullptr;
+        }
+    }
+    return source;
 }
 
 } // namespace camel::compile::gir

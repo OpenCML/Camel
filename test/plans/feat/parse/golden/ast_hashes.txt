@@ -1753,6 +1753,7 @@ e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
 755689864390c969 ok test/cases/compile/ssa_lowering/arm_loop_dispatch.cml
 6b972de2b3449fd6 ok test/cases/compile/ssa_lowering/arm_nested.cml
 8ba37d7f4ed1fdcd ok test/cases/compile/ssa_lowering/arm_one_way.cml
+0e6fff95f8220718 ok test/cases/compile/ssa_lowering/var_parameters.cml
 8f7fd1b81270f228 ok test/cases/compile/state_escape/err_escape_array.cml
 4b0bea30d633ce24 ok test/cases/compile/state_escape/err_escape_field.cml
 4eb9db7016f67058 ok test/cases/compile/state_escape/err_escape_into_closure.cml

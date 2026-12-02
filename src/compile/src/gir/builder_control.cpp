@@ -801,6 +801,10 @@ node_handle_t Builder::branchArmTuple(
     // The arm hands the join one value: the tuple of the declarations the branch carries, in the
     // join's order. It is made in the arm's own region, because it is the arm's result; the values
     // it fills come from the arm itself or from before the branch, and neither is outside it.
+    // The parts of one tuple in order are that tuple: what the arm hands on is the node itself.
+    if (const node_handle_t whole = wholeOfParts(tupleType, components); whole != nullptr) {
+        return whole;
+    }
     auto &draft                = currGraph_->transaction().edit();
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(arm->region);
@@ -880,7 +884,7 @@ Type *Builder::declaredExitTypeHere() const {
         currGraph_->view().exitNode() != runtime::kInvalidNodeRef) {
         return nullptr;
     }
-    return funcType->exitType();
+    return declaredResultOf(funcType);
 }
 
 Type *Builder::ownDeclaredExitType() const {
@@ -892,7 +896,7 @@ Type *Builder::ownDeclaredExitType() const {
         currGraph_->view().exitNode() != runtime::kInvalidNodeRef) {
         return nullptr;
     }
-    return funcType->exitType();
+    return declaredResultOf(funcType);
 }
 
 Type *Builder::tailPositionType() const {
@@ -2422,6 +2426,13 @@ node_handle_t Builder::buildBranch(
                 // with.
                 std::vector<node_handle_t> components;
                 if (branchValue) {
+                    // The branch's own value enters the type the join states (`int` into `int?`)
+                    // before it is a member of the tuple the arm hands on.
+                    Type *exitType = armList[a]->exitType();
+                    if (exitType != nullptr && !joinType->assignableFrom(exitType) &&
+                        entersImplicitly(joinType, exitType)) {
+                        coerceArmExit(armList[a], joinType, gct);
+                    }
                     components.push_back(armList[a]->output);
                 }
                 components.insert(
@@ -3484,6 +3495,42 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                         }
                     }
                 }
+                // A name handed to a `var` parameter is written by the call: the function hands the
+                // parameter's final value back and the name is rebound to it, which makes the name
+                // a state of this loop like any name the body assigns. The callee is known here by
+                // the name it is called by, as the scan of a declaration knows it.
+                if (!varCells() &&
+                    (node->type() == GCT::NodeKind::LINK || node->type() == GCT::NodeKind::WITH)) {
+                    for (size_t argument = 1; argument < node->size(); ++argument) {
+                        GCT::node_ptr_t place = node->at(argument);
+                        while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
+                            const bool element = place->type() == GCT::NodeKind::LINK &&
+                                                 place->size() == 3 && place->at(0) != nullptr &&
+                                                 place->at(0)->type() == GCT::NodeKind::DREF &&
+                                                 place->at(0)->name() == "__idx__";
+                            if (place->type() != GCT::NodeKind::ACCS && !element) {
+                                place = nullptr;
+                                break;
+                            }
+                            place = element ? place->at(1) : place->at(0);
+                        }
+                        if (place == nullptr ||
+                            !argumentMayWriteBack(node, argument, {})) {
+                            continue;
+                        }
+                        const std::string written = moduleLevelName(place->name());
+                        if (!inCarriedRegion && !inLoopBody) {
+                            if (seenWrites.insert(written).second) {
+                                directWrites.push_back(written);
+                            }
+                        } else {
+                            nestedWrites.insert(written);
+                            if (seenCarriedWrites.insert(written).second) {
+                                carriedWrites.push_back(written);
+                            }
+                        }
+                    }
+                }
                 for (size_t i = 0; i < node->size(); ++i) {
                     const GCT::node_ptr_t &child = node->at(i);
                     const bool childLoopBody =
@@ -3958,7 +4005,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             }
             if (!fromFill) {
                 // A body that gives its states as something else than a tuple written there: each
-                // state's next value is read out of what it gave.
+                // state's next value is read out of what it gave. The read is the body's own
+                // computation, so it stands in the body's region, where what it reads is.
+                const uint32_t readsOuterRegion = bodyDraft.insertRegion();
+                bodyDraft.setInsertRegion(bodyPart->region);
                 for (size_t j = 0; j < declaredStates; ++j) {
                     if (returned == nullptr) {
                         const size_t at = j + (camel::core::loopHasIterable(kind) ? 1 : 0);
@@ -3973,6 +4023,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     registerNodeOrigin(context_, part, gct->loopBody(), "gir.loop.state");
                     components[j] = part;
                 }
+                bodyDraft.setInsertRegion(readsOuterRegion);
             }
         }
         for (size_t j = 0; j < carried.size(); ++j) {
@@ -4977,7 +5028,18 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
             gct);
     }
     // A function that declares T? or T! returns its plain value boxed (see adaptExitValue).
-    resNode                    = adaptExitValue(gct, resNode);
+    resNode = adaptExitValue(gct, resNode);
+    // The function's own exit hands the final value of each `var` parameter back beside its
+    // result (var_results.h). The result is judged against the declared one first, as the pack is
+    // the signature's and not the program's.
+    bool returnChecked = false;
+    if (!varCells() && activeStaticBody_ == nullptr && activeRestBody_ == nullptr &&
+        activeArm() == nullptr && currentBlock_ == functionBody_ &&
+        !droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
+        checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        returnChecked = true;
+        resNode       = packVarResults(currGraph_, resNode, gct);
+    }
     node_handle_t outputAnchor = resNode;
     node_vec_t pendingCtrlInputs;
     if (auto modifier = modifierOf(resNode); modifier.has_value()) {
@@ -5052,7 +5114,9 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         // the `return` of its own body only, so a block's `return` never overwrites the value the
         // function hands on.
     } else {
-        checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        if (!returnChecked) {
+            checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        }
         if (!droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
             // The write the body leaves in a `var` parameter is used here, where the body leaves:
             // the cell is the caller's, and what the body last wrote into it is what the caller
@@ -5808,8 +5872,17 @@ void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t resu
     if (graph->view().exitNode() != runtime::kInvalidNodeRef) {
         return;
     }
+    // A function with `var` parameters hands their final values back beside its result
+    // (var_results.h): what it returns is the pack, and the wait of the block's GATE moves onto the
+    // GATE that hands the pack on.
+    const bool packs = !varCells() && !camel::compile::varParamTypesOf(graph->funcType()).empty();
     if (result == nullptr) {
-        result               = graph->addStaticDataNode(Data::null());
+        result = graph->addStaticDataNode(Data::null());
+        if (packs) {
+            node_handle_t packed = packVarResults(graph, nullptr, nullptr);
+            setGraphReturnFromResult(graph, nodeIdOf(packed), nodeIdOf(packed), nodeTypeOf(packed));
+            return;
+        }
         node_handle_t anchor = exitUsesVariableParameterWrites(graph, result);
         setGraphReturnFromResult(graph, nodeIdOf(anchor), nodeIdOf(result), Type::Void());
         return;
@@ -5817,6 +5890,17 @@ void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t resu
     // The graph returns what the GATE a sync block ends with forwards, not the GATE itself.
     node_handle_t value = behindSyncGate(result);
     checkDeclaredReturn(graph, nodeTypeOf(value), 0);
+    if (packs) {
+        node_handle_t packed = packVarResults(graph, value, nullptr);
+        node_handle_t anchor = packed;
+        if (result != value) {
+            anchor = graph->addGateNode(nodeTypeOf(packed));
+            linkNodes(LinkType::Norm, packed, anchor);
+            writeSyncStatement(result, anchor);
+        }
+        setGraphReturnFromResult(graph, nodeIdOf(anchor), nodeIdOf(packed), nodeTypeOf(packed));
+        return;
+    }
     setGraphReturnFromResult(
         graph,
         nodeIdOf(exitUsesVariableParameterWrites(graph, result)),

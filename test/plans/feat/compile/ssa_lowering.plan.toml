@@ -166,27 +166,20 @@ expect_exit = 0
 expect_stdout_contains = ["10"]
 
 [[tests]]
-name = "ssa_lowering.rebinding_loop.still_refused"
-desc = "`rebinding_loop.cml` itself, which holds `acc` written in a loop and read inside a value-position branch: that branch's arms now carry, so the loop-carried refusal this program used to give first is gone and the next class surfaces -- `xs` handed to a call that writes it back through its `var` parameter (line 63, column 9), the shape the write-back entry of another plan will pin. This entry pins only that the program is still refused with exit 1 and no fallback, not which sentence comes first."
-kind = "negative"
+name = "ssa_lowering.rebinding_loop.writeback"
+desc = "`rebinding_loop.cml` itself: `acc` is written in a loop and read inside a value-position branch, and `xs` is handed to a call that writes it through its `var` parameter. The callee hands the parameter's final value back with its result and the call rebinds the name, so the program runs and answers what the default lowering answers."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "rebinding_loop.cml"
+expect_exit = 0
+expect_stdout_contains = ["200 0 39601", "51 51 100 49", "120 b119 [119, 120] [0, 1]"]
 
 [[tests]]
-name = "ssa_lowering.fannkuch.not_lowered"
-desc = "The fannkuch program of the consistency corpus on the SSA lowering. The branch inside its loop writes more than one `var` (`perm1` and `count`), which the arm class now carries: the join holds one value slot and the two declarations reach it as a tuple of them, so the arm refusal this entry used to pin is gone. What is left are two other classes: `perm` is handed to a call that writes it back through its `var` parameter (line 41, refused first), and `nperm`, `flips` and `checksum` are loop-carried `var`s the cut reads as a cell (lines 45-47). The first refusal's sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
-kind = "negative"
+name = "ssa_lowering.fannkuch.var_parameters"
+desc = "The fannkuch program of the consistency corpus on the SSA lowering: `count_flips` writes its `var` parameter through two nested loops, the generator step rotates `perm1` in an arm of a loop whose own state is a pair, and `perm` is handed to the call in the round. Every `var` is a value, and the answer is the one the default lowering gives."
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "fannkuch_v1_original.cml"
-expect_diagnostic_line = 41
-expect_diagnostic_column = 9
-expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet:"]
+args = ["--lowering", "ssa", "${case}", "--arg", "n=7", "std::nvm"]
+expect_exit = 0
+expect_stdout = "228\nPfannkuchen(7) = 16\n"
 
 # ---- the reading the corpus could not take: no cell, or a cell kept ----
 #
@@ -260,3 +253,23 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "zero\none\nend\nend\n2\n"
+
+[[tests]]
+name = "ssa_lowering.var_parameters.legacy"
+desc = "A `var` parameter on the default lowering: the callee writes the caller's cell. The shapes are a result with a write, a write with no result, two parameters in one call, a path (`v[1]`, `c.n`) as the argument, a call in a loop and in an arm, and a parameter passed on."
+case = "../../../cases/compile/ssa_lowering/var_parameters.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "12 6\n1\n4 3\n[10, 21, 30]\n42\n6\n7\n10\n"
+
+[[tests]]
+name = "ssa_lowering.var_parameters.ssa"
+desc = "The same program on the SSA lowering: each callee hands the final value of its `var` parameters back with its result, and the call binds the argument's name -- or writes the argument's place -- to it. No cell is made, and the answer is the default lowering's."
+case = "../../../cases/compile/ssa_lowering/var_parameters.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "12 6\n1\n4 3\n[10, 21, 30]\n42\n6\n7\n10\n"

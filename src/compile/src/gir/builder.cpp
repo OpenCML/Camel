@@ -349,7 +349,8 @@ compile_graph_ptr_t Builder::enterScope(
             funcType,
             currGraph_,
             "",
-            parameterOrigins);
+            parameterOrigins,
+            varCells());
         if (atRoot) {
             rootSubGraphOwners_[currGraph_.get()] = unit_;
         }
@@ -374,7 +375,8 @@ compile_graph_ptr_t Builder::enterScope(
                 funcType,
                 currGraph_,
                 name,
-                parameterOrigins);
+                parameterOrigins,
+                varCells());
             insertGraph(name, found);
             if (currGraph_ == rootGraph_) {
                 rootSubGraphOwners_[found.get()] = unit_;
@@ -1695,7 +1697,7 @@ void Builder::buildFuncBody(
             node_handle_t port = graph->view().ref(withPorts[i]);
             insertNode(graph->nodePortName(port), port);
             if (i < funcType->withTypesCount() && funcType->withIsVarAt(i)) {
-                variables_.insert(port);
+                bindVarParameter(port, funcType->withTypeAt(i));
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
@@ -1706,7 +1708,7 @@ void Builder::buildFuncBody(
             node_handle_t port = graph->view().ref(normPorts[i]);
             insertNode(graph->nodePortName(port), port);
             if (i < funcType->normTypesCount() && funcType->normIsVarAt(i)) {
-                variables_.insert(port);
+                bindVarParameter(port, funcType->normTypeAt(i));
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
@@ -1894,7 +1896,7 @@ void Builder::buildFuncBody(
         }
         // A body declared `: void` drops the value of its last statement.
         if (!inferredExitGraphs_.contains(camel::runtime::toValue(graph->graphId())) &&
-            isVoidGraphExitType(funcType->exitType())) {
+            isVoidGraphExitType(declaredResultOf(funcType))) {
             rejectDiscardedValue(bodyKeyOf(graph.get()));
         }
         bodyStates_[graph.get()] = BodyState::Built;
