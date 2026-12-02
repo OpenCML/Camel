@@ -44,4 +44,4 @@
 
 ## 定版后的重构项
 
-- **编译期求值器收成一套架构**（负责人 12-02）：编译器是黑盒、不要求产出图，但求值器不能散在各处。今天至少两份：语法树上的 `GctConstantEvaluator`（`src/compile/src/gir/builder_when.cpp:203`，类型函数与 `when` 条件）与建图期的 `literal.cpp`。定版后收成编译器内部的一个求值组件：一处定义"编译期能算什么、怎么算"，类型函数、`when`、静态循环界都经它；与执行器在同一表达式上的语义一致由差分测试钉住。
+- **编译期求值器收成一套架构**（负责人 12-02）：编译器是黑盒、不要求产出图，但求值器不能散在各处。今天至少两份：语法树上的 `GctConstantEvaluator`（`src/compile/src/gir/builder_when.cpp:203`，类型函数与 `when` 条件）与建图期的 `literal.cpp`。定版后收成编译器内部的一个求值组件：一处定义"编译期能算什么、怎么算"，类型函数、`when`、静态循环界都经它；与执行器在同一表达式上的语义一致由差分测试钉住。已查到的现状：`builder_when.cpp` 里其实有三套自算——语法树解释器 `GctConstantEvaluator`（按名字做算术）、`when` 条件树自求值的 `whenOf*` 一族、常量位置折叠 `foldConstantCall`/`foldRunBody`；`literal.cpp` 是字面量的精确值（原则 5.1：字面量之间精确计算、中间不溢出，执行器的定宽整数做不到，收敛时保留它作字面量的值表示）。`rule_templates.cpp` 已有把 `when` 条件编成图、由 `NodeVMSchedPass::callGraph` 执行的通路，可作参照。
