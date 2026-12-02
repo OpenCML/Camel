@@ -52,6 +52,32 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+
+namespace {
+
+/// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
+/// or the ordinary one) to a function the operator itself calls: the parameter is declared as a
+/// function type. An argument at a parameter the rule declares as a type variable is a value the
+/// operator passes on (`timed(stages, place)` hands `place` to `stages`), and a function value that
+/// is handed on is not called by the operator, whatever parameters it has. A rule that declares no
+/// signature keeps the conservative answer.
+bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index) {
+    const FunctionType *declared = resolver->declaredSignature();
+    if (declared == nullptr) {
+        declared = resolver->graftedSignature();
+    }
+    if (declared == nullptr) {
+        return true;
+    }
+    const size_t count = with ? declared->withTypesCount() : declared->normTypesCount();
+    if (index >= count) {
+        return true;
+    }
+    const Type *parameter = with ? declared->withTypeAt(index) : declared->normTypeAt(index);
+    return parameter == nullptr || parameter->code() == TypeCode::Function;
+}
+
+} // namespace
 // The entering operator (`prelude.cml`, `#op(':op/enter')`), whose id the compiler resolved once
 // (`camel::core::constructedOperators`). It is asked by id rather than by URI because the question
 // is about a **call the program wrote** against the one `Builder::castNodeTo` writes itself: both
@@ -2232,20 +2258,22 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // are deliberate and known: this side skips a candidate without an operator
                 // identity (`kNoOper`) where the selected side reads it as "calls arguments", and
                 // this side asks nothing about a macro where the selected side answers no for one.
-                const auto groupCallsItsArgument = [](const auto &group) {
+                const auto groupCallsArgumentAt = [](const auto &group, bool with, size_t index) {
                     const auto &table = camel::core::OperatorTable::instance();
                     for (size_t rule = 0; rule < group.resolvers().size(); ++rule) {
                         const camel::core::OperId oper = group.operAt(rule);
-                        if (oper != camel::core::kNoOper && table.callsGraphs(oper)) {
+                        if (oper != camel::core::kNoOper && table.callsGraphs(oper) &&
+                            ruleCallsArgumentAt(group.resolvers()[rule].second, with, index)) {
                             return true;
                         }
                     }
                     return false;
                 };
-                const bool groupCallsGraphs = groupCallsItsArgument(*ops);
-                for (const auto *inputs : {&withInputs, &normInputs}) {
-                    for (const Argument &input : *inputs) {
-                        Type *type = valueTypeOf(nodeTypeOf(input.node));
+                for (const bool with : {true, false}) {
+                    const auto &inputs = with ? withInputs : normInputs;
+                    for (size_t at = 0; at < inputs.size(); ++at) {
+                        const Argument &input = inputs[at];
+                        Type *type            = valueTypeOf(nodeTypeOf(input.node));
                         if (type == nullptr || type->code() != TypeCode::Function) {
                             continue;
                         }
@@ -2254,7 +2282,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         for (size_t i = 0; i < func->normTypesCount(); ++i) {
                             takesVariable = takesVariable || func->normIsVarAt(i);
                         }
-                        if (groupCallsGraphs && takesVariable) {
+                        if (takesVariable && groupCallsArgumentAt(*ops, with, at)) {
                             diags_->of(SemanticDiag::ArgumentsRejected)
                                 .atOrigin(input.expr->origin())
                                 .commit(
@@ -2692,10 +2720,22 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             };
             const bool callsArguments =
                 selectedCallsItsArgument(targetIsMacro, targetOperator->oper());
-            for (const auto *inputs : {&withInputs, &normInputs}) {
-                for (const Argument &input : *inputs) {
-                    Type *type = valueTypeOf(nodeTypeOf(input.node));
-                    if (callsArguments && takesVariable(type)) {
+            // Which arguments the operator calls: the ones the chosen rule declares as functions
+            // (`ruleCallsArgumentAt`).
+            const auto operatorCallsArgumentAt = [&](bool with, size_t index) {
+                for (const auto &[uri, resolver] : ops->resolvers()) {
+                    if (uri == targetOperator->uri()) {
+                        return ruleCallsArgumentAt(resolver, with, index);
+                    }
+                }
+                return true;
+            };
+            for (const bool with : {true, false}) {
+                const auto &inputs = with ? withInputs : normInputs;
+                for (size_t at = 0; at < inputs.size(); ++at) {
+                    const Argument &input = inputs[at];
+                    Type *type            = valueTypeOf(nodeTypeOf(input.node));
+                    if (callsArguments && takesVariable(type) && operatorCallsArgumentAt(with, at)) {
                         diags_->of(SemanticDiag::ArgumentsRejected)
                             .atOrigin(input.expr->origin())
                             .commit(

@@ -6,13 +6,8 @@
 // parameter has to be given a variable, and a variable made in `main` cannot be handed on through
 // the one-argument function `timed` takes.
 //
-// **Refused on the tree this file was written on** (2026-12-01, `D-1201-107` ①), and kept as the
-// program that shows where: the chain cannot be framed by `timed` when the hot function has `var`
-// parameters.
-//   a3_queens_hotstages_timed.cml:41:49: [Error]: Invalid call to 'timed' with argument types
-//   (c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int: an operator calls a
-//   function argument with values, and a function with a var parameter must be given a variable.
-// So queens has (A) and (B) but no (C); the same refusal covers `a4_permute_hotstages_timed.cml`.
+// `timed(stages, place)` hands the hot function to `stages` as a value: `timed` calls `stages`, and a
+// function with `var` parameters that is only passed on needs no variable.
 import opt
 import { timed } from time
 
