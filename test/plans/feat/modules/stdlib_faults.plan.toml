@@ -14,10 +14,16 @@ desc = "The core standard library: an index or range out of bounds and an argume
 # A fault raised inside the standard library names the file it came from and its kind, never a
 # line: that line moves with any comment added to `src/stdlib`, so pinning it turns a correct
 # library into a red test (an added comment in `math.cml` moved `clamp` from 495 to 506 and took
-# twenty green entries with it). The file is written as the compiler reports it -- the installed
-# copy `out/latest/stdlib/<name>.cml`, which is the same file the build made from `src/stdlib`
-# -- because that is the path the diagnostic carries; its name does not move when the library
-# gains a comment.
+# twenty green entries with it). The file is named by its **module-relative** path
+# (`stdlib/<name>.cml`), which is the part of the reported path that names the module: the
+# diagnostic carries the installed copy's path, and the install directory is `out/latest` in a
+# Release build and `out/debug` in a Debug one (`sweep_source`, the Debug layer, read the same
+# file with its own tag), so a pin that spells the directory out is red in one of the two builds
+# and right in the other. A relative value is compared on a path boundary
+# (`test/tools/run-tests.mjs`, `sameDiagnosticFile`: `stdlib/math.cml` matches
+# `out/latest/stdlib/math.cml` and `out/debug/stdlib/math.cml`, and does not match
+# `mystdlib/math.cml`), so the name does not move when the library gains a comment and does not
+# depend on which build read it.
 # A fault attributed to the program's own text -- indexing a string, a shift width -- keeps its
 # line: that line is in `test/cases/**`, the case's own source, and only a change to that case
 # can move it.
@@ -167,7 +173,7 @@ case = "../../../cases/modules/stdlib/fault_clamp_bounds.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["clamp needs lo <= hi"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.clamp_bounds.opt"
@@ -177,7 +183,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["clamp needs lo <= hi"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.clamp_nan"
@@ -186,7 +192,7 @@ case = "../../../cases/modules/stdlib/fault_clamp_nan.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["clamp needs lo <= hi"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.clamp_nan.opt"
@@ -196,7 +202,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["clamp needs lo <= hi"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.gcd_overflow"
@@ -205,7 +211,7 @@ case = "../../../cases/modules/stdlib/fault_gcd_overflow.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["gcd does not accept the smallest integer"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.gcd_overflow.opt"
@@ -215,7 +221,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["gcd does not accept the smallest integer"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.lcm_overflow"
@@ -224,7 +230,7 @@ case = "../../../cases/modules/stdlib/fault_lcm_overflow.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["lcm does not fit the type"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.lcm_overflow.opt"
@@ -234,7 +240,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["lcm does not fit the type"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/math.cml"
+expect_diagnostic_file = "stdlib/math.cml"
 
 [[tests]]
 name = "stdlib.fault.quantile_range"
@@ -243,7 +249,7 @@ case = "../../../cases/modules/stdlib/fault_quantile_range.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a quantile is between 0 and 1"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.quantile_range.opt"
@@ -253,7 +259,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a quantile is between 0 and 1"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.variance_short"
@@ -262,7 +268,7 @@ case = "../../../cases/modules/stdlib/fault_variance_short.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a variance needs at least two elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.variance_short.opt"
@@ -272,7 +278,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a variance needs at least two elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.stdev_short"
@@ -281,7 +287,7 @@ case = "../../../cases/modules/stdlib/fault_stdev_short.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a variance needs at least two elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.stdev_short.opt"
@@ -291,7 +297,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a variance needs at least two elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.median_empty"
@@ -300,7 +306,7 @@ case = "../../../cases/modules/stdlib/fault_median_empty.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["the quantile of no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.median_empty.opt"
@@ -310,7 +316,7 @@ backends = false
 args = ["${case}", "std::opt", "std::fvm"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["the quantile of no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/statistics.cml"
+expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
 name = "stdlib.fault.zip_with"
@@ -355,7 +361,7 @@ case = "../../../cases/modules/stdlib/fault_array_min_empty_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a reduction over no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/array.cml"
+expect_diagnostic_file = "stdlib/array.cml"
 
 [[tests]]
 name = "stdlib.fault.mean_empty"
@@ -364,7 +370,7 @@ case = "../../../cases/modules/stdlib/fault_array_mean_empty.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a reduction over no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/array.cml"
+expect_diagnostic_file = "stdlib/array.cml"
 
 [[tests]]
 name = "stdlib.fault.argmax_empty"
@@ -373,7 +379,7 @@ case = "../../../cases/modules/stdlib/fault_array_argmax_empty.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a reduction over no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/array.cml"
+expect_diagnostic_file = "stdlib/array.cml"
 
 [[tests]]
 name = "stdlib.fault.argmin_empty"
@@ -382,7 +388,7 @@ case = "../../../cases/modules/stdlib/fault_array_argmin_empty.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a reduction over no elements"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/array.cml"
+expect_diagnostic_file = "stdlib/array.cml"
 
 [[tests]]
 name = "stdlib.fault.chunks_zero"
@@ -391,4 +397,4 @@ case = "../../../cases/modules/stdlib/fault_array_chunks_zero.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_output_contains = ["a chunk holds at least one element"]
-expect_diagnostic_file = "../../../../out/latest/stdlib/array.cml"
+expect_diagnostic_file = "stdlib/array.cml"
