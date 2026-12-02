@@ -9,7 +9,8 @@
 //   T_serial  this program's serial segments, summed. It has one: the rounds themselves. Every
 //             round reads the distribution the previous round wrote, so no round can run beside
 //             another -- the program's parallel degree is 1 by construction, and its serial part is
-//             the whole chain. The second span below is that: the same call again.
+//             the whole chain. The span is taken inside the total span, over that same chain, so
+//             the two numbers come from one run and the serial one is a part of the total.
 //
 // `--arg states=` and `--arg steps=` size it, as the original.
 
@@ -68,11 +69,15 @@ func run(states: int, steps: int) => int sync {
 }
 
 func main(states: int, steps: int) sync {
-    let (check, total_ns) = timed(func (u: int) => int { run(states, steps) }, 0)
-    // the serial segment: the whole chain, again -- see the head comment
-    let (check2, serial_ns) = timed(func (u: int) => int { run(states, steps) }, 0)
+    // (the whole chain, timed from inside the span that times the whole work: this program has one
+    // region and both spans cover it)
+    let (inner, total_ns) = timed(func (u: int) => (int, int) {
+        return timed(func (v: int) => int { run(states, steps) }, 0)
+    }, 0)
+    let check = inner.0
+    let serial_ns = inner.1
     println(check)
     'BOUNDS program=markov_chain total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, serial_ns, check + check2>
+        ->format<total_ns, serial_ns, check>
         ->println
 }

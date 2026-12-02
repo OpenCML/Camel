@@ -8,9 +8,9 @@
 //             losses), as one `time::timed` span, run with `std::prl -t 1`.
 //   T_serial  this program's serial segments, summed. It has one: a single fold's training passes
 //             -- round g + 1 reads the weights round g wrote, so one fold is sequential; the eight
-//             folds share nothing, which is the parallel part. The second span below measures
-//             exactly one fold (`train_fold(0, n, epochs)`); the folds do the same number of rounds
-//             by construction (`block = n / 8`), so one fold stands for all of them.
+//             folds share nothing, which is the parallel part. The first fold is timed while the
+//             run computes it, so the serial span sits inside the total span; the folds do the same
+//             number of rounds by construction (`block = n / 8`), so one fold stands for all.
 //
 // `--arg n=` samples and `--arg epochs=` passes, as the original.
 
@@ -59,18 +59,21 @@ func train_fold(fold: int, n: int, epochs: int) => float sync {
     return loss / float(block)
 }
 
-func run(n: int, epochs: int) => int sync {
-    let losses = [ train_fold(f, n, epochs) for f in 0 .. 8 ]
-    let total = loop acc = 0.0 for v in losses do acc + v
-    return int(total / 8.0 * 1000000.0)
+// Each fold is timed on its own inside the run, so the serial span is a part of the work the total
+// span measures: one run, one region, and the serial number cannot exceed the total.
+func run(n: int, epochs: int) => (int, int) sync {
+    let folds = [ timed(func (u: int) => float { train_fold(f, n, epochs) }, 0) for f in 0 .. 8 ]
+    let total = loop acc = 0.0 for p in folds do acc + p.0
+    let check = int(total / 8.0 * 1000000.0)
+    // the serial segment: one fold, in the same micro-unit the loss is printed in
+    let serial_ns = folds[0].1
+    return (check, serial_ns)
 }
 
 func main(n: int, epochs: int) sync {
-    let (total, total_ns) = timed(func (u: int) => int { run(n, epochs) }, 0)
-    // the serial segment: one fold, in the same micro-unit the loss is printed in
-    let (one, serial_ns) = timed(func (u: int) => int { int(train_fold(0, n, epochs) * 1000000.0) }, 0)
-    println(total)
+    let (whole, total_ns) = timed(func (u: int) => (int, int) { run(n, epochs) }, 0)
+    println(whole.0)
     'BOUNDS program=kfold total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, serial_ns, total + one>
+        ->format<total_ns, whole.1, whole.0>
         ->println
 }
