@@ -2207,6 +2207,7 @@ dc56f491f6a31250 ok test/cases/compile/transforms/reverse_rules_scan.cml
 4e63b35be0730188 ok test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
 827ecc1d91bb869a ok test/cases/compile/transforms/rules_angle_args_reshape_shape.cml
 755177e24f74916d ok test/cases/compile/transforms/rulesets_probe_missing.cml
+0e73b848f5cc7ea1 ok test/cases/compile/transforms/same_name_callees.cml
 e4e7b89cab3769ee ok test/cases/compile/transforms/scalar_extremum_gradient.cml
 b7873fd1b314fc9d ok test/cases/compile/transforms/scalar_extremum_library.cml
 b6e84baa761f8008 ok test/cases/compile/transforms/sigmoid_gradient_of_a_stated_shape.cml
