@@ -5,7 +5,11 @@
  * Screens of the generic optimization passes (see rewrite.h): conditions read from a frozen graph
  * that every rewrite of the pass needs, so that a graph without them is not opened as a draft.
  * Each one must stay at least as permissive as the pass it screens for: when a pass learns a new
- * rewrite, its screen has to admit the graphs that rewrite applies to.
+ * rewrite, its screen has to admit the graphs that rewrite applies to. A screen is therefore a
+ * superset of the facts its pass reads, never an approximation of them -- a necessary condition
+ * that is merely nearby is a screen that skips a graph the pass would rewrite, which
+ * `check_screens` reports as an internal error. Where two passes read the same fact, one screen
+ * asks the other's question rather than keeping a second copy of it (`mayFold` asks `mayMerge`).
  */
 
 #include "rewrite.h"
@@ -107,6 +111,15 @@ camel::execute::OperShape shapeAsked(const GCGraph &graph, gc_node_ref_t ref) {
 
 bool mayFold(const GCGraph &graph) {
     if (!graph.hasNodePayload()) {
+        return true;
+    }
+    // A fold also merges: two nodes with the same pure operator over the same inputs are one value
+    // after it (`MergeSeen` in `foldDraft`), so a graph holding such a pair is a graph the fold
+    // rewrites with no constant in it at all. That is the fact `mayMerge` reads, and the two screens
+    // are not allowed to be written apart -- this one asks the same question rather than keeping a
+    // second copy of it (a fold that merges two equal expressions over parameters failed the
+    // `check_screens` gate until it did).
+    if (mayMerge(graph)) {
         return true;
     }
     const auto &table = OperatorTable::instance();
