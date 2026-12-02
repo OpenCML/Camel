@@ -375,7 +375,7 @@ struct Half {
             return true;
         }
         // The member itself: a read of the Join at j.
-        if (fromNode->kind == rt::GCNodeKind::Join) {
+        if (source->view().isBranchValue(from)) {
             const auto at = branchPairs.find(from);
             if (at == branchPairs.end() || copyOf[from] == rt::kInvalidNodeRef ||
                 read->place >= at->second.size()) {
@@ -407,8 +407,7 @@ struct Half {
             const std::optional<MemberRead> inner = memberReadOf(*source, from);
             const std::span<const gc_node_ref_t> innerIn = source->normInputsOf(from);
             if (!inner.has_value() || inner->kind != rt::GCAccsKind::TupleIndex ||
-                innerIn.size() != 1 || source->node(innerIn.front()) == nullptr ||
-                source->node(innerIn.front())->kind != rt::GCNodeKind::Join) {
+                innerIn.size() != 1 || !source->view().isBranchValue(innerIn.front())) {
                 return true;
             }
             const auto at = branchPairs.find(innerIn.front());
@@ -720,8 +719,7 @@ struct Half {
             const std::optional<MemberRead> read = memberReadOf(*source, ref);
             const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
             if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
-                in.size() == 1 && source->node(in.front()) != nullptr &&
-                source->node(in.front())->kind == rt::GCNodeKind::Join &&
+                in.size() == 1 && source->view().isBranchValue(in.front()) &&
                 copyOf[in.front()] != rt::kInvalidNodeRef) {
                 copyOf[ref] = copyOf[in.front()];
                 return true;
@@ -750,7 +748,7 @@ struct Half {
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
         case rt::GCNodeKind::Join:
-            if (branchHook && node->kind == rt::GCNodeKind::Join) {
+            if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }
             return refuseAt(
@@ -1402,9 +1400,9 @@ struct Half {
                 // the same either way; only the sentence is not (measured: `jvp` of a loop of two
                 // states, `the port is not a parameter of the graph`).
                 const rt::GCNode *here   = source->node(ref);
-                const bool refusedAtNode = here != nullptr && (here->kind == rt::GCNodeKind::Loop ||
-                                                               here->kind == rt::GCNodeKind::Brch ||
-                                                               here->kind == rt::GCNodeKind::Join);
+                const bool refusedAtNode =
+                    here != nullptr && (here->kind == rt::GCNodeKind::Loop ||
+                                        source->view().kindOf(ref) == camel::graph::NodeKind::Brch);
                 if (refusedAtNode) {
                     // A branch with a hook is built whole when the walk comes back to it; its arms
                     // are not data inputs of anything the walk follows.
