@@ -1658,11 +1658,13 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 37e5990f4209bfaa ok test/cases/compile/ref/ref_content_survives.cml
 4f1c0971795a576e ok test/cases/compile/ref/ref_float.cml
 99879b62ee68807b ok test/cases/compile/ref/ref_foreach_gives_back.cml
+aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 b9ecd536c1168918 ok test/cases/compile/ref/ref_one_box_two_names.cml
 b5b064d407f3f2ef ok test/cases/compile/ref/ref_reduce_takes_its_initial.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 46654139253589d0 ok test/cases/compile/ref/ref_struct_field_read_twice.cml
 ba64a5b5ebecda38 ok test/cases/compile/ref/ref_tuple_member_read_twice.cml
+cf3eb17546070ae0 ok test/cases/compile/ref/ref_two_tuples_one_box.cml
 c2d75c82706167d5 ok test/cases/compile/ref/refs_unrelated.cml
 6157edc40b854099 ok test/cases/compile/ref/refwrite_dead_arm.cml
 078da2518ca9c73a ok test/cases/compile/ref/refwrite_shapes.cml
