@@ -173,6 +173,19 @@ def main() -> int:
         check("PROFILE camel" not in quiet[1], "the off session prints no report")
         check("allocations" not in quiet[1], "the off session prints no allocation row")
         check(loud[1].startswith(plain[1]), "with the pass, the program's own output comes first and is unchanged")
+        # Release and the profile build each give the on-session one reading, and exactly one: the
+        # report, or the line that names what a non-profile build does not keep. The checks above
+        # are the program's own output and hold in either build; only the report is a reading.
+        said = not_recorded(LAST_STDERR)
+        counted = "PROFILE camel" in loud[1]
+        if counted == bool(said):
+            raise SystemExit(
+                f"the run gave both readings or neither: refused={bool(said)} counted={counted}: "
+                f"{said or loud[1]}"
+            )
+        if not counted:
+            print(f"profile allocations: PASS -- this build keeps no counts, and the run says so: {said}")
+            return 0
         check("PROFILE camel" in loud[1], "a session that is on does print the report")
     else:
         raise SystemExit(f"unknown mode {mode!r}")

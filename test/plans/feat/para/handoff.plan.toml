@@ -39,8 +39,14 @@ args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's statistics line, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it
+// (src/stdlib/std/prl/taskflow.cpp).
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no bytecode statistics line: ${input.normalized.stderr}`)
+assert((m !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null}: ${input.normalized.stderr}`)
+if (refused) return
 assert(Number(m[1]) >= 7, `only ${m[1]} graph(s) compiled; fib, gcd, collatz, mix, churn, norm and digits are serial`)
 assert(Number(m[3]) > 0, 'no hosted call was made')
 }
@@ -54,7 +60,17 @@ case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
 expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-expect_stderr_contains = ["[taskflow] bytecode: off"]
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's off line, or the line that names what a non-profile build does not keep
+// (src/stdlib/std/prl/taskflow.cpp).
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const off = stderr.includes('[taskflow] bytecode: off')
+assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
+}
+"""
 
 [[tests]]
 name = "shapes.prl_gc_stress_generational"
@@ -367,5 +383,15 @@ case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
 expect_exit = 0
 expect_stdout = "55\n228\n"
-expect_stderr_contains = ["[taskflow] bytecode: off"]
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// hand-off's off line, or the line that names what a non-profile build does not keep
+// (src/stdlib/std/prl/taskflow.cpp).
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const off = stderr.includes('[taskflow] bytecode: off')
+assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
+}
+"""
 expect_output_not_contains = ["[taskflow] fork:"]
