@@ -1,0 +1,37 @@
+/**
+ * A fold over an array is the loop it is. `xs->reduce<add, 0.0>` combines the elements from left to
+ * right, and ONNX has that as `Loop` and no fold operator: the export rewrites the fold into the
+ * loop of it (the rewrite is `reduceLoopOf`, `transforms/reduce_loop.h`, the one place a fold is
+ * read as a loop, which `jvp` lifts too) and translates that loop. Before this, a forward pass that
+ * folds was refused as an impure operator with no ONNX form, so a model whose body folds could not
+ * be exported at all.
+ *
+ * The example's first axis is dynamic (`dynamic_axes: [0]`), so the trip count of the loop is the
+ * length of the array the model is given, not the four this program runs it on: the same model
+ * folds an array of seven elements.
+ *
+ * The value Camel's own forward pass prints is checked against ONNX Runtime by ort_array_fold.py.
+ */
+import { get_env } from env
+import { export_model } from onnx
+import { reshape } from tensor
+
+func add(acc: f32, x: f32) => f32 {
+    return acc + x
+}
+
+func total(xs: f32[4]) => f32 {
+    return xs->reduce<add, 0.0>
+}
+
+func main() => string! sync {
+    let xs = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    println(total(xs))
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(
+        func (xs: f32[4]) => f32 { total(xs) }, xs) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}

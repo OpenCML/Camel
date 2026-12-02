@@ -37,3 +37,7 @@
 - **② 剖热点继续（今晚）**：`declare math` 15 ms、`gct array` 32 ms 在**载入阶段**，不需要"整模块不载入"；在 **profile 构建**里剖到**函数一级**，找"重复驻留/线性查找/整表拷贝"这类低效实现，**不改语义**能修就今晚修。判据：两段修前/修后同构建同命令 3 次中位；`feat/modules`、`feat/compile`、`feat/opt` 同基逐名比无新红；金标零变动或逐处说明；**剖完找不到低效实现就照实报"不改"**。
 - 明早顺序不变：28 个计时格（07:15 后）→ `ablation-outdir` 修复与重跑 → `feat/compile`/`feat/modules` 金标核对。
 
+
+- 2026-12-03 05:50（协调者） **`opt-speed` 的状态与判词**：不是"无人经手"，是**在等 07:15 后的工作站窗口**——剩下的格全是计时格（cse 前后读数也是计时），铁律 22 只能在窗口内量。枝 `lane/opt-speed-numbers` 已换底到 `6712320081`（`ahead=3/behind=0`、树空），两格固定为编译侧 `benchmarks/compile/bench.py` 的 INPUT SET `large`、`--rounds 3 --time-phases`，**格前 = `pass std::cxx::fold`、格后 = `pass std::cxx::cse`**（同一份报表相邻两行）；**编译侧单核 `--cpu 2`（`-t` 1）**，`0x0FFF5555` 只对 run 侧 28 格有效。`0xffff`（8 物理核 2× 超订）与 `0xfffff`（12 物理核超订）两批已作废。**口径边界**：`dm/core-editblocks-2` 未落尖 ⇒ 这两格量的是"现有 cse 的成本"，不是"改动前后"（改动前后等 editblocks 落尖后另测）。
+- 2026-12-03 05:50（协调者） **`fold` 侧收窄这条路走不通 ⇒ 改从 `screen` 侧放宽（决策者 `D-1202-417` 批 A）**：收窄后 `mnist.cml` 的 canonical jgir **不再逐字节相等**（37404→37469 行、`:op/ltod` 28→30、`"kind":"control"` 边 227→232）⇒ 真丢了两个合并；且 `cse` 没替它做（那两个合并带 `control`/`sync` 等待边，合并阶段不重做）⇒ 窄的一侧是 **screen**（`mayFold` 只认可折常量/静态分支/类型折叠）。**A = `mayFold` 补一条承认（图里存在两个相同纯表达式、连同等待相同），但必须直接调用 `mergeIntoEarlier` 的同一个 key、不许在 screen 里另写判定**；准入三条：mnist canonical 逐字节回原值、parity 仍 78/different 2（回 80 即退 C）、invariant 不炸。
+- **冻结后收敛（决策者记，见 backlog `C-1202-71`）**："合并相同纯表达式"现在 fold 与 `opt::cse` 各有一份，是同一件事两条规则；根子是 cse 不认带 `control`/`sync` 等待边的合并。冻结后 cse 学会等待边 → fold 删合并 → screen 删这条承认。

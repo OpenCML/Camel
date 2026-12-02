@@ -635,7 +635,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 7d7e7a98db4e7341 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 46747b8669c63121 ok src/stdlib/stream.cml
-fc30be0e047bc8a1 ok src/stdlib/tensor.cml
+0e37963f20ea2d53 ok src/stdlib/tensor.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
@@ -649,10 +649,10 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-dce1d599f7f8ea60 ok src/stdlib/rulesets/jvp.cml
+f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-c03345873f28ca92 ok src/stdlib/rulesets/transpose.cml
+4f5207651c429272 ok src/stdlib/rulesets/transpose.cml
 5598d42e2915cf6c ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -2058,6 +2058,7 @@ a52972a6e411eca9 ok test/cases/compile/tags/tag_on_unnamed_field.cml
 87017a02d5f4f994 ok test/cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml
 6ae33073bbca1d59 ok test/cases/compile/transforms/abs_gradient_both_legs.cml
 63a42f767061ae51 ok test/cases/compile/transforms/add_gradient_both_legs.cml
+525106506c160212 ok test/cases/compile/transforms/batch_axis_product_gradient.cml
 74a6ead853009c44 ok test/cases/compile/transforms/branch_arms_several_tangents.cml
 3fc12d94ec38dfd4 ok test/cases/compile/transforms/broadcast_add_subtract_gradient.cml
 c6c237a3f8abfc20 ok test/cases/compile/transforms/broadcast_difference_through_vjp.cml
@@ -3639,6 +3640,7 @@ cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 6be91f21d258728e ok test/cases/modules/nn/with_context_step_demo.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
+7061edd05c0958e1 ok test/cases/modules/onnx/export_array_fold.cml
 d6a4662b2168beae ok test/cases/modules/onnx/export_branch.cml
 295a0757bc8e5917 ok test/cases/modules/onnx/export_branch_pass.cml
 5895f77e76b6127f ok test/cases/modules/onnx/export_branch_pass_save.cml
@@ -3650,6 +3652,8 @@ ea755a540b576107 ok test/cases/modules/onnx/export_ctrl_effect.cml
 560a13ab5e82755b ok test/cases/modules/onnx/export_dynamic.cml
 c9656bb731ad5448 ok test/cases/modules/onnx/export_dynamic_recursion.cml
 9e14db3b00568d18 ok test/cases/modules/onnx/export_dynamic_recursion_save.cml
+24a4c39dbaa346d9 ok test/cases/modules/onnx/export_each_map.cml
+0d1f35ed723c383a ok test/cases/modules/onnx/export_each_map_dynamic.cml
 22d6738f6a041215 ok test/cases/modules/onnx/export_entry_impure_recursion.cml
 6a9981a92c221c78 ok test/cases/modules/onnx/export_float_array.cml
 335892bea70f4f20 ok test/cases/modules/onnx/export_float_array_save.cml
@@ -3742,6 +3746,9 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
+176899dcdd77e9f7 ok test/cases/modules/onnx/refuse_each_if.cml
+6f4b4944e0c90ddb ok test/cases/modules/onnx/refuse_each_range.cml
+77e94273ec9b568d ok test/cases/modules/onnx/refuse_each_string_element.cml
 35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
 c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
 f5bde4dcfbdcb00f ok test/cases/modules/onnx/cc/model_and_run.cml

@@ -1,0 +1,11 @@
+/**
+ * A round of a comprehension has to give a value the model can state: the array it is collected into
+ * is one tensor of one dtype. The array here is a `string` one written in the program -- not a model
+ * input, which the export refuses earlier and for another reason -- so the export reaches the
+ * comprehension and refuses the element its rounds give.
+ */
+func main(x: f32[4]) => int {
+    let ss: string[4] = ["a", "b", "c", "d"]
+    let kept = [s for s in ss]
+    return kept->len()
+}

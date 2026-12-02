@@ -896,6 +896,7 @@ bool buildTransposeMember(
             draft.setInsertRegion(saved);
             return made;
         };
+        walkCtx.forwardValue = forward;
         forwardCore = [&](gc_node_ref_t ref) -> gc_node_ref_t {
             if (ref >= nodeCount) {
                 return rt::kInvalidNodeRef;
