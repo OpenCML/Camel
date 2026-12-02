@@ -1,0 +1,51 @@
+// Three forward/transpose laws that a gradient reaches and the library had refused or answered wrongly,
+// each checked against the central difference of the function itself:
+//   - `2.0 ^ x`: a scalar base with an array exponent -- the `log(x)` term of `jvp_pow_tensor` states the
+//     base's own shape, not the product's;
+//   - `log_softmax(x)` with the axis left out (the last axis), a key of its own;
+//   - `layer_norm` with a gamma and a beta that are values the program computed, so the zero tangents of
+//     those values are `zeros_like` of a known array, which the transpose must turn around (it flows
+//     nothing back).
+import { grad } from vjp
+import { layer_norm, log_softmax, sum } from tensor
+
+func w4() => f32[...] {
+    return [0.7, -0.3, 1.5, 0.2] as f32[]
+}
+
+func w34() => f32[...] {
+    return [[0.3, -1.2, 0.5, 2.0], [1.1, 0.4, -0.7, 0.2], [-0.5, 0.9, 1.3, -0.1]] as f32[3, 4]
+}
+
+with <x: f32[...]>
+func scalar_base() => float {
+    return float(sum(2.0 ^ x))
+}
+
+with <x: f32[...]>
+func soft_last_axis() => float {
+    return float(sum(log_softmax(x) * w34()))
+}
+
+with <x: f32[...]>
+func norm_computed_gamma() => float {
+    return float(sum(layer_norm(x, w4() + 1.0, w4()) * w34()))
+}
+
+func check(name: string, f: <x: f32[...]>() => float, df: <x: f32[...]>() => f32[...], x: f32[...], v: f32[...]) => int sync {
+    let h = 0.001
+    let analytic = float(sum(df<x>() * v))
+    let numeric = (f<x + v * h>() - f<x - v * h>()) / (2.0 * h)
+    let err = analytic - numeric
+    let rel = (if err > 0.0 then err else 0.0 - err) / (if numeric > 1.0 then numeric else if numeric < -1.0 then 0.0 - numeric else 1.0)
+    '{} {}'->format<name, if rel < 0.02 then 'ok' else 'FAIL'>->println
+    return 0
+}
+
+func main() sync {
+    let x = [[0.3, -0.2, 0.5, 1.0], [0.7, 0.4, -0.6, 0.2], [-0.5, 0.9, 0.1, -0.1]] as f32[3, 4]
+    let v = [[1.0, 0.5, -0.5, 1.5], [0.3, -1.0, 0.8, 0.2], [0.6, 0.1, -0.4, 0.9]] as f32[3, 4]
+    check('scalar_base', scalar_base, grad(scalar_base), x, v)
+    check('soft_last_axis', soft_last_axis, grad(soft_last_axis), x, v)
+    check('norm_computed_gamma', norm_computed_gamma, grad(norm_computed_gamma), x, v)
+}

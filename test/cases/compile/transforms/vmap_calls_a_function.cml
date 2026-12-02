@@ -1,0 +1,20 @@
+// A call of a function the batching family holds no rule for is a call of the function batched
+// itself, written once and called with the batches (design 4.1): `h` is lifted once for the two
+// calls of it, and `g`, which takes two parameters, takes the batch of each.
+import { vmap } from transforms
+
+func h(x: f32) => f32 {
+    return x * 3.0
+}
+
+func g(x: f32, y: f32) => f32 {
+    return h(x) + h(y) - y
+}
+
+func main() sync {
+    let xs: f32[] = [1.0, 2.0, 3.0]
+    let ys = vmap(func (x: f32) { g(x, x) * 2.0 })(xs)
+    println(ys[0])
+    println(ys[1])
+    println(ys[2])
+}

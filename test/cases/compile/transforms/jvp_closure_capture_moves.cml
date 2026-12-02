@@ -1,0 +1,13 @@
+// A closure made in the body captures a value that moves: its lift differentiates through the
+// capture, so the derivative of `x * 2` taken through the closure's `x` is 2, not 0. The capture
+// enters the lifted closure with its direction (nested-transforms 2.2).
+import { jvp } from transforms
+
+func main() sync {
+    let f = func (x: f32) {
+        let scaled = func (y: f32) { x * y }
+        scaled(2.0)
+    }
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    'value {:.1f} tangent {:.1f}'->format<value, tangent>->println
+}

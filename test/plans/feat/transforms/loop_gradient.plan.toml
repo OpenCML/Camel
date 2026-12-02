@@ -115,15 +115,51 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_not_in_tail_position"
-desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop and the cut has no form for it. The refusal names the shape (`recursion`, `a recursive call that is not the last thing its arm does`), says what to write instead, and stands at the call the user wrote (line 8), not at the library line that asked for the cut."
+desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop. The cut carries the linear half of the recursive call in the arm that makes it (a field of that arm's variant of the residual enum), and the pullback is the recursion run backwards: the value is 8 and the cotangent of x is 3x^2 = 12."
 kind = "behavior"
-case = "../../../cases/compile/transforms/recursion_refused_not_in_tail_position.cml"
+case = "../../../cases/compile/transforms/recursion_not_in_tail_position.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_refusal = ["split cause=recursion function=jvp_of_power construct=\"a recursive call that is not the last thing its arm does\""]
-expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'power' uses the result of 'power(...)' after it returns; write the recursive call as the last thing its arm does", "recursion_refused_not_in_tail_position.cml:8:"]
+expect_exit = 0
+expect_output_contains = ["8.0", "(12.0, 0)"]
 expect_output_not_contains = ["split has no rule for this function", "split does not build this function"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.branch_arms_several_tangents"
+desc = "A function of several float parameters whose exit is a branch (`pick(b, c)` under the first `with` parameter), and a recursion whose recursing arm reads a branch computed before the exit (`walk`: `step` is a branch of its own). The cut carries the arm each branch took and the value of `step` the backward half reads beside the tangents; each arm of the transposed branch answers one cotangent per float parameter. The values are the engine's: 12.0, 0.0 and -10.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/branch_arms_several_tangents.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["d=12.0 e=0.0 w=-10.0"]
+expect_output_not_contains = ["split has no rule for this function", "split does not build this function", "no transpose for this function"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.grad_has_aux"
+desc = "`grad(f, has_aux: true)` through the library answers `(gradient, aux)`, JAX's `grad(f, has_aux=True)`: the value member is seeded with 1 and the auxiliary member with its own zero, so the auxiliary value is handed back and not differentiated."
+kind = "behavior"
+case = "../../../cases/compile/transforms/grad_has_aux.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["(4.0, 6.0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.library_take_family"
+desc = "The take family through the library, against the engine: `weights[labels]` (`:op/idx_take`), the embedding table's rows and the label form of the cross-entropy loss. The positions and the labels are integers of any rank and take no tangent; each rule answers the tangent of the table or the logits alone, and the transposed law scatters the cotangent back to the rows the positions name."
+kind = "behavior"
+case = "../../../cases/compile/transforms/library_take_family.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["gather true true", "embedding true true", "label_loss true true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -168,13 +204,13 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_that_is_not_a_tail_is_not_rewritten"
-desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` is not lifted as a loop, and the reading says why: its call is not the value its arm yields. The refusal that follows (`recursion`) is the cut's."
+desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` is not lifted as a loop, and the reading says why: its call is not the value its arm yields. It is lifted as a recursion instead, and the cut that follows carries the linear half of the call."
 kind = "behavior"
-case = "../../../cases/compile/transforms/recursion_refused_not_in_tail_position.cml"
+case = "../../../cases/compile/transforms/recursion_not_in_tail_position.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["REINTERP jvp function=power tail=no why=the call to itself is not the value its arm yields", "skip=recursion"]
+expect_exit = 0
+expect_output_contains = ["REINTERP jvp function=power tail=no why=the call to itself is not the value its arm yields", "(12.0, 0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -188,5 +224,18 @@ backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["fd_agrees=true true", "library_agrees=true true"]
 expect_output_not_contains = ["agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.nested_branch_gradient"
+desc = "A branch inside an arm of a branch, two and three levels deep: the residual sum of the outer arm holds the inner branch's own sum, and each gradient agrees with a central difference."
+kind = "behavior"
+case = "../../../cases/compile/transforms/nested_branch_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["two 200 ok", "two 5 ok", "two 1 ok", "three 60 ok", "three 20 ok", "three 7 ok", "three 4 ok", "three 1 ok"]
+expect_output_not_contains = ["differs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

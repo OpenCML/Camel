@@ -66,9 +66,9 @@ name = "compositions.vmap_grad_f"
 tier = "slow"
 desc = "vmap(grad(f)) with the same f and the same batch: [2, 4, 6] again, bit for bit the same as grad(vmap(f)) -- swapping the two axes must not change the answer."
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "the batch pass's law for a constant (`modules/transforms/vmap.cpp#liftConstant`)"
-known_fail_reason = "the batch pass has no law for a constant: `modules/transforms/vmap.cpp#liftConstant` refuses with `vmap has no rule for a constant`, so `vmap(grad(f))` cannot be built"
-known_fail_msg = "vmap has no rule for `a constant`"
+known_fail_owner = "ReinterpWalk: the batched body of the library `grad` (`vjp.cml#grad`), whose first line is `split(jvp(first_with_as_param(f)))`"
+known_fail_reason = "the batch walk meets `transforms:first_with_as_param`, an operator over a constant function that is not folded before the body is batched, and the closures the cut makes (`lin`, the transposed pullback) are built over batches, which is the closure lift of nested-transforms 2.5 on BIND; the constant batching rule itself works (an empty rules value lifts as itself)"
+known_fail_msg = "vmap has no rule for `transforms:first_with_as_param`"
 known_fail_ends_when = { passes = "compositions.vmap_grad_f" }
 kind = "behavior"
 case = "../../../cases/transforms/compositions/vmap_grad_f.cml"
@@ -90,11 +90,6 @@ timeout_ms = 30000
 name = "compositions.jvp_vjp_f"
 tier = "slow"
 desc = "jvp(vjp(f)) with f(x) = x*x, cotangent 1 and direction [0.5, 1.0, 1.5]: the pullback is 2vx, its derivative in x is 2v, so the directional derivative is [1, 2, 3]."
-known_fail = ["nvm", "fvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "the wall is one layer deeper than the port count: `transpose` reads a signature that eats only tangents, so the member it builds is `((f32, f32)) => (f32, f32)` against `Transpose<F>`'s own (ports=1 promised=1), and the walk then refuses at `TRANSPOSE function=jvp_of_split_of_jvp_of_sq_backward skip=call-value-missing param=2 node=4 arg=0` -- the lifted body's adjoint law wants the value half's primal as an operand, which the lifted signature cannot state and no closure carries"
-known_fail_ends_when = { passes = "compositions.jvp_vjp_f" }
-known_fail_note = "Corrected twice, and the two case mistakes it used to pin are neither of them the wall now. One: `vjp(sq)(x, v)` handed the cotangent to the forward call, while `lib/vjp/vjp.cml#vjp` answers `(value, pullback)` -- the case reads `vjp(sq)(x).1(v).0`. Two: `vmap(jvp(pull))` is not a call the batch pass can accept at all, because `vmap` takes a function of exactly one parameter (`lib/array/array.cml#vmap`) and `jvp(f)` is `(x, dx) => (value, tangent)`, so the batch is three points, one `jvp` each. The wall is not the cut: `split`'s `lin` already eats only tangents (`(f32) => f32`, the primal in its closure). It is now one layer past the value half: the lift of a function that eats only tangents is read as linear, so the value half is no port and the promise is met (`ports=1 promised=1`), and what stops the run is the lifted body's own adjoint law asking for that value half as an operand -- a value the signature cannot state and no closure carries. That is a fact about where the value has to come from, not about the operator's promise. The numbers are unchanged -- 1, 2, 3, the tangents of `2v*dx` at `v = 1` -- and they are what a flat twin of the same body answers: `jvp(x => 2.0 * x)` at (1, 0.5), (2, 1.0), (3, 1.5) prints 1.0, 2.0, 3.0 on both back ends. The mark comes off when this entry prints them, not before."
 kind = "behavior"
 case = "../../../cases/transforms/compositions/jvp_vjp_f.cml"
 args = ["${case}", "${backend}"]

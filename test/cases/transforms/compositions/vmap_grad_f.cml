@@ -11,7 +11,7 @@
  * one value of it per element of the batch.
  */
 
-import { grad } from autodiff
+import { grad } from vjp
 import { vmap } from transforms
 
 with <w: f32>

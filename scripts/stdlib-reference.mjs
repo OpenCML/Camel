@@ -3140,8 +3140,6 @@ const EXCEPTIONS = {
                 'the rule answers `(Tensor, Tensor, Tensor)`; the declaration writes the same three as `f32[...]`',
             'grad (autodiff:grad_aux)#result':
                 'the rule answers `(gradient of W0, aux)`, a pair one half of which is a phrase; the declaration writes `GradientAndAux<F>`',
-            'jvp (transforms:jvp)#result':
-                'the rule answers `(value, tangent)`, two prose words; the declaration writes `Jvp<F>`',
             'transpose (transforms:transpose)#result':
                 'the rule answers `(cotangents..)`, a rest pack; the declaration writes `Transpose<F>`',
             'with_grad (autodiff:with_grad)#result':
@@ -3154,6 +3152,8 @@ const EXCEPTIONS = {
                 'the rule answers a record literal, `{ external: bool, ... }`; the declaration names it `Effects`',
         },
         'rule states a gradient-of result': {
+            'reinterp (transforms:reinterp)#result':
+                'the rule answers the function the rule set `h` makes of `f`, a phrase; the declaration writes `Lifted<F>`',
             'grad (autodiff:grad)#result':
                 'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
         },
@@ -3232,8 +3232,6 @@ const EXCEPTIONS = {
                 'the rule answers the argument\'s own type (`(f: F) => F`), which the declaration writes `F`; this rule states `float` for the two-parameter function it was asked about',
         },
         'declaration states a generic application': {
-            'vmap (transforms:vmap)#result':
-                'the declaration writes `Vmap<F>`, a type no spelling names, and the rule answers `f32[]`',
         },
     },
     // The same question one position to the left: a parameter the operator writes as a function type,
@@ -3272,7 +3270,7 @@ const EXCEPTIONS = {
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'grad (autodiff:grad_aux)#parameter':
                 'parameter 1 is `<W...>(N...) => (float, aux)`, a function type with a `with` pack',
-            'jvp (transforms:jvp)#parameter':
+            'reinterp (transforms:reinterp)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
             'first_with_as_param (transforms:first_with_as_param)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
@@ -3284,8 +3282,6 @@ const EXCEPTIONS = {
                 'parameter 1 is `(float, float) => (float, float)`, a function type the declaration writes as a bare `F`',
             'transpose (transforms:transpose)#parameter':
                 'parameter 1 is a union of function types, `(float) => float | (float, ...) => float`',
-            'vmap (transforms:vmap)#parameter':
-                'parameter 1 is `(f32) => f32`, a function type the declaration writes as a bare `F`',
             'with_grad (autodiff:with_grad)#parameter':
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'with_grad (autodiff:with_grad_aux)#parameter':

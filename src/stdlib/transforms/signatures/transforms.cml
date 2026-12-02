@@ -24,7 +24,7 @@
  * direction 1, and `jvp(f)(2.0, 2.0)` for twice it. Nothing here picks the direction for the
  * caller, so a function of several parameters is read one direction per run (`jvp(f)(3.0, 1.0, 2.0,
  * 0.0)` is `df/dx` at (3, 2)).
- * It is not a type a program can write.
+ * A program writes it as `Jvp<F>` (`types.cml`), which this module answers.
  *
  * For reference only: these declarations are not compiled. They are checked against the operators
  * the module registers, and docs/stdlib-reference.md is generated from them.
@@ -40,12 +40,24 @@
 export type Tangent<T>
 
 
-/// Forward mode: `jvp(f)` gives a function that takes the parameters of `f` followed by their
-/// tangents and returns the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value `f(2.0)`
-/// together with the derivative of `f` at 2 in the direction 1.
-/// @example let forward = jvp(func (x: float) { x * x })
+/// The one entry of the program transforms: `reinterp<H>(f)` replaces every primitive of `f` by the
+/// meaning the rule set `H` gives it, and keeps the structure (calls, branches, loops, effects). `H` is
+/// the `rules` value a ruleset module exports -- its type is that module's own `RuleSet` -- and it
+/// decides what `Lift<T>` is and the layout of the lifted signature, so the result type is the rule
+/// set's: `Jvp<F>` for `rulesets.jvp`, `Vmap<F>` for `rulesets.vmap` (`lib/types/types.cml`). A value
+/// that is not some ruleset module's `rules` is refused at the call. `jvp(f)` and `vmap(f)` are the
+/// library's one-line definitions over it (`lib/transforms.cml`).
+///
+/// Forward mode, `jvp(f)`: a function that takes the parameters of `f` followed by their tangents and
+/// returns the pair `(value, tangent)`; `jvp(f)(2.0, 1.0)` is the value `f(2.0)` together with the
+/// derivative of `f` at 2 in the direction 1. Batching, `vmap(f)`: the function that applies `f` to every
+/// row of a batch (`Lift<T> = RowsOf<T>`, one dimension of unknown length in front); an operator with
+/// no rule is refused by name at the primitive, never batched by a guess.
+/// @example-context import { rules as jvp_rules } from rulesets.jvp
+/// @example let forward = reinterp<jvp_rules>(func (x: float) { x * x })
 #macro
-export func jvp::<F>(f: F) => Jvp<F> when is_function::<F>()
+with <h: RuleSet>
+export func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>()
 /// The step of `vjp` that separates a lifted function into the part computable now and the linear
 /// residue (design 4.2, 4.4). Implemented for the straight-line tier (`lib/transforms/split.cpp`):
 /// the halves are built from the graph, and what crosses the cut -- the residuals -- is read off the
@@ -99,21 +111,6 @@ export func split(f: (v: float, d: float) => (float, float)) => (v: float, d: fl
 export func transpose::<F>(f: F) => Transpose<F> when is_function::<F>()
 
 
-/// Batching: `vmap(f)` gives the function that applies `f` to every row of a batch. A row is one
-/// dimension less than the batch: for `f: (f32) => f32` it is `(f32[]) => f32[]`, and for
-/// `f: (f32[3]) => f32` it is `(f32[?, 3]) => f32[]` -- `Lift<T> = RowsOf<T>`, the value with one
-/// dimension of unknown length in front of it (`lib/types/types.cml`). The arithmetic of every
-/// elementwise primitive is that primitive (`bx + bw` is `x + w` element by element), which is why
-/// `vmap(f)(xs)` and the row-by-row `map` answer the same bits.
-///
-/// The rules come from `lib/rulesets/vmap.cml`: the transform asks that family, by the operator's
-/// key, for every primitive of `f`, and calls the function the rule names with the batches. An
-/// operator with no rule is refused by name at the primitive, never batched by a guess; a call, a
-/// branch or a loop in the body is refused the same way, because the elementwise tier batches
-/// straight-line bodies.
-/// @example let batched = vmap(func (x: f32) { x * 2.0 })
-#macro
-export func vmap::<F>(f: F) => Vmap<F> when is_function::<F>()
 
 /// Memory for recomputation: `remat(f)` gives a function whose graph is `f`'s graph with the
 /// property "a call of it is recomputed on the backward pass instead of kept". The property is the graph's, not the call site's and not a tag's: the call

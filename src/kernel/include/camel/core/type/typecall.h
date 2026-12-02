@@ -27,6 +27,7 @@
 #include "camel/core/type/other.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -46,8 +47,15 @@ class TypeCallType final : public OtherType {
     static TypeCallType *
     makeTypeFunctionCall(TypeFunctionType *function, std::span<Type *const> arguments);
 
-    /// Whether `name` is one of the primitive type functions.
-    static bool isTypeFunction(std::string_view name);
+    /// A type function a module computes: given the concrete argument types it answers the type, or
+    /// nullptr with `error` set when it does not accept them.
+    using TypeFunctionEvaluator =
+        std::function<Type *(std::span<Type *const> arguments, std::string &error)>;
+    /// Files the evaluator of the type function `name`, beside the primitive ones. The module that
+    /// can answer the type (the transforms module answers `Jvp<F>` and `Vmap<F>`) registers it when
+    /// it is loaded, so the type a program writes and the type the transform builds are one
+    /// definition. A name registered twice keeps the latest evaluator.
+    static void registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator);
     /// The type the function computes from concrete arguments; nullptr with `error` set when it
     /// does not accept them.
     static Type *

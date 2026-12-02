@@ -566,11 +566,11 @@ bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
 
 namespace {
 
-/// The enum a branch's residual is: one per branch, named by the function and the branch's Join (both
-/// fixed by the graph, so one program compiled twice makes the same name), one variant `armK` per arm
-/// whose fields are the values that arm's tangent side reads. It belongs to no module and is in no name
-/// table: a residual's place is invisible to the user, so nothing can write its name. The same shape
-/// of the same branch is made once.
+/// The enum a branch's residual is: one per branch, named by the function and the branch's Join
+/// (both fixed by the graph, so one program compiled twice makes the same name), one variant `armK`
+/// per arm whose fields are the values that arm's tangent side reads. It belongs to no module and
+/// is in no name table: a residual's place is invisible to the user, so nothing can write its name.
+/// The same shape of the same branch is made once.
 camel::core::type::EnumType *residualEnumOf(
     std::string_view function, gc_node_ref_t join, const std::vector<std::vector<Type *>> &fields) {
     static std::mutex guard;
@@ -610,7 +610,7 @@ camel::core::type::EnumType *residualEnumOf(
 bool planBranch(
     const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t join, BranchPlan &plan,
     std::string &why, const std::unordered_set<gc_node_ref_t> *tangentPorts, bool plain) {
-    plan = BranchPlan{};
+    plan      = BranchPlan{};
     plan.join = join;
     plan.home = function->nodeRegion(join);
     plan.brch = branchNodeOf(function, join);
@@ -728,13 +728,6 @@ bool planBranch(
         why = "the branch is not an if of two arms with a condition";
         return false;
     }
-    if (plan.shape == BranchShape::Pure) {
-        // A value with no tangent: copied as it is by the forward half, never read by the backward
-        // one. There is no enum, because nothing of it crosses the cut as a branch.
-        plan.valueType = joinType;
-        plan.fields.assign(plan.arms.size(), {});
-        return true;
-    }
     if (plan.shape == BranchShape::Mixed) {
         // One pair member answers its tangent alone; more answer the tuple of them.
         plan.tangentType = plan.pairTangentTypes.size() == 1
@@ -742,7 +735,7 @@ bool planBranch(
                                : camel::core::type::TupleType::create(std::vector<Type *>(
                                      plan.pairTangentTypes.begin(),
                                      plan.pairTangentTypes.end()));
-    } else {
+    } else if (plan.shape == BranchShape::Pair) {
         plan.valueType   = function->node(plan.arms.front().value) != nullptr
                                ? function->node(plan.arms.front().value)->dataType()
                                : nullptr;
@@ -754,9 +747,9 @@ bool planBranch(
             return false;
         }
     }
-    // Which nodes are on the tangent side: a tangent parameter, a read of the tangent of a call or of
-    // a branch, and anything that reads one. The rest of what an arm's tangent side reads is a value
-    // of the forward half.
+    // Which nodes are on the tangent side: a tangent parameter, a read of the tangent of a call or
+    // of a branch, and anything that reads one. The rest of what an arm's tangent side reads is a
+    // value of the forward half.
     const std::span<const gc_node_ref_t> ports = function->normPorts();
     std::unordered_map<gc_node_ref_t, char> memo;
     std::function<bool(gc_node_ref_t)> tangentSide = [&](gc_node_ref_t ref) -> bool {
@@ -769,7 +762,8 @@ bool planBranch(
         if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
             side = false;
         } else if (tangentPorts != nullptr && tangentPorts->contains(ref)) {
-            // The tangent a loop's round carries (the half of the state's pair port the lift reads).
+            // The tangent a loop's round carries (the half of the state's pair port the lift
+            // reads).
             side = true;
             if (std::find(plan.portsRead.begin(), plan.portsRead.end(), ref) ==
                 plan.portsRead.end()) {
@@ -790,7 +784,7 @@ bool planBranch(
         } else if (pairTangentReadOf(*function, program, ref) != rt::kInvalidNodeRef) {
             side = true;
         } else {
-            const std::optional<MemberRead> read = memberReadOf(*function, ref);
+            const std::optional<MemberRead> read    = memberReadOf(*function, ref);
             const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
             if (read.has_value() && read->kind == rt::MemberKind::TupleIndex && read->place == 1 &&
                 in.size() == 1 && function->view().isBranchValue(in.front())) {
@@ -801,7 +795,16 @@ bool planBranch(
                 in.size() == 1 && isPairMemberRead(function, in.front())) {
                 side = true;
             }
+            // The value a call of a pair-answering callee computed is a value of the forward half,
+            // whatever tangents the call was also handed: the tangent side reads it as it reads any
+            // value the arm computed.
+            const bool valueOfAPairCall =
+                read.has_value() && read->kind == rt::MemberKind::TupleIndex && read->place == 0 &&
+                in.size() == 1 && answersAPairAt(*function, program, in.front());
             for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                if (valueOfAPairCall) {
+                    break;
+                }
                 // A branch is not a tangent whole: what reads its value is a value, and what reads
                 // a tangent half of it was decided above.
                 if (function->view().isBranchValue(input)) {
@@ -815,6 +818,30 @@ bool planBranch(
         memo[ref] = side ? 1 : 0;
         return side;
     };
+    if (plan.shape == BranchShape::Pure) {
+        // A value with no tangent: copied as it is by the forward half, never read by the backward
+        // one. There is no enum, because nothing of it crosses the cut as a branch. The exception
+        // is a value that *is* a tangent -- every arm yields something that reads a tangent --
+        // which the backward half reads as a branch and which therefore crosses as an enum. An arm
+        // that does not move yields a constant, so it is enough that one arm reads one.
+        bool tangentOnly = false;
+        for (const ArmCut &arm : plan.arms) {
+            tangentOnly = tangentOnly || (!plain && tangentSide(arm.value));
+        }
+        if (!tangentOnly) {
+            plan.valueType = joinType;
+            plan.fields.assign(plan.arms.size(), {});
+            return true;
+        }
+        plan.tangentOnly = true;
+        plan.shape       = BranchShape::Pair;
+        for (ArmCut &arm : plan.arms) {
+            arm.tangent = arm.value;
+            arm.value   = rt::kInvalidNodeRef;
+        }
+        plan.valueType   = nullptr;
+        plan.tangentType = joinType;
+    }
     std::vector<std::vector<Type *>> fieldTypes;
     std::unordered_map<gc_node_ref_t, Type *> innerEnums;
     for (const ArmCut &arm : plan.arms) {
@@ -843,6 +870,30 @@ bool planBranch(
             if (isPairMemberRead(function, ref)) {
                 // Read half by half: the member itself is not carried, the branch it belongs to is.
                 stack.push_back(function->normInputsOf(ref).front());
+                continue;
+            }
+            if (const gc_node_ref_t call = pairTangentReadOf(*function, program, ref);
+                call != rt::kInvalidNodeRef && function->nodeRegion(call) == arm.region) {
+                // The tangent of a call made inside this arm is the call of its linear half on the
+                // tangents the arm was handed: what crosses is `lin`, one more field of this arm's
+                // variant, and the values the call was given are the forward half's business.
+                FunctionType *calleeType = nullptr;
+                if (function->node(call)->kind == rt::GCNodeKind::Call) {
+                    calleeType = callValueSignatureOf(function->view(), call);
+                } else if (const auto *callee = calleeGraphOf(*function, program, call)) {
+                    calleeType = callee->funcType();
+                }
+                const SplitHalves halves = splitHalvesWith(calleeType, nullptr);
+                if (halves.backward == nullptr) {
+                    why = "a call inside an arm whose callee's cut states no linear half";
+                    return false;
+                }
+                if (plan.linearFields.emplace(call, halves.backward).second) {
+                    fields.push_back(call);
+                }
+                for (gc_node_ref_t argument : tangentArgumentsOf(*function, program, call)) {
+                    stack.push_back(argument);
+                }
                 continue;
             }
             if (tangentSide(ref)) {
@@ -895,19 +946,31 @@ bool planBranch(
                 continue;
             }
             const uint32_t at = function->nodeRegion(ref);
+            if (at == arm.region && node->kind == rt::GCNodeKind::Oper &&
+                function->recomputesOnBackward() && !waitsOnAStatement(*function, ref)) {
+                // The rule is the straight-line body's: a value the tangent side reads crosses the
+                // cut and is stored, unless the graph says its values are computed again on the
+                // backward pass (`remat`, `residualsOf`), and then only what the backward half
+                // already has crosses. An arm that is told so computes the operator again from what
+                // it reads, which is classified below like any other read.
+                for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                    stack.push_back(input);
+                }
+                continue;
+            }
             if (at == arm.region) {
                 fields.push_back(ref);
-            } else if (
-                [&]() {
-                    // A region the branch stands in or inside which it stands: a value of it is
-                    // available to the arm whole.
-                    for (uint32_t up = plan.home; up != 0; up = function->region(up)->parent) {
-                        if (up == at) {
-                            return true;
-                        }
-                    }
-                    return at == 0;
-                }()) {
+            } else if ([&]() {
+                           // A region the branch stands in or inside which it stands: a value of it
+                           // is available to the arm whole.
+                           for (uint32_t up = plan.home; up != 0;
+                                up          = function->region(up)->parent) {
+                               if (up == at) {
+                                   return true;
+                               }
+                           }
+                           return at == 0;
+                       }()) {
                 if (std::find(plan.outside.begin(), plan.outside.end(), ref) ==
                     plan.outside.end()) {
                     plan.outside.push_back(ref);
@@ -921,15 +984,23 @@ bool planBranch(
         plan.fields.push_back(fields);
         std::vector<Type *> types;
         for (gc_node_ref_t field : fields) {
-            const auto inner = innerEnums.find(field);
+            const auto inner  = innerEnums.find(field);
+            const auto linear = plan.linearFields.find(field);
             types.push_back(
-                inner != innerEnums.end() ? inner->second : function->node(field)->dataType());
+                linear != plan.linearFields.end() ? linear->second
+                : inner != innerEnums.end()       ? inner->second
+                                                  : function->node(field)->dataType());
         }
         plan.fieldTypes.push_back(types);
         fieldTypes.push_back(std::move(types));
     }
     std::sort(plan.outside.begin(), plan.outside.end());
-    plan.residualType = residualEnumOf(function->name(), join, fieldTypes);
+    plan.fieldless = plan.arms.size() == 2 &&
+                     std::all_of(plan.fields.begin(), plan.fields.end(), [](const auto &arm) {
+                         return arm.empty();
+                     });
+    plan.residualType =
+        plan.fieldless ? Type::Bool() : residualEnumOf(function->name(), join, fieldTypes);
     return true;
 }
 
@@ -1814,95 +1885,21 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     return halves;
 }
 
-/// Builds one half of a branch cut: the half's own Brch and Join, one region per arm, and the arm's
-/// half of the pair copied into it. `tangentSide` says which half of the pair this half keeps, and
-/// `conditionCopy` is the condition as this half reads it -- the forward half computes it, the
-/// backward half takes it out of the residual tuple, which is what carrying it across the cut
-/// means.
-///
-/// The shape is the one `jvp` builds when it lifts a branch (`modules/transforms/jvp.cpp`): the
-/// Join is made first and the Brch names it, then the Join is rewritten to take the Brch as its
-/// norm input and the arms' results as its with inputs, one region per arm carrying the result it
-/// yields. What is different here is only where an arm's body comes from: the source graph's
-/// region, copied by the same `Half` walk that copies a straight-line body.
-///
-/// The draft is a template parameter on purpose: this file builds through what the transaction
-/// hands it and never names the type, which is the direct connection `runtime.graph_draft_ledger`
-/// counts and may only see fall. A parameter written as the type is one more of those references
-/// (+1, and the ledger says so by file and name); taking it as a parameter the caller's transaction
-/// already fixed keeps the count where it was.
-template <typename Draft>
-/// One arm of a branch, cut on its own region: the arm's region is made in the half's draft, the
-/// half's walk copies the arm's body *into that region* -- the same `copyHalf` the straight-line
-/// body uses -- and the value the arm hands the Join comes back. The unit here is a **region**, not
-/// an arm-shaped copy of the whole branch: that is what lets the arm of a
-/// nested branch enter this function too, one region at a time, instead of an arm's body being
-/// copied whole.
-bool cutArm(
-    Draft &draft, Half &half, const ArmCut &arm, bool tangentSide, uint32_t region,
-    SplitGraph &refusal, gc_node_ref_t &armResult) {
-    const gc_node_ref_t root = tangentSide ? arm.tangent : arm.value;
-    if (root == rt::kInvalidNodeRef) {
-        return refuseAt(
-            refusal,
-            half.source->view(),
-            rt::kInvalidNodeRef,
-            "an arm",
-            "the arm's yield does not hold the half this cut keeps");
-    }
-    draft.setInsertRegion(region);
-    const bool copied = half.copyHalf(root, refusal);
-    draft.setInsertRegion(0);
-    if (!copied) {
-        return false;
-    }
-    draft.setRegionResult(region, half.copyOf[root]);
-    armResult = half.copyOf[root];
-    return true;
-}
-
-template <typename Draft>
-bool buildHalfBranch(
-    Draft &draft, Half &half, gc_node_ref_t conditionCopy, const std::vector<ArmCut> &arms,
-    bool tangentSide, Type *joinType, SplitGraph &refusal, gc_node_ref_t &joinOut) {
-    const rt::gc_cnt_t armCount = static_cast<rt::gc_cnt_t>(arms.size());
-    if (armCount == 0 || conditionCopy == rt::kInvalidNodeRef) {
-        return refuseAt(
-            refusal,
-            half.source->view(),
-            rt::kInvalidNodeRef,
-            "the branch",
-            "the branch has no arm or no condition the cut can name");
-    }
-    // The condition is not an arm's input: it is a value of the region the branch stands in, so
-    // each half reads it there and both halves read the *same* value -- that is what makes the pick
-    // agree. It is wired at the close, together with the arm count and the type the arms write,
-    // because that is when all three are known: one branch, written in three steps
-    // (`camel/runtime/branch_draft.h`).
-    rt::BranchScope<Draft> branch(draft);
-    for (const ArmCut &arm : arms) {
-        const uint32_t region   = branch.addArm(0);
-        gc_node_ref_t armResult = rt::kInvalidNodeRef;
-        if (!cutArm(draft, half, arm, tangentSide, region, refusal, armResult)) {
-            // A refusal drops the whole graph this half was being written into: there is no
-            // branch to close, and the pair stays in a draft nothing commits.
-            branch.discard();
-            return false;
-        }
-        branch.setArmResult(region, armResult);
-    }
-    joinOut = branch.finishBranch(joinType, conditionCopy);
-    return true;
-}
-
-/// What an arm reads from outside itself, copied before the branch is open, in the region the branch
-/// stands in: a value copied while an arm is open would belong to that arm and be reused by the other.
+/// What an arm reads from outside itself, copied before the branch is open, in the region the
+/// branch stands in: a value copied while an arm is open would belong to that arm and be reused by
+/// the other.
 inline bool copyArmInputs(
     Half &half, const rt::GCGraph *function, const ArmCut &arm,
     const std::vector<gc_node_ref_t> &roots, const std::vector<gc_node_ref_t> &stops,
     SplitGraph &refusal, bool tangentSide) {
     const std::vector<gc_node_ref_t> outside = armOutsideOf(
-        function, half.program, half.roundTangentPorts, arm.region, roots, stops, tangentSide);
+        function,
+        half.program,
+        half.roundTangentPorts,
+        arm.region,
+        roots,
+        stops,
+        tangentSide);
     for (gc_node_ref_t ref : outside) {
         if (!half.copyHalf(ref, refusal)) {
             return false;
@@ -1911,10 +1908,10 @@ inline bool copyArmInputs(
     return true;
 }
 
-/// The forward half of a branch the backward half reads: the same branch over the same condition, each
-/// arm yielding `(the arm's value, the enum variant of this arm)` -- the variant carries the values the
-/// arm's tangent side reads that the arm itself computed. Answers the Join and the node holding the
-/// enum.
+/// The forward half of a branch the backward half reads: the same branch over the same condition,
+/// each arm yielding `(the arm's value, the enum variant of this arm)` -- the variant carries the
+/// values the arm's tangent side reads that the arm itself computed. Answers the Join and the node
+/// holding the enum.
 template <typename Draft>
 bool buildForwardBranch(
     Draft &draft, Half &half, const BranchPlan &plan, SplitGraph &refusal, gc_node_ref_t &joinOut,
@@ -1925,8 +1922,10 @@ bool buildForwardBranch(
         return false;
     }
     const gc_node_ref_t conditionCopy = half.copyOf[plan.condition];
-    Type *pairType = nullptr;
-    if (plan.shape == BranchShape::Pair) {
+    Type *pairType                    = nullptr;
+    if (plan.tangentOnly) {
+        pairType = plan.residualType;
+    } else if (plan.shape == BranchShape::Pair) {
         pairType = TupleType::create(std::vector<Type *>{plan.valueType, plan.residualType});
     } else if (plan.shape == BranchShape::Mixed) {
         std::vector<Type *> members = plan.memberTypes;
@@ -1954,7 +1953,7 @@ bool buildForwardBranch(
                     roots.push_back(member);
                 }
             }
-        } else {
+        } else if (!plan.tangentOnly) {
             roots.push_back(plan.arms[i].value);
         }
         roots.insert(roots.end(), plan.fields[i].begin(), plan.fields[i].end());
@@ -1974,7 +1973,7 @@ bool buildForwardBranch(
                     ok = ok && half.copyHalf(member, refusal);
                 }
             }
-        } else {
+        } else if (!plan.tangentOnly) {
             ok = half.copyHalf(arm.value, refusal);
         }
         if (plan.shape == BranchShape::Pure) {
@@ -1989,14 +1988,27 @@ bool buildForwardBranch(
             branch.setArmResult(region, yielded);
             continue;
         }
-        std::vector<gc_node_ref_t> made{draft.materializeStaticValue(
-            camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
-            Type::Int64(),
-            rt::kGCNodeFlagConstant)};
+        std::vector<gc_node_ref_t> made;
+        if (!plan.fieldless) {
+            made.push_back(draft.materializeStaticValue(
+                camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
+                Type::Int64(),
+                rt::kGCNodeFlagConstant));
+        }
         for (gc_node_ref_t field : plan.fields[i]) {
             ok = ok && half.copyHalf(field, refusal);
             // A branch nested in the arm is carried as the enum its own forward branch made.
             const auto nested = half.branchEnum.find(field);
+            if (const auto linear = plan.linearFields.find(field);
+                linear != plan.linearFields.end() && ok) {
+                // The field is the linear half of the call: the second component of what the
+                // callee's forward half answered.
+                const gc_node_ref_t lin   = draft.addMemberReadNode(linear->second, 1);
+                const gc_node_ref_t whole = half.copyOf[field];
+                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&whole, 1));
+                made.push_back(lin);
+                continue;
+            }
             made.push_back(
                 plan.branchFields.contains(field) && nested != half.branchEnum.end()
                     ? nested->second
@@ -2007,15 +2019,19 @@ bool buildForwardBranch(
             branch.discard();
             return false;
         }
-        const gc_node_ref_t variant = draft.addOperNode(plan.residualType, nullptr, ":enum/make");
-        draft.setNormInputs(variant, std::span<const gc_node_ref_t>(made.data(), made.size()));
+        // An arm with nothing to keep hands on the condition itself: it is the arm that ran.
+        gc_node_ref_t variant = conditionCopy;
+        if (!plan.fieldless) {
+            variant = draft.addOperNode(plan.residualType, nullptr, ":enum/make");
+            draft.setNormInputs(variant, std::span<const gc_node_ref_t>(made.data(), made.size()));
+        }
         std::vector<gc_node_ref_t> yields;
         if (plan.shape == BranchShape::Mixed) {
             for (size_t j = 0; j < arm.memberValue.size(); ++j) {
                 const gc_node_ref_t member = arm.memberValue[j];
                 if (member == rt::kInvalidNodeRef) {
-                    // A constant the literal leaves to its template: written again here, and given to
-                    // the arm by a copy, as every constant an arm yields is.
+                    // A constant the literal leaves to its template: written again here, and given
+                    // to the arm by a copy, as every constant an arm yields is.
                     const gc_node_ref_t constant = draft.materializeStaticValue(
                         arm.memberSlot[j],
                         plan.memberTypes[j],
@@ -2028,12 +2044,16 @@ bool buildForwardBranch(
                 }
                 yields.push_back(ownedByArm(member, half.copyOf[member]));
             }
-        } else {
+        } else if (!plan.tangentOnly) {
             yields.push_back(half.copyOf[arm.value]);
         }
         yields.push_back(variant);
         const gc_node_ref_t pair =
-            fillTuple(draft, pairType, std::span<const gc_node_ref_t>(yields.data(), yields.size()));
+            plan.tangentOnly ? variant
+                             : fillTuple(
+                                   draft,
+                                   pairType,
+                                   std::span<const gc_node_ref_t>(yields.data(), yields.size()));
         draft.setInsertRegion(home);
         draft.setRegionResult(region, pair);
         branch.setArmResult(region, pair);
@@ -2041,6 +2061,10 @@ bool buildForwardBranch(
     joinOut = branch.finishBranch(pairType, conditionCopy);
     draft.setInsertRegion(home);
     if (plan.shape == BranchShape::Pure) {
+        return true;
+    }
+    if (plan.tangentOnly) {
+        enumOut = joinOut;
         return true;
     }
     enumOut = draft.addMemberReadNode(
@@ -2063,11 +2087,16 @@ bool buildBackwardBranch(
             Type::Int64(),
             rt::kGCNodeFlagConstant);
     };
-    const gc_node_ref_t tag = draft.addOperNode(Type::Int64(), nullptr, ":enum/tag");
-    draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
-    const gc_node_ref_t isFirst = draft.addOperNode(Type::Bool(), nullptr, ":op/eq_l");
-    const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
-    draft.setNormInputs(isFirst, std::span<const gc_node_ref_t>(compared.data(), compared.size()));
+    gc_node_ref_t isFirst = enumPort;
+    if (!plan.fieldless) {
+        const gc_node_ref_t tag = draft.addOperNode(Type::Int64(), nullptr, ":enum/tag");
+        draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
+        isFirst = draft.addOperNode(Type::Bool(), nullptr, ":op/eq_l");
+        const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
+        draft.setNormInputs(
+            isFirst,
+            std::span<const gc_node_ref_t>(compared.data(), compared.size()));
+    }
     const auto tangentRootsOf = [&](const ArmCut &arm) {
         std::vector<gc_node_ref_t> roots;
         if (plan.shape == BranchShape::Pair) {
@@ -2083,8 +2112,13 @@ bool buildBackwardBranch(
     };
     for (size_t i = 0; i < plan.arms.size(); ++i) {
         if (!copyArmInputs(
-                half, half.source, plan.arms[i], tangentRootsOf(plan.arms[i]), plan.fields[i],
-                refusal, true)) {
+                half,
+                half.source,
+                plan.arms[i],
+                tangentRootsOf(plan.arms[i]),
+                plan.fields[i],
+                refusal,
+                true)) {
             return false;
         }
     }
@@ -2105,6 +2139,9 @@ bool buildBackwardBranch(
             if (plan.branchFields.contains(field)) {
                 half.branchEnum[field] = read;
             } else {
+                if (plan.linearFields.contains(field)) {
+                    half.linearFields.insert(field);
+                }
                 half.seed(field, read);
             }
         }
@@ -2156,6 +2193,33 @@ bool buildBackwardBranch(
     return true;
 }
 
+/// What the forward half reads of a call of a callee that answers the pair: the ordinary arguments
+/// that are values (the callee's own type names them) and the `with` arguments -- the tangents are
+/// made after the cut, so the forward half never reads them (`Half::halfInputsOf`, the same list).
+static std::vector<gc_node_ref_t>
+pairCallValueInputsOf(const rt::GCGraph &function, const rt::Program *program, gc_node_ref_t ref) {
+    const std::vector<gc_node_ref_t> all = dataInputsOf(function.view(), ref);
+    FunctionType *liftedType             = callValueSignatureOf(function.view(), ref);
+    if (liftedType == nullptr) {
+        const rt::GCGraph *callee = calleeGraphOf(function, program, ref);
+        liftedType                = callee != nullptr ? callee->funcType() : function.funcType();
+    }
+    const std::vector<size_t> valuePorts = valuePortsOf(liftedType);
+    if (valuePorts.empty()) {
+        return all;
+    }
+    std::vector<gc_node_ref_t> values;
+    for (size_t port : valuePorts) {
+        if (port < all.size()) {
+            values.push_back(all[port]);
+        }
+    }
+    for (gc_node_ref_t input : function.withInputsOf(ref)) {
+        values.push_back(input);
+    }
+    return values;
+}
+
 std::vector<gc_node_ref_t> armOutsideOf(
     const rt::GCGraph *function, const rt::Program *program,
     const std::unordered_set<gc_node_ref_t> *tangentPorts, uint32_t region,
@@ -2197,7 +2261,10 @@ std::vector<gc_node_ref_t> armOutsideOf(
                 continue;
             }
         }
-        for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+        const bool forwardOfAPairCall = !tangentSide && answersAPairAt(*function, program, ref);
+        for (gc_node_ref_t input : forwardOfAPairCall
+                                       ? pairCallValueInputsOf(*function, program, ref)
+                                       : dataInputsOf(function->view(), ref)) {
             stack.push_back(input);
         }
     }
@@ -2248,7 +2315,7 @@ std::vector<gc_node_ref_t> branchInputsOf(
 }
 
 bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref) {
-    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+    const std::optional<MemberRead> read    = memberReadOf(*function, ref);
     const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
     if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || in.size() != 1) {
         return false;
@@ -2270,7 +2337,8 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
     const std::unordered_set<gc_node_ref_t> *tangentPorts) {
     forward.roundTangentPorts = tangentPorts;
     return [&draft, &forward, function, program, tangentPorts](
-               gc_node_ref_t join, SplitGraph &refusal) -> bool {
+               gc_node_ref_t join,
+               SplitGraph &refusal) -> bool {
         BranchPlan plan;
         std::string planWhy;
         if (!planBranch(function, program, join, plan, planWhy, tangentPorts)) {
@@ -2326,7 +2394,8 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
     std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf) {
     backward.roundTangentPorts = tangentPorts;
     return [&draft, &backward, function, program, tangentPorts, enumPortOf](
-               gc_node_ref_t join, SplitGraph &refusal) -> bool {
+               gc_node_ref_t join,
+               SplitGraph &refusal) -> bool {
         BranchPlan plan;
         std::string planWhy;
         if (!planBranch(function, program, join, plan, planWhy, tangentPorts)) {
@@ -2334,14 +2403,13 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
         }
         const gc_node_ref_t enumPort = enumPortOf(join, refusal);
         if (enumPort == rt::kInvalidNodeRef) {
-            return refusal.refusedWhy.empty()
-                       ? refuseAt(
-                             refusal,
-                             function->view(),
-                             join,
-                             "a branch",
-                             "the cut carries no enum for this branch")
-                       : false;
+            return refusal.refusedWhy.empty() ? refuseAt(
+                                                    refusal,
+                                                    function->view(),
+                                                    join,
+                                                    "a branch",
+                                                    "the cut carries no enum for this branch")
+                                              : false;
         }
         gc_node_ref_t joinOut = rt::kInvalidNodeRef;
         if (!buildBackwardBranch(draft, backward, plan, enumPort, refusal, joinOut)) {
@@ -2365,12 +2433,12 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
 /// residual so the backward half picks the arm the forward half took.
 SplitGraph cutBranchGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, std::ostream &os, gc_node_ref_t condition,
-    const std::vector<ArmCut> &arms) {
+    rt::GCGraph *function, std::ostream &os, const std::vector<ArmCut> &arms) {
     SplitGraph built;
-    // What crosses the cut: the value of every value parameter the arms read, and the condition.
-    // The condition is a residual because the backward half must pick the arm by the *same* value
-    // the forward half picked it by (design 4.2), not by computing the comparison again.
+    // What crosses the cut: the value of every value parameter, and the enum of the arm that ran.
+    // The condition does not cross: the enum's tag is the arm the forward half took, so the
+    // backward half picks the same arm by reading it (design 4.2) and carries nothing the tag
+    // derives.
     std::vector<Residual> cuts;
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
     // The value half, one residual per parameter in the parameters' order: the lift writes all the
@@ -2384,12 +2452,63 @@ SplitGraph cutBranchGraph(
         one.type      = function->funcType()->normTypeAt(i);
         cuts.push_back(one);
     }
+    // An arm that makes a call whose linear half its backward needs (a call of a pair-answering
+    // callee, the function itself among them) carries that half as a field of its own variant of
+    // the residual enum, as a branch in the middle of a body does (`planBranch`): the enum is one
+    // more member of what crosses the cut.
+    BranchPlan armPlan;
     {
+        std::string planWhy;
+        const gc_node_ref_t exitJoin = ungated(function, function->exitNodeRef());
+        if (!planBranch(function, program, exitJoin, armPlan, planWhy) ||
+            armPlan.shape != BranchShape::Pair) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Branch)
+               << " (the branch is not one the cut can carry: "
+               << (planWhy.empty() ? std::string("its arms do not yield the pair") : planWhy)
+               << ")\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Branch));
+            return built;
+        }
+    }
+    // A branch the arms read from outside themselves (computed before the exit branch) crosses as
+    // the enum its own forward branch made, like a branch the tangent side reads in a straight
+    // body.
+    for (gc_node_ref_t outer : armPlan.outside) {
+        if (!function->view().isBranchValue(outer)) {
+            // A member of that branch's pair the arms read (the value `step` answered, which an
+            // arm hands to a rule beside its tangent): the backward half's own branch answers the
+            // tangent alone, so the value crosses like any value the tangent side reads.
+            const std::optional<MemberRead> member  = memberReadOf(*function, outer);
+            const std::span<const gc_node_ref_t> in = function->normInputsOf(outer);
+            if (member.has_value() && member->kind == rt::MemberKind::TupleIndex &&
+                in.size() == 1 && function->view().isBranchValue(in.front()) &&
+                function->node(outer) != nullptr && function->node(outer)->dataType() != nullptr) {
+                Residual one;
+                one.node      = outer;
+                one.parameter = Residual::kNotAParameter;
+                one.type      = const_cast<Type *>(function->node(outer)->dataType());
+                cuts.push_back(one);
+            }
+            continue;
+        }
+        BranchPlan inner;
+        std::string innerWhy;
+        if (!planBranch(function, program, outer, inner, innerWhy)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Branch)
+               << " (a branch the arms read is not one the cut can carry: " << innerWhy << ")\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Branch));
+            return built;
+        }
+        if (inner.shape == BranchShape::Pure) {
+            continue;
+        }
         Residual one;
-        one.node      = condition;
+        one.node      = outer;
         one.parameter = Residual::kNotAParameter;
-        one.type =
-            function->node(condition) != nullptr ? function->node(condition)->dataType() : nullptr;
+        one.branch    = true;
+        one.type      = inner.residualType;
         cuts.push_back(one);
     }
     std::vector<Type *> cutTypes;
@@ -2404,6 +2523,7 @@ SplitGraph cutBranchGraph(
         }
         cutTypes.push_back(one.type);
     }
+    cutTypes.push_back(armPlan.residualType);
     Type *cutTuple                 = TupleType::create(cutTypes);
     const SplitHalves branchHalves = splitHalvesWith(function->funcType(), cutTuple);
     if (branchHalves.forward == nullptr || branchHalves.backward == nullptr) {
@@ -2427,18 +2547,32 @@ SplitGraph cutBranchGraph(
         return built;
     }
     std::unordered_map<gc_node_ref_t, size_t> residualIndexOf;
+    std::unordered_map<gc_node_ref_t, size_t> branchResidualAt;
     for (size_t i = 0; i < cuts.size(); ++i) {
+        if (cuts[i].branch) {
+            branchResidualAt[cuts[i].node] = i;
+            continue;
+        }
         residualIndexOf[cuts[i].node] = i;
     }
     const std::string base = "split_of_" + std::string(function->name());
     rt::GraphDraftGroup group(context, program);
     const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
     const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
+    // The function being cut is a callee of its own body: a call of it inside an arm is a call of
+    // the forward half under construction, whose answer is this half's own exit type.
+    std::unordered_map<const rt::GCGraph *, CutMember> armCalleeCuts;
+    {
+        CutMember self;
+        self.forwardId = forwardId;
+        self.answer    = branchHalves.forward->exitType();
+        armCalleeCuts.emplace(function, self);
+    }
     {
         // The forward half: the value parameters in, (the value the arm yields, the residuals) out.
         auto &draft = group.transaction(forwardId).edit();
         draft.setFuncType(branchHalves.forward);
-        Half forward(draft, function, program, false);
+        Half forward(draft, function, program, false, nullptr, nullptr, &armCalleeCuts);
         // The condition of the branch may itself be a branch (a `||` is one) that no half before it
         // has made a residual of: the forward half builds it as it builds any branch it meets.
         forward.branchHook      = forwardBranchHook(draft, forward, function, program);
@@ -2467,16 +2601,18 @@ SplitGraph cutBranchGraph(
                 return built;
             }
         }
-        gc_node_ref_t join = rt::kInvalidNodeRef;
-        if (!buildHalfBranch(
-                draft,
-                forward,
-                forward.copyOf[condition],
-                arms,
-                false,
-                valueType,
-                built,
-                join)) {
+        gc_node_ref_t join       = rt::kInvalidNodeRef;
+        gc_node_ref_t planEnum   = rt::kInvalidNodeRef;
+        const auto forwardBranch = [&]() -> bool {
+            gc_node_ref_t joined = rt::kInvalidNodeRef;
+            if (!buildForwardBranch(draft, forward, armPlan, built, joined, planEnum)) {
+                return false;
+            }
+            join = draft.addMemberReadNode(valueType, 0);
+            draft.setNormInputs(join, std::span<const gc_node_ref_t>(&joined, 1));
+            return true;
+        };
+        if (!forwardBranch()) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " construct=" << built.refusedConstruct
@@ -2490,6 +2626,10 @@ SplitGraph cutBranchGraph(
         residualMembers.reserve(cuts.size());
         for (const Residual &one : cuts) {
             gc_node_ref_t value = forward.copyOf[one.node];
+            if (one.branch) {
+                const auto made = forward.branchEnum.find(one.node);
+                value = made != forward.branchEnum.end() ? made->second : rt::kInvalidNodeRef;
+            }
             if (value == rt::kInvalidNodeRef && one.parameter != Residual::kNotAParameter) {
                 // A value parameter the arms did not happen to read still crosses: the half's port
                 // for it is the value itself, which is what a residual is for this kind of member.
@@ -2507,6 +2647,7 @@ SplitGraph cutBranchGraph(
             }
             residualMembers.push_back(value);
         }
+        residualMembers.push_back(planEnum);
         // `lin` for a branch body: the same closure the straight-line tier builds, closed over the
         // values the cut carries -- the condition among them (design 4.2), which is what lets the
         // backward half pick the arm by the value the forward half picked it by.
@@ -2533,6 +2674,31 @@ SplitGraph cutBranchGraph(
         draft.setFuncType(branchHalves.backward);
         Half backward(draft, function, program, true, &cuts, &residualIndexOf);
         addResidualCaptures(draft, cuts, backward);
+        // A branch nested in an arm is read through the enum its own field carries.
+        backward.branchHook = backwardBranchHook(
+            draft,
+            backward,
+            function,
+            program,
+            nullptr,
+            [&](gc_node_ref_t join, SplitGraph &refusal) -> gc_node_ref_t {
+                if (const auto nested = backward.branchEnum.find(join);
+                    nested != backward.branchEnum.end()) {
+                    return nested->second;
+                }
+                const auto at = branchResidualAt.find(join);
+                if (at == branchResidualAt.end()) {
+                    return rt::kInvalidNodeRef;
+                }
+                return backward.projectResidual(at->second, refusal);
+            });
+        {
+            const gc_node_ref_t enumPort = draft.addPortNode(
+                armPlan.residualType,
+                draft.allocateRuntimeSlot(armPlan.residualType));
+            draft.appendClosureNode(enumPort);
+            backward.closurePorts.push_back(enumPort);
+        }
         // Which parameters take a port is **read, not decided here**: `portParametersOf`
         // (`transpose/signature.h`) is the one place the rule is written, and the half's type --
         // the same `tangentParams` `splitHalvesWith` wrote for every split half -- is the list it
@@ -2560,6 +2726,9 @@ SplitGraph cutBranchGraph(
         // The residuals, projected in region 0 for the same reason as the forward half: an accessor
         // made inside an arm would belong to that arm and be reused by the other one.
         for (const Residual &one : cuts) {
+            if (one.branch) {
+                continue;
+            }
             if (!backward.copyHalf(one.node, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Backward)
@@ -2571,16 +2740,17 @@ SplitGraph cutBranchGraph(
                 return built;
             }
         }
-        gc_node_ref_t join = rt::kInvalidNodeRef;
-        if (!buildHalfBranch(
+        gc_node_ref_t join        = rt::kInvalidNodeRef;
+        const auto backwardBranch = [&]() -> bool {
+            return buildBackwardBranch(
                 draft,
                 backward,
-                backward.copyOf[condition],
-                arms,
-                true,
-                tangentType,
+                armPlan,
+                backward.closurePorts.back(),
                 built,
-                join)) {
+                join);
+        };
+        if (!backwardBranch()) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Backward)
                << " construct=" << built.refusedConstruct
@@ -2597,7 +2767,7 @@ SplitGraph cutBranchGraph(
     group.encode();
     const auto *forwardMade  = group.encoded(forwardId);
     const auto *backwardMade = group.encoded(backwardId);
-    built.residuals          = cuts.size();
+    built.residuals          = cuts.size() + 1;
     os << "REINTERP split function=" << function->name() << " forward=" << rt::toValue(forwardId)
        << " backward=" << rt::toValue(backwardId) << " type="
        << (forwardMade != nullptr && forwardMade->funcType() != nullptr
@@ -2943,6 +3113,12 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
         half.draft.appendWithPort(port);
         half.withPortOf[sourceWith[i]] = port;
     }
+    // A graph tells a port past the declared ones (a capture) from a declared one by its capture
+    // names: the effect check reads a write through such a port as a capture's, which the type's
+    // clause covers, and not as a declared `with` port's.
+    if (sourceWith.size() > withCount) {
+        half.draft.setCaptureNames(half.source->captureNames());
+    }
     return true;
 }
 
@@ -3241,7 +3417,7 @@ SplitGraph buildSplitGraph(
                     arms.push_back(arm);
                 }
                 if (arms.size() >= 2) {
-                    return cutBranchGraph(context, program, function, os, condition, arms);
+                    return cutBranchGraph(context, program, function, os, arms);
                 }
             }
             refuseAt(
@@ -3508,10 +3684,10 @@ SplitGraph buildSplitGraph(
             answeredExit != nullptr && answeredExit->code() == TypeCode::Tuple
                 ? tt::as_ptr<TupleType>(answeredExit)
                 : nullptr;
-        Type *answerType            = forwardExitType != nullptr && forwardExitType->size() > 0
-                                          ? const_cast<Type *>(forwardExitType->typeAt(0))
-                                          : nullptr;
-        gc_node_ref_t answerValue   = rt::kInvalidNodeRef;
+        Type *answerType          = forwardExitType != nullptr && forwardExitType->size() > 0
+                                        ? const_cast<Type *>(forwardExitType->typeAt(0))
+                                        : nullptr;
+        gc_node_ref_t answerValue = rt::kInvalidNodeRef;
         if (answerMembers.size() == 1 && answerType != nullptr) {
             answerValue = answerMembers.front();
         } else if (answerType != nullptr) {
@@ -3527,9 +3703,24 @@ SplitGraph buildSplitGraph(
         // A call whose **linear half** crosses the cut is made by this half even when nothing on
         // the result side reads the value it answered: `lin` only exists where the call was made,
         // and it is the thing the second half calls. So the walk is extended to it, values and all.
+        // The same holds for a value the backward half reads that nothing on the result side
+        // reads -- the zero tangent of a `with` weight that does not move, made from the weight
+        // where the arm hands it out: the forward half owns the values the cut carries, so it
+        // computes the operator from what it has (its parameters and `with` ports).
         for (const Residual &residual : graphResiduals) {
-            if (!(residual.linearHalf || residual.branch) || residual.node >= function->nodeCount() ||
+            if (residual.node >= function->nodeCount() ||
                 forward.copyOf[residual.node] != rt::kInvalidNodeRef) {
+                continue;
+            }
+            // A value the backward half reads that no result of the forward half reads -- a zero
+            // tangent an arm hands out beside a parameter, built from the value of one -- is
+            // computed before the cut too: it reads values only, so the forward half makes it.
+            const bool computedBeforeTheCut =
+                residual.parameter == Residual::kNotAParameter &&
+                function->node(residual.node)->kind == rt::GCNodeKind::Oper &&
+                forward.withPortOf.find(residual.node) == forward.withPortOf.end() &&
+                forward.capturePortOf.find(residual.node) == forward.capturePortOf.end();
+            if (!(residual.linearHalf || residual.branch || computedBeforeTheCut)) {
                 continue;
             }
             if (!forward.copyHalf(residual.node, built)) {
