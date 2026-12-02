@@ -68,20 +68,40 @@ Check 'the token reporter is started with fd 6 closed' `
     ([regex]::IsMatch($srcText, '(?m)^\) 6>&- &$')) 'the reporter subshell still inherits the checkout lock on fd 6'
 Check 'the build is started with fd 6 closed' `
     ([regex]::IsMatch($srcText, '"`\$build_progress" 6>&- &')) 'the setsid build still inherits the checkout lock on fd 6'
+# The plan stage's subshell is `( RUNPLAN 2>&1 )`, and there is one per place the plan's output is
+# started: the rows channel and the plan itself. The rule is "every site closes fd 6", not "one does",
+# because one leaking subshell holds the checkout lock for the whole run: a version of this check that
+# matched a single site was green while a second, leaking site stood beside it -- it answered for a
+# text it had found a good line in, not for the property it is named after.
+function Test-EveryPlanStageClosesFd6 {
+    param([string]$Text)
+    $sites = [regex]::Matches($Text, '(?m)\( RUNPLAN 2>&1 \)').Count
+    $closed = [regex]::Matches($Text, '(?m)\( RUNPLAN 2>&1 \) 6>&-').Count
+    return ($sites -gt 0 -and $sites -eq $closed)
+}
+# What the site writes through after the close is the spelling of the day -- a `tee` today, because the
+# rows and the plan's own output share one reader -- and it is not what is judged: the close is, and it
+# has to come right after the subshell, before the stage hands its output to anything.
 Check 'the plan stage closes fd 6' `
-    ([regex]::IsMatch($srcText, '(?m)\( RUNPLAN 2>&1 \) 6>&- \| tee ')) 'the plan still inherits the checkout lock on fd 6'
-# The line above judges the plan stage's current spelling, and the spelling is where the descriptor
-# sits: the plan's output now goes through a `tee` (the rows and the plan's own lines share one
-# reader), so the `6>&-` is followed by the pipe and then by `tee`, not by the end of the line. What
-# it judges has not changed -- the plan's subshell hands no child a descriptor on the checkout lock
-# (fd 6). It is written to require the close *before* the pipe on purpose: a `| tee` with no `6>&-`
-# in front of it is exactly the spelling that leaks the lock, and that is why this check exists.
+    (Test-EveryPlanStageClosesFd6 $srcText) 'a `( RUNPLAN 2>&1 )` site still inherits the checkout lock on fd 6'
 Check 'the plan''s --ListKnown rows channel closes fd 6' `
     ([regex]::IsMatch($srcText, "\( RUNPLAN 2>&1 \) 6>&- \| tee 'TEETMP'")) 'the plan behind the rows tee still inherits the checkout lock on fd 6'
 Check 'the AST recorder closes fd 6' `
     ([regex]::IsMatch($srcText, 'check\.py snapshot --update\w+ 2>&1 6>&-')) 'the parse-check recorder still inherits the checkout lock on fd 6'
 Check 'the editor install closes fd 6' `
     ([regex]::IsMatch($srcText, '--no-audit --no-fund \) 6>&-')) 'the npm ci install still inherits the checkout lock on fd 6'
+# The rule above was written once as "does fd 6 get closed at a plan stage", which a text with two
+# sites answers by finding one good line. These three texts are what keeps it from drifting back: the
+# one it has to refuse is the real shape of the defect, a closed site beside a leaking one.
+Check 'the fd 6 rule refuses a leaking plan stage beside a closed one' `
+    (-not (Test-EveryPlanStageClosesFd6 "( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n( RUNPLAN 2>&1 ) | tee 'T'`n")) `
+    'the rule called a text with one leaking site green'
+Check 'the fd 6 rule accepts two closed plan stages' `
+    (Test-EveryPlanStageClosesFd6 "( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n( RUNPLAN 2>&1 ) 6>&- | tee 'T'`n") `
+    'the rule called a text with two closed sites red'
+Check 'the fd 6 rule refuses a text that carries no plan stage' `
+    (-not (Test-EveryPlanStageClosesFd6 "echo not a plan stage`n")) `
+    'the rule called a text with no plan stage green (a moved line would read as a close)'
 
 . (Join-Path $PSScriptRoot 'git-bash.ps1')
 $bash = Get-GitBash
