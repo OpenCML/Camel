@@ -30,6 +30,16 @@ const WORK_DIR = 'internal/work'
 
 // ---- reading item.toml ------------------------------------------------------------------------
 
+// Where a value could not be read: the reader says what it could not take, and where it stands so the
+// file, the line and the column can be named -- a broken file has to be findable, or the reader that
+// named it has only moved the failure from a stack to a shrug.
+class ReadError extends Error {
+    constructor(message, offset) {
+        super(message)
+        this.offset = offset
+    }
+}
+
 function readQuoted(text, start) {
     let out = ''
     let i = start + 1
@@ -44,7 +54,7 @@ function readQuoted(text, start) {
             out += ch
         }
     }
-    throw new Error('unterminated string')
+    throw new ReadError('unterminated string', start)
 }
 
 function readValue(text) {
@@ -57,7 +67,7 @@ function readValue(text) {
         const { value, end } = readQuoted(text, i)
         i = end
         skip()
-        if (i < text.length && text[i] !== '#') throw new Error(`unexpected text after a string: ${text.slice(i)}`)
+        if (i < text.length && text[i] !== '#') throw new ReadError(`unexpected text after a string: ${text.slice(i)}`, i)
         return value
     }
     if (text[i] === '[') {
@@ -66,7 +76,7 @@ function readValue(text) {
         for (;;) {
             skip()
             if (text[i] === ']') break
-            if (text[i] !== '"') throw new Error(`an array here holds strings only: ${text.slice(i)}`)
+            if (text[i] !== '"') throw new ReadError(`an array here holds strings only: ${text.slice(i)}`, i)
             const { value, end } = readQuoted(text, i)
             list.push(value)
             i = end
@@ -75,18 +85,36 @@ function readValue(text) {
         }
         return list
     }
-    throw new Error(`unsupported value: ${text}`)
+    throw new ReadError(`unsupported value: ${text}`, i)
 }
 
 /// The keys of an item.toml: `key = "string"` or `key = ["a", "b"]`, each on one line.
 export function parseItemToml(text) {
     const data = {}
-    for (const raw of text.split(/\r?\n/)) {
+    const rows = text.split(/\r?\n/)
+    for (let index = 0; index < rows.length; index++) {
+        const raw = rows[index]
         const line = raw.trim()
         if (!line || line.startsWith('#')) continue
         const match = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)$/)
-        if (!match) throw new Error(`unsupported line: ${raw}`)
-        data[match[1]] = readValue(match[2])
+        // Where the reader stood, said in the file's own coordinates: the line, the column and the start
+        // of that line, so the file that would not parse can be found and read.
+        const place = (offset) => {
+            const valueAt = match ? raw.indexOf(match[2]) : 0
+            return { line: index + 1, column: Math.max(0, valueAt) + (offset || 0) + 1, excerpt: line.slice(0, 80) }
+        }
+        if (!match) {
+            const said = new Error(`unsupported line: ${raw}`)
+            Object.assign(said, place(0))
+            throw said
+        }
+        try {
+            data[match[1]] = readValue(match[2])
+        } catch (error) {
+            const said = new Error(error.message)
+            Object.assign(said, place(error.offset))
+            throw said
+        }
     }
     return data
 }
@@ -304,6 +332,94 @@ export function branchNames(item, refs, ids = [item.id]) {
     return names
 }
 
+// ---- dispatches, and the item each one is filed under -----------------------------------------
+
+/// The item number a dispatch's title starts with: `[tools] …`, `tools …`, `tools：…`. The number is
+/// read the way a branch name is (`branchOwner`), so `tools` and `tools-2` are told apart and a title
+/// whose first word is not an item number names none.
+/// Null when the title starts with no item number at all.
+export function titleItem(text, ids) {
+    const first = String(text ?? '').split(/\r?\n/, 1)[0].trim()
+    const token = first.startsWith('[') ? first.slice(1).split(']', 1)[0].trim() : (/^[^\s:：·,，]+/.exec(first) ?? [''])[0]
+    return token ? branchOwner(ids, token) : null
+}
+
+/// Why a dispatch may not be queued, as one line, or null when it may. The rule is the same whichever
+/// client sends it: the dispatch names the item it is for, that item exists on the pushed line, and the
+/// title starts with that item -- so the item a dispatch is filed under and the item its card names
+/// cannot disagree. `ids` is every item on the pushed line.
+export function sayProblem({ item, text, ids, ref = null }) {
+    if (!item) return 'a dispatch must name the item it is for: "item": "<id under internal/work/>"'
+    if (!ids.includes(item)) return `no item '${item}' on ${ref ?? 'the pushed line'} (internal/work/${item}/item.toml)`
+    // A title need not carry the number -- dispatches are written as prose -- but one that does carry a
+    // number must carry this one: a card and its filing that name two items are read by two people about
+    // two things.
+    const named = titleItem(text, ids)
+    if (named !== null && named !== item) return `the title starts with item '${named}' but the dispatch is filed under '${item}': one dispatch, one item`
+    return null
+}
+
+/// The status the channel answers with for `sayProblem`'s reading: 202 queued, 404 the item is not on
+/// the line, 400 the dispatch does not name one or its title names another.
+export function sayStatus(problem) {
+    if (problem === null) return 202
+    return problem.startsWith('no item ') ? 404 : 400
+}
+
+/// The dispatch numbers (`D-<date>-<n>`) in `entries` -- channel log rows -- that the item's history
+/// does not record: `{ item, id }` per unrecorded dispatch. A dispatch is filed under its `item`, so
+/// this is the reading of "the work was ordered but the item says nothing about it".
+export function unrecordedDispatches(history, entries) {
+    const recorded = new Set(String(history ?? '').match(/\bD-\d{4}-\d{3}\b/g) ?? [])
+    const out = []
+    for (const entry of entries || []) {
+        if (!entry || entry.kind !== 'say' || !entry.id || !entry.item) continue
+        if (!recorded.has(entry.id)) out.push({ item: entry.item, id: entry.id })
+    }
+    return out
+}
+
+// ---- who is on an item, from the channel's binding log ------------------------------------------
+
+/// The binding rows a channel log leaves: `bind` sets a row for the agent, `unbind` removes it, and a
+/// later binding of the same agent replaces the earlier one -- the same replay the plugin does at load,
+/// so a reading of the log and the plugin's live table cannot disagree about who was bound.
+export function bindingRows(entries) {
+    const rows = new Map()
+    for (const entry of entries || []) {
+        if (!entry) continue
+        if (entry.kind === 'bind' && entry.agent) {
+            rows.set(String(entry.agent), {
+                agent: String(entry.agent),
+                slot: entry.slot || null,
+                lane: entry.lane || null,
+                worktree: entry.worktree || null,
+                item: entry.item || null,
+                at: entry.at || null,
+            })
+        } else if (entry.kind === 'unbind' && entry.agent) {
+            rows.delete(String(entry.agent))
+        }
+    }
+    return [...rows.values()]
+}
+
+/// The `{ item, who }` hands the binding rows name. The item is the row's own; a row written before the
+/// item was required is read from the branch name it was given -- the same owner rule the branch table
+/// uses -- so an older row counts for the item that branch belongs to.
+export function handsFrom(rows, ids) {
+    const out = []
+    for (const row of rows || []) {
+        let item = row.item || null
+        if (!item && row.lane) {
+            const m = /^(?:lane|dm)\/(.+)$/.exec(String(row.lane))
+            if (m) item = branchOwner(ids, m[1])
+        }
+        if (item) out.push({ item, who: row.name || row.agent || row.id })
+    }
+    return out
+}
+
 export function describeBranch(state) {
     if (!state.found) return `${state.name} 不见`
     const parts = [state.name]
@@ -374,10 +490,26 @@ export async function readAll(git, source, lines, now) {
     const refs = await loadRefs(git)
     const targets = await loadTargets(git, lines)
     const rows = []
+    const broken = []
     const listed = new Set()
     const ids = await source.ids()
     for (const id of ids) {
-        const item = await readItem(source, id)
+        let item
+        try {
+            item = await readItem(source, id)
+        } catch (error) {
+            // One item file that cannot be read is one item's problem, not the table's: the rest of the
+            // table stands, and the file that would not parse is named with what it said.
+            broken.push({
+                id,
+                file: `${WORK_DIR}/${id}/item.toml`,
+                line: error && error.line ? error.line : null,
+                column: error && error.column ? error.column : null,
+                excerpt: (error && error.excerpt) || '',
+                problem: String((error && error.message) || error),
+            })
+            continue
+        }
         if (!item) continue
         for (const name of item.branches) listed.add(name)
         if (CLOSED.has(item.stage)) continue
@@ -391,7 +523,7 @@ export async function readAll(git, source, lines, now) {
             (b.stayMs ?? 0) - (a.stayMs ?? 0) ||
             a.id.localeCompare(b.id),
     )
-    return { rows, ids, listed, refs, targets }
+    return { rows, ids, broken, listed, refs, targets }
 }
 
 /// The `lane/*` and `dm/*` branches that belong to no item and are not yet in the integration line:
