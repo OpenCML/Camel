@@ -164,9 +164,9 @@ SHAPES = [
 # the program holds no place the shape could inject into, or it holds one and the device the driver
 # has cannot reach it. The driver does not guess which: it probes the program (`std::gir std::nop`)
 # for the place the shape needs and names the node when it is there, so `absent_unseen` is a reading
-# of the program, not a claim about the driver. A shape with no judgement here is reported
-# `absent_unseen` with the probe's words when the probe finds a place and `absent_no_point` when it
-# does not; a judgement only says what to say about the place it found.
+# of the program, not a claim about the driver. A shape with no judgement and no probe is reported
+# `absent_no_point` with the words that say no place is known -- a claim of absence needs a reading,
+# and that shape has none.
 JUDGEMENTS = {
     "a rewrite moved a write across an arm": {
         "program": "test/tools/faultshapes/fixtures/arm_write_moved.cml",
@@ -274,15 +274,22 @@ def judge_absent(shape, text):
     """Classify an absent fixture cell: `absent_no_point` or `absent_unseen`, with the judgement.
 
     `text` is the run whose rule did not compile (the engine's own words are quoted in the note).
+    A shape with no judgement and no probe is `absent_no_point` and says so -- "no place is known
+    to exist", not "the program was searched and has none" -- because a claim of absence needs a
+    reading, and this one has none.
     """
     judgement = JUDGEMENTS.get(shape["fault"], {})
+    if "fixture" not in shape:
+        return "absent_no_point", f"absent_no_point: no probe for this shape ({first_line(text)})"
     fixture = os.path.join(FIXTURES, shape["fixture"])
     probe = judgement.get("probe")
     place = effectful_call_in_arm(fixture) if probe == "effectful_call_in_arm" else None
     if place is None:
+        searched = "the program holds no place this shape could inject into" if probe else (
+            "no place is known to exist: this shape has no probe, so the absence was not read"
+        )
         return "absent_no_point", (
-            "absent_no_point: the program holds no place this shape could inject into "
-            f"({excerpt(text, 'RuleInvalid', 150)})"
+            f"absent_no_point: {searched} ({excerpt(text, 'RuleInvalid', 150)})"
         )
     return "absent_unseen", (
         f"absent_unseen: the program does hold the place ({place}); "
