@@ -294,6 +294,34 @@ $cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
 Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
 $cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
 Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
+# --- a run that built nothing says which way, and never `state=read` -----------
+# The summary used to print `state=read buildJobs=not built planJobs=no plan` and exit 4: "read" about a
+# run that read nothing. Three ways "nothing was built" differ in what a caller does next (re-run the
+# build, ask for a build, or find out who ended it), so the state names which one, and the sentence says
+# it in words.
+$nbFailed = Get-CamelNotBuiltState -BuildFailed -BuildExit 2
+Check 'a build that ran and failed is state=build-failed, with the build''s exit code' ($nbFailed.State -eq 'build-failed' -and $nbFailed.Sentence -like 'state=build-failed:*build ran and failed (exit 2)*') $nbFailed.Sentence
+$nbCancelled = Get-CamelNotBuiltState -Cancelled
+Check 'a build cut while it ran or waited is state=build-cancelled' ($nbCancelled.State -eq 'build-cancelled' -and $nbCancelled.Sentence -like 'state=build-cancelled:*build was running or waiting*') $nbCancelled.Sentence
+$nbRequested = Get-CamelNotBuiltState -NotRequested
+Check '-NoBuild with nothing to read is state=build-not-requested' ($nbRequested.State -eq 'build-not-requested' -and $nbRequested.Sentence -like 'state=build-not-requested:*-NoBuild asked for no build*') $nbRequested.Sentence
+$nbNone = Get-CamelNotBuiltState
+Check 'nothing built and no reason named is state=build-not-made' ($nbNone.State -eq 'build-not-made') $nbNone.Sentence
+$nbAll = @($nbFailed.Sentence, $nbCancelled.Sentence, $nbRequested.Sentence, $nbNone.Sentence) -join ' | '
+Check 'and none of the four says state=read' (-not ($nbAll -like '*state=read*')) $nbAll
+Check 'and each sentence says nothing here is a reading' (@($nbFailed, $nbCancelled, $nbRequested, $nbNone | Where-Object { $_.Sentence -notlike '*nothing here is a reading*' }).Count -eq 0) $nbAll
+
+# The two things the fixture above cannot see: that the tool's own summary prints the state it decided,
+# and that deciding it leaves the exit code alone (4 stays 4). Both are read off the source because the
+# block runs only after a host run, which no fixture here has.
+$remoteSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
+$decidedAt = $remoteSource.IndexOf('Get-CamelNotBuiltState')
+$summaryAt = $remoteSource.IndexOf('run {0}: state={1} buildJobs={2} planJobs={3}')
+Check 'the run summary prints the state after the not-built one was decided' ($decidedAt -ge 0 -and $summaryAt -gt $decidedAt) "decided $decidedAt, summary $summaryAt"
+$assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
+$notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
+Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

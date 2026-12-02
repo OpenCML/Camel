@@ -4967,6 +4967,18 @@ exit `$code
     if ($null -eq $run.loadAtStart -and $null -ne $loadStart) {
         $run.loadAtStart = "$([math]::Round($loadStart[0], 2))"
     }
+    # `read` is the state of a run that got its readings. A run that ends with nothing built got none:
+    # the plan never started, and `state=read buildJobs=not built planJobs=no plan` said "read" about a
+    # run that read nothing -- two lanes took that for a reading in one night. So the state names which
+    # way nothing was built (see `Get-CamelNotBuiltState`), and the sentence below the summary says it in
+    # words.
+    $notBuilt = $null
+    if ($null -eq $run.buildJobs -and $code -ne 0) {
+        $notBuilt = Get-CamelNotBuiltState -BuildFailed:($null -ne $buildExit -and $buildExit -ne 0) `
+            -BuildExit $(if ($null -ne $buildExit) { [int]$buildExit } else { -1 }) `
+            -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit)
+        $run.state = $notBuilt.State
+    }
     if ($null -eq $run.state) { $run.state = 'read' }
     $run.finishedAt = $finishedAt.ToString('o')
     $run.exit = $code
@@ -5564,6 +5576,9 @@ if ($FromThisRun -and $FetchFile -ne '') {
         $run.runId, $run.state, $buildJobsText, $jobsText,
         $(if ($run.loadAtStart) { $run.loadAtStart } else { 'unknown' }),
         $(if ($run.loadAtEnd) { $run.loadAtEnd } else { 'unknown' }), $overlapText)
+    if ($notBuilt) {
+        Write-Host "[camel-remote] $($notBuilt.Sentence) (exit $code)"
+    }
     if ($run.state -eq 'noslot') {
         if ($run.noslotWaitedFor -eq 'checkout' -and -not $QueueOnTreeLock) {
             Write-Host ("[camel-remote] state=noslot: this checkout is held by another run, so this run did not start -- nothing above is a reading. It stopped at once instead of waiting; pass -QueueOnTreeLock to wait for the checkout instead. Held by: {0}" -f `
@@ -5677,9 +5692,10 @@ if ($FromThisRun -and $FetchFile -ne '') {
             else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
-        # 8 is not a verdict, and the summary above (state=read, buildJobs=not built, planJobs=no plan)
-        # is exactly the shape of one -- a build that gave no conclusion. Say what it is in the place the
-        # reader looks for the verdict, and say that nothing about the lane's change was decided.
+        # 8 is not a verdict, and a summary that names no reading (a state of `build-…` rather than
+        # `read`, `buildJobs=not built`) is exactly the shape of one -- a build that gave no conclusion.
+        # Say what it is in the place the reader looks for the verdict, and say that nothing about the
+        # lane's change was decided.
         if ($code -eq 8) {
             Write-Host '[camel-remote] exit 8: the host checkout could not be updated (see the first line of the failure above, quoted from git). Nothing was built and no plan was run, so this is not a build that gave no verdict and not a red: the lane''s change was never measured. Run internal/tools/camel-remote-cleanup.ps1 -Branch <name> -Apply (or -Clean), then re-run.'
         }

@@ -212,6 +212,32 @@ function Get-CamelChangedBase {
     return @{ Ref = ''; Problem = '' }
 }
 
+# A run that ends with nothing built has no reading to show, and `state=read` in its summary said
+# otherwise: `read` is the state of a run that got its readings, and a run whose plan never started
+# because nothing was built must not borrow the word. The three ways "nothing was built" differ in what
+# a caller does next, so the state names which one it was:
+#
+#   build-failed        the build ran and failed -- the exit code is the build's, the plan never ran;
+#   build-cancelled     a build was running or waiting and the run was ended before it finished;
+#   build-not-requested -NoBuild asked for no build, and there was no earlier build of this tree to read;
+#   build-not-made      nothing built by this run, and none of the above said why.
+#
+# Answers `@{ State; Sentence }`: the state goes where `state=read` used to, and the sentence says the
+# same thing in words, because a state word alone is what misled two lanes in one night.
+function Get-CamelNotBuiltState {
+    param([switch]$BuildFailed, [int]$BuildExit = -1, [switch]$Cancelled, [switch]$NotRequested)
+    if ($BuildFailed) {
+        $why = if ($BuildExit -ge 0) { "exit $BuildExit" } else { 'no exit code read' }
+        return @{ State = 'build-failed'; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
+    }
+    if ($Cancelled) {
+        return @{ State = 'build-cancelled'; Sentence = 'state=build-cancelled: a build was running or waiting and this run ended before it finished, so no plan ran and nothing here is a reading' }
+    }
+    if ($NotRequested) {
+        return @{ State = 'build-not-requested'; Sentence = 'state=build-not-requested: -NoBuild asked for no build and this tree has no build to read, so no plan ran and nothing here is a reading' }
+    }
+    return @{ State = 'build-not-made'; Sentence = 'state=build-not-made: this run built nothing, so no plan ran and nothing here is a reading' }
+}
 # The layer a `-AsMerge` run reads: the merge selection's own, asked of the file that owns it
 # (`scripts/lib/merge-selection.mjs`, `MERGE_TIER`) rather than written here a second time. A copy of
 # the layer in this script would be a second authority for it, and a merge reading is exactly the
