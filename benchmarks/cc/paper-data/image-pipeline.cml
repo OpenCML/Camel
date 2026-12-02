@@ -1,0 +1,97 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The image pipeline of the paper's `perf-matrix` D2 row: the topology of
+ * `benchmarks/lenet/model.cml`, with constants of its own so one input and one set of weights pin
+ * the row on both sides.
+ *
+ * The steps, in this order and with these extents (batch 8, one 28x28 image):
+ *
+ *   x      [8,  1, 28, 28]  a scaled identity image: 0.5 on the diagonal, -0.25 elsewhere
+ *   conv1  [8,  6, 28, 28]  5x5, stride 1, pad 2, then ReLU, then 2x2 max pool -> [8, 6, 14, 14]
+ *   conv2  [8, 16, 10, 10]  5x5, stride 1, pad 0, then ReLU, then 2x2 max pool -> [8, 16,  5,  5]
+ *   flat   [8, 400]         NCHW flatten
+ *   fc1    [8, 120]         linear 400 -> 120, ReLU
+ *   fc2    [8,  84]         linear 120 ->  84, ReLU
+ *   fc3    [8,  10]         linear  84 ->  10
+ *
+ * Every weight is one power of two per tensor (a box filter where the tensor is a kernel) and
+ * every input value is a multiple of 1/4, so every product and every sum in the pipeline is exact
+ * in f32: the output's bits do not depend on the order a kernel accumulates them in. That is what
+ * makes the printed sha256 comparable with the NumPy side bit for bit rather than to a tolerance
+ * (`image-pipeline.numpy.py` beside this file, which is itself checked against the float64 ground
+ * truth in `common/reference_numpy.py`).
+ *
+ * What the pair can tell apart: the extents of every step, padding, the pool window, the flatten
+ * order, the order of the linear layers, and where the ReLUs sit. What it cannot: per-channel
+ * values of a weight tensor, because each tensor is one constant.
+ *
+ * The input, the weights and their initialisation are built before `timed`, and the two lines are
+ * printed after it: neither is inside the span, which is the `--arg steps=` passes over the same
+ * input.
+ *
+ * Run: camel image-pipeline.cml std::nvm --arg steps=64
+ */
+
+import { sha256 } from hash
+import { conv2d, max_pool2d } from nn
+import { dim, eye, ones, reshape, relu, to_bytes, zeros } from tensor
+import { timed } from time
+
+type Net = {
+    conv1_w: f32[...],
+    conv1_b: f32[...],
+    conv2_w: f32[...],
+    conv2_b: f32[...],
+    fc1_w: f32[...],
+    fc1_b: f32[...],
+    fc2_w: f32[...],
+    fc2_b: f32[...],
+    fc3_w: f32[...],
+    fc3_b: f32[...]
+}
+
+/// The four steps of the pipeline, in the order the row is defined by.
+with <m: Net>
+func forward(x: f32[...]) => f32[...] {
+    let c1 = max_pool2d<2, 2, 0>(relu(conv2d<1, 2>(x, m.conv1_w, m.conv1_b)))
+    let c2 = max_pool2d<2, 2, 0>(relu(conv2d<1, 0>(c1, m.conv2_w, m.conv2_b)))
+    let f1 = relu(reshape<[dim<0>(c2), -1]>(c2) @ m.fc1_w + m.fc1_b)
+    let f2 = relu(f1 @ m.fc2_w + m.fc2_b)
+    return f2 @ m.fc3_w + m.fc3_b
+}
+
+/// `total` passes over the same input; the output of the last one is the run's own check.
+func passes(m: Net, x: f32[...], i: int, total: int, y: f32[...]) => f32[...] {
+    return if i >= total then y else passes(m, x, i + 1, total, forward<m>(x))
+}
+
+func main(steps: int) sync {
+    let batch = 8
+    let classes = 10
+    // A scaled identity image: position-dependent and of both signs, so padding, the pool window
+    // and the ReLU all change the values instead of leaving them alone.
+    let image = reshape<[1, 1, 28, 28]>(eye::<f32>(28) * f32(0.5) - f32(0.25))
+    let x = ones::<f32>([batch, 1, 1, 1]) * image
+    let m = {
+        conv1_w: ones::<f32>([6, 1, 5, 5]) * f32(0.03125),
+        conv1_b: zeros::<f32>([6]),
+        conv2_w: ones::<f32>([16, 6, 5, 5]) * f32(0.015625),
+        conv2_b: zeros::<f32>([16]),
+        fc1_w: ones::<f32>([400, 120]) * f32(0.001953125),
+        fc1_b: zeros::<f32>([120]),
+        fc2_w: ones::<f32>([120, 84]) * f32(0.0078125),
+        fc2_b: zeros::<f32>([84]),
+        fc3_w: ones::<f32>([84, classes]) * f32(0.03125),
+        fc3_b: zeros::<f32>([classes])
+    }
+    let (y, nanoseconds) = timed(
+        func (n: int) => f32[...] {
+            passes(m, x, 0, n, zeros::<f32>([batch, classes]))
+        },
+        steps
+    )
+    'BENCH batch={} steps={} pipeline_ns={}'->format<batch, steps, nanoseconds>->println
+    'checksum sha256={}'->format<sha256(to_bytes(y))>->println
+}

@@ -19,6 +19,7 @@ inline constexpr const char *kEdgesOrderReplaceTestPass  = "test:edges_order_rep
 inline constexpr const char *kEdgesSyncGateTestPass      = "test:edges_sync_gate";
 inline constexpr const char *kEdgesSyncForkTestPass      = "test:edges_sync_fork";
 inline constexpr const char *kEdgesSyncForkGateTestPass  = "test:edges_sync_fork_gate";
+inline constexpr const char *kEdgesSyncGateManyTestPass  = "test:edges_sync_gate_many";
 inline constexpr const char *kEdgesSyncCycleTestPass     = "test:edges_sync_cycle";
 inline constexpr const char *kEdgeUsersTestPass          = "test:edge_users";
 inline constexpr const char *kEdgesEditOnlyTestPass      = "test:edges_edit_only";
@@ -136,6 +137,13 @@ class EdgesSyncForkTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesSyncForkGateTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+// A GATE that ends its chain waits for several nodes; a statement of the chain follows one.
+class EdgesSyncGateManyTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const camel::runtime::Program *

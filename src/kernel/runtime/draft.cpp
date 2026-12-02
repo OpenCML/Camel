@@ -2302,10 +2302,10 @@ void GraphDraft::setSyncInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> 
             throw std::logic_error("A sync edge cannot chain a node to itself.");
         }
     }
-    // The chain is a chain: one statement is written directly before another, so a node has one
-    // sync predecessor at most (the tail of the chain reaching the block's value is the one edge
-    // that leaves it, and it is the same shape seen from the other end).
-    if (inputs.size() > 1) {
+    // The chain is a chain: one statement is written directly before another, so a statement has
+    // one sync predecessor at most. A GATE is where a block or a region hands its value on, and it
+    // may wait for several nodes.
+    if (inputs.size() > 1 && draftNode->header.kind != GCNodeKind::Gate) {
         throw std::logic_error("A sync edge joins one statement to the next one.");
     }
     if (!edgesUnchanged(DraftNodeView::syncInputs(draftNode), inputs)) {
