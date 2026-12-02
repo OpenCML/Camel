@@ -3055,6 +3055,8 @@ The value is that take. `rulesets.transpose`'s `take_stated_t` reads `extents` t
 array the scatter-add writes into, which is the operand's shape and therefore has to come from a
 known operand. The two lists are told apart by their parameters, not by a count written into the
 first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
+`indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
+declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
 outside the first dimension
 
 - Pure.
