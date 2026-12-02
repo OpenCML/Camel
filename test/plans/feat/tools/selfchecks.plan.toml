@@ -871,3 +871,16 @@ expect_exit = 0
 expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.backend_differential_selection"
+tier = "slow"
+desc = "`test/tools/backend-differential-selection.test.mjs`: `test/tools/backend-differential.mjs` reads a block's program from `case` or from the first word of `args`, and a block that names neither is left out as one `[EXCLUDED]` line naming the block and what it lacks instead of ending the run in a crash -- `--list` prints both spellings by their repository-relative path without running anything, the real run's report names both, and a `camel` that cannot start is a reading of `no-answer` rather than a crash. The fixture is a stub tree under `test/results/`: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backend-differential-selection.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backend-differential selection: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
