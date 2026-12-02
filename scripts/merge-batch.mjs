@@ -109,6 +109,9 @@
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
  *        [--whole]                  read the whole fast layer ({plans} is test/plans) on the same back
  *                                   ends and record scope=whole
+ *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
+ *                                   "A lane that would revert a file" below); without it such a lane
+ *                                   is skipped and named, because landing it undoes a later decision
  *        [--remote origin] [--integration integration] [--base <ref>] [--no-fetch] [--push]
  *        [--stack-on <commit> [--stack-from <seat>] [--stack-wait <s>] [--stack-poll <s>]]
  *                                   build and read on top of another batch's tip that has not landed
@@ -130,6 +133,18 @@
  * the records directories (reports and work items), is skipped before the build with that commit's
  * hash and title: a code lane delivers its change, and readings go to the item's history. A commit that mixes such files with code, cases or pages is
  * not noise and does not stop the lane.
+ *
+ * A lane that would revert a file: before a lane is merged, its version of every file it changes is
+ * compared with the version in the tree it is merged onto. When the lane's version differs, was last
+ * touched earlier, and a merge would keep one side whole (the tip's new version, so the lane adds
+ * nothing, or the lane's old one, so the tip's newer content is undone), the lane is skipped and the
+ * result says `would revert: <file>` for each such file -- it needs a human, who either re-reads the
+ * lane on the new tip or says `--allow-revert`. The timestamps alone are not the test: a lane that
+ * changes a file the tip changed later in another hunk merges normally (its merge combines both
+ * versions), and calling that a revert would refuse a legitimate lane.
+ *
+ * "The merge changes nothing" is the other, harmless case: the lane's content is already in the tip,
+ * so nothing about it is behind. It stays a skip, and no `would revert:` line is printed for it.
  *
  * Exit codes: 0 done (lanes may have been skipped; read the summary), 2 the tool could not do its
  * job (bad arguments, dirty seat, a git command that failed, a build or plan run that gave no
@@ -191,6 +206,7 @@ function parseArgs(argv) {
         base: null,
         fetch: true,
         push: false,
+            allowRevert: false,
         stackOn: null,
         stackFrom: null,
         stackWait: 3600,
@@ -225,6 +241,7 @@ function parseArgs(argv) {
         else if (name === '--stack-wait') out.stackWait = Number(value())
         else if (name === '--stack-poll') out.stackPoll = Number(value())
         else if (name === '--push') out.push = true
+            else if (name === '--allow-revert') out.allowRevert = true
         else fail(2, `unknown argument '${name}'`)
     }
     if (!out.seat) fail(2, '--seat <worktree> is required')
@@ -332,7 +349,98 @@ function takeIntegrationSide(files) {
     return true
 }
 
-function mergeOne(lane, laneSha, intoName) {
+/** The blob a revision holds for a path, or '' when it does not hold the file at all. */
+function blobOf(rev, file) {
+    return git(['rev-parse', '--verify', '--quiet', `${rev}:${file}`], { allowFailure: true }).out
+}
+
+/** The bytes of a revision's file, untrimmed (`git` above trims trailing newlines from its text). */
+function fileBytes(rev, file) {
+    const run = spawnSync('git', ['-C', seat, 'cat-file', 'blob', `${rev}:${file}`], { maxBuffer: 256 * 1024 * 1024 })
+    return run.status === 0 ? run.stdout : null
+}
+
+/** The blob id of some bytes, the way git would store them: what a merge result is compared by. */
+function blobOfBytes(bytes) {
+    const run = spawnSync('git', ['-C', seat, 'hash-object', '--stdin'], { input: bytes, maxBuffer: 64 * 1024 * 1024 })
+    return run.status === 0 ? run.stdout.toString('utf8').trim() : ''
+}
+
+/**
+ * The files the lane is behind the tree it is merged onto in: both sides have the
+ * file, their contents differ, the lane's side was last touched earlier, and a 3-way merge of the
+ * three versions keeps one of them whole -- the tip's (the lane's content has been superseded, so the
+ * lane adds nothing there, and any resolution toward the lane undoes the tip's newer content) or the
+ * lane's (the tip's newer content would be undone outright). Those are the files the merge must name.
+ *
+ * The case that has no name otherwise: a lane edits a file, the tree it is merged onto carries the
+ * lane's edit *plus* a later change of its own in the same file, a true merge keeps that whole newer
+ * version, and the lane therefore "changes nothing" -- though the lane's version of the file is behind
+ * it, so a human resolving that file toward the lane would undo the later change. "Changes nothing"
+ * says the content is already there; "behind" says the content there is newer, and the two need
+ * different words.
+ *
+ * The timestamp pair alone is not the test. A lane that changes a file the tip changed later elsewhere
+ * is a normal merge whose result combines both versions, and refusing it would be wrong; only a
+ * whole-side winner counts as a revert.
+ */
+function revertRisks(onto, laneSha) {
+    const base = git(['merge-base', onto, laneSha], { allowFailure: true }).out
+    if (!base) return []
+    const files = git(['diff', '--name-only', base, laneSha]).out.split('\n').filter(Boolean)
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-revert-'))
+    const risks = []
+    try {
+        for (const file of files) {
+            const laneBlob = blobOf(laneSha, file)
+            const tipBlob = blobOf(onto, file)
+            const baseBlob = blobOf(base, file)
+            // A file the lane adds or deletes is not behind: it brings or removes content of its own.
+            if (!laneBlob || !tipBlob || !baseBlob) continue
+            // Same content: nothing to revert. The tip unchanged since the base: the lane's own change.
+            if (laneBlob === tipBlob || baseBlob === tipBlob) continue
+            const laneWhen = Number(git(['log', '-1', '--format=%ct', laneSha, '--', file], { allowFailure: true }).out || 0)
+            const tipWhen = Number(git(['log', '-1', '--format=%ct', onto, '--', file], { allowFailure: true }).out || 0)
+            if (!(laneWhen > 0 && tipWhen > 0 && laneWhen < tipWhen)) continue
+            const sides = { lane: path.join(scratch, 'lane'), base: path.join(scratch, 'base'), tip: path.join(scratch, 'tip') }
+            for (const [name, rev] of [['lane', laneSha], ['base', base], ['tip', onto]]) {
+                const bytes = fileBytes(rev, file)
+                if (bytes === null) continue
+                fs.writeFileSync(sides[name], bytes)
+            }
+            const merged = spawnSync('git', ['merge-file', '-p', '--diff3', sides.lane, sides.base, sides.tip], { maxBuffer: 256 * 1024 * 1024 })
+            // 0 is a clean merge, 1 a conflict: its markers match neither side, so it is not flagged.
+            if (merged.status !== 0 && merged.status !== 1) continue
+            const mergedBlob = blobOfBytes(merged.stdout)
+            const keptTip = mergedBlob === tipBlob
+            const keptLane = mergedBlob === laneBlob
+            if (!keptTip && !keptLane) continue
+            risks.push({ file, keptTip })
+        }
+    } finally {
+        fs.rmSync(scratch, { recursive: true, force: true })
+    }
+    return risks
+}
+
+function mergeOne(lane, laneSha, intoName, allowRevert) {
+    // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
+    // lines stay in the result, because the human who passed it should still see what it costs).
+    const risks = revertRisks('HEAD', laneSha)
+    if (risks.length > 0) {
+        for (const risk of risks) {
+            process.stdout.write(
+                `merge-batch: would revert: ${risk.file} (${risk.keptTip ? "this lane's version is behind the tree it is merged onto and a merge keeps that tree's newer version, so the lane adds nothing there -- landing it toward the lane would undo that newer change" : "a merge takes this lane's older version whole, undoing the tree's newer change"})\n`,
+            )
+        }
+        if (!allowRevert) {
+            return {
+                ok: false,
+                reason: `would revert ${risks.length} file(s): ${risks.map((one) => one.file).join(', ')} -- the lane is behind the tree it is merged onto, so it needs a human: re-read it on the new tip, or pass --allow-revert to merge it anyway`,
+                revert: risks.map((one) => one.file),
+            }
+        }
+    }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
     const message = [
@@ -1232,9 +1340,9 @@ function main() {
                 skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
             }
-            const result = mergeOne(lane, sha, args.integration)
+            const result = mergeOne(lane, sha, args.integration, args.allowRevert)
             if (result.ok) merged.push({ lane, sha: result.sha })
-            else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict })
+            else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict, revert: result.revert })
         }
     }
     mergeAll(resolved, '')
@@ -1486,7 +1594,7 @@ function main() {
             stackedOn: args.stackOn ?? null,
             tip,
             merged: merged.map((one) => ({ branch: one.lane.branch, sha: one.sha })),
-            skipped: skipped.map((one) => ({ branch: one.branch, reason: one.reason })),
+            skipped: skipped.map((one) => ({ branch: one.branch, reason: one.reason, revert: one.revert ?? [] })),
             builds,
             buildSeconds,
             totalSeconds: total,
