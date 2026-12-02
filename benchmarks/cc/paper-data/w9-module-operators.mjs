@@ -16,8 +16,8 @@
  * Why a program per module: `inspect --ops` reads the modules of the program it is given, and
  * `import <module>` alone (with no name taken from it) is accepted and imports the module whole.
  *
- * Run:  node benchmarks/cc/perf-w/w9-module-operators.mjs [--bin <camel>]
- * Out:  benchmarks/cc/perf-w/w9-module-operators.csv   (one row per module)
+ * Run:  node benchmarks/cc/paper-data/w9-module-operators.mjs [--bin <camel>]
+ * Out:  benchmarks/cc/paper-data/w9-module-operators.csv   (one row per module)
  *
  * Nothing here is timed: the two columns are counts.
  *
