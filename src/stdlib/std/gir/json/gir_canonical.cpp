@@ -57,6 +57,7 @@
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
+#include "graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
 
@@ -1357,7 +1358,7 @@ class CanonicalDocument {
             const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *join = nodeIdOf(graph, body->join);
+            const std::string *join = nodeIdOf(graph, graph->view().branchValueOf(ref));
             return json{
                 {"arms", body->armCount},
                 {"pair", join == nullptr ? json(nullptr) : json(*join)}};
@@ -1366,7 +1367,7 @@ class CanonicalDocument {
             const auto *body = graph->nodeBodyAs<GCJoinBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *brch = nodeIdOf(graph, body->brch);
+            const std::string *brch = nodeIdOf(graph, graph->view().branchOf(ref));
             return json{
                 {"arms", body->armCount},
                 {"pair", brch == nullptr ? json(nullptr) : json(*brch)}};

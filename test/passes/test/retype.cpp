@@ -17,6 +17,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/retype.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <format>
@@ -340,7 +341,7 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
     const auto &table = ty::TypeTable::instance();
     for (const auto *graph : next->graphs()) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind != GCNodeKind::Join) {
+            if (!graph->view().isBranchValue(it.ref())) {
                 continue;
             }
             ++joins;

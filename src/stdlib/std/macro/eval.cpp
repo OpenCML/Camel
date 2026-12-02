@@ -11,6 +11,7 @@
  */
 
 #include "runtime.h"
+#include "graph/graph_view.h"
 
 #include "camel/core/effect_trace.h"
 #include "camel/core/mm.h"
@@ -1065,8 +1066,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             // linear order (nodes of an inlined arm can precede its recorded head) through
             // its tail; an arm with nothing to execute resumes at the JOIN.
             size_t jumpIdx = static_cast<size_t>(frame->get<Int32>(record->dataIndex));
-            const auto *body =
-                runtimeGraph->nodeBodyAs<camel::runtime::GCBrchBody>(runtimeNodeIndex);
+            const auto branchValue = runtimeGraph->view().branchValueOf(runtimeNodeIndex);
             GUARD(
                 jumpIdx < runtimeGraph->armCountOf(runtimeNodeIndex),
                 "Macro BRCH arm index is out of range.");
@@ -1075,9 +1075,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             if (skipRuntimeIndex.has_value()) {
                 enclosingArms.emplace_back(*skipRuntimeIndex, joinRuntimeIndex);
             }
-            joinRuntimeIndex = body->join;
+            joinRuntimeIndex = branchValue;
             tillRuntimeIndex = entry;
-            if (entry == body->join) {
+            if (entry == branchValue) {
                 skipRuntimeIndex.reset();
             } else {
                 skipRuntimeIndex =

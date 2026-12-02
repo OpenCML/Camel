@@ -1231,8 +1231,8 @@ findTreeRecursion(const camel::runtime::Program &program, const GCGraph *root) {
         }
         std::unordered_set<gc_node_ref_t> arms;
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            if (*it != nullptr && (*it)->kind == GCNodeKind::Join) {
-                for (gc_node_ref_t arm : g->withInputsOf(it.ref())) {
+            if (*it != nullptr && g->view().isBranchValue(it.ref())) {
+                for (gc_node_ref_t arm : g->view().armResultsOf(it.ref())) {
                     arms.insert(arm);
                 }
             }
@@ -2249,8 +2249,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         break;
     }
     case GCNodeKind::Join: {
-        const gc_node_ref_t brch = g->normInputsOf(ref).front();
-        const auto arms          = g->withInputsOf(ref);
+        const gc_node_ref_t brch = g->view().branchOf(ref);
+        const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
         for (gc_node_ref_t arm : arms) {
             recursive = recursive || nodeReachesCall(g, arm, loop.fn);
@@ -3568,10 +3568,10 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
     // whose two sides both use the call's result is part of what is done with that result.)
     size_t deciding = 0;
     for (auto it = fn->nodes().begin(); it != fn->nodes().end(); ++it) {
-        if (*it == nullptr || (*it)->kind != GCNodeKind::Join) {
+        if (*it == nullptr || !fn->view().isBranchValue(it.ref())) {
             continue;
         }
-        const auto arms = fn->withInputsOf(it.ref());
+        const auto arms = fn->view().armResultsOf(it.ref());
         size_t reaching = 0, which = 0;
         for (size_t i = 0; i < arms.size(); ++i) {
             if (nodeReachesCall(fn, arms[i], fn)) {
@@ -3582,7 +3582,7 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
         if (reaching == 0 || reaching == arms.size()) {
             continue;
         }
-        const gc_node_ref_t brch = fn->normInputsOf(it.ref()).front();
+        const gc_node_ref_t brch = fn->view().branchOf(it.ref());
         if (arms.size() != 2 || !fn->withInputsOf(brch).empty()) {
             unsupported(act, "a recursion decided by a match cannot be exported; use if / else");
         }

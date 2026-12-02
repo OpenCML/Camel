@@ -524,6 +524,25 @@ class GraphView {
     /// `armCountOf` is this list's size -- a count is a query, not a second stored field.
     virtual std::vector<RegionId> regionsOwnedBy(NodeRef ref) const = 0;
 
+    // -- a branch and the value it hands on ----------------------------------------------------
+    /// The node that carries the value of the branch `brch`: the node a reader of the branch's value
+    /// reads, and the one that holds its type. `kNoNode` for a ref that is not a BRCH, and for a
+    /// branch that has no value node yet.
+    virtual NodeRef branchValueOf(NodeRef brch) const = 0;
+    /// The BRCH that `ref` is, or the BRCH whose value `ref` carries; `kNoNode` for any other node.
+    virtual NodeRef branchOf(NodeRef ref) const = 0;
+    /// True when `ref` is the node that carries the value of a branch.
+    virtual bool isBranchValue(NodeRef ref) const = 0;
+    /// What each arm of the branch hands on when it is taken, in arm order: the values the branch
+    /// chooses among. Empty when `ref` is neither a BRCH nor the value node of one. Together with
+    /// `branchValueOf`, `branchOf` and `isBranchValue` this is the only way to ask these questions:
+    /// a reader does not look at how a branch's value is stored.
+    std::span<const NodeRef> armResultsOf(NodeRef ref) const {
+        const NodeRef brch = branchOf(ref);
+        const NodeRef value = brch == kNoNode ? kNoNode : branchValueOf(brch);
+        return value == kNoNode ? std::span<const NodeRef>{} : inputs(value, PortGroup::Context);
+    }
+
     // -- the payloads that are typed, not bytes ----------------------------------------------
     /// The callee of a FUNC node, by name or by value; `Kind::None` for another kind, and for a
     /// function that names no callee yet. Replaces `calleeIdOf` and the `GCFuncRef` payload a

@@ -19,6 +19,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_placement.h"
+#include "graph/graph_view.h"
 #include "runtime/graph_build.h"
 
 #include <algorithm>
@@ -862,7 +863,7 @@ EdgePair findEdgePair(const Program *program) {
             continue;
         }
         const GCNode *node = target->node(ref);
-        if (node != nullptr && node->kind != GCNodeKind::Join && node->kind != GCNodeKind::Func) {
+        if (node != nullptr && !target->view().isBranchValue(ref) && node->kind != GCNodeKind::Func) {
             found.pred = ref;
         }
     }

@@ -9,6 +9,7 @@
  */
 
 #include "tail_loop.h"
+#include "graph/graph_view.h"
 
 #include "split_internal.h"
 
@@ -64,8 +65,7 @@ TailLoop tailLoopOf(
         }
     }
     const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
-    const rt::GCNode *join   = exit < function.nodeCount() ? function.node(exit) : nullptr;
-    if (join == nullptr || join->kind != rt::GCNodeKind::Join) {
+    if (exit >= function.nodeCount() || !function.view().isBranchValue(exit)) {
         return notRewritten("the result is not the Join of an `if`");
     }
     const gc_node_ref_t branch   = branchNodeOf(&function, exit);
@@ -301,7 +301,7 @@ TailLoop inlinedHelpersOf(
         if (face->kind == rt::GCNodeKind::Loop || waitsOnAStatement(function, ref)) {
             return notRewritten("");
         }
-        hasBranch = hasBranch || face->kind == rt::GCNodeKind::Join;
+        hasBranch = hasBranch || function.view().isBranchValue(ref);
         hasCall = hasCall ||
                   (face->kind == rt::GCNodeKind::Func && function.calleeIdOf(ref) != function.id());
     }

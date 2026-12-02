@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "node_operator.h"
+#include "graph/graph_view.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
@@ -38,17 +39,11 @@ gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 /// The `Brch` node that names `join` as its Join, or `kInvalidNodeRef`: a branch owns the arm
 /// regions, so a walk that wants to enter an arm starts here.
 gc_node_ref_t branchNodeOf(const rt::GCGraph *graph, gc_node_ref_t join) {
-    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-        const rt::GCNode *node = graph->node(ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Brch) {
-            continue;
-        }
-        const auto *body = graph->nodeBodyAs<rt::GCBrchBody>(ref);
-        if (body != nullptr && body->join == join) {
-            return ref;
-        }
+    const camel::graph::GraphView &view = graph->view();
+    if (join >= graph->nodeCount() || !view.isBranchValue(join)) {
+        return rt::kInvalidNodeRef;
     }
-    return rt::kInvalidNodeRef;
+    return view.branchOf(join);
 }
 
 gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join) {
@@ -817,8 +812,7 @@ bool planBranch(
             const std::optional<MemberRead> read = memberReadOf(*function, ref);
             const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
             if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
-                in.size() == 1 && function->node(in.front()) != nullptr &&
-                function->node(in.front())->kind == rt::GCNodeKind::Join) {
+                in.size() == 1 && function->view().isBranchValue(in.front())) {
                 side = true;
             }
             // The tangent half of a pair member of a branch's tuple.
@@ -829,8 +823,7 @@ bool planBranch(
             for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
                 // A branch is not a tangent whole: what reads its value is a value, and what reads
                 // a tangent half of it was decided above.
-                if (function->node(input) != nullptr &&
-                    function->node(input)->kind == rt::GCNodeKind::Join) {
+                if (function->view().isBranchValue(input)) {
                     continue;
                 }
                 if (!side && input < function->nodeCount() && tangentSide(input)) {
@@ -872,7 +865,7 @@ bool planBranch(
                 continue;
             }
             if (tangentSide(ref)) {
-                if (node->kind == rt::GCNodeKind::Join && function->nodeRegion(ref) == arm.region) {
+                if (function->view().isBranchValue(ref) && function->nodeRegion(ref) == arm.region) {
                     // A branch nested in the arm: its enum is one more field of this arm's variant,
                     // built by the forward half inside the arm and matched by the backward half.
                     BranchPlan inner;
@@ -897,7 +890,7 @@ bool planBranch(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Join && function->nodeRegion(ref) != arm.region) {
+                if (function->view().isBranchValue(ref) && function->nodeRegion(ref) != arm.region) {
                     // The tangent of a branch computed before this one (in the region this one
                     // stands in, or one it stands inside): the backward half builds that branch
                     // first and the arm reads its answer, so the branch is an input of this one,
@@ -908,7 +901,7 @@ bool planBranch(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Brch || node->kind == rt::GCNodeKind::Join ||
+                if (function->view().kindOf(ref) == camel::graph::NodeKind::Brch ||
                     node->kind == rt::GCNodeKind::Loop) {
                     why = "an arm holds a branch or a loop of its own";
                     return false;
@@ -1158,8 +1151,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             if (const std::optional<MemberRead> memberRead = memberReadOf(lifted, ref);
                 memberRead.has_value() && memberRead->kind == rt::GCAccsKind::TupleIndex) {
                 const std::span<const gc_node_ref_t> memberIn = lifted.normInputsOf(ref);
-                if (memberIn.size() == 1 && lifted.node(memberIn.front()) != nullptr &&
-                    lifted.node(memberIn.front())->kind == rt::GCNodeKind::Join &&
+                if (memberIn.size() == 1 && lifted.view().isBranchValue(memberIn.front()) &&
                     lifted.node(memberIn.front())->dataType() != nullptr &&
                     lifted.node(memberIn.front())->dataType()->code() ==
                         camel::core::type::TypeCode::Tuple &&
@@ -1176,8 +1168,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                     }
                 }
             }
-            if (const rt::GCNode *branchJoin = lifted.node(ref);
-                branchJoin != nullptr && branchJoin->kind == rt::GCNodeKind::Join) {
+            if (lifted.view().isBranchValue(ref)) {
                 BranchPlan plan;
                 std::string planWhy;
                 if (!planBranch(&lifted, program, ref, plan, planWhy)) {
@@ -1521,8 +1512,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             residuals.push_back(residual);
             continue;
         }
-        if (const rt::GCNode *branchJoin = lifted.node(ref);
-            branchJoin != nullptr && branchJoin->kind == rt::GCNodeKind::Join) {
+        if (lifted.view().isBranchValue(ref)) {
             BranchPlan plan;
             std::string planWhy;
             if (!planBranch(&lifted, program, ref, plan, planWhy)) {
@@ -2208,7 +2198,7 @@ std::vector<gc_node_ref_t> armOutsideOf(
             }
             continue;
         }
-        if (node->kind == rt::GCNodeKind::Join) {
+        if (function->view().isBranchValue(ref)) {
             // A branch nested in the region reads, from outside its own arms, what its plan names.
             BranchPlan inner;
             std::string innerWhy;
@@ -2281,7 +2271,8 @@ bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref) {
         return false;
     }
     const rt::GCNode *join = function->node(in.front());
-    if (join == nullptr || join->kind != rt::GCNodeKind::Join || join->dataType() == nullptr ||
+    if (join == nullptr || !function->view().isBranchValue(in.front()) ||
+        join->dataType() == nullptr ||
         join->dataType()->code() != camel::core::type::TypeCode::Tuple ||
         liftedMemberOf(const_cast<Type *>(join->dataType())).value) {
         return false;
@@ -2875,7 +2866,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
         }
         return ExitShape::NotAPair;
     }
-    if (node->kind != rt::GCNodeKind::Join || function->funcType() == nullptr ||
+    if (!function->view().isBranchValue(exit) || function->funcType() == nullptr ||
         node->dataType() != function->funcType()->exitType()) {
         return ExitShape::NotAPair;
     }

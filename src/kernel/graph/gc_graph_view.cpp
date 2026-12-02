@@ -472,6 +472,38 @@ bool FrozenGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const 
         static_cast<std::uint32_t>(region));
 }
 
+NodeRef FrozenGraphAdapter::branchValueOf(NodeRef brch) const {
+    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(brch));
+    camel::runtime::GCBrchBody body;
+    if (node == nullptr || node->kind != GCNodeKind::Brch ||
+        !payloadBodyOf(graph_, static_cast<std::uint32_t>(brch), body) ||
+        body.join == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    return static_cast<NodeRef>(body.join);
+}
+
+NodeRef FrozenGraphAdapter::branchOf(NodeRef ref) const {
+    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
+    if (node == nullptr) {
+        return kNoNode;
+    }
+    if (node->kind == GCNodeKind::Brch) {
+        return ref;
+    }
+    camel::runtime::GCJoinBody body;
+    if (node->kind != GCNodeKind::Join || !payloadBodyOf(graph_, static_cast<std::uint32_t>(ref), body) ||
+        body.brch == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    return static_cast<NodeRef>(body.brch);
+}
+
+bool FrozenGraphAdapter::isBranchValue(NodeRef ref) const {
+    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
+    return node != nullptr && node->kind == GCNodeKind::Join;
+}
+
 std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {
     std::vector<RegionId> owned;
     const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));

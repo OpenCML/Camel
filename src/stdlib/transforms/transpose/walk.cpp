@@ -37,6 +37,7 @@
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/runtime/draft.h"
+#include "graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/utils/assert.h"
 
@@ -1951,7 +1952,7 @@ bool buildTransposeMember(
                     // is reversed. A branch read as a value has nothing to hand back.
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Join) {
+                if (function->view().isBranchValue(ref)) {
                     // A control node inside the region: the cotangent of a join is the cotangent of
                     // the chain downstream of it, and which arm produced the value decides which
                     // arm's chain receives it. The reversal the top of the graph uses is called
@@ -2964,9 +2965,9 @@ bool buildTransposeMember(
                     }
                 }
                 const gc_node_ref_t ctJoin = cotangent[ref];
-                const auto arms            = function->withInputsOf(ref);
-                const auto normBranch      = function->normInputsOf(ref);
-                if (arms.size() < 2 || normBranch.empty()) {
+                const auto arms            = function->view().armResultsOf(ref);
+                const gc_node_ref_t branch = function->view().branchOf(ref);
+                if (arms.size() < 2 || branch == rt::kInvalidNodeRef) {
                     refuse(TransposeRefusalCause::Join);
                     os << " arms=" << arms.size() << '\n';
                     return false;

@@ -6,6 +6,7 @@
  */
 
 #include "generic.h"
+#include "graph/graph_view.h"
 
 #include "rewrite.h"
 
@@ -49,7 +50,6 @@
 #include <vector>
 
 using namespace camel::passes::generic;
-using camel::runtime::DraftBrchPayload;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::isWrittenInPlace;
@@ -184,7 +184,7 @@ staticValueOf(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t
     };
     id            = ungate(id);
     const auto *h = draft.header(id);
-    if (!h || h->kind != GCNodeKind::Join) {
+    if (!h || !draft.view().isBranchValue(id)) {
         return dataValue(id);
     }
     if (!h->dataType || !type::isPrimitive(h->dataType->code()) ||
@@ -530,15 +530,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     if (!arm) {
         return false;
     }
-    const gc_node_ref_t join =
-        reinterpret_cast<const DraftBrchPayload *>(draft.payloadOf(brch).data())->join;
-    const size_t armCount  = draft.armCountOf(brch);
-    const auto *joinHeader = draft.header(join);
-    if (*arm >= armCount || !joinHeader || joinHeader->kind != GCNodeKind::Join ||
-        draft.withInputsOf(join).size() != armCount) {
+    const auto &view         = draft.view();
+    const gc_node_ref_t join = view.branchValueOf(brch);
+    const size_t armCount    = draft.armCountOf(brch);
+    const auto armResults    = view.armResultsOf(brch);
+    if (*arm >= armCount || join == camel::graph::kNoNode || !view.isBranchValue(join) ||
+        armResults.size() != armCount) {
         return false;
     }
-    const gc_node_ref_t result = draft.withInputsOf(join)[*arm];
+    const gc_node_ref_t result = armResults[*arm];
 
     auto found = branchArmNodes(transaction, brch, armCount);
     if (!found) {
@@ -1712,7 +1712,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
         // A JOIN still closes its BRCH and carries the condition and selected arm's effects.
         // A GATE that holds a place in a chain carries it. Neither is replaced by its value.
         if (const auto *h = draft.header(id);
-            h && (h->kind == GCNodeKind::Join || isSyncWaitingGate(transaction, id))) {
+            h && (draft.view().isBranchValue(id) || isSyncWaitingGate(transaction, id))) {
             continue;
         }
         const auto value = staticValueOf(transaction, id);

@@ -41,6 +41,7 @@
 #include "camel/runtime/effects.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "graph/graph_view.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
@@ -1449,9 +1450,8 @@ class CmlPrinter {
             return callee == nullptr || isEffectful(callee);
         }
         case camel::runtime::GCNodeKind::Join: {
-            const auto *body = graph_->nodeBodyAs<camel::runtime::GCJoinBody>(ref);
-            bool anyArm      = false;
-            for (const uint32_t arm : control_->armsOf(body->brch)) {
+            bool anyArm = false;
+            for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
             }
             if (!anyArm) {
@@ -1476,8 +1476,9 @@ class CmlPrinter {
     /// `JOIN` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
     /// so its text cannot be lifted into the expression that reads its value -- `nodeEffect` has
     /// already said the region has effects, and this says the node is the region.
-    static bool regionRunsWhereItStands(const camel::runtime::GCNode *node) {
-        return node != nullptr && (node->kind == camel::runtime::GCNodeKind::Join ||
+    bool regionRunsWhereItStands(gc_node_ref_t ref) const {
+        const camel::runtime::GCNode *node = graph_->node(ref);
+        return node != nullptr && (graph_->view().isBranchValue(ref) ||
                                    node->kind == camel::runtime::GCNodeKind::Loop);
     }
 
@@ -2543,22 +2544,22 @@ class CmlPrinter {
             return false;
         }
         const camel::runtime::GCNode *node = graph_->node(joinRef);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Join) {
+        if (node == nullptr || !graph_->view().isBranchValue(joinRef)) {
             return false;
         }
         const Type *joinType = node->dataType();
         if (joinType == nullptr || joinType->code() != TypeCode::Void) {
             return false;
         }
-        const auto *body = graph_->nodeBodyAs<camel::runtime::GCJoinBody>(joinRef);
-        if (body == nullptr || body->brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
+        if (brch == camel::runtime::kInvalidNodeRef) {
             return false;
         }
         // A `match` writes patterns on its branch; an `if` has none.
-        if (!graph_->withInputsOf(body->brch).empty()) {
+        if (!graph_->withInputsOf(brch).empty()) {
             return false;
         }
-        const auto arms = control_->armsOf(body->brch);
+        const auto arms = control_->armsOf(brch);
         if (arms.size() != 2) {
             return false;
         }
@@ -2608,18 +2609,18 @@ class CmlPrinter {
             joinRef = slots.front();
         }
         const camel::runtime::GCNode *node = graph_->node(joinRef);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Join) {
+        if (node == nullptr || !graph_->view().isBranchValue(joinRef)) {
             return camel::runtime::kInvalidNodeRef;
         }
         const Type *joinType = node->dataType();
         if (joinType == nullptr || joinType->code() == TypeCode::Void) {
             return camel::runtime::kInvalidNodeRef;
         }
-        const auto *body = graph_->nodeBodyAs<camel::runtime::GCJoinBody>(joinRef);
-        if (body == nullptr || body->brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
+        if (brch == camel::runtime::kInvalidNodeRef) {
             return camel::runtime::kInvalidNodeRef;
         }
-        for (const uint32_t arm : control_->armsOf(body->brch)) {
+        for (const uint32_t arm : control_->armsOf(brch)) {
             const camel::runtime::GCRegion *region = graph_->region(arm);
             if (region == nullptr || region->result == camel::runtime::kInvalidNodeRef) {
                 continue;
@@ -3003,7 +3004,7 @@ class CmlPrinter {
                 if (ref == tail) {
                     tailPrintedAsStatement = true;
                 }
-            } else if (users > 1 || (ref != tail && regionRunsWhereItStands(node))) {
+            } else if (users > 1 || (ref != tail && regionRunsWhereItStands(ref))) {
                 // A region whose arms or body have effects runs where the source wrote it, and its
                 // value has a name from there on. Left to the expression that reads the value, it
                 // would run where that expression runs: `linear/runtime/order_edges_regions.cml`
@@ -3096,8 +3097,7 @@ class CmlPrinter {
             // pins the statement form, and `consistency/unused_fallible/if_arms.cml` is the
             // program whose body lost three of its four `if` statements this way.
             if (region == camel::runtime::GCNodeKind::Loop ||
-                region == camel::runtime::GCNodeKind::Brch ||
-                region == camel::runtime::GCNodeKind::Join) {
+                graph_->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
                 // A region the block yields is the block's value, and nothing in the graph reads it
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
@@ -3463,19 +3463,19 @@ class CmlPrinter {
     // ---- branches ------------------------------------------------------------------------
 
     Expr branchExpression(gc_node_ref_t joinRef) {
-        const auto *body = graph_->nodeBodyAs<camel::runtime::GCJoinBody>(joinRef);
-        if (body->brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
+        if (brch == camel::runtime::kInvalidNodeRef) {
             fail(joinRef, "a join without the branch it joins");
         }
-        const auto arms = control_->armsOf(body->brch);
+        const auto arms = control_->armsOf(brch);
         if (arms.size() < 2) {
             fail(joinRef, "a branch with fewer than two arms");
         }
-        const auto selector = graph_->normInputsOf(body->brch);
+        const auto selector = graph_->normInputsOf(brch);
         if (selector.empty()) {
             fail(joinRef, "a branch without a selector");
         }
-        const auto patterns    = graph_->withInputsOf(body->brch);
+        const auto patterns    = graph_->withInputsOf(brch);
         const Type *joinType   = graph_->node(joinRef)->dataType();
         const bool isIf        = patterns.empty();
         const bool asStatement = branchAsStatement_;
