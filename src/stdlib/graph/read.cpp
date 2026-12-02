@@ -1256,9 +1256,7 @@ slot_t controlRegionsKernel(ArgsView &, ArgsView &norm, Context &) {
     const NodeView node = viewOf(handle, "graph.control_regions");
     std::vector<uint32_t> ids;
     const auto keepKind = [&](camel::runtime::GCRegionKind kind) {
-        return kind == camel::runtime::GCRegionKind::Arm ||
-               kind == camel::runtime::GCRegionKind::LoopCond ||
-               kind == camel::runtime::GCRegionKind::LoopBody;
+        return camel::runtime::isControlRegionKind(kind);
     };
     if (node.isDraft()) {
         const auto &draft = node.draft();
