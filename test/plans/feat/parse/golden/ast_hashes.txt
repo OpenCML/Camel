@@ -598,7 +598,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 d1484920607c6b07 ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
-b502999c220e05b5 ok src/stdlib/analysis.cml
+09bfc532e4e8dfe7 ok src/stdlib/analysis.cml
 f9492ebed40ea707 ok src/stdlib/array.cml
 5a5825a1965452d6 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
@@ -615,11 +615,11 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-3f6afb9acd9bdb03 ok src/stdlib/opt.cml
+bba90dfd85f7acdf ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
-ede160d4ddecebef ok src/stdlib/prelude.cml
+91a3e80eacd40296 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 692ab627c3592a87 ok src/stdlib/python.cml
@@ -2109,7 +2109,7 @@ b67b23475e86253f ok test/cases/compile/transforms/jvp_call_three_times_one_body.
 244c616cdae1a2cf ok test/cases/compile/transforms/jvp_effect.cml
 380b772b76bb0356 ok test/cases/compile/transforms/jvp_idx_take.cml
 30d214ac66a801e2 ok test/cases/compile/transforms/jvp_lifted.cml
-8bc0b8e7cfac78b1 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+15a61ba824d544a9 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
 cac6abaabb76f976 ok test/cases/compile/transforms/jvp_loop.cml
 068a4a2fd57e9d7a ok test/cases/compile/transforms/jvp_loop_array_state.cml
 e99260fb2c7b53d1 ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
@@ -2693,7 +2693,7 @@ daf7d0a1e45cda25 ok test/cases/consistency/narrowing/outside_arm.cml
 f7a9fc4493d23396 ok test/cases/consistency/narrowing/shadowed_not_narrowed.cml
 c769535d920d5c6c ok test/cases/consistency/narrowing/var_not_narrowed.cml
 15f518a55cb14d69 ok test/cases/consistency/new_values/append_new.cml
-701c02ab48f8a44c ok test/cases/consistency/new_values/container_held.cml
+dc4f6be06f971be2 ok test/cases/consistency/new_values/container_held.cml
 44730681cc693c8a ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
 1037d39dfc50c5c7 ok test/cases/consistency/new_values/dropped_if_arm.cml
 d815ab4f72bd8a5a ok test/cases/consistency/new_values/dropped_lambda_in_a_void_position.cml
@@ -3505,7 +3505,7 @@ e0c9341cf4dd6898 ok test/cases/modules/graph_pass/sharedvals.cml
 510291ea8993c997 ok test/cases/modules/graph_pass/typed_target.cml
 167f5101502eaaab no test/cases/modules/graph_pass/unparsable_pass.cml
 e6704f3f915eaf57 no test/cases/modules/graph_pass/unparsable_pass_lib.cml
-177556f81da9ce1b ok test/cases/modules/graph_pass/unused.cml
+88fa5a36a9555198 ok test/cases/modules/graph_pass/unused.cml
 c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 3f7311c80d527aab ok test/cases/modules/graph_pass/valuelib.cml
 78c57c20b14705d4 ok test/cases/modules/graph_pass/valuereader.cml
@@ -4867,7 +4867,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 4a9d2897bb837b01 ok test/cases/trans/cml_comprehension.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
-0641726b6e67df0a ok test/cases/trans/port_fill_metadata.cml
+44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
 145e14c220727b77 ok test/cases/trans/cml/arm_read.cml
@@ -5042,7 +5042,7 @@ c3ad4ae363689881 ok test/cases/transforms/split/split_loop_taped_rounds.cml
 6900c27f3e2d8f8a ok test/cases/transforms/split/split_loop_value_projected.cml
 e84f677c69837b7f ok test/cases/transforms/split/split_print.cml
 f29af9d61a5a43a1 ok test/cases/transforms/split/split_product_chain.cml
-03ef6edf98e5c48a ok test/cases/transforms/split/split_struct_field_read.cml
+51db77b182435fa0 ok test/cases/transforms/split/split_struct_field_read.cml
 d4a5fd5c2af9ae3c ok test/cases/transforms/split/split_struct_port.cml
 accb42695416a2f8 ok test/cases/transforms/split/split_tuple_member_read.cml
 3290717d309cd839 ok test/cases/transforms/split/split_two_nested_cuts.cml

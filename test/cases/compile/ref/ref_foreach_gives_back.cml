@@ -6,8 +6,8 @@
  * Read through `test::plan_refs` and `--gc-check foreign` in one pipeline, the two sides name the
  * same place and the same number:
  *
- *   PLAN_REF_ENTRIES main at 6 give value 1 x1 packed   the captured handle, packed by the closure
- *   PLAN_REF_MARKED main at 6 node 5 gives 3            the operator's position, three rows there
+ *   PLAN_REF_ENTRIES main at 4 give value 1 x1 packed   the captured handle, packed by the closure
+ *   PLAN_REF_MARKED main at 4 node 4 gives 3            the operator's position, three rows there
  *   FOREIGN_RESOURCES created=1 counted=1 released=1 live=0 disposed=0
  *
  * The last line is the judgement, and it is read **without `--gc-stress`**: under stress the

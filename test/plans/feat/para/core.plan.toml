@@ -694,12 +694,12 @@ const lines = out.split('\n')
 const first = lines.indexOf('82')
 assert(first >= 0, 'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
 // The plan, in the graph the two readers are in: the box a call made has two uses and one hold.
-const found = lines.filter(l => /^PLAN_REFS both at \d+ value \d+ kind \d+ copies 1 kept 0 uses 2$/.test(l))
+const found = lines.filter(l => /^PLAN_REFS both at \d+ value \d+ kind [A-Z]+ copies 1 kept 0 uses 2$/.test(l))
 assert(found.length >= 1, 'a value in `both` is made by a call and read twice: ' + (found.join(' | ') || 'none'))
 const box = [found.sort((a, b) => Number(a.match(/ at (\d+) /)[1]) - Number(b.match(/ at (\d+) /)[1]))[0]]
 const position = Number(box[0].match(/ at (\d+) /)[1])
 const value = Number(box[0].match(/ value (\d+) /)[1])
-const kind = box[0].match(/ kind (\d+) /)[1]
+const kind = box[0].match(/ kind ([A-Z]+) /)[1]
 // The hold is taken at the node that made the box: only there is an edge to every reader.
 const retains = lines.filter(l => l === 'PLAN_REF_ENTRIES both at ' + position + ' retain value ' + value + ' x1')
 assert(retains.length === 1, 'the hold is at the producing node\'s position: ' + (retains.join(' | ') || 'none') + ' of ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES both')).join(' | '))
