@@ -139,8 +139,21 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 expect_output_contains = ["name=SemanticDiag::NoMatchingFunction", "err_element_type.cml:2:18", "in a list comprehension whose elements have type 'string'"]
 
 [[tests]]
+name = "comprehension.each_empty_space"
+desc = "The condition of a repetition runs only for a round that exists: over an empty array, and over the array a filter left empty, a condition that divides by its element, takes the length of a string or reads an element of an array prints `[]` on the four back ends and does not run."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_empty_space.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[]\n[]\n[]\n[]\n[]\n[[3]]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "DivisionByZero", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
 name = "comprehension.shadowed"
-desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the built-in operator of the same spelling is not a candidate beside it -- they are two layers and the first layer that has the name answers (design principles 10.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension still means the built-in operators, whose lowering names the built-in group rather than the written name, so the two comprehensions print their arrays. This entry used to expect the opposite: exit 1 and an AmbiguousCall naming the module's `map` beside `:mark/map_arr`, which was the merged-layers defect in its observable shape."
+desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the library function of the same spelling is not a candidate beside it -- the first layer that has the name answers (design principles 10.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension is not a call of either, so the two comprehensions print their arrays."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/shadowed.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

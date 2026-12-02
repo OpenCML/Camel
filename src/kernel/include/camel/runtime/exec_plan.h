@@ -107,6 +107,17 @@ struct ExecLoop {
     uint32_t collectionCount = 0;     // s
     bool iterates            = false; // for, for ... while: one element a round
     bool hasCond             = false; // while, for ... while
+    /// The record of the test an EACH with a condition makes before its condition runs: the
+    /// repetition is over when the space has no round left, and then the condition must not run
+    /// (it would read a port nothing bound: the element of the round before, or none at all). It is
+    /// a copy of the repetition's record with no condition, so `loopTest` on it asks only whether the
+    /// rounds are spent; its one event is a `Test` at the repetition's first node, and the stop goes
+    /// to the repetition's own End. It is never a repetition on its own: a walk over the records
+    /// that looks for repetitions skips it.
+    bool guard               = false;
+    /// On a repetition that has one: the index of its guard record, which stands after every
+    /// repetition in the plan's records so the repetitions keep the indices they had.
+    uint32_t guardIndex      = UINT32_MAX;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
     /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
