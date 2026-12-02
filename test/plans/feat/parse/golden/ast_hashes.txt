@@ -4822,6 +4822,13 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
+1031426b8f1a2741 ok test/cases/probe/module-cache-order/main_ab.cml
+925101ed152f8c83 ok test/cases/probe/module-cache-order/main_ba.cml
+6bad32ca2eeedfc2 ok test/cases/probe/module-cache-order/main_ref_ab.cml
+0aa4c14cb4d4793b ok test/cases/probe/module-cache-order/main_ref_ba.cml
+7b676d2c067eec77 ok test/cases/probe/module-cache-order/order_a.cml
+dd4c4d9ae4ab0bf3 ok test/cases/probe/module-cache-order/order_b.cml
+8e616a6282dce7c2 ok test/cases/probe/module-cache-order/uses_b.cml
 d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml

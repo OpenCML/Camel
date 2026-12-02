@@ -1,0 +1,5 @@
+// A unit of its own: it imports nothing, so a program that imports it and another such unit is two
+// independent units, and the order they are built in is free to swap.
+export func a_value() => int {
+    return 11
+}

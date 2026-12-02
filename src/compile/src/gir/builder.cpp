@@ -89,9 +89,13 @@ void Builder::buildEntryCall() {
         // program as a whole (a translation pass that finds nothing to translate): it
         // shares the origin of `main`, also after passes have inlined `main` into it.
         if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-            const auto mainOrigin = sourceContext->debugMap().graphOrigin(entryGraph->graphId());
+            const auto mainOrigin = graphOriginOf(entryGraph);
             if (mainOrigin != camel::source::kInvalidOriginId) {
                 sourceContext->debugMap().registerGraphOrigin(rootGraph_->graphId(), mainOrigin);
+                sourceContext->debugMap().registerUnitGraphOrigin(
+                    unitIndexOf(rootGraph_),
+                    static_cast<std::uint32_t>(camel::runtime::toValue(rootGraph_->graphId())),
+                    mainOrigin);
                 // Also as the origin of the entry function: the entry graph is rewritten (and
                 // renamed) by passes, the question "where is main" outlives that. That question
                 // is about the program the context runs, so only building that program records
@@ -707,9 +711,8 @@ node_handle_t Builder::resolveNodeByRef(const std::string &name) {
             throw BuildAbortException();
         }
         auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-        auto origin        = (sourceContext && currGraph_)
-                                 ? sourceContext->debugMap().graphOrigin(currGraph_->graphId())
-                                 : camel::source::kInvalidOriginId;
+        auto origin        = (sourceContext && currGraph_) ? graphOriginOf(currGraph_)
+                                                           : camel::source::kInvalidOriginId;
         diags_->of(SemanticDiag::UnresolvedReference).atOrigin(origin).commit(name);
         throw BuildAbortException();
     }
@@ -1601,7 +1604,7 @@ void Builder::buildFuncBody(
     auto outerStaticValues = std::move(staticValueScopes_);
     staticValueScopes_.clear();
     try {
-        registerGraphOrigin(context_, graph, gct, "gir.func.graph");
+        registerGraphOrigin(context_, graph, gct, unitIndexOf(graph), "gir.func.graph");
         const auto withPorts = graph->view().withPorts();
         for (size_t i = 0; i < withPorts.size(); ++i) {
             node_handle_t port = graph->view().ref(withPorts[i]);
@@ -1771,8 +1774,7 @@ void Builder::buildFuncBody(
             }
         }
         if (!funcType->hasExitType()) {
-            inferredExitGraphs_.insert(
-                camel::runtime::toValue(graph->graphId())); // the body sets it from now on
+            inferredExitGraphs_.insert(unitGraphKeyOf(graph)); // the body sets it from now on
         }
         // The values of the instance's `constas` parameters: the body reads them as static
         // values, much as a `static for` reads its round's `n` (design principles 5.4). They
@@ -1793,7 +1795,7 @@ void Builder::buildFuncBody(
         // when the block is written without decorators.
         const bool dropped = droppedBodies_.contains(gct->at(1)) && !gct->at(1)->synced();
         if (dropped) {
-            droppedGraphs_.insert(camel::runtime::toValue(graph->graphId()));
+            droppedGraphs_.insert(unitGraphKeyOf(graph));
         }
         node_handle_t bodyResult = visitBodyNode(gct->at(1));
         setBodyResult(graph, dropped ? nullptr : bodyResult);
@@ -1805,7 +1807,7 @@ void Builder::buildFuncBody(
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
         }
         // A body declared `: void` drops the value of its last statement.
-        if (!inferredExitGraphs_.contains(camel::runtime::toValue(graph->graphId())) &&
+        if (!inferredExitGraphs_.contains(unitGraphKeyOf(graph)) &&
             isVoidGraphExitType(funcType->exitType())) {
             rejectDiscardedValue(bodyKeyOf(graph.get()));
         }
@@ -1864,7 +1866,12 @@ void Builder::buildFuncBody(
             measuredThroughOpenCallee_ = false;
         }
         if (recorder_) {
-            recorder_->functionBuilt(gct->origin(), name, graph->graphId(), funcType);
+            recorder_->functionBuilt(
+                gct->origin(),
+                name,
+                graph->graphId(),
+                unitIndexOf(graph),
+                funcType);
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         // Say which function was being compiled; the allocator does not know.

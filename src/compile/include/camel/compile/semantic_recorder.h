@@ -118,8 +118,13 @@ class SemanticRecorder {
     /// The body of the function at `func` was built into the graph `graph`; `type` is its
     /// type, complete once the compilation is (an inferred return type is filled in place).
     /// A generic function is reported once per instance.
-    virtual void
-    functionBuilt(origin_id_t func, const std::string &name, GraphId graph, FunctionType *type) = 0;
+    /// `unitIndex` names the unit whose graph this is: a compile per unit numbers each unit's
+    /// graphs from that unit's own counter, so `graph` alone does not say whose graph it is
+    /// (handoff section 6, step 2). The id a loaded program gives the graph is the unit's base plus
+    /// this id.
+    virtual void functionBuilt(
+        origin_id_t func, const std::string &name, GraphId graph, std::uint32_t unitIndex,
+        FunctionType *type) = 0;
 };
 
 } // namespace camel::compile
