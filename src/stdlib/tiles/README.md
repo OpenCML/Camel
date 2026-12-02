@@ -234,8 +234,10 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   nonempty computed output. `output_shapes` lists all leaves in aggregate order;
   the existing `output_shape` field is also present for a single leaf.
   `output_dtypes` distinguishes f32 tensor storage from f64 scalar storage.
-  Scalar f64 outputs must match the reference exactly; f32 outputs retain the
-  reported tolerance policy.
+  Each schedule lists its actual launches in `executed_implementations`. The
+  unfused reference uses the generated CUDA matmul. Discrete outputs and strict
+  floating-point outputs are compared bitwise. The report gives the number of
+  floating-point elements compared with a tolerance in `relaxed_elements`.
 - `regions<fn>()` reports the graph without CUDA: one entry per region the pass would
   cut, the boundaries it extracts, its transfers and why each node outside them is in
   none.
@@ -362,8 +364,12 @@ that are also returned. Multiple outputs execute as one graph, preserving shared
 work. Result reconstruction briefly excludes GC while assembling aggregates and
 uses the normal typed write barriers; no GC pointers survive in the CUDA cache.
 Plan validation checks topology, shapes, stage boundaries, launch dimensions,
-storage capacities and nonoverlapping lifetimes. Matmul uses masked 16x16 shared-memory tiles and explicit
-f32 FMA. Last-axis maximum uses a block-parallel implementation for widths of at
+storage capacities and nonoverlapping lifetimes. For contiguous rank-two f32
+matmul with nonzero dimensions, the default schedule can use full-precision
+cuBLAS GEMM. A `#strict` contraction or `tiles::compile safe_fp=true` uses
+the generated CUDA kernel, which accumulates f32 FMAs in increasing k order
+across masked 16×16 tiles. This kernel also runs when the optional cuBLAS
+library is unavailable. Last-axis maximum uses a block-parallel implementation for widths of at
 least 128. Extrema propagate any NaN to the canonical f32 `0x7fc00000` today and
 order negative zero below positive zero, matching the CPU result on the tested
 platforms. A NaN's payload and signalling bit are not part of the value, so no
