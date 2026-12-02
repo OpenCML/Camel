@@ -41,8 +41,8 @@ enum class LoweringClass {
     ExportedValue,
     PathWrite,
     VarArgument,
-    /// An arm of a value-position branch whose arm hands the JOIN a value of another type: the
-    /// JOIN has one slot and every arm hands it the same shape, so an arm whose value does not fit
+    /// An arm of a value-position branch whose arm hands the merge a value of another type: the
+    /// merge has one slot and every arm hands it the same shape, so an arm whose value does not fit
     /// that shape has no answer here. The graph built for it breaks its edge invariants, which is a
     /// defect of the compiler and not a report a reader can act on, so the shape is refused by name
     /// before the graph is written.

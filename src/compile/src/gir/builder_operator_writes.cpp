@@ -722,7 +722,7 @@ void Builder::noteLoopStateWrite(const std::string &name, node_handle_t value) {
     // The same record the cell path makes where the write stands (loopStateAssignmentOf above), for
     // a `var` the loop head carries as a value: the round's next state is the value just
     // written. The write itself can stand anywhere in the body -- a statement of the body's block,
-    // an arm of a branch inside it (where the JOIN is the value), or a loop body inside it (where
+    // an arm of a branch inside it (where the merge is the value), or a loop body inside it (where
     // that head's value is) -- and each of those hands the value to this head when it is done, so
     // every path that finishes a write calls this one. A name no head of this build carries is not
     // loop state: the environment holds no port for it and nothing is recorded.

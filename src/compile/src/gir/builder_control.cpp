@@ -448,7 +448,7 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
     return node;
 }
 
-/// The results of the arms a loop body ends in: the value itself, or, behind a JOIN (an `if` or a
+/// The results of the arms a loop body ends in: the value itself, or, behind a merge (an `if` or a
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
@@ -1014,7 +1014,7 @@ Builder::arm_ptr_t Builder::buildArm(
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
     // What this arm writes is its own until it ends: `SsaEnv` puts the value a branch was entered
-    // with back where the arm replaced it, so a sibling arm reads that value and the JOIN reads
+    // with back where the arm replaced it, so a sibling arm reads that value and the merge reads
     // what the arm recorded, not the binding.
     ssa_.beginArm();
     // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
@@ -1049,7 +1049,7 @@ Builder::arm_ptr_t Builder::buildArm(
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
         // The arm is over before its scope is left: what it wrote goes back into the bindings it
-        // replaced, and the JOIN reads the record it kept rather than the binding.
+        // replaced, and the merge reads the record it kept rather than the binding.
         ssa_.endArm();
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
@@ -2377,7 +2377,7 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // A `var` an arm writes as a value is carried by the branch's merge. The join carries one value
     // slot: what the branch brings out is one thing -- its own value when one is used, followed by
     // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
     // things are a tuple of them, the way a loop with several states hands its round on. An arm
@@ -2451,15 +2451,15 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // The SSA lowering hands each arm's value to the JOIN's single slot, and the graph it builds
+    // The SSA lowering hands each arm's value to the merge's single slot, and the graph it builds
     // carries the type the slot declares: an arm whose value does not fit that type builds a graph
     // that breaks its own edge invariants, which is a defect of the compiler and not a report a
     // reader can act on. The shape is a program a reader can write -- the default lowering builds
     // it -- so it is refused by name before the graph is written, at the branch's own place.
-    // The JOIN's type is settled from the arms, and every arm's value has to fit it: an arm that
+    //  merge's type is settled from the arms, and every arm's value has to fit it: an arm that
     // hands the slot a value of another type builds a graph that breaks its own edge invariants,
     // which is a defect of the compiler and not a report a reader can act on. The shape is one a
-    // program can write -- a statement-position `if` whose arms hand the JOIN values of different
+    // program can write -- a statement-position `if` whose arms hand the merge values of different
     // types, where the slot is declared from the arm that writes a `var` and the other arm hands
     // it a value of another type -- so it is refused by name before the graph is written.
     if (lowering_ == LoweringMode::Ssa && joinType != nullptr && !absentElse &&
@@ -2476,7 +2476,7 @@ node_handle_t Builder::buildBranch(
             throw BuildAbortException();
         }
     }
-    // The JOIN takes what each arm gives; each arm is the region it was built in, which the
+    // The merge takes what each arm gives; each arm is the region it was built in, which the
     // BRCH owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
     // What each arm gives, in arm order: the value the branch takes when that arm is taken.
@@ -2508,7 +2508,7 @@ node_handle_t Builder::buildBranch(
     // variable: a branch whose arms write two or more `var`s has no slot to merge them in and keeps
     // its cells. A `var` that escapes through a closure or a `var` argument keeps its cell too, and
     // so does a `var` parameter. A write inside a loop is carried state, the third of the places
-    // the rule names: this path sees a JOIN, never a LOOP.
+    // the rule names: this path sees a merge, never a LOOP.
     node_handle_t mergeVariable{};
     if (joinsNoValue && joinWithInputs.size() == armList.size() && !armList.empty()) {
         // For each distinct `var` the arms wrote: one entry per arm, holding the value that arm's
@@ -2533,12 +2533,12 @@ node_handle_t Builder::buildBranch(
                 }
                 CarriedArm &arm = perArm[variable][a];
                 // The last write of the arm, and the value it stored. A write written here stores
-                // its value in the operator's second operand; a JOIN stores nothing and hands out
-                // its arms' value, so the JOIN is the value itself. A branch built inside the arm
-                // is that second shape -- its JOIN has the BRCH as its only norm input -- and
+                // its value in the operator's second operand; a merge stores nothing and hands out
+                // its arms' value, so the merge is the value itself. A branch built inside the arm
+                // is that second shape -- its merge has the BRCH as its only norm input -- and
                 // reading the stored value as `operands[1]` found nothing, so the arm was taken for
                 // one that wrote nothing: the branch handed out the value the name had before it
-                // and the inner JOIN's value reached no reader (an arm written inside an arm
+                // and the inner merge's value reached no reader (an arm written inside an arm
                 // answered `0 -1 -1` where the program says `0 1 2`; design principles 3.5, a write
                 // inside a branch is the branch's result).
                 //
@@ -2554,7 +2554,7 @@ node_handle_t Builder::buildBranch(
                 const camel::runtime::GCNodeKind kind = nodeKindOf(writer);
                 // A version whose type is the `var`'s value type carries the value itself and not a
                 // cell of it -- a loop's carried state is handed out that way -- so it stands for
-                // the value the arm wrote, as the JOIN does.
+                // the value the arm wrote, as the merge does.
                 Type *writerType = nodeTypeOf(writer);
                 const bool writerIsTheValue =
                     kind == camel::runtime::GCNodeKind::Brch ||
@@ -2734,7 +2734,7 @@ node_handle_t Builder::buildBranch(
     // recorded here.
 
     // The branch is the user of the variables its arms used, and the writer of those they wrote;
-    // it begins at BRCH and is complete at JOIN, and the JOIN is the version of the variable an
+    // it begins at BRCH and is complete at merge, and the merge is the version of the variable an
     // arm wrote through its own value.
     attachRegionStatement(
         joinNode,
@@ -2792,11 +2792,11 @@ void Builder::attachRegionStatement(
     std::vector<node_handle_t> capturedWrites;
     mergeArmVariables(parts, node, capturedWrites);
     if (versionOf != nullptr) {
-        // The JOIN is this variable's version, not only the node its write was recorded through.
+        // The merge is this variable's version, not only the node its write was recorded through.
         // mergeArmVariables records the write through the callee path, which leaves the variable's
         // modifier alone, so a read written after the branch would still ask for the cell and take
         // the value the cell was made with (`[DBG-I] var=3 read=13 at-read-time=3` while
-        // `[DBG-H] var=3 recorded=4` says the JOIN was recorded). The JOIN carries the value now,
+        // `[DBG-H] var=3 recorded=4` says the merge was recorded). The merge carries the value now,
         // so it is the version, and what the read takes is what the branch gives.
         setModifier(versionOf, node);
         // The write is what marked this variable as escaping (requireMutableArgument: the first
@@ -2911,7 +2911,7 @@ void Builder::handCarriedStatesOut(
             noteLoopStateWrite(carried[j].name, value);
             ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
         } else {
-            // The loop is the cell's version, the way a branch's JOIN is the version of what its
+            // The loop is the cell's version, the way a branch's merge is the version of what its
             // arms wrote: what a read after the loop reads is the state the head hands out, and the
             // arm the loop is written in has to record the write as that arm's. Without the record
             // the arm's gather found no write of the cell at all -- the body's write is the loop's
@@ -3334,7 +3334,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     {
         // The names assigned by a statement of the body's block, in the order they are written; the
         // names assigned below it in a region this loop can hand the value back out of -- an arm of
-        // a statement branch (a JOIN) or a loop body (that head's value) -- in the order
+        // a statement branch (a merge) or a loop body (that head's value) -- in the order
         // they are first written there; and the names assigned in a region it cannot (a block of
         // its own, a closure's body, a static loop's), which are left to that region's own
         // lowering.
@@ -3488,7 +3488,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // write inside a block of the body is left to that block: the port is read where the
             // write stands, so a write the round may skip cannot be the state. A value has no cell
             // to fall back to, and the regions the scan lets such a name be used across (an arm,
-            // whose JOIN is the value, and a loop body, whose head is) are exactly the ones this
+            // whose merge is the value, and a loop body, whose head is) are exactly the ones this
             // scan hands over, so it is carried wherever one of them writes it.
             if (!asValue && (compoundWrites.contains(name) || !seenWrites.contains(name) ||
                              nestedWrites.contains(name))) {
@@ -5426,7 +5426,7 @@ void Builder::markLoopStateInPlace(
         return;
     }
     // The next value of each state, in state order, for each arm the body can end in: a body that
-    // ends in an `if` or `match` has one result per arm, behind the JOIN that forwards the one
+    // ends in an `if` or `match` has one result per arm, behind the merge that forwards the one
     // that ran, and only one arm runs, so a state each arm uses once is held once. One state
     // hands the append call back directly. Two or more return a tuple, a FILL whose With inputs
     // are the computed components and whose payload says which component each one fills; a
@@ -5553,7 +5553,7 @@ void Builder::markLoopStateInPlaceOne(
         appends.emplace_back(next, *owned);
     }
     // The count to compare against is the number of arms, not the number of values `stateValues`
-    // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
+    // names: the walk that list comes from adds the merge and the GATEs it passes to the arms' own
     // results, so a body that ends in an `if` compares against more values than a use per arm
     // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
     const size_t armCount = loopArmResultsOf(body->value).size();

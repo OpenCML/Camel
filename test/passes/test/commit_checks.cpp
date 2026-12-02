@@ -234,7 +234,7 @@ ConsoleWrite findPrint(const Program &program) {
             continue;
         }
         // The walk is over the nodes the face answers, so a place that is not a node -- a removed
-        // one, a draft's placeholder, a branch's JOIN -- is not visited: none of them writes.
+        // one, a draft's placeholder, a branch's merge -- is not visited: none of them writes.
         const camel::graph::GraphView &face = graph->view();
         for (const auto ref : face.nodes()) {
             if (writesTheConsole(face, ref)) {

@@ -12,23 +12,23 @@
  * The nodes are enumerated from the **graph** (`ref < nodeCount()`, a header at that ref) and never
  * from `view.nodes()`. A ref the view does not yield would make the comparison one empty set
  * against another, and the reading would be green in exactly the case it exists to catch: the face
- * refuses a JOIN (and a DREF, and a dead place), so a walk over `view.nodes()` never reaches the
+ * refuses a merge (and a DREF, and a dead place), so a walk over `view.nodes()` never reaches the
  * node whose ports are in question.
  *
  * For the same reason the pass counts the JOINs it compared and prints them whether they differ or
  * not: a program whose branch was folded away, or whose branch joins no value, has none, and a
  * comparison of two empty answers would be agreement about nothing. A plan pins `[VP] join ` so
  * that such a program cannot pass as a green reading -- that is how this case was red on its first
- * run (`joins=0` on a graph that keeps a BRCH with two arms but no JOIN).
+ * run (`joins=0` on a graph that keeps a BRCH with two arms but no merge).
  *
  *   [VP] graph=G join ref=R graph=N view=M
- *        one JOIN of graph G: how many ports each side answers for it. Printed always.
+ *        one merge of graph G: how many ports each side answers for it. Printed always.
  *   [VP] agree=1 graphs=N nodes=N ports=N joins=N joinports=N
  *        every node of every graph answers the same list on both sides, with the counts printed so
  *        a run that compared nothing cannot pass as agreement.
  *   [VP] graph=G ref=R graph=N view=M missing=norm#0,with#0,with#1
  *        one node that differed: how many ports each side answers and which ones the face does not,
- *        named by the group they sit in. A JOIN's list is `norm#0` (the BRCH it closes) and one
+ *        named by the group they sit in.  merge's list is `norm#0` (the BRCH it closes) and one
  *        `with#` per arm -- the values the arms hand out, which is what a cut has to carry.
  *
  *   [VW] agree=1 attrs=N perms=N wait=N users=N edges=E regions=R

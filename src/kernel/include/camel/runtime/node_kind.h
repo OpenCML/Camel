@@ -43,7 +43,7 @@ enum class GCNodeKind : uint8_t {
     Fill = 4,
     Accs = 5,
     Brch = 6,
-    // 7 was the JOIN node, merged into BRCH: a branch is one node that owns its arms and whose
+    // 7 was the merge node, merged into BRCH: a branch is one node that owns its arms and whose
     // value is the value of the arm taken. The number is not reused -- an encoded kind is a byte of
     // the graph's format -- and a graph that still holds it is the graph an older build wrote.
     Call = 8,

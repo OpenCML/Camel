@@ -110,10 +110,10 @@ void conditionalDataIsNotMandatory() {
         });
     const auto user = node(*owner, {a, join});
     draft.setNormInputs(user, std::span<const gc_node_ref_t>(&join, 1));
-    check(reduceControlDependencies(*owner) == 1, "completed JOIN was not an endpoint proof");
+    check(reduceControlDependencies(*owner) == 1, "completed merge was not an endpoint proof");
     check(
         draft.ctrlInputsOf(user).size() == 1 && draft.ctrlInputsOf(user).front() == a,
-        "an unselected JOIN arm was treated as mandatory");
+        "an unselected merge arm was treated as mandatory");
 }
 void dataBudget() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
@@ -230,8 +230,8 @@ void forwardingGateConsumers() {
             .payload    = joinedBytes,
             .normInputs = armValues,
         });
-    check(!bypassValueGate(*owner, conditional, budget), "arm-local wait moved to JOIN");
-    check(draft.ctrlInputsOf(join).empty(), "JOIN acquired an unconditional arm dependency");
+    check(!bypassValueGate(*owner, conditional, budget), "arm-local wait moved to the merge");
+    check(draft.ctrlInputsOf(join).empty(), "the merge acquired an unconditional arm dependency");
 
     const auto barrier = draft.addGateNode(nullptr);
     draft.setNormInputs(barrier, std::span(&value, 1));

@@ -1381,7 +1381,7 @@ class GraphDraft : public camel::graph::Graph {
     void removeUserRef(gc_node_ref_t id, gc_node_ref_t userId, DraftEdgeSlot slot);
     void appendUserRef(gc_node_ref_t id, gc_node_ref_t userId, DraftEdgeSlot slot);
     /// A node that reads a node of a control region (an arm, a loop part) is in that region, or in
-    /// one inside it: it cannot run before what it reads. A JOIN reads the results of its arms and
+    /// one inside it: it cannot run before what it reads. A merge reads the results of its arms and
     /// a LOOP those of its parts; they stay where the branch or the loop is. Only a value read
     /// moves a node (docs/design/effects/edges.cn.md 4.6): an order or a control edge says when
     /// the user runs, not what it reads, so it leaves the user where it was written.

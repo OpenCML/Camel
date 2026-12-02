@@ -11,7 +11,7 @@
  * else-if / else statement at the place of its BRCH, its arms the statements of their nodes:
  * in the form the front end gives (each arm a graph of its own, called by a FUNC node) the arm
  * graph is lowered into the function in place of the call; in the form std::cxx::inline leaves (the
- * arm's nodes between the BRCH and the JOIN) the range of the arm is.
+ * arm's nodes between the BRCH and its merge) the range of the arm is.
  *
  * A call of the function itself whose value is the function's value, with nothing after it, is
  * a jump back to the start: the body is a loop and the call assigns the parameters. Every
@@ -141,7 +141,7 @@ class FunctionEmitter {
     struct Frame {
         GCGraph *graph = nullptr;
         std::unordered_map<gc_node_ref_t, CppValue> values;
-        /// Nodes already lowered as part of something else (the arms of a branch, its JOIN).
+        /// Nodes already lowered as part of something else (the arms of a branch, its merge).
         std::unordered_set<gc_node_ref_t> consumed;
         /// A closure node's graph and the value of each capture, kept so that a call can spell
         /// the function value the way the parameter's function type does.

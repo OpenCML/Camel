@@ -520,7 +520,7 @@ Block FunctionEmitter::lowerSequenceBody(
             continue;
         }
         if (node->kind == GCNodeKind::Brch) {
-            // The branch is the sequence's last word when its JOIN gives the result and only
+            // The branch is the sequence's last word when its merge gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
             // The branch is in the order twice, where its arm is chosen and where the arms meet;
             // the merge is the last of the two.
@@ -1498,9 +1498,9 @@ bool FunctionEmitter::lowerBranch(
         frame.values[join] = CppValue{"", false};
     }
 
-    // The form std::cxx::inline leaves: an arm's nodes lie between the BRCH and the JOIN in the
+    // The form std::cxx::inline leaves: an arm's nodes lie between the BRCH and its merge in the
     // execution order, each arm as one piece starting at its entry (the node std::fvm jumps
-    // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the JOIN.
+    // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the merge.
     const auto brchAt = std::find(order.begin(), order.end(), brch);
     // The merge is the last position of the node in the order; the first is where it chooses.
     const auto joinAt = [&] {

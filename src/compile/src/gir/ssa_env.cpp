@@ -9,7 +9,7 @@ namespace camel::compile::gir {
 
 void SsaEnv::ArmWrites::record(decl_key_t decl, node_handle_t value) {
     // A second write of the same declaration in one arm replaces the first: what the arm ends with
-    // is what the JOIN carries, and the order is the order it first wrote it in.
+    // is what the merge carries, and the order is the order it first wrote it in.
     if (const auto [at, fresh] = values_.emplace(decl, value); !fresh) {
         at->second = value;
         return;
@@ -152,7 +152,7 @@ void SsaEnv::rebind(
             }
         }
         scope->map()[name] = value;
-        // A write inside an arm is what that branch's JOIN carries: the arm keeps that it ended the
+        // A write inside an arm is what that branch's merge carries: the arm keeps that it ended the
         // declaration at this value, and the join is where it goes on from.
         if (arm != nullptr) {
             arm->record(entry->key, value);

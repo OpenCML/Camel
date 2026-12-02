@@ -572,12 +572,12 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
     return false;
 }
 
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its JOIN).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
+/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
 ///
 /// Asked of the regions, which is where an arm says what is in it (docs/design/effects/edges.cn.md
 /// 5.2). This is not a reachability walk from every BRCH through the nodes its edges reach,
-/// stopped at the JOIN -- the only way into an arm such a walk has is the ctrl edge the builder
+/// stopped at the merge -- the only way into an arm such a walk has is the ctrl edge the builder
 /// draws from the BRCH to the arm's first node. That edge is a position the regions already carry,
 /// and the answer here decides something else: whether binding constants into a call may unroll a
 /// recursion (collectDirectFuncSpecializations). Reading it off the edge would mean that deleting

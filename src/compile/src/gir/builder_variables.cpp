@@ -246,13 +246,13 @@ node_handle_t Builder::readVariableThrough(node_handle_t variable, camel::core::
     // whole tie to the write -- it orders the read after it and it is what makes the write
     // execute (docs/design/effects/edges.cn.md 1, 5.6; docs/design-principles.cn.md 3.5). A
     // writer whose value holds no version of this variable -- a branch whose writes meet at a
-    // JOIN, an indirect call -- gives the cell and no version of its own: the read keeps the
+    // merge, an indirect call -- gives the cell and no version of its own: the read keeps the
     // cell as its data port and the write orders it, which a control input stands in for
     // (Builder::orderAfterLastWriter). Before any write the version is the cell :var/new made.
     node_handle_t version = valueVersionOf(variable);
     if (version != nullptr) {
         // A version that carries the variable's value rather than its cell -- a branch whose arms
-        // wrote it, so the JOIN is the write (design principles 3.5) --
+        // wrote it, so the merge is the write (design principles 3.5) --
         // is the read itself: there is nothing to take out of a cell, and `:var/get` would be an
         // operator on a node that holds no cell. The data edge from the write is the whole tie the
         // read needs, so it is the node the read stands for and the write's place orders whoever
@@ -262,7 +262,7 @@ node_handle_t Builder::readVariableThrough(node_handle_t variable, camel::core::
             // The version is a node of the region it was built in, and a read stands in one:
             // `recordWrite` keeps a read the write cannot be ordered against pending for the
             // region (`readRegion != exitRegion`, builder_expr.cpp), and a read cannot take a
-            // value out of a region it is not in for the same reason, one side later. The JOIN of
+            // value out of a region it is not in for the same reason, one side later. The merge of
             // a statement branch written in a loop body is a node of that arm, and a read after the
             // loop is not in it: an edge from there to here is the branch-arm invariant
             // (src/runtime/branch_arms.cpp), which the graph is refused for at encode. The read
@@ -531,7 +531,7 @@ void Builder::collapseNonEscapingVariableReads() {
                 continue;
             }
             // A write gives the cell of this version; what a read wants is the value written, and
-            // a write holds it as its second operand. A writer that is not one of those -- the JOIN
+            // a write holds it as its second operand. A writer that is not one of those -- the merge
             // a branch's writes meet at, say -- gives a cell and no value of its own, so that read
             // keeps its cell: the writer it takes its version from is still the one the design
             // names, and reading it is what the design says a read does.
@@ -645,7 +645,7 @@ void Builder::collapseNonEscapingVariableReads() {
                 continue;
             } else {
                 if (nodeKindOf(source) == camel::runtime::GCNodeKind::Brch) {
-                    // A branch's JOIN selects between the values its arms give. When it carries a
+                    // A branch's merge selects between the values its arms give. When it carries a
                     // value -- its type is the value's and not a cell's -- the read takes the join
                     // itself: that is the branch's result, which is what a write inside a branch is
                     // (`if c then { x = 1 }` merges 1 and the value from before the branch).
@@ -895,7 +895,7 @@ void Builder::dropCarriedVariableUnits() {
         // is never read out of the cell; a `var` write is a value, not an effect (design principles
         // 3.5, 3.1), so the store goes with the unit. What a store may still have is a *sequencing*
         // user -- the chain of the block it stood in, the GATE that handed the statement's value
-        // out, the JOIN or the LOOP that carried it -- and those are not readers: the erase hands
+        // out, the merge or the LOOP that carried it -- and those are not readers: the erase hands
         // the place on and splices the orderings over the node (docs/design/effects/edges.cn.md
         // 1.5, 5.3). The permission belongs to the draft interface and not to this builder
         // (the draft's `eraseUnreadNodes`): a node outside the set that still reads one of these,

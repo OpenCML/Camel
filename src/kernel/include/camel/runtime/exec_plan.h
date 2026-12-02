@@ -221,7 +221,7 @@ enum class ExecLoopEvent : uint8_t {
 class ExecPlan {
   public:
     /// The live nodes in the order they run (every node after its inputs; an arm of a branch is
-    /// one range between the BRCH and its JOIN).
+    /// one range between the BRCH and its merge).
     std::vector<gc_node_ref_t> topo;
     /// The nodes of `topo`, in the same order: what a back end that walks the nodes while it runs
     /// reads. Built when it is asked for and handed over by value, because a plan is a value and
@@ -239,7 +239,7 @@ class ExecPlan {
     /// (Program::graph): a version shared by several programs has callees that differ.
     std::vector<GraphId> directCallTargetIds;
     /// Per topo index: the FUNC node's value is the graph's result and nothing but forwarding
-    /// follows it (a tail call), or it feeds a tail JOIN through forwarding.
+    /// follows it (a tail call), or it feeds a tail merge through forwarding.
     std::vector<uint8_t> directCallTailEligible;
     std::vector<uint8_t> directCallFeedsTailBranch;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
@@ -267,11 +267,11 @@ class ExecPlan {
     size_t tailValueTopoIndex  = 0;
     bool tailValueIsBranch     = false;
     /// The tail value is the last thing the graph does but forwarding GATEs: a call that is the
-    /// tail value, or feeds a tail JOIN through forwarding, replaces the rest of the graph (a
+    /// tail value, or feeds a tail merge through forwarding, replaces the rest of the graph (a
     /// tail call). This is the one rule every back end uses.
     bool tailAnchorOk = false;
     /// The FUNC nodes in tail position (by node reference, sorted): the tail value itself and the
-    /// calls that feed a tail JOIN.
+    /// calls that feed a tail merge.
     std::vector<gc_node_ref_t> tailCalls;
     /// The nodes whose value is a branch's and that are in tail position: the tail value when it is
     /// one, and every one whose value it yields through forwarding GATEs.
@@ -345,9 +345,9 @@ class ExecPlan {
     // `1 + copies = giveBacks + kept`, where `kept` is 1 when the program itself keeps the value
     // (it is the graph's result): then the surviving reference is the caller's.
     //
-    // A node that only forwards a value (a JOIN hands on the arm's value, a GATE passes its input
+    // A node that only forwards a value (a merge hands on the arm's value, a GATE passes its input
     // through, a port hands on what it was given) produces nothing of its own: its uses are the
-    // uses of the values it carries, so the arm whose value the JOIN hands on is the one whose
+    // uses of the values it carries, so the arm whose value the merge hands on is the one whose
     // reference comes back, whichever arm runs.
     //
     // A node whose value is an object one of its operands already holds makes that value a *further
@@ -514,7 +514,7 @@ class ExecPlan {
     /// keyed by the node; this is that translation, filled once with the rows, so that all four
     /// back ends reach the count through the same one function. Filled for the kinds that have an
     /// instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    /// COPY, an ACCS and a JOIN -- and never for a port or a GATE: both only carry another node's
+    /// COPY, an ACCS and a merge -- and never for a port or a GATE: both only carry another node's
     /// slot, so a lookup that landed on one of them would apply a row at the wrong place.
     std::vector<uint32_t> refRowNodeBySlot;
     /// The node whose rows run where the instruction that writes `slot` runs; `kInvalidNodeRef`

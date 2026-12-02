@@ -501,7 +501,7 @@ void GraphDraft::appendInput(
     ASSERT(node(inputId) != nullptr, "Cannot append a missing input draft node.");
     const DraftEdgeSlot slot = edgeSlotOf(kind, role);
     // Value inputs are positional and may legitimately repeat, e.g. `(x, x)`, `[x, x]`, or
-    // `x + x`; `with` inputs carry ordered payloads for FILL/JOIN/CALL. The runtime graph must
+    // `x + x`; `with` inputs carry ordered payloads for FILL/merge/CALL. The runtime graph must
     // preserve that multiplicity instead of collapsing repeated edges into a set. Every other
     // kind states a dependency, each stated once: a control input, an order input, and a sync
     // edge (one statement is written directly before another, once).

@@ -42,7 +42,7 @@
  *   __gen_step__ (__gen_state__: (int,)) => (string, string..)?
  *       ACCS .0 of the state -> `:var/new` a `var int` pc cell
  *       LOOP while over the round state `((string, string..)?, int)`  -- answer, answered
- *       inside one round: the pc decides the arm (`eq_l` 0/1/2 -> BRCH + GATE + JOIN), each arm is
+ *       inside one round: the pc decides the arm (`eq_l` 0/1/2 -> BRCH + GATE + merge), each arm is
  *           the body's statements up to its `yield`, and ends by packing the next state
  *           (`FILL` the pair `(elem, rest)` -> `CAST` to `(elem, rest)?` -> `FILL` the round
  *           state -> `:op/assn_l`)
@@ -473,11 +473,11 @@ void Builder::buildGeneratorBody(
         arm_ptr_t bodyPart = buildArm(
             bodyGct,
             [&]() -> node_handle_t {
-                // The pc dispatch: `__eq__(pc, k)` -> BRCH -> GATE -> JOIN, nested -- the `else` of
+                // The pc dispatch: `__eq__(pc, k)` -> BRCH -> GATE -> merge, nested -- the `else` of
                 // the branch for `k` is the branch for `k + 1`, and the `else` of the last one is
                 // the arm that ends the pull. The branch is built by the ordinary branch builder
                 // with arms this machine built (`buildBranch`'s `arms` argument, the path the
-                // tagged forms take), so the BRCH/JOIN/GATE pair and the edges that tie a `var`
+                // tagged forms take), so the BRCH/GATE pair and the edges that tie a `var`
                 // written in an arm to the join are the ones the target was made by.
                 std::function<node_handle_t(size_t)> chain = [&](size_t k) -> node_handle_t {
                     const int64_t point  = static_cast<int64_t>(k);

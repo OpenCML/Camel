@@ -61,7 +61,7 @@
  * What a case pins is what the fact says.
  *
  * Every walk goes over the nodes the view calls nodes (`graph::GraphView::contains`), never over
- * the places of the graph's own numbering: a JOIN holds a place there, and the fact layer refuses
+ * the places of the graph's own numbering: a merge holds a place there, and the fact layer refuses
  * an anchor on one ("node N is not a node of its graph"), so counting those places made the pass
  * give up with an internal error on every program that carries a branch -- and a program it gave up
  * on is a program no reading covered.

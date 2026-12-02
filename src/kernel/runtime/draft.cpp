@@ -1105,7 +1105,7 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
         // `init` is often assembled from the current node through `makeInitFromNode`.
         // When we rebuild in place, its payload and adjacency spans may alias the same
         // tail block we are about to reinitialize. Snapshot them first so structured
-        // payloads such as JOIN/BRCH bodies survive in-place mutations.
+        // payloads such as merge/BRCH bodies survive in-place mutations.
         std::vector<std::byte> payloadCopy(init.payload.begin(), init.payload.end());
         std::vector<gc_node_ref_t> normInputsCopy(init.normInputs.begin(), init.normInputs.end());
         std::vector<gc_node_ref_t> withInputsCopy(init.withInputs.begin(), init.withInputs.end());
@@ -2411,7 +2411,7 @@ void GraphDraft::replaceValueStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t n
     // other port of it (`graph.h`, `regionIsVisibleFrom`). `pruneBranch` is where this was met --
     // folding a loop body written `do if true then s else 0` to `do s` hands the body's place to
     // the state port, the LOOP still reads its body's exit, and the exit the record named was the
-    // JOIN that went: commit refused the loop's one legitimate read as a read of a port of another
+    // merge that went: commit refused the loop's one legitimate read as a read of a port of another
     // region (17_graph_rewrite_api_contracts 4.1, docs/design/effects/edges.cn.md 5.7).
     for (uint32_t id = 1; id < regions_.size(); ++id) {
         replaceOne(regions_[id].result);
@@ -2671,10 +2671,10 @@ size_t GraphDraft::dissolveUnorderedGates() {
             //
             // Which node the place goes to, and why it is the effect and not the arm's tail:
             //
-            // 1. Place. The effect ran inside the arm, before the JOIN. Handing it the block's
-            //    result or `return` instead would move it after the JOIN, past code already ordered
-            //    against the JOIN -- that is not keeping the place, it is taking another one.
-            // 2. One rule, not two. `pruneBranch` already treats the JOIN's successors this way
+            // 1. Place. The effect ran inside the arm, before the merge. Handing it the block's
+            //    result or `return` instead would move it after the merge, past code already ordered
+            //    against the merge -- that is not keeping the place, it is taking another one.
+            // 2. One rule, not two. `pruneBranch` already treats the merge's successors this way
             //    (`handChainPlaceTo`): the code that stood after the branch follows the arm's tail.
             //    The same rule for the nodes that must survive inside the arm is what this does; a
             //    second rule is exactly the shape of the defect this fixes -- two paths, only one

@@ -1069,7 +1069,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         return kind == GCNodeKind::Data || kind == GCNodeKind::Port;
     };
 
-    // Where each executable node lives: its scope and its item there. BRCH and JOIN map to the
+    // Where each executable node lives: its scope and its item there. BRCH and its merge map to the
     // item of their region.
     struct Loc {
         int32_t scope = -1;
@@ -1093,8 +1093,8 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     };
 
     // The scope tree, read off the linear order exactly as the node-by-node evaluator walks
-    // it: an arm is the range from its entry to its tail, the JOIN follows the arms, and what
-    // lies between a BRCH and its JOIN outside every arm range never runs.
+    // it: an arm is the range from its entry to its tail, the merge follows the arms, and what
+    // lies between a BRCH and its merge outside every arm range never runs.
     std::function<void(int32_t, size_t, size_t)> parse = [&](int32_t scopeIdx,
                                                              size_t lo,
                                                              size_t hi) {
@@ -1118,11 +1118,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                     camel::execute::runtimeBranchOf(*graph, ref);
                 const gc_node_ref_t join = branch ? branch->value : kInvalidNodeRef;
                 if (join >= blocks || pos[join] == kNo) {
-                    throw PlanMismatch{"a BRCH has no reachable JOIN"};
+                    throw PlanMismatch{"a BRCH has no reachable merge"};
                 }
                 const size_t joinPos = pos[join];
                 if (joinPos <= i || joinPos >= hi) {
-                    throw PlanMismatch{"a JOIN lies outside the range of its BRCH"};
+                    throw PlanMismatch{"a merge lies outside the range of its BRCH"};
                 }
                 const auto branchIdx = static_cast<uint32_t>(plan.branches.size());
                 plan.branches.push_back(PlanBranch{.brch = ref, .join = join, .armScopes = {}});
@@ -1149,7 +1149,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                     const size_t entryPos = pos[entry];
                     const size_t tailPos  = pos[tail];
                     if (!(i < entryPos && entryPos <= tailPos && tailPos < joinPos)) {
-                        throw PlanMismatch{"a branch arm is not a range between BRCH and JOIN"};
+                        throw PlanMismatch{"a branch arm is not a range between the head and merge of a BRCH"};
                     }
                     const int32_t armScope = newScope(scopeIdx, itemIdx);
                     parse(armScope, entryPos, tailPos + 1);
@@ -1415,7 +1415,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 to   = parentOf(to);
             }
             if (from.item == to.item) {
-                continue; // inside one item: BRCH -> arm, arm -> JOIN, or two arms of one branch
+                continue; // inside one item: BRCH -> arm, arm -> merge, or two arms of one branch
             }
             if (from.item > to.item) {
                 throw PlanMismatch{"an edge runs against the linear order"};
@@ -3679,7 +3679,7 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
     const auto &arms = buildInfo->branchArms[brchRuntimeIndex];
     GUARD(!arms.empty(), "Taskflow BRCH region has no branch arms.");
     const gc_node_ref_t joinRef = arms.front().joinIndex;
-    GUARD(joinRef != kInvalidNodeRef, "Taskflow BRCH region has no JOIN.");
+    GUARD(joinRef != kInvalidNodeRef, "Taskflow BRCH region has no merge.");
 
     auto selector =
         flowLike

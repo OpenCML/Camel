@@ -370,7 +370,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
         // (docs/design/effects/edges.cn.md 5.2), so the piece is laid out as a whole here: whoever
-        // asks for the BRCH, for its JOIN or for a member of one of its arms gets all of it.
+        // asks for the BRCH, for its merge or for a member of one of its arms gets all of it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
             visit(piece);
@@ -419,7 +419,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         stack.push_back(index);
 
         // Schedulers run a taken arm as the range of its region and skip everything else between
-        // the BRCH and the JOIN, so each arm is laid out as one piece, one after the other, and
+        // the BRCH and its merge, so each arm is laid out as one piece, one after the other, and
         // what an arm reads from outside the branch comes before the BRCH: it runs whether the
         // arm is taken or not.
         if (const auto *node = graph->node(index);
@@ -827,7 +827,7 @@ collectRuntimeTailBranchArmValues(camel::runtime::GCGraph *graph, gc_node_ref_t 
                 continue;
             }
             // The arm does something after producing the value (an effect the forwarding
-            // GATEs wait on): a call there is not a tail call, and a JOIN there is not in
+            // GATEs wait on): a call there is not a tail call, and a merge there is not in
             // tail position.
             if (!runtimeArmEndsWithValue(graph, armRef, value)) {
                 continue;

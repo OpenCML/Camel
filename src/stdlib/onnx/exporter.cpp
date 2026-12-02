@@ -316,7 +316,7 @@ class Evaluator {
     /// Refuses a branch on a model-dependent condition whose arms yield functions (of type
     /// `functionType`, when known); eval() locates it at the branch.
     [[noreturn]] void refuseFunctionBranch(Activation &act, type::Type *functionType);
-    /// A branch on a model-dependent condition whose JOIN is tuple/struct-typed: the arms
+    /// A branch on a model-dependent condition whose merge is tuple/struct-typed: the arms
     /// yield aggregates, so the If gets one output per leaf value.
     Value evalSymbolicAggregateBranch(
         Activation &act, const std::string &condName, std::span<const gc_node_ref_t> arms);

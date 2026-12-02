@@ -1084,7 +1084,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::optional<std::pair<int64_t, int64_t>> intervalPairValuesOf(gc_node_ref_t ref) const;
 
     /// The payload of node `ref` as a `Body` (see the payload structs above). The node must
-    /// have one: every node of the kinds FUNC, CALL, ACCS, FILL, BRCH, JOIN, OPER and LOOP does.
+    /// have one: every node of the kinds FUNC, CALL, ACCS, FILL, BRCH, its merge, OPER and LOOP does.
     template <typename Body> const Body *nodeBodyAs(gc_node_ref_t ref) const {
         static_assert(
             std::is_trivially_copyable_v<Body>,

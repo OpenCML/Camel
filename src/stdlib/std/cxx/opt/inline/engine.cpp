@@ -109,7 +109,7 @@ uint64_t originKeyOf(
 }
 
 /// The function's own computation: the OPERs, the calls it makes and the structural nodes
-/// (BRCH/JOIN/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
+/// (BRCH/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
 /// bookkeeping an inline splice adds (a GATE per argument, the nodes of a function the
 /// splice copied in) are not counted. This is the measure of "how small is the function"
 /// (InlineRewriteConfig::smallSubgraphMaxComputeNodes) and what a message about a callee's size
@@ -1089,7 +1089,7 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                     if (!draft.alive(callNodeId)) {
                         continue;
                     }
-                    // A callee projected out of a branch JOIN stays in the branch's own graph: the
+                    // A callee projected out of a branch merge stays in the branch's own graph: the
                     // arms are regions of this graph, so the exporter evaluates the branch and
                     // calls an arm's closure inside its If. No rewrite across the branch is needed,
                     // and the sibling JOINs such a rewrite would add are not executable.
@@ -1455,7 +1455,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             }
         }
     }
-    // A JOIN that reads the call as the result of an arm is a user of another kind: the arms it
+    // A merge that reads the call as the result of an arm is a user of another kind: the arms it
     // reads from, by position.
     std::vector<std::pair<gc_node_ref_t, std::vector<size_t>>> joinArms;
     for (const auto &[user, missing] : callUsers) {
@@ -1495,10 +1495,10 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         const auto asArm =
             std::ranges::find(joinArms, user, &decltype(joinArms)::value_type::first);
         if (asArm != joinArms.end()) {
-            // The call was the tail of an arm of this JOIN. What the call ran after is code
+            // The call was the tail of an arm of this merge. What the call ran after is code
             // of that arm, and an arm is what its tail depends on: the wait belongs on the
-            // tail. Put on the JOIN itself, it left the argument's code (which the inlined
-            // body may not read at all) between the BRCH and the JOIN in no arm; the back
+            // tail. Put on the merge itself, it left the argument's code (which the inlined
+            // body may not read at all) between the BRCH and its merge in no arm; the back
             // ends lay such code out behind the last arm and enter it by accident or never.
             const gc_node_ref_t brch = user;
             for (size_t arm : asArm->second) {

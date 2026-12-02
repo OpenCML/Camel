@@ -89,7 +89,7 @@ void regionClosure(
         for (gc_node_ref_t input : isJoinLeaf ? joinInputs : dataInputsOf(graph, ref)) {
             // "the graph holds a place here" is `regionOf` answering a region: the face has no
             // separate record-or-not query, and its `regionOf` is the frozen graph's own
-            // `nodeRegion` for every place the graph holds (a JOIN and a placeholder included), so
+            // `nodeRegion` for every place the graph holds (a merge and a placeholder included), so
             // this is the same guard it was.
             if (input >= graph.nodeSlotCount() ||
                 graph.regionOf(input) == camel::graph::kNoRegion) {

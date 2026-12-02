@@ -178,8 +178,8 @@ size_t reduceControlDependencies(camel::runtime::GraphTransaction &transaction, 
     maxWork = std::min(maxWork, 8 * (slots + edges));
     // Epochs avoid clearing graph-sized scratch arrays for every target. Mandatory value inputs
     // seed the walk directly; the other control inputs seed only their parents, so a control edge
-    // cannot prove itself. JOIN arm values are alternatives, never mandatory predecessors: a walk
-    // may reach a completed JOIN/LOOP as its endpoint but cannot walk through it. The owner of these
+    // cannot prove itself. merge arm values are alternatives, never mandatory predecessors: a walk
+    // may reach a completed merge/LOOP as its endpoint but cannot walk through it. The owner of these
     // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
     //
     // The sweep runs twice, for two readings of the graph. The first is the value-path reduction the

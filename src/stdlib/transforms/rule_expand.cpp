@@ -862,7 +862,7 @@ gc_node_ref_t expandRuleRightSide(
         bool grew = true;
         while (grew) {
             grew = false;
-            // The places the view does not have -- a BRCH's JOIN, a draft's placeholder, a
+            // The places the view does not have -- a BRCH's merge, a draft's placeholder, a
             // tombstone -- are not operators, carry no type and name no operator record, so
             // `isCollapsibleProduct` answers false for every one of them and no pass of this fixed
             // point could mark one. So the walk reads the nodes of the view, and the set it can

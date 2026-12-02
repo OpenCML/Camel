@@ -1068,7 +1068,7 @@ class Builder {
     /// bound to the value in `nodeScope_`, an assignment rebinds the declaration
     /// (`ssaAssignmentOf`), and no cell is made, so nothing reads or writes one. The environment is
     /// one table -- a declaration is the unit, a region holds its declarations, and the
-    /// value each stands for now is that declaration's (`ssa_env.h`); a write, a branch's JOIN and
+    /// value each stands for now is that declaration's (`ssa_env.h`); a write, a branch's merge and
     /// a loop head's phi all go through it, and no other table of SSA values exists.
     SsaEnv ssa_;
     /// The body of the innermost region being built, innermost last: the function body, an arm's
@@ -1217,10 +1217,10 @@ class Builder {
     node_handle_t materializeCell(node_handle_t version);
     /// Binds `name` to `node` in the innermost scope that has the name (a write rebinds it).
     void rebindNode(const std::string &name, node_handle_t node);
-    /// The value a branch carries for a `var` its arms wrote: the cell, and the JOIN the branch's
+    /// The value a branch carries for a `var` its arms wrote: the cell, and the merge the branch's
     /// value is. A write inside an arm is the branch's result (design principles 3.5),
     /// so a read written after the branch takes that join and no `:var/get` is made.
-    /// It is recorded here rather than inferred from the JOIN's kind: a branch that carries a value
+    /// It is recorded here rather than inferred from the merge's kind: a branch that carries a value
     /// of its own is a join too, and it is no version of any variable. A later straight-line write
     /// of the same variable replaces it (recordWrite).
     std::unordered_map<node_handle_t, node_handle_t> carriedVersions_;
@@ -1329,7 +1329,7 @@ class Builder {
     /// The unit of a `var` whose write a branch carried as its own value (carriedVersions_) and
     /// that nothing reads any more: its stores, the `:var/new` cell and the value the cell was made
     /// with. Each node goes only when it has no user left of any kind -- the stores are read by the
-    /// JOIN that carried them and by each other through their order edges, the cell by its stores,
+    /// merge that carried them and by each other through their order edges, the cell by its stores,
     /// and the value the cell was made with by the cell -- so the walk repeats until nothing more
     /// loses its last user. A cell that is still shared (captured, a `var` parameter, handed to
     /// a call, still read) keeps its unit.
@@ -1401,7 +1401,7 @@ class Builder {
     /// A branch arm: a region of the graph that has the branch (docs/design/graph-store 3.3),
     /// built where it is written. What the arm changes of the order of the variables (the last
     /// writer of each, the operations that used it since) is kept apart while the arm is built,
-    /// and the branch takes it over once its JOIN is there (mergeArmVariables).
+    /// and the branch takes it over once its merge is there (mergeArmVariables).
     struct ArmBuild {
         DraftGraphBuilder *graph = nullptr;
         uint32_t region          = 0;
@@ -1416,7 +1416,7 @@ class Builder {
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
         /// The first node the draft had room for when the arm began.
         draft_node_ref_t firstNode = 0;
-        /// What the JOIN takes from the arm: its value, behind a GATE that waits for the
+        /// What the merge takes from the arm: its value, behind a GATE that waits for the
         /// arm's statements when it has any.
         node_handle_t output{};
         /// The value of the arm without that GATE.
@@ -1437,9 +1437,9 @@ class Builder {
         std::unordered_map<node_handle_t, Touched> touched;
         std::vector<node_handle_t> touchedOrder; // in the order they were first changed
         /// The `var` declarations the arm built as values, and the value each ended with, in the
-        /// order they were first written there: what the branch's JOIN carries (one per
+        /// order they were first written there: what the branch's merge carries (one per
         /// join). The record is the arm's, because the arm is the region that wrote them; its type
-        /// and the question the JOIN asks of it are the SSA environment's (`SsaEnv::ArmWrites`).
+        /// and the question the merge asks of it are the SSA environment's (`SsaEnv::ArmWrites`).
         SsaEnv::ArmWrites writes;
         /// The ports of the region (a loop's condition or body), in order: the element, then the
         /// values of the state.
@@ -1593,7 +1593,7 @@ class Builder {
                                                                                  : nullptr;
     }
     /// The record of what the innermost arm has written so far, if an arm is being built: a rebind
-    /// inside it is that arm's write, and its branch's JOIN is what reads the record.
+    /// inside it is that arm's write, and its branch's merge is what reads the record.
     SsaEnv::ArmWrites *armWritesHere() {
         ArmBuild *arm = armStack_.empty() ? nullptr : armStack_.back();
         return arm != nullptr ? &arm->writes : nullptr;
@@ -2864,7 +2864,7 @@ class Builder {
     std::optional<node_handle_t> modifierOf(node_handle_t node) const;
     void setModifier(node_handle_t input, node_handle_t modifier);
     // An operation writes `variable`: later reads and writers are ordered after it. The write is
-    // complete at `exit` (one node for a call; the JOIN of a branch). `throughCallee`: the write
+    // complete at `exit` (one node for a call; the merge of a branch). `throughCallee`: the write
     // is one a called function or a branch makes to a variable, which the summaries already
     // account for.
     void recordWrite(node_handle_t variable, node_handle_t exit, bool throughCallee);
@@ -3728,7 +3728,7 @@ class Builder {
         const arm_ptr_t &body, const arm_ptr_t &cond, const GCT::node_ptr_t &loop,
         std::vector<node_handle_t> &initial, std::vector<Type *> &stateTypes, size_t index,
         node_handle_t next);
-    /// The BRCH/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
+    /// The BRCH of a branch on `condNode`. The arms come from the CASE children of
     /// `gct`, or, when `arms` is given, are those arms in order (built by buildArm).
     /// No arm is added to those the program wrote (design principles 3.7).
     /// `valueless` (with `arms`): the branch is an `if` without `else`, whose join takes no
@@ -3786,7 +3786,7 @@ class Builder {
     void setArmResult(ArmBuild &arm, node_handle_t result);
     /// The arm enters the form `target` at its end (the `CAST` is part of the arm).
     void coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_ptr_t &origin);
-    /// Gives arm `arm` the tuple its JOIN carries when the branch carries several declarations: the
+    /// Gives arm `arm` the tuple its merge carries when the branch carries several declarations: the
     /// components in the join's order, filled in the arm's own region (the tuple is the arm's
     /// result, not a node of the branch's region).
     node_handle_t branchArmTuple(
@@ -3801,7 +3801,7 @@ class Builder {
     /// value, and its type never reaches the join. The read is made in the arm's own region.
     void readArmCellValue(const arm_ptr_t &arm);
     /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
-    /// After the JOIN is there: the variables the arms changed are changed by the branch.
+    /// After the merge is there: the variables the arms changed are changed by the branch.
     void mergeArmVariables(
         const std::vector<arm_ptr_t> &arms, node_handle_t joinNode,
         std::vector<node_handle_t> &written);
@@ -3811,7 +3811,7 @@ class Builder {
     /// is; the parts' callees become callees of the arm the statement is in; and the statement
     /// takes its one place in the block's chain, which enters `chainEntry` and continues from
     /// `chainExit`. `versionOf` is the variable whose version `node` becomes, when there is one (a
-    /// branch: what its JOIN joins).
+    /// branch: what its merge joins).
     void attachRegionStatement(
         node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
         node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf = nullptr);
@@ -3917,7 +3917,7 @@ class Builder {
     // ---- Conditions (design principles 3.8). `&&` and `||` are branches; a `T?` can
     // be compared with `null`; and where such a comparison is the condition (or an operand
     // `&&` joins in it), the name is a `T` in the arm that excludes null. Each is the
-    // BRCH/JOIN pair the equivalent `if` or `match` gives: nothing here adds a node kind. ----
+    // BRCH the equivalent `if` or `match` gives: nothing here adds a node kind. ----
     /// The branch of `a && b`, `a || b`, or of an `if` whose condition compares names with
     /// `null`. nullptr (nothing built) for any other branch, which visitBrchNode builds.
     node_handle_t visitConditionBrchNode(const GCT::node_ptr_t &gct);

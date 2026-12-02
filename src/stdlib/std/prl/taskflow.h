@@ -370,7 +370,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // node-by-node evaluator (and NodeVM) execute:
     //
     //   scope   the top level of a graph, or one arm of a branch
-    //   item    one executable node of a scope, or a whole BRCH..JOIN region (the BRCH picks
+    //   item    one executable node of a scope, or a whole BRCH..merge region (the BRCH picks
     //           an arm at run time and that arm's scope runs inside the item)
     //   chain   a maximal run of items between which no concurrency is possible; one task
     //
@@ -385,7 +385,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // FUNC in tail position: evaluated by the loop of evalGraph, not by a nested call.
         bool tailCall = false;
         // Comes after the tail value in the linear order (forwarding GATEs), or is the tail
-        // JOIN: skipped once a tail call has replaced the rest of the graph.
+        // merge: skipped once a tail call has replaced the rest of the graph.
         bool afterTail = false;
         // An operator of a module (not one of the built-in `:...` operators): it can run for
         // long or block, so the region is left after it and a waiting collector gets in. After
@@ -451,7 +451,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         MarkedOper,      // the scheduler runs the element calls itself (`:mark/...`)
         CallsGraphsOper, // the operator calls graphs: it owns the region around the call
         LinearOper,      // an operator whose function is a plain pointer: executePreparedOperator
-        LinearNode, // any other node kind the walk dispatches on (a JOIN, a GATE, a conversion)
+        LinearNode, // any other node kind the walk dispatches on (a merge, a GATE, a conversion)
         Brch,       // the walk selects an arm here
     };
     /// One topo index, prepared: what the walk does there and everything the call needs, read
@@ -504,7 +504,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
         // The FUNC nodes in tail position (sorted): the tail value itself, or a call whose
-        // result reaches the tail JOIN only through forwarding GATEs and nested JOINs, with
+        // result reaches the tail merge only through forwarding GATEs and nested merges, with
         // nothing of its arm running after it (the rule NodeVM and FastVM use).
         std::vector<camel::runtime::gc_node_ref_t> tailCalls;
         // Per node ref: where an operator reads its arguments. The function the operator resolves to

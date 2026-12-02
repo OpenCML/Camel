@@ -150,7 +150,7 @@ bool fitsConstantBudget(slot_t value, type::Type *type, size_t budget) {
     return camel::passes::opt::constantBytesOf(value, type, budget) < budget;
 }
 
-/// Static DATA, seen through GATEs or a JOIN whose arms all forward the same scalar bits.
+/// Static DATA, seen through GATEs or a merge whose arms all forward the same scalar bits.
 /// This proves a value, not permission to discard its producer: replaceNode retains ordering.
 /// A shared budget bounds gate walks; nested JOINs are not recursively expanded.
 std::optional<std::pair<slot_t, type::Type *>>
@@ -383,7 +383,7 @@ std::optional<std::vector<std::vector<gc_node_ref_t>>> branchArmNodes(
 
 /**
  * Replaces a branch whose arm is statically known by that arm's code: the other arms are removed,
- * the JOIN's users read the taken arm's result, and the taken arm runs after what the BRCH ran
+ * the merge's users read the taken arm's result, and the taken arm runs after what the BRCH ran
  * after. Returns false (and changes nothing) for shapes it does not handle.
  */
 /// The statements of one block are one chain (docs/design/effects/edges.cn.md 5.3), but they do not
@@ -530,7 +530,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         return false;
     }
     const auto &regions = *found;
-    // The arms' code must stay inside the branch: nothing but the JOIN may read it.
+    // The arms' code must stay inside the branch: nothing but the merge may read it.
     for (const auto &region : regions) {
         for (gc_node_ref_t n : region) {
             for (auto users :
@@ -924,8 +924,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
     }
 
-    // The JOIN's value users read the taken result. Its control users ran after the whole
-    // branch: they now wait for the result, for what the JOIN itself waited on, and for what the
+    //  merge's value users read the taken result. Its control users ran after the whole
+    // branch: they now wait for the result, for what the merge itself waited on, and for what the
     // BRCH waited on (the result may come from outside the arm, so waiting on it alone could cut
     // them off from earlier effects).
     std::vector<gc_node_ref_t> joinCtrlUsers;
@@ -955,8 +955,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // (design principles 3.3, 9.7). What takes the branch's place in the value is a `GATE` reading
     // `v` whose sync predecessor is that node, rather than `v` itself, so the node keeps the use
     // that says it runs; an order edge it was left with would only order, and a branch folded away
-    // may leave it with none at all (3.3 as amended). The reads counted are the JOIN's own: an arm
-    // written as a name (`then a`) is read through the JOIN's `with` port, and the branch, the JOIN
+    // may leave it with none at all (3.3 as amended). The reads counted are the merge's own: an arm
+    // written as a name (`then a`) is read through the merge's `with` port, and the branch, the merge
     // and the arms that go away read nothing that this removal has to keep.
     const auto goingAway = [&](gc_node_ref_t n) { return n == join || n == brch || removed(n); };
     const gc_node_ref_t stood = keepThroughValue(transaction, join, result, goingAway);
@@ -1110,7 +1110,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
         // An arm's code is what its value reads, and an arm whose code is one value read from
         // outside (an arm written as a name: `if c then a else 0`) has no node of its own in the
-        // region at all: the JOIN reads it through the with-port of that arm.
+        // region at all: the merge reads it through the with-port of that arm.
         const auto joinValues = draft.view().armResultsOf(brch);
         for (size_t i = 0; i < regions.size() && i < joinValues.size(); ++i) {
             if (i != *arm) {
@@ -1780,7 +1780,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     // constants that are written in place.
     std::map<std::tuple<type::Type *, slot_t, std::vector<uint64_t>>, gc_node_ref_t> constants;
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-        // A JOIN still closes its BRCH and carries the condition and selected arm's effects.
+        // A merge still closes its BRCH and carries the condition and selected arm's effects.
         // A GATE that holds a place in a chain carries it. Neither is replaced by its value.
         if (const auto *h = draft.header(id);
             h && (draft.view().isBranchValue(id) || isSyncWaitingGate(transaction, id))) {

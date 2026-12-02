@@ -6,11 +6,11 @@
  * (docs/technical/17_graph_rewrite_api_contracts.md, section 4.1).
  *
  * Every back end runs a branch the same way: the execution order (ExecPlan::topo) lays out,
- * between a BRCH and its JOIN, one range per arm, the BRCH jumps to the range of the arm it
- * selects and the end of the range jumps to the JOIN. The nodes of an arm are those of its Arm
+ * between a BRCH and its merge, one range per arm, the BRCH jumps to the range of the arm it
+ * selects and the end of the range jumps to the merge. The nodes of an arm are those of its Arm
  * region. That is an execution of the graph when the regions say what runs when: a node reads
  * only nodes that run whenever it runs (those of its own region or of the regions around it;
- * the JOIN also reads the results of its arms), and every node that waits on the BRCH is in an
+ * the merge also reads the results of its arms), and every node that waits on the BRCH is in an
  * arm. A rewrite that breaks this leaves a graph that still looks well formed and silently
  * computes something else (code of an arm that is not taken runs, an effect or a value of the
  * taken arm is skipped). This file turns that into an error at the commit that produced the

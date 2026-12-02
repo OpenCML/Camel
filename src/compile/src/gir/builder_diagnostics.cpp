@@ -520,13 +520,13 @@ void Builder::layRegionWriteEdges() {
     //     through ordinary edges and derive nothing (design principles 9.7).
     //
     // What the GATE is *for* is the half no edge could carry: the value a region hands out is read
-    // by its owner (the JOIN's `with` input, the LOOP's), so a write hung on that value is live
+    // by its owner (the merge's `with` input, the LOOP's), so a write hung on that value is live
     // exactly when the owner is -- and a write inside an arm or a loop body is now live because the
     // arm or the body hands its value out through a GATE that reads it.
     //
     // The exit is `GCRegion::result` for a region, and the graph's own `exit`/`output`/`return`
     // node for the body (region 0 has no result: `setRegionResult` takes only ids above 0). A
-    // region whose GATE cannot be reached -- no result, no owner that reads it, no JOIN to wait on
+    // region whose GATE cannot be reached -- no result, no owner that reads it, no merge to wait on
     // it -- is left as it is rather than given a dead GATE: an unreachable GATE would be a write
     // carried by nothing, which is worse than the reading it replaces because it looks like a
     // carrier.
@@ -647,7 +647,7 @@ void Builder::layRegionWriteEdges() {
                 return false;
             };
             // Whether the value the region hands out is the one its reader takes. An arm is read
-            // by the JOIN that closes its branch, and the JOIN takes the arm's `with` slot: a
+            // by the merge that closes its branch, and the merge takes the arm's `with` slot: a
             // branch whose arms write one `var` puts the value that write stored in that slot
             // instead of the arm's own result (`Builder::buildBranch`, the carried write), and then
             // the arm's exit -- the statement the arm ends with, or the GATE the block hands its
@@ -692,18 +692,18 @@ void Builder::layRegionWriteEdges() {
                 }
                 const auto ref = static_cast<runtime::gc_node_ref_t>(id);
                 // A branch written as a statement is a statement of the region it is written in,
-                // and it joins that region's chain as the JOIN that closes it: the BRCH stands
+                // and it joins that region's chain as the merge that closes it: the BRCH stands
                 // outside its arms, so an edge from it would cross the branch's cut (the branch-arm
-                // invariant refuses that), while the JOIN is a node of the region and runs once the
+                // invariant refuses that), while the merge is a node of the region and runs once the
                 // arm that is taken is done -- which is what orders the statements after the branch
                 // behind it (`region_roots.branch_statement_kinds`: the box an arm writes must hold
                 // its value by the time the next statement reads it).
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Brch) {
-                    // A branch that joins no value: the JOIN that closes it has no value type, so
+                    // A branch that joins no value: the merge that closes it has no value type, so
                     // the branch is a statement of the region it is written in (design principles
-                    // 3.1, 3.7). A branch whose JOIN joins a value nobody reads is not this shape
-                    // (`region_roots.branch_value_dropped`), which is why the test is on the JOIN.
+                    // 3.1, 3.7). A branch whose merge joins a value nobody reads is not this shape
+                    // (`region_roots.branch_value_dropped`), which is why the test is on the merge.
                     if (isVoidGraphExitType(nodeTypeOf(draft.ref(ref)))) {
                         statement = ref;
                     }
@@ -777,9 +777,9 @@ void Builder::layRegionWriteEdges() {
                 if (header == nullptr) {
                     return false;
                 }
-                // The JOIN and not the BRCH, for the reason the collection above names: the BRCH
+                // The merge and not the BRCH, for the reason the collection above names: the BRCH
                 // stands outside its arms and an edge that names it crosses the branch's cut, while
-                // the JOIN is a node of the region the branch is written in and runs once the arm
+                // the merge is a node of the region the branch is written in and runs once the arm
                 // that is taken is done.
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (header->kind == runtime::GCNodeKind::Brch) {
@@ -831,7 +831,7 @@ void Builder::layRegionWriteEdges() {
             // execution walk refuses a region whose result nothing the exit depends on reads, and a
             // write hanging off an unreachable GATE would be exactly the silent effect the promise
             // is about. So the value the region hands out is re-pointed at the GATE -- the owner's
-            // input where the owner reads it (the JOIN's `with`, the LOOP's), and the JOIN's place
+            // input where the owner reads it (the merge's `with`, the LOOP's), and the merge's place
             // in its block's chain where it does not (a branch written as a statement joins no
             // value). A region whose GATE can be made reachable neither way is left as it was.
             const auto gateOf =
@@ -843,14 +843,14 @@ void Builder::layRegionWriteEdges() {
                 }
                 // The value the region hands out is not always the node the region's own exit
                 // names. A branch carries a `var` its arms write as the branch's value:
-                // the arm `then sync { x = 3; x = 4; println(1); println(2) }` hands the JOIN the
+                // the arm `then sync { x = 3; x = 4; println(1); println(2) }` hands the merge the
                 // value the write stored, while its own exit is the `sync` block's GATE over the
                 // block's tail
-                // -- the second `println`, whose type is `void`. The JOIN then reads the write's
+                // -- the second `println`, whose type is `void`. The merge then reads the write's
                 // value and never the arm's exit, so the arm's statements would be hung on a node
                 // nothing reads (`test/cases/linear/runtime/order_edges_regions.cml`: the two
                 // prints did not run and the graph lost them). What the region hands out is what
-                // its reader takes from it -- for an arm, the JOIN's `with` slot of that arm -- and
+                // its reader takes from it -- for an arm, the merge's `with` slot of that arm -- and
                 // the GATE below forwards that value with the region's writes beside it, which is
                 // the very node the reader was reading.
                 runtime::gc_node_ref_t owner  = runtime::kInvalidNodeRef;
@@ -878,7 +878,7 @@ void Builder::layRegionWriteEdges() {
                                        reads(draft.withInputsOf(reader), given);
                     if (!readerReadsGiven && join != runtime::kInvalidNodeRef &&
                         draft.region(region).kind == runtime::GCRegionKind::Arm) {
-                        // The arm's own slot: the arm reads nothing here, the JOIN does.
+                        // The arm's own slot: the arm reads nothing here, the merge does.
                         const uint32_t index = draft.region(region).index;
                         const auto joined    = draft.normInputsOf(join);
                         const auto slots     = joined.empty() ? joined : joined.subspan(1);
@@ -936,11 +936,11 @@ void Builder::layRegionWriteEdges() {
                 }
                 // Who reads what the region hands out. For an arm, the region's `owner` is the BRCH
                 // -- the node whose running is the arm's running -- while the value the arm hands
-                // out is read by the JOIN the branch closes, as that JOIN's `with` input: an arm's
+                // out is read by the merge the branch closes, as that merge's `with` input: an arm's
                 // value is nobody's norm input and the BRCH's inputs are the condition. A GATE hung
                 // on the BRCH would therefore be read by nothing, and the arm's writes would be
-                // laid on a carrier that never runs; the reader asked here is the JOIN, which is
-                // the "the JOIN's `with`" this function's own rule names. The region's value is
+                // laid on a carrier that never runs; the reader asked here is the merge, which is
+                // the "the merge's `with`" this function's own rule names. The region's value is
                 // re-pointed at the GATE in that input, so the arm runs -- and its writes run --
                 // exactly when the value it hands out is read.
                 //
@@ -979,14 +979,14 @@ void Builder::layRegionWriteEdges() {
                     draft.setWithInputs(reader, readerWith);
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
-                    // re-point and the GATE takes the JOIN's place in the block's chain instead:
-                    // the JOIN's old sync predecessor becomes the GATE's, and the JOIN waits on the
-                    // GATE. That is one order edge on a JOIN that joins no value, which carries no
+                    // re-point and the GATE takes the merge's place in the block's chain instead:
+                    // the merge's old sync predecessor becomes the GATE's, and the merge waits on the
+                    // GATE. That is one order edge on a merge that joins no value, which carries no
                     // type and is legal there. This is the `match` arm of
-                    // `test/cases/opt/e9/rc23_seed429_sync_arm.cml`, whose JOIN joins no value at
+                    // `test/cases/opt/e9/rc23_seed429_sync_arm.cml`, whose merge joins no value at
                     // all.
                     //
-                    // Legal only when the JOIN is in the GATE's own region: a sync edge that joins
+                    // Legal only when the merge is in the GATE's own region: a sync edge that joins
                     // two blocks is what the commit refuses ("sync edge 28 -> 5 joins two blocks:
                     // 28 is in the block of region 2 and 5 in region 0"). A region whose exit
                     // nothing of its own reads is then left as it is, like any other unreachable
@@ -1976,7 +1976,7 @@ void Builder::reportUnusedFallibleValues() {
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
             // sync edge, and the old control edge still carries it where one is left.
             const bool ordered = !draft.ctrlUsersOf(id).empty() || !draft.syncUsersOf(id).empty();
-            // The arms of a JOIN that joins nothing that actually give a value: the written arm
+            // The arms of a merge that joins nothing that actually give a value: the written arm
             // of an `if` without `else` and the `null` the empty arm hands over are two WITH
             // inputs, so the number of inputs says nothing -- the `null` placeholder is a void
             // value no arm could have written and no error can be lost in it.
@@ -1997,7 +1997,7 @@ void Builder::reportUnusedFallibleValues() {
                 // An `if` without `else`: the join takes nothing, so what an arm gives is
                 // dropped where the arm ends. A branch with two arms is answered where its arms
                 // end instead (`ExitInUnusedBranch`, `unused_arm_exit`): both arms hand a value to
-                // a JOIN that joins nothing, and the JOIN is a statement of the region when a
+                // a merge that joins nothing, and the merge is a statement of the region when a
                 // write reaches the exit, so `ordered` alone does not tell the two shapes apart.
                 for (draft_node_ref_t armId : armValues) {
                     node_handle_t value = draft.ref(armId);

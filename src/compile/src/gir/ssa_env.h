@@ -64,7 +64,7 @@ class SsaEnv {
         /// innermost head and a write after the loop finds the enclosing one. This is which head
         /// carries the declaration, not what it holds: it stays put while the value moves.
         node_handle_t port = nullptr;
-        /// The name the region declares for it, which is the name a JOIN hands on, and the key of
+        /// The name the region declares for it, which is the name a merge hands on, and the key of
         /// the binding that holds its value.
         std::string name;
         /// The GCT node the declaration was written as. Null for a port, which is the region's own
@@ -78,7 +78,7 @@ class SsaEnv {
 
     /// The writes one arm of a branch made, as the arm ended: the declaration each wrote and the
     /// value it ended with, in the order they were first written. The arm owns this record -- an
-    /// arm is a region, and this is what the region wrote -- and the JOIN is what reads it.
+    /// arm is a region, and this is what the region wrote -- and the merge is what reads it.
     class ArmWrites {
       public:
         void record(decl_key_t decl, node_handle_t value);
@@ -92,7 +92,7 @@ class SsaEnv {
         std::vector<decl_key_t> order_;
     };
 
-    /// What a branch's JOIN carries: the declarations its arms wrote, the type every arm hands each
+    /// What a branch's merge carries: the declarations its arms wrote, the type every arm hands each
     /// of them in, and the value each arm hands it -- the value the declaration had before the
     /// branch for an arm that wrote nothing -- in the join's order. One declaration is the common
     /// case and reaches the join as one value; two or more reach it as a tuple of one value slot,
@@ -146,7 +146,7 @@ class SsaEnv {
     void endBranch();
     /// An arm begins: the value a declaration has now is the value the arm reads, and every write
     /// the arm makes is undone when it ends. An arm is a region, and what it does to a name that
-    /// outlives it is the JOIN's business, not the next arm's: a sibling arm reads the value the
+    /// outlives it is the merge's business, not the next arm's: a sibling arm reads the value the
     /// branch was entered with, not the one the arm before it left.
     void beginArm();
     void endArm();
@@ -186,7 +186,7 @@ class SsaEnv {
     /// scope the reads are resolved in, and the same lifetime.
     std::map<node_scope_ptr_t, Region> regions_;
     /// Every declaration ever made in this build, by its key. The entries live in `regions_`; this
-    /// is how a declaration is found without knowing which name or region it came from (the JOIN
+    /// is how a declaration is found without knowing which name or region it came from (the merge
     /// asks that of the declaration it carries).
     std::unordered_map<decl_key_t, Entry *> decls_;
     /// The value each declaration had where the outermost open branch was entered, taken as its

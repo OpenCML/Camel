@@ -58,8 +58,8 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 
 - **TaskflowExecSchedPass**（`builtin/passes/sched/parallel/taskflow/`）：
   - 将 GIR 转为 **Taskflow** 的 DAG，每个节点或一组节点对应一个 Task。
-  - **buildExitTask / buildDataTask / buildPortTask / buildCopyTask / buildFillTask / buildAccsTask / buildFuncTask / buildCallTask / buildOperTask** 等为不同 NodeType 建任务。
-  - **buildBranchJoinRegion** 处理 BRCH/JOIN；**connectDependencies** 按图边建立任务依赖。
+  - 按节点种类建任务：**buildDataTask / buildPortTask / buildShapedTask / buildFuncTask / buildCallTask / buildOperTask**（`std/prl/taskflow.cpp`）。
+  - **buildRuntimeBranchJoinRegion** 为一个 BRCH 建任务：选臂任务选出一条臂、把它写进该分支的选择槽并执行这条臂，合并任务取被选臂的值；任务依赖按图边与执行计划建立。
   - 通过线程池执行，实现「显式依赖、隐式并行」。
 
 #### 4.3.1 Task granularity (粒度规则)

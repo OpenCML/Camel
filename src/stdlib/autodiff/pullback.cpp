@@ -1788,9 +1788,9 @@ const std::unordered_map<std::string, std::vector<GCGraph *>> &Engine::implBodie
     // beyond the atom: the kernel is the primitive operator there, and keeps its rule. Expanding
     // such a call would expand the body's own call again.
     // The body is read through its view: the nodes it has (`nodes()`, which skips the places that
-    // are not nodes -- a JOIN, a placeholder, a tombstone), the kind of each, and the operator it
+    // are not nodes -- a merge, a placeholder, a tombstone), the kind of each, and the operator it
     // names. Every question here is one the view answers, and the places it skips cannot be an
-    // OPER node (a JOIN is a merge point, a tombstone is not a node), so the set of nodes this
+    // OPER node (a merge is a merge point, a tombstone is not a node), so the set of nodes this
     // predicate can answer for is the same one the numbering walk asked about.
     const auto callsItsKernel = [](const camel::graph::GraphView &body, const std::string &uri) {
         for (const camel::graph::NodeRef id : body.nodes()) {
@@ -2050,7 +2050,7 @@ void ForwardRewrite::redirectAnchors(gc_node_ref_t node, gc_node_ref_t value) {
     }
     // Control users (e.g. a later BRCH that must run after the values its arms capture) now wait
     // for the value, which itself waits for the call.
-    // (Only the edges: the branch structure, e.g. BRCH -> JOIN, still names the JOIN itself.)
+    // (Only the edges: the branch structure, e.g. BRCH -> merge, still names the merge itself.)
     for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(node))) {
         draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, node, value);
     }
@@ -2993,7 +2993,7 @@ void ForwardRewrite::rewriteClosureCall(
     const PullbackPlan &plan = engine_.planForClosure(graph);
 
     // The call being replaced belongs to the region being rewritten; every node that replaces it
-    // must stay in that region (an arm's call must not end up between the BRCH and its JOIN).
+    // must stay in that region (an arm's call must not end up between the BRCH and its merge).
     const uint32_t savedInsert = draft().insertRegion();
     if (part_ != 0) {
         draft().setInsertRegion(part_);
@@ -3215,7 +3215,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             }
         }
     }
-    // The JOIN may have been given new arm values by the rewrites.
+    // The merge may have been given new arm values by the rewrites.
     const std::vector<gc_node_ref_t> armValues = copyOf(draft().view().armResultsOf(join));
     std::vector<gc_node_ref_t> shared;
     for (size_t i = 0; i < regions.size(); ++i) {
@@ -3244,7 +3244,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         }
         if (value == kInvalidNodeRef) {
             // The optimizer may hoist an arm's value out of the arm (a constant arm becomes a
-            // DATA node in the body), leaving the region without a result. The value the JOIN is
+            // DATA node in the body), leaving the region without a result. The value the merge is
             // passed is the arm's value all the same.
             value = i < armValues.size() ? armValues[i] : kInvalidNodeRef;
             if (value != kInvalidNodeRef && !draft().alive(value)) {

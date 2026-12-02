@@ -866,7 +866,7 @@ bool valueMadeHere(
 /// as "already done" is the misreading `laterUsersAreOrderedAfter` exists for. No other reader is
 /// a fact the edges cannot take away, so nothing here asks about order.
 ///
-/// "Reads it" counts the nodes that *carry* the value as well as the value itself: a JOIN hands on
+/// "Reads it" counts the nodes that *carry* the value as well as the value itself: a merge hands on
 /// the arm's value, a GATE passes its input through, a port hands on what it was given
 /// (Builder-level facts: `carried` in planValueUses, `forwardsItsValue`).
 /// A carrier's reader is therefore not yet a reader of the value, and the walk follows them until
@@ -992,7 +992,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
             noteSuccessor(edge.pred, edge.user);
         }
     }
-    // Who carries a value: the value's own node and every node that only hands it on (a JOIN, a
+    // Who carries a value: the value's own node and every node that only hands it on (a merge, a
     // GATE, a port, `:enum/field`, an element read outside an array). A value's readers are read
     // off the carriers one step further out, which is what `nothingElseReadsIt` walks. Built once,
     // in one pass over the carriers the uses walk already found.
@@ -1150,13 +1150,13 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
     planRefRows(graph, plan, valueUses);
 }
 
-/// A node that only carries a value on: a JOIN hands on the value of the arm that ran, a GATE
+/// A node that only carries a value on: a merge hands on the value of the arm that ran, a GATE
 /// passes its input through, a port hands on what it was given (an exit port, its input's value),
 /// and an operator whose result is a value an operand already holds -- `:enum/field` hands on the
 /// field it read out of the variant -- hands on that operand's value. It produces nothing of its
 /// own, so a reference to what it "holds" is a reference to the value behind it.
 ///
-/// The three graph kinds are the fact themselves (a program cannot name a JOIN, a GATE or a port),
+/// The three graph kinds are the fact themselves (a program cannot name a merge, a GATE or a port),
 /// and the operator is asked for its declaration (`OperatorTable::handsOnOperandValue`):
 /// one list of the names, not a second one beside the operator table's, so the two cannot say
 /// different things.
@@ -1188,11 +1188,11 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
 /// its own (a view that shares the block, or a copy for an array of references), so the plan counts
 /// it as a producer's, as it counts any operator's output.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
-    // The three carriers a graph is built with, not operators: a JOIN hands on the arm's value, a
+    // The three carriers a graph is built with, not operators: a merge hands on the arm's value, a
     // GATE passes its input through and a port hands on what it was given. Their node kind is the
     // fact -- there is no operator record for one, because a program cannot name one.
     //
-    // The view folds a JOIN into the kind of the BRCH it merges (`graph_view.h`: one kind for a
+    // The view folds a merge into the kind of the BRCH it merges (`graph_view.h`: one kind for a
     // branch and its merge point) and answers "not a node of this graph" for it, because a
     // merge point takes no place of the numbering's own. So the two are told apart by
     // `isBranchValue`: the node that carries the branch's value hands one on.
@@ -1443,7 +1443,7 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 /// The uses of every value, and route 4's "position of the last use" column.
 ///
 /// The rule is written out in the header; what this function adds is the one thing the edges have
-/// to be walked for: a JOIN's uses belong to the arms' values, because the JOIN hands on one of
+/// to be walked for: a merge's uses belong to the arms' values, because the merge hands on one of
 /// them, and only that arm's value is the one whose reference comes back.
 ///
 /// It is called from planStorageReuse, so that the last use
@@ -1466,7 +1466,7 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
 
     // The values each node carries: `{its own}` for a producer, the union of its inputs for a node
-    // that only carries a value on (a JOIN, a GATE, a port). A constant carries nothing: the
+    // that only carries a value on (a merge, a GATE, a port). A constant carries nothing: the
     // program holds it, and the graph neither takes nor gives it. A region's exit GATE carries only
     // what its **first** input carries: the normal inputs after it are the writes it waits on, and
     // `dataPredecessorsReadAsValues` says why that is not a use.
@@ -1787,7 +1787,7 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue; // a node the plan does not run
         }
         // The values the table carries: `{its own}` for a producer, the union of its inputs for a
-        // carrier (a JOIN, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value can
+        // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value can
         // still be a counted handle that is a further holder of what it handed on
         // (`takesTheReferenceForItsValue`): `carried` says whose *uses* these are, and that is the
         // array for an element read, but the read holds the box too and the plan is where that
@@ -1999,7 +1999,7 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // has a destination slot where the node form has the node. The entry is the node whose rows run
     // where the instruction that writes `slot` runs, so it is filled for the kinds that have an
     // instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    // COPY, an ACCS and a JOIN -- and not for a port or a GATE: both only carry another node's slot
+    // COPY, an ACCS and a merge -- and not for a port or a GATE: both only carry another node's slot
     // (the bytecode compile gives a GATE its producer's pc and compiles a PORT into nothing), so a
     // lookup that found one of them would apply a row at the wrong place. Built once with the rows,
     // and only for the positions that have one, so the run pays one array read on the operator's
@@ -2428,7 +2428,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
                                                 plan->topo,
                                                 plan->tailValueTopoIndex);
 
-    // A call whose result reaches the tail JOIN only through forwarding GATEs and nested JOINs
+    // A call whose result reaches the tail merge only through forwarding GATEs and nested merges
     // is still in tail position.
     const std::vector<gc_node_ref_t> tailBranchArmValues =
         anchorOk && plan->tailValueIsBranch

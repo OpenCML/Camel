@@ -87,7 +87,7 @@ bool opensRegion(GCT::NodeKind kind) {
 }
 
 /// What a region does with a `var` that is read and written from outside it: an arm hands the value
-/// to the branch's JOIN, a loop body hands it to the loop head's port, and
+/// to the branch's merge, a loop body hands it to the loop head's port, and
 /// every other region -- a closure's body, a block of its own, a static loop's body, a loop's
 /// condition -- has nowhere to put it, so a name used across one of those keeps its cell.
 /// `Arm` is this region's old name: a branch whose value is used takes the same carrying rule as a
@@ -97,7 +97,7 @@ enum class SsaRegion : uint8_t { Other, Arm, LoopBody };
 
 /// One region the walk below is inside: the depth of the body it holds, what it can carry, and the
 /// node that opened it. The node kind is what a refusal names, and it is kept apart from what the
-/// region can carry: an arm carries what the JOIN takes from it, which for a branch whose value is
+/// region can carry: an arm carries what the merge takes from it, which for a branch whose value is
 /// used is the branch's own value and the names its arms wrote together, and a `var` read in it
 /// that the branch does not bring out is still refused as an arm -- naming it a captured `var`
 /// sends the reader to the closures, where there is nothing to find.
@@ -131,7 +131,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
     std::unordered_map<const GCT::Node *, SsaAnswer> eligible;
     std::unordered_map<const GCT::Node *, size_t> declaredIn;
     // The regions the walk is inside, outermost first: the chain between a declaration and a use is
-    // what says whether the value can be carried (a branch's JOIN or a loop head).
+    // what says whether the value can be carried (a branch's merge or a loop head).
     std::vector<OpenRegion> regions;
     std::vector<std::unordered_map<std::string, const GCT::Node *>> scopes(1);
     const auto lookup = [&](const std::string &name) -> const GCT::Node * {
@@ -160,7 +160,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
         }
     };
     // The branch is a region of the walk, and an arm body belongs to its arm, only on the SSA path:
-    // there a `var` written in an arm is carried by the branch's JOIN, which is what the arm class
+    // there a `var` written in an arm is carried by the branch's merge, which is what the arm class
     // is. The cell lowering makes its own decision about a `var` here and keeps the walk it has
     // always had, so this reading of the regions does not reach it.
     const bool armRegions = lowering_ == LoweringMode::Ssa;
@@ -172,7 +172,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
         SsaAnswer &answer = eligible[decl];
         if (declaredIn[decl] != depth) {
             // Across a region the value has to be carried into it. The regions that carry one are
-            // the arm of a statement branch, whose JOIN carries it, and a loop body,
+            // the arm of a statement branch, whose merge carries it, and a loop body,
             // whose head carries it; every region between the declaration and the use
             // has to be one of those, one inside the other, and nothing else. A closure body, a
             // block of its own, a static loop's body and a loop's condition have nowhere to put the
@@ -273,7 +273,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             // so every write in an arm would keep its cell. The block is walked as part of the arm
             // (`armBody`), and its statements are statements of the arm.
             // A branch is a region of the walk on the SSA path, where the arms of a statement
-            // branch are the depth whose writes the JOIN carries.
+            // branch are the depth whose writes the merge carries.
             //
             // An `EXEC` the lowering introduced is not a block the program wrote: it holds the
             // operands of a composite literal (`{ a: f(), b: g() }`, `(x, y)`) or the names of a

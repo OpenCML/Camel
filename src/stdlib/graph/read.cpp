@@ -342,7 +342,7 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The node the graph hands its value out of: the node a graph returns, a port for a function that
-/// returns a parameter, the `JOIN` a body's branches end at. A graph that hands nothing out has no
+/// returns a parameter, the `merge` a body's branches end at. A graph that hands nothing out has no
 /// node to put anything in the place of, so there is nothing to read there: that is a fault where
 /// `exit` is written (a step that fails where it is written produces a fault, and the block
 /// boundary of an `edit` turns it into an error value), not a null a caller has to remember to

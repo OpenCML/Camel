@@ -2375,7 +2375,7 @@ bool buildTransposeMember(
             // The join carries whichever arm's cotangent came back, so its value type is the
             // cotangent of the value it joins -- read from the source node. A join created as
             // `float` and then fed one `f32` arm and one `f32` arm breaks the graph's own edge
-            // invariant ("arm 0 yields a f32, the JOIN is a float"), which is a graph the run
+            // invariant ("arm 0 yields a f32, the merge is a float"), which is a graph the run
             // cannot carry.
             //
             // The branch's own norm input is the condition this arm was chosen by, and it is
@@ -2971,7 +2971,7 @@ bool buildTransposeMember(
                 // cotangent of the value it joins -- read from the source node, which is the value
                 // both arms are cotangents of. A join created as `float` and then fed one `f32` arm
                 // and one `f32` arm breaks the graph's own edge invariant ("arm 0 yields a f32, the
-                // JOIN is a float"), which is a graph the run cannot carry.
+                // merge is a float"), which is a graph the run cannot carry.
                 Type *const joinType = cotangentTypeOf(ref);
                 if (joinType == nullptr) {
                     refuse(TransposeRefusalCause::Join);

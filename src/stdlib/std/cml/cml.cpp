@@ -1471,7 +1471,7 @@ class CmlPrinter {
     }
 
     /// Whether this node is a control region the printed text runs as a whole where it stands: the
-    /// `JOIN` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
+    /// `merge` that spells an `if`/`match`, and the `LOOP`. A region's effects happen when it runs,
     /// so its text cannot be lifted into the expression that reads its value -- `nodeEffect` has
     /// already said the region has effects, and this says the node is the region.
     bool regionRunsWhereItStands(gc_node_ref_t ref) const {
@@ -2531,7 +2531,7 @@ class CmlPrinter {
         return text;
     }
 
-    /// Whether the value this JOIN yields is an `if` with no `else`: an arm written and an empty
+    /// Whether the value this merge yields is an `if` with no `else`: an arm written and an empty
     /// second arm, over a `void` join. Such an `if` has no value (design principles 3.7) and can
     /// only stand as a statement, so a region that ends in one says `if ... then ...` and never
     /// `return if ... then ...`: the front end answers that with `IfWithoutElseAsValue`
@@ -2570,12 +2570,12 @@ class CmlPrinter {
                  graph_->node(second->result)->dataType()->code() == TypeCode::Void));
     }
 
-    /// The cell this JOIN hands a version of, when one of its arms hands on the value the cell was
+    /// The cell this merge hands a version of, when one of its arms hands on the value the cell was
     /// *created* with (`cellOfValue_`). Such a branch had no value of its own in the source: an arm
     /// that answers "the value this `var` was made with" and wrote nothing has no spelling as an
     /// arm value (a name there is a `:var/get`, and the literal is a second `DATA`), so the source
     /// wrote the branch as a statement and read the cell after it, and the builder's version
-    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a JOIN
+    /// mapping is what carries that read into the arms. `kInvalidNodeRef` otherwise, and for a merge
     /// whose type is `void` (`ifWithoutElse` already says what that one is).
     ///
     /// Printing such a branch as a value is what made `arm_read` red on
@@ -2681,7 +2681,7 @@ class CmlPrinter {
     /// value, in a graph that has one to hand on. Nothing in the graph reads the tail's value (the
     /// exit gate carries it), which is why a reader count cannot tell this apart from a value
     /// nobody wants; printing it in the statement form drops what the block answers.
-    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose JOIN is the
+    /// `opt/effects/fold_keeps_inner_fault.cml` is the case: the body is one `if` whose merge is the
     /// exit, and the printed function answered nothing at all.
     bool handsBlockValue(
         gc_node_ref_t ref, gc_node_ref_t tail, const camel::runtime::GCNode *node) const {
@@ -3087,7 +3087,7 @@ class CmlPrinter {
             // 5 vertices and 0 regions on the right, and the round trip stopped being an
             // isomorphism. The rule is the graph's own: a region in the graph is printed.
             const camel::runtime::GCNodeKind region = node->kind;
-            // An `if` statement arrives here as a JOIN and not as a BRCH: `processNode` returns on
+            // An `if` statement arrives here as a merge and not as a BRCH: `processNode` returns on
             // the BRCH at the top of this function, and the branch is written by
             // `expression(join)`. Naming only `Loop` and `Brch` therefore dropped a statement `if`
             // whose value nothing reads -- arms and all -- and the printed program was accepted,
@@ -3100,13 +3100,13 @@ class CmlPrinter {
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
                 // writes it where a value stands (`return <region>`, or the block's tail):
-                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its JOIN's value is
+                // `opt/effects/fold_keeps_inner_fault.cml`'s body is one `if`, its merge's value is
                 // what the function answers, and the printed function had no value at all.
                 if (handsBlockValue(ref, tail, node)) {
                     return;
                 }
                 // The statement form the source writes: `loop ... do ...` / `if ... then ...`.
-                // The JOIN is written here and only here: it is the branch's merge point, and
+                // The merge is written here and only here: it is the branch's merge point, and
                 // `expression(join)` is what spells `if ... then ...` -- the BRCH never reaches
                 // this function (it returns at the top) and so writes nothing of the statement.
                 branchAsStatement_     = true;
