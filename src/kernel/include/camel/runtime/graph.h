@@ -69,6 +69,7 @@
 #include <span>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -1610,7 +1611,7 @@ class GCGraphManager {
   private:
     friend class Program;
     void rebuildGcRoots();
-    static void freeGraph(GCGraph *graph);
+    void freeGraph(GCGraph *graph);
     static void freeProgram(Program *program);
     void
     freeDead(const std::vector<Program *> &deadPrograms, const std::vector<GCGraph *> &deadGraphs);
@@ -1621,6 +1622,10 @@ class GCGraphManager {
     /// Graphs a rewrite encoded and did not bind yet (noteUnbound): the sweep leaves them alone
     /// until the pass settles, then they are freed unless a program holds them.
     std::unordered_set<GCGraph *> unbound_;
+    /// The identity each graph was bound under (noteGraph): the memory of a block that was never
+    /// built carries none, and the facts store keys its line of versions by it, so freeing such a
+    /// block tells the store this identity.
+    std::unordered_map<const GCGraph *, GraphId> boundIds_;
     const Program *current_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
     camel::facts::Store *factsStore_ = nullptr;

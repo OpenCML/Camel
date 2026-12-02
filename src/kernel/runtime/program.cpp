@@ -93,9 +93,18 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
     // dispatches through a vtable that was never written (a segmentation fault after the
     // out-of-memory diagnostic, which is the error the run was reporting).
     if (!isValid(graph->id())) {
+        // A block that was never built has no destructor to announce its end, and the facts store
+        // was told about it when it was bound (`noteGraph`): the announcement a built graph makes
+        // in `~GCGraph` is made here for it, or the store keeps a record naming freed memory and
+        // reads it when it goes (`Store::~Store`).
+        // The identity it was bound under is what the store keyed its line by (`boundIds_`).
+        const auto bound = boundIds_.find(graph);
+        camel::facts::forgetGraph(graph, bound != boundIds_.end() ? toValue(bound->second) : 0);
+        boundIds_.erase(graph);
         mm::graphSpace().free(graph);
         return;
     }
+    boundIds_.erase(graph);
     delete graph->debug_;
     graph->releaseNodeChunks();
     graph->~GCGraph();
@@ -128,6 +137,7 @@ const Program *makeProgram(
 
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
+    boundIds_[graph] = id;
     graphs_.insert(graph);
     unbound_.erase(graph);
     // The context's store is told about every graph it will be asked about, here rather than by
@@ -141,6 +151,7 @@ void GCGraphManager::forget(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
     graphs_.erase(graph);
     unbound_.erase(graph);
+    boundIds_.erase(graph);
     // The graph leaves the books without being destructed, so its own announcement (~GCGraph)
     // never comes: it is made here.
     camel::facts::forgetGraph(graph, isValid(id) ? toValue(id) : 0);
