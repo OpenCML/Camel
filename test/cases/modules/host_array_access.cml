@@ -1,0 +1,21 @@
+import { device_array } from test_support
+import { reshape, shape } from tensor
+import { encode } from json
+
+func twice(x: int) => int { return x * 2 }
+
+func main(mode: int) sync {
+    let xs = device_array()
+    println(shape(xs))
+    println(len(xs))
+    if mode == 1 then println(xs[0])
+    if mode == 2 then println(xs->map<twice>)
+    if mode == 3 then println(xs)
+    if mode == 4 then println(encode((17, xs)))
+    if mode == 5 then {
+        let matrix = xs->reshape<[1, 2]>
+        println(len(shape(matrix)))
+        println(shape(matrix[0]))
+    }
+    return 0
+}

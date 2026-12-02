@@ -538,6 +538,7 @@ slot_t trampolineBytecode(slot_t *slots, void *ctx, size_t pc) {
             result = s->get<slot_t>(static_cast<size_t>(indexIdx));
         } else if (srcType == TypeCode::Array) {
             Array *a = frame->get<Array *>(srcIdx);
+            a->requireHostElements("index");
             GUARD(
                 static_cast<size_t>(indexIdx) < a->size(),
                 "Array access index out of range in JIT trampoline.");

@@ -838,7 +838,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
     uint16_t next      = 1;
     const size_t count = norm.get<Array *>(argument)->size();
     for (size_t i = 0; i < count; ++i) {
-        RuleObject *rule = norm.get<Array *>(argument)->get<RuleObject *>(i);
+        RuleObject *rule = norm.arrayValue(argument)->get<RuleObject *>(i);
         if (rule->ruleId() != 0) {
             const uint64_t ruleId = rule->ruleId();
             if (base == nullptr) {
@@ -865,7 +865,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
                     // failed instantiation quiet, and `why_not` is where the reason is read.
                     continue;
                 }
-                RuleObject *current = norm.get<Array *>(argument)->get<RuleObject *>(i);
+                RuleObject *current = norm.arrayValue(argument)->get<RuleObject *>(i);
                 for (const camel::runtime::Rule &compiled :
                      instanceRules(ctx, *current, *entry, index)) {
                     out.push_back(compiled);
@@ -2787,8 +2787,9 @@ class RefEvaluator {
             TensorSample sample;
             sample.dtype = array->dtype();
             sample.shape.assign(array->shape(), array->shape() + array->rank());
-            const auto *bytes = array->dataAs<uint8_t>();
             if (array->byteSize() != 0) {
+                array->requireHostElements("rewrite reference");
+                const auto *bytes = array->dataAs<uint8_t>();
                 sample.bytes.assign(bytes, bytes + array->byteSize());
             }
             return RefValue::ofTensor(tensorOfSample(sample));
@@ -3841,6 +3842,7 @@ Sample resultOf(slot_t slot, const Type *type) {
         tensor->dtype     = array->dtype();
         tensor->shape.assign(array->shape(), array->shape() + array->rank());
         if (array->byteSize() != 0) {
+            array->requireHostElements("rewrite result");
             const auto *bytes = array->dataAs<uint8_t>();
             tensor->bytes.assign(bytes, bytes + array->byteSize());
         }
@@ -4764,7 +4766,7 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
     const size_t count = norm.get<Array *>(0)->size();
     for (size_t index = 0; index < count; ++index) {
         // The array moves when a function runs: it is read again each time.
-        RuleObject *made = norm.get<Array *>(0)->get<RuleObject *>(index);
+        RuleObject *made = norm.arrayValue(0)->get<RuleObject *>(index);
         if (made->ruleId() != 0) {
             // A generic rule has no two sides of its own: it is checked once per instance its
             // condition admits over the types the operator groups registered. The index is not

@@ -8,11 +8,13 @@
 
 #include "camel/core/rtdata/array.h"
 
+#include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/mm/root_handle.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/struct.h"
-#include "camel/core/mm/root_handle.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/pure.h"
 #include "camel/core/type/text.h"
@@ -21,11 +23,12 @@
 #include "camel/utils/number_text.h"
 
 #include <cmath>
-#include <format>
 #include <cstdio>
+#include <format>
 #include <functional>
-#include <memory>
 #include <iomanip>
+#include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
@@ -35,15 +38,17 @@ using camel::core::type::TypeCode;
 
 uint64_t checkedNumel(std::span<const int64_t> extents) {
     uint64_t total = 1;
-    for (int64_t extent : extents) {
+    for (size_t i = extents.size(); i-- > 0;) {
+        const int64_t extent = extents[i];
         if (extent < 0) {
             throw std::invalid_argument("Array shape cannot contain negative extents");
         }
-        const uint64_t previous = total;
-        total *= static_cast<uint64_t>(extent);
-        if (extent != 0 && total / static_cast<uint64_t>(extent) != previous) {
+        const uint64_t limit =
+            i == 0 ? std::numeric_limits<uint64_t>::max() : std::numeric_limits<int64_t>::max();
+        if (extent && total > limit / static_cast<uint64_t>(extent)) {
             throw std::invalid_argument("Array shape is too large");
         }
+        total *= static_cast<uint64_t>(extent);
     }
     return total;
 }
@@ -53,11 +58,36 @@ void fillStrides(std::span<const int64_t> extents, int64_t *strides) {
     int64_t stride = 1;
     for (size_t i = extents.size(); i-- > 0;) {
         strides[i] = stride;
-        stride *= extents[i];
+        if (i > 0)
+            stride *= extents[i];
     }
 }
 
+std::byte *hostBlockData(camel::core::mm::Block &block, size_t offset) {
+    // The address of a non-host allocation stays in Block. Its byte offset is
+    // metadata for the owner and need not form a C++ pointer in the Array.
+    if (block.device().device_type != camel::core::array::kDLCPU)
+        return nullptr;
+    return offset ? block.data() + offset : block.data();
+}
+
 } // namespace
+
+void Array::reportHostAccess(camel::core::OperId op) const {
+    reportHostAccess(camel::core::OperatorTable::instance().uri(op));
+}
+
+void Array::reportHostAccess(std::string_view op) const {
+    const auto device = block_->device();
+    const auto name   = device.device_type == camel::core::array::kDLCUDA
+                            ? std::string("CUDA")
+                            : std::format("DLPack device type {}", device.device_type);
+    camel::core::error::throwRuntimeFault(
+        camel::core::error::RuntimeDiag::HostArrayAccess,
+        std::string(op),
+        name,
+        device.device_id);
+}
 
 Array *Array::create(camel::core::mm::IAllocator &allocator, size_t initSize) {
     return createSlots(allocator, initSize, std::max(initSize, kInlineSlots));
@@ -236,7 +266,16 @@ Array *Array::createCompact(
             layout->alignment));
     const uint64_t numel  = checkedNumel(extents);
     const size_t elemSize = layout->size;
+    if (elemSize && numel > std::numeric_limits<size_t>::max() / elemSize)
+        throw std::invalid_argument("Array byte size overflows");
     const size_t bytes    = static_cast<size_t>(numel) * elemSize;
+    if (block) {
+        if (byteOffset > block->bytes() || bytes > block->bytes() - byteOffset)
+            throw std::invalid_argument("Array data must stay within its block");
+        if (!block->data() && (bytes || byteOffset))
+            throw std::invalid_argument(
+                "An array needs a block address for nonempty data or a nonzero offset");
+    }
     const size_t rank     = extents.size();
     const bool inlineData = block == nullptr && bytes <= camel::core::mm::kInlineBlockBytes;
 
@@ -273,8 +312,8 @@ Array *Array::createCompact(
         block->retain();
         array->offset_ = byteOffset;
         // A view never grows into the source's storage: any append copies first.
-        array->capacity_ = view ? numel : (elemSize == 0 ? 0 : block->bytes() / elemSize);
-        array->dataPtr_  = block->data() + byteOffset;
+        array->capacity_ = view || !elemSize ? numel : (block->bytes() - byteOffset) / elemSize;
+        array->dataPtr_  = hostBlockData(*block, byteOffset);
         array->noteFinalizable();
         array->noteBlockHeld(block);
     } else if (inlineData) {
@@ -314,7 +353,7 @@ void Array::recomputePointers() {
         return;
     }
     if (block_ != nullptr) {
-        dataPtr_ = block_->data() + offset_;
+        dataPtr_ = hostBlockData(*block_, offset_);
     } else {
         dataPtr_ = reinterpret_cast<std::byte *>(strides_ + rank_);
     }
@@ -964,6 +1003,7 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
 }
 
 void Array::growCompact(uint64_t newCapacity) {
+    requireHostElements("array growth");
     GUARD(isCompact(), "Only a compact array grows this way, and this array holds other arrays instead of pure data");
     const size_t newBytes = static_cast<size_t>(newCapacity) * elementSize_;
     if (block_ == nullptr) {
@@ -1049,6 +1089,7 @@ void Array::shrinkToFit(const type::ArrayType *arrayType) {
 }
 
 Array::Block *Array::reusableBlock(size_t newBytes) {
+    requireHostElements("array update");
     if (isCompact() && block_ != nullptr && block_->unique() && offset_ == 0 && !view_ &&
         block_->bytes() >= newBytes) {
         return block_;
@@ -1068,7 +1109,7 @@ void Array::adoptBlock(Block *block, size_t newBytes) {
     GUARD(isCompact(), "Only a compact array adopts a block, and this array holds other arrays instead of pure data");
     Block *old = block_;
     block_     = block;
-    dataPtr_    = block->data();
+    dataPtr_    = hostBlockData(*block, 0);
     offset_     = 0;
     capacity_   = elementSize_ == 0 ? 0 : newBytes / elementSize_;
     view_       = false;
@@ -1262,6 +1303,8 @@ bool Array::equalsContent(
     if (!sameShape(rhs)) {
         return false;
     }
+    requireHostElements("==");
+    rhs->requireHostElements("==");
 
     const auto *arrayType =
         typeInfo != nullptr && typeInfo->code() == TypeCode::Array
@@ -1320,6 +1363,7 @@ bool Array::equalsContent(
 rtdata::Object *Array::clone(
     camel::core::mm::IAllocator &allocator, const type::Type *typeInfo, bool deep) const {
     if (isCompact()) {
+        requireHostElements("array clone");
         // A compact aggregate is copied through a snapshot: creating the destination can move
         // this array (and its data) at a safepoint, and the raw data pointer would go stale.
         if (isAggregateElement()) {
@@ -1397,6 +1441,7 @@ rtdata::Object *Array::clone(
 }
 
 void Array::print(std::ostream &os, const type::Type *typeInfo) const {
+    requireHostElements("print");
     if (rank_ == 0) {
         // A value with no dimension is the element it holds: it prints as
         // that value, not as a bracketed list of none.

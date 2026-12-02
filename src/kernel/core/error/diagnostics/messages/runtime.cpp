@@ -358,6 +358,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::HostArrayAccess,
+            {
+                "HostArrayAccess",
+                "Host operator '{0}' cannot access the elements of an array on {1} device {2}.",
+                "Download the array to the CPU before using its elements in this host operation.",
+            },
+        },
+        {
             RuntimeDiag::GraphNoDeviceProgram,
             {
                 "GraphNoDeviceProgram",

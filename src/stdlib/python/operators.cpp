@@ -141,6 +141,7 @@ py::object camelToPy(camel::core::type::Type *t, slot_t s, camel::core::context:
         Array *arr = fromSlot<Array *>(s);
         if (!arr)
             return py::list();
+        arr->requireHostElements("python:to_py");
         const ArrayType *arrayType = static_cast<const ArrayType *>(t);
         Type *elemType             = arrayType->elemType();
         py::list lst;

@@ -278,6 +278,11 @@ inline void joinEachRound(
 inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
+        if (!loop.intervalIterates) {
+            auto *array = frame.get<::Array *>(loop.iterableSlot);
+            requireFirstDimension(array, loop.origin);
+            array->requireHostElements("each");
+        }
         detail::startEachValue(frame, loop);
         // The condition's ports name the first round: the round's element and its number, which the
         // condition is about. A round after the first resumes at the condition without running this
@@ -364,6 +369,8 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
             } else {
                 // The round's value: what a round hands over follows the type its port declares,
                 // and that port is the element port (loopRoundValue).
+                if (!each && round == 0)
+                    array->requireHostElements("for");
                 element = loopRoundValue(
                     array,
                     static_cast<size_t>(round),

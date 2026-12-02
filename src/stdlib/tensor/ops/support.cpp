@@ -28,14 +28,14 @@ using namespace camel::core::type;
 using camel::core::error::RuntimeDiag;
 using camel::core::error::throwRuntimeFault;
 
-Array *tensorArg(ArgsView &args, size_t index, bool allowArray) {
+Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray) {
     Type *argType = args.type(index);
     if (isTensorType(argType)) {
         // A tensor is a numeric array (plan section 5.2): the value the argument holds is the
         // tensor itself, at whatever rank and element type it states. An array the module cannot
         // use as one — a nested array of arrays, which has to be flattened — is what the
         // conversion below is for.
-        auto *tensor = args.get<Array *>(index);
+        auto *tensor = args.arrayValue(index);
         if (!tensor) {
             // The slot the type promises a pointer in holds the element itself when the value has
             // no dimension: a rank-0 result stays an array only where the type it is
@@ -67,6 +67,12 @@ Array *tensorArg(ArgsView &args, size_t index, bool allowArray) {
     throwRuntimeFault(RuntimeDiag::RuntimeError, "Expected an array argument");
 }
 
+Array *tensorArg(ArgsView &args, size_t index, bool allowArray) {
+    auto *tensor = tensorMetadataArg(args, index, allowArray);
+    tensor->requireHostElements(args.oper());
+    return tensor;
+}
+
 kernels::Operand operandArg(ArgsView &args, size_t index, kernels::ScalarOperand &storage) {
     if (args.type(index)->code() == TypeCode::Array) {
         return kernels::Operand::of(tensorArg(args, index, true));
@@ -93,7 +99,7 @@ std::string stringArg(ArgsView &args, size_t index) {
 }
 
 Shape shapeArg(ArgsView &args, size_t index) {
-    return parseShapeArray(args.get<::Array *>(index), args.type(index));
+    return parseShapeArray(args.hostArray(index), args.type(index));
 }
 
 bool isIntegerCode(const std::optional<TypeCode> &code) {
@@ -115,7 +121,7 @@ bool isIntegerType(const Type *type) {
 std::vector<int64_t> intListArg(ArgsView &args, size_t index, std::string_view op) {
     Type *type = args.type(index);
     if (type->code() == TypeCode::Array) {
-        ::Array *array = args.get<::Array *>(index);
+        ::Array *array = args.hostArray(index);
         // An empty literal `[]` has no element type to infer from (literal context typing is
         // not here yet); there are no elements to convert, so it is the empty integer list.
         if (array->size() == 0) {
@@ -184,6 +190,7 @@ slot_t wrap(type::Type *declared, Array *tensor) {
     const bool element =
         declared != nullptr && declared->code() != camel::core::type::TypeCode::Array;
     if (element && tensor != nullptr && tensor->rank() == 0 && tensor->numel() == 1) {
+        tensor->requireHostElements("tensor scalar result");
         return tensor->getSlot(0);
     }
     return camel::core::rtdata::toSlot(static_cast<camel::core::rtdata::Object *>(tensor));

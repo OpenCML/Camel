@@ -181,7 +181,7 @@ template <typename T> bool betterPosition(T x, T best, bool largest) {
 
 template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims, size_t axis) {
     const bool position = op == Reduce::ArgMax || op == Reduce::ArgMin;
-    const Array *input    = norm.get<Array *>(0);
+    const Array *input    = norm.arrayValue(0);
     const AxisSplit split = splitAt(input, axis);
     if (split.extent == 0 && (op == Reduce::Min || op == Reduce::Max || op == Reduce::ArgMax ||
                               op == Reduce::ArgMin)) {
@@ -190,7 +190,7 @@ template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims
     const std::vector<int64_t> shape = reducedShape(input, axis, keepdims);
     Array *out = newArray(position ? TypeCode::Int64 : input->dtype(), shape);
     // The input is read again after the allocation, which may have moved it.
-    input            = norm.get<Array *>(0);
+    input            = norm.hostArray(0);
     const T *src     = input->dataAs<T>();
     const int64_t in = split.inner;
     for (int64_t o = 0; o < split.outer; ++o) {
@@ -267,7 +267,7 @@ template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims
 }
 
 template <Reduce op> slot_t axisKernel(ArgsView &, ArgsView &norm, Context &) {
-    const Array *input = norm.get<Array *>(0);
+    const Array *input = norm.arrayValue(0);
     const size_t axis  = normalizedAxis(norm.get<Int64>(1), input->rank(), nameOf(op));
     const bool keep    = norm.get<Bool>(2);
     return dispatchNumeric(input, nameOf(op), [&](auto tag) {
@@ -281,7 +281,7 @@ template <Reduce op> slot_t axisKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// `array:shape`: the extents of the array, in order.
 slot_t __array_shape__(ArgsView &, ArgsView &norm, Context &) {
-    const Array *input = norm.get<Array *>(0);
+    const Array *input = norm.arrayValue(0);
     const size_t rank  = input->rank();
     std::vector<Int64> extents(input->shape(), input->shape() + rank);
     Array *out = Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), rank);
@@ -293,12 +293,12 @@ slot_t __array_shape__(ArgsView &, ArgsView &norm, Context &) {
 
 /// `array:numel`: the number of elements, the product of the extents.
 slot_t __array_numel__(ArgsView &, ArgsView &norm, Context &) {
-    return toSlot(static_cast<Int64>(norm.get<Array *>(0)->numel()));
+    return toSlot(static_cast<Int64>(norm.arrayValue(0)->numel()));
 }
 
 /// `array:dim`: the extent of one axis; a negative axis counts from the last.
 slot_t __array_dim__(ArgsView &with, ArgsView &norm, Context &) {
-    const Array *input = norm.get<Array *>(0);
+    const Array *input = norm.arrayValue(0);
     const size_t axis  = normalizedAxis(with.get<Int64>(0), input->rank(), "array.dim");
     return toSlot(static_cast<Int64>(input->dim(axis)));
 }
@@ -306,7 +306,7 @@ slot_t __array_dim__(ArgsView &with, ArgsView &norm, Context &) {
 /// `array:elements`: the elements in row-major order as an array of one dimension. A contiguous
 /// array shares its data block.
 slot_t __array_elements__(ArgsView &, ArgsView &norm, Context &) {
-    Array *input = norm.get<Array *>(0);
+    Array *input = norm.arrayValue(0);
     if (input->rank() <= 1 || !input->isCompact()) {
         return toSlot(input);
     }
@@ -317,7 +317,7 @@ slot_t __array_elements__(ArgsView &, ArgsView &norm, Context &) {
 /// `array:to_bytes`: the elements as little-endian bytes in row-major order, the array's own
 /// bytes.
 slot_t __array_to_bytes__(ArgsView &, ArgsView &norm, Context &) {
-    const Array *input = norm.get<Array *>(0);
+    const Array *input = norm.hostArray(0);
     if (!input->isCompact()) {
         refuse("array.to_bytes", "the elements are not plain data");
     }

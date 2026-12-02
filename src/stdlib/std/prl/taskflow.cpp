@@ -2094,6 +2094,7 @@ size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
     }
     ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
     camel::execute::requireFirstDimension(iterated, loop.origin);
+    iterated->requireHostElements("each");
     return iterated->size();
 }
 
@@ -2993,9 +2994,13 @@ TaskflowExecSchedPass::runMarkedOperator(GCGraph *graph, gc_node_ref_t nodeRef, 
     // elementCalls); the property that lets the calls run at once is `independent`, the
     // operator's name does not matter.
     using camel::core::sem::ElementShape;
-    const auto *calls =
-        OperatorTable::instance().elementCalls(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper);
+    const auto oper   = graph->nodeBodyAs<GCOperBody>(nodeRef)->oper;
+    const auto *calls = OperatorTable::instance().elementCalls(oper);
     GUARD(calls != nullptr, "A marked operator declares how it calls its function.");
+    if (calls->shape != ElementShape::Isolate) {
+        const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
+        arrayAt(frame, slot)->requireHostElements(oper);
+    }
     switch (calls->shape) {
     case ElementShape::Isolate:
         return executeIsolateNode(graph, nodeRef, frame);
@@ -3029,8 +3034,11 @@ slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
     // own value is a collection, so its own holds are filtered out by the slot's type -- the same
     // answer the other back ends give.
     return camel::execute::callOperator({graph->execPlan(), *frame, nodeRef}, [&] {
-        if (const auto value = runMarkedOperator(graph, nodeRef, frame)) {
-            return *value;
+        try {
+            if (const auto value = runMarkedOperator(graph, nodeRef, frame))
+                return *value;
+        } catch (const RuntimeFault &fault) {
+            raiseFault(fault, graph, nodeRef);
         }
         const auto *node = requireNode(graph, nodeRef);
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);

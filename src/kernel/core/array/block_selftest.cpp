@@ -11,6 +11,7 @@
 #include "camel/core/type/composite/array.h"
 
 #include <cmath>
+#include <limits>
 #include <span>
 #include <stdexcept>
 
@@ -46,6 +47,64 @@ bool debugRunBlockSelfTest() {
     if (viewed->get<rtdata::Int64>(2) != 3) {
         throw std::runtime_error("block self-test: a view does not read the source");
     }
+    if (viewed->block()->device().device_type != kDLCPU ||
+        viewed->block()->device().device_id != 0) {
+        throw std::runtime_error("block self-test: a Camel-owned block is not CPU device 0");
+    }
+
+    // Synthetic external memory exercises device metadata without a driver or payload read.
+    {
+        mm::NoCollectionScope guard;
+        static rtdata::Int64 storage[2]{};
+        auto *device = mm::Block::adoptExternal(storage, sizeof(storage), {}, {kDLCUDA, 0});
+        const int64_t dimensions[] = {2};
+        const int64_t one[]        = {1};
+        auto *array =
+            Array::wrap(mm::autoSpace(), ArrayType::create(Type::Int64()), dimensions, device);
+        device->release();
+        const auto *view = Array::view(array, one, 1);
+        if (view->block() != array->block() || view->block()->device().device_type != kDLCUDA ||
+            view->block()->device().device_id != 0 || view->blockOffset() != sizeof(storage[0]))
+            throw std::runtime_error("block self-test: a shifted view lost its device or offset");
+        const int64_t zero[] = {0};
+        const auto *atEnd    = Array::view(array, zero, 2);
+        if (atEnd->blockOffset() != sizeof(storage) || atEnd->numel() != 0)
+            throw std::runtime_error("block self-test: an empty view lost its end offset");
+        const auto rejects = [&](std::span<const int64_t> shape, size_t offset) {
+            try {
+                (void)Array::wrap(
+                    mm::autoSpace(),
+                    ArrayType::create(Type::Int64()),
+                    shape,
+                    array->block(),
+                    offset);
+            } catch (const std::invalid_argument &) {
+                return true;
+            }
+            return false;
+        };
+        const int64_t tooMany[] = {std::numeric_limits<int64_t>::max()};
+        if (!rejects(one, sizeof(storage)) || !rejects(zero, std::numeric_limits<size_t>::max()) ||
+            !rejects(tooMany, 0))
+            throw std::runtime_error("block self-test: an external array exceeded its block");
+        try {
+            auto *unexpected = toDLPack(array);
+            unexpected->deleter(unexpected);
+            throw std::runtime_error("block self-test: a CUDA block was exported as a CPU tensor");
+        } catch (const std::invalid_argument &) {
+            // Device-to-host synchronization is outside the DLPack export contract.
+        }
+
+        auto *empty = mm::Block::adoptExternal(nullptr, 0, {}, {kDLCUDA, 3});
+        auto *emptyArray =
+            Array::wrap(mm::autoSpace(), ArrayType::create(Type::Int64()), zero, empty);
+        empty->release();
+        const auto *emptyView = Array::view(emptyArray, zero);
+        if (emptyView->block() != emptyArray->block() || emptyView->block()->data() != nullptr ||
+            emptyView->blockOffset() != 0 || emptyView->block()->device().device_id != 3)
+            throw std::runtime_error(
+                "block self-test: an empty device view lost its block metadata");
+    }
 
     // A large array is block backed from the start.
     Array *big = Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), 100);
@@ -59,14 +118,18 @@ bool debugRunBlockSelfTest() {
     // DLPack export is zero-copy: same data address, block retained by the managed tensor.
     DLManagedTensor *managed = toDLPack(big);
     if (managed->dl_tensor.data != big->rawData() || managed->dl_tensor.ndim != 1 ||
-        managed->dl_tensor.shape[0] != 100 || big->block()->refCount() < 2) {
+        managed->dl_tensor.shape[0] != 100 || big->block()->refCount() < 2 ||
+        managed->dl_tensor.device.device_type != kDLCPU ||
+        managed->dl_tensor.device.device_id != 0) {
         throw std::runtime_error("block self-test: DLPack export copied the data");
     }
 
     // Import adopts the same address (a second block over the producer's memory).
     Array *imported = fromDLPack(managed, mm::autoSpace());
     if (imported->rawData() != big->rawData() || imported->size() != 100 ||
-        imported->get<rtdata::Int64>(42) != 42) {
+        imported->get<rtdata::Int64>(42) != 42 ||
+        imported->block()->device().device_type != kDLCPU ||
+        imported->block()->device().device_id != 0) {
         throw std::runtime_error("block self-test: DLPack import did not share the data");
     }
 

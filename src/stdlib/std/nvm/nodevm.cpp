@@ -1055,6 +1055,10 @@ void NodeVMSchedPass::evalMarkedOperator(
     // elementCalls); NodeVM runs every call in order, whatever the calls leave open.
     const auto *calls = camel::core::OperatorTable::instance().elementCalls(oper);
     GUARD(calls != nullptr, "A marked operator declares how it calls its function.");
+    if (calls->shape != camel::core::sem::ElementShape::Isolate) {
+        const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
+        currFrame.get<Array *>(slot)->requireHostElements(oper);
+    }
     switch (calls->shape) {
     case camel::core::sem::ElementShape::Map:
         // `apply` (f from T to T) returns a new array, like `map`: it does not change the

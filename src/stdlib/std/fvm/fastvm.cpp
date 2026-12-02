@@ -1133,6 +1133,7 @@ void FastVMSchedPass::evalMarkedOperator(
 void FastVMSchedPass::evalMarkedOperator_map_arr(
     data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     Array *source = currFrame.get<Array *>(nargs[0]);
+    source->requireHostElements("map");
     // One decision for the whole call (Array::elementRead): whether an element is read as a
     // view into the array's block, out of the slot layout, or out of its own width.
     const Array::ElementRead readClass = source->elementRead();
@@ -1172,6 +1173,7 @@ void FastVMSchedPass::evalMarkedOperator_map_arr(
 void FastVMSchedPass::evalMarkedOperator_filter_arr(
     data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     Array *source                      = currFrame.get<Array *>(nargs[0]);
+    source->requireHostElements("filter");
     const Array::ElementRead readClass = source->elementRead();
     const bool useViews                = readClass == Array::ElementRead::View;
     const type::DataLayout *viewLayout =
@@ -1214,6 +1216,7 @@ void FastVMSchedPass::evalMarkedOperator_filter_arr(
 void FastVMSchedPass::evalMarkedOperator_reduce_arr(
     data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     Array *source                      = currFrame.get<Array *>(nargs[0]);
+    source->requireHostElements("reduce");
     const Array::ElementRead readClass = source->elementRead();
     const bool useViews                = readClass == Array::ElementRead::View;
     const type::DataLayout *viewLayout =
@@ -1268,6 +1271,7 @@ void FastVMSchedPass::evalMarkedOperator_reduce_arr(
 void FastVMSchedPass::evalMarkedOperator_foreach_arr(
     data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     Array *source                      = currFrame.get<Array *>(nargs[0]);
+    source->requireHostElements("foreach");
     const Array::ElementRead readClass = source->elementRead();
     const bool useViews                = readClass == Array::ElementRead::View;
     const type::DataLayout *viewLayout =

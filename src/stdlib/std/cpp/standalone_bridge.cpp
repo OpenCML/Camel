@@ -233,6 +233,7 @@ Value arrayValue(::Array *array) {
     out.extents.assign(dims.begin(), dims.end());
     out.bytes.resize(array->byteSize());
     if (!out.bytes.empty()) {
+        array->requireHostElements("std::cpp");
         std::memcpy(out.bytes.data(), array->rawData(), out.bytes.size());
     }
     return out;

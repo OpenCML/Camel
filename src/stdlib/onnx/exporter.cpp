@@ -5346,6 +5346,7 @@ Value Evaluator::symbolicFloatArray(
     Activation &act, gc_node_ref_t ref, const Value &source,
     std::span<const gc_slot_idx_t> fillSlots, std::span<const Value> values) {
     auto *templ = rtdata::fromSlot<::Array *>(source.slot);
+    templ->requireHostElements("onnx:export");
     type::Type *elemType =
         static_cast<type::ArrayType *>(act.graph->node(ref)->dataType())->elemType();
     const TypeCode dtype = elemType->code();
@@ -5378,6 +5379,7 @@ Value Evaluator::symbolicIntArray(
     Activation &act, gc_node_ref_t ref, const Value &source,
     std::span<const gc_slot_idx_t> fillSlots, std::span<const Value> values) {
     auto *templ = rtdata::fromSlot<::Array *>(source.slot);
+    templ->requireHostElements("onnx:export");
     std::vector<std::optional<Value>> elems(templ->size());
     for (size_t k = 0; k < fillSlots.size(); ++k) {
         elems[static_cast<size_t>(fillSlots[k])] = values[k];

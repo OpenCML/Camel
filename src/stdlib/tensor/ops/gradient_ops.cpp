@@ -28,29 +28,30 @@ namespace k = camel::tensor::kernels;
 
 namespace {
 
-Array *likeArg(ArgsView &norm, size_t index) { return tensorArg(norm, index); }
+Array *likeArg(ArgsView &norm, size_t index) { return tensorMetadataArg(norm, index); }
 
 slot_t zerosLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("zeros_like", [&] {
-        const Array *t = tensorArg(norm, 0);
+        const Array *t = tensorMetadataArg(norm, 0);
         return wrap(norm.resultType(), k::full(t->dtype(), t->shapeSpan(), 0.0, resultAllocator()));
     });
 }
 
 slot_t onesLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("ones_like", [&] {
-        const Array *t = tensorArg(norm, 0);
+        const Array *t = tensorMetadataArg(norm, 0);
         return wrap(norm.resultType(), k::full(t->dtype(), t->shapeSpan(), 1.0, resultAllocator()));
     });
 }
 
 slot_t numelKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    return camel::core::rtdata::toSlot(static_cast<int64_t>(tensorArg(norm, 0, true)->numel()));
+    return camel::core::rtdata::toSlot(
+        static_cast<int64_t>(tensorMetadataArg(norm, 0, true)->numel()));
 }
 
 slot_t dimKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("dim", [&] {
-        const Array *t = tensorArg(norm, 0, true);
+        const Array *t        = tensorMetadataArg(norm, 0, true);
         const auto rank       = static_cast<int64_t>(t->rank());
         int64_t axis          = intArg(norm, 1);
         axis                  = axis < 0 ? axis + rank : axis;
@@ -75,7 +76,7 @@ slot_t sumToKernel(ArgsView &, ArgsView &norm, context::Context &) {
 /// over extents nobody verified is a fault and not a gradient of the wrong shape.
 slot_t sumToStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     checkStatedExtents(
-        tensorArg(norm, 0),
+        tensorMetadataArg(norm, 0),
         intListArg(norm, 2, "sum_to_stated"),
         0,
         "sum_to_stated");
@@ -161,11 +162,13 @@ template <bool Lhs> slot_t matmulGradKernel(ArgsView &, ArgsView &norm, context:
 
 slot_t castLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("cast_like", [&] {
-        Array *g          = tensorArg(norm, 0);
+        Array *g          = tensorMetadataArg(norm, 0);
         const Array *like = likeArg(norm, 1);
-        return wrap(
-            norm.resultType(),
-            g->dtype() == like->dtype() ? g : k::cast(g, like->dtype(), resultAllocator()));
+        if (g->dtype() != like->dtype()) {
+            g->requireHostElements(norm.oper());
+            g = k::cast(g, like->dtype(), resultAllocator());
+        }
+        return wrap(norm.resultType(), g);
     });
 }
 

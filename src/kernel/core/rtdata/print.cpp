@@ -290,6 +290,7 @@ void printValueImpl(std::ostream &os, slot_t data, Type *type, size_t arrayLimit
                    << std::dec << ", " << array->numel() << " elements>";
                 continue;
             }
+            array->requireHostElements("print");
             if (array->rank() == 0) {
                 // A value with no dimension is the element it holds: it
                 // prints as that value, not as a bracketed list of none, which is the text

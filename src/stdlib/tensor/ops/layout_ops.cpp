@@ -63,7 +63,7 @@ int64_t normalizeAxisOrThrow(int64_t axis, size_t rank) {
 slot_t shapeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("shape", [&] {
         return camel::core::rtdata::toSlot(
-            makeShapeArray(tensorArg(norm, 0, true), resultAllocator()));
+            makeShapeArray(tensorMetadataArg(norm, 0, true), resultAllocator()));
     });
 }
 
@@ -88,12 +88,13 @@ std::optional<slot_t> shapeFold(const InferContext &ctx, mm::IAllocator &allocat
 // reshape(t | number[], shape: int[])
 slot_t reshapeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("reshape", [&] {
-        const std::vector<int64_t> target = parseIntArray(norm.get<::Array *>(1), norm.type(1));
-        Array *t                          = tensorArg(norm, 0, true);
+        const std::vector<int64_t> target = parseIntArray(norm.hostArray(1), norm.type(1));
+        Array *t                          = tensorMetadataArg(norm, 0, true);
         if (target.empty()) {
             // No dimension at all: the value with no dimension is the element it holds, and
             // `resolveReshape` refuses a value that is not one element.
             (void)k::resolveReshape(t->shapeSpan(), target);
+            t->requireHostElements(norm.oper());
             return t->getSlot(0);
         }
         return wrap(norm.resultType(), k::reshape(t, target, resultAllocator()));
@@ -156,7 +157,7 @@ std::optional<Type *> reshapeInfer(const InferContext &ctx) {
 // over a shape nobody verified.
 slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     const std::vector<int64_t> extents = intListArg(norm, 2, "reshape_stated");
-    const Array *const input           = tensorArg(norm, 0, true);
+    const Array *const input           = tensorMetadataArg(norm, 0, true);
     // The reverse of a reshape states the *target* of the forward one as the shape of its own
     // operand, and a target may carry the `-1` the operator fills in: such a word is checked by its
     // rank and by the extents it does name, and the operator itself refuses a target that does not
@@ -181,7 +182,7 @@ slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx
 // unsqueeze(t, axis)
 slot_t unsqueezeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("unsqueeze", [&] {
-        Array *t        = tensorArg(norm, 0);
+        Array *t        = tensorMetadataArg(norm, 0);
         Shape shape     = t->shapeVector();
         const int64_t a = normalizeAxisOrThrow(intArg(norm, 1), shape.size() + 1);
         shape.insert(shape.begin() + a, 1);
@@ -227,7 +228,7 @@ std::optional<Type *> transposeInfer(const InferContext &ctx) {
 // permute(t, perm: int[])
 slot_t permuteKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("permute", [&] {
-        const std::vector<int64_t> perm = parseIntArray(norm.get<::Array *>(1), norm.type(1));
+        const std::vector<int64_t> perm = parseIntArray(norm.hostArray(1), norm.type(1));
         return wrap(norm.resultType(), k::permute(tensorArg(norm, 0), perm, resultAllocator()));
     });
 }
@@ -297,12 +298,12 @@ std::optional<Type *> concatInfer(const InferContext &ctx) {
 // tensors.
 slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     checkStatedExtents(
-        tensorArg(norm, 0, true),
+        tensorMetadataArg(norm, 0, true),
         intListArg(norm, 3, "concat_stated"),
         0,
         "concat_stated");
     checkStatedExtents(
-        tensorArg(norm, 1, true),
+        tensorMetadataArg(norm, 1, true),
         intListArg(norm, 4, "concat_stated"),
         0,
         "concat_stated");
@@ -707,7 +708,7 @@ slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
     const Array *t =
         norm.type(0)->code() == TypeCode::Array &&
                 !isSupportedTensorScalar(static_cast<ArrayType *>(norm.type(0))->elemType()->code())
-            ? norm.get<Array *>(0)
+            ? norm.hostArray(0)
             : tensorArg(norm, 0);
     if (t->rank() != 1) {
         reportShapeError("pick_at", "expects a tensor with exactly one dimension");

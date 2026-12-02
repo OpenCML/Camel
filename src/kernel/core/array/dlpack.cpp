@@ -12,7 +12,10 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/utils/assert.h"
 
+#include <cstddef>
 #include <cstring>
+#include <limits>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -79,6 +82,8 @@ uint64_t numelOf(std::span<const int64_t> extents) {
         if (extent < 0) {
             throw std::invalid_argument("DLPack shape cannot contain negative extents");
         }
+        if (extent && total > std::numeric_limits<uint64_t>::max() / extent)
+            throw std::invalid_argument("DLPack element count overflows");
         total *= static_cast<uint64_t>(extent);
     }
     return total;
@@ -102,7 +107,11 @@ bool isCompactLayout(const DLTensor &tensor, std::span<const int64_t> shape) {
         if (tensor.strides[dim] != step) {
             return false;
         }
-        step *= shape[dim];
+        if (dim > 0) {
+            if (shape[dim] && step > std::numeric_limits<int64_t>::max() / shape[dim])
+                return false;
+            step *= shape[dim];
+        }
     }
     return true;
 }
@@ -155,6 +164,8 @@ ExportContext *exportContext(Array *tensor) {
     tensor->ensureBlock();
     Block *block = tensor->block();
     ASSERT(block != nullptr, "A block-backed array has a block");
+    if (block->device().device_type != kDLCPU)
+        throw std::invalid_argument("Only CPU arrays can be exported through DLPack");
     auto *context  = new ExportContext();
     context->block = block;
     block->retain();
@@ -209,7 +220,7 @@ DLManagedTensorVersioned *toDLPackVersioned(Array *tensor) {
     managed->deleter       = &releaseVersionedExport;
     managed->flags         = kDLPackFlagBitmaskReadOnly;
     managed->dl_tensor.data        = tensor->rawData();
-    managed->dl_tensor.device      = DLDevice{kDLCPU, 0};
+    managed->dl_tensor.device      = context->block->device();
     managed->dl_tensor.ndim        = static_cast<int32_t>(tensor->rank());
     managed->dl_tensor.dtype       = toDLPackType(tensor->dtype());
     managed->dl_tensor.shape       = context->shape;
@@ -228,32 +239,13 @@ DLManagedTensor *toLegacyDLPack(DLManagedTensorVersioned *versioned) {
 }
 
 DLManagedTensor *toDLPack(Array *tensor) {
-    ASSERT(tensor != nullptr, "Cannot export a null array");
-    ASSERT(tensor->isCompact(), "Only a compact pure-data array can be exported through DLPack");
-    // DLPack has no dtype for a struct: an array of structs is left to the Arrow item.
-    ASSERT(
-        camel::core::type::isCompactElementType(tensor->dtype()),
-        "Only an array of numeric scalars can be exported through DLPack");
-    // A view or an export needs a stable data address; an inline array is promoted (once).
-    tensor->ensureBlock();
-    Block *block = tensor->block();
-    ASSERT(block != nullptr, "A block-backed array has a block");
-
-    auto *context  = new ExportContext();
-    context->block = block;
-    block->retain();
-    const size_t rank = tensor->rank();
-    context->shape    = rank > 0 ? new int64_t[rank] : nullptr;
-    for (size_t i = 0; i < rank; ++i) {
-        context->shape[i] = tensor->dim(i);
-    }
-
+    ExportContext *context         = exportContext(tensor);
     auto *managed              = new DLManagedTensor{};
     managed->manager_ctx       = context;
     managed->deleter           = &releaseExport;
     managed->dl_tensor.data    = tensor->rawData();
-    managed->dl_tensor.device  = DLDevice{kDLCPU, 0};
-    managed->dl_tensor.ndim    = static_cast<int32_t>(rank);
+    managed->dl_tensor.device      = context->block->device();
+    managed->dl_tensor.ndim        = static_cast<int32_t>(tensor->rank());
     managed->dl_tensor.dtype   = toDLPackType(tensor->dtype());
     managed->dl_tensor.shape   = context->shape;
     managed->dl_tensor.strides = nullptr;
@@ -283,25 +275,30 @@ Array *fromDLPack(
         }
         shape.assign(managed->dl_tensor.shape, managed->dl_tensor.shape + managed->dl_tensor.ndim);
     }
+    const uint64_t elements = numelOf(shape);
     if (!isCompactLayout(managed->dl_tensor, shape)) {
         throw std::invalid_argument("Only contiguous DLPack tensors are supported");
     }
-    const uint64_t elements = numelOf(shape);
     const size_t elementSize = type::arrayElementSize(dtype);
+    if (elementSize && elements > std::numeric_limits<size_t>::max() / elementSize)
+        throw std::invalid_argument("DLPack byte size overflows");
     const size_t bytes       = static_cast<size_t>(elements) * elementSize;
 
     const type::ArrayType *arrayType = type::ArrayType::create(type::Type::create(dtype));
 
-    if (bytes > 0 && managed->dl_tensor.data == nullptr) {
+    const auto offset = managed->dl_tensor.byte_offset;
+    if ((bytes || offset) && managed->dl_tensor.data == nullptr) {
         throw std::invalid_argument("DLPack tensor has no data");
     }
+    constexpr auto maxOffset = static_cast<uint64_t>(std::numeric_limits<std::ptrdiff_t>::max());
+    if (offset > maxOffset || bytes > maxOffset - offset)
+        throw std::invalid_argument("DLPack byte range overflows");
     // The tensor's first element sits `byte_offset` bytes into the producer's buffer, and the block
     // adopted below starts there. The producer's deleter -- which the block calls when it goes --
     // owns the allocation, not this pointer, so starting inside it changes nothing about ownership.
     auto *data = static_cast<uint8_t *>(managed->dl_tensor.data);
-    if (managed->dl_tensor.byte_offset > 0) {
-        data += managed->dl_tensor.byte_offset;
-    }
+    if (offset)
+        data += static_cast<std::ptrdiff_t>(offset);
 
     if (&allocator != &camel::core::mm::autoSpace()) {
         // This heap cannot run the array's finalizer, so sharing the producer's memory would
@@ -313,11 +310,19 @@ Array *fromDLPack(
         return copy;
     }
 
-    auto *context  = new ImportContext{managed};
-    Block *block = Block::adoptExternal(data, bytes, BlockRelease{&releaseImport, context});
-    Array *array = Array::wrap(allocator, arrayType, shape, block);
-    // `wrap` retained it; the caller's reference is this one.
-    block->release();
+    auto context = std::make_unique<ImportContext>();
+    auto drop    = [](Block *block) { block->release(); };
+    std::unique_ptr<Block, decltype(drop)> block(
+        Block::adoptExternal(
+            data,
+            bytes,
+            BlockRelease{&releaseImport, context.get()},
+            managed->dl_tensor.device),
+        drop);
+    auto *owner  = context.release();
+    Array *array = Array::wrap(allocator, arrayType, shape, block.get());
+    // On success the array holds the block, and the block owns the capsule's reference.
+    owner->managed = managed;
     return array;
 }
 

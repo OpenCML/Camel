@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
+345 diagnostics: 323 errors, 22 warnings. 15 carry a machine-applicable edit, 330 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -359,6 +359,7 @@ prints one entry.
 | `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
+| `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -11516,7 +11517,7 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
 ```
 
-**Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
+**Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel --devices 0 test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
 
 ```camel
 /// (e) The runtime side of the same promise: `product` is `#gpu` but its signature is generic,
@@ -12132,6 +12133,28 @@ A block's declaration is the whole of what its value may do: a resource it does 
 
 *No example: no test small enough to show raises it.*
 
+### HostArrayAccess
+
+`0x04000227` · Error · `RuntimeDiag::HostArrayAccess`
+
+**Fix**
+
+None: runtime: the device holding the actual array is known when the operator runs
+
+**Message**
+
+```text
+Host operator '{0}' cannot access the elements of an array on {1} device {2}.
+```
+
+**Help**
+
+```text
+Download the array to the CPU before using its elements in this host operation.
+```
+
+*No example: no test small enough to show raises it.*
+
 ### PassesNeverRun
 
 `0x0410000F` · Warn · `RuntimeDiag::PassesNeverRun`
@@ -12233,11 +12256,10 @@ Every other operator is translated into C++ that needs only the standard library
 **Example** (`test/cases/trans/cpp/runtime_bridge.cml`, run as `camel test/cases/trans/cpp/runtime_bridge.cml std::cpp std::nop`)
 
 ```camel
-/// std::cpp has no standalone translation of a string operator: the program links the runtime.
-import str
+import { zen } from this
 
 func main() sync {
-    println(str::to_upper('a'))
+    println(len(zen()))
 }
 ```
 
