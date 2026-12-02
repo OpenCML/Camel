@@ -2,7 +2,7 @@
   "csv": "libraries.csv",
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md §二 libraries; the five-row set and the per-column meaning are D-1202-058, revised by D-1202-060 and D-1202-061",
   "columns_from": "internal/plans/paper-data-mock/libraries.csv (header only; no number is taken from the mock)",
-  "tree": "28d89986de (the batch pin); every cell below is counted in that tree, not in the 11-28 reading's 353d36e3d1",
+  "tree": "28d89986de for lines, rules and operators (the batch pin); the comparison cells (contract, metric, value, metric2, value2) cite their own trees under comparison_readings.",
   "binary": null,
   "backend_and_tier": "none: pure source counting, no backend, no tier",
   "machine_and_window": "build host (tangshan88, ssh 88zjwei); window prelim-not-quiet; counts are load-insensitive",
@@ -12,8 +12,8 @@
     "lines": "benchmarks/cc/paper-data/e3-recount.py, function `code_lines(text)`: \"a line counts when, after removing `//`, `/* */` and string-literal contents, a non-blank character remains\". The counter is a re-implementation of Camel-Archive/CC2027/eval/scripts/e3_loc.py (29ea0a011); that file is not in this repository, so the in-tree counter is the authority used here. NOT `wc -l`: the physical count is recorded per row under physical_wc_l only to say how big the difference is.",
     "rules": "`^export rule` counted per .cml file -- the declaration a ruleset exports. For the ONNX row there is no declaration syntax, so the rule count is the downgrade table read through its own accessor: `len(onnx::supported_operators())`, which returns `LoweringRegistry::instance().supported(kDefaultOpset)` (src/stdlib/onnx/module.cpp:678-681). Measure it by running the function, not by counting source lines.",
     "operators": "the set of the paper's shared graph operations that the library calls, drawn from the vocabulary {reinterp, split, transpose, rewrite, saturate, extract, edit} (D-1202-061; `edit` = the view/edit block plus `commit`, the mechanism in paper §4.2). Judged from call sites in the code, not from words in comments.",
-    "contract": "— (unobtainable): it is paper wording and no reading pins it per library (D-1202-060 ③)",
-    "metric/value/metric2/value2": "— (unobtainable): timing or error readings; they need the workstation window and a pinned recipe (D-1202-058)"
+    "contract": "the reference the row is compared against and the cases that check it: the engine's `with_grad` on the same program (differentiation), the manual per-example loop and `jax.vmap` (batching), the float computation the one int8 rule approximates (quantization), the native greedy path `std::cxx::algebra` (optimizer), ONNX Runtime's own run of the exported model (ONNX export). The case names are the ones internal/reports/2026-11-30-w9-library-table.cn.md lists per library; the reading behind each is under comparison_readings.",
+    "metric/value/metric2/value2": "comparison readings: metric/value is the primary comparison and metric2/value2 the second one. Each is taken from a page that states its tree, command and window (comparison_readings), and each names the tree it was taken on in the cell. A cell with no reading says `absent:` and why -- never an estimate, never the mock. Timing cells are re-taken in the quiet window before the freeze."
   },
   "cells": {
     "differentiation": {
@@ -21,7 +21,10 @@
       "lines_sum": "src/stdlib/rulesets/jvp.cml 917 + src/stdlib/rulesets/transpose.cml 592",
       "rules": 203,
       "rules_sum": "jvp 126 + transpose 77",
-      "operators": ["split", "transpose"],
+      "operators": [
+        "split",
+        "transpose"
+      ],
       "operators_basis": "the two transforms the rulesets are written against. `reinterp` is NOT listed: today `jvp` is an operator of its own with its own C++ walk (src/stdlib/transforms/jvp.cpp, registered through src/stdlib/transforms/jvp_operator.cpp) and does not go through `reinterp`; the `reinterp` in src/stdlib/transforms.cml is the module's pass and the demonstration of it, not the derivative's route. The comment at transforms.cml:12 already writes the target spelling `reinterp<jvp>`, and `dm/core-transforms` is turning the transform into `reinterp<jvp>` -- so this cell is re-read at the freeze tip, not now.",
       "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in jvp.cml or transpose.cml",
       "physical_wc_l": 4605
@@ -40,7 +43,9 @@
       "lines_sum": "src/stdlib/rulesets/int8.cml",
       "rules": 1,
       "rules_named": "matmul_int8",
-      "operators": ["rewrite"],
+      "operators": [
+        "rewrite"
+      ],
       "edit": "not called: no `->commit`, `->replace`, `->erase` or `edit<` in int8.cml",
       "physical_wc_l": 71,
       "status": "under review (D-1202-060 ①): the row is filled with what the tree has, and quant_scope records why it cannot be widened without a decision"
@@ -50,7 +55,11 @@
       "lines_sum": "src/stdlib/opt.cml 326 (e3) + src/stdlib/rules.cml 257 (e3)",
       "rules": 37,
       "rules_sum": "opt.cml 0 + rules.cml 37",
-      "operators": ["edit", "rewrite", "saturate"],
+      "operators": [
+        "edit",
+        "rewrite",
+        "saturate"
+      ],
       "operator_evidence": {
         "edit": "the graph module's editing interface, called from src/stdlib/opt.cml:267 `replace(ns[i], kept)`, :363 `erase(n)`, :437 `replace(n, value)`",
         "rewrite": "opt::algebra calls `f->simplify<strict: strict>` at src/stdlib/opt.cml:509, the rules library's simplifier (src/stdlib/rules.cml)",
@@ -101,5 +110,74 @@
     "note": "20 physical cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28 logical processors"
   },
   "reps": "1: pure source counting, no repetition applies",
-  "take": "the count itself, not a statistic: `code_lines` per file for `lines`, `^export rule` per file for `rules`, the running `supported_operators()` for the ONNX row; `operators` is a set, so no repetition applies either"
+  "take": "the count itself, not a statistic: `code_lines` per file for `lines`, `^export rule` per file for `rules`, the running `supported_operators()` for the ONNX row; `operators` is a set, so no repetition applies either",
+  "comparison_readings": [
+    {
+      "row": "differentiation",
+      "tree": "ea778b18ec (built 2026-11-29T13:27Z, the develop tip at that time; its stdlib transpose.cml matches this tree line for line)",
+      "command": "docker container camel-lanes, /work/dm/scratch-libad/run.sh -- the library with_grad written from vjp.cml and 20 probe programs, run on both std::nvm and std::fvm",
+      "window": "2026-11-29; values, not time, so no quiet window is needed",
+      "page": "internal/reports/2026-11-30-library-autodiff-coverage.cn.md sec.2 (the per-case table)",
+      "cells": {
+        "metric": "probe programs where the library derivative equals the engine: 9 of 20",
+        "metric2": "refused 10, silently wrong 1"
+      },
+      "status": "older tree; re-read at the freeze tip by re-running the same probes there"
+    },
+    {
+      "row": "batching",
+      "tree": "8b023d4f2c (origin/integration detached checkout)",
+      "command": "-Plan test/plans/probe/n2.plan.toml -Tier slow -Jobs 2 on the build host, camel sha256 2edc7569ba3c; std::fvm and std::nvm; JAX 0.6.2 as the outside reference",
+      "window": "2026-12-01, not timed (the probes compare values only)",
+      "page": "internal/reports/2026-12-01-n2-batching.cn.md",
+      "cells": {
+        "metric": "probe cases that agree element for element: 5 of 5",
+        "metric2": "timing: absent, the probes compare values only"
+      },
+      "status": "older tree; re-read at the freeze tip"
+    },
+    {
+      "row": "quantization",
+      "tree": "353d36e3d1",
+      "command": "the plan entries test/plans/feat/modules/rules_quant.plan.toml ran for the 11-28 batch; case names: rules.quant_int8_weight_round_trip, rules.quant_int8_tolerance_is_compared, rules.quant_int8_needs_the_precision_permission",
+      "window": "2026-11-28 reading; pass/fail, not time",
+      "page": "internal/reports/2026-11-30-w9-library-table.cn.md (the quantization row) and internal/reports/cc-eval-prelim/2026-11-28/summary-A-libraries.md",
+      "cells": {
+        "metric": "plan cases that pass: 3 of 3",
+        "metric2": "accuracy against the float result: absent, no such reading exists -- the rule set holds one rule and there is no quantize/dequantize op set"
+      },
+      "status": "cases counted from the page, not re-run in this pass"
+    },
+    {
+      "row": "optimizer",
+      "tree": "04bb6db2cc (origin/integration at build time; binary built 2026-11-30 13:54-14:00 on this workstation)",
+      "command": "greedy: camel P std::cxx::algebra std::cxx::inline std::cxx::fold std::cxx::cse std::cxx::dce std::fvm; saturation: camel P std::cxx::saturate rewrite::extract cost=rules::nodes then the same four passes then std::fvm; graph sizes from std::stats",
+      "window": "2026-11-30 13:54-14:00, one local build, not a pinned quiet window; end-to-end wall clock, extract included",
+      "page": "internal/reports/2026-11-30-w8-saturation-vs-greedy.cn.md",
+      "cells": {
+        "metric": "end-to-end time, saturation over greedy: 1.00-1.26x (median)",
+        "metric2": "graph after either path: identical nodes, operators, edges and cycles"
+      },
+      "status": "timing cell on an older tree; re-take in the quiet window before the freeze"
+    },
+    {
+      "row": "ONNX export",
+      "tree": "e871d115cf (origin/integration at start)",
+      "command": "node test/tools/run-tests.mjs --tier fast --jobs 4 test/plans/feat/modules/onnx.plan.toml; build through camel-remote.ps1 -Tier fast -Jobs 4, BUILD_EXIT=0",
+      "window": "2026-11-30 09:22:06 start; the page does not record the load",
+      "page": "internal/reports/2026-11-30-onnx-capability-table.cn.md",
+      "cells": {
+        "metric": "onnx.plan entries that pass: 148 of 154 (rc=1, 4 fail, 2 of them known)",
+        "metric2": "numerical comparison against ONNX Runtime (ort_core_*): green except ort_core_slice"
+      },
+      "status": "older tree; re-read at the freeze tip"
+    }
+  ],
+  "empty_reasons": {
+    "operators (batching row)": "left empty on purpose: today vmap is an operator of its own with its own C++ walk and does not go through reinterp, so none of the paper vocabulary is called (cells.batching.operators_basis).",
+    "operators (ONNX export row)": "`—`: the export path is its own lowering registry and calls none of the paper vocabulary as a transform; there is no reading that would fill this cell.",
+    "batching value2": "absent: the probes compare values only, no timing was taken.",
+    "quantization value2": "absent: no accuracy reading in the tree; the rule set holds one rule and there is no quantize/dequantize op set.",
+    "quality of the cited comparison cells": "each comparison value names the tree it was taken on; all five are re-read at the freeze tip (the values on the build host, the optimizer timing in the quiet window), so a cell whose tree is older than the freeze tip is a citation, not a final number."
+  }
 }
