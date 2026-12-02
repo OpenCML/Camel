@@ -320,11 +320,10 @@ class CanonicalWalk {
 
     size_t regionCount() const { return regions_.size(); }
 
-    /// Whether `ref` is a closure value: a FILL of a function value with the values it captured.
+    /// Whether `ref` is a closure value: a BIND of a function with the values it captured.
     bool isClosureValue(gc_node_ref_t ref) const {
         const GCNode *node = graph_.node(ref);
-        return node != nullptr && node->kind == GCNodeKind::Fill &&
-               graph_.nodeBodyAs<GCFillBody>(ref)->fillKind == GCFillKind::FunctionClosure;
+        return node != nullptr && node->kind == GCNodeKind::Bind;
     }
 
     void place(gc_node_ref_t ref) {
@@ -704,10 +703,6 @@ class CanonicalWalk {
         case GCNodeKind::Port:
             key += static_cast<char>('0' + static_cast<int>(role_[ref]));
             break;
-        case GCNodeKind::Fill:
-            key += static_cast<char>(
-                '0' + static_cast<int>(graph_.nodeBodyAs<GCFillBody>(ref)->fillKind));
-            break;
         case GCNodeKind::Loop:
             key += static_cast<char>('0' + static_cast<int>(graph_.loopKindOf(ref)));
             break;
@@ -933,45 +928,14 @@ class CanonicalWalk {
         return {};
     }
 
-    /// The graph a node binds: the graph a FUNC calls, and the graph the function value of a
-    /// closure FILL is. nullptr for every other node.
+    /// The graph a node binds: the graph a FUNC calls, and the graph a BIND closes over. Both name
+    /// it in their payload. nullptr for every other node.
     const GCGraph *boundGraphOf(gc_node_ref_t ref) const {
         const GCNode *node = graph_.node(ref);
-        if (node == nullptr) {
+        if (node == nullptr || (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Bind)) {
             return nullptr;
         }
-        if (node->kind == GCNodeKind::Func) {
-            return program_.calleeOf(graph_, ref);
-        }
-        if (!isClosureValue(ref)) {
-            return nullptr;
-        }
-        const std::span<const gc_node_ref_t> inputs = graph_.normInputsOf(ref);
-        if (inputs.empty()) {
-            return nullptr;
-        }
-        const gc_node_ref_t value = inputs.front();
-        const GCNode *source     = graph_.node(value);
-        if (source == nullptr) {
-            return nullptr;
-        }
-        if (source->kind == GCNodeKind::Func) {
-            return program_.calleeOf(graph_, value);
-        }
-        if (source->kind != GCNodeKind::Data || source->dataIndex >= 0) {
-            return nullptr;
-        }
-        const auto slots   = graph_.staticSlots();
-        const size_t index = static_cast<size_t>(-source->dataIndex);
-        if (index >= slots.size()) {
-            return nullptr;
-        }
-        const camel::core::type::Type *type = staticTypeOf(graph_, *source);
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
-            return nullptr;
-        }
-        const auto *function = camel::core::rtdata::fromSlot<::Function *>(slots[index]);
-        return function != nullptr ? function->graph() : nullptr;
+        return program_.calleeOf(graph_, ref);
     }
 
     /// The numbers of a graph this one binds, when the program has numbered it already.

@@ -2,10 +2,10 @@
  "allocations": {
   "blocks": 0,
   "bytes": 0,
-  "calls": 68,
+  "calls": 72,
   "inside_blocks": 0,
   "inside_bytes": 0,
-  "inside_calls": 54,
+  "inside_calls": 58,
   "inside_ns": 0,
   "ns": 0
  },
@@ -25,7 +25,7 @@
   {
    "elementwise": false,
    "graph": "main",
-   "operators": ":op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/add_l",
+   "operators": ":op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/fill, :op/add_l",
    "origin": "L0",
    "reason": "no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.",
    "tensor": false
@@ -33,7 +33,7 @@
  ],
  "loops": [
   {
-   "operators_per_round": 24.0,
+   "operators_per_round": 20.0,
    "origin": "L0",
    "rounds": 3,
    "samples": 2
@@ -49,26 +49,6 @@
    "device": "cpu",
    "ns": 0,
    "uri": ":io/println"
-  },
-  {
-   "alloc_blocks": 0,
-   "alloc_bytes": 0,
-   "alloc_calls": 0,
-   "alloc_ns": 0,
-   "calls": 5,
-   "device": "cpu",
-   "ns": 0,
-   "uri": ":op/access"
-  },
-  {
-   "alloc_blocks": 0,
-   "alloc_bytes": 0,
-   "alloc_calls": 0,
-   "alloc_ns": 0,
-   "calls": 10,
-   "device": "cpu",
-   "ns": 0,
-   "uri": ":op/access_key"
   },
   {
    "alloc_blocks": 0,
@@ -123,7 +103,7 @@
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
-   "alloc_calls": 12,
+   "alloc_calls": 16,
    "alloc_ns": 0,
    "calls": 1,
    "device": "cpu",
@@ -212,7 +192,7 @@
   }
  ],
  "operators": {
-  "calls": 85,
+  "calls": 70,
   "ns": 0,
   "overhead_ns": 0,
   "untimed": 0
@@ -236,7 +216,7 @@
    "ns": 0
   },
   "kernels_per_round": 0.0,
-  "operators_per_round": 24.0,
+  "operators_per_round": 20.0,
   "origin": "L0",
   "rounds": 3,
   "samples": 2,

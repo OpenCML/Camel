@@ -1,0 +1,7 @@
+cell,column,statistic,value,lo95,hi95,n,marker,note
+b1/nvm/opt0,perf-startup,startup,58.797,53.857,187.954,9,prelim-not-quiet,sample cell; whole-process wall clock minus the body of main; wide interval because it is a small residual
+b1/nvm/opt0,perf-startup,first,6084.411,,,1,prelim-not-quiet,repetition 0 cold; n = 1 so no interval exists
+b1/nvm/opt0,perf-startup,steady,7162.252,7004.627,7251.389,9,prelim-not-quiet,"repetitions 1..9; the number the paper uses"
+b1/nvm/opt1,perf-startup,startup,137.464,131.617,166.456,9,prelim-not-quiet,sample cell; same shape as the row above
+b1/nvm/opt1,perf-startup,first,5623.515,,,1,prelim-not-quiet,repetition 0 cold; n = 1 so no interval exists
+b1/nvm/opt1,perf-startup,steady,6974.947,6944.544,7197.511,9,prelim-not-quiet,"repetitions 1..9; the number the paper uses"

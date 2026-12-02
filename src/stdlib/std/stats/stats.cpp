@@ -14,8 +14,6 @@
 #include <format>
 #include <ostream>
 
-using camel::runtime::GCFillBody;
-using camel::runtime::GCFillKind;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNodeKind;
 
@@ -141,10 +139,8 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
             case GCNodeKind::Each:
                 ++stats.eaches;
                 break;
-            case GCNodeKind::Fill:
-                if (graph->nodeBodyAs<GCFillBody>(ref)->fillKind == GCFillKind::FunctionClosure) {
-                    ++stats.closures;
-                }
+            case GCNodeKind::Bind:
+                ++stats.closures;
                 break;
             default:
                 break;

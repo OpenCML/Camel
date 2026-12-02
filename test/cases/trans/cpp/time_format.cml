@@ -1,0 +1,13 @@
+/**
+ * `time::strftime` with no runtime behind it: the moment written by the format, in UTC. The text
+ * is the C library's `strftime` over the `std::tm` of `gmtime`, which is the library's own path,
+ * so a format's conversion specifiers answer there what they answer here. The two moments are
+ * exact: the epoch, and one day after it.
+ */
+
+import { strftime } from time
+
+func main() sync {
+    println(0.0->strftime<'%Y-%m-%d %H:%M:%S'>)
+    println(86400.0->strftime<'%Y-%m-%dT%H:%M:%SZ'>)
+}

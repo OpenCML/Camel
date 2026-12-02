@@ -392,3 +392,12 @@ test/cases/opt/e9/rc18_seed429.cml
 # what keeps the interpreter's answer in the generated program. The width is declared in the
 # program: a bare `-2147483648` literal does not fit i32 and is measured on the wider branch.
 test/cases/modules/stdlib/abs_smallest_int.cml
+# The standalone runtime's own steps, one case each: bit operations and shifts (`rt::intShl`,
+# `rt::intShr`), the logarithms (`std::log` and its three neighbours), the case mappings (the
+# tables the generator writes for both the runtime and the standalone header), and the calendar
+# (`rt::formatTime` over the C library's `strftime`). Each answers the text the interpreter
+# answers, and each is a program the artifact check reads for a link line without libcamel.
+test/cases/trans/cpp/bit_ops.cml
+test/cases/trans/cpp/math_logarithms.cml
+test/cases/trans/cpp/str_case.cml
+test/cases/trans/cpp/time_format.cml

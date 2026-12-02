@@ -552,24 +552,44 @@ slot_t trampolineBytecode(slot_t *slots, void *ctx, size_t pc) {
         }
         return result;
     }
-    case OpCode::FILL: {
+    case OpCode::CONSTRUCT: {
         const data_arr_t nargs = bc.nargs();
         const data_arr_t wargs = bc.wargs();
-        GUARD(!nargs.empty(), "FILL requires one norm input as destination template.");
+        if (nargs.empty()) {
+            // A bind: the function value of the graph the instruction names, closed over its
+            // context operands.
+            const auto *target =
+                *reinterpret_cast<const camel::execute::BindTarget *const *>(bc.extra2());
+            std::vector<slot_t> captured;
+            captured.reserve(wargs.size());
+            for (size_t j = 0; j < wargs.size(); ++j) {
+                captured.push_back(frame->get<slot_t>(wargs[j]));
+            }
+            slot_t bound =
+                reinterpret_cast<slot_t>(camel::execute::makeBoundFunction(*target, captured));
+            if (bc.result != 0) {
+                frame->set(bc.result, bound);
+            }
+            return bound;
+        }
         const data_idx_t srcIdx = nargs[0];
         Type *srcType           = bc.extra()->pType;
-        auto *fillBody = *reinterpret_cast<const camel::runtime::GCFillBody *const *>(bc.extra2());
-        GUARD(isGCTraced(srcType->code()), "FILL target type is not GC-traced in JIT trampoline.");
+        auto *fillSlots =
+            *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(
+                bc.extra2());
+        GUARD(
+            isGCTraced(srcType->code()),
+            "CONSTRUCT target type is not GC-traced in JIT trampoline.");
         Object *sourceObj = frame->get<Object *>(srcIdx);
-        GUARD(sourceObj != nullptr, "FILL source object is null in JIT trampoline.");
+        GUARD(sourceObj != nullptr, "CONSTRUCT source object is null in JIT trampoline.");
         Object *srcObj = sourceObj->clone(camel::core::mm::autoSpace(), srcType, false);
-        GUARD(srcObj != nullptr, "FILL target data is null in JIT trampoline.");
+        GUARD(srcObj != nullptr, "CONSTRUCT target data is null in JIT trampoline.");
         std::vector<slot_t> fillValues;
         fillValues.reserve(wargs.size());
         for (size_t j = 0; j < wargs.size(); ++j) {
             fillValues.push_back(frame->get<slot_t>(wargs[j]));
         }
-        camel::execute::writeRuntimeFillSlots(srcObj, srcType, fillBody, fillValues);
+        camel::execute::writeRuntimeFillSlots(srcObj, srcType, *fillSlots, fillValues);
 
         slot_t result = reinterpret_cast<slot_t>(srcObj);
         if (bc.result != 0) {
@@ -745,21 +765,34 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
                 }
                 break;
             }
-            case OpCode::FILL: {
+            case OpCode::CONSTRUCT: {
                 const data_arr_t nargs = bc.nargs();
                 const data_arr_t wargs = bc.wargs();
+                if (nargs.empty()) {
+                    const auto *bindTarget =
+                        *reinterpret_cast<const camel::execute::BindTarget *const *>(bc.extra2());
+                    std::vector<slot_t> captured;
+                    captured.reserve(wargs.size());
+                    for (const data_idx_t arg : wargs) {
+                        captured.push_back(frame->get<slot_t>(arg));
+                    }
+                    result = reinterpret_cast<slot_t>(
+                        camel::execute::makeBoundFunction(*bindTarget, captured));
+                    break;
+                }
                 Type *type             = bc.extra()->pType;
-                auto *fillBody =
-                    *reinterpret_cast<const camel::runtime::GCFillBody *const *>(bc.extra2());
+                auto *fillSlots =
+                    *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(
+                        bc.extra2());
                 Object *source = frame->get<Object *>(nargs[0]);
-                GUARD(source != nullptr, "FILL source object is null in JIT helper.");
+                GUARD(source != nullptr, "CONSTRUCT source object is null in JIT helper.");
                 Object *target = source->clone(camel::core::mm::autoSpace(), type, false);
                 std::vector<slot_t> fillValues;
                 fillValues.reserve(wargs.size());
                 for (const data_idx_t arg : wargs) {
                     fillValues.push_back(frame->get<slot_t>(arg));
                 }
-                camel::execute::writeRuntimeFillSlots(target, type, fillBody, fillValues);
+                camel::execute::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
                 result = reinterpret_cast<slot_t>(target);
                 break;
             }

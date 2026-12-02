@@ -242,11 +242,11 @@ runtime::gc_node_ref_t transferAggregate(
                                      : static_cast<ty::StructType *>(source)->typeAt(i);
             auto *hostField  = tuple ? static_cast<ty::TupleType *>(host)->typeAt(i)
                                      : static_cast<ty::StructType *>(host)->typeAt(i);
-            const auto field = tuple ? draft.addAccsNode(
+            const auto field = tuple ? draft.addMemberReadNode(
                                            fieldType,
                                            static_cast<uint32_t>(i),
                                            draft.allocateRuntimeSlot(fieldType))
-                                     : draft.addAccsNode(
+                                     : draft.addMemberReadNode(
                                            fieldType,
                                            static_cast<ty::StructType *>(host)->fieldName(i),
                                            draft.allocateRuntimeSlot(fieldType));
@@ -923,7 +923,7 @@ const runtime::Program *outlineRegions(
                     auto *fieldType = draft.header(old)->dataType;
                     if (device)
                         fieldType = residentType(fieldType);
-                    replacement = draft.addAccsNode(
+                    replacement = draft.addMemberReadNode(
                         fieldType,
                         static_cast<uint32_t>(i),
                         draft.allocateRuntimeSlot(fieldType));

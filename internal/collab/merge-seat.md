@@ -43,6 +43,14 @@ node scripts/merge-batch.mjs --seat <座位工作树> --lanes <lanes.json> --pus
 `Lane-Reading: docs-only`），推送钩子逐笔查这一行。不带 `--push` 时停在编译之后，只打印汇总：合了哪些、
 跳过哪些和原因、编译几次几秒、总共几秒。
 
+推之前还有一道**守卫棘轮**（`scripts/lib/guards-ratchet.mjs`）：在要推的那棵树上跑 `node scripts/guards.mjs`，与
+**本批开跑时尖上的数**比（`D-1202-240`）：哪条守卫**比尖上多了**、哪条**读不出来**，这一批就红（退出码 2，一个都不推），
+并报出守卫名、多几、以及是哪条车道带上来的，句子写 `NEW FINDING: N above the tip it merged onto`——**判的是这一批的增量，
+不是尖自己的旧债**。尖上本来就高于基线的数不算这一批的账：那笔债由造成它的车道还（`D-1202-197`/`200`），
+`node scripts/guards.mjs --enforce` 在债没还清前**故意是红的**，债还清后它才成为判据。
+整批把某条守卫的数**降下来**时，同一批把基线改低（只降不升），用一笔带 `Lane-Reading` 的合并提交带上，且要求
+`--enforce` 对推出去的那棵树退出 0。**基线只能由批往下降；往上升要单独立项、写理由、决策者批** —— 看到红就回去改车道，别改基线。
+
 推送钩子还查一件事：推上 integration 的这一段里，凡是改了构建要读的路径（`scripts/common.js` 的 `BUILD_INFO_ROOTS`），
 从尖端顺第一父往回走，在碰到这样一笔之前必须先碰到一笔"构建过"的提交。`camel-remote.ps1` 在干净的树上把某个提交编过时，
 在公共 git 目录下记 `camel-built/<sha>`；`merge-batch` 的那次编译就会留下这条记录。所以手工做的合并或撤回，
@@ -91,12 +99,16 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   判据在 `scripts/lib/promotion-number.mjs`；`record/promotion-<n>-<尖>` 枝**不是**编号来源。
 - `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把三份产物提交在被测提交之上
   （钩子读的是推送所在树的 HEAD，记录写不进它自己所记的提交），再推**被测提交本身**，不是记录提交；推完读回远端核对。
-- **记录页与晋级是同一步**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到被测尖上（第一父 = 被测尖，消息带
-  `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），推 `refs/heads/integration`；成功行是
-  `[publish] the records of promotion N landed on integration as <sha>`。**这一步是工具自己做的，合并席不用再去落晋级记录枝。**
+- **记录页与晋级是同一步，被抢了会重试**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到 `integration` 的尖上（第一父 = 当时的
+  `integration` 尖、第二父 = 记录提交，消息带 `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），再推 `refs/heads/integration`。
+  `integration` 在晋级期间会被合并位推进，所以**每次尝试前都重新 `fetch` integration、在新尖上重做这个合并**：non-fast-forward 就重来，
+  **最多 5 次**（记录只动 `internal/reports/`，换尖重做不会冲突）。只有那个尖**已经带着被测提交**时才做这个合并：记录提交是被测提交的子提交，尖没带着它时那笔合并会把**晋级本身**带进 `integration`，而那是要构建记录、归合并位做的一次到达；这种情况工具只写一句（`… does not carry <被测尖>: the promotion itself has not landed`）就交回合并位，不硬合。成功行仍是
+  `[publish] the records of promotion N landed on integration as <sha>`；重试过则前面还有一行
+  `[publish] landing the records of promotion N took <k> attempts: <remote>/integration moved between the merge and the push`。
+  **这一步是工具自己做的，合并席不用再去落晋级记录枝。**
 - 记录提交仍留在分支 `record/promotion-<n>-<被测提交>`（同号的两次晋级各有自己的分支，推到远端也不必覆盖别的分支），
-  它是**记录落后的退路**。落地那一推被拒（`integration` 在中间动过、远端拒、钩子不放）时，日志写
-  `[publish] the records of promotion N are in <sha> on record/promotion-<n>-<尖>, but that commit did not reach <remote>'s integration: …`，
+  它是**记录落后的退路**。**5 次都落到旧尖上**（或合并本身做不成、远端拒）时，日志写
+  `[publish] the records of promotion N were not landed after 5 attempts: <最后一次被拒原文>; the record branch record/promotion-<n>-<尖> is standing -- land it on integration as a records-only merge by hand (recordOnIntegration is false)`，
   记录枝照旧留在远端，**晋级本身已经发生：不丢 promotion、不改判词**，合并席再按这条退路把它以 records-only 合并落一次。
   成功与否同时落在 `job.json` 的 `published.recordOnIntegration`（布尔）。tag 被拒则是
   `[publish] develop is <sha>, but the tag promotion/<n> did not reach <remote>: push it by hand, or the next promotion counts from the reports directory`，
@@ -346,7 +358,7 @@ pre-push: integration was merged into the seat instead of the lanes into integra
 `node scripts/own-reading.mjs <取回的 summary.json>` 在本机补写），记录里的层是 fast、整份计划（不是 `--changed` 的案例清单；车道交回前跑 `node scripts/test.js --as-merge`，它与合并位共用 `scripts/lib/merge-selection.mjs` 选计划与后端）、
 开跑时检出干净（`dirty=0`）、计划与后端覆盖合并要读的范围，且车道尖有构建记录——这时 `merge-batch` 不构建、不读，红名单照常与最新晋级的红表逐名比，
 汇总写 `reading   the lane's own, on the same tree <树哈希>`，并把构建与读数记录转写到合并提交上。差一条就走原路。
-所以车道交回前换底到尖、在那棵树上读过，合并位就能秒合。
+所以车道交回前换底到尖、在那棵树上读过，合并位就能秒合。`-AsMerge` 不再要求枝已换底到尖（它自己把枝合到开始读那一刻的尖上，见 `internal/collab/rules.md` 第 24 条）；但**免读路仍要枝尖与合出来的树逐字节相同**，所以为这条快路换底到尖仍然值得。
 手工做的合并也一样：推之前要有这条记录，补法是对该尖端跑 `merge-batch`（或同样的计划读数），不要绕。
 下面的手工步骤只在工具跑不了时才用。
 
