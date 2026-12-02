@@ -104,9 +104,19 @@ $why = ''
 if (-not $guard) { $why = 'no fragment' }
 elseif (-not $bash) { $why = 'no Git for Windows bash found' }
 else {
-    WriteLf (Join-Path $scratch 'probe.sh') ('read -r s < /proc/$$/stat && set -- ${s##*) } && [ -n "$2" ] && bash -c ''read -r t < /proc/$PPID/stat && echo yes; :''')
-    $probe = & $bash (ToBash (Join-Path $scratch 'probe.sh')) 2>$null
-    if ("$probe".Trim() -eq 'yes') { $canRun = $true } else { $why = '/proc/<pid>/stat is not readable in this bash' }
+    # The guard ends what a run started by process group and by pid, and MSYS has neither: `kill --
+    # -<pgid>` does not exist there and `/proc` shows only the shell's own processes, so a sweep that
+    # is right on the host reads nothing here. Measured on Git for Windows: the adopted process is
+    # alive at the run's end and stays alive, and it is gone on the build host. A check that cannot
+    # mean anything is skipped with the reason, not counted as a pass.
+    $platform = (& $bash -c 'uname -o 2>/dev/null || echo unknown' 2>$null) -join ''
+    if ("$platform" -match 'Msys|Cygwin') {
+        $why = "Git's bash on $platform has no process groups and only a partial /proc"
+    } else {
+        WriteLf (Join-Path $scratch 'probe.sh') ('read -r s < /proc/$$/stat && set -- ${s##*) } && [ -n "$2" ] && bash -c ''read -r t < /proc/$PPID/stat && echo yes; :''')
+        $probe = & $bash (ToBash (Join-Path $scratch 'probe.sh')) 2>$null
+        if ("$probe".Trim() -eq 'yes') { $canRun = $true } else { $why = '/proc/<pid>/stat is not readable in this bash' }
+    }
 }
 
 if (-not $canRun) {
