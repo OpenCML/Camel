@@ -409,6 +409,48 @@ Check 'a MERGE_HEAD left behind is a change on its own' ($mergeHead.Changed -and
 $both = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter ('b' * 40) -StatusBefore '' -StatusAfter " M a`n" -MergeHeadLeft $true
 Check 'and the three are said together when all three happened' ($both.Why -like '*HEAD moved*' -and $both.Why -like '*1 path(s)*' -and $both.Why -like '*MERGE_HEAD*') ($both.Why)
 
+# --- what the repair is allowed to touch --------------------------------------
+# Two shapes, one rule: the index may be moved back, a file may not. Shape 1 is what a mixed reset
+# leaves -- the index names an older tree while the files on disk are the committed ones -- and it is
+# repaired without touching a file. Shape 2 is somebody editing the checkout while the run was away:
+# those files are left exactly as they are, and the sentence says so instead of erasing them.
+$haveGit = $null -ne (Get-Command git -ErrorAction SilentlyContinue)
+if ($haveGit) {
+    $repo = Join-Path $scratch 'repair-repo'
+    New-Item -ItemType Directory -Path $repo -Force | Out-Null
+    $g = { param([string[]]$a) & git -C $repo -c user.name=t -c user.email=t@example.invalid @a 2>&1 }
+    & $g @('init', '-q') | Out-Null
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'as committed'
+    & $g @('add', 'kept.txt') | Out-Null
+    & $g @('commit', '-q', '-m', 'one') | Out-Null
+    $older = (& $g @('rev-parse', 'HEAD')).Trim()
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'as committed, later'
+    & $g @('add', 'kept.txt') | Out-Null
+    & $g @('commit', '-q', '-m', 'two') | Out-Null
+    $headSha = (& $g @('rev-parse', 'HEAD')).Trim()
+    # Shape 1: a mixed reset -- the index names the older tree, every file on disk is still the
+    # committed one. This is the shape to repair, and repairing it touches no file.
+    & $g @('read-tree', $older) | Out-Null
+    $indexOnly = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'the index is put back when only the index moved' ($indexOnly.Repaired -and -not $indexOnly.Why) ($indexOnly.Why)
+    Check 'and the file nobody touched is still there' ((Get-Content (Join-Path $repo 'kept.txt') -Raw).Trim() -eq 'as committed, later') (Get-Content (Join-Path $repo 'kept.txt') -Raw)
+    Check 'and the repository is clean again' ((@(& $g @('status', '--porcelain', '-uall'))).Count -eq 0) ((@(& $g @('status', '--porcelain', '-uall'))) -join '|')
+    # Shape 1b: a path dropped from the index reads as untracked on disk, and the tool cannot tell that
+    # from a file somebody just made -- so it refuses, and the file stays where it is.
+    & $g @('rm', '--cached', '-q', 'kept.txt') | Out-Null
+    $looksUntracked = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'a path that reads as untracked is left alone' (-not $looksUntracked.Repaired -and $looksUntracked.Why) ($looksUntracked.Why)
+    Check 'and the file it looks like is still there' (Test-Path (Join-Path $repo 'kept.txt')) ''
+    & $g @('reset', '--quiet', '--hard', $headSha) | Out-Null
+    # Shape 2: a file edited and one added while the run was away.
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'edited while the run was away'
+    Set-Content -Path (Join-Path $repo 'added.txt') -Value 'added while the run was away'
+    $edited = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'files edited during a run are not touched' (-not $edited.Repaired -and $edited.Why) ($edited.Why)
+    Check 'the edit is still there, character for character' ((Get-Content (Join-Path $repo 'kept.txt') -Raw).Trim() -eq 'edited while the run was away') (Get-Content (Join-Path $repo 'kept.txt') -Raw)
+    Check 'and the path added during the run was not removed' (Test-Path (Join-Path $repo 'added.txt')) ''
+}
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

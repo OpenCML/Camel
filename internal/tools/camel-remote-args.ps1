@@ -378,6 +378,44 @@ function Get-CamelCheckoutDrift {
     return @{ Changed = [bool]$why; Why = $why }
 }
 
+# Put back what can be put back without touching a file, and say what was left alone.
+#
+# `@{ Repaired = <bool>; Why = <sentence> }`, where `Why` is what is still different afterwards (empty
+# when the repair worked). Only the index is ever moved here, and only when the tracked files on disk are
+# already identical to `-Head`: that is the shape a mixed reset leaves -- the index names one tree, the
+# files name another -- and `reset --mixed` repairs it while leaving every file where it is. A checkout
+# whose files have been *edited* is not repaired, by anything: the tree was clean before the reading, so
+# an edited file is somebody's work in progress (a person or an agent using this checkout while the run
+# was away on the host), and erasing it to make a transcript tidy is exactly the trade this tool must not
+# make. Untracked paths are left for the same reason. `MERGE_HEAD` is removed only in the safe case: with
+# the files intact it is a marker with no content behind it.
+function Restore-CamelCheckout {
+    param(
+        [string]$Path,
+        [string]$Head = '',
+        [string]$StatusBefore = ''
+    )
+    git -C $Path diff --quiet "$Head" -- 2>$null
+    $trackedClean = ($LASTEXITCODE -eq 0)
+    $untracked = @(git -C $Path ls-files --others --exclude-standard 2>$null | Where-Object { "$_".Trim() })
+    $repaired = $false
+    if ($trackedClean -and $untracked.Count -eq 0) {
+        @(git -C $Path reset --mixed "$Head" 2>&1) | Out-Null
+        $mergeHeadPath = "$(git -C $Path rev-parse --git-path MERGE_HEAD 2>$null)".Trim()
+        if ($mergeHeadPath) {
+            if (-not [System.IO.Path]::IsPathRooted($mergeHeadPath)) { $mergeHeadPath = Join-Path $Path $mergeHeadPath }
+            Remove-Item -LiteralPath $mergeHeadPath -Force -ErrorAction SilentlyContinue
+        }
+        $repaired = $true
+    }
+    $rest = Get-CamelCheckoutDrift -HeadBefore $Head `
+        -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+        -StatusBefore $StatusBefore `
+        -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+        -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+    return @{ Repaired = $repaired; Why = $rest.Why }
+}
+
 # The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.
 #
 # `-AsMerge` is the reading a merge of this branch would take: the plans and the back ends the merge

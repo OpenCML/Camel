@@ -5843,20 +5843,18 @@ if ($FromThisRun -and $FetchFile -ne '') {
             -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
             -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
         if ($drift.Changed) {
-            Write-Host ("[camel-remote] the reading left this checkout changed: {0}. It was clean before the merge, so this is the reading's and is being put back." -f $drift.Why)
-            @(git -C $Path reset --hard $asMergeHeadBefore 2>&1) | Out-Null
-            @(git -C $Path clean -fd 2>&1) | Out-Null
-            $mergeHeadPath = "$(git -C $Path rev-parse --git-path MERGE_HEAD 2>$null)".Trim()
-            if ($mergeHeadPath) { Remove-Item -LiteralPath $mergeHeadPath -Force -ErrorAction SilentlyContinue }
-            $rest = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
-                -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
-                -StatusBefore $asMergeStatusBefore `
-                -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
-                -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
-            if ($rest.Changed) {
-                Write-Host ("[camel-remote] the checkout still is not what it was: {0}. Do not read this tree as your own work -- git reset --hard {1} and git clean -fd put it back." -f $rest.Why, $asMergeHeadBefore)
+            Write-Host ("[camel-remote] the reading left this checkout changed: {0}." -f $drift.Why)
+            # Only the index can be put back without touching a file, and only when the files are
+            # already what HEAD says (`Restore-CamelCheckout`): that is the mixed-reset shape. An edited
+            # or added file is somebody's work in progress in this checkout while the run was away, and
+            # this tool does not erase work to make a transcript tidy.
+            $repair = Restore-CamelCheckout -Path $Path -Head $asMergeHeadBefore -StatusBefore $asMergeStatusBefore
+            if ($repair.Repaired -and -not $repair.Why) {
+                Write-Host ("[camel-remote] the index is back on {0}; no file was touched, so whatever was edited here during the run is still there." -f $asMergeHeadBefore)
+            } elseif ($repair.Repaired) {
+                Write-Host ("[camel-remote] the index is back on {0}, and this checkout is still not what it was: {1}." -f $asMergeHeadBefore, $repair.Why)
             } else {
-                Write-Host ("[camel-remote] checkout restored: HEAD {0}, nothing modified, nothing untracked; the reading left no trace in it." -f $asMergeHeadBefore)
+                Write-Host ("[camel-remote] this checkout has files that differ from {0}, which the reading cannot have written -- the merge it reads is made in the object database. They are left exactly as they are: they are somebody's work in this checkout, not the run's. If that is not so, git reset --hard {0} followed by git clean -fd puts the tree back." -f $asMergeHeadBefore)
             }
         }
     }
