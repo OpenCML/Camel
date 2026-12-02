@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：497 页（`<日期>-<主题>.cn.md`）
+## 索引：498 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -16,6 +16,7 @@
 | 2026-12-02 | [`2026-12-02-cpp-standalone-bridge-ops.cn`](2026-12-02-cpp-standalone-bridge-ops.cn.md) — 哪些算子会让 `std::cpp` 回调运行时桥（cpp-standalone 修补清单） |
 | 2026-12-02 | [`2026-12-02-debug-reds-verdict.cn`](2026-12-02-debug-reds-verdict.cn.md) — Debug 层 127 条红的判定（只判定，不修代码） |
 | 2026-12-02 | [`2026-12-02-design-audit.cn`](2026-12-02-design-audit.cn.md) — 设计与实现的审计：总表 |
+| 2026-12-02 | [`2026-12-02-discrete-tangent-account.cn`](2026-12-02-discrete-tangent-account.cn.md) — 账：一个离散值的切量被当成 `()` 交进要 `int\[...\]` 的形参 |
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
 | 2026-12-02 | [`2026-12-02-each-serial-overhead.cn`](2026-12-02-each-serial-overhead.cn.md) — `each` 在 `std::prl` 上的串行开销：一轮 147→120 ns 的读数（B1 车） |
 | 2026-12-02 | [`2026-12-02-fold-draft-visibility-probe.cn`](2026-12-02-fold-draft-visibility-probe.cn.md) — 探针：同一草稿里 `replace` 之后，查询看到的是新值（前提成立） |
