@@ -34,7 +34,7 @@ def run(device, mode, *, safe=False, outlined=False, tiles_safe=False, measure=F
     if device != 'cpu' and outlined:
         # The outline report describes an unbound template. These cuBLAS API calls are emitted
         # when the scope runs with its actual inputs, independently of the intended plan.
-        env.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stdout')
+        env.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
     result = subprocess.run([*args, 'std::nvm'], cwd=ROOT, env=env, capture_output=True,
                             encoding='utf8', timeout=60)
     assert result.returncode == 0, (args, result.stdout, result.stderr)
@@ -65,6 +65,32 @@ def plans():
     assert plan_stages(reports[0]) == ['standard'], reports[0]
 
 
+def batch_dispatch(library_available):
+    # Hand products A0B0, A0B1, A1B0, A1B1. Changing either batch must change its answer.
+    p00, p01 = [[1, 4], [3, 8]], [[8, 5], [18, 11]]
+    p10, p11 = [[-1, 0], [2, -4]], [[-2, -1], [-2, -2]]
+    env = dict(os.environ, CAMEL_HOME=str(Path(EXE).resolve().parents[1]),
+               CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
+    for mode, expected, entry in [
+        (6, [p00, p11], 'cublasGemmStridedBatchedEx'),
+        (7, [p00, p01], None), (8, [p00, p10], 'cublasGemmEx'),
+        (9, [[p00, p01], [p10, p11]], None), (10, [p00, p11], None),
+    ]:
+        cmd = [EXE, '--devices', '0', '--arg', f'mode={mode}',
+               CASE.with_name('f32_gemm_batched.cml'), 'std::macro', 'std::nvm']
+        result = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, encoding='utf8', timeout=60)
+        assert result.returncode == 0, (mode, result.stdout, result.stderr)
+        plan, value = map(json.loads, result.stdout.strip().splitlines())
+        assert value == expected, (mode, value)
+        assert plan_stages(plan) == ['cublas_f32' if entry else 'standard'], (mode, plan)
+        calls = re.findall(r'function[^\n]*\b(cublasGemm(?:StridedBatched)?Ex)\b[^\n]*called',
+                           result.stderr, flags=re.I)
+        assert calls == ([entry] if entry and library_available else []), (mode, calls)
+        if calls == ['cublasGemmStridedBatchedEx']:
+            for operand in 'ABC':
+                assert re.search(rf'\bstride{operand}:.*?val=4\b', result.stderr, re.I), result.stderr
+
+
 def device():
     default_calls = 0
     for mode, safe in [(0, False), (1, False), (0, True), (2, False), (5, False)]:
@@ -93,6 +119,7 @@ def device():
     assert special_calls == default_calls, (special_calls, default_calls)
     _, empty_calls = run('0', 4, outlined=True)
     assert empty_calls == 0, empty_calls
+    batch_dispatch(default_calls > 0)
 
 
 if __name__ == '__main__':

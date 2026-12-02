@@ -1,0 +1,25 @@
+import { reshape } from tensor
+import { inspect, run_preferred_resident, download } from tiles
+
+func batched(a: f32[...], b: f32[...]) => f32[...] { return a @ b }
+#strict
+func strict_batched(a: f32[...], b: f32[...]) => f32[...] { return a @ b }
+
+func batch_probe(a: f32[...], b: f32[...], strict: bool) sync {
+    if strict then sync {
+        println(inspect<strict_batched>((a, b)))
+        println(download(run_preferred_resident<strict_batched>((a, b))))
+    } else sync {
+        println(inspect<batched>((a, b)))
+        println(download(run_preferred_resident<batched>((a, b))))
+    }
+}
+
+func main(mode: int) sync {
+    let left = [[[1.0, 2.0], [3.0, 4.0]], [[-1.0, 0.0], [2.0, -2.0]]] as f32[2, 2, 2]
+    let right = [[[1.0, 0.0], [0.0, 2.0]], [[2.0, 1.0], [3.0, 2.0]]] as f32[2, 2, 2]
+    if mode == 7 then batch_probe(left[0], right, false)
+    else if mode == 8 then batch_probe(left, reshape<[1, 2, 2]>(right[0]), false)
+    else if mode == 9 then batch_probe(reshape<[2, 1, 2, 2]>(left), reshape<[1, 2, 2, 2]>(right), false)
+    else batch_probe(left, right, mode == 10)
+}

@@ -94,20 +94,61 @@ bool canonicalLibraryMatmul(const Program &p, const Node &n) {
     if (n.op != "matmul" || n.dtype != DType::F32 || !n.indexing || n.inputs.size() != 2)
         return false;
     const auto &a = p.nodes.at(n.inputs[0]), &b = p.nodes.at(n.inputs[1]);
-    if (a.dtype != DType::F32 || b.dtype != DType::F32 || a.shape.size() != 2 ||
-        b.shape.size() != 2 || n.shape.size() != 2)
+    if (a.dtype != DType::F32 || b.dtype != DType::F32 || a.shape.size() < 2 ||
+        b.shape.size() < 2 || n.shape.size() != std::max(a.shape.size(), b.shape.size()))
         return false;
-    const auto rows = a.shape[0], inner = a.shape[1], cols = b.shape[1];
+    const auto rows = a.shape[a.shape.size() - 2], inner = a.shape.back(), cols = b.shape.back();
     const auto fits = [](int64_t extent) {
         return extent > 0 && extent <= std::numeric_limits<int>::max();
     };
-    if (!fits(rows) || !fits(inner) || !fits(cols) || !matmulGrid(n.shape, a.shape, b.shape))
+    if (!fits(rows) || !fits(inner) || !fits(cols))
         return false;
+    const size_t batchRank = n.shape.size() - 2;
+    int64_t batches        = 1;
+    for (size_t d = 0; d < batchRank; ++d) {
+        const auto extent = n.shape[d];
+        if (!fits(extent) || batches > std::numeric_limits<int>::max() / extent)
+            return false;
+        batches *= extent;
+    }
+    const auto singleMatrix = [](const Shape &shape) {
+        return std::all_of(shape.begin(), shape.end() - 2, [](int64_t extent) {
+            return extent == 1;
+        });
+    };
+    // StridedBatchedEx requires nonzero strides. Flatten a shared RHS into one
+    // ordinary GEMM; a repeated LHS has no equivalent flattening here.
+    if ((batches > 1 && singleMatrix(a.shape)) ||
+        (singleMatrix(b.shape) && batches > std::numeric_limits<int>::max() / rows))
+        return false;
+    // cuBLAS takes signed 64-bit element strides. The last address and the
+    // canonical fallback launch must both be representable before selecting it.
+    const auto maxSize = std::numeric_limits<int64_t>::max();
+    if (batches > maxSize / (rows * cols) || !matmulGrid(n.shape, a.shape, b.shape))
+        return false;
+    const auto matrixMap = [&](const auto &view,
+                               const Shape &operand,
+                               const Shape &matrixStrides,
+                               int64_t matrixSize) {
+        if (!view || view->offset != 0 || view->strides.size() != batchRank + 3 ||
+            !std::equal(
+                matrixStrides.begin(),
+                matrixStrides.end(),
+                view->strides.begin() + batchRank))
+            return false;
+        int64_t stride = singleMatrix(operand) ? 0 : matrixSize;
+        for (size_t d = batchRank; d-- > 0;) {
+            if ((n.shape[d] > 1 && view->strides[d] != stride) || stride > maxSize / n.shape[d])
+                return false;
+            stride *= n.shape[d];
+        }
+        return true;
+    };
     const auto &inst = *n.indexing;
     const auto left  = sem::rowMajorView(inst, inst.norm[0], a.shape);
     const auto right = sem::rowMajorView(inst, inst.norm[1], b.shape);
-    return left && left->offset == 0 && left->strides == Shape{inner, 0, 1} && right &&
-           right->offset == 0 && right->strides == Shape{0, 1, cols};
+    return matrixMap(left, a.shape, {inner, 0, 1}, rows * inner) &&
+           matrixMap(right, b.shape, {0, 1, cols}, inner * cols);
 }
 
 void configureMatmulLaunch(const Program &p, Launch &launch) {

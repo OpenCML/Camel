@@ -300,12 +300,16 @@ void MixedGemm::run(
                 CUBLAS_GEMM_DEFAULT),
             "GEMM");
     };
-    if (b.size() == 2) {
+    const bool nativeBatch = precision == GemmPrecision::F32 && node.shape.size() > 2;
+    const bool sharedRight = nativeBatch && std::all_of(b.begin(), b.end() - 2, [](int64_t extent) {
+                                 return extent == 1;
+                             });
+    if (b.size() == 2 || sharedRight) {
         invoke(elements(a) / k, left, right, output);
         return;
     }
     const auto batches = elements(Shape(node.shape.begin(), node.shape.end() - 2));
-    if (a.size() == b.size() && std::equal(a.begin(), a.end() - 2, b.begin())) {
+    if (nativeBatch || (a.size() == b.size() && std::equal(a.begin(), a.end() - 2, b.begin()))) {
         check(
             impl->pool.api().batched(
                 impl->handle,
