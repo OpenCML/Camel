@@ -690,7 +690,7 @@ void encodeMirBuffer(
             enc.emitBytes({0x41, 0x80, 0x3b, 0x00}); // cmp byte [r11], 0
             enc.asmLineAt(at, "cmp byte [r11], 0  ; safepoint requested?");
             const size_t skipRel = enc.jccRel32(Encoder::kCondE, 0);
-            emitExitToDriver(m.imm32, JitExitKind::Tail);
+            emitExitToDriver(m.imm32, static_cast<JitExitKind>(m.disp));
             enc.patchRel32At(skipRel, static_cast<int32_t>(enc.here() - (skipRel + 4)));
             break;
         }

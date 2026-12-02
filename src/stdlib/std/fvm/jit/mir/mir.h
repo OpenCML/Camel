@@ -202,6 +202,7 @@ enum class JitExitKind : uint32_t {
     Call   = 1, // FUNC at exitPc: call the target, store the result, continue behind it
     Tail   = 2, // TAIL at exitPc: replace this activation by one of the target
     Interp = 3, // CALL or SCHD at exitPc: run this one bytecode, continue behind it
+    Poll   = 4, // the collector waits: let it run at the safepoint, continue behind exitPc
 };
 
 // Where compiled code finds the fields of JitContext (runtime/trampoline.h asserts them).

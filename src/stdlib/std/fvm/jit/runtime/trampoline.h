@@ -85,6 +85,14 @@ extern "C" slot_t directSelfFuncInvoke(slot_t *callerSlots, void *ctx, const Byt
 // event at a round boundary (jitHelperLoopEnd) polls the same safepoint with the same argument.
 // OPER: calls the operator, stores and returns its result.
 extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
+// The two element operators a round of a loop runs most -- the read of an array's position
+// (`:op/idx_arr`) and the write that updates it in place (`:op/set_index`, in the form the plan gave
+// the node) -- without the operator call: a position of a rank-one array of scalars or references
+// that is in range is read or written on the frame, and anything else (another rank, a view, a
+// position out of range, a write that must copy) is the operator's own, through jitHelperOper, which
+// also reports a fault. Neither allocates on its fast path.
+extern "C" slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc);
+extern "C" slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc);
 // CAST, COPY, ACCS, CONSTRUCT, and a JOIN of more than two arms: runs the bytecode on the frame.
 extern "C" slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc);
 // BRCH with case values (match): the index of the arm taken, also stored in the result slot.

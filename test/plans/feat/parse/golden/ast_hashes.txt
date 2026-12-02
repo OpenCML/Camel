@@ -4855,6 +4855,7 @@ fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
+37de25ae84612a73 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
 df800f10e0bfc5eb ok test/cases/runtime/add_param/one_parameter.cml
 7d73d2a9ac73d29e ok test/cases/runtime/add_param/one_parameter_runs.cml

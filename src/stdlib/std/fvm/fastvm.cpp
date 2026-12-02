@@ -1615,6 +1615,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     }
                     break;
                 }
+                case x64::JitExitKind::Poll:
+                    // A round of a loop that runs natively reached its back edge while the
+                    // collector waits: the interpreter polls there, so the driver does, and the
+                    // code goes on behind the exit.
+                    fastVmCallBoundarySafepoint();
+                    break;
                 case x64::JitExitKind::Interp: {
                     const data_arr_t nargs = bc->nargs();
                     const data_arr_t wargs = bc->wargs();

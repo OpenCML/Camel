@@ -1,0 +1,33 @@
+id = "feat.runtime.jit_rounds"
+order = 612
+tier = "fast"
+tags = ["feat", "runtime", "jit"]
+
+# The rounds of a loop on `std::jit`. A round runs as native code (the loop events are lowered, no
+# loop helper runs) whatever it holds: arithmetic only, or an element read or write, a member read, a
+# value made every round, a loop inside it. A round that holds one of the runtime's instructions
+# polls the collector at its back edge, which is what the loop helper's end of a round did.
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "jit_rounds.values"
+desc = "Nested loops, element reads and writes, a member read, and an array and a struct made in every round of a loop of twenty thousand: the three back ends print the same three lines."
+case = "../../../cases/runtime/jit_native_rounds.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
+
+[[tests]]
+name = "jit_rounds.poison"
+desc = "The same program with every safepoint moving every young object (--gc-check poison): a round that allocates polls at its back edge and reads its values from the frame again afterwards, so no pointer held across the poll is stale."
+case = "../../../cases/runtime/jit_native_rounds.cml"
+backends = ["jit"]
+args = ["--gc-check", "poison", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
