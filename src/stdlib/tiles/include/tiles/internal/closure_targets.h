@@ -1,0 +1,41 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Resolve closure calls and record the call sites and escapes of each target.
+
+#pragma once
+
+#include "camel/runtime/graph.h"
+
+#include <span>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace camel::runtime {
+class Program;
+}
+
+namespace camel::tiles {
+
+struct ClosureCallSite {
+    const runtime::GCGraph *graph;
+    runtime::gc_node_ref_t call;
+};
+
+class ClosureTargets {
+  public:
+    ClosureTargets(const runtime::Program &program, const runtime::GCGraph &root);
+
+    const runtime::GCGraph *at(const runtime::GCGraph &graph, runtime::gc_node_ref_t call) const;
+    std::span<const ClosureCallSite> callers(const runtime::GCGraph &target) const;
+    bool escapes(const runtime::GCGraph &target) const;
+
+  private:
+    std::unordered_map<const runtime::GCGraph *, std::vector<const runtime::GCGraph *>> targets_;
+    std::unordered_map<const runtime::GCGraph *, std::vector<ClosureCallSite>> callers_;
+    std::unordered_set<const runtime::GCGraph *> escaping_;
+    bool complete_ = false;
+};
+
+} // namespace camel::tiles

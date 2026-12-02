@@ -85,3 +85,29 @@ cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:6:46"]
+
+[[tests]]
+name = "nested_closure_placement"
+desc = "A device-only nested closure inherits placement through a captured function. A closure shared with a CPU call and a closure whose capture has two possible targets keep their original host behavior."
+kind = "behavior"
+case = "../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "0", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const out = input.stdout.split(/\r?\n/)
+    assert(JSON.stringify(out.filter(line => line.startsWith('['))) ===
+        JSON.stringify(['[[11.0]]', '[[11.0]]', '[11.0]', '[11.0]', '[22.0]']), input.stdout)
+    assert(out.filter(line => line.includes('label="tiles:exec_block", type="OPER"')).length === 1,
+        'only the private nested closure may be outlined')
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const work = JSON.parse(fs.readFileSync(file, 'utf8')).device_work
+    assert(work.kernels === 1, JSON.stringify(work))
+}
+"""

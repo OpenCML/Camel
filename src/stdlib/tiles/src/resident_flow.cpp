@@ -16,6 +16,7 @@
 #include "src/stdlib/transforms/node_operator.h"
 #include "tiles/device.h"
 #include "tiles/internal/adam_decomposition.h"
+#include "tiles/internal/closure_targets.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/tree_transfer.h"
@@ -123,81 +124,12 @@ bool inIndependentRound(const rt::GCGraph &graph, Node node) {
     return false;
 }
 
-const rt::GCGraph *
-functionAt(const rt::Program &program, Value value, Path fields = {}, size_t depth = 0);
-
-const rt::GCGraph *calleeAt(const rt::Program &program, Value call, size_t depth = 0) {
-    if (depth >= 64)
-        return nullptr;
-    if (const auto *direct = calleeGraphOf(program, *call.graph, call.node))
-        return program.graph(direct->id());
-    if (call.graph->node(call.node)->kind != Kind::Call)
-        return nullptr;
-    const auto inputs = call.graph->withInputsOf(call.node);
-    return inputs.empty() ? nullptr
-                          : functionAt(program, {call.graph, inputs.front()}, {}, depth + 1);
-}
-
-const rt::GCGraph *functionAt(const rt::Program &program, Value value, Path fields, size_t depth) {
-    if (value.node == rt::kInvalidNodeRef || depth >= 64)
-        return nullptr;
-    const auto &graph = *value.graph;
-    const auto *node  = graph.node(value.node);
-    const auto norm   = graph.normInputsOf(value.node);
-    if (node->kind == Kind::Gate)
-        return functionAt(
-            program,
-            {&graph, rt::forwardedInputOf(graph, value.node)},
-            std::move(fields),
-            depth + 1);
-    if (const auto read = transforms::memberReadOf(graph, value.node)) {
-        const auto field = memberIndex(graph, *read);
-        if (!field)
-            return nullptr;
-        fields.insert(fields.begin(), *field);
-        return functionAt(program, {&graph, read->value}, std::move(fields), depth + 1);
-    }
-    if (const auto fill = transforms::fillPayloadOf(graph, value.node)) {
-        if (fill->fillKind == rt::GCFillKind::FunctionClosure && fields.empty() && !norm.empty())
-            return functionAt(program, {&graph, norm.front()}, {}, depth + 1);
-        if (!fields.empty() && fill->slots.size() == fill->values.size()) {
-            const auto field = std::ranges::find_if(fill->slots, [&](auto slot) {
-                return slot >= 0 && static_cast<size_t>(slot) == fields.front();
-            });
-            if (field != fill->slots.end()) {
-                fields.erase(fields.begin());
-                return functionAt(
-                    program,
-                    {&graph, fill->values[field - fill->slots.begin()]},
-                    std::move(fields),
-                    depth + 1);
-            }
-        }
-        return nullptr;
-    }
-    if (node->kind == Kind::Func || node->kind == Kind::Call) {
-        const auto *callee = calleeAt(program, value, depth + 1);
-        if (callee)
-            return functionAt(
-                program,
-                {callee, returnedValue(*callee)},
-                std::move(fields),
-                depth + 1);
-    }
-    if (node->kind == Kind::Data && fields.empty()) {
-        const auto target = graph.staticFunctionGraphOf(value.node);
-        if (target.hasGraph())
-            return program.graph(target.graph);
-    }
-    return nullptr;
-}
-
 class Analysis {
   public:
     Analysis(
         const rt::Program &program, const rt::GCGraph &root,
         std::span<const BlockCaptureInputs> captures)
-        : program_(program), root_(root), captures_(captures) {
+        : program_(program), root_(root), captures_(captures), targets_(program, root) {
         const auto graphs = rt::collectReachableGraphs(program, program.graph(root.id()));
         for (auto *graph : graphs)
             facts_.emplace(graph, std::vector<Facts>(graph->nodeCount()));
@@ -228,6 +160,7 @@ class Analysis {
     const rt::Program &program_;
     const rt::GCGraph &root_;
     std::span<const BlockCaptureInputs> captures_;
+    ClosureTargets targets_;
     std::unordered_map<const rt::GCGraph *, std::vector<Facts>> facts_;
     std::vector<Edge> edges_;
     std::vector<BlockObservation> observers_;
@@ -237,7 +170,9 @@ class Analysis {
 };
 
 bool Analysis::addCall(const rt::GCGraph &graph, Node id) {
-    const auto *callee = calleeAt(program_, {&graph, id});
+    const auto *callee = targets_.at(graph, id);
+    if (!callee)
+        callee = calleeGraphOf(program_, graph, id);
     if (!callee || !facts_.contains(callee))
         return false;
     const auto refuseCall = [&] {
@@ -298,7 +233,7 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
     const auto with  = graph.withInputsOf(id);
     const Value out{&graph, id};
     if (node->kind == Kind::Data) {
-        if (const auto *target = functionAt(program_, out))
+        if (const auto *target = program_.graph(graph.staticFunctionGraphOf(id).graph))
             at(out).functions.emplace(Path{}, target);
         return;
     }

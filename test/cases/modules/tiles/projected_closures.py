@@ -27,7 +27,7 @@ def check_graph():
                 if n.get('function', {}).get('tupleSlots', 0) > 0]
 
     pullback, = captured_functions(by_name['product.fwd'])
-    assert 'tiles:run_preferred_resident' in ops(pullback), pullback['name']
+    assert 'tiles:exec_block' in ops(pullback), pullback['name']
     programs = [by_id[n['function']['graph']] for n in pullback['nodes'] if 'function' in n]
     outlined_ops = set().union(*(ops(program) for program in programs))
     assert {'tensor:matmul_grad_lhs', 'tensor:matmul_grad_rhs'} <= outlined_ops, outlined_ops
@@ -37,7 +37,7 @@ def check_graph():
         assert len(closures) == count, (factory, closures)
         for worker in closures:
             labels = ops(worker)
-            assert 'tensor:matmul' in labels and 'tiles:run_preferred_resident' not in labels, labels
+            assert 'tensor:matmul' in labels and 'tiles:exec_block' not in labels, labels
 
 
 if ARGS == ['gpu']:
