@@ -192,7 +192,7 @@ if (!readNothing) {
     const mixed = run('lane/mixed', 'a page and src/thing.cpp')
     check('a batch with a src/ file is not the documentation path', !/landing it as a documentation merge/.test(mixed.out), mixed.out)
     check('it builds', mixed.builds > 0 && (mixed.result?.builds ?? 0) > 0, `${mixed.builds} build(s): ${mixed.out}`)
-    check('it reads the touched plan', mixed.reads === 1 && /1 case\(s\) read, 0 red, 0 not in/.test(mixed.out), mixed.out)
+    check('it reads the touched plan', mixed.reads === 1 && /1 case\(s\) read, 0 fast red .*0 slow red .*0 new/.test(mixed.out), mixed.out)
     check('it finishes with exit 0 without pushing (no --push given)', mixed.status === 0 && mixed.result?.pushed === false, mixed.out)
     check(
         'its merge carries the lane reading, not docs-only',

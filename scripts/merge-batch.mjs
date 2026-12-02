@@ -103,8 +103,10 @@
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
  *        [--read <command>]         the plan run of step 5; {seat} is the seat path, {plans} the
- *                                   touched plans, comma-joined and relative to the seat, and {backends}
- *                                   the back ends to read, comma-joined (empty: every back end). It must leave
+ *                                   touched plans, comma-joined and relative to the seat, {backends}
+ *                                   the back ends to read, comma-joined (empty: every back end), and
+ *                                   {tier} the layers the reading asks for (`fast,slow`, the same
+ *                                   string the merge gate reads). It must leave
  *                                   {seat}/test/results/fetched/<run>/summary.json (the runner's summary)
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
  *        [--whole]                  read the whole fast layer ({plans} is test/plans) on the same back
@@ -165,8 +167,9 @@ import { arrivalClass, docsOnly, reachesBuild, reachesCases, reachesMachinery } 
 import { runLimitedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
+import { isKnownRed, parseRedTable, planIdsOf, slowRedTable } from './lib/known-reds.mjs'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
-import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
+import { MERGE_TIER, selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
@@ -175,9 +178,10 @@ const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier {tier} -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
-// The tier the promotion's red table is measured on; the reading compares only that tier's cases.
+// The layers a merge reads (the same string `scripts/lib/merge-selection.mjs` hands the runner): the
+// fast entries against the promotion's table, the slow entries against the newest all-layer table.
 const BASELINE_TIER = 'fast'
 
 // Why the `host` entries of the generated-file step are not run for a batch of pages and records: they
@@ -1078,24 +1082,6 @@ function newestRedTable() {
     return best
 }
 
-/**
- * The names a red table holds, as keys a summary row can be looked up by. The promotion writes
- * `<plan id>\t<case>`; a table written by hand has `<case>\t<plan path>\t...`. A row is looked up
- * under both shapes, so either table answers.
- */
-function parseRedTable(text) {
-    const keys = new Set()
-    for (const raw of text.split(/\r?\n/)) {
-        const line = raw.trimEnd()
-        if (!line || line.startsWith('#')) continue
-        const cells = line.split('\t')
-        if (cells.length < 2) continue
-        keys.add(`${cells[0]}\t${cells[1]}`)
-        keys.add(`${cells[0]}\t${toSlashes(cells[1])}`)
-    }
-    return keys
-}
-
 function readSummary(file) {
     let doc
     try {
@@ -1116,12 +1102,41 @@ function readSummary(file) {
  * decided. Every other red outside the table is new.
  */
 function judgeReds(reds, known) {
-    const outside = reds.filter((row) => !known.has(`${row.plan}\t${row.test}`) && !known.has(`${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`))
+    const outside = reds.filter((row) => !isKnownRed(row, known))
     const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const newReds = outside
         .filter((row) => !intermittent.includes(row))
         .map((row) => ({ plan: String(row.plan), case: String(row.test) }))
     return { intermittent, newReds }
+}
+
+/**
+ * The two tables a reading of `plans` is compared against, one per layer it reads (`MERGE_TIER`): the
+ * fast entries against the newest promotion's table, the slow entries against the newest comparable
+ * all-layer table, filtered to the plans read. `whole` is a reading of the whole fast layer -- the
+ * promotion's own shape -- and compares no slow entry, because the slow layer is the daily reading's.
+ *
+ * No all-layer table is not "no baseline to worry about": `slowKnown` is empty then, so every slow red
+ * is new and the reading refuses with `slowMissing`, which names what is absent and what to run.
+ */
+function readingBaselines(plans, { whole = false } = {}) {
+    const baseline = newestRedTable()
+    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
+    const table = whole ? null : slowRedTable(seat, { planIds: plans.length > 0 ? planIdsOf(seat, plans) : null })
+    const slow = table && table.keys ? table : null
+    const slowMissing = slow
+        ? ''
+        : whole
+          ? "a reading of the whole fast layer compares the fast layer only; the slow layer is the daily all-layer reading's"
+          : table.missing
+    return {
+        baseline,
+        fastKnown: parseRedTable(baseline.text),
+        slow,
+        slowKnown: slow ? slow.keys : new Set(),
+        slowMissing,
+        label: `${baseline.name}${baseline.from ? ` (from ${baseline.from})` : ''} and ${slow ? `${slow.name} (comparable=true)` : 'no all-layer table'}`,
+    }
 }
 
 /** The text of `camel-read/<sha>`, as the hook reads it. */
@@ -1132,7 +1147,7 @@ function readingRecordText({ scope, plans, backends, reds, baseline, intermitten
         ...(backends ? [`backends=${backends.join(',')}`] : []),
         `reds=${reds}`,
         `baseline=${baseline}`,
-        `tier=${BASELINE_TIER}`,
+        `tier=${MERGE_TIER}`,
         ...(intermittent.length > 0 ? [`flaky=${intermittent.map((row) => `${row.plan}/${row.test}`).join(',')}`] : []),
         ...extra,
         'new=0',
@@ -1161,16 +1176,13 @@ function readTip(args, baseSha, tip) {
     // A record of an earlier reading of this commit does not speak for this one.
     fs.rmSync(recordFile, { force: true })
 
-    const baseline = newestRedTable()
-    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(baseline.text)
-
     const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
     const backends = touchedBackends(baseSha)
+    const baselines = readingBaselines(plans, { whole })
     process.stdout.write(
         whole
             ? `merge-batch: reading the whole fast layer (test/plans); back ends: ${backends ? backends.join(', ') : 'all'}\n`
-            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
+            : `merge-batch: reading ${plans.length} touched plan(s) on ${MERGE_TIER}: ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
     )
     let rows = []
     let summary = null
@@ -1179,7 +1191,7 @@ function readTip(args, baseSha, tip) {
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '')
+        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '').split('{tier}').join(MERGE_TIER)
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
         process.stdout.write(
@@ -1196,28 +1208,39 @@ function readTip(args, baseSha, tip) {
         if (!summary) fail(2, `the plan run fetched no summary.json into ${path.join(seat, 'test', 'results', 'fetched')}/<run>/; nothing was pushed`)
         rows = readSummary(summary)
     }
-    // A plan file named as a target runs every case in it, whatever the tier asked for, while the
-    // table is measured on one tier. Only the cases of that tier are compared; a row that says
-    // nothing about its tier is compared, because a red that cannot be placed must not be dropped.
-    const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
-    const { intermittent, newReds } = judgeReds(reds, known)
+    // A plan file named as a target runs every case in it, whatever the tier asked for. The reading
+    // asks for two layers, and each is compared with the table that measures it (`readingBaselines`):
+    // the fast entries with the newest promotion's table, the slow entries with the newest comparable
+    // all-layer table. A row that says nothing about its tier is compared as a fast one, because a red
+    // that cannot be placed must not be dropped.
+    const fastReds = rows.filter((row) => row.red !== false && row.tier !== 'slow')
+    const slowReds = rows.filter((row) => row.red !== false && row.tier === 'slow')
+    const fastJudge = judgeReds(fastReds, baselines.fastKnown)
+    const slowJudge = judgeReds(slowReds, baselines.slowKnown)
+    const intermittent = [...fastJudge.intermittent, ...slowJudge.intermittent]
+    const newReds = [...fastJudge.newReds, ...slowJudge.newReds]
     process.stdout.write(
-        `merge-batch: ${rows.length} case(s) read, ${reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from})` +
+        `merge-batch: ${rows.length} case(s) read, ${fastReds.length} fast red (baseline ${baselines.baseline.name} from ${baselines.baseline.from})` +
+            `, ${slowReds.length} slow red (baseline ${baselines.slow ? `${baselines.slow.name}, comparable=true` : `missing: ${baselines.slowMissing}`})` +
+            `; ${newReds.length} new` +
             `${intermittent.length > 0 ? `, ${intermittent.length} more declared flaky` : ''}\n`,
     )
+    if (slowReds.length > 0 && !baselines.slow) {
+        process.stdout.write(`merge-batch: no all-layer baseline: ${baselines.slowMissing}; every slow-layer red of this reading is new until that reading exists (run the daily-all reading first)\n`)
+    }
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     if (newReds.length > 0) {
         for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
-        return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
+        return { skipped: false, newReds, plans, reds: fastReds.length + slowReds.length, baseline: baselines.label, slowMissing: baselines.slow ? null : baselines.slowMissing }
     }
     fs.mkdirSync(path.dirname(recordFile), { recursive: true })
     fs.writeFileSync(
         recordFile,
-        readingRecordText({ scope: whole ? 'whole' : 'selected', plans, backends, reds: reds.length, baseline: baseline.name, intermittent }),
+        readingRecordText({ scope: whole ? 'whole' : 'selected', plans, backends, reds: fastReds.length + slowReds.length, baseline: baselines.label, intermittent }),
     )
     // Only a reading of the whole layer can stand in for a promotion's own; touched plans cannot.
     if (whole && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
-    return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
+    return { skipped: false, newReds, plans, reds: fastReds.length + slowReds.length, baseline: baselines.label }
 }
 
 /**
@@ -1260,28 +1283,36 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     const built = path.join(common, 'camel-built', laneSha)
     if (reachesBuild(files) && !fs.existsSync(built)) return decline('no build record stands for the lane tip')
     if (needsReading) {
-        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: BASELINE_TIER })
+        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: MERGE_TIER })
         if (!covers.ok) return decline(covers.why)
     }
-    const baseline = newestRedTable()
-    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(baseline.text)
-    const { intermittent, newReds } = judgeReds(record.reds, known)
+    // The lane read the same two layers this merge reads, so its reds are compared with the same two
+    // tables (`readingBaselines`): a slow red it found is known only if the all-layer table lists it.
+    const baselines = readingBaselines(record.plans)
+    const fastReds = record.reds.filter((row) => row.tier !== 'slow')
+    const slowReds = record.reds.filter((row) => row.tier === 'slow')
+    const fastJudge = judgeReds(fastReds, baselines.fastKnown)
+    const slowJudge = judgeReds(slowReds, baselines.slowKnown)
+    const intermittent = [...fastJudge.intermittent, ...slowJudge.intermittent]
+    const newReds = [...fastJudge.newReds, ...slowJudge.newReds]
     process.stdout.write(
-        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from}); no build and no plan run\n`,
+        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${fastReds.length} fast red, ${slowReds.length} slow red, ${newReds.length} new against ${baselines.label}; no build and no plan run\n`,
     )
+    if (slowReds.length > 0 && !baselines.slow) {
+        process.stdout.write(`merge-batch: no all-layer baseline: ${baselines.slowMissing}; every slow-layer red of this reading is new until that reading exists (run the daily-all reading first)\n`)
+    }
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
     const reading = needsReading
-        ? { skipped: false, newReds, plans: record.plans, reds: record.reds.length, baseline: baseline.name, sameTree: tree, addsOnly: addsOnly ? laneTree : null }
+        ? { skipped: false, newReds, plans: record.plans, reds: fastReds.length + slowReds.length, baseline: baselines.label, sameTree: tree, addsOnly: addsOnly ? laneTree : null }
         : { skipped: true, newReds: [], sameTree: tree, addsOnly: addsOnly ? laneTree : null }
     const readText = needsReading
         ? readingRecordText({
               scope: 'selected',
               plans: record.plans,
               backends: record.backends,
-              reds: record.reds.length,
-              baseline: baseline.name,
+              reds: fastReds.length + slowReds.length,
+              baseline: baselines.label,
               intermittent,
               extra: [`same-tree-as=${laneSha}`, `tree=${tree}`],
           })
@@ -1694,6 +1725,9 @@ function main() {
         `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? (reading.pagesOnly ? 'not needed (pages and internal records only; the merge carries Lane-Reading: docs-only)' : 'not needed (no path the build reads)') : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
+    if (reading.newReds.length > 0 && reading.slowMissing) {
+        process.stdout.write(`  baseline  no all-layer baseline: ${reading.slowMissing} -- the daily-all reading (test/plans --tier all) has to run before a slow-layer red can be told from a new one\n`)
+    }
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
     process.stdout.write(
         `MERGE_BATCH_RESULT ${JSON.stringify({
@@ -1711,7 +1745,10 @@ function main() {
         })}\n`,
     )
     if (held) {
-        fail(5, `the plans the batch touched have ${reading.newReds.length} red(s) that ${reading.baseline} does not list; nothing was pushed (the seat decides which lane brought them)`)
+        const missingSlow = reading.slowMissing
+            ? `; no all-layer baseline (${reading.slowMissing}) -- run the daily-all reading first, a slow-layer red cannot be told from a new one without it`
+            : ''
+        fail(5, `the plans the batch touched have ${reading.newReds.length} red(s) that ${reading.baseline} does not list; nothing was pushed${missingSlow} (the seat decides which lane brought them)`)
     }
     if (stackLost) {
         fail(6, `the batch this one stacks on (${baseSha.slice(0, 12)}) did not land; nothing was pushed -- run the batch again from integration's tip`)
