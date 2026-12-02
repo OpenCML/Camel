@@ -902,8 +902,14 @@ timeout_ms = 300000
 # and its two stubbed-batch shapes, `internal/tools/camel-remote.ps1`'s host-checkout refusal, the
 # generated-file step, and the `-AsMerge` parameter gate). Each entry starts its file with `node` and
 # asserts the file's own summary line: the count is the file's business and a pinned number goes red
-# for a reason that says nothing about the tool.
+# for a reason that says nothing about the tool. Two of them name a host they need and skip with the
+# reason on the line elsewhere: the build-configuration entry (its stub `pwsh` is a `.cmd`) and the
+# checkout-update entry (the git failure it reads is reported differently by each platform).
 
+# The checkout this file makes fail is a bare remote whose `HEAD` names no branch, cloned on the
+# seat; git reports that differently on Windows and on Linux (the Linux clone prints its own warning
+# and exits 0, so the failure the fixture stands on never happens, and four of its checks read the
+# text of the host it was written on). The entry skips with the platform on the line there.
 [[tests]]
 name = "selfchecks.camel_remote_checkout_update"
 tier = "slow"
@@ -912,6 +918,7 @@ kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-checkout-update.test.mjs"
 args = ["${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
 expect_exit = 0
 expect_stdout_contains = ["camel-remote-checkout-update: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
