@@ -108,7 +108,22 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         return table;
     }();
     const auto found = lowerings.find(oper);
-    return found == lowerings.end() ? nullptr : &found->second;
+    if (found != lowerings.end())
+        return &found->second;
+
+    auto &operators       = core::OperatorTable::instance();
+    const auto conversion = operators.conversionTypesOf(operators.uri(oper));
+    if (!conversion || conversion->source != conversion->target)
+        return nullptr;
+    static constexpr OperatorLowering identities[] = {
+        {Kind::ScalarIdentity, {}, DType::F32},
+        {Kind::ScalarIdentity, {}, DType::F64},
+        {Kind::ScalarIdentity, {}, DType::I64},
+    };
+    for (const auto &identity : identities)
+        if (elementTypeOf(identity.scalarWidth) == conversion->source)
+            return &identity;
+    return nullptr;
 }
 
 namespace {
@@ -441,23 +456,22 @@ class Compiler {
             }
             return {.type = exact, .tensor = append(std::move(node))};
         }
-        auto constant = tensor::ops::constArgOf(slot, type);
-        if (!constant)
-            throw UnsupportedComputation("unsupported captured/static value: " + type->toString());
         if (runtimeInput && type->code() == ty::TypeCode::Float64) {
             Node node{.op = "input", .shape = {}};
             node.dtype      = DType::F64;
-            node.scalarBits = std::bit_cast<uint64_t>(std::get<double>(*constant));
+            node.scalarBits = std::bit_cast<uint64_t>(td::fromSlot<double>(slot));
             return {.type = type, .tensor = append(std::move(node))};
         }
         if (runtimeInput && type->code() == ty::TypeCode::Float32) {
             // A captured f32 scalar is the rank-0 f32 value the tensor path already carries, so it
-            // needs no scalar kind of its own: one float in the input's payload (7.3). The stored
-            // constant is exact in f64 and narrows once here, which is the value the program has.
+            // needs no scalar kind of its own: one float in the input's payload (7.3).
             Node node{.op = "input", .shape = {}};
-            node.data = {static_cast<float>(std::get<double>(*constant))};
+            node.data = {td::fromSlot<float>(slot)};
             return {.type = type, .tensor = append(std::move(node))};
         }
+        auto constant = tensor::ops::constArgOf(slot, type);
+        if (!constant)
+            throw UnsupportedComputation("unsupported captured/static value: " + type->toString());
         if (runtimeInput && type->code() == ty::TypeCode::Int64) {
             Node node{
                 .op          = "input",
@@ -510,6 +524,8 @@ class Compiler {
         }
         if (!v.constant)
             throw std::runtime_error("expected a tensor or numeric constant");
+        if (v.type && v.type->code() == ty::TypeCode::Float32)
+            return append(constantNode(v));
         double x;
         if (auto p = std::get_if<double>(&*v.constant))
             x = *p;
@@ -525,11 +541,7 @@ class Compiler {
         if (facts.dtype == elementTypeOf(width)) {
             if (width == DType::I64 && value.tensor == SIZE_MAX && !value.integerArrayInput &&
                 value.constant && std::holds_alternative<int64_t>(*value.constant))
-                return append(
-                    Node{
-                        .op          = "input",
-                        .integerData = {std::get<int64_t>(*value.constant)},
-                        .dtype       = DType::I64});
+                return append(constantNode(value));
             return tensorValue(value);
         }
         if (width == DType::F32 && value.tensor == SIZE_MAX && !deviceArrayType(value.type) &&
@@ -625,9 +637,17 @@ class Compiler {
     /// scalar is the rank-0 f32 input the tensor path carries, an f64 one the scalar domain's
     /// `constant64`, whose attributes hold the exact bit pattern.
     Node constantNode(const Value &value) const {
+        if (value.type && value.type->code() == ty::TypeCode::Int64)
+            return Node{
+                .op          = "input",
+                .integerData = {std::get<int64_t>(*value.constant)},
+                .dtype       = DType::I64};
         const double number = std::get<double>(*value.constant);
-        if (value.type && value.type->code() == ty::TypeCode::Float32)
-            return Node{.op = "input", .shape = {}, .data = {static_cast<float>(number)}};
+        if (value.type && value.type->code() == ty::TypeCode::Float32) {
+            const float scalar = value.staticSlot ? td::fromSlot<float>(*value.staticSlot)
+                                                  : static_cast<float>(number);
+            return Node{.op = "input", .shape = {}, .data = {scalar}};
+        }
         return Node{
             .op         = "constant64",
             .shape      = {},
@@ -1133,6 +1153,13 @@ class Compiler {
                 uri());
         const auto kind   = lowering->kind;
         const auto opcode = lowering->opcode;
+        if (kind == Kind::ScalarIdentity) {
+            if (args.size() != 1 || deviceScalarDType(args[0].type) != lowering->scalarWidth)
+                throw UnsupportedComputation(
+                    "scalar identity requires its declared operand type",
+                    uri());
+            return args[0];
+        }
         if (kind == Kind::StaticQuery && args.size() == 1) {
             const auto facts = tensor::tensorFactsOf(args[0].type);
             if (!facts.isStaticShape())
@@ -1698,7 +1725,8 @@ std::string operatorEligibility(
             } else if (
                 input.dtype != ty::TypeCode::Float32 && type->code() != ty::TypeCode::Float64 &&
                 !(isTensor && input.dtype == ty::TypeCode::Bool) &&
-                !(type->code() == ty::TypeCode::Int64 && (lowering->kind == Kind::IntegerToDouble ||
+                !(type->code() == ty::TypeCode::Int64 && (lowering->kind == Kind::ScalarIdentity ||
+                                                          lowering->kind == Kind::IntegerToDouble ||
                                                           lowering->kind == Kind::Comparison))) {
                 return "unresolved_index_instance";
             }
@@ -1795,7 +1823,10 @@ static Program compileInputs(
             c.program.outputs.push_back(value.tensor);
         } else if (value.integerArrayInput) {
             c.program.outputs.push_back(c.tensorValue(value));
-        } else if (value.constant && std::holds_alternative<double>(*value.constant)) {
+        } else if (
+            value.constant && (std::holds_alternative<double>(*value.constant) ||
+                               (value.type && value.type->code() == ty::TypeCode::Int64 &&
+                                std::holds_alternative<int64_t>(*value.constant)))) {
             c.program.outputs.push_back(c.append(c.constantNode(value)));
         } else if (
             value.type &&

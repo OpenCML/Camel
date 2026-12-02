@@ -4354,6 +4354,7 @@ e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml
 00e14fd53cc8b5a8 ok test/cases/modules/tiles/row_regions.cml
 43ed6ac0b1ebd827 ok test/cases/modules/tiles/runtime_scalars.cml
 12d0ddc8c1a56147 ok test/cases/modules/tiles/scalar_arithmetic.cml
+db4e55f179657ad2 ok test/cases/modules/tiles/scalar_identity.cml
 210493e0ba86ea03 ok test/cases/modules/tiles/scalar_predicates.cml
 272dd9eef40240a7 ok test/cases/modules/tiles/scalar_zero.cml
 7fa0ed604875fcf4 ok test/cases/modules/tiles/scalar_zero_control.cml

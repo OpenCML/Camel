@@ -1602,3 +1602,12 @@ args = ["${case}", "--camel", "${camel}", "cpu-silent"]
 expect_exit = 0
 expect_stdout_contains = ["devices fallback cpu selection is silent: PASS"]
 timeout_ms = 120000
+
+[[tests]]
+name = "scalar_identity"
+desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
+kind = "behavior"
+case = "../../../cases/modules/tiles/scalar_identity.cml"
+args = ["--devices", "cpu", "--arg", "device=false", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']

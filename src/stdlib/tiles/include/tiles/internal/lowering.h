@@ -23,6 +23,7 @@ class FactStore;
 namespace camel::tiles {
 enum class LoweringKind {
     StaticQuery,
+    ScalarIdentity,
     IntegerToDouble,
     FloatToDouble,
     DoubleToFloat,

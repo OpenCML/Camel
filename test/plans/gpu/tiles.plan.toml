@@ -1861,3 +1861,12 @@ skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 expect_stdout_contains = ["after take"]
 timeout_ms = 60000
+
+[[tests]]
+name = "scalar_identity"
+desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
+kind = "behavior"
+case = "../../cases/modules/tiles/scalar_identity.cml"
+args = ["--devices", "0", "--arg", "device=true", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
