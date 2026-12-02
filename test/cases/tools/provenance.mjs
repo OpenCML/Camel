@@ -101,11 +101,17 @@ function writePlan(name) {
 }
 
 function run(planPath) {
+    // The run this starts is one plan file of one entry: a single-layer run, not a merge reading.
+    // `CAMEL_READING_MODE=merge` travels in the environment from the reading that started this case,
+    // and a child that carries it prints the merge criterion's own fields beside its summary -- a
+    // shape this run does not have. The line under test is the same either way; the fixture says
+    // which run it starts instead of letting the outer reading decide.
+    const env = { ...process.env, CAMEL_TEST_TMPDIR: SCRATCH, CAMEL_TEST_SHOW_OUTPUT: '', CAMEL_READING_MODE: '' }
     const result = spawnSync(process.execPath, [RUNNER, planPath, '--jobs', '1', '--tier', 'fast'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 120000,
-        env: { ...process.env, CAMEL_TEST_TMPDIR: SCRATCH, CAMEL_TEST_SHOW_OUTPUT: '' },
+        env,
     })
     return { status: result.status, output: `${result.stdout || ''}${result.stderr || ''}`.replace(/\x1b\[[0-9;]*m/g, '') }
 }
