@@ -979,6 +979,29 @@ Rules buildRules() {
         },
         false,
     };
+    // `str:to_upper` and `str:to_lower` (modules/str/operators.cpp, __str_to_upper__ and
+    // __str_to_lower__): the unconditional Unicode case mappings of the text, which are generated
+    // from the same data the runtime's own tables come from (scripts/gen-case-tables.mjs writes
+    // both), so a program of either name answers the interpreter's text and needs no Camel
+    // library (standalone/case_tables.h).
+    r["str:to_upper"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1) {
+                return std::nullopt;
+            }
+            return std::format("rt::toUpperCase({})", c.operand(0));
+        },
+        false,
+    };
+    r["str:to_lower"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1) {
+                return std::nullopt;
+            }
+            return std::format("rt::toLowerCase({})", c.operand(0));
+        },
+        false,
+    };
     r[":struct/len_bytes"] = runtimeFunction("length");
     // `a == b` of two `Bytes`: byte for byte, which is the array's `==` (a different length is a
     // different value, the same length compares the elements in order).
@@ -1586,6 +1609,30 @@ Rules buildRules() {
 
     // ---- Modules with a standalone translation ----
     r["time:now"]    = runtimeFunction("now", false);
+    // `time:strftime` (modules/time/operators.cpp, __time_strftime__): the C library's `strftime`
+    // over the UTC `std::tm` of the moment, which is the library's own path (standalone/clock.h).
+    // Its two refusals are the interpreter's -- a timestamp outside the range of calendar time and
+    // a format that writes no text or more than the buffer -- and each report carries one value,
+    // the timestamp and the format.
+    r["time:strftime"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1 || c.withCount() != 1) {
+                return std::nullopt;
+            }
+            const std::string mark  = SiteTable::valueMark(0);
+            const std::string range = std::format(
+                "the timestamp {} is outside the range of calendar time", mark);
+            const std::string text = std::format(
+                "the format '{}' gives no text, or more than 127 characters", mark);
+            return std::format(
+                "rt::formatTime({}, {}, {}, {})",
+                c.operand(0),
+                c.with(0).text,
+                c.site(RuntimeDiag::TimeFormatFailed, {"time.strftime", range}),
+                c.site(RuntimeDiag::TimeFormatFailed, {"time.strftime", text}));
+        },
+        false,
+    };
     r["env:get_env"] = runtimeFunction("getEnv", false);
     // The random module (modules/random): the global stream's two operators and the keyed
     // primitive, through camel/utils/philox.h (standalone/random.h). Keyed random is pure, so its
@@ -1629,6 +1676,17 @@ Rules buildRules() {
         r[std::format("math:round_{}", t)] = cmath("round");
         r[std::format("math:ceil_{}", t)]  = cmath("ceil");
         r[std::format("math:floor_{}", t)] = cmath("floor");
+    }
+    // The logarithms (`math:log_f`, `math:log_d` and the log2, log10 and log1p forms): the C
+    // library functions of the same names, on the operand as it is typed, which is the answer the
+    // library's own __math_log__ and its neighbours give (modules/math/operators.cpp,
+    // CAMEL_MATH_FN widens nothing here). A negative operand is a NaN, not a fault -- both the
+    // library and the C library answer so.
+    for (const char *t : {"f", "d"}) {
+        r[std::format("math:log_{}", t)]   = cmath("log");
+        r[std::format("math:log2_{}", t)]  = cmath("log2");
+        r[std::format("math:log10_{}", t)] = cmath("log10");
+        r[std::format("math:log1p_{}", t)] = cmath("log1p");
     }
     // `math::min`, `math::max` and `math::abs` of a bf16 or an f16 (modules/math/operators.cpp,
     // camel/core/math/minmax.h): the IEEE 754-2019 comparison of the values widened to f32, whose
