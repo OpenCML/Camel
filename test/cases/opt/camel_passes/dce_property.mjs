@@ -24,8 +24,12 @@ const assert = (condition, message) => {
 
 const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
 const doc = JSON.parse(input.normalized.stdout)
+// A function called once is inlined into its caller, and a graph nothing names is not in the
+// program: the nodes of `chain` and `kept` are then the nodes of `main` (of the entry graph, when
+// `main` was inlined into it), so the graph a name stands for is that one.
+const entry = doc.graphs.find((g) => g.name === 'main') || doc.graphs.find((g) => g.name === '__root__')
 const graph = (name) => {
-    const found = doc.graphs.find((g) => g.name === name)
+    const found = doc.graphs.find((g) => g.name === name) || entry
     assert(found, `the graph '${name}' is not in the dump`)
     return found
 }
