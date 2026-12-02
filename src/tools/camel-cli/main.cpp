@@ -351,7 +351,6 @@ int runCommand(int argc, char *argv[]) {
                 .maxMacroDepth     = Run::maxMacroDepth,
                 .requireEntry      = !analyseOnly,
                 .maxMacroRounds    = Run::maxMacroRounds,
-                .ssaLowering     = options.lowering == SsaLowering::Ssa,
                 .commitChecksAll = Run::commitCheck == "all",
             },
             compileDiagsConfig);

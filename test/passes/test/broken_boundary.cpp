@@ -13,11 +13,13 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "graph/graph_view.h"
 
+#include <cstring>
 #include <stdexcept>
 #include <vector>
 
@@ -140,10 +142,9 @@ BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         return program;
     }
     for (auto *graph : program->graphs()) {
-        // A branch, and a node of the same draft that is not a join: the draft is allowed to be
+        // A branch that names one arm more than it reads values for: the draft is allowed to be
         // inconsistent, and the encoder is the place that refuses it.
         gc_node_ref_t brch = kInvalidNodeRef;
-        gc_node_ref_t other = kInvalidNodeRef;
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if ((*it)->kind != GCNodeKind::Brch || brch != kInvalidNodeRef) {
                 continue;
@@ -153,21 +154,19 @@ BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         if (brch == kInvalidNodeRef) {
             continue;
         }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if (it.ref() != brch && !graph->view().isBranchValue(it.ref())) {
-                other = it.ref();
-                break;
-            }
-        }
-        if (other == kInvalidNodeRef) {
-            continue;
-        }
         RuntimeGraphDraftSession session(context_, program);
         auto &transaction = session.edit(graph);
         auto &draft       = transaction.edit();
-        draft.setBrchJoin(brch, other);
-        os << "test::break_join: branch " << static_cast<unsigned>(brch) << " now names node "
-           << static_cast<unsigned>(other) << ", which is not a join\n";
+        GCBrchBody body;
+        std::memcpy(&body, draft.payloadOf(brch).data(), sizeof(body));
+        ++body.armCount;
+        DraftNodeInit init = branch_draft_detail::snapshotOf(draft, brch);
+        init.payload       = std::span<const std::byte>(
+            reinterpret_cast<const std::byte *>(&body),
+            sizeof(body));
+        draft.rewriteNode(brch, init);
+        os << "test::break_join: branch " << static_cast<unsigned>(brch) << " now names "
+           << body.armCount << " arms\n";
         return session.commit();
     }
     os << "test::break_join: the program has no branch node\n";

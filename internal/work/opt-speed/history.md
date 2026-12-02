@@ -1,0 +1,39 @@
+# Lang 优化库提速与前端三项：编号表、提交开销、按需生成图
+
+## 2026-12-02T21:11+08:00 协调者：阶段
+
+立项，当前阶段：开发。
+
+## 21:20 立项（决策者 `D-1202-264`）：Lang 优化库提速与前端三项
+
+- 来历：负责人 12-02 定"冻结前做"；依据与修法逐条在 `fsh-dev` 的 `internal/reports/2026-12-02-cc-claims-audit/opt-speed.cn.md` 与 `internal/plans/2026-12-04-freeze-acceptance.cn.md` 第一节第 5 件。
+- 原定由决策者的 `dev-edges` 做，**改为协调者派车道**（`dev-edges` 回到"边只有三种"那件冻结项）。
+- **先做不依赖 `opt.cml` 写法**的内核侧三件：
+  1. `graph/read.cpp` 的 `canonicalNumbersOf` 按值返回整张编号表、`id()` 每次拷一份 ⇒ **改成从缓存的解里取单个编号**；
+  2. **提交的开销只按改过的图算**（调用者表、草稿字节、事后检查现在按整个闭包）；
+  3. 前端：**函数的图按需生成**（类型检查照旧整模块做；生成图阶段若报诊断，那些检查不得随可达性消失）、**剖掉 `declare math` 15 ms 与 `gct array` 32 ms 的热点**、**`opt` 不为饱和连带编 `rules`/`rewrite`**。
+- `opt.cml` 里的算法改动（fold/dce 工作表、inline 的索引循环与每轮预算一次图事实、cse 的可达性）**等 `dm/core-editblocks` 落地之后做**。
+- 判据九条（见 `item.toml`），其中"只 import `opt` 不调用的探针"是 **`/work/dm/dm-probe.tmp/withopt.cml`（容器，现约 146 ms 对只打印约 19 ms）修前修后按阶段报**。
+- 另：`core-jit-classb` 的 `owner` 写 `decision-maker`、`branches = ["dm/core-jit-classb"]`（经手是决策者的 `dev-kinds`），免得插件报"无人经手"。
+
+## 00:05 ③ 的实测结论：按需生成图在保留诊断的前提下无解（停手，未提交代码）
+
+- 车道在 `program.cpp:1065-1066` 的 `buildModuleBody(*unit)` 外试了 `if (unit == &entry)`（只建入口模块的体，其余靠 `ensureFunctionBuilt` 按需建），构建机同命令同基读：
+  `-Plan test/plans/feat/modules/import_unused_error.plan.toml -Tier fast -Jobs 2`
+  ```
+  [FAIL] import.unused_function_error_is_reported   expected exit 1, got exit 0
+         expected diagnostic SemanticDiag::BranchReturnTypeMismatch, 0x0300000C; stderr empty
+  [PASS] import.unused_function_declaration_error_is_reported
+  [SUMMARY] total: 2, pass: 1, fail: 1
+  ```
+- 两条硬事实：① **A 档（声明期诊断）本来就在 `declare` 阶段对所有导入模块跑**，"把 A 档检查单独跑"不需写代码、已是绿的；② **B 档（体级诊断）与"不建体"不可兼得**（`BranchReturnTypeMismatch` 直接消失成 exit 0），C 档（效果/线性/捕获/求值）同样要图。⇒ 省的是建体，而体级诊断就在建体里；A 档能保住，但不是成本大头。`declare math` 15 ms / `gct array` 32 ms 在**载入阶段**（`module_source.cpp`），比建体更早，动它得"整模块不载入/不建树"，比原第三件更大。
+- 处置：**探针已 `git restore` 撤回、树干净、没提交代码**；枝 `lane/opt-speed-numbers` 仍是 `869202f951`（`114fe40ec8` 编号表、`59ecdeeaaf` B 档守卫、`869202f951` A 档守卫）。③(a) 与"`opt` 不连带编 `rules`/`rewrite`"按默认**冻结前不做**（待决策者裁：甲=记冻结后项目，乙=改判据③放弃未引用模块的体级诊断，不建议）；前置条件是"检查与建体分离"（A/B/C 三档表：`D:\Temp\opt-speed-generation-checks.md`，355 处/195 名）。
+- 两条守卫用例**留在枝上当尺子**，将来动这套机制时先跑它们。
+- 明早顺序不变：28 个计时格（07:15 后）→ `ablation-outdir` 修复与消融重跑 → `feat/compile`/`feat/modules` 金标零变动核对。
+
+## 00:10 决策者裁决（`D-1202-320`）：③ 走甲收口，② 剖热点今晚继续
+
+- **③ 收口（甲）**：体级诊断就在建体里，不建体就丢诊断；"导入但完全未被引用的模块其体级诊断不再报"不取（静态类型语言里没被调用的函数里的错误也必须报）。**按需建体冻结前不做**；前置条件 = "检查与建体分离"（A/B/C 三档表：`D:\Temp\opt-speed-generation-checks.md`）。**定版后的模块缓存**（`docs/design/module-cache`）会让被导入的库直接从快照装载，**这一项的收益由它拿**——所以不在冻结前抢做。两条守卫用例 `59ecdeeaaf`、`869202f951` 留枝上当尺子。
+- **② 剖热点继续（今晚）**：`declare math` 15 ms、`gct array` 32 ms 在**载入阶段**，不需要"整模块不载入"；在 **profile 构建**里剖到**函数一级**，找"重复驻留/线性查找/整表拷贝"这类低效实现，**不改语义**能修就今晚修。判据：两段修前/修后同构建同命令 3 次中位；`feat/modules`、`feat/compile`、`feat/opt` 同基逐名比无新红；金标零变动或逐处说明；**剖完找不到低效实现就照实报"不改"**。
+- 明早顺序不变：28 个计时格（07:15 后）→ `ablation-outdir` 修复与重跑 → `feat/compile`/`feat/modules` 金标核对。
+

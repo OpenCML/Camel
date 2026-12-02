@@ -2895,7 +2895,7 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
     // changed. (1) Its diagnostics go to a sink of its own: nothing the inference says about `e`
     // reaches the program's diagnostics, because `e` is checked where it is evaluated; the one
     // report the caller gets is the replay further down, for an `e` written nowhere else.
-    // (2) The graph, the tail of the chain, `chainedNodes_` and the four scope pointers are
+    // (2) The graph, the tail of the chain and the four scope pointers are
     // restored as a whole afterwards (the guard below), so an inference that stops halfway
     // leaves nothing of itself behind and the next statement is built as if it had not happened.
     // (3) The entries this builder keeps keyed by a graph's address -- `capturedValues_`,
@@ -2923,7 +2923,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
     });
 
     const node_handle_t savedSynced            = lastSyncedNode_;
-    const auto savedChained                    = chainedNodes_;
     const bool savedSyncedFlag                 = synced_;
     const bool savedVaried                     = varied_;
     const bool savedDeclares                   = declaresVariable_;
@@ -2946,7 +2945,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         Builder &self;
         compile_graph_ptr_t graph;
         node_handle_t synced;
-        std::unordered_set<node_handle_t> chained;
         bool syncedFlag;
         bool varied;
         bool declares;
@@ -2963,7 +2961,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
             self.templateScope_    = templ;
             self.currGraph_        = graph;
             self.lastSyncedNode_   = synced;
-            self.chainedNodes_     = std::move(chained);
             self.synced_           = syncedFlag;
             self.varied_           = varied;
             self.declaresVariable_ = declares;
@@ -2977,7 +2974,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         *this,
         savedGraph,
         savedSynced,
-        savedChained,
         savedSyncedFlag,
         savedVaried,
         savedDeclares,
@@ -2988,16 +2984,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         savedDiags,
         scratch.get()};
 
-    std::vector<node_handle_t> signatureVariables;
-    struct VariableRestore {
-        Builder &self;
-        std::vector<node_handle_t> &nodes;
-        ~VariableRestore() {
-            for (const node_handle_t node : nodes) {
-                self.variables_.erase(node);
-            }
-        }
-    } variableRestore{*this, signatureVariables};
 
     diags_ = sink;
     enterGraphScope(scratch, "__typeof__");
@@ -3006,23 +2992,14 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         for (size_t i = 0; i < withPorts.size(); ++i) {
             const node_handle_t port = scratch->view().ref(withPorts[i]);
             insertNode(scratch->nodePortName(port), port);
-            if (scratchSignature->withIsVarAt(i)) {
-                variables_.insert(port);
-                signatureVariables.push_back(port);
-            }
         }
         const auto normPorts = scratch->view().normPorts();
         for (size_t i = 0; i < normPorts.size(); ++i) {
             const node_handle_t port = scratch->view().ref(normPorts[i]);
             insertNode(scratch->nodePortName(port), port);
-            if (scratchSignature->normIsVarAt(i)) {
-                variables_.insert(port);
-                signatureVariables.push_back(port);
-            }
         }
     }
     lastSyncedNode_ = {};
-    chainedNodes_.clear();
     Type *type = nullptr;
     try {
         const std::any result = visit(expression);

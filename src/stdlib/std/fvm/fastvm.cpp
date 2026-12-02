@@ -358,6 +358,15 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
+    if (freedGraphs_ == nullptr) {
+        freedGraphs_ = context_->watchFreedGraphs();
+    }
+    if (freedGraphs_->pending()) [[unlikely]] {
+        for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
+            costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+        }
+        freedGraphs_->settled();
+    }
     const auto known = costIsUnbounded_.find(graph);
     if (known != costIsUnbounded_.end()) [[likely]] {
         return known->second;
@@ -653,6 +662,7 @@ void FastVMSchedPass::precompile(
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
     offsetMap_ = std::move(linked.offsetMap);
+    loopPcs_   = std::move(linked.loopPcs);
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
         if (!runtimeGraph) {
             continue;
@@ -1228,7 +1238,7 @@ void FastVMSchedPass::evalMarkedOperator_reduce_arr(
     const type::Type *accumulatorType = nullptr;
     if (Function *fn = currFrame.get<Function *>(wargs[0]); fn != nullptr) {
         accumulatorType = fn->graph() != nullptr && fn->graph()->funcType() != nullptr
-                              ? fn->graph()->funcType()->exitType()
+                              ? fn->graph()->funcType()->loweredExitType()
                               : nullptr;
     }
 
@@ -1350,7 +1360,7 @@ void FastVMSchedPass::evalMarkedOperator_isolate(
         return;
     }
     const auto *calleeType   = site.runtimeGraph->funcType();
-    const Type *calleeResult = calleeType ? calleeType->exitType() : nullptr;
+    const Type *calleeResult = calleeType ? calleeType->loweredExitType() : nullptr;
     currFrame.set(
         self,
         camel::execute::wrapIsolatedResult(value, calleeResult, currFrame.typeAt<Type>(self)));

@@ -55,7 +55,7 @@ Nodes may additionally contain:
 
 IDs are consistent within one export; they are not persistent identities across recompilations.
 Use source origins for debugger correlation. Output types describe the actual node value:
-for example, a BRCH selector and its JOIN result need not have the same type. This export does
+for example, a BRCH selector and the value of the BRCH itself need not have the same type. This export does
 not define a new language-level interface declaration syntax.
 
 JSON carries neither Vue Flow components nor coordinates. The editor validates its references,

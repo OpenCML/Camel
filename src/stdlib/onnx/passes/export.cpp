@@ -13,6 +13,7 @@
 #include "../exporter.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/mm.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
@@ -170,32 +171,36 @@ Example constantWithArg(const GCGraph *g, gc_node_ref_t node, size_t index, std:
     return constantArgAt(g, node, g->withInputsOf(node)[index], what);
 }
 
-/// The exported function: a constant function value, or a closure built (FILL) from a
-/// constant function and constant captures.
-void readFunction(const GCGraph *g, gc_node_ref_t node, Request &request) {
+/// The exported function: a constant function value, or a closure built (BIND) from a graph and
+/// constant captures.
+void readFunction(
+    const core::context::Context &ctx, const GCGraph *g, gc_node_ref_t node, Request &request) {
     const gc_node_ref_t arg = g->normInputsOf(node)[0];
     const auto *n           = g->node(arg);
-    if (n->kind == GCNodeKind::Fill && n->dataType() &&
+    if (n->kind == GCNodeKind::Bind && n->dataType() &&
         n->dataType()->code() == TypeCode::Function) {
-        const auto templ = constantOf(g, g->normInputsOf(arg).front());
-        if (!templ) {
+        const camel::runtime::Program *program = ctx.programOfRuntimeGraph(*g);
+        GCGraph *target = program != nullptr ? program->graph(g->calleeIdOf(arg)) : nullptr;
+        if (target == nullptr) {
             throw Refusal{
                 argOrigin(g->view(), node, arg),
-                "the function argument of onnx.export_model is not a constant of the graph; "
-                "run std::opt before onnx::export_model"};
+                "the function argument of onnx.export_model is a closure of a graph the program "
+                "does not hold"};
         }
-        auto *fn         = rtdata::fromSlot<::Function *>(templ->value);
-        request.fn       = fn;
-        request.graph    = fn->graph();
-        const auto slots = g->nodeBodyAs<camel::runtime::GCFillBody>(arg)->slots();
-        const auto refs  = g->withInputsOf(arg);
+        auto *fn = ::Function::create(
+            program,
+            target->id(),
+            target->closureTupleType(),
+            camel::core::mm::autoSpace());
+        request.fn      = fn;
+        request.graph   = target;
+        const auto refs = g->withInputsOf(arg);
         request.captures.assign(
-            request.graph ? request.graph->view().ports(PortGroup::Capture).size() : 0,
+            request.graph->view().ports(PortGroup::Capture).size(),
             Example{NullSlot, nullptr});
-        for (size_t k = 0; k < refs.size() && k < slots.size(); ++k) {
+        for (size_t k = 0; k < refs.size(); ++k) {
             const auto value = constantOf(g, refs[k]);
-            const auto slot  = static_cast<size_t>(slots[k]);
-            if (!value || slot >= request.captures.size()) {
+            if (!value || k >= request.captures.size()) {
                 throw Refusal{
                     argOrigin(g->view(), node, refs[k]),
                     std::format(
@@ -205,7 +210,7 @@ void readFunction(const GCGraph *g, gc_node_ref_t node, Request &request) {
                         "the value as a function argument",
                         describeNode(g->view(), refs[k]))};
             }
-            request.captures[slot] = *value;
+            request.captures[k] = *value;
         }
         for (const Example &capture : request.captures) {
             if (!capture.type) {
@@ -223,11 +228,13 @@ void readFunction(const GCGraph *g, gc_node_ref_t node, Request &request) {
     request.graph       = fn ? fn->graph() : nullptr;
 }
 
-Request readRequest(const GCGraph *g, gc_node_ref_t node, const std::string &out) {
+Request readRequest(
+    const core::context::Context &ctx, const GCGraph *g, gc_node_ref_t node,
+    const std::string &out) {
     Request request;
     request.origin  = originNear(g->view(), node);
     const auto with = g->withInputsOf(node);
-    readFunction(g, node, request);
+    readFunction(ctx, g, node, request);
     if (!request.graph) {
         throw Refusal{originNear(g->view(), node), "onnx.export_model expects a function value"};
     }
@@ -331,7 +338,7 @@ Request readEntryRequest(
     std::optional<Refusal> unreadable;
     std::optional<Request> request;
     try {
-        request = readRequest(g, node, out);
+        request = readRequest(ctx, g, node, out);
     } catch (const Refusal &refusal) {
         unreadable = refusal;
     }

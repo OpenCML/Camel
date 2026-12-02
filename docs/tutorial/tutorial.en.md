@@ -495,7 +495,7 @@ func main() sync {
 
 The body of `twice` is a sync block, so the two calls of `bump` and `return c` execute in the order they are written. A few more points:
 
-- A write that is not in a sync block is not guaranteed to run: with nothing reading the variable afterwards it does not run, and the compiler gives the warning `SemanticDiag::IgnoredSideEffect`. A write to a `var` is a value and not an effect, so nothing orders the writes among themselves either: what a read sees is the value of the write written before it.
+- A write does not need a sync block to run: a write outside one runs as usual, and the compiler reports nothing about it (the effects analysis, `docs/design/effects/analysis.cn.md`, makes this a rule: an external write runs as usual). A write to a `var` is a value and not an effect, so nothing orders the writes among themselves either: what a read sees is the value of the write written before it.
 - If nobody reads the variable any more after the write, that modification does not run — this is still evaluation by dependency.
 
 The everyday advice is simple: write computation as `let`s and pure functions; put input and output in sync blocks; keep `var` for the few places that really need in-place updates.

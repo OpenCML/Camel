@@ -1,0 +1,10 @@
+/** A member read inside an if arm and another after it: the two reads are in different regions and each is its own holder of the box. */
+
+import state
+func main() sync {
+    let r = state::ref(5)
+    let p = (r, 2)
+    let x = if p.1 > 1 then state::get(p.0) else 0
+    println(x)
+    println(state::get(p.0))
+}

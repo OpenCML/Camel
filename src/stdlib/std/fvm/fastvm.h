@@ -316,6 +316,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// floor of the granularity rule (design principles 3.6), not a walk per activation.
     bool costIsUnbounded(camel::runtime::GCGraph *graph);
     std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
+    /// The graphs the context freed since an answer was kept: their entries go, as the space may
+    /// hand the address to the next graph it builds.
+    std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
     /// The program a hosted image was compiled from: the graph version each id in it is read in.
     const camel::runtime::Program *hostProgram_ = nullptr;
 
@@ -354,6 +357,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     std::shared_ptr<CodeSpace> codeSpace_ = std::make_shared<CodeSpace>();
     void leaseCode(camel::runtime::GCGraph *graph, size_t start, size_t length);
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap_;
+    // Where each graph's loops sit in this image, by the loop's position in its plan. Brought in
+    // from the link and read by the scheduler that drives the rounds of an EACH itself; nothing
+    // here reads it yet, which is why carrying it changes no reading.
+    std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
     // The programs whose graphs the run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
     std::vector<slot_t> tailArgValuesScratch_;
@@ -576,6 +583,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Calls that found their graph version's prepared state already built: the reading that says a
     /// function invoked twice was compiled once.
     size_t invokeReuseCount() const { return invokeReuse_; }
+
+    /// The pcs of each loop's three events in the image, for the scheduler that drives the rounds
+    /// of an EACH itself (empty for a graph whose loops are not in this image).
+    const std::vector<LoopPc> *loopPcsOf(camel::runtime::GCGraph *graph) const {
+        const auto it = loopPcs_.find(graph);
+        return it == loopPcs_.end() ? nullptr : &it->second;
+    }
 
 #if ENABLE_FASTVM_JIT
     /// The refusal recorded for `graph`'s version, when the back end would not compile it: the

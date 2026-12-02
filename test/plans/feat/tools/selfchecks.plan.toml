@@ -994,6 +994,18 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]
+name = "selfchecks.merge_batch_guards"
+tier = "slow"
+desc = "`test/tools/merge-batch-guards.test.mjs`: the guard ratchet in the merge batch -- a batch whose guard count is above its baseline, or above where the batch started, is red and lands nothing (the sentence names the guard, the delta and the lane that raised it), a batch that lowers a count lowers `scripts/guards-baseline.json` in the same push and `--enforce` accepts the pushed tree, a guard that cannot be read is red because a guard that reads nothing proves nothing, and a batch that leaves the counts alone does not move the baseline."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-guards.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-guards: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+[[tests]]
 name = "selfchecks.as_merge_args"
 tier = "slow"
 desc = "`test/tools/as-merge-args.test.mjs`: what `-AsMerge` refuses beside it -- another selection, another layer, a recording, another file to fetch, a maintenance mode -- and what it lets through, including the layer the merge selection names."
@@ -1029,5 +1041,31 @@ case = "../../../../test/tools/promotion-number.test.mjs"
 args = ["${case}", "not-landed"]
 expect_exit = 0
 expect_stdout_contains = ["promotion-number: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.promotion_number_records_landing"
+tier = "slow"
+desc = "`test/tools/promotion-number.test.mjs landing`: the records land on `integration` in the same step as the publish, and the landing retries instead of degrading to best effort. The merges are real and the pushes are stubs, so a tip that moves between the merge and the push costs one retry (the second merge is built on the new tip, first parent the new tip and second parent the record commit, the success line unchanged, the retry said as a retry, `promotion/<n>` still naming the measured tip); the ordinary path is one attempt and no retry line; five refusals leave the landing to the merge seat with `landed = false` and a line that says five attempts were made; a tip that does not carry the measured commit is not merged on at all -- the reason says the promotion itself has not landed, and nothing is pushed."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promotion-number.test.mjs"
+args = ["${case}", "landing"]
+expect_exit = 0
+expect_stdout_contains = ["promotion-number: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.backends_default"
+tier = "slow"
+desc = "The reading's back ends, one case per situation the rule names: a change that touches no back end is read on the default back end alone (and a documentation path no longer widens it); a change to a back end's sources is read on every back end, and the header line names the path that asked for it; a case declaring its own back end runs as declared although the default names another. The header line is what the plan run prints, so a reading that named every back end and one that named the default cannot be read alike."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backends-default.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backends-default: ", "0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000

@@ -1042,8 +1042,9 @@ bool buildTransposeMember(
                     // the residuals -- the value the pullback needs, carried to where it is needed.
                     const auto *bundle = static_cast<const camel::core::type::TupleType *>(
                         function->funcType()->normTypeAt(0));
-                    const gc_node_ref_t part =
-                        draft.addAccsNode(bundle->typeAt(i - 1), static_cast<uint32_t>(i - 1));
+                    const gc_node_ref_t part = draft.addMemberReadNode(
+                        bundle->typeAt(i - 1),
+                        static_cast<uint32_t>(i - 1));
                     draft.setNormInputs(
                         part,
                         std::span<const gc_node_ref_t>(&paramPorts.front(), 1));
@@ -1053,7 +1054,7 @@ bool buildTransposeMember(
                 complete = false;
                 return rt::kInvalidNodeRef;
             }
-            if (nodeOperatorOf(*function, ref) == NodeOperator::Accs) {
+            if (nodeOperatorOf(*function, ref) == NodeOperator::Access) {
                 const std::optional<MemberRead> read = memberReadOf(*function, ref);
                 if (!read.has_value()) {
                     complete = false;
@@ -1063,9 +1064,10 @@ bool buildTransposeMember(
                 if (tuple == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
-                const gc_node_ref_t part = read->kind == rt::GCAccsKind::StructKey
-                                               ? draft.addAccsNode(node->dataType(), read->key)
-                                               : draft.addAccsNode(node->dataType(), read->place);
+                const gc_node_ref_t part =
+                    read->kind == rt::MemberKind::StructKey
+                        ? draft.addMemberReadNode(node->dataType(), read->key)
+                        : draft.addMemberReadNode(node->dataType(), read->place);
                 draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tuple, 1));
                 forwardOf[ref] = part;
                 return part;
@@ -1076,49 +1078,50 @@ bool buildTransposeMember(
                     complete = false;
                     return rt::kInvalidNodeRef;
                 }
-                // The slots of a Fill live after its header, in the payload: the payload is what
-                // has to be written, not the header alone, or the copy has no components.
-                std::vector<size_t> fillSlots;
-                fillSlots.reserve(fill->slots.size());
-                for (const rt::gc_slot_idx_t slot : fill->slots) {
-                    fillSlots.push_back(static_cast<size_t>(slot));
+                // The copy states the construction again: the template, the copied values
+                // and the slot each fills. A construction is a value, so it takes a slot of
+                // its own.
+                const gc_node_ref_t copiedTemplate = forward(fill->tmpl);
+                if (copiedTemplate == rt::kInvalidNodeRef) {
+                    return rt::kInvalidNodeRef;
                 }
-                const std::vector<std::byte> fillPayload =
-                    rt::makeFillPayload(fill->fillKind, fillSlots);
-                // A Fill is a value, so it needs a slot of its own: without one the loop reads its
-                // bounds from whatever slot 0 happens to hold.
-                const gc_node_ref_t made = draft.addFillNode(
-                    node->dataType(),
-                    std::span<const std::byte>(fillPayload),
-                    draft.allocateRuntimeSlot(node->dataType()));
-                // A Fill's Norm input is the static template of the pair it builds: without it the
-                // node has no components, and a loop reading its bounds finds none. It is the one
-                // template port in either form, and the values are the payload's -- a construction
-                // the source wrote as a call states them among its own operands, so copying its
-                // norm ports as they stand would hand this fill a template it cannot read.
-                std::vector<gc_node_ref_t> fillNorm;
-                const auto normInputs = function->normInputsOf(ref);
-                if (!normInputs.empty()) {
-                    const gc_node_ref_t copied = forward(normInputs.front());
-                    if (copied == rt::kInvalidNodeRef) {
-                        return rt::kInvalidNodeRef;
-                    }
-                    fillNorm.push_back(copied);
-                }
-                if (!fillNorm.empty()) {
-                    draft.setNormInputs(made, std::span<const gc_node_ref_t>(fillNorm));
-                }
-                std::vector<gc_node_ref_t> with;
+                std::vector<gc_node_ref_t> copiedValues;
                 for (gc_node_ref_t input : fill->values) {
                     const gc_node_ref_t copied = forward(input);
                     if (copied == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
-                    with.push_back(copied);
+                    copiedValues.push_back(copied);
                 }
-                if (!with.empty()) {
-                    draft.setWithInputs(made, std::span<const gc_node_ref_t>(with));
+                const gc_node_ref_t made = draft.addConstruction(
+                    node->dataType(),
+                    copiedTemplate,
+                    copiedValues,
+                    fill->slots,
+                    draft.allocateRuntimeSlot(node->dataType()));
+                forwardOf[ref] = made;
+                return made;
+            }
+            if (node->kind == rt::GCNodeKind::Bind) {
+                const GraphId target = function->calleeIdOf(ref);
+                if (!rt::isValid(target)) {
+                    complete = false;
+                    return rt::kInvalidNodeRef;
                 }
+                std::vector<gc_node_ref_t> captures;
+                for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                    const gc_node_ref_t copied = forward(input);
+                    if (copied == rt::kInvalidNodeRef) {
+                        return rt::kInvalidNodeRef;
+                    }
+                    captures.push_back(copied);
+                }
+                const gc_node_ref_t made = draft.addBindNode(
+                    target,
+                    node->dataType(),
+                    captures,
+                    draft.allocateRuntimeSlot(node->dataType()));
+                draft.addDependency(target);
                 forwardOf[ref] = made;
                 return made;
             }
@@ -1390,12 +1393,14 @@ bool buildTransposeMember(
                             }
                             const gc_node_ref_t part =
                                 wholeType->code() == camel::core::type::TypeCode::Struct
-                                    ? draft.addAccsNode(
+                                    ? draft.addMemberReadNode(
                                           memberType,
                                           std::string(
                                               tt::as_ptr<camel::core::type::StructType>(wholeType)
                                                   ->fieldName(place)))
-                                    : draft.addAccsNode(memberType, static_cast<uint32_t>(place));
+                                    : draft.addMemberReadNode(
+                                          memberType,
+                                          static_cast<uint32_t>(place));
                             draft.setNormInputs(
                                 part,
                                 std::span<const gc_node_ref_t>(&local[ref], 1));
@@ -1518,7 +1523,7 @@ bool buildTransposeMember(
                         if (sourced->kind == rt::GCNodeKind::Data) {
                             return constantValue(value);
                         }
-                        if (nodeOperatorOf(*function, value) == NodeOperator::Accs) {
+                        if (nodeOperatorOf(*function, value) == NodeOperator::Access) {
                             // A residual read: the forward copy answers it -- a member of the tape
                             // element, or of the tuple a parameter carries -- which is where a
                             // `split` half's per-round values are read from. Nothing else is read
@@ -1869,7 +1874,8 @@ bool buildTransposeMember(
                             // member and not the tuple.
                             gc_node_ref_t cotangent = made;
                             if (answerComponentTypesStorage.size() == 1) {
-                                cotangent = draft.addAccsNode(answerComponentTypesStorage[0], 0);
+                                cotangent =
+                                    draft.addMemberReadNode(answerComponentTypesStorage[0], 0);
                                 draft.setNormInputs(
                                     cotangent,
                                     std::span<const gc_node_ref_t>(&made, 1));
@@ -1880,7 +1886,7 @@ bool buildTransposeMember(
                         // The component's type is the one the signature answered for it: the
                         // two counts were compared above, so this read is the member's own type and
                         // not a `float` standing in for a member nobody looked at.
-                        const gc_node_ref_t part = draft.addAccsNode(
+                        const gc_node_ref_t part = draft.addMemberReadNode(
                             answerComponentTypesStorage[i],
                             static_cast<uint32_t>(i));
                         draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
@@ -1888,7 +1894,7 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (nodeOperatorOf(*function, ref) == NodeOperator::Accs) {
+                if (nodeOperatorOf(*function, ref) == NodeOperator::Access) {
                     // Reading one member of an aggregate -- a struct weight's `m.w` -- is a
                     // projection, and its adjoint puts the cotangent in that member's place of the
                     // aggregate's own and zero in every other (the main walk's `Accs` case, one
@@ -1944,12 +1950,6 @@ bool buildTransposeMember(
                     if (!castInputs.empty() && !isConstant(castInputs.front())) {
                         deliver(castInputs.front(), local[ref], ref);
                     }
-                    continue;
-                }
-                if (node->kind == rt::GCNodeKind::Brch) {
-                    // The branch itself carries no value: which arm a value came from is decided by
-                    // the join that names it, and each arm's own region is where that arm's chain
-                    // is reversed. A branch read as a value has nothing to hand back.
                     continue;
                 }
                 if (function->view().isBranchValue(ref)) {
@@ -2364,7 +2364,7 @@ bool buildTransposeMember(
                     joinType = arrived;
                 }
             }
-            const auto arms       = function->withInputsOf(joinRef);
+            const auto arms       = function->view().armResultsOf(joinRef);
             const auto normBranch = function->normInputsOf(joinRef);
             if (joinType == nullptr || arms.size() < 2 || normBranch.empty()) {
                 // A join this walk cannot reverse used to answer `invalid` with nothing said, and a
@@ -2381,13 +2381,14 @@ bool buildTransposeMember(
             // The join carries whichever arm's cotangent came back, so its value type is the
             // cotangent of the value it joins -- read from the source node. A join created as
             // `float` and then fed one `f32` arm and one `f32` arm breaks the graph's own edge
-            // invariant ("arm 0 yields a f32, the JOIN is a float"), which is a graph the run
+            // invariant ("arm 0 yields a f32, the merge is a float"), which is a graph the run
             // cannot carry.
             //
             // The branch's own norm input is the condition this arm was chosen by, and it is
             // wired at the close with the arm count and the join's type: the pair is one branch,
             // written in three steps (`camel/runtime/branch_draft.h`).
-            // The branch stands where the draft is writing: the function's body, or a round of a loop.
+            // The branch stands where the draft is writing: the function's body, or a round of a
+            // loop.
             const uint32_t home = draft.insertRegion();
             const uint32_t joinRegion = executingRegionOf(*function, joinRef);
             const auto savedHome = forwardRegionOf.find(joinRegion);
@@ -2408,7 +2409,8 @@ bool buildTransposeMember(
                 }
             } restoreHome{forwardRegionOf, joinRegion, hadHome, previousHome};
             rt::BranchScope<decltype(draft)> branch(draft);
-            const auto conditionInputs = function->normInputsOf(normBranch.front());
+            // The selector is the branch's first normal input; the others are the arms' values.
+            const auto conditionInputs = normBranch;
             if (conditionInputs.empty()) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
@@ -2428,7 +2430,7 @@ bool buildTransposeMember(
             // in the middle of the graph unless it is said here -- a bool contributes zero because
             // it has no tangent space, and that is a fact about the derivative, not an omission.
             if (!hasTangentSpace(conditionInputs.front())) {
-                noteZero(conditionInputs.front(), normBranch.front());
+                noteZero(conditionInputs.front(), joinRef);
             }
             // In a round of a loop, an arm may land a cotangent on a value the round only read; that
             // cotangent leaves the loop through the escapes, and a node of an arm is not a node the
@@ -2591,7 +2593,7 @@ bool buildTransposeMember(
             }
             case NodeCase::Data:
                 break;
-            case NodeCase::Accs: {
+            case NodeCase::Access: {
                 // Reading one member of a tuple or of a struct. The cotangent of the aggregate is a
                 // value of the same shape: this place is what arrived here, and the other places
                 // are zero. Filling them is the whole point -- dropping the
@@ -2599,8 +2601,8 @@ bool buildTransposeMember(
                 // leave a tuple with no cotangent at all and every function returning one refused.
                 //
                 // **Which place.** A tuple read by place names its member by number
-                // (`GCAccsKind::TupleIndex`); a struct read by name names it by the field's symbol
-                // (`GCAccsKind::StructKey`), and a symbol is not an index. The place is the field's
+                // (`MemberKind::TupleIndex`); a struct read by name names it by the field's symbol
+                // (`MemberKind::StructKey`), and a symbol is not an index. The place is the field's
                 // own index in the declaration, because that -- not the order the body happened to
                 // read the fields in -- is the order the parameter's cotangent is assembled in
                 // (design principles 9.9). Resolving the name here is the one place the mapping
@@ -2640,13 +2642,13 @@ bool buildTransposeMember(
                         const gc_node_ref_t memberWitness =
                             holderType != nullptr &&
                                     holderType->code() == camel::core::type::TypeCode::Struct
-                                ? draft.addAccsNode(
+                                ? draft.addMemberReadNode(
                                       const_cast<Type *>(function->node(ref)->dataType()),
                                       std::string(
                                           tt::as_ptr<camel::core::type::StructType>(
                                               const_cast<Type *>(holderType))
                                               ->fieldName(member)))
-                                : draft.addAccsNode(
+                                : draft.addMemberReadNode(
                                       const_cast<Type *>(function->node(ref)->dataType()),
                                       static_cast<uint32_t>(member));
                         const gc_node_ref_t holderWitness = forwardOf[holder];
@@ -2742,7 +2744,7 @@ bool buildTransposeMember(
                     // **How many members, and how one of them is read back.** A tuple or a struct
                     // states both in its type: the count is `tree::arity`'s and member `i` is
                     // `tree::childType(wholeType, i)`, taken at a place by an `Accs`
-                    // (`GCAccsKind::TupleIndex`/`StructKey`). An array states neither that way --
+                    // (`MemberKind::TupleIndex`/`StructKey`). An array states neither that way --
                     // `tree::arity` answers nothing for it, and would answer a count read out of
                     // another object's bytes (`f32[3]` as 131961841501032) -- so its count is the
                     // extent the type states (`statedExtentsOf`, rank one) and its member is the
@@ -2875,12 +2877,14 @@ bool buildTransposeMember(
                             }
                             member =
                                 wholeType->code() == camel::core::type::TypeCode::Struct
-                                    ? draft.addAccsNode(
+                                    ? draft.addMemberReadNode(
                                           memberType,
                                           std::string(
                                               tt::as_ptr<camel::core::type::StructType>(wholeType)
                                                   ->fieldName(place)))
-                                    : draft.addAccsNode(memberType, static_cast<uint32_t>(place));
+                                    : draft.addMemberReadNode(
+                                          memberType,
+                                          static_cast<uint32_t>(place));
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
                         }
                         if (member == rt::kInvalidNodeRef) {
@@ -2950,7 +2954,7 @@ bool buildTransposeMember(
                 }
                 break;
             }
-            case NodeCase::Join: {
+            case NodeCase::Brch: {
                 // The cotangent of a join is the cotangent of the chain downstream of it; which arm
                 // produced the value decides which arm's chain receives it. Both arms are built,
                 // each in its own region, and the join picks one -- so the two arms' cotangents are
@@ -2976,7 +2980,7 @@ bool buildTransposeMember(
                 // cotangent of the value it joins -- read from the source node, which is the value
                 // both arms are cotangents of. A join created as `float` and then fed one `f32` arm
                 // and one `f32` arm breaks the graph's own edge invariant ("arm 0 yields a f32, the
-                // JOIN is a float"), which is a graph the run cannot carry.
+                // merge is a float"), which is a graph the run cannot carry.
                 Type *const joinType = cotangentTypeOf(ref);
                 if (joinType == nullptr) {
                     refuse(TransposeRefusalCause::Join);
@@ -3645,11 +3649,11 @@ bool buildTransposeMember(
                     gc_node_ref_t roundCount = rt::kInvalidNodeRef;
                     if (intervalForm) {
                         const std::array<gc_node_ref_t, 1> pair{sequence};
-                        intervalLower = draft.addAccsNode(Type::Int64(), 0);
+                        intervalLower = draft.addMemberReadNode(Type::Int64(), 0);
                         draft.setNormInputs(
                             intervalLower,
                             std::span<const gc_node_ref_t>(pair.data(), pair.size()));
-                        const gc_node_ref_t upper = draft.addAccsNode(Type::Int64(), 1);
+                        const gc_node_ref_t upper = draft.addMemberReadNode(Type::Int64(), 1);
                         draft.setNormInputs(
                             upper,
                             std::span<const gc_node_ref_t>(pair.data(), pair.size()));
@@ -3899,7 +3903,7 @@ bool buildTransposeMember(
                     const gc_node_ref_t answered =
                         draft.addOperNode(pairType, nullptr, ":op/tag_unwrap");
                     draft.setNormInputs(answered, std::span<const gc_node_ref_t>(&pull, 1));
-                    const gc_node_ref_t restOfStream = draft.addAccsNode(streamStateType, 1);
+                    const gc_node_ref_t restOfStream = draft.addMemberReadNode(streamStateType, 1);
                     draft.setNormInputs(restOfStream, std::span<const gc_node_ref_t>(&answered, 1));
                     const gc_node_ref_t movedOn =
                         tupleOf({restOfStream, notOver, nextCount}, machineTypes).first;
@@ -3925,7 +3929,7 @@ bool buildTransposeMember(
                     // The rounds the forward loop ran: the pulls minus the one that answered null.
                     // A loop that ran no round pulls once, so this is zero and its reverse loop
                     // runs no round either.
-                    const gc_node_ref_t counted = draft.addAccsNode(Type::Int64(), 2);
+                    const gc_node_ref_t counted = draft.addMemberReadNode(Type::Int64(), 2);
                     draft.setNormInputs(counted, std::span<const gc_node_ref_t>(&countLoop, 1));
                     const std::array<gc_node_ref_t, 2> withoutNull{
                         counted,
@@ -4146,8 +4150,9 @@ bool buildTransposeMember(
                     if (holdsTheStates) {
                         results = holdsTheStates->values;
                     } else {
-                        const auto with = function->withInputsOf(oldBodyResult);
-                        results.assign(with.begin(), with.end());
+                        // The body's value is a branch: one result per arm.
+                        const auto arms = function->view().armResultsOf(oldBodyResult);
+                        results.assign(arms.begin(), arms.end());
                     }
                     // A round answers the tuple of its states, and the body answers it through
                     // the arms of a branch: one entry of `results` per arm, each of them the whole
@@ -5117,8 +5122,9 @@ bool buildTransposeMember(
                                 addCotangent(inputs[k], transposedCall);
                                 break;
                             }
-                            const gc_node_ref_t part =
-                                draft.addAccsNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+                            const gc_node_ref_t part = draft.addMemberReadNode(
+                                answerTuple->typeAt(k),
+                                static_cast<uint32_t>(k));
                             draft.setNormInputs(
                                 part,
                                 std::span<const gc_node_ref_t>(&transposedCall, 1));
@@ -5539,7 +5545,7 @@ bool buildTransposeMember(
                         continue;
                     }
                     const gc_node_ref_t part =
-                        draft.addAccsNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+                        draft.addMemberReadNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
                     draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
                     addCotangent(inputs[argumentAt + answersOf[k]], part);
                 }
@@ -5822,20 +5828,13 @@ bool buildTransposeMember(
                 partTypes.push_back(answerTypeOf(portType, space.space));
             }
             if (!parts.empty()) {
-                std::vector<size_t> slots;
-                for (size_t i = 0; i < parts.size(); ++i) {
-                    slots.push_back(i);
-                }
                 Type *const tupleType      = camel::core::type::TupleType::create(partTypes);
                 ::Tuple *emptyTuple        = ::Tuple::create(parts.size(), mm::autoSpace());
                 const gc_node_ref_t source = draft.materializeStaticValue(
                     camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
                     tupleType);
-                const gc_node_ref_t tuple =
-                    draft.addFillNode(tupleType, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-                draft.setNormInputs(tuple, std::span<const gc_node_ref_t>(&source, 1));
-                draft.setWithInputs(tuple, std::span<const gc_node_ref_t>(parts));
-                result = tuple;
+                result =
+                    draft.addConstruction(tupleType, source, std::span<const gc_node_ref_t>(parts));
             }
         }
         if (result == rt::kInvalidNodeRef) {
@@ -6015,7 +6014,7 @@ bool transposePairCall(
             continue;
         }
         const gc_node_ref_t part =
-            draft.addAccsNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+            draft.addMemberReadNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
         draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
         deliver(call.arguments[half + answersOf[k]], part);
     }

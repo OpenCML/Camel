@@ -31,6 +31,7 @@ class Graph;
 namespace camel::runtime {
 class GCGraph;
 class GCGraphManager;
+class FreedGraphWatch;
 class Program;
 class DefinitionStore;
 } // namespace camel::runtime
@@ -95,10 +96,6 @@ struct EntryConfig {
     // Limit on the rounds of one loop under std::macro (`--max-macro-rounds`); 0: not given.
     size_t maxMacroRounds = 0;
 
-    // `--lowering ssa`: lower a `var` to SSA (the version a read takes, no cell, no folding).
-    // Not a process-wide switch: it is an entry of the configuration the context is made with, and
-    // the graph builder takes it as a constructor argument when it is made.
-    bool ssaLowering = false;
     // `--commit-check all`: every commit asks every graph of the program it publishes all the
     // questions of a commit, not only the graphs it re-encoded and the tier of the edit kind.
     bool commitChecksAll = false;
@@ -223,7 +220,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// a `.cmo` with declarations beside it is not `module->path()`.
     module_ptr_t acceptModule(
         module_ptr_t module, const std::string &resolvedPath, const std::string &importName);
-    std::string getModulePath(const std::string &moduleName);
     /// Load the module at a path that was resolved for it (a `.cmo` as a dynamic library, any
     /// other file as source). Kept apart from the lookup so a caller can name the directory the
     /// path was found in.
@@ -320,6 +316,10 @@ class Context : public std::enable_shared_from_this<Context> {
         return entryConfig_.sourceOverride ? entryConfig_.sourceOverride(path) : std::nullopt;
     }
     const std::string &entryDir() const { return entryConfig_.entryDir; }
+    /// The entry program's own file, as the host named it; empty when the program was not read from
+    /// a file. The entry module's name is this file's name without its extension, which is the name
+    /// the program's own declarations are written under.
+    const std::string &entryFile() const { return entryConfig_.entryFile; }
     /// The roots a module is looked for under, in order. A pass declaration is a module
     /// declaration, so the pipeline finds `std.cml`, `onnx.cml`, ... here.
     const std::vector<std::string> &searchPaths() const { return entryConfig_.searchPaths; }
@@ -367,6 +367,10 @@ class Context : public std::enable_shared_from_this<Context> {
     void releaseDetachedRuntimeGraphs();
     /// See GCGraphManager::settle / rootForRun / enterRun / release.
     void settleRuntimeGraphs(const camel::runtime::Program *keep = nullptr);
+    /// A watch over the graphs this context frees: a cache keyed by a graph's address holds one and
+    /// drops its entries for the graphs it is told ended (camel/runtime/graph.h,
+    /// `FreedGraphWatch`).
+    std::unique_ptr<camel::runtime::FreedGraphWatch> watchFreedGraphs();
     /// See GCGraphManager::collect.
     void collectRuntimeGraphs();
     void rootProgramForRun(const camel::runtime::Program *program);
@@ -567,15 +571,6 @@ class Context : public std::enable_shared_from_this<Context> {
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
 
     /**
-     * Whether the graph builder lowers a `var` to SSA (the version a read takes, no cell, no
-     * folding) instead of to a cell: an entry of the configuration the context was made with
-     * (`EntryConfig::ssaLowering`), not a switch set after it exists. The builder takes it as a
-     * constructor argument when it is made, so it is one answer handed down and not a value anyone
-     * can read a second time and disagree with.
-     */
-    bool ssaLowering() const { return entryConfig_.ssaLowering; }
-
-    /**
      * The templates of the generic rules this context has compiled, and the instances made from
      * them: one table per context, indexed by the id a rule value keeps (`ruleId - 1`), so that a
      * rule value holds an id rather than a pointer and an instance is made once. Opaque here: the
@@ -613,6 +608,12 @@ class Context : public std::enable_shared_from_this<Context> {
     /// loaded: what tells a name with no module behind it from a module that is there and cannot
     /// be used.
     bool moduleFileExists(const std::string &moduleName);
+    /// The file the module name resolves to, asked from the entry program: the one lookup the
+    /// loader uses (`ModuleResolver`), so a caller that has a name and wants the file it stands for
+    /// does not look the name up a second way. Empty when the name resolves to no file. A `.cmo` is
+    /// answered as the `.cmo`: what the name stands for is that file, and the `.cml` beside it is
+    /// its declaration module (design principles 6.4).
+    std::string getModulePath(const std::string &moduleName);
 };
 
 } // namespace camel::core::context

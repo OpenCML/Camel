@@ -726,7 +726,6 @@ VmapGraph buildVmapGraph(
                 break;
             }
             case rt::GCNodeKind::Brch:
-            case rt::GCNodeKind::Join:
                 refused.refusedOrigin =
                     static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
                 refused.refusedConstruct = "a branch";

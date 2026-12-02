@@ -289,7 +289,6 @@ prints one entry.
 | `0x0300021C` | [SemanticDiag::ReadonlyWriteModifier](#readonlywritemodifier) | Error | no |
 | `0x0300021D` | [SemanticDiag::ObservedReadonlyResource](#observedreadonlyresource) | Error | no |
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
-| `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
@@ -357,6 +356,7 @@ prints one entry.
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
 | `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
+| `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
@@ -3077,9 +3077,10 @@ A function that calls itself, directly or through other functions, must use a va
 func main() sync {
     var count = 0
     func walk(n: int) => int sync {
-        let rest = if n > 0 then walk(n - 1) else 0
-        count += 1
-        return rest + count
+        let f = walk
+        let rest = if n > 0 then f(n - 1) else 0
+        let seen = count
+        return rest + seen
     }
     println(walk(3))
 }
@@ -9434,82 +9435,6 @@ func main() => int sync {
 }
 ```
 
-### LoweringNotImplemented
-
-`0x0300021F` · Error · `SemanticDiag::LoweringNotImplemented`
-
-**Fix**
-
-None: choice: which lowering to run is the writer's decision
-
-**Message**
-
-```text
---lowering ssa does not handle {0} yet: {1}.
-```
-
-**Help**
-
-```text
-A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
-```
-
-**Example** (`test/cases/consistency/new_values/rebinding_loop.cml`, run as `camel --lowering ssa test/cases/consistency/new_values/rebinding_loop.cml std::nvm`)
-
-```camel
-type Box = { label: string, values: int[] }
-
-func collect(n: int) => int[] sync {
-    var out: int[] = []
-    loop i = 0 while i < n do {
-        out = out->append<i * i>
-        i + 1
-    }
-    return out
-}
-
-func push_all(var xs: int[], n: int) => int sync {
-    loop i = 0 while i < n do {
-        xs = xs->append<i>
-        i + 1
-    }
-    return len(xs)
-}
-
-func snapshots(n: int) => int[][] sync {
-    var acc: int[] = []
-    var seen: int[][] = []
-    loop i = 0 while i < n do {
-        acc = acc->append<i>
-        // A read of acc: the array seen holds never changes afterwards.
-        seen = (if i % 3 == 0 then seen->append<acc> else seen)
-        i + 1
-    }
-    return seen
-}
-
-func boxes(n: int) => Box[] sync {
-    var out: Box[] = []
-    loop i = 0 while i < n do {
-        out = out->append<{ label: 'b{}'->format<i>, values: [i, i + 1] }>
-        i + 1
-    }
-    return out
-}
-
-func main() sync {
-    let squares = collect(200)
-    println(len(squares), squares[0], squares[199])
-    var xs = [100]
-    let n = push_all(xs, 50)
-    println(n, len(xs), xs[0], xs[50])
-    let seen = snapshots(10)
-    println(seen)
-    let bs = boxes(120)
-    println(len(bs), bs[119].label, bs[119].values, bs[0].values)
-}
-```
-
 ### OperatorShapeConflict
 
 `0x03000220` · Error · `SemanticDiag::OperatorShapeConflict`
@@ -12050,6 +11975,48 @@ func main() sync {
 }
 ```
 
+### PassNameNeedsItsModule
+
+`0x040001B7` · Error · `RuntimeDiag::PassNameNeedsItsModule`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's.
+```
+
+**Help**
+
+```text
+Write '{1}::{0}'. The declaration there must be exported, `export func {0}::<F>(f: F): F! when is_function::<F>()`, because a pass of a module is a declaration that module exports.
+```
+
+**Example** (`test/cases/modules/pass_params_defaults/entry_pass.cml`, run as `camel test/cases/modules/pass_params_defaults/entry_pass.cml myopt std::nvm`)
+
+```camel
+// A pass the program declares itself, with a parameter that has a default. The pipeline binds its
+// parameters the way it binds a library pass's: a word after the pass name on the command line, or
+// the declaration's default when the word is not there. `myopt` prints the budget it was handed and
+// then runs the library pass with it, so the value the declaration's default gives is visible.
+import opt
+import { is_function } from types
+
+with <budget: int = 4096>
+export func myopt::<F>(f: F) => F! when is_function::<F>() {
+    println("[budget]", budget)
+    return f->opt::inline<growth_budget: budget>
+}
+
+func main() {
+    let g = func (x: int) { x + 1 }
+    println((g->myopt)!(2))
+}
+```
+
 ### DeclaredSignatureMismatch
 
 `0x040001CA` · Error · `RuntimeDiag::DeclaredSignatureMismatch`
@@ -12233,11 +12200,10 @@ Every other operator is translated into C++ that needs only the standard library
 **Example** (`test/cases/trans/cpp/runtime_bridge.cml`, run as `camel test/cases/trans/cpp/runtime_bridge.cml std::cpp std::nop`)
 
 ```camel
-/// std::cpp has no standalone translation of a string operator: the program links the runtime.
-import str
+import { zen } from this
 
 func main() sync {
-    println(str::to_upper('a'))
+    println(len(zen()))
 }
 ```
 

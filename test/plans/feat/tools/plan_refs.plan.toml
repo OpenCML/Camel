@@ -53,13 +53,13 @@ verify_script = '''
     'the program still prints what it printed, after the table: ' + said)
   // Every graph of the program is read, and the main one is among them: the table is per graph, a
   // program is several graphs, and a summary line naming no graph would be one table for all.
-  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ packed \d+ tail (none|\d+ tail-kind -?\d+) balanced yes$/
+  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ packed \d+ tail (none|\d+ tail-kind [A-Z]+) balanced yes$/
       .test(l)), 'every summary line has its shape: ' + summaries.join(' | '))
   const main = summaries.find(l => l.startsWith('PLAN_REFS main '))
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
   // The reading this entry pins: six values the plan counts, none of them read twice (`copies` 0),
   // six references that come back when their use ends, none packed into another value, and nothing
-  // kept -- the program's result is a constant (`tail 11 tail-kind 0`), so no counted value of
+  // kept -- the program's result is a constant (`tail 11 tail-kind DATA`), so no counted value of
   // `main` outlives the graph. A change to the rule, to the walk, or to how many times a value is
   // read moves one of these numbers.
   assert(/ produced 6 copies 0 give-backs 6 kept 0 packed 0 /.test(main),
@@ -94,11 +94,11 @@ verify_script = '''
   // more references than the one it is born with, and one of those three reads is the closure
   // capture -- so that reference is not given back where the closure was made, it is given back
   // where the closure dies (`packed 1`, and the `packed` row is at the closure's last use, not at
-  // the FILL that captured it). Eleven values, four copies, fourteen references back when their use
+  // the BIND that captured it). Eleven values, four copies, fourteen references back when their use
   // ends, one packed into the closure, nothing kept.
   assert(/ produced 11 copies 4 give-backs 14 kept 0 packed 1 /.test(main),
     'the main graph counts eleven values, four of them read more than once, one packed: ' + main)
-  // The packed row is where the closure dies, which is after the FILL: the capture's reference comes
+  // The packed row is where the closure dies, which is after the BIND: the capture's reference comes
   // back at the closure's last use and nowhere else on `main`.
   const packedRows = lines.filter(l => / at \d+ packed \d+ x\d+/.test(l))
   assert(packedRows.length > 0, 'the capture is a row of its own: ' + said)
@@ -106,10 +106,10 @@ verify_script = '''
   assert(captureRow !== undefined, 'the captured value comes back as a packed row: ' +
     packedRows.join(' | '))
   const captureAt = Number(captureRow.match(/ at (\d+) packed /)[1])
-  const fillAt = Number([...lines].find(l => l.includes(' value ' + 3 + ' kind 4 '))?.match(/ at (\d+) /)?.[1])
+  const fillAt = Number([...lines].find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])
   assert(Number.isFinite(fillAt) && captureAt > fillAt,
-    'the capture comes back after the value that packed it, not at the FILL: packed at ' + captureAt +
-      ', the FILL at ' + fillAt)
+    'the capture comes back after the value that packed it, not at the BIND: packed at ' + captureAt +
+      ', the BIND at ' + fillAt)
   // A graph that keeps its result and reads it once: one value, one copy, one reference back.
   const keepsItsResult = summaries.filter(l => / produced 1 copies 1 give-backs 1 kept 1 /.test(l))
   assert(keepsItsResult.length >= 1,

@@ -25,7 +25,7 @@ void registerBuiltinOperatorTraits();
 void declareBuiltinOperatorSemantics();
 
 /// Declares the resources of the built-in operators that touch any (builtin_semantics.cpp;
-/// docs/design/op-semantics section 8): `:var/*` and the assignments (`names`: the built-in
+/// docs/design/op-semantics section 8): the assignments (`names`: the built-in
 /// operator names, `op/assn...` among them) their variable cell, the console and the profiler
 /// their ambient state. Called after the traits.
 /// Whether the built-in operator `name` (without the leading ':') stores into a variable cell

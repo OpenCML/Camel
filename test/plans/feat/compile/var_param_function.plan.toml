@@ -25,3 +25,30 @@ case = "../../../cases/compile/var_param_function/called_with_values.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_stderr_contains = ["must be given a variable", "calls a function argument with values"]
+
+[[tests]]
+name = "var_param.passed_on_as_value_is_not_a_call"
+desc = "A function with a `var` parameter given to `timed` as the value `timed` passes on to the function it calls (`timed(stages, place)`): the operator calls `stages` and never calls the argument, so no variable is owed and the call is accepted. The parameter counts as called only where the chosen rule declares it a function type; a type-variable parameter just carries a value. The `map` case above is the other half: an argument at a function-typed parameter is still called, and still refused."
+kind = "behavior"
+case = "../../../cases/compile/var_param_function/passed_on_as_value.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+
+[[tests]]
+name = "var_param.hot_stages_timed_queens"
+desc = "The hot-stages benchmark that frames the chain with `time::timed` while the hot function has `var` parameters (queens) runs: it was refused with `a function with a var parameter must be given a variable` for an argument `timed` only passes on."
+kind = "behavior"
+case = "../../../../benchmarks/cc/hot/a3_queens_hotstages_timed.cml"
+args = ["${case}", "std::fvm", "--arg", "n=6"]
+expect_exit = 0
+expect_stdout_contains = ["4\nBENCH chain_ns=", "BENCH load_ns="]
+
+[[tests]]
+name = "var_param.hot_stages_timed_permute"
+desc = "The same for the permutation benchmark, whose hot function has a `var` array parameter."
+kind = "behavior"
+case = "../../../../benchmarks/cc/hot/a4_permute_hotstages_timed.cml"
+args = ["${case}", "std::fvm", "--arg", "n=5"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH chain_ns=", "BENCH load_ns="]

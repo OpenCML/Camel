@@ -9,9 +9,9 @@
  *
  * One line per graph, which is the balance:
  *   PLAN_REFS <graph> produced <n> copies <n> give-backs <n> kept <n> packed <n> tail <ref> ...
- *     ... tail-kind <n> balanced yes|no
+ *     ... tail-kind <KIND> balanced yes|no
  * then one line per producing position:
- *   PLAN_REFS <graph> at <position> value <ref> kind <n> copies <n> kept <0|1> uses <n>
+ *   PLAN_REFS <graph> at <position> value <ref> kind <KIND> copies <n> kept <0|1> uses <n>
  * and one line per reference that comes back: `give` when a use of the value ended, `packed` when
  * the value that packed it in died (a closure tuple or an aggregate), which is later than the use.
  *   PLAN_REFS <graph> at <position> give <ref> x<n>
@@ -61,6 +61,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/oper_shape.h"
 
 const camel::runtime::Program *
 PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
@@ -86,7 +87,8 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         } else {
             const GCNode *tail = graph->node(plan.tailValueRef);
             os << " tail " << plan.tailValueRef << " tail-kind "
-               << (tail == nullptr ? -1 : static_cast<int>(tail->kind));
+               << (tail == nullptr ? std::string_view("NONE")
+                                   : camel::runtime::nodeKindName(tail->kind));
         }
         os << " balanced " << (balanced ? "yes" : "no") << "\n";
         // The uses of each value, counted from the rows themselves: a reference comes back once per
@@ -116,7 +118,9 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                  (i < plan.refTakesAt.size() && plan.refTakesAt[i] != 0))) {
                 const GCNode *node = graph->node(ref);
                 os << "PLAN_REFS " << name << " at " << i << " value " << ref << " kind "
-                   << (node == nullptr ? -1 : static_cast<int>(node->kind)) << " copies "
+                   << (node == nullptr ? std::string_view("NONE")
+                                       : camel::runtime::nodeKindName(node->kind))
+                   << " copies "
                    << copiesOf[ref] << " kept " << static_cast<int>(plan.refKeptAt[i]) << " uses "
                    << usesOf[ref] << "\n";
             }

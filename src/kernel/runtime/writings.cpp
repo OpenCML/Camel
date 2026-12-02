@@ -67,31 +67,6 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
         return "%" + std::to_string(id);
     }
     std::string text = "%" + std::to_string(id) + " ";
-    // The four operators the front end still builds as nodes of their own are named here by their
-    // shape, not by their kind (`camel/runtime/oper_shape.h`): that is
-    // the question this text asks, and it answers the same word either way.
-    switch (camel::runtime::shapeOfKind(header->kind)) {
-    case camel::ops::OperShape::Conversion:
-        text += "cast";
-        break;
-    case camel::ops::OperShape::Clone:
-        text += "copy";
-        break;
-    case camel::ops::OperShape::Construction:
-        text += "fill";
-        break;
-    case camel::ops::OperShape::Access:
-        text += "access";
-        break;
-    case camel::ops::OperShape::Entering:
-        text += "enter";
-        break;
-    case camel::ops::OperShape::Refining:
-        text += "refine";
-        break;
-    case camel::ops::OperShape::None:
-        break;
-    }
     switch (header->kind) {
     case GCNodeKind::Data:
         text += "data";
@@ -101,9 +76,6 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
         break;
     case GCNodeKind::Brch:
         text += "branch";
-        break;
-    case GCNodeKind::Join:
-        text += "join";
         break;
     case GCNodeKind::Call:
         text += "call";
@@ -287,19 +259,13 @@ camel::core::sem::PermissionMask DraftWritings::contextOf(gc_node_ref_t node) co
 
 namespace {
 
+/// Whether one of the inputs is a value a write may land in: reading it twice may read two values.
 template <typename Written>
-bool readsVariable(
-    const GraphTransaction &transaction, std::span<const gc_node_ref_t> norm,
-    std::span<const gc_node_ref_t> with, Written &&written) {
-    const auto &draft = transaction.graph();
+bool readsWrittenSlot(
+    std::span<const gc_node_ref_t> norm, std::span<const gc_node_ref_t> with, Written &&written) {
     for (auto inputs : {norm, with}) {
         for (gc_node_ref_t in : inputs) {
-            const auto *h = draft.header(in);
-            if (written(in) ||
-                (h != nullptr && h->kind == GCNodeKind::Oper &&
-                 camel::core::OperatorTable::instance().touchesClass(
-                     reinterpret_cast<const GCOperBody *>(draft.payloadOf(in).data())->oper,
-                     camel::core::sem::ResourceClass::Variable))) {
+            if (written(in)) {
                 return true;
             }
         }
@@ -315,12 +281,6 @@ bool shapeTakesPart(
     const GraphTransaction &transaction, GCNodeKind kind, gc_slot_idx_t dataIndex, const Type *type,
     std::span<const std::byte> payload) {
     const auto &draft = transaction.graph();
-    // A conversion and an access compute their value from what they read and change nothing (the
-    // same question asked of them by their shape, not their kind).
-    const camel::ops::OperShape oper = camel::runtime::shapeOfKind(kind);
-    if (oper == camel::ops::OperShape::Conversion || oper == camel::ops::OperShape::Access) {
-        return true;
-    }
     switch (kind) {
     case GCNodeKind::Data: {
         if (dataIndex >= 0) {
@@ -373,8 +333,7 @@ uint8_t DraftWritings::shapeOf(gc_node_ref_t node) {
                             draft_.payloadOf(node)) &&
                         !writtenInPlace(node);
         if (yes && h->kind == GCNodeKind::Oper) {
-            yes = !readsVariable(
-                transaction(),
+            yes = !readsWrittenSlot(
                 draft_.normInputsOf(node),
                 draft_.withInputsOf(node),
                 [&](gc_node_ref_t in) { return writtenInPlace(in); });
@@ -655,9 +614,7 @@ gc_node_ref_t DraftWritings::lookupOrAdd(
     if (!greedy_ &&
         shapeTakesPart(transaction(), init.kind, init.dataIndex, init.dataType, init.payload) &&
         !(init.kind == GCNodeKind::Oper &&
-          readsVariable(transaction(), norm, with, [&](gc_node_ref_t in) {
-              return writtenInPlace(in);
-          }))) {
+          readsWrittenSlot(norm, with, [&](gc_node_ref_t in) { return writtenInPlace(in); }))) {
         key = makeKey(
             transaction(),
             init.kind,

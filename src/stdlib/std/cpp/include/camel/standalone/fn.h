@@ -105,7 +105,7 @@ template <typename T> class Cell {
         }
     }
 
-    /// `:var/get`.
+    /// The value the cell holds.
     const T &get() const noexcept { return rep_->value; }
     /// An assignment (`:op/assn`): stores `value` and gives it.
     const T &set(T value) const {

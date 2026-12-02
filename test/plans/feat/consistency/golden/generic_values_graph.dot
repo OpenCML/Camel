@@ -31,9 +31,9 @@ digraph GraphIR {
             N06 [label="(int, int)", type="FILL", origin=8923, span="7:11-7:17", srcfile="<ROOT>/test/cases/consistency/generic_values/graph.cml", value_type="(int, int)"];
             F04 -> N04 [label="0", type="NORM_PORT"];
             N06 -> O04 [label="0", type="EXIT"];
-            N04 -> N06 [label="0|0", type="WITH"];
-            N04 -> N06 [label="0|1", type="WITH"];
             N05 -> N06 [label="0|0", type="NORM"];
+            N04 -> N06 [label="0|1", type="NORM"];
+            N04 -> N06 [label="0|2", type="NORM"];
         }
         subgraph cluster_F05 {
             label="prelude::map<int, (int, int), (item: T) => U pure>";

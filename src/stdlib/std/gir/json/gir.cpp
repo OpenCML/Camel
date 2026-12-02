@@ -225,10 +225,7 @@ std::string dumpJsonRuntimeGraph(
     const auto captureSlots = [&](GCGraph *g, gc_node_ref_t ref) {
         std::unordered_map<gc_node_ref_t, size_t> slot;
         const GCNode *node = g->node(ref);
-        if (node == nullptr || node->kind != GCNodeKind::Fill)
-            return slot;
-        const auto *body = g->nodeBodyAs<GCFillBody>(ref);
-        if (body == nullptr || body->fillKind != GCFillKind::FunctionClosure)
+        if (node == nullptr || node->kind != GCNodeKind::Bind)
             return slot;
         const auto &place = numbers.at(g);
         std::vector<gc_node_ref_t> withs(g->withInputsOf(ref).begin(), g->withInputsOf(ref).end());
@@ -348,6 +345,33 @@ std::string dumpJsonRuntimeGraph(
                 if (region.kind == GCRegionKind::Inline) {
                     if (const GCGraph *source = program.graph(region.inlineOf))
                         entry["inlined"] = source->name();
+                }
+                // The region's boundary ports and parameters, as the comparison form writes them:
+                // the ports name the nodes the boundary is crossed by, and `params` says what the
+                // boundary takes in (`norm`) and what it carries (`with`). A loop body's state is
+                // one of these, so a document that leaves them out has a state parameter with no
+                // port to wire it in by -- which is the thing this document exists to let a reader
+                // do. The keys and their order are the comparison form's (`gir_canonical.cpp`,
+                // regionJson), and the type is spelled as the rest of this document spells it.
+                json ports = json::array();
+                for (gc_node_ref_t port : g->regionPorts(r)) {
+                    ports.push_back(nodeId(g, port));
+                }
+                if (!ports.empty()) {
+                    entry["ports"] = std::move(ports);
+                }
+                if (region.params != nullptr) {
+                    json with = json::array();
+                    json norm = json::array();
+                    for (size_t i = 0; i < region.params->withTypesCount(); ++i)
+                        with.push_back(
+                            camel::core::type::sourceTypeSpelling(
+                                region.params->withTypeAt(i)->toString()));
+                    for (size_t i = 0; i < region.params->normTypesCount(); ++i)
+                        norm.push_back(
+                            camel::core::type::sourceTypeSpelling(
+                                region.params->normTypeAt(i)->toString()));
+                    entry["params"] = json{{"with", std::move(with)}, {"norm", std::move(norm)}};
                 }
                 if (region.attrs != camel::core::attr::kNoAttrs) {
                     entry["attrs"] = attrSetJson(region.attrs);

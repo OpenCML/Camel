@@ -8,7 +8,7 @@
 // round before made.
 //
 // The second argument is a `var` that does not escape, so it becomes SSA: the graph has no
-// :var/get and every copy works on the value the write made (`k` is 5 here). spin is called with
+// read node and every copy works on the value the write made (`k` is 5 here). spin is called with
 // a constant, and a copy whose chain reached no recursion would be inlined into its caller, so
 // the table would drop it again (see tick below): spin is what keeps these copies reachable from
 // the root in later rounds.

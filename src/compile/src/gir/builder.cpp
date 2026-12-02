@@ -4,8 +4,6 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
-#include "lowering_mode.h"
-#include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/error/abort.h"
@@ -156,7 +154,7 @@ void Builder::buildEntryCall() {
             rootGraph_->setFuncType(rootTypeFactory.build());
         }
         auto entryFuncValue = createFuncDataNode(entryGraph, true, false);
-        auto entryCall      = addCallSite(rootGraph_, entryGraph->funcType()->exitType());
+        auto entryCall      = addCallSite(rootGraph_, entryGraph->funcType()->loweredExitType());
         linkNodes(LinkType::With, entryFuncValue, entryCall);
         for (node_handle_t arg : entryWithArgs) {
             linkNodes(LinkType::With, arg, entryCall);
@@ -606,10 +604,6 @@ void Builder::rejectRedeclaredFunction(
 }
 
 void Builder::enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name) {
-    // ① first cut: a version binding made in the enclosing graph cannot be read here -- a closure
-    // body is a graph of its own, and the value would be captured across the boundary. The epoch
-    // says so, and the first read or write of the name in this graph makes the cell.
-    ++contextEpoch_;
     currGraph_ = graph;
     if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
         currGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
@@ -622,14 +616,6 @@ void Builder::enterGraphScope(const compile_graph_ptr_t &graph, const std::strin
 }
 
 void Builder::leaveScope() {
-    // The body of this graph is complete, so its captures and its calls are known: a `var` of it
-    // that no closure captured, no call was handed and that is not its own parameter becomes SSA
-    // here (collapseNonEscapingVariableReads).
-    collapseNonEscapingVariableReads();
-    // A `var` whose write a branch carried as its own value leaves a unit nothing reads
-    // (`:var/new`, its stores and the value it was made with). The cell is not a resource any
-    // more, so the unit goes with it.
-    dropCarriedVariableUnits();
     nodeScope_      = nodeScope_->leave();
     graphScope_     = graphScope_->leave();
     decoratedScope_ = decoratedScope_->leave();
@@ -645,14 +631,6 @@ bool Builder::insertNode(const std::string &name, node_handle_t node) {
     return true;
 }
 
-const Builder::VersionBinding *Builder::versionBindingOf(node_handle_t version) const {
-    if (version == nullptr) {
-        return nullptr;
-    }
-    const auto found = versionBound_.find(version);
-    return found == versionBound_.end() ? nullptr : &found->second;
-}
-
 void Builder::rebindNode(const std::string &name, node_handle_t node) {
     // The innermost scope that has the name is the one a read of it resolves in, so that is the
     // one the write rebinds: an inner scope's `var` of the same name keeps its own binding.
@@ -663,41 +641,6 @@ void Builder::rebindNode(const std::string &name, node_handle_t node) {
         }
     }
     nodeScope_->insert(name, node);
-}
-
-node_handle_t Builder::materializeCell(node_handle_t version) {
-    const VersionBinding *binding = versionBindingOf(version);
-    GUARD(binding != nullptr, "Only a version a `var` name stands for can be made a cell.");
-    const std::string name   = binding->name;
-    const GCT::node_ptr_t at = binding->decl;
-    const uint32_t home      = binding->region;
-    // The cell the declaration would have made: `:var/new` over the version the name stands for
-    // now. From here on every read of the name reads the cell and every write stores into it.
-    //
-    // It is made in the region the declaration's context inserts into, not where the use stands: a
-    // use inside an arm stands in the arm's region, and a cell there is one the body's own read may
-    // not be read from afterwards (the branch-arm invariant). Where the two agree -- every use that
-    // does not cross a branch, and every use that crosses a loop or a graph -- this changes
-    // nothing.
-    auto &draft         = currGraph_->transaction().edit();
-    const uint32_t here = draft.insertRegion();
-    const bool move     = home != 0 && home != here;
-    if (move) {
-        draft.setInsertRegion(home);
-    }
-    node_handle_t cell = newVariable(version);
-    if (move) {
-        draft.setInsertRegion(here);
-    }
-    versionBound_.erase(version);
-    rebindNode(name, cell);
-    if (at != nullptr) {
-        // The cell is made by a use, not by the declaration, and its place in the source is still
-        // the declaration's: that is where the program says the variable is.
-        registerNodeOrigin(context_, cell, at, "gir.var");
-    }
-    originNames_.try_emplace(cell, name);
-    return cell;
 }
 
 bool Builder::insertGraph(const std::string &name, const compile_graph_ptr_t &graph) {
@@ -735,6 +678,9 @@ std::optional<node_handle_t> Builder::importedModuleVariableCell(const std::stri
 
 node_handle_t Builder::resolveNodeByRef(const std::string &name) {
     auto optSrcNode = nodeAt(name);
+    if (optSrcNode.has_value() && optSrcNode.value() == nullptr) {
+        return unassignedValueOf(name);
+    }
     if (!optSrcNode.has_value()) {
         // A name that is another module's exported top-level `var`: the place it stands for is
         // the module's own cell, and both sides read and write that one place (design principles
@@ -793,7 +739,7 @@ void Builder::recordDeclaration(
     // A `var` built as a value is still a `var` to the program: the recorder and the tools read
     // the declaration the writer wrote, and only the shape of the graph differs, so the
     // declaration is recorded as the variable it is.
-    const bool variable = isVariable(node) || nameIsSsa(name);
+    const bool variable = nameIsSsa(name);
     recorder_->valueDeclared(origin, name, valueTypeOf(nodeTypeOf(node)), variable);
     recorder_->valueBound(
         origin,
@@ -818,23 +764,6 @@ camel::source::origin_id_t Builder::declarationOf(const std::string &name) const
         }
     }
     return camel::source::kInvalidOriginId;
-}
-
-std::vector<std::pair<std::string, node_handle_t>> Builder::visibleVariables() const {
-    // The innermost binding of each name is the one a write here reaches: a `let` or a parameter
-    // that hides an outer variable of the same name makes the outer one invisible, so its name is
-    // taken even though it is no variable (and no writer of it is reachable from here).
-    std::vector<std::pair<std::string, node_handle_t>> visible;
-    std::unordered_set<std::string> bound;
-    for (node_scope_ptr_t scope = nodeScope_; scope; scope = scope->outer()) {
-        for (const auto &[name, node] : scope->self()) {
-            if (!bound.insert(name).second || !isVariable(node)) {
-                continue;
-            }
-            visible.emplace_back(name, node);
-        }
-    }
-    return visible;
 }
 
 node_handle_t Builder::capturedCellIn(DraftGraphBuilder *graph, node_handle_t origin) const {
@@ -862,15 +791,6 @@ Builder::capturePositionOf(DraftGraphBuilder *graph, node_handle_t port) const {
         }
     }
     return std::nullopt;
-}
-
-node_handle_t Builder::claimedWriterOf(DraftGraphBuilder *graph, node_handle_t origin) const {
-    const auto byGraph = claimedWriters_.find(graph);
-    if (byGraph == claimedWriters_.end()) {
-        return nullptr;
-    }
-    const auto found = byGraph->second.find(origin);
-    return found == byGraph->second.end() ? nullptr : found->second;
 }
 
 void Builder::recordResult(const GCT::node_ptr_t &gct, const std::any &res) {
@@ -1258,6 +1178,9 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             isVoidGraphExitType(expectedFunc->exitType()) && gct->size() >= 2) {
             droppedByPosition_.insert(gct->at(1));
         }
+    }
+    if (name == "__gen_step__") {
+        funcType = withGeneratorSlots(funcType);
     }
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
@@ -1692,23 +1615,12 @@ void Builder::buildFuncBody(
     staticValueScopes_.clear();
     try {
         registerGraphOrigin(context_, graph, gct, "gir.func.graph");
-        // A body that writes a `yield` of its own is built by the generator machine and not by the
-        // statement visitor: that machine owns the graph's shape (the state one pull hands to the
-        // next, the arms, the stream value the body returns), and the arms are the only place the
-        // body's own statements are visited at all. Nothing answers this test today -- the
-        // construction tree's machine (`gct::Builder::visitGeneratorBody`) claims every `yield`
-        // before a body reaches this file, so no body here holds one -- which is what makes this a
-        // seam rather than a change of behaviour (see `builder_generator.cpp`).
-        if (ownYieldBodyOf(gct) != nullptr) {
-            buildGeneratorBody(gct, graph, funcType);
-            return;
-        }
         const auto withPorts = graph->view().withPorts();
         for (size_t i = 0; i < withPorts.size(); ++i) {
             node_handle_t port = graph->view().ref(withPorts[i]);
             insertNode(graph->nodePortName(port), port);
             if (i < funcType->withTypesCount() && funcType->withIsVarAt(i)) {
-                variables_.insert(port);
+                bindVarParameter(port, funcType->withTypeAt(i));
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
@@ -1719,7 +1631,7 @@ void Builder::buildFuncBody(
             node_handle_t port = graph->view().ref(normPorts[i]);
             insertNode(graph->nodePortName(port), port);
             if (i < funcType->normTypesCount() && funcType->normIsVarAt(i)) {
-                variables_.insert(port);
+                bindVarParameter(port, funcType->normTypeAt(i));
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
@@ -2326,6 +2238,41 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     }
     LEAVE("EXEC");
     return res;
+}
+
+FunctionType *Builder::withGeneratorSlots(FunctionType *step) {
+    // The state the desugaring declared has one `void` slot per local, after the point; the types
+    // are the ones the typed declarations were met with.
+    std::vector<GeneratorSlot> slots = std::move(generatorSlots_);
+    generatorSlots_.clear();
+    activeSlots_.clear();
+    if (step == nullptr || step->normTypesCount() != 1 || step->normTypeAt(0) == nullptr ||
+        step->normTypeAt(0)->code() != TypeCode::Tuple) {
+        return step;
+    }
+    const auto *state = tt::as_ptr<TupleType>(step->normTypeAt(0));
+    if (state->size() != slots.size() + 1) {
+        return step;
+    }
+    std::vector<Type *> types{state->typeAt(0)};
+    for (const GeneratorSlot &slot : slots) {
+        types.push_back(slot.slot);
+        activeSlots_[slot.name] = slot;
+    }
+    FunctionTypeFactory factory;
+    factory.addNormArg(
+        std::string(step->argNameAt(step->withTypesCount())),
+        TupleType::create(types),
+        false);
+    factory.setExitType(step->exitType());
+    factory.setResources(step->resources());
+    return factory.build();
+}
+
+node_handle_t Builder::slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin) {
+    // The local is written before it is read, whatever the state carries for it: a read of the slot
+    // takes the value out of it, and an unwritten slot never reaches this.
+    return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(slot), origin);
 }
 
 } // namespace camel::compile::gir

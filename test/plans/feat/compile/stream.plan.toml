@@ -1339,7 +1339,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.generator_cell_type_from_first_write"
-desc = "The type of a cell of a generator's own body is the type of its first write. `var s = \"one\"` is that write, and language reference 7.2 makes a `var` without a written type take the type of its initializer, so the cell is `var string`: the machine neither re-types it from the later write `s = \"two\"` nor gives it a type of its own. `std::jgir` prints the cell in the graph of the function it belongs to, which is where the type is read."
+desc = "The type of a local of a generator's own body is the type of its first write. `var s = \"one\"` is that write, and language reference 7.2 makes a `var` without a written type take the type of its initializer, so the local is a `string`: the machine neither re-types it from the later write `s = \"two\"` nor gives it a type of its own. The local lives in the stream's state as a slot of that type that is null until it is written (`string?`), and `std::jgir` prints the value the step reads out of it, which is where the type is read."
 kind = "behavior"
 case = "../../../cases/compile/stream/generators_cell_type.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1348,11 +1348,11 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
-const labels = doc.graphs.find((g) => g.name === 'labels')
-assert(labels, `labels is missing from ${doc.graphs.map((g) => g.name).join(', ')}`)
-const named = labels.nodes.filter((n) => n.name === 's')
-assert(named.length === 1, `${named.length} nodes of 'labels' are named 's'`)
-assert(named[0].outputType === 'var string', `the cell 's' is '${named[0].outputType}', not 'var string'`)
+const steps = doc.graphs.filter((g) => g.name === '__gen_step__')
+assert(steps.length >= 1, `no generator step in ${doc.graphs.map((g) => g.name).join(', ')}`)
+const named = steps.flatMap((g) => g.nodes.filter((n) => n.name === 's'))
+assert(named.length >= 1, 'the step names no value s')
+assert(named.every((n) => n.outputType === 'string?'), `the local 's' is '${named.map((n) => n.outputType).join(', ')}' in the step, not 'string?'`)
 }
 """
 timeout_ms = 10000
@@ -1382,7 +1382,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 5
-expect_output_contains = ["No matching function found for argument types: <> (int, string)", "(var int, int) => var int"]
+expect_output_contains = ["No matching function found for argument types: string", "'=' takes a value of the variable's own type: int"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

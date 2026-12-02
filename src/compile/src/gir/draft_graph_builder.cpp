@@ -223,34 +223,46 @@ DraftGraphBuilder::addOperNode(camel::core::type::Type *type, camel::core::OperI
     return ref(draft().addOperNode(type, nullptr, oper));
 }
 
-runtime::DraftNodeRef
-DraftGraphBuilder::addFillNode(camel::core::type::Type *type, const runtime::GCFillBody &body) {
-    return ref(draft().addFillNode(type, body));
+runtime::DraftNodeRef DraftGraphBuilder::addConstruction(
+    camel::core::type::Type *type, runtime::DraftNodeRef tmpl,
+    std::span<const runtime::DraftNodeRef> values, std::span<const runtime::gc_slot_idx_t> slots) {
+    std::vector<runtime::gc_node_ref_t> ids;
+    ids.reserve(values.size());
+    for (const runtime::DraftNodeRef value : values) {
+        ids.push_back(value.id);
+    }
+    const runtime::DraftNodeRef made = ref(draft().addConstruction(type, tmpl.id, ids, slots));
+    refreshOperRecord(made);
+    return made;
+}
+
+runtime::DraftNodeRef DraftGraphBuilder::addBindNode(
+    const FuncTarget &target, camel::core::type::Type *type,
+    std::span<const runtime::DraftNodeRef> captures) {
+    GUARD(target != nullptr, "DraftGraphBuilder bind target cannot be null.");
+    std::vector<runtime::gc_node_ref_t> ids;
+    ids.reserve(captures.size());
+    for (const runtime::DraftNodeRef capture : captures) {
+        ids.push_back(capture.id);
+    }
+    const auto node = ref(draft().addBindNode(runtime::kInvalidGraphId, type, ids));
+    registerFuncTarget(node, target);
+    return node;
 }
 
 runtime::DraftNodeRef
-DraftGraphBuilder::addFillNode(camel::core::type::Type *type, std::span<const std::byte> payload) {
-    return ref(draft().addFillNode(type, payload));
+DraftGraphBuilder::addMemberReadNode(camel::core::type::Type *type, uint32_t tupleIndex) {
+    return ref(draft().addMemberReadNode(type, tupleIndex));
 }
 
 runtime::DraftNodeRef
-DraftGraphBuilder::addAccsNode(camel::core::type::Type *type, uint32_t tupleIndex) {
-    return ref(draft().addAccsNode(type, tupleIndex));
+DraftGraphBuilder::addMemberReadNode(camel::core::type::Type *type, std::string key) {
+    return ref(draft().addMemberReadNode(type, key));
 }
 
 runtime::DraftNodeRef
-DraftGraphBuilder::addAccsNode(camel::core::type::Type *type, std::string key) {
-    return ref(draft().addAccsNode(type, key));
-}
-
-runtime::DraftNodeRef DraftGraphBuilder::addBrchNode(
-    camel::core::type::Type *type, runtime::DraftNodeRef joinNode, runtime::gc_cnt_t armCount) {
-    return ref(draft().addBrchNode(type, joinNode.id, armCount));
-}
-
-runtime::DraftNodeRef DraftGraphBuilder::addJoinNode(
-    camel::core::type::Type *type, runtime::DraftNodeRef brchNode, runtime::gc_cnt_t armCount) {
-    return ref(draft().addJoinNode(type, brchNode.id, armCount));
+DraftGraphBuilder::addBrchNode(camel::core::type::Type *type, runtime::gc_cnt_t armCount) {
+    return ref(draft().addBrchNode(type, armCount));
 }
 
 runtime::DraftNodeRef
@@ -261,7 +273,7 @@ DraftGraphBuilder::addCallNode(camel::core::type::Type *type, const runtime::GCC
 runtime::DraftNodeRef
 DraftGraphBuilder::addFuncNode(const FuncTarget &target, runtime::gc_slot_idx_t dataIndex) {
     GUARD(target != nullptr, "DraftGraphBuilder function target cannot be null.");
-    return addFuncNode(target, target->funcType()->exitType(), 0, dataIndex);
+    return addFuncNode(target, target->funcType()->loweredExitType(), 0, dataIndex);
 }
 
 runtime::DraftNodeRef DraftGraphBuilder::addFuncNode(

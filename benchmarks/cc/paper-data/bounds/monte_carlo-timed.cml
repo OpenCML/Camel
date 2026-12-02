@@ -9,7 +9,8 @@
 //   T_serial  this program's serial segments, summed. It has one: a single stream's draw loop --
 //             inside a stream every draw reads the state the previous draw wrote, so the stream is
 //             sequential; the streams themselves are independent, which is the parallel part. The
-//             second span below measures exactly one stream (`stream_hits(0, m)`).
+//             first stream is timed while the run draws it, so the serial span sits inside the
+//             total span.
 //
 // `--arg seeds=` and `--arg m=` size it, as the original.
 
@@ -32,17 +33,19 @@ func stream_hits(seed: int, m: int) => int sync {
     return hits
 }
 
-func run(seeds: int, m: int) => int sync {
-    let per_seed = [ stream_hits(s, m) for s in 0 .. seeds ]
-    return loop acc = 0 for v in per_seed do acc + v
+// Each stream is timed on its own inside the run, so the serial span is a part of the work the
+// total span measures: one run, one region, and the serial number cannot exceed the total.
+func run(seeds: int, m: int) => (int, int) sync {
+    let streams = [ timed(func (u: int) => int { stream_hits(s, m) }, 0) for s in 0 .. seeds ]
+    let total = loop acc = 0 for p in streams do acc + p.0
+    // the serial segment: one stream of draws
+    return (total, streams[0].1)
 }
 
 func main(seeds: int, m: int) sync {
-    let (total, total_ns) = timed(func (u: int) => int { run(seeds, m) }, 0)
-    // the serial segment: one stream of draws
-    let (one, serial_ns) = timed(func (u: int) => int { stream_hits(0, m) }, 0)
-    println(total)
+    let (whole, total_ns) = timed(func (u: int) => (int, int) { run(seeds, m) }, 0)
+    println(whole.0)
     'BOUNDS program=monte_carlo total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, serial_ns, total + one>
+        ->format<total_ns, whole.1, whole.0>
         ->println
 }

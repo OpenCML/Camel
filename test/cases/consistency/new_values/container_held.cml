@@ -4,7 +4,7 @@
  *
  * Two shapes, one fact:
  *
- *   * `b.xs` -- a field read is a node of its own (`GCNodeKind::Accs`) handing out the array the
+ *   * `b.xs` -- a field read is a node of its own (a call of `:op/access_key`) handing out the array the
  *     struct holds, and `var b = a` is a second name of the struct whose leaves are not counted
  *     for it at all;
  *   * `rows[1]` on an `int[][]` -- an element read hands out the inner array itself, the same

@@ -5,12 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：499 页（`<日期>-<主题>.cn.md`）
+## 索引：502 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-03 | [`2026-12-03-freeze-night-plan.cn`](2026-12-03-freeze-night-plan.cn.md) — 冻结夜（2026-12-03）执行计划 |
 | 2026-12-02 | [`2026-12-02-b7-ref-release-point.cn`](2026-12-02-b7-ref-release-point.cn.md) — B7 地基：`each` 里读同一个 `Ref`、之后再读它，在 `std::prl` 上的不变式违约 |
+| 2026-12-02 | [`2026-12-02-claims-h2-fault-shapes.cn`](2026-12-02-claims-h2-fault-shapes.cn.md) — H2：故障注入驱动与 13 种形状的计数（prelim） |
 | 2026-12-02 | [`2026-12-02-copynodeof-and-arm-gate-are-two-things.cn`](2026-12-02-copynodeof-and-arm-gate-are-two-things.cn.md) — `copyNodeOf` 的四个调用点与臂闸门的错副本是两件事 |
 | 2026-12-02 | [`2026-12-02-copynodeof-delete-evidence.cn`](2026-12-02-copynodeof-delete-evidence.cn.md) — `copyNodeOf` 按甲删去：证据与风险（停手待裁定） |
 | 2026-12-02 | [`2026-12-02-cpp-standalone-bridge-ops.cn`](2026-12-02-cpp-standalone-bridge-ops.cn.md) — 哪些算子会让 `std::cpp` 回调运行时桥（cpp-standalone 修补清单） |
@@ -33,6 +34,7 @@
 | 2026-12-02 | [`2026-12-02-paper-window-facts.cn`](2026-12-02-paper-window-facts.cn.md) — 2026-12-02 论文窗口：已核读数合集（初稿） |
 | 2026-12-02 | [`2026-12-02-paper-window-rewrite-eqsat.cn`](2026-12-02-paper-window-rewrite-eqsat.cn.md) — 窗口读数 · 段 7：`rewrite-eqsat` —— 计时三列（表 A）+ 计数两列（表 B，比值；表 C，原始数） |
 | 2026-12-02 | [`2026-12-02-pre-freeze-ten-audit.cn`](2026-12-02-pre-freeze-ten-audit.cn.md) — 冻结前十项对账（12-02 09:05–09:25） |
+| 2026-12-02 | [`2026-12-02-prl-5x-timed.cn`](2026-12-02-prl-5x-timed.cn.md) — PRL 5×：同一把钟、两枚二进制、`time::timed` 口径 |
 | 2026-12-02 | [`2026-12-02-prl-each-body-entry.cn`](2026-12-02-prl-each-body-entry.cn.md) — `prl` 的 EACH 体：让调度器直接跑父图字节码里那个区域（设计定稿） |
 | 2026-12-02 | [`2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn`](2026-12-02-prl-flow-cost-on-pure-camel-divide-and-conquer.cn.md) — 纯 Camel 分治在 prl 默认宽度下比 fvm 慢 4 倍：281 s 花在哪（既有缺陷，不属宽判据） |
 | 2026-12-02 | [`2026-12-02-prl-leaf-waits-and-what-slows-it.cn`](2026-12-02-prl-leaf-waits-and-what-slows-it.cn.md) — 63 个任务图、28 个 worker，为什么 `cpu/wall` 只有 2.0：叶子在等，不是核在闲 |
@@ -41,6 +43,7 @@
 | 2026-12-02 | [`2026-12-02-safepoint-quiescence-lock.cn`](2026-12-02-safepoint-quiescence-lock.cn.md) — prl 的安全点等待：`sys` 时间是"锁内等静止"，不是编译/解释器的重复工作 |
 | 2026-12-02 | [`2026-12-02-ssa-lowering-class-inventory.cn`](2026-12-02-ssa-lowering-class-inventory.cn.md) — `--lowering ssa` 全语料按类的拒绝计数（D-1202-045 ①） |
 | 2026-12-02 | [`2026-12-02-ssa-refusal-list.cn`](2026-12-02-ssa-refusal-list.cn.md) — `--lowering ssa` 的拒绝名单（12-02） |
+| 2026-12-02 | [`2026-12-02-time-phases-entries.cn`](2026-12-02-time-phases-entries.cn.md) — `--time-phases` 报告里两种行怎么读：`module-load` 与 `pass-commit` |
 | 2026-12-02 | [`2026-12-02-two-plans-one-output-path.cn`](2026-12-02-two-plans-one-output-path.cn.md) — 两条 plan 抢同一输出路径：`backend_differential` 的 `--report` |
 | 2026-12-02 | [`2026-12-02-vjp-migration-failures.cn`](2026-12-02-vjp-migration-failures.cn.md) — 把语料导到 `vjp` 库：机械改导入 + 五项检查的失败清单 |
 | 2026-12-02 | [`2026-12-02-vjp-transform-74.cn`](2026-12-02-vjp-transform-74.cn.md) — 类别 2：74 条图结构失败，按变换自己打的 cause 分组 |

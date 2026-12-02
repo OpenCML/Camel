@@ -152,6 +152,11 @@ std::string eligibility(
     }
     if (node->kind != rt::GCNodeKind::Oper)
         return "node_kind";
+    // A construction and a member read are structure, not operators with a kernel: the aggregate
+    // and the place stay on the host side of the cut (a fixed projection is admitted below).
+    if (const auto shape = camel::runtime::shapeOfOperation(graph, id);
+        shape == camel::ops::OperShape::Construction || shape == camel::ops::OperShape::Access)
+        return "node_kind";
     if (ordered && !device)
         return "control_edge";
     // The with-arguments of an operator whose kernel takes them after the ordinary ones are
@@ -586,7 +591,7 @@ SegmentAnalysis analyzeRegions(
             // Measured on this tree: of 190 admissions, 26 are call-form reads that the kind test
             // silently left out of the region.
             if (nodes[id].eligible ||
-                transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Accs ||
+                transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Access ||
                 !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
                 !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
                 continue;
@@ -595,7 +600,7 @@ SegmentAnalysis analyzeRegions(
                 continue;
             auto *sourceType = graph.node(access->value)->dataType();
             if (sourceType->code() != ty::TypeCode::Tuple ||
-                access->kind != rt::GCAccsKind::TupleIndex)
+                access->kind != rt::MemberKind::TupleIndex)
                 continue;
             auto *tuple = static_cast<ty::TupleType *>(sourceType);
             if (access->place >= tuple->size() ||

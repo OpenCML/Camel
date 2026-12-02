@@ -128,8 +128,6 @@ std::string fillKindName(GCFillKind kind) {
         return "array";
     case GCFillKind::Struct:
         return "struct";
-    case GCFillKind::FunctionClosure:
-        return "function_closure";
     }
     return "tuple";
 }
@@ -441,14 +439,11 @@ class CanonicalDocument {
         return ranks;
     }
 
-    /// Whether `ref` is the FILL that makes a function value: the node whose with inputs are the
+    /// Whether `ref` is the BIND that makes a function value: the node whose with inputs are the
     /// values the function captured, in the order of the capture table.
     static bool isClosureFill(GCGraph *graph, gc_node_ref_t ref) {
         const GCNode *node = graph->node(ref);
-        if (node == nullptr || node->kind != GCNodeKind::Fill)
-            return false;
-        const auto *body = graph->nodeBodyAs<GCFillBody>(ref);
-        return body != nullptr && body->fillKind == GCFillKind::FunctionClosure;
+        return node != nullptr && node->kind == GCNodeKind::Bind;
     }
 
     const std::string *nodeIdOf(const GCGraph *graph, gc_node_ref_t ref) const {
@@ -1337,40 +1332,11 @@ class CanonicalDocument {
 
     json payloadJson(GCGraph *graph, gc_node_ref_t ref, const GCNode &node) {
         switch (node.kind) {
-        case GCNodeKind::Fill: {
-            const auto *body = graph->nodeBodyAs<GCFillBody>(ref);
-            if (body == nullptr)
-                return nullptr;
-            json slots = json::array();
-            for (gc_slot_idx_t slot : body->slots())
-                slots.push_back(slot);
-            return json{{"fill", fillKindName(body->fillKind)}, {"slots", std::move(slots)}};
-        }
-        case GCNodeKind::Accs: {
-            const auto *body = graph->nodeBodyAs<GCAccsBody>(ref);
-            if (body == nullptr)
-                return nullptr;
-            if (body->accsKind == GCAccsKind::StructKey)
-                return json{{"accs", "struct_key"}, {"key", std::string(body->key())}};
-            return json{{"accs", "tuple_index"}, {"index", body->value}};
-        }
         case GCNodeKind::Brch: {
             const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
             if (body == nullptr)
                 return nullptr;
-            const std::string *join = nodeIdOf(graph, graph->view().branchValueOf(ref));
-            return json{
-                {"arms", body->armCount},
-                {"pair", join == nullptr ? json(nullptr) : json(*join)}};
-        }
-        case GCNodeKind::Join: {
-            const auto *body = graph->nodeBodyAs<GCJoinBody>(ref);
-            if (body == nullptr)
-                return nullptr;
-            const std::string *brch = nodeIdOf(graph, graph->view().branchOf(ref));
-            return json{
-                {"arms", body->armCount},
-                {"pair", brch == nullptr ? json(nullptr) : json(*brch)}};
+            return json{{"arms", body->armCount}};
         }
         case GCNodeKind::Call:
             return json{{"call", "indirect"}};

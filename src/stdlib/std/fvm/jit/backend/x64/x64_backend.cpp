@@ -459,8 +459,8 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         case OpCode::COPY:
             add(pc, "COPY", fallback + " contains COPY");
             break;
-        case OpCode::FILL:
-            add(pc, "FILL", fallback + " contains FILL");
+        case OpCode::CONSTRUCT:
+            add(pc, "CONSTRUCT", fallback + " contains CONSTRUCT");
             break;
         case OpCode::CALL:
             add(pc, "CALL", fallback + " contains indirect CALL");
@@ -1691,7 +1691,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         case OpCode::CAST:
         case OpCode::COPY:
-        case OpCode::FILL:
+        case OpCode::CONSTRUCT:
         case OpCode::ACCS:
             build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
             slotCache.clear();

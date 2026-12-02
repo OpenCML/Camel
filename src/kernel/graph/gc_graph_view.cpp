@@ -21,7 +21,7 @@
  * OPER records here, so `operatorOf` answers their operator like any other node's. The two kinds
  * that are still kinds -- a FILL and an ACCS -- answer `NodeKind::Oper` and `kNoOper` from
  * `operatorOf` (they carry no operator identity, which `graph_view.h` says at length), and the
- * three kinds the view does not have -- a JOIN, a draft's placeholder, a removed node -- are not
+ * two kinds the view does not have -- a draft's placeholder and a removed node -- are not
  * nodes here at all: `contains` is false and the id is a gap between two numbers.
  */
 
@@ -53,14 +53,13 @@ using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 using camel::runtime::GCNodeKind;
 
-/// A node of the frozen graph that the view has: the four kinds that become operators, the JOIN,
-/// the draft's placeholder and a removed place are not nodes of the view (the file comment).
+/// A node of the frozen graph that the view has: the draft's placeholder and a removed place are
+/// not nodes of the view (the file comment).
 bool viewHasNode(const GCNode *node) {
     if (node == nullptr) {
         return false;
     }
     switch (node->kind) {
-    case GCNodeKind::Join:
     case GCNodeKind::Dead:
         return false;
     default:
@@ -69,9 +68,9 @@ bool viewHasNode(const GCNode *node) {
 }
 
 /// Whether the graph holds a node record at `ref`: the question `inputs`, `users` and
-/// `predecessors` ask. It is **not** `contains` (see graph_view.h): a JOIN and a dead place
-/// hold a record and no kind, and their ports are a fact about the graph's edges that a reader
-/// standing on the numbering still needs -- a cut has to carry what a join's arms hand out.
+/// `predecessors` ask. It is **not** `contains` (see graph_view.h): a dead place holds a record
+/// and no kind, and its ports are a fact about the graph's edges that a reader standing on the
+/// numbering still needs.
 bool holdsRecord(const GCGraph &graph, NodeRef ref) {
     return ref < static_cast<NodeRef>(graph.nodeCount()) &&
            graph.node(static_cast<camel::runtime::gc_node_ref_t>(ref)) != nullptr;
@@ -97,8 +96,6 @@ NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Data;
     case GCNodeKind::Port:
         return NodeKind::Port;
-    case GCNodeKind::Fill:
-    case GCNodeKind::Accs:
     case GCNodeKind::Oper:
         return NodeKind::Oper;
     case GCNodeKind::Func:
@@ -108,7 +105,6 @@ NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
     case GCNodeKind::Bind:
         return NodeKind::Bind;
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
         return NodeKind::Brch;
     case GCNodeKind::Loop:
         return NodeKind::Loop;
@@ -449,11 +445,8 @@ std::vector<NodeRef> FrozenGraphAdapter::regionNodes(RegionId id) const {
 }
 
 RegionId FrozenGraphAdapter::regionOf(NodeRef ref) const {
-    // Any place the graph holds a node at, not only a node of the view: a JOIN and a DEREF are
-    // folded into the node they serve (`viewKind`) and are not nodes here, but the graph's own
-    // region table still says where they run, and `decidingRegionOf` is asked about a JOIN by the
-    // branch-arm invariant (kernel/runtime/branch_arms.cpp). Answering "no region" there would put
-    // every JOIN in the body and redden that invariant for every branch inside an arm.
+    // Any place the graph holds a node at, not only a node of the view: the graph's own region
+    // table says where a place runs even when it is not a node here.
     const auto stored = static_cast<camel::runtime::gc_node_ref_t>(ref);
     if (ref >= nodeSlotCount() || graph_.node(stored) == nullptr) {
         return kNoRegion;
@@ -471,36 +464,16 @@ bool FrozenGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const 
 }
 
 NodeRef FrozenGraphAdapter::branchValueOf(NodeRef brch) const {
-    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(brch));
-    camel::runtime::GCBrchBody body;
-    if (node == nullptr || node->kind != GCNodeKind::Brch ||
-        !payloadBodyOf(graph_, static_cast<std::uint32_t>(brch), body) ||
-        body.join == camel::runtime::kInvalidNodeRef) {
-        return kNoNode;
-    }
-    return static_cast<NodeRef>(body.join);
+    return isBranchValue(brch) ? brch : kNoNode;
 }
 
 NodeRef FrozenGraphAdapter::branchOf(NodeRef ref) const {
-    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
-    if (node == nullptr) {
-        return kNoNode;
-    }
-    if (node->kind == GCNodeKind::Brch) {
-        return ref;
-    }
-    camel::runtime::GCJoinBody body;
-    if (node->kind != GCNodeKind::Join ||
-        !payloadBodyOf(graph_, static_cast<std::uint32_t>(ref), body) ||
-        body.brch == camel::runtime::kInvalidNodeRef) {
-        return kNoNode;
-    }
-    return static_cast<NodeRef>(body.brch);
+    return isBranchValue(ref) ? ref : kNoNode;
 }
 
 bool FrozenGraphAdapter::isBranchValue(NodeRef ref) const {
     const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
-    return node != nullptr && node->kind == GCNodeKind::Join;
+    return node != nullptr && node->kind == GCNodeKind::Brch;
 }
 
 std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {

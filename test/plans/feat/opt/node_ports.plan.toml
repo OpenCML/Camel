@@ -1,0 +1,49 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+id = "lit2.node_ports"
+order = 1017
+tier = "fast"
+tags = ["feat", "compile", "graph_read"]
+desc = """
+The port groups the node-kind table declares (`camel/runtime/node_kind_table.h`), against the
+inputs the graphs of a program really have: for every node, the groups of each run taken in order
+tile the run exactly, and the frozen graph and its draft answer the same groups. The counts are
+printed so a run that compared nothing cannot pass as agreement.
+"""
+
+[[tests]]
+name = "node_ports.branch_and_gate"
+desc = "A graph with a branch and a gate: BRCH, GATE, FUNC and OPER nodes are all split into groups that cover their runs, on both representations."
+kind = "behavior"
+case = "../../../cases/opt/generic/arm_tail_gate.cml"
+args = ["${case}", "test::node_ports", "std::nvm"]
+expect_exit = 0
+expect_output_contains = ["[NP] kind=BRCH nodes=", "[NP] kind=GATE nodes=", "[NP] agree=1 nodes=", "mismatches=0"]
+expect_output_not_contains = ["[NP] mismatch"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "node_ports.loops"
+desc = "A program with loops: a LOOP's iterable, initial state, body and condition results and round port are groups whose presence follows the loop's form, and they cover its runs."
+kind = "behavior"
+case = "../../../cases/loops/captures.cml"
+args = ["${case}", "test::node_ports", "std::nvm"]
+expect_exit = 0
+expect_output_contains = ["[NP] kind=LOOP nodes=", "[NP] agree=1 nodes=", "mismatches=0"]
+expect_output_not_contains = ["[NP] mismatch"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "node_ports.each"
+desc = "A comprehension: an EACH's spaces and round results are groups that cover its runs."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+args = ["${case}", "test::node_ports", "std::nvm"]
+expect_exit = 0
+expect_output_contains = ["[NP] kind=EACH nodes=", "[NP] agree=1 nodes=", "mismatches=0"]
+expect_output_not_contains = ["[NP] mismatch"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

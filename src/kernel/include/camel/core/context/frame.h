@@ -640,8 +640,8 @@ class FramePool {
         }
     }
 
-    /// Marks, for the life of the object, where the frames inside a fault boundary start: a call made
-    /// through the boundary acquires its frame above this point.
+    /// Marks, for the life of the object, where the frames inside a fault boundary start: a call
+    /// made through the boundary acquires its frame above this point.
     class IsolationFloor {
       public:
         explicit IsolationFloor(FramePool &pool) : pool_(pool), saved_(pool.isolationFloor_) {

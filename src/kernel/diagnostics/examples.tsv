@@ -41,6 +41,7 @@ RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_typ
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassInternalError	test/cases/opt/generic/broken_graph.cml
+RuntimeDiag::PassNameNeedsItsModule	test/cases/modules/pass_params_defaults/entry_pass.cml
 RuntimeDiag::PassNeedsExtraction	test/cases/feat/mm/writings/congruence.cml
 RuntimeDiag::PassNotExportedByModule	test/cases/modules/pass_not_found/main.cml
 RuntimeDiag::PassNotProvidedByModule	test/cases/modules/pass_not_found/shadowed_rules/main.cml
@@ -164,7 +165,6 @@ SemanticDiag::LoopConditionNotBool	test/cases/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
 SemanticDiag::LoopSequenceNotIterable	test/cases/loops/err_not_iterable.cml
 SemanticDiag::LoopStateWithoutType	test/cases/loops/err_untyped_state.cml
-SemanticDiag::LoweringNotImplemented	test/cases/consistency/new_values/rebinding_loop.cml
 SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard.cml
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
 SemanticDiag::MatchWildcardRedundant	test/cases/compile/enum/warn_redundant_wildcard.cml

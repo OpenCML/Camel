@@ -53,6 +53,15 @@ $mixed = Split-CamelArgList -Values @('a', 'b,c')
 Check 'a mixed word and list is three globs' (($mixed -join '|') -eq 'a|b|c') ($mixed -join '|')
 $none = Split-CamelArgList -Values @('', ' ', ',')
 Check 'empty words and bare commas name nothing' ($none.Count -eq 0) ($none -join '|')
+# `pwsh -File script.ps1 -Plan 'a','b'` is one word on the command line, quotes included: the values
+# arrive as `a','b`, and a split on the comma leaves one quote on each element. Both elements then
+# name nothing, and a caller who typed two real targets is told both are missing.
+$fileForm = Split-CamelArgList -Values @("a','b")
+Check 'the quoted form of a list is the same two words' (($fileForm -join '|') -eq 'a|b') ($fileForm -join '|')
+$fileQuoted = Split-CamelArgList -Values @('"a","b"')
+Check 'the same for double quotes' (($fileQuoted -join '|') -eq 'a|b') ($fileQuoted -join '|')
+$fileMixed = Split-CamelArgList -Values @("a','b,c","'d'")
+Check 'the quoted form mixes with the plain forms' (($fileMixed -join '|') -eq 'a|b|c|d') ($fileMixed -join '|')
 
 $onlyArgs = Get-AstOnlyArgs -AstOnly $two
 Check 'each glob becomes its own --only' ($onlyArgs -eq " --only 'a' --only 'b'") $onlyArgs
@@ -134,9 +143,6 @@ Check 'the doc-links header names its script and argument' ($block.Contains("ech
 Check 'the doc-links command is the script and not a bare interpreter' ($block -match 'run-quiet -- node scripts/check-doc-links\.mjs --citations < /dev/null 2>&1') $block
 Check 'a wall checker feeds checkfail' ($block.Contains('checkfail=$c')) $block
 
-$census = Get-CamelCheckerBlock -Name 'capture-census' -Spec $checkers['capture-census'] -VerifyTag 'debug' -Jobs 8 -RemoteScratch '/tmp/s'
-Check 'a compiling report-only checker is pointed at the tag and reads no input' ($census.Contains('run-quiet -- node scripts/check-capture-census.mjs  --camel "out/debug/bin/camel" < /dev/null > "$out" 2>&1')) $census
-Check 'a report-only checker stays out of checkfail' (-not $census.Contains('checkfail=$c')) $census
 
 $bare = @($checkers.Keys | Where-Object {
         $block = Get-CamelCheckerBlock -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
@@ -229,25 +235,62 @@ Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $env
 $runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
 Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
 
-# --- -AsMerge: the base is the integration tip, and only a branch on it may read --
+# --- -AsMerge: the tree the merge would have, made here, and read on the host ----------
+# The tip moves every few minutes, so "the branch must already contain the tip" cannot be met and is not
+# asked for: a branch behind the tip reads the merge of itself onto the tip, made by the helper as a
+# commit. Only a conflict or a branch left more than a day behind refuses.
 $asMergeRepo = Join-Path $scratch 'as-merge-repo'
 New-Item -ItemType Directory -Force -Path $asMergeRepo | Out-Null
 function Invoke-AsMergeGit { git -C $asMergeRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+function Set-AsMergeFile { param([string]$Name, [string]$Text); Set-Content -LiteralPath (Join-Path $asMergeRepo $Name) -Value $Text -NoNewline }
 Invoke-AsMergeGit init -q -b integration
-Invoke-AsMergeGit commit -q --allow-empty -m a
+Set-AsMergeFile 'shared.txt' 'base'
+Set-AsMergeFile 'tip.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m a
 $asMergeOld = (git -C $asMergeRepo rev-parse HEAD)
-Invoke-AsMergeGit commit -q --allow-empty -m b
+Set-AsMergeFile 'shared.txt' 'the tip side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m b
 $asMergeTip = (git -C $asMergeRepo rev-parse HEAD)
 Invoke-AsMergeGit checkout -q -b onTip
 Invoke-AsMergeGit commit -q --allow-empty -m c
 $onTip = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch on the integration tip reads against the tip' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip) "$($onTip.Base) $($onTip.Problem)"
+Check 'a branch that already contains the tip reads against the tip, unmerged' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip -and $onTip.Merge -eq '') "$($onTip.Base) $($onTip.Merge) $($onTip.Problem)"
+
 Invoke-AsMergeGit checkout -q -b behind $asMergeOld
-Invoke-AsMergeGit commit -q --allow-empty -m d
+Set-AsMergeFile 'branch.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m d
+$behindHead = (git -C $asMergeRepo rev-parse HEAD)
 $behind = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
-Check 'a branch whose merge base is not the tip is refused locally, naming both' ($behind.Base -eq '' -and $behind.Problem -like '*rebase onto the current integration tip first*' -and $behind.Problem.Contains($asMergeOld.Substring(0, 12)) -and $behind.Problem.Contains($asMergeTip.Substring(0, 12))) $behind.Problem
+Check 'a branch behind the tip reads the merge of itself onto the tip, not a refusal' ($behind.Problem -eq '' -and $behind.Base -eq $asMergeTip -and $behind.Merge -match '^[0-9a-f]{40}$') "$($behind.Base) $($behind.Merge) $($behind.Problem)"
+Check 'and the reading says which tree that is, both commits named' ($behind.Reading -eq "merge of $($behindHead.Substring(0, 12)) onto $($asMergeTip.Substring(0, 12))") "$($behind.Reading)"
+$mergeParents = @(git -C $asMergeRepo log -1 --format=%P $behind.Merge 2>$null) -split '\s+'
+Check 'the merge names the tip first and the branch second' ($mergeParents.Count -eq 2 -and $mergeParents[0] -eq $asMergeTip -and $mergeParents[1] -eq $behindHead) "parents: $($mergeParents -join ' ')"
+$mergeFiles = @(git -C $asMergeRepo ls-tree --name-only $behind.Merge 2>$null)
+Check 'and its tree holds both sides of the merge' (@($mergeFiles | Where-Object { $_ -eq 'tip.txt' }).Count -eq 1 -and @($mergeFiles | Where-Object { $_ -eq 'branch.txt' }).Count -eq 1) "files: $($mergeFiles -join ', ')"
+
+Invoke-AsMergeGit checkout -q -b clashing $asMergeOld
+Set-AsMergeFile 'shared.txt' 'the branch side'
+Invoke-AsMergeGit add -A
+Invoke-AsMergeGit commit -q -m e
+$clash = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch that does not merge is refused, and the conflicted path is named' ($clash.Base -eq '' -and $clash.Merge -eq '' -and $clash.Problem -like '*conflicted path(s): shared.txt*') "$($clash.Merge) $($clash.Problem)"
+
+# A branch a day behind the tip: the merge would read a tree nobody would land.
+Invoke-AsMergeGit checkout -q -b stale $asMergeOld
+$staleEnv = @{ GIT_AUTHOR_DATE = '2020-01-01T00:00:00+00:00'; GIT_COMMITTER_DATE = '2020-01-01T00:00:00+00:00' }
+$savedAuthor = $env:GIT_AUTHOR_DATE
+$savedCommitter = $env:GIT_COMMITTER_DATE
+$env:GIT_AUTHOR_DATE = $staleEnv.GIT_AUTHOR_DATE
+$env:GIT_COMMITTER_DATE = $staleEnv.GIT_COMMITTER_DATE
+try { Invoke-AsMergeGit commit -q --allow-empty -m f } finally { $env:GIT_AUTHOR_DATE = $savedAuthor; $env:GIT_COMMITTER_DATE = $savedCommitter }
+$stale = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch left more than a day behind the tip is refused, saying how far' ($stale.Base -eq '' -and $stale.Merge -eq '' -and $stale.Problem -like '*day(s) older than the tip*') "$($stale.Merge) $($stale.Problem)"
+
 $missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
-Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
+Check 'a tip that cannot be read here says to fetch' ($missing.Base -eq '' -and $missing.Problem -like '*cannot read origin/integration here; fetch it*') $missing.Problem
 
 # --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
 $baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
@@ -294,6 +337,117 @@ $cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
 Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
 $cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
 Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
+# --- a run that built nothing says which way, and never `state=read` -----------
+# The summary used to print `state=read buildJobs=not built planJobs=no plan` and exit 4: "read" about a
+# run that read nothing. Three ways "nothing was built" differ in what a caller does next (re-run the
+# build, ask for a build, or find out who ended it), so the state names which one, and the sentence says
+# it in words.
+$nbFailed = Get-CamelNotBuiltState -BuildFailed -BuildExit 2
+Check 'a build that ran and failed is state=build-failed, with the build''s exit code' ($nbFailed.State -eq 'build-failed' -and $nbFailed.Sentence -like 'state=build-failed:*build ran and failed (exit 2)*') $nbFailed.Sentence
+$nbCancelled = Get-CamelNotBuiltState -Cancelled
+Check 'a build cut while it ran or waited is state=build-cancelled' ($nbCancelled.State -eq 'build-cancelled' -and $nbCancelled.Sentence -like 'state=build-cancelled:*build was running or waiting*') $nbCancelled.Sentence
+$nbRequested = Get-CamelNotBuiltState -NotRequested
+Check '-NoBuild with nothing to read is state=build-not-requested' ($nbRequested.State -eq 'build-not-requested' -and $nbRequested.Sentence -like 'state=build-not-requested:*-NoBuild asked for no build*') $nbRequested.Sentence
+$nbNone = Get-CamelNotBuiltState
+Check 'nothing built and no reason named is state=build-not-made' ($nbNone.State -eq 'build-not-made') $nbNone.Sentence
+$nbAll = @($nbFailed.Sentence, $nbCancelled.Sentence, $nbRequested.Sentence, $nbNone.Sentence) -join ' | '
+Check 'and none of the four says state=read' (-not ($nbAll -like '*state=read*')) $nbAll
+Check 'and each sentence says nothing here is a reading' (@($nbFailed, $nbCancelled, $nbRequested, $nbNone | Where-Object { $_.Sentence -notlike '*nothing here is a reading*' }).Count -eq 0) $nbAll
+
+# The two things the fixture above cannot see: that the tool's own summary prints the state it decided,
+# and that deciding it leaves the exit code alone (4 stays 4). Both are read off the source because the
+# block runs only after a host run, which no fixture here has.
+$remoteSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
+$decidedAt = $remoteSource.IndexOf('Get-CamelNotBuiltState')
+$summaryAt = $remoteSource.IndexOf('run {0}: state={1} buildJobs={2} planJobs={3}')
+Check 'the run summary prints the state after the not-built one was decided' ($decidedAt -ge 0 -and $summaryAt -gt $decidedAt) "decided $decidedAt, summary $summaryAt"
+$assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
+$notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
+Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
+
+# --- what the selector says about a merge's selection -------------------------
+# `-AsMerge` reads what a merge would read, and the selector can name no plan. Two shapes mean that:
+# a listing with no plan in it, and the refusal `the selection is empty` (exit 2) that
+# `plansForChanges` gives a change no rule matches. Both are one answer -- nothing would start, so a
+# reading of nothing -- and anything else the selector said is not that answer.
+$listed = Get-CamelSelectionVerdict -ExitOk $true -ChangedFiles 2 -Text @"
+[INFO] --changed: 2 changed file(s) ... select 1 plan(s)
+D:\t\test\plans\feat\tools
+"@
+Check 'a listing with a plan in it is not an empty selection' (-not $listed.Empty) ($listed.Why)
+$listedNone = Get-CamelSelectionVerdict -ExitOk $true -ChangedFiles 2 -Text @"
+[INFO] --changed: 2 changed file(s) ... select 0 plan(s)
+(no plan named by this change)
+"@
+Check 'a listing with no plan in it is an empty selection' ($listedNone.Empty) ($listedNone.Why)
+Check 'and says the change names no plan' ($listedNone.Why -like '*name no plan in test/plan-selection.json*') ($listedNone.Why)
+$refused = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 1 -Text '[ERROR] --changed: no rule in test/plan-selection.json matches the 1 changed file(s): LICENSE, so the selection is empty; an empty selection must not become a plan expansion'
+Check 'the selector refusing an empty selection is the same answer' ($refused.Empty) ($refused.Why)
+Check 'and says the change matched no rule' ($refused.Why -like '*match no rule in test/plan-selection.json*') ($refused.Why)
+$unreadable = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 1 -Text '[ERROR] --changed: cannot read origin/integration'
+Check 'an unreadable base is not an empty selection: the host refusal stands' (-not $unreadable.Empty) ($unreadable.Why)
+$emptyNothing = Get-CamelSelectionVerdict -ExitOk $false -ChangedFiles 0 -Text ''
+Check 'a failure that said nothing is not an empty selection' (-not $emptyNothing.Empty) ($emptyNothing.Why)
+
+# --- what the reading left in the checkout -----------------------------------
+# `-AsMerge` merges in the object database and never checks anything out, so a run that comes back with
+# the same HEAD and the same contents left no trace. Each way it could differ is one answer, and a
+# repair is only safe because the tree was refused unless clean before the merge.
+$sameHead = 'a' * 40
+$sameStatus = " M kept.txt"
+$still = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore $sameStatus -StatusAfter $sameStatus
+Check 'a checkout that came back as it went in left no trace' (-not $still.Changed) ($still.Why)
+$moved = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter ('b' * 40) -StatusBefore '' -StatusAfter ''
+Check 'a moved HEAD is a change' ($moved.Changed -and $moved.Why -like 'HEAD moved from aaaaaaaaaaaa to bbbbbbbbbbbb*') ($moved.Why)
+$dirtyAfter = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore '' -StatusAfter " M docs/stdlib-reference.md`n D internal/reports/x.md`n"
+Check 'paths that appeared are a change, and the sentence counts them' ($dirtyAfter.Changed -and $dirtyAfter.Why -like '2 path(s) differ*') ($dirtyAfter.Why)
+$mergeHead = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter $sameHead -StatusBefore '' -StatusAfter '' -MergeHeadLeft $true
+Check 'a MERGE_HEAD left behind is a change on its own' ($mergeHead.Changed -and $mergeHead.Why -eq 'MERGE_HEAD is set') ($mergeHead.Why)
+$both = Get-CamelCheckoutDrift -HeadBefore $sameHead -HeadAfter ('b' * 40) -StatusBefore '' -StatusAfter " M a`n" -MergeHeadLeft $true
+Check 'and the three are said together when all three happened' ($both.Why -like '*HEAD moved*' -and $both.Why -like '*1 path(s)*' -and $both.Why -like '*MERGE_HEAD*') ($both.Why)
+
+# --- what the repair is allowed to touch --------------------------------------
+# Two shapes, one rule: the index may be moved back, a file may not. Shape 1 is what a mixed reset
+# leaves -- the index names an older tree while the files on disk are the committed ones -- and it is
+# repaired without touching a file. Shape 2 is somebody editing the checkout while the run was away:
+# those files are left exactly as they are, and the sentence says so instead of erasing them.
+$haveGit = $null -ne (Get-Command git -ErrorAction SilentlyContinue)
+if ($haveGit) {
+    $repo = Join-Path $scratch 'repair-repo'
+    New-Item -ItemType Directory -Path $repo -Force | Out-Null
+    $g = { param([string[]]$a) & git -C $repo -c user.name=t -c user.email=t@example.invalid @a 2>&1 }
+    & $g @('init', '-q') | Out-Null
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'as committed'
+    & $g @('add', 'kept.txt') | Out-Null
+    & $g @('commit', '-q', '-m', 'one') | Out-Null
+    $older = (& $g @('rev-parse', 'HEAD')).Trim()
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'as committed, later'
+    & $g @('add', 'kept.txt') | Out-Null
+    & $g @('commit', '-q', '-m', 'two') | Out-Null
+    $headSha = (& $g @('rev-parse', 'HEAD')).Trim()
+    # Shape 1: a mixed reset -- the index names the older tree, every file on disk is still the
+    # committed one. This is the shape to repair, and repairing it touches no file.
+    & $g @('read-tree', $older) | Out-Null
+    $indexOnly = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'the index is put back when only the index moved' ($indexOnly.Repaired -and -not $indexOnly.Why) ($indexOnly.Why)
+    Check 'and the file nobody touched is still there' ((Get-Content (Join-Path $repo 'kept.txt') -Raw).Trim() -eq 'as committed, later') (Get-Content (Join-Path $repo 'kept.txt') -Raw)
+    Check 'and the repository is clean again' ((@(& $g @('status', '--porcelain', '-uall'))).Count -eq 0) ((@(& $g @('status', '--porcelain', '-uall'))) -join '|')
+    # Shape 1b: a path dropped from the index reads as untracked on disk, and the tool cannot tell that
+    # from a file somebody just made -- so it refuses, and the file stays where it is.
+    & $g @('rm', '--cached', '-q', 'kept.txt') | Out-Null
+    $looksUntracked = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'a path that reads as untracked is left alone' (-not $looksUntracked.Repaired -and $looksUntracked.Why) ($looksUntracked.Why)
+    Check 'and the file it looks like is still there' (Test-Path (Join-Path $repo 'kept.txt')) ''
+    & $g @('reset', '--quiet', '--hard', $headSha) | Out-Null
+    # Shape 2: a file edited and one added while the run was away.
+    Set-Content -Path (Join-Path $repo 'kept.txt') -Value 'edited while the run was away'
+    Set-Content -Path (Join-Path $repo 'added.txt') -Value 'added while the run was away'
+    $edited = Restore-CamelCheckout -Path $repo -Head $headSha -StatusBefore ''
+    Check 'files edited during a run are not touched' (-not $edited.Repaired -and $edited.Why) ($edited.Why)
+    Check 'the edit is still there, character for character' ((Get-Content (Join-Path $repo 'kept.txt') -Raw).Trim() -eq 'edited while the run was away') (Get-Content (Join-Path $repo 'kept.txt') -Raw)
+    Check 'and the path added during the run was not removed' (Test-Path (Join-Path $repo 'added.txt')) ''
+}
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

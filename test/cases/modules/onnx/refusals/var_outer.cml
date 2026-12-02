@@ -1,5 +1,6 @@
 /**
- * Refused: the exported function reads a variable of the enclosing function (state outside the model).
+ * The exported function reads a `var` of the enclosing function: it holds the value the name had
+ * where the function was made, so the model has it as a constant.
  */
 import { get_env } from env
 import { export_model } from onnx

@@ -80,7 +80,6 @@ size_t growthSlackBytes(GCNodeKind kind) {
     case GCNodeKind::Port:
         return 0;
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
     case GCNodeKind::Call:
     case GCNodeKind::Oper:
         return 24;
@@ -485,7 +484,7 @@ gc_cnt_t GraphDraft::armCountOf(gc_node_ref_t id) const {
     if (draftNode == nullptr || draftNode->header.kind != GCNodeKind::Brch) {
         return 0;
     }
-    return DraftNodeView::payloadAs<DraftBrchPayload>(draftNode)->armCount;
+    return DraftNodeView::payloadAs<GCBrchBody>(draftNode)->armCount;
 }
 
 const DraftNode *GraphDraft::node(gc_node_ref_t id) const {
@@ -836,7 +835,7 @@ size_t GraphDraft::payloadBytesForSourceNode(const GCGraph *graph, gc_node_ref_t
             "(its payload size is being read)",
             sourceRef));
     if (sourceNode->kind == GCNodeKind::Brch) {
-        return sizeof(DraftBrchPayload);
+        return sizeof(GCBrchBody);
     }
     return graph->nodePayloadBytes(sourceRef).size();
 }
@@ -908,17 +907,8 @@ DraftNode *GraphDraft::createDecodedNode(
     draftNode->header.name             = graph->nodeNameSym(sourceRef);
     draftNode->header.storageCls       = storageClass;
 
-    if (sourceNode->kind == GCNodeKind::Brch) {
-        auto *payload                 = DraftNodeView::payloadAs<DraftBrchPayload>(draftNode);
-        const auto *sourceBrchPayload = graph->nodeBodyAs<GCBrchBody>(sourceRef);
-        payload->join                 = translateNodeRef(sourceBrchPayload->join, sourceToDraft);
-        payload->armCount             = sourceBrchPayload->armCount;
-    } else if (const auto body = graph->nodePayloadBytes(sourceRef); !body.empty()) {
+    if (const auto body = graph->nodePayloadBytes(sourceRef); !body.empty()) {
         std::memcpy(DraftNodeView::payload(draftNode).data(), body.data(), body.size());
-        if (sourceNode->kind == GCNodeKind::Join) {
-            auto *payload = DraftNodeView::payloadAs<GCJoinBody>(draftNode);
-            payload->brch = translateNodeRef(payload->brch, sourceToDraft);
-        }
     }
 
     auto copyTranslated = [&](std::span<gc_node_ref_t> out, std::span<const gc_node_ref_t> in) {
@@ -953,7 +943,11 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->funcType_               = graph->funcType();
     draft->captureNames_.assign(graph->captureNames().begin(), graph->captureNames().end());
     if (const auto *layout = graph->runtimeDataType()) {
-        draft->setRuntimeSlotTypes(layout->types());
+        // The slots at the end of a frame are the branches' (`GCGraph::branchChoiceSlots`): they
+        // are not slots of values, and the encoder makes them again.
+        const auto types      = layout->types();
+        const size_t branches = graph->branchChoiceSlots().size();
+        draft->setRuntimeSlotTypes(types.first(types.size() - std::min(branches, types.size())));
     }
     draft->closureType_ = const_cast<camel::core::type::TupleType *>(graph->closureType());
     draft->returnKind_  = graph->returnKind();
@@ -1111,7 +1105,7 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
         // `init` is often assembled from the current node through `makeInitFromNode`.
         // When we rebuild in place, its payload and adjacency spans may alias the same
         // tail block we are about to reinitialize. Snapshot them first so structured
-        // payloads such as JOIN/BRCH bodies survive in-place mutations.
+        // payloads such as merge/BRCH bodies survive in-place mutations.
         std::vector<std::byte> payloadCopy(init.payload.begin(), init.payload.end());
         std::vector<gc_node_ref_t> normInputsCopy(init.normInputs.begin(), init.normInputs.end());
         std::vector<gc_node_ref_t> withInputsCopy(init.withInputs.begin(), init.withInputs.end());
@@ -1415,12 +1409,6 @@ void GraphDraft::noteNodeKind(gc_node_ref_t id, GCNodeKind kind) {
     case GCNodeKind::Gate:
         gateIds_.push_back(id);
         break;
-    case GCNodeKind::Brch:
-        brchIds_.push_back(id);
-        break;
-    case GCNodeKind::Join:
-        joinIds_.push_back(id);
-        break;
     default:
         break;
     }
@@ -1565,10 +1553,6 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
     // place, and the effects it carried fall out of the execution while the graph still passes the
     // seal check. That is how a fold after an inline lost the callee's `println` under `std::opt`.
     const auto survives = [&](gc_node_ref_t pred, gc_node_ref_t user) {
-        pred = chainExitOf(*this, pred);
-        if (header(id)->kind == GCNodeKind::Join && chainEntryOf(*this, id) == pred) {
-            return false;
-        }
         return pred != user && pred != id && alive(pred) && sameSyncBlock(*this, pred, user);
     };
     // While the control kind still exists it names the same pair beside the sync edge: the two
@@ -1591,10 +1575,6 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
         // region decides rather than the annotation on the node (edges.cn.md 4.6 and 5.7).
         std::vector<gc_node_ref_t> kept;
         for (gc_node_ref_t pred : syncInputs) {
-            pred = chainExitOf(*this, pred);
-            if (header(id)->kind == GCNodeKind::Join && chainEntryOf(*this, id) == pred) {
-                continue;
-            }
             if (pred != user && pred != id && alive(pred) && sameSyncBlock(*this, pred, user)) {
                 kept.push_back(pred);
             }
@@ -1611,10 +1591,9 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
         if (exit == nullptr) {
             continue;
         }
-        const bool canEnd =
-            (isChainStatement(*this, place.entry) || isChainExit(*this, place.exit)) &&
-            (exit->kind != GCNodeKind::Gate || !syncUsersOf(place.exit).empty() ||
-             reachesBlockValue(*this, place.exit));
+        const bool canEnd = isChainStatement(*this, place.entry) &&
+                            (exit->kind != GCNodeKind::Gate || !syncUsersOf(place.exit).empty() ||
+                             reachesBlockValue(*this, place.exit));
         if (!canEnd) {
             continue;
         }
@@ -1704,9 +1683,9 @@ namespace {
 ChainPlaceEnds prepareChainPlace(
     GraphDraft &draft, gc_node_ref_t replacement, std::span<const gc_node_ref_t> preds,
     std::span<const gc_node_ref_t> users) {
-    gc_node_ref_t entry  = chainEntryOf(draft, replacement);
-    gc_node_ref_t exit   = chainExitOf(draft, replacement);
-    const bool statement = isChainStatement(draft, entry) || isChainExit(draft, exit);
+    gc_node_ref_t entry  = replacement;
+    gc_node_ref_t exit   = replacement;
+    const bool statement = isChainStatement(draft, replacement);
     const bool hasPreds =
         std::ranges::any_of(
             preds,
@@ -1754,8 +1733,8 @@ size_t GraphDraft::normalizeChainPlaces() {
     size_t made             = 0;
     const gc_node_ref_t end = static_cast<gc_node_ref_t>(nodeSlotCount());
     for (gc_node_ref_t id = 0; id < end; ++id) {
-        if (!alive(id) || isChainStatement(*this, id) || isChainExit(*this, id) ||
-            syncInputsOf(id).empty() || syncUsersOf(id).empty()) {
+        if (!alive(id) || isChainStatement(*this, id) || syncInputsOf(id).empty() ||
+            syncUsersOf(id).empty()) {
             continue;
         }
         const std::vector<gc_node_ref_t> predecessors(
@@ -1788,12 +1767,11 @@ size_t GraphDraft::normalizeChainPlaces() {
 
 gc_node_ref_t GraphDraft::appendChainStatement(gc_node_ref_t id, gc_node_ref_t predecessor) {
     requireOneWriting("appendChainStatement");
-    if (id == predecessor || id == chainExitOf(*this, predecessor) || !alive(id) ||
-        !alive(predecessor) || !syncInputsOf(id).empty()) {
+    if (id == predecessor || !alive(id) || !alive(predecessor) || !syncInputsOf(id).empty()) {
         return kInvalidNodeRef;
     }
     ++mutations_;
-    const gc_node_ref_t entry = chainEntryOf(*this, predecessor);
+    const gc_node_ref_t entry = predecessor;
     const std::vector<gc_node_ref_t> preds(syncInputsOf(entry).begin(), syncInputsOf(entry).end());
     const gc_node_ref_t users[1] = {id};
     const ChainPlaceEnds place   = prepareChainPlace(*this, predecessor, preds, users);
@@ -1815,8 +1793,8 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
         return;
     }
     ++mutations_;
-    const gc_node_ref_t oldEntry = chainEntryOf(*this, id);
-    const gc_node_ref_t oldExit  = chainExitOf(*this, id);
+    const gc_node_ref_t oldEntry = id;
+    const gc_node_ref_t oldExit  = id;
     const std::vector<gc_node_ref_t> preds(
         syncInputsOf(oldEntry).begin(),
         syncInputsOf(oldEntry).end());
@@ -1941,8 +1919,8 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         return;
     }
     const bool sameRegion        = nodeRegion(oldId) == nodeRegion(newId);
-    const gc_node_ref_t oldEntry = chainEntryOf(*this, oldId);
-    const gc_node_ref_t oldExit  = chainExitOf(*this, oldId);
+    const gc_node_ref_t oldEntry = oldId;
+    const gc_node_ref_t oldExit  = oldId;
     const std::vector<gc_node_ref_t> preds(
         syncInputsOf(oldEntry).begin(),
         syncInputsOf(oldEntry).end());
@@ -1961,8 +1939,7 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         }
         return;
     }
-    if (!syncInputsOf(chainEntryOf(*this, newId)).empty() ||
-        !syncUsersOf(chainExitOf(*this, newId)).empty()) {
+    if (!syncInputsOf(newId).empty() || !syncUsersOf(newId).empty()) {
         if (sameRegion) {
             replaceOrderEdgesAt(oldId, newId);
         }
@@ -2302,10 +2279,10 @@ void GraphDraft::setSyncInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> 
             throw std::logic_error("A sync edge cannot chain a node to itself.");
         }
     }
-    // The chain is a chain: one statement is written directly before another, so a node has one
-    // sync predecessor at most (the tail of the chain reaching the block's value is the one edge
-    // that leaves it, and it is the same shape seen from the other end).
-    if (inputs.size() > 1) {
+    // The chain is a chain: one statement is written directly before another, so a statement has
+    // one sync predecessor at most. A GATE is where a block or a region hands its value on, and it
+    // may wait for several nodes.
+    if (inputs.size() > 1 && draftNode->header.kind != GCNodeKind::Gate) {
         throw std::logic_error("A sync edge joins one statement to the next one.");
     }
     if (!edgesUnchanged(DraftNodeView::syncInputs(draftNode), inputs)) {
@@ -2432,7 +2409,7 @@ void GraphDraft::replaceValueStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t n
     // other port of it (`graph.h`, `regionIsVisibleFrom`). `pruneBranch` is where this was met --
     // folding a loop body written `do if true then s else 0` to `do s` hands the body's place to
     // the state port, the LOOP still reads its body's exit, and the exit the record named was the
-    // JOIN that went: commit refused the loop's one legitimate read as a read of a port of another
+    // merge that went: commit refused the loop's one legitimate read as a read of a port of another
     // region (17_graph_rewrite_api_contracts 4.1, docs/design/effects/edges.cn.md 5.7).
     for (uint32_t id = 1; id < regions_.size(); ++id) {
         replaceOne(regions_[id].result);
@@ -2451,24 +2428,6 @@ void GraphDraft::replaceCtrlStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t ne
     replaceOne(entry_);
     replaceOne(exit_);
 
-    for (gc_node_ref_t id : brchIds_) {
-        DraftNode *draftNode = node(id);
-        if (!draftNode || draftNode->header.kind != GCNodeKind::Brch) {
-            continue;
-        }
-        auto *payload = DraftNodeView::payloadAs<DraftBrchPayload>(draftNode);
-        noteOriginalNode(id);
-        replaceOne(payload->join);
-    }
-    for (gc_node_ref_t id : joinIds_) {
-        DraftNode *draftNode = node(id);
-        if (!draftNode || draftNode->header.kind != GCNodeKind::Join ||
-            draftNode->header.payloadBytes < sizeof(GCJoinBody)) {
-            continue;
-        }
-        noteOriginalNode(id);
-        replaceOne(DraftNodeView::payloadAs<GCJoinBody>(draftNode)->brch);
-    }
 }
 
 void GraphDraft::replaceAllNormUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
@@ -2514,7 +2473,7 @@ void GraphDraft::dropUncalledGraphs(std::span<const GraphId> graphs) {
     std::vector<GraphId> called;
     for (gc_node_ref_t id = 0; id < nodesById_.size(); ++id) {
         const DraftNodeHeader *h = header(id);
-        if (h && h->kind == GCNodeKind::Func) {
+        if (h && (h->kind == GCNodeKind::Func || h->kind == GCNodeKind::Bind)) {
             called.push_back(calleeIdOf(id));
         }
     }
@@ -2710,10 +2669,11 @@ size_t GraphDraft::dissolveUnorderedGates() {
             //
             // Which node the place goes to, and why it is the effect and not the arm's tail:
             //
-            // 1. Place. The effect ran inside the arm, before the JOIN. Handing it the block's
-            //    result or `return` instead would move it after the JOIN, past code already ordered
-            //    against the JOIN -- that is not keeping the place, it is taking another one.
-            // 2. One rule, not two. `pruneBranch` already treats the JOIN's successors this way
+            // 1. Place. The effect ran inside the arm, before the merge. Handing it the block's
+            //    result or `return` instead would move it after the merge, past code already
+            //    ordered against the merge -- that is not keeping the place, it is taking another
+            //    one.
+            // 2. One rule, not two. `pruneBranch` already treats the merge's successors this way
             //    (`handChainPlaceTo`): the code that stood after the branch follows the arm's tail.
             //    The same rule for the nodes that must survive inside the arm is what this does; a
             //    second rule is exactly the shape of the defect this fixes -- two paths, only one
@@ -2945,11 +2905,12 @@ GraphId GraphDraft::payloadGraphAt(uint32_t index) const {
 GraphId GraphDraft::calleeIdOf(gc_node_ref_t id) const {
     const DraftNode *draftNode = node(id);
     GUARD(
-        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Func,
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Func ||
+                                 draftNode->header.kind == GCNodeKind::Bind),
         std::format(
             "reading the callee of node {}, whose kind is {}: a callee is a GCFuncRef payload, "
-            "which "
-            "only a FUNC node (kind 10) carries, so what this node holds is not a graph index",
+            "which only a FUNC node (kind 10) or a BIND node (kind 9) carries, so what this node "
+            "holds is not a graph index",
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     return payloadGraphAt(DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref);
@@ -2965,11 +2926,11 @@ void GraphDraft::setCalleeGraph(gc_node_ref_t id, GraphId callee) {
     ++mutations_;
     DraftNode *draftNode = node(id);
     GUARD(
-        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Func,
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Func ||
+                                 draftNode->header.kind == GCNodeKind::Bind),
         std::format(
             "pointing node {}, whose kind is {}, at a callee: the payload slot holds a GCFuncRef "
-            "only "
-            "when the node is a FUNC node (kind 10)",
+            "only when the node is a FUNC node (kind 10) or a BIND node (kind 9)",
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     touchRefs();

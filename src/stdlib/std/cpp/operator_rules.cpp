@@ -560,6 +560,9 @@ Rules buildRules() {
         },
         false,
     };
+    // The in-place form (OperatorTable::setInPlaceForm) is the same change: an array here is a
+    // value, so the form that may reuse its array has nothing to do in C++ but the store.
+    r[":op/set_index_in_place"] = r[":op/set_index"];
     // The field a store writes is an index, so the record's C++ member name is the type's: the
     // member pointer the runtime takes is that field's (camel/standalone/record.h).
     r[":op/set_field"] = {
@@ -976,6 +979,29 @@ Rules buildRules() {
                 return std::nullopt;
             }
             return std::format("rt::findText({}, {})", c.operand(0), c.with(0).text);
+        },
+        false,
+    };
+    // `str:to_upper` and `str:to_lower` (modules/str/operators.cpp, __str_to_upper__ and
+    // __str_to_lower__): the unconditional Unicode case mappings of the text, which are generated
+    // from the same data the runtime's own tables come from (scripts/gen-case-tables.mjs writes
+    // both), so a program of either name answers the interpreter's text and needs no Camel
+    // library (standalone/case_tables.h).
+    r["str:to_upper"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1) {
+                return std::nullopt;
+            }
+            return std::format("rt::toUpperCase({})", c.operand(0));
+        },
+        false,
+    };
+    r["str:to_lower"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1) {
+                return std::nullopt;
+            }
+            return std::format("rt::toLowerCase({})", c.operand(0));
         },
         false,
     };
@@ -1586,6 +1612,30 @@ Rules buildRules() {
 
     // ---- Modules with a standalone translation ----
     r["time:now"]    = runtimeFunction("now", false);
+    // `time:strftime` (modules/time/operators.cpp, __time_strftime__): the C library's `strftime`
+    // over the UTC `std::tm` of the moment, which is the library's own path (standalone/clock.h).
+    // Its two refusals are the interpreter's -- a timestamp outside the range of calendar time and
+    // a format that writes no text or more than the buffer -- and each report carries one value,
+    // the timestamp and the format.
+    r["time:strftime"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1 || c.withCount() != 1) {
+                return std::nullopt;
+            }
+            const std::string mark = SiteTable::valueMark(0);
+            const std::string range =
+                std::format("the timestamp {} is outside the range of calendar time", mark);
+            const std::string text =
+                std::format("the format '{}' gives no text, or more than 127 characters", mark);
+            return std::format(
+                "rt::formatTime({}, {}, {}, {})",
+                c.operand(0),
+                c.with(0).text,
+                c.site(RuntimeDiag::TimeFormatFailed, {"time.strftime", range}),
+                c.site(RuntimeDiag::TimeFormatFailed, {"time.strftime", text}));
+        },
+        false,
+    };
     r["env:get_env"] = runtimeFunction("getEnv", false);
     // The random module (modules/random): the global stream's two operators and the keyed
     // primitive, through camel/utils/philox.h (standalone/random.h). Keyed random is pure, so its
@@ -1630,6 +1680,17 @@ Rules buildRules() {
         r[std::format("math:ceil_{}", t)]  = cmath("ceil");
         r[std::format("math:floor_{}", t)] = cmath("floor");
     }
+    // The logarithms (`math:log_f`, `math:log_d` and the log2, log10 and log1p forms): the C
+    // library functions of the same names, on the operand as it is typed, which is the answer the
+    // library's own __math_log__ and its neighbours give (modules/math/operators.cpp,
+    // CAMEL_MATH_FN widens nothing here). A negative operand is a NaN, not a fault -- both the
+    // library and the C library answer so.
+    for (const char *t : {"f", "d"}) {
+        r[std::format("math:log_{}", t)]   = cmath("log");
+        r[std::format("math:log2_{}", t)]  = cmath("log2");
+        r[std::format("math:log10_{}", t)] = cmath("log10");
+        r[std::format("math:log1p_{}", t)] = cmath("log1p");
+    }
     // `math::min`, `math::max` and `math::abs` of a bf16 or an f16 (modules/math/operators.cpp,
     // camel/core/math/minmax.h): the IEEE 754-2019 comparison of the values widened to f32, whose
     // answer is one of the two operands (a NaN gives the canonical quiet NaN, -0 is below +0), and
@@ -1657,6 +1718,44 @@ Rules buildRules() {
     for (const char *t : {"i", "l"}) {
         r[std::format("math:min_{}", t)] = runtimeFunction("intMin");
         r[std::format("math:max_{}", t)] = runtimeFunction("intMax");
+    }
+    // The bit operations of the integers (math:bit_and_i, math:bit_or_l and the xor forms):
+    // two's complement of the operand's width, which the C++ infix operator of the same width
+    // answers on the same value (modules/math/numeric.cpp, CAMEL_MATH_INTEGER: `a & b` and its
+    // two neighbours on an Int32 or an Int64). Nothing is answered differently, so there is no
+    // fault and the expression is pure.
+    for (const char *t : {"i", "l"}) {
+        r[std::format("math:bit_and_{}", t)] = infix("&");
+        r[std::format("math:bit_or_{}", t)]  = infix("|");
+        r[std::format("math:bit_xor_{}", t)] = infix("^");
+    }
+    // The shifts (math:shl_i, math:shr_l, ...): the count is the declaration's angle-bracket
+    // argument, so it is the one `with` value, and a count outside 0..width-1 is a fault the
+    // interpreter raises as InvalidArgument naming the operator and the count (modules/math/
+    // numeric.cpp, shiftByWith). rt::intShl / rt::intShr (standalone/num.h) do the same shift --
+    // the left one through the unsigned value, the right one arithmetic -- and raise the same
+    // report, the count being the one value in it.
+    for (const char *t : {"i", "l"}) {
+        const bool wide = t[0] == 'l';
+        for (const bool left : {true, false}) {
+            const char *name       = left ? "shl" : "shr";
+            const std::string what = std::format(
+                "the shift count {} is not in 0..{} for a {}-bit integer",
+                SiteTable::valueMark(0),
+                wide ? 63 : 31,
+                wide ? 64 : 32);
+            r[std::format("math:{}_{}", name, t)] = {
+                [name, what](OperatorCall &c) -> std::optional<std::string> {
+                    return std::format(
+                        "rt::int{}<{}>({}, {}, {})",
+                        name == std::string_view("shl") ? "Shl" : "Shr",
+                        c.cppType(c.resultType()),
+                        c.norm(0).text,
+                        c.with(0).text,
+                        c.site(RuntimeDiag::InvalidArgument, {std::string("math.") + name, what}));
+                },
+                false};
+        }
     }
     // The complex functions (modules/math/operators.cpp): abs is hypot of the parts, exp is
     // std::exp of a std::complex, conj negates the imaginary part, re and im read one part.

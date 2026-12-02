@@ -148,6 +148,16 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 # (`CAMEL_ALLOCSHIM_SITES` with `CAMEL_ALLOCSHIM_EVERY=1`, benchmarks/compile/hotspots.py), which
 # this tree cannot take on Windows; until that is run the row is recorded, not explained.
 
+# Re-recorded when member reads and constructions stopped being node kinds of their own: a member
+# read of a constant place and a construction are operator calls that the node VM runs inline, so
+# they are not operator calls of the report. What moved, and nothing else: the rows
+# `cpu :op/access 5` and `cpu :op/access_key 10` are gone (operator calls 85 -> 70, the 15 reads),
+# operators per step 24 -> 20, the hint names `:op/fill` among the loop body operators, and the run
+# makes 4 more allocator calls (68 -> 72, inside operator calls 54 -> 58), all of them
+# `autodiff:with_grad`'s own (12 -> 16): they are per call and not per step -- the report's
+# allocations per step stay 12.0, and the run's total is 56 / 72 / 120 at steps 2 / 3 / 6. Every
+# other row, count, block payload, byte count, phase and both printed values are as they were.
+
 # The measured numbers a report prints: durations, shares and byte counts. Everything else in the
 # report is a count or a name, and must not change.
 TIME = re.compile(r"\b\d+(?:\.\d+)?\s?(?:ns|µs|ms|s)\b")

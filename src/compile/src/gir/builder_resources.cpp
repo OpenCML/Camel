@@ -299,15 +299,11 @@ bool Builder::placeCapturedUse(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t captured, sem::AccessMode mode) const {
     // Design principles 3.3, effect masking: a function promises none of its caller's resources,
-    // and a variable the function makes itself is not one of them -- the cell dies with the call
-    // and the caller cannot read it, so reading or writing it is no effect of this function, even
-    // when a closure that stays inside this call is what writes it. What the resource is, three
-    // answers in order:
+    // and a value the function makes itself is not one of them. What the resource is, in order:
     //   * a variable of a module's top level: the caller reads the same cell, so it is ambient;
     //   * a capture of this body: the value comes from the graph around it, and this body's own
     //     signature names it by position, so the function holding this value can read it back;
-    //   * a cell of this body: nothing the caller can reach, so nothing to record -- unless this
-    //     body can hand the closure out, because then the cell outlives the call.
+    //   * a value of this body: nothing the caller can reach, so nothing to record.
     if (const auto variable = moduleVariableOf(transaction, captured); variable.has_value()) {
         addAmbientUse(walk, *variable, mode);
         return true;
@@ -317,26 +313,10 @@ bool Builder::placeCapturedUse(
         walk.reach.captures.push_back(position->second);
         return true;
     }
-    const node_handle_t node = transaction.graph().ref(captured);
-    if (nodeGraphOf(node) != graph) {
+    if (nodeGraphOf(transaction.graph().ref(captured)) != graph) {
         return false; // not a node of this body: which resource it is cannot be read from here
     }
-    if (!isVariable(node)) {
-        // A value this body computed that is not a cell cannot be written through: there is no
-        // resource here to record, and no cell that could outlive the call.
-        return true;
-    }
-    if (bodyResultCanHoldAFunction(*graph->funcType())) {
-        // The body can hand a closure it made to its caller, so the cell such a closure captured
-        // outlives the call and a write of it is an effect the caller can reach. A clause has no
-        // name for a cell of the function's own making, so the reach records its class.
-        walk.reach.anyOf.push_back(sem::ResourceClass::Variable);
-    }
-    return true;
-}
-
-bool Builder::bodyResultCanHoldAFunction(const camel::core::type::FunctionType &type) const {
-    return type.hasExitType() && typeCarriesFunction(type.exitType());
+    return true; // a value this body computed is no resource: nothing here can outlive the call
 }
 
 bool Builder::placeCalleeCapture(
@@ -829,17 +809,28 @@ bool Builder::reachOfOper(
     draft_node_ref_t id) const {
     const auto &draft      = transaction.graph();
     const oper_idx_ptr_t *op = graph->operTarget(draft.ref(id));
-    // A call a pass wrote by URI alone records no declaration here, so this walk can put no
-    // resource of its own on the body: the answer is "nothing reached through this node", which is
-    // what a node that runs nothing gets.
-    if (op == nullptr) {
-        return false;
-    }
     // An operator's resources are in the operator table, not on its type
     // (runtime/resources.cpp oper reads them the same way): what the table declares, and otherwise
     // the conservative reading of the effect its record states.
     const auto &table = camel::core::OperatorTable::instance();
-    const std::string uri((*op)->uri());
+    // A call written by the operator's identity alone (a construction or a member read the front
+    // end writes without resolving a declaration) records no declaration here, but its payload
+    // names the operator, and the table answers for that operator all the same.
+    std::string uri;
+    if (op != nullptr) {
+        uri = std::string((*op)->uri());
+    } else {
+        const auto payload = draft.payloadOf(id);
+        if (payload.size() < sizeof(runtime::GCOperBody)) {
+            return false;
+        }
+        const camel::core::OperId named =
+            reinterpret_cast<const runtime::GCOperBody *>(payload.data())->oper;
+        if (named == camel::core::kNoOper) {
+            return false;
+        }
+        uri = std::string(table.uri(named));
+    }
     sem::ResourceSpec spec;
     sem::ElementCalls elementCalls;
     bool declared = false;
@@ -915,29 +906,6 @@ bool Builder::reachOfOper(
         }
         if (access.resource.cls == sem::ResourceClass::Handle) {
             handleAccessKey(walk, graph, transaction, inputs[at], access.resource.name);
-        }
-        // A cell this body made itself (`var v = ...` written here) is a resource of the body's
-        // own, and one that is neither a port of its caller nor one of its captures: the two tests
-        // below place an access on a parameter or on a capture, so this one fell through them and
-        // reached nothing at all. It is the box the body holds, and the ordering is the only reader
-        // of `valueKeys` (`footprintOf`: "They are not part of the signature ... and only the
-        // ordering of the effects on one resource reads them"), so the access is written there,
-        // keyed the one way a handle is keyed (`handleKeyOf`: one key per box) and not into
-        // `walk.reach`: a cell of its own is no effect of the body and no clause of its type is
-        // widened by reading it. Two accesses on one cell then carry one key and the statements
-        // between them can be ordered; two cells stay two keys and keep no order, as they keep none
-        // today.
-        if (access.resource.cls == sem::ResourceClass::Variable) {
-            const node_handle_t cell = draft.ref(inputs[at]);
-            const bool localCell     = nodeGraphOf(cell) == graph && isVariable(cell) &&
-                                       walk.ports.find(inputs[at]) == walk.ports.end() &&
-                                       !walk.captured.contains(inputs[at]);
-            if (localCell) {
-                std::string key;
-                const bool keyed = handleKeyOf(walk, graph, transaction, inputs[at], key);
-                walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
-                continue;
-            }
         }
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
@@ -1097,30 +1065,6 @@ bool Builder::reachOfCall(
         at->body);
 }
 
-void Builder::addVarParameters(BodyReach &walk, const FunctionType &type) const {
-    // The declaration's own `var` parameters: a `var` parameter is a resource by itself, whether or
-    // not the body reaches it (design principles 3.3). A parameter is not a node, so it is part of
-    // the body's reach and not of any one node's.
-    const size_t withCount = type.withTypesCount();
-    size_t index           = 0;
-    for (size_t i = 0; i < withCount + type.normTypesCount(); ++i) {
-        const bool isWith = i < withCount;
-        if (isWith ? type.withIsConstasAt(i) : type.normIsConstasAt(i - withCount)) {
-            continue; // not a runtime parameter
-        }
-        const bool isVar = isWith ? type.withIsVarAt(i) : type.normIsVarAt(i - withCount);
-        if (isVar) {
-            addParamUse(
-                walk,
-                index,
-                sem::ResourceClass::Variable,
-                "",
-                sem::AccessMode::ReadModifyWrite);
-        }
-        ++index;
-    }
-}
-
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys) const {
@@ -1181,27 +1125,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         // the signature -- a signature names its resources by parameter -- and only the ordering of
         // the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
-    }
-    if (!only.has_value() && bodyResultCanHoldAFunction(*type)) {
-        // A closure made here that captures a cell of this body can leave through the result --
-        // the tuple or struct the body returns holds it -- and then the cell outlives the call, so
-        // writing it is an effect of this body after all (design principles 3.3, effect masking).
-        // Which closure the result actually holds is not traced: a body whose result can hold a
-        // function and that makes a closure over one of its cells is measured as reaching that
-        // cell. Refusing a `pure` promise costs a program; accepting one the body broke costs
-        // correctness. A cell of this body can only be captured by a closure written inside it,
-        // so the captures of every body are asked, without walking a single node.
-        for (const auto &[closure, summary] : captures_) {
-            (void)closure;
-            for (node_handle_t cell : summary.variables) {
-                if (nodeGraphOf(cell) == graph && isVariable(cell)) {
-                    walk.reach.anyOf.push_back(sem::ResourceClass::Variable);
-                }
-            }
-        }
-    }
-    if (!only.has_value()) {
-        addVarParameters(walk, *type);
     }
     std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
         return a.index < b.index;

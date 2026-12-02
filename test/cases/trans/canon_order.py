@@ -484,14 +484,14 @@ def read_order(camel, workdir):
 
 def capture_fragments(graph):
     """The values the closure values of `graph` captured, by capture index: the captured values are
-    the context (with) inputs of a FILL, and the capture index is the port they sit on."""
+    the context (with) inputs of a BIND, and the capture index is the port they sit on."""
     by_id = {node["id"]: node for node in graph["nodes"]}
     fragments = {}
     for edge in graph["edges"]:
         if edge["kind"] != "context":
             continue
         target = by_id.get(edge["target"])
-        if target is None or target["kind"] != "FILL":
+        if target is None or target["kind"] != "BIND":
             continue
         fragments[edge["targetIndex"]] = edge["source"]
     return fragments

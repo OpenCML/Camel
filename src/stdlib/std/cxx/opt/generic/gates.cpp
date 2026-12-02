@@ -78,7 +78,7 @@ if (!gate || gate->kind != GCNodeKind::Gate || !edgeBudget || !isReplaceable(tra
     for (auto inputs : {draft.normUsersOf(id), draft.withUsersOf(id)}) {
         for (auto user : inputs) {
             const auto *h = draft.header(user);
-            // JOIN's values are alternatives. A CTRL edge to JOIN would wait for a producer
+            // the merge's values are alternatives. A CTRL edge to merge would wait for a producer
             // in an unselected arm. Keep the gate until a branch-aware rewrite can place
             // that wait inside the right arm. BRCH context values are conservative too.
             if (!h || draft.view().kindOf(user) == camel::graph::NodeKind::Brch)

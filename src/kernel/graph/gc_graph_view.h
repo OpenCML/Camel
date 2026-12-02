@@ -19,13 +19,13 @@
  *   stored                                   view
  *   GCNodeKind::Data                         NodeKind::Data
  *   GCNodeKind::Port                         NodeKind::Port
- *   GCNodeKind::Brch                         NodeKind::Brch      (its JOIN is not a node here)
+ *   GCNodeKind::Brch                         NodeKind::Brch
  *   GCNodeKind::Loop                         NodeKind::Loop
  *   GCNodeKind::Func / Call / Gate           NodeKind::Func / Call / Gate
- *   GCNodeKind::Bind                         NodeKind::Bind      (reserved: nothing makes one)
+ *   GCNodeKind::Bind                         NodeKind::Bind      (a closure: its context inputs are
+ *                                                                the captures)
  *   GCNodeKind::Oper                         NodeKind::Oper
- *   GCNodeKind::Fill / Accs                  NodeKind::Oper      -- see the two kinds below
- *   GCNodeKind::Join / Dead           no node: `contains` is false, and the NodeRef is a gap
+ *   GCNodeKind::Dead                    no node: `contains` is false, and the NodeRef is a gap
  *
  *   GCNode::kind                             kindOf
  *   GCNode::dataType                         typeOf
@@ -158,7 +158,7 @@ class FrozenGraphAdapter final : public GraphView {
     LoopForm loopFormOf(NodeRef ref) const override;
 
   private:
-    /// The view's kind for a stored kind, by the table above. `Join` and `Dead` never reach
+    /// The view's kind for a stored kind, by the table above. `Dead` never reaches
     /// it: `contains` refuses them first, so this function's answer for them would be a kind the
     /// view does not have and is not asked for.
     static NodeKind viewKind(camel::runtime::GCNodeKind stored);

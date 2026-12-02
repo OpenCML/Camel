@@ -1274,33 +1274,24 @@ timeout_ms = 10000
 
 [[tests]]
 name = "element_assigned.in_place_form"
-desc = "The lowering of `arr[0] = 9` on a `var` array is the in-place rebinding: :op/set_index_in_place takes its array from :var/take of the cell, and :op/assn_owned stores the result in that cell. The copying form :op/set_index is not in the graph."
+desc = "The update `arr[0] = 9` on a `var` array is the copying `:op/set_index` and the plan decides whether it reuses the array: `camel inspect --copies` names the row and its verdict. The array is `[1, 2, 3]`, a constant of the program that the name holds too, so the write copies once (the same reading the cell lowering gave the same program). Not a graph shape: there is no cell to take the array out of, and the guarantee is the plan's decision (`ExecPlan::storageReuseAt`), design principles 10.5."
 kind = "behavior"
+tool = "camel"
 case = "../../../cases/linear/byref/element_assigned.cml"
-args = ["${case}", "std::jgir", "std::nop"]
+args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const gir = JSON.parse(input.stdout)
-const graph = gir.graphs.find((g) => g.name === 'main')
-assert(graph, 'the main graph is in the dump')
-const labels = new Map(graph.nodes.map((n) => [n.id, n.label]))
-const inputEdge = (id, index) =>
-  graph.edges.find((e) => e.target === id && e.kind === 'normal' && e.targetIndex === index)
-const out = graph.nodes.find((n) => n.label === ':op/set_index_in_place')
-assert(out, 'the in-place form is in the graph')
-const first = inputEdge(out.id, 0)
-assert(first, 'the in-place form has a first operand')
-assert(labels.get(first.source) === ':var/take', 'the array comes from :var/take, got ' + labels.get(first.source))
-assert(!graph.nodes.some((n) => n.label === ':op/set_index'), 'no copying form is in the graph')
-const stored = graph.edges
-  .filter((e) => e.source === out.id && e.kind === 'normal' && e.sourceIndex === 0)
-  .map((e) => labels.get(e.target))
-assert(stored.includes(':op/assn_owned'), 'the new array is stored by :op/assn_owned, got ' + stored)
-const take = inputEdge(first.source, 0)
-assert(take && labels.get(take.source) === ':var/new', 'take reads the variable cell itself')
+  const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
+  assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
+  const rows = lines.filter((l) => /^COPIES element_assigned\.cml:\d+:\d+ set_index(_in_place)? (in-place|by-count|declared|copied)$/.test(l))
+  assert(rows.length === 1, 'one set_index row: ' + lines.join(' | '))
+  assert(rows[0].endsWith(' copied'), 'the plan copies the write onto a constant it cannot write: ' + rows[0])
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
+timeout_ms = 30000
 
 # The differential `test/cases/linear/byref/element_assigned_append.cml`: `v = v->append<4>` and
 # `arr[0] = 9` both reach the same three positions, and the two roads to it are not the same shape.
@@ -1374,7 +1365,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "path_assigned.allocs"
-desc = "A path assignment on an unshared `var` array does not copy: 30 writes in a loop allocate nothing (the delta of `std::mem::blocks().allocs`), while the control of 10 rounds that read the variable in between allocates 10 (one copy each). The first write after `var v = [...]` allocates one, since `:var/new` does not mark the cell as owning its array; after `let kept = v` a write allocates one and `kept` is unchanged."
+desc = "A path assignment on an unshared `var` array does not copy: 30 writes in a loop allocate nothing (the delta of `std::mem::blocks().allocs`), while the control of 10 rounds that read the variable in between allocates 10 (one copy each). The first write after `var v = make_array()` allocates one: the array is the call's result, which the callee may hold (here it is a constant of the program), so the first write may not edit it. Every write after it allocates nothing, because each is made on the value the write before it made. After `let kept = v` a write allocates one and `kept` is unchanged."
 kind = "behavior"
 case = "../../../cases/linear/byref/path_assigned_allocs.cml"
 args = ["${case}", "${backend}"]
@@ -2634,38 +2625,24 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_after_write.run"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read after the function assigned it a value that depends on a differentiated parameter (run-time error at the gradient call)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read after the function assigned it a value that depends on a differentiated parameter (`acc` holds `m.p0 * x`: the value is 2 and the gradient of `p0` is `2 * x`, which sums to 6); run. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_after_write.cml"
 args = ["${case}"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 2.0 grad 6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('is not ordered before that assignment'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_after_write.macro"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read after the function assigned it a value that depends on a differentiated parameter (compile-time error of std::macro)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read after the function assigned it a value that depends on a differentiated parameter (`acc` holds `m.p0 * x`: the value is 2 and the gradient of `p0` is `2 * x`, which sums to 6); built by std::macro and run on the bytecode VM. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_after_write.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 2.0 grad 6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('is not ordered before that assignment'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 # These two entries pin what the rule about reading a `var` of a differentiable type protects
@@ -2702,74 +2679,46 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_after_call.run"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read after a call that receives it and may write it (run-time error at the gradient call)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read after a call that receives it as a `var` parameter and stores a value that depends on the differentiated parameter (the callee hands the final `acc` back and the gradient flows through it: value 2, gradient 6); run. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_after_call.cml"
 args = ["${case}"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 2.0 grad 6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('receives the variable and may write it'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_after_call.macro"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read after a call that receives it and may write it (compile-time error of std::macro)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read after a call that receives it as a `var` parameter and stores a value that depends on the differentiated parameter (the callee hands the final `acc` back and the gradient flows through it: value 2, gradient 6); built by std::macro and run on the bytecode VM. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_after_call.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 2.0 grad 6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('receives the variable and may write it'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_in_callee.run"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read in a function the differentiated function calls (run-time error at the gradient call)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read in a function the differentiated function calls (the callee returns `acc * 1.0` of the value it was passed: value 1, gradient 3); run. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_in_callee.cml"
 args = ["${case}"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 1.0 grad 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('in a function or branch arm that the differentiated function calls'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read_in_callee.macro"
-desc = "Refused with a clear diagnostic instead of a silently wrong gradient: the variable is read in a function the differentiated function calls (compile-time error of std::macro)."
+desc = "A `var` is a name for values, so a gradient flows through it like through any value: the variable is read in a function the differentiated function calls (the callee returns `acc * 1.0` of the value it was passed: value 1, gradient 3); built by std::macro and run on the bytecode VM. The cell lowering refused this program because a cell had no gradient, and what it refused is the program's own correct number."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read_in_callee.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout_contains = ["value 1.0 grad 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout + (input.stderr || '')
-assert(text.includes('Gradients do not flow through variables'), 'the diagnostic states the rule: ' + text)
-assert(text.includes('in a function or branch arm that the differentiated function calls'), 'the diagnostic names the case: ' + text)
-assert(!text.includes('grad '), 'no gradient is printed')
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
@@ -3339,7 +3288,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "var_argument_reads_the_nearest_write.the_edge_is_data"
-desc = "The graph of the same case: the `var` argument's port is a data edge from the version the nearest write made. The call also follows that write on the statement chain; its control input, when present, mirrors that chain rather than standing in for a missing data edge (docs/design/effects/edges.cn.md 4.6, 5.6)."
+desc = "The graph of the same case: the `var` argument's port is a data edge from the value the nearest write gave (`1`, not the `0` the variable was declared with), and what the program reads after the call is the callee's handed-back value, read out of the call's result. There is no variable in the graph."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_argument_reads_the_nearest_write.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -3355,19 +3304,20 @@ const call = callLine.trim().split(' ')[0]
 const link = (l) => {
   const parts = l.split(' -> ')
   if (parts.length !== 2) return null
-  const kind = parts[1].includes('type="NORM"') ? 'NORM'
-             : parts[1].includes('type="CTRL"') ? 'CTRL' : 'other'
+  const kind = parts[1].includes('type="NORM"') ? 'NORM' : 'other'
   return { from: parts[0].trim(), to: parts[1].split(' ')[0], kind }
 }
-const into = lines.map(link).filter((e) => e !== null && e.to === call)
-const port = into.find((e) => e.kind === 'NORM')
-assert(port !== undefined, `the call takes the variable's port as a data edge: ${JSON.stringify(into)}`)
-const write = lines.find((l) => l.trim().startsWith(port.from + ' [') && l.includes('label=":op/assn_l"'))
-assert(write !== undefined, `the port carries the version the nearest write made, an assignment node: ${port.from}`)
-assert(into.some((e) => e.from === port.from && e.kind === 'other'), `and the call follows that write on the statement chain: ${JSON.stringify(into)}`)
-assert(!into.some((e) => e.from === port.from && e.kind === 'CTRL' &&
-  !into.some((sync) => sync.from === e.from && sync.kind === 'other')),
-  `and there is no data-dependency placeholder beside that chain: ${JSON.stringify(into)}`)
+const edges = lines.map(link).filter((e) => e !== null)
+const labelOf = (node) => {
+  const l = lines.find((x) => x.trim().startsWith(node + ' ['))
+  const m = l && l.match(/label="([^"]*)"/)
+  return m ? m[1] : undefined
+}
+const port = edges.find((e) => e.to === call && e.kind === 'NORM')
+assert(port !== undefined, 'the call takes the variable as a data edge')
+assert(labelOf(port.from) === '1', 'the port carries the value the nearest write gave, got ' + labelOf(port.from))
+const read = edges.find((e) => e.from === call && e.kind === 'NORM' && labelOf(e.to) === ':op/access')
+assert(read !== undefined, 'what is read after the call is read out of the call result')
 }
 """
 timeout_ms = 8000
@@ -3385,7 +3335,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_argument_statement_place.the_statement_is_on_the_chain"
-desc = "The graph of the same case: the effectful statement that reads the `var` parameter occupies the chain place, while the read itself is a value input. The statement follows the preceding statement; it does not borrow a chain place from the read (docs/design/effects/edges.cn.md 4.6, 5.6)."
+desc = "The graph of the same case: the effectful statement that uses the `var` parameter's new value occupies the chain place, while the value itself is an input. The statement follows the preceding statement; it does not borrow a chain place from the value (docs/design/effects/edges.cn.md 4.6, 5.6). The parameter is a value, so there is no read of a variable in the graph."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_argument_statement_place.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -3404,10 +3354,10 @@ const link = (l) => {
 }
 const edges = lines.map(link).filter((e) => e !== null)
 const isOf = (node, label) => lines.some((l) => l.trim().startsWith(node + ' [') && l.includes(`label="${label}"`))
-const value = edges.find((e) => e.kind === 'NORM' && isOf(e.from, ':var/get') && isOf(e.to, ':io/println') &&
+const value = edges.find((e) => e.kind === 'NORM' && isOf(e.from, ':op/add_l') && isOf(e.to, ':io/println') &&
   edges.some((other) => other.kind === 'SYNC' && other.to === e.to))
-assert(value !== undefined, `a chained statement takes the read of the variable as its value: ${JSON.stringify(edges)}`)
-assert(!edges.some((e) => e.kind === 'SYNC' && e.from === value.from && e.to === value.to), `the read is not the statement's chain place: ${JSON.stringify(edges)}`)
+assert(value !== undefined, `a chained statement takes the parameter's new value as its input: ${JSON.stringify(edges)}`)
+assert(!edges.some((e) => e.kind === 'SYNC' && e.from === value.from && e.to === value.to), `the value is not the statement's chain place: ${JSON.stringify(edges)}`)
 }
 """
 timeout_ms = 8000
@@ -3475,7 +3425,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "inplace_write_then_read"
-desc = "The positive control of the in-place plan: the value in the cell is one this graph made, nothing that can keep it reads the cell before the write, and the graph's own edges order the read after the write, so the plan says the update reuses the input's storage -- `std::profile` reports 1 reuse of the input and 0 by the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program."
+desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and the profile report counts one copy, no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program."
 kind = "behavior"
 case = "../../../cases/linear/byref/inplace_write_then_read.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -3503,13 +3453,13 @@ async ({ input, assert }) => {
     if (!counted) return
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const u = report.inplace_updates
-    // The value in the cell starts from a static-area constant, and a constant read is no longer
-    // given a build-time copy: the plan answers `initialValueMadeHere` false for that `Data`
-    // (`dataIndex < 0`), so the update copies the constant's storage instead of writing it. One
-    // copy, and it is the one this case reads: the reuse moved from the declaration to the plan.
+    assert(u !== undefined, `the profile report carries no in-place decision counts: ${JSON.stringify(Object.keys(report))}`)
+    // The array is a constant of the program, so the plan cannot hand its storage to the write:
+    // the one update copies it, reusing nothing and leaving nothing to the array's own count. These
+    // are the counts of the plan's single decision, the ones `inspect --copies` prints.
     assert(u.plan_reuse_input === 0, `the plan reused the constant's storage it may not write: ${JSON.stringify(u)}`)
-    assert(u.plan_copy === 1, `the plan's one copy is the constant's storage kept whole: ${JSON.stringify(u)}`)
     assert(u.plan_by_array_count === 0, `the array's own count answered where the graph ordered the read: ${JSON.stringify(u)}`)
+    assert(u.plan_copy === 1, `the one update copies the constant: ${JSON.stringify(u)}`)
 }
 """
 

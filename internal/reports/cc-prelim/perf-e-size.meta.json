@@ -2,37 +2,47 @@
   "csv": "perf-e-size.csv",
   "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
   "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
-  "units": "seconds (program self-reported train_ns)",
-  "tree": "865178d7eafeab3539dddc3a1b4edf8350001f4d",
-  "binary_sha256_16": "19aabcb365984cc8",
+  "units": "seconds (program self-reported train_ns); the Camel cells are medians of three runs of the same binary",
+  "tree": "7d1d31cd8c037366bae8f3e7d23a0e84b43a4f03",
+  "binary_sha256_16": "fa53e767db3e73c6",
   "filled": [
-    "nvm/fvm/jit medians at n=64 and n=1024 (runs=3 each)",
-    "pytorch at n=64 and n=1024 (1 run each)"
+    "the Camel cells at n=128 (fvm), 256, 512 and 1024: medians of three repetitions of the same binary in one window, 2026-12-03 01:36:29 -> 01:42:36",
+    "the Camel cells at n=32, n=64 (all three back ends) and n=128 (nvm, jit): one repetition each, refused as incomparable by the driver because that repetition had no stable reading (see cells_not_comparable)",
+    "pytorch at n=64 and n=1024: kept from the earlier window, the Python program is a different file and its shape does not depend on the Camel writing"
   ],
   "empty": {
-    "n=32/128/256/512": "not measured: the window was hit twice by an outside run-tests.mjs and held only the two paper points",
-    "cpp": "std::cpp refuses a tensor graph; no reading exists (the reading page names the refusal)"
+    "cpp": "std::cpp refuses a tensor graph, so this program cannot run on that back end at all"
   },
   "sources": [
     "D:\\Temp\\2026-12-02-perf-e-size-window.cn.md sec.0-2 (04:41:16 -> 04:51:12)"
   ],
-  "window": "2026-12-02 04:41:16 -> 04:51:12, cores 0-15 (mask 0xffff), -t 16, pytorch OMP/MKL 16, gate load 16.5 % (~4.6/28 threads), other camel 0, per-row cpu% 3.7-31.4 %",
-  "timing": "one time::timed span around all 8000 training steps per run, in seconds; medians of 3 runs per cell; the reading page prints min/median/max and says the three back ends are not separable on this machine",
+  "window": "2026-12-03 01:36:29 -> 01:42:36 (one slot, workstation)",
+  "timing": "one time::timed span around all 8000 training steps per run, in seconds; medians of three repetitions per cell where the driver accepted three",
   "commands": [
     "camel <mlp-e-size.cml> --arg n=<n> std::nvm|std::fvm|std::jit",
     "python mlp-e-size.pytorch.py --n <n> (torch 2.14.1+cu130, cpu, f32, eager)"
   ],
   "columns_from": "internal/plans/paper-data-mock/perf-e-size.csv (names and order only; the mock rows are invented and no number is taken from them)",
   "rows": 6,
-  "binary": "camel.exe sha256_16 19aabcb365984cc8, build-info revision 865178d7eafeab3539dddc3a1b4edf8350001f4d, dirty false, Release",
+  "binary": "camel.exe sha256_16 fa53e767db3e73c6, build-info revision b0d4ceb8844d0736293b90aa07ecae5efc863114, tree 7d1d31cd8c037366bae8f3e7d23a0e84b43a4f03; the binary is not the tip the run named (binary_not_tip), because the tip of that tree had no build in this slot",
   "backend_and_tier": "std::nvm / std::fvm / std::jit in Camel at -t 16; pytorch eager cpu float32 with OMP/MKL 16 threads",
-  "machine_and_window": "workstation KOGLER-WORKSTAT (28 logical processors); 2026-12-02 04:41:16 -> 04:51:12; cores 0-15 (mask 0xffff), -t 16; gate load 16.5 % (~4.6/28 threads), other camel 0; per-row cpu% 3.7-31.4 %",
+  "machine_and_window": "workstation; 2026-12-03 01:36:29 -> 01:42:36, cores 0-15 (mask 0xffff), -t 16, OMP/MKL 16, high-performance power plan, process priority raised; other camel processes 0 at start and during; the load the driver sampled was 19.8-79.3 % per row, so the window is flagged prelim-not-quiet",
   "implementation": {
-    "std::nvm": "the node VM of that tree",
-    "std::fvm": "the fast bytecode VM of that tree",
-    "std::jit": "the JIT-enabled bytecode VM of that tree",
+    "std::nvm": "the node VM of the tree, running the program written with the gradient built once outside the loop",
+    "std::fvm": "the fast bytecode VM of that tree, same program",
+    "std::jit": "the JIT-enabled bytecode VM of that tree, same program",
     "pytorch": "torch 2.14.1+cu130, cpu, float32, eager, OMP_NUM_THREADS=16 and MKL_NUM_THREADS=16"
   },
+  "window_flag": "prelim-not-quiet",
+  "pin": "28d89986de",
+  "pin_note": "the paper pin; this binary predates it, so these cells are to be re-taken on the frozen tip",
+  "note": "taken outside a quiet window at 2026-12-03T01:42:36+08:00; the per-row load samples are the driver own readings",
+  "single_run_cell": "jit at n=256 is one run, not a median: the deadline stopped the remaining repetitions",
+  "discarded_first_attempt": "the first attempt (13:10) landed 8 rows while another size sweep ran at the same time -- cpu_after read 91.3 % at 13:11:01 and the node VM read 43.29 s where the same binary read 35.75 s at 04:41 -- so those rows were discarded and none of them is in this file; the raw file is kept as evidence at D:\\Temp\\2026-12-02-e-size-pre.csv",
+  "against_the_quiet_window": "n=1024: nvm 43.46 vs 35.75 s (+21 %), fvm 38.46 vs 38.10 (+1 %), jit 40.51 vs 39.36 (+3 %); n=64: nvm 22.66 vs 17.24 (+31 %), fvm 19.34 vs 18.13 (+7 %), jit 19.35 vs 17.37 (+11 %); pytorch 5.96 vs 5.35 and 2.42 vs 2.26. The node VM is the one column that reads slower here, so this window was not quiet enough for its absolute seconds",
+  "load_samples": "per-row cpu_before/cpu_after 19.8-79.3 %; the driver gate read busy 69.3 % at start",
+  "other_camel_at_start": "0 (gate idle_camel true, other camel processes=0)",
+  "cpp_compiler_note": "this program cannot run on the C++ back end at all (it refuses a tensor graph), so the column has no readings; if it ever gets them, they must be built with g++ and the same options as the performance matrix, never with another compiler",
   "pin_sha": "28d89986de (the batch pin; the reading's own tree is the `tree` field)",
   "machine_facts": {
     "cpu": "Intel(R) Core(TM) i7-14700K",
@@ -46,5 +56,66 @@
     "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
   },
   "reps": "not recorded in the reading that filled these cells (2026-12-02 04:41-04:51)",
-  "take": "not recorded in that reading; the freeze night writes both"
+  "take": "not recorded in that reading; the freeze night writes both",
+  "raw_repetitions": {
+    "32:nvm": [
+      "26.51",
+      "25.27",
+      "22.63"
+    ],
+    "32:fvm": [
+      "25.62",
+      "37.30",
+      "34.47"
+    ],
+    "32:jit": [
+      "26.70",
+      "25.31",
+      "23.30"
+    ],
+    "128:nvm": [
+      "24.27",
+      "23.13",
+      "23.17"
+    ],
+    "128:fvm": [
+      "24.03",
+      "21.50",
+      "22.93"
+    ],
+    "128:jit": [
+      "22.94",
+      "22.40",
+      "22.00"
+    ],
+    "256:jit": [
+      "30.66",
+      "35.42",
+      "28.19"
+    ]
+  },
+  "night_slot_notes": {
+    "n=32 fvm": "the three repetitions are 25.62 / 34.47 / 37.30 s and the middle one is the median; that repetition carried a 4.4 % spread of its own while the machine read 88 % at the start of the segment, so this cell is the least trustworthy of the six",
+    "interference": "one foreign run (b1_mandelbrot size=500 std::fvm, std::profile gc_stats=1, parent pwsh) ran 23:49:54-23:50:31, between the two e-size segments and outside every repetition: the repetitions of the jit cell carry at = 23:50:38 / 23:51:18 / 23:51:51"
+  },
+  "cells_not_comparable": {
+    "n=32 nvm / fvm / jit": "incomparable-high-load: one repetition each, wall 0.61 / 0.43 / 0.56 s, and that repetition carried a 29.4 / 26.1 / 40.1 % spread of its own; the driver stopped the remaining repetitions there, so no median stands for these three cells",
+    "n=64 nvm / fvm / jit": "incomparable-high-load: one repetition each, wall 0.70 / 0.56 / 0.58 s, spread 21.1 / 20.8 / 24.1 %; same reason",
+    "n=128 nvm": "incomparable-high-load: one repetition, wall 1.45 s, spread 11.0 %",
+    "n=128 jit": "incomparable-high-load: one repetition, wall 1.53 s, spread 14.3 %",
+    "why the label": "the decision-maker asked for incomparable-high-load on the eight rows that could not be compared; the precise cause the driver printed is a spread too large to accept a single repetition, and the load it sampled (up to 79.3 %) is why that spread was there"
+  },
+  "void": {
+    "state": "superseded",
+    "why": "the earlier rows timed a program that wrote with_grad(loss) inside each step, so every one of the 8000 steps built the differentiated graph again; the nearly flat shape from n=32 to n=512 (19-28 s) was that writing, not the matrix cost",
+    "corrected_program": "benchmarks/cc/paper-data/mlp-e-size.cml as of commit 7d1d31cd8c (the transform is built once before the loop)",
+    "camel_cells": "replaced by the readings of the new writing in this file; the old values stay in raw_repetitions for the record",
+    "pytorch_cells": "kept: the Python program is a different file and its eager backward builds the graph per step by construction, so those two numbers are not affected by the Camel writing",
+    "not_for_the_paper": false,
+    "for_the_paper": "the Camel cells here are the ones the paper may use, flagged prelim-not-quiet"
+  },
+  "binary_not_tip": true,
+  "binary_revision": "b0d4ceb8844d0736293b90aa07ecae5efc863114",
+  "implementation_writing": "gradient-outside-loop",
+  "pytorch_row_not_used": "this run wrote one pytorch row with no width (the driver printed n=0) and 1.08 s of training time, which cannot belong to n=1024 at 8000 steps; it is not used, and the pytorch column keeps the earlier window two numbers"
 }

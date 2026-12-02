@@ -394,10 +394,10 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     return false;
 }
 
-/// A run that is unwinding abandons every loop it was still inside of. Each frame the pool holds that
-/// the fault unwinds (those inside the boundary that will catch it, when one is open: the frames
-/// below it go on running, and their loops with them)
-/// gives back what its open loops held -- the values those slots name and the references they own
+/// A run that is unwinding abandons every loop it was still inside of. Each frame the pool holds
+/// that the fault unwinds (those inside the boundary that will catch it, when one is open: the
+/// frames below it go on running, and their loops with them) gives back what its open loops held --
+/// the values those slots name and the references they own
 /// -- because the run will not reach the loops' leaving branch, where `loopEnd` returns the same
 /// things on the normal path (camel/runtime/exec_plan.h, `applyRefEntriesOfOpenLoops`).
 ///

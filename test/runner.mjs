@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
 import { mergeSelection } from '../scripts/lib/merge-selection.mjs'
+import { defaultBackend } from '../scripts/lib/plan-scope.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TEST_ROOT = path.dirname(__filename)
@@ -63,7 +64,7 @@ const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
     .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
-const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends'])
+const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by'])
 
 function resolvePlanPathFromSegments(segments) {
     if (segments.length === 0) return null
@@ -618,19 +619,42 @@ export function caseInputFiles() {
 }
 
 /**
- * The back ends a run reads for a change, from the `backends` block of the selection file: the
- * `always` ones, then each back end whose source paths the change touches. Null when the file has
- * no such block (every back end is read).
+ * The back ends a reading of a change names, from the `backends` block of the selection file: the
+ * default back end alone, or every back end (`null`) when the change touches a path one of them is
+ * implemented in. The block's `comment` holds the rule and why it is all-or-nothing.
+ *
+ * `why` is the reading's own header line, fixed vocabulary so a machine can check it:
+ *
+ *   - `default (<name>)` -- the change touches no back end, so the reading names the default one;
+ *   - `all (because <file> (<name>)[, ...] changed)` -- the change touches a back end's sources.
+ *
+ * A file twice in `files` names the same path twice and is one path here; the entries are in the
+ * order the block lists them, so two readings of one change print the same line.
+ *
+ * @returns {{ backends: string[]|null, why: string }}
  */
 export function backendsForChanges(files) {
     const block = JSON.parse(fs.readFileSync(SELECTION_PATH, 'utf8')).backends
-    if (!block) return null
-    const list = [...(block.always || [])]
-    for (const [name, prefixes] of Object.entries(block.sources || {})) {
-        const touched = files.some((file) => prefixes.some((prefix) => file === prefix || file.startsWith(prefix)))
-        if (touched && !list.includes(name)) list.push(name)
+    if (!block) return { backends: null, why: 'all (the selection file carries no backends block)' }
+    const touched = []
+    for (const [name, prefixes] of Object.entries(block.touches || {})) {
+        for (const file of new Set(files)) {
+            if (prefixes.some((prefix) => file === prefix || file.startsWith(prefix)) && !touched.some((one) => one.file === file)) {
+                touched.push({ name, file })
+            }
+        }
     }
-    return list
+    if (touched.length > 0) {
+        const named = touched.slice(0, 6).map((one) => `${one.file} (${one.name})`).join(', ')
+        const more = touched.length > 6 ? ` and ${touched.length - 6} more` : ''
+        return { backends: null, why: `all (because ${named}${more} changed)` }
+    }
+    // The name is read where the whole tree reads it (`test/vars.toml`'s `default_backend`, through
+    // `scripts/lib/plan-scope.mjs`), so the merge tool, the promotion tool and the runner cannot
+    // disagree about which back end is the default; a tree that names none is refused by that reader
+    // rather than guessed here.
+    const name = defaultBackend()
+    return { backends: [name], why: `default (${name})` }
 }
 
 export function plansForChanges(files) {
@@ -956,6 +980,13 @@ function selectChangedTargets(options = {}) {
 
 export function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv)
+    // `--all` is the whole plan tree, the full-tier reading: it needs the owner's approval, named by
+    // the dispatch id that carries it. The run-tests runner enforces the same rule for `--tier all`
+    // and stress plans; this is the one entry point that spells the whole tree as a flag.
+    if (argv.includes('--all') && !options.runnerArgs.some((arg) => arg === '--approved-by' || arg.startsWith('--approved-by='))) {
+        console.error('[拒绝] --all（整棵计划树）需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑')
+        process.exit(2)
+    }
     if (options.changedFilesList && !options.changed && !options.asMerge) {
         // The list only ever answers `--changed`; accepting it silently would be a run that reads a
         // flag and does nothing with it.
@@ -996,9 +1027,15 @@ export function main(argv = process.argv.slice(2)) {
         }
         const files = changedFiles(options.changedFilesList)
         if (files === null) refuseChanged(changeReadFailure || `cannot read ${changedBase()}`)
-        const list = backendsForChanges(files)
-        if (list === null) console.log('(no back end limit: every back end is read)')
-        else for (const name of list) console.log(name)
+        const answer = backendsForChanges(files)
+        // The header line goes to standard error and the names to standard output: the names are what
+        // a caller reads as its answer, the line is the reading's own sentence about that answer, and
+        // putting it on standard output would make every caller parse around it. It is one line of a
+        // fixed vocabulary (`default (<name>)`, `all (because <path> changed)`), which is what makes
+        // a reading's "why these back ends" checkable instead of a comment.
+        console.error(`backends: ${answer.why}`)
+        if (answer.backends === null) console.log('(no back end limit: every back end is read)')
+        else for (const name of answer.backends) console.log(name)
         return
     }
     if (options.asMerge) {
@@ -1022,7 +1059,7 @@ export function main(argv = process.argv.slice(2)) {
         }
         if (options.list) {
             for (const plan of wanted.plans) console.log(plan)
-            console.log(`backends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
+            console.log(`backends: ${wanted.backends.backends ? wanted.backends.backends.join(',') : 'all'}`)
             return
         }
         // A `--tier` the caller gave is read only when it names the layer this run is about to take
@@ -1041,7 +1078,7 @@ export function main(argv = process.argv.slice(2)) {
             console.log('[INFO] --as-merge: this branch selects no plan; nothing is started')
             process.exit(0)
         }
-        console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
+        console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends.backends ? wanted.backends.backends.join(',') : 'all'} -- ${wanted.backends.why}`)
         options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
         // A `--backends` the caller gave is kept: the parameter is what the run reads, and a list that
         // is quietly replaced here is the one thing a caller cannot see. The merge's own answer stands
@@ -1054,7 +1091,16 @@ export function main(argv = process.argv.slice(2)) {
             if (options.runnerArgs[i] === '--tier' || options.runnerArgs[i] === '--backends') i += 1
             else if (!/^--(tier|backends)=/.test(options.runnerArgs[i])) rest.push(options.runnerArgs[i])
         }
-        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', asMergeBackends({ askedBackends, wantedBackends: wanted.backends })]
+        const backendsArg = asMergeBackends({ askedBackends, wantedBackends: wanted.backends.backends })
+        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', backendsArg]
+        // The plan run prints this sentence as the head of its reading, so it travels with the run: the
+        // selection answered it against `base`, and the run must say what the selection said rather than
+        // recompute it there against a different one. A list the caller asked for is said as the caller's,
+        // because that is what the run reads -- the selection's sentence would name a set the run was told
+        // to replace.
+        process.env.CAMEL_TEST_BACKENDS_WHY = askedBackends
+            ? `${backendsArg} (asked on the command line)`
+            : wanted.backends.why
         process.env.CAMEL_READING_MODE = 'merge'
         process.env.CAMEL_READING_BASE = base
     }
@@ -1200,7 +1246,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const proc = spawnSync(
         process.execPath,
-        [RUNNER, ...options.runnerArgs, ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
+        [RUNNER, ...options.runnerArgs, ...(options.changed || options.asMerge ? ['--relevance-order'] : []), ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
         {
             cwd: REPO_ROOT,
             stdio: 'inherit',

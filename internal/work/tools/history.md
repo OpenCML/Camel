@@ -343,7 +343,8 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 | 读数 | 结果 |
 |---|---|
 | ① 宿主 \installed <sha>\ | **未取得**：\camel-remote.ps1\ 没有跑任意宿主命令的口子（\-Check\ 只认 release-gate 登记过的检查）。旁证：宿主每次打 \[camel-run] CAMEL_RUN 13625a1cf\，不等于本轮尖 \edb834871\；而 \internal/tools/host/**\ 与 \host-case.sh\ 在 \13625a1cf..bedb834871\ 之间 **0 个文件** ⇒ 现在 install 只会打印 \(from <尖的检出>; unchanged)\、不改任何字节。 |
-| ② \self-test\ | **未取得**（同上无口子）。代码口径已核：每项 \ok\/\FAIL\；无 \lock\ 或读不到 \/proc/locks\ 时打 \skip  camel-run self-test: …\ 且 \eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
+| ② \self-test\ | **未取得**（同上无口子）。代码口径已核：每项 \ok\/\FAIL\；无 \lock\ 或读不到 \/proc/locks\ 时打 \skip  camel-run self-test: …\ 且 \
+eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
 | ③ 同树同计划 \-Jobs 16\ 前后两行 | **不可比**。同树（\c7edb50518\ 两次一致、status 空）、同计划 \eat.modules.tiles\（68 条）：两次都是 \68/65/0/3\；\wall 2.1 → 2.3 s\、\SPLIT total 17.1 → 17.3 s\、\pre-spawn 20.0 → 21.9 s\、\	okenWaitSeconds 0.9 → 1.0\、\queued 0\。两次 \[load]\ 为 \14.71→16.87\ 与 \16.88→22.68\，都带 \1m load > 8\ 警告（\loadAtStart\ 15.73 vs 23.09、间隔 5 s）⇒ 0.2 s 是宿主负载噪声。 |
 
 **判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \ .9–1.0\、\queued\ 由 \79\ 降到 \ \，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。
@@ -725,3 +726,53 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 
 ## 2026-12-02 15:20（协调者）三辆落车，plan-inventory 6→0
 尖 192b07d7c9a6：\lane/tools-selfcheck-plans @ f0d75a47f7\（6 个新自检文件补计划条目，\plan-inventory\ 从 6 个问题到 0、\SELF_CHECK_EXCEPTIONS\ 仍空）、\lane/modules-import-audit-count @ a7febc0e1c\（\import.audit\ 期望 32/30 并点名 \jit\；\coverage-table\ 只随 \inputs.plans\ 重生成，无漂移）、\lane/perf-startup-prelim @ 8f091cc6a1\（读数版、\uilds 0\、\pagesOnly\ 分支）。之前两台：\count-quiet\（13 条红回绿、用参数闸换成"产出处按声明走"）与 \	ools-merge-gate-holes\（合并闸补洞，含"快层+全层两张表一起比"）。待落：\83e51c9099\（\camel-remote-checkout-update\ 的 Linux 夹具加 \skip_unless\）、\	ools-trace-check-message @ 8a0337e414ff\（提交说明也扫痕、口径 B、13 条用例）、\	ools-read-record\（\camel-read\ 由真实运行摘要写出，手写记录禁止）。
+
+## 21:40 交回：`--time-phases` 的两个条目（`lane/tools-phase-entries @ 8cc2109b73`）
+
+- `module-load <模块名>`：开口 `src/kernel/runtime/definitions.cpp:294-298`（`libraryFunction` 缓存未命中、`importLibrary` 之前），每个真正加载的模块一行。
+- `pass-commit <遍名>#<序号>`：开口 `src/kernel/runtime/draft_session.cpp:1776-1790`（`runCommit` 开头），是所有提交的唯一漏斗（`graph::commit`、`rewrite`、`saturate`、C++ pass 都过），一个 pass 一次改写提交一行。
+- 判据：`total 1 / pass 1 / fail 0`；两个条目发出且嵌对；34 条提交行全部落在它所命名那个 pass 行下；子项不超父项；三段可分开读；默认仍关、无新开关/环境变量；对账 `--time-phases` 的 34 条与 `commit_check_counts` 的 34 行相等。
+- 三条容易读错的实测事实：① 单独跑 `opt::fold` 时 `module-load opt` 在 depth 0、父行为空（库是在解析到这个 pass 名时载入，`pass` 相位还没开）；② 同一档提交 0 次，所以提交行要到 `std::opt` 那一跑读（`std::opt` 33 行 + `std::defunctionalize` 1 行）；③ `std::cxx::fold` 单独跑 0 提交、0 module-load 行——C++ pass 也走同一个 `session.commit`，`pass-commit` 行不区分语言，区分语言的只有 `module-load`。
+- 开销按 "读数、不是门" 记：least of 10 带报告 `std::opt −2.78%`、`std::nop −3.11%`，分布完全重叠（也见过 +12%/+34%），宿主 load 87→91 下给不出也否不了 1%；要真数字只能在静宿主或量进程内 CPU。
+- 读法页落在 `internal/reports/2026-12-02-time-phases-entries.cn.md`。
+
+## 22:26 两条工具口径（今晚第三次撞同类坑）
+
+- **`-Plan` 一次只认一个目录/文件**：`-Plan 'test/plans/smoke','test/plans/feat'` 会两个都报 `no such plan file` 并 `exit 2`（目录明明存在）；单目录立刻正常。决定方：改成接受多个目标、逐个解析、任一不存在才报错。
+- **`-AsMerge` 在"枝不选计划"的枝上直接 `exit 2`**（`dm/core-edges` 就是：`[INFO] --as-merge: this branch selects no plan; nothing is started`），只能显式 `-Plan`；这使这类枝没有可复用的枝面读数。决定方：选择为空就跑快层全集、读数头写 `selection empty → fast layer`，使枝面读数与合并读数同一口径。
+- 两条都派给做读数工具的车道（同一 `tools` 事项、一条枝两笔提交），判据：三种多目标写法各跑一次都 `exit 0` 且计划数等于并集；拿 `core-edges` 跑 `-AsMerge` 得 `exit 0` + `selection empty → fast layer` + 快层全集；旧行为不漏。
+
+## 22:30 遍计数器的输出格式（profile 构建才计数）
+
+- 行格式：`[pass-counts] <pass-name>#<n> visited= matched= rewrote= replace= erase= inline= committed=`，`<n>` 从 1 起、与 `pass-commit <pass>#<n>` 同键同序（取 `--time-phases` 的 detail）；全部 int、未发生写 0、字段不省，**不重复报 ms**（每遍耗时看 phases，两处同源会让读者以为是两个数）。
+- 落点只在写法层两处 + 一处边界各一根：`writings_driver.cpp`（`visited`/`matched`）、`draft_edit.cpp::recordEdit`（按 `Replace/Erase/Inline` 三项、`rewrote` 为三者之和）、`pass.cpp` 遍边界清零与打印（phase 行关闭后）；**profile 构建才计数、Release/Debug 连自增与打印都不编进去、不加开关**。
+- `committed` 必须计在"确实提交"之后：`prepared()`（staged 只编码、不判定、不交付、不产生 revision）与无 root 两条路径不算提交。
+- **对账参照不能用 `pass-commit`**：那是 `lane/tools-phase-entries` 新加的相位、当时还没落到树上；改用 `std::profile commit_check_counts=true` 的 `[commit-check-count]` 行数或小用例手数，等式不成立照实报差异。
+
+## 01:20 `lane/tools-nested-provenance@5ee20f136b` 交回（5 笔、4 文件 `338+/5-`）
+
+- 笔：`f9b989d5d1` 溯源用例自起读数、`f319e8919c` 一词多目标的 `-Plan`、`4dccba39ca` 空选择走快层、`f14cbc6486` 读数后归还检出、`5ee20f136b` 守卫只修索引。
+- 静：`status -uall` 0 行、`check-process-traces --range origin/integration..HEAD` no trace、未推。
+- 单测：`camel-remote-args.test.ps1` 96 项 0 失败，含真 git 临时仓三形状（mixed 修索引且仓库变干净 / `rm --cached` 拒绝动手 / 编辑+新增逐字保留）。
+- 终版读数：`reading tree = merge of 5ee20f136b onto 59615fce45`（`0dbe853c1ebd`），`total 10480, pass 9030, fail 14 (known 13, new 1)`，`[TREE] clean`，`check-doc-links exit 0`，1292 s（21.5 min）。
+- 关键判断（协调者采纳）：第 4 笔按原派工的 `reset --hard <pre-sha>` + `clean -fd` 在真读数上吞掉过车道自己三处未提交编辑——`-AsMerge` 只走 `merge-tree --write-tree` + `commit-tree`、不写车道树，所以"读后树变了"只能是别人在写。第 5 笔收窄：只在被跟踪文件与读前 sha 逐字相同、仅索引被换过时用 `reset --mixed` 修索引并清 `MERGE_HEAD`，不碰文件；有编辑或"像新增"的路径就一行 git 写命令都不执行，只打说明并给人可复制的 `reset --hard`/`clean -fd`。`f14cbc6486` 保留不改写历史。
+- 与 `lane/tools-nobuild-state-orphan@68c3695355` 不撞：本枝 4 个 hunk（行 `707/831/2877/5829`），`Cancel` 在其 diff 里 0 次；那枝后落时 rebase 到含本枝的新尖。
+- 队列位置：`h2-no-point-classify` 之后、批 A 之前；读数 base 旧（`59615fce45`），合并位按规则 24 重读。
+
+
+## 2026-12-03: the eight problems behind runner.backend_matrix, sorted
+
+The check is not an out-of-date expected string; \un.mjs\ still matches its own summary line. The eight problems its own \problems\ list prints, sorted by what fixing them needs:
+
+| # | what it says | what fixing it needs |
+|---|---|---|
+| 1 | \sweep source: the copy's red does not name the plan file that wrote the case\ | a contract question: the copied plan prints no \source plan\ line — is the field missing from the plan, or does the tool that writes it no longer print it |
+| 2 | \--changed: benchmarks/train.py selected a plan; perf/GC-stress must be unselectable\ | a selection rule for \enchmarks/**\ that does not land on the perf plan |
+| 3 | \--changed: test/cases/perf/fib_recursive.cml selected a plan\ | the same family: a perf case must not select the perf plan, or the progen fallback must win |
+| 4 | \plan-selection: 894 tracked file(s) match no rule and are not an allowed rule-less class\ | rules, or the classes named as allowed to have none (the list is a register, not a judgement) |
+| 5 | \llowlist entry matches no tracked file (a sample program at the repository root)\ | the entry names a file that is gone |
+| 6 | \llowlist entry matches no tracked file (the Python packaging sources)\ | the same, for the packaging sources |
+| 7 | \plan-selection: 30 plan file(s) no case path selects\ | rules, or those 30 plans belong to the run-everything layer only — the decision-maker's call |
+| 8 | \cuda visibility: the audit examined 46 CUDA-aware Python test(s), not the pinned 38\ | find the eight first, then decide 38 → 46 or narrow the count; changing the pin without that is not a fix |
+
+Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the three reds are \unner.backend_matrix\, \selfchecks.merge_batch\, \selfchecks.host_tokens\.

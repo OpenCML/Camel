@@ -20,12 +20,50 @@ namespace camel::execute::detail {
 
 namespace {
 
+/// The file a module's declarations are in, when the module resolves to one: the file the name
+/// stands for, as the loader resolves it (`Context::getModulePath`, design principles 10.2) -- the
+/// importing module's own directory first, and for a name the pipeline resolves from the entry
+/// program that is the entry program's own directory, then the module roots, then the standard
+/// library. A module is a file, and a pass's parameters are the declaration's `with` list in that
+/// file, so the pipeline and the load read one file and not two that happen to agree today. Asked
+/// for the module the pipeline names from the entry program (`entryModuleNameOf`), which is the one
+/// name the roots do not answer: a library pass asks the roots, as it always did.
+///
+/// A `.cmo` stands for its module and the `.cml` beside it is that module's declaration module
+/// (design principles 6.4), which is where the parameters are written.
+std::optional<std::string>
+resolvedDeclarationFile(const std::string &module, const camel::core::context::context_ptr_t &ctx) {
+    if (module.empty() || module.find("::") != std::string::npos || !ctx) {
+        return std::nullopt;
+    }
+    const std::string path = ctx->getModulePath(module);
+    if (path.empty()) {
+        return std::nullopt;
+    }
+    std::filesystem::path file = camel::utils::pathFromUtf8(path);
+    if (file.extension() != ".cml") {
+        file.replace_extension(".cml");
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(file, ec) || ec) {
+        return std::nullopt;
+    }
+    return camel::utils::pathToUtf8(file);
+}
+
 /// The files a declaration of `module` could be in, as the file system writes them. A module root
 /// is Camel text (UTF-8, design principles 11.1), so it meets the file system through
 /// `camel::utils::pathFromUtf8` and not through `std::filesystem::path`'s narrow constructor: that
 /// one decodes the bytes in the process code page, and a root outside it then names a file that
 /// does not exist -- the search "found" nothing while every candidate the message printed looked
 /// right.
+///
+/// This is the report's answer to "where was it looked for" (`moduleDeclarationCandidates`), and
+/// the fallback of the lookup below for a name that resolves to no module file at all. The entry
+/// program's own directory is a candidate in the one case the roots cannot answer: the module the
+/// pipeline names from the entry program (`entryModuleNameOf`), whose file is the entry program and
+/// whose directory is deliberately not a module root (design principles 10.2). For every other
+/// module this is the list it always was, in the order it always had.
 std::vector<std::filesystem::path> declarationCandidatesFor(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
     std::vector<std::filesystem::path> candidates;
@@ -33,6 +71,11 @@ std::vector<std::filesystem::path> declarationCandidatesFor(
         return candidates;
     }
     const std::filesystem::path file = camel::utils::pathFromUtf8(module + ".cml");
+    if (module == entryModuleNameOf(ctx)) {
+        if (const std::string &entryDir = ctx->entryDir(); !entryDir.empty()) {
+            candidates.push_back(camel::utils::pathFromUtf8(entryDir) / file);
+        }
+    }
     for (const auto &root : ctx->searchPaths()) {
         if (root.empty()) {
             continue;
@@ -46,17 +89,24 @@ std::vector<std::filesystem::path> declarationCandidatesFor(
     return candidates;
 }
 
-/// The file the declarations of \`module\` are in, or empty when no search root has one. A pass
-/// resolves through this for every word of the pass list, and each search builds the candidate
-/// paths and asks the file system about them, so a search that found its file is kept, under the
-/// module and the roots it searched. A search that found nothing is made again: a file may be
-/// written after the question was first asked.
+/// The file the declarations of `module` are in, or empty when nothing names one. A pass resolves
+/// through this for every word of the pass list: a module the entry program declares is asked the
+/// loader's way first (`resolvedDeclarationFile`: the file the name stands for, design principles
+/// 10.2 and 6.4), because the entry program's directory is not a module root and no root can name
+/// it; then the roots as the report lists them, and each search builds the candidate paths and asks
+/// the file system about them, so a search that found its file is kept, under the module and the
+/// directories it searched. A module that is not the entry program's is asked the roots first, as
+/// it always was: a lookup that found its file keeps finding it in the same place, and nothing
+/// about a library pass moves. A search that found nothing is made again: a file may be written
+/// after the question was first asked.
 std::string declarationPathFor(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
     static std::mutex mutex;
     static std::map<std::string, std::string> found;
     std::string key = module;
     if (ctx) {
+        key += '\n';
+        key += ctx->entryDir();
         for (const auto &root : ctx->searchPaths()) {
             key += '\n';
             key += root;
@@ -66,6 +116,13 @@ std::string declarationPathFor(
         const std::lock_guard lock(mutex);
         if (const auto it = found.find(key); it != found.end()) {
             return it->second;
+        }
+    }
+    if (ctx && module == entryModuleNameOf(ctx)) {
+        if (auto resolved = resolvedDeclarationFile(module, ctx)) {
+            const std::lock_guard lock(mutex);
+            found.emplace(key, *resolved);
+            return *resolved;
         }
     }
     for (const auto &candidate : declarationCandidatesFor(module, ctx)) {
@@ -214,6 +271,14 @@ bool passDeclarationApplies(const PassDeclaration &declaration, std::string &why
         "program's root function",
         declaration.when);
     return false;
+}
+
+std::string entryModuleNameOf(const camel::core::context::context_ptr_t &ctx) {
+    if (!ctx) {
+        return {};
+    }
+    const std::string &file = ctx->entryFile();
+    return file.empty() ? std::string() : camel::utils::moduleNameOfFile(file);
 }
 
 void setPassSourceReader(const PassSourceReader &reader) { installedReader() = reader; }

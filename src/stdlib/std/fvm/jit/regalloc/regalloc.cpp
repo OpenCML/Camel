@@ -302,7 +302,7 @@ void collectDefUse(
         break;
     case OpCode::JUMP:
         break;
-    // Variable-length: BRCH, JOIN, FILL, CALL, FUNC, TAIL, OPER, SCHD
+    // Variable-length: BRCH, JOIN, CONSTRUCT, CALL, FUNC, TAIL, OPER, SCHD
     case OpCode::BRCH:
         for (size_t i = 0; i < bc.normCnt(); ++i)
             useSlot(bc.nargs()[i]);
@@ -312,7 +312,7 @@ void collectDefUse(
             useSlot(bc.operands()[i]);
         defSlot(bc.result);
         break;
-    case OpCode::FILL:
+    case OpCode::CONSTRUCT:
         for (size_t i = 0; i < bc.argsCnt(); ++i)
             useSlot(bc.operands()[i]);
         defSlot(bc.result);

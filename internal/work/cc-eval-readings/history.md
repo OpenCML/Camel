@@ -488,7 +488,8 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 - `opt.cml:529` / `engine.cpp:1170` 的上限一轮内不重算（可越 `maxOwnerNodes`）同属这一批。
 **另**：`inline` 拒绝带捕获闭包那条用例**保留**，`desc` 要写"能力缺口，补上后此条翻转"（`D-1201-055` ⑤）。
 ## 2026-12-01T05:45:00+08:00 paper-numbers-scripts 落地；复制表白 30 行里 4 条翻成"可重跑"
-**落地**：lane/paper-numbers-scripts @ 29f633be28 与 	angent-arr 同车进尖；两件量具 q1-cell-reps.ps1（中位/极差/prl÷fvm 比值）与 	est-time-breakdown.ps1（槽位占用、
+**落地**：lane/paper-numbers-scripts @ 29f633be28 与 	angent-arr 同车进尖；两件量具 
+q1-cell-reps.ps1（中位/极差/prl÷fvm 比值）与 	est-time-breakdown.ps1（槽位占用、
 o-child、pre-spawn）都在尖上，ssa-residue-recount.ps1 也在尖上（车道补了 -SelfTest）。
 **翻格**：§3-4 → 可重跑·对过（真跑 ssa-residue-recount.ps1 -Rev 8e76dad555 ⇒ 64 / 1295 / 0，与页上逐字相同）；§4-4 → 可重跑·不可比（构建机真跑一次 16 槽：
 o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → 可重跑·不可比（真 CSV 是工作站产物、仓库里没有，只跑合成表自测）。
@@ -652,6 +653,60 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 - **表头校验**：`check-headers.mjs --dir internal/reports/cc-prelim` = 12/13 ok，唯一失败是 `perf-startup.csv` 少 4 个行标签（`cpython`/`node`/`gxx`/`tensor`），已转 `cap-probe` 补。
 
 ## 2026-12-02 15:20（协调者）perf-startup 表与 perf-bounds 量具
-\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\eps=3\）：\
+\perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\
+eps=3\）：\
 vm 26.05/144.0\、\vm 25.9/141.55\、\jit 26.1/140.7\、\prl 31.9/160.8\、\cpp 2397.3/2331.4\（\g++ 13.1.0\，12 个程序里 10 个可链；\1\/\c2\ 因 \libcamel.lib\ 是 MSVC 修饰名、与 MinGW 的 Itanium 名对不上而不计入中位——修法是给 \std::cpp\ 缺的算子补独立翻译，不做 ABI 迁就）。\cpython\/\
-ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
+ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\
+eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
+
+## 2026-12-02 18:45（协调者）D 类 prelim 第一批与 D2 定义
+
+- **D 类 prelim（工作站 18:27:41–18:28:33，`kind=prelim-not-quiet`）**：D3 MLP n=64（8000 步）`-t 1` 中位 **0.427 s**（0.420–0.438）、`-t 20` 中位 **0.429 s**（0.422–0.432）⇒ **20 线程零收益，如实记**；D2 当前程序 `image-pipeline.cml`（batch 8、64 步）`-t 1` **0.420 ms/步**（26.88 ms）、`-t 20` **0.372 ms/步**（23.83 ms）、`cpu/wall -t 20 = 3.217`。`loss_last` 五发逐位同（`2.8102520310824275e-14`）、D2 sha 五发同（`7b6436b0…07d61`）。GEMM：`CAMEL_TENSOR_BLAS=ON` 但 `CAMEL_CBLAS_LIBRARY/INCLUDE_DIR = NOTFOUND` ⇒ **无系统 BLAS，走内置 `gemm_blocked.inl`**。身份：树 `28d89986de`、bin `ae0870c3df582844`、Release。
+- **D2 可核性硬证据**：`image-pipeline.numpy.py --steps 64` 的 sha 与 Camel **逐位相同** ⇒ 这格可核；同窗 `pipeline_ns` 110.30 ms（threads 1）/112.70 ms（threads 20），**Lang 比 NumPy 快 4.1×/4.7×**。
+- **D 类定义（决策者 `D-1202-206`，照 `DESIGN.md §2.4`）**：D1 = MLP n=2048（对 PyTorch eager）、**D2 = `image-pipeline.cml`（对 `image-pipeline.numpy.py`，标签 `image pipeline`，`tensor_peer = NumPy`）**、D3 = MLP n=64（对 PyTorch eager）；**LeNet 只留在 `perf-matrix-tensor-cells.csv` 作参考行，不是矩阵行**。**D2 进矩阵要与其他行同格**：分母 = 整段工作在 `std::nvm` 上的秒数、每种策略给相对 nvm 的加速比、`±opt` 两档都要；`ms/步`、`cpu/wall` 留 meta ⇒ D2 按此重测（19:00–19:40 窗）。
+- **`lane/cc-eval-readings-d2` 换底**：7 笔里 5 笔已在 integration（rebase 时 skipped），真交付 2 笔（`image-pipeline.cml` + numpy 对照、`mlp-cpu-wall-runner.ps1`）；旧枝名被 `D:\Temp\ssa-arm` 工作树 checkOut 占住，结果挂 `lane/cc-eval-readings-d2-rebased @ 524a29c391`（相对当尖 2 笔 / 3 文件），以此枝当车、补 `-AsMerge` 后入队。
+
+## 20:20 全 CC 计时口径统一（决策者定，所有计时工具按此改、冻结夜按此量）
+
+- **规模**：每个程序的规模按"**最快后端的被测段落在约 10–20 ms**"定（**不再是半秒**），**按程序各定、不统一 n**；`perf-matrix` 仍以 `std::nvm` 为基准。**10–20 ms 是"下限"对所有格成立**，作为"规模目标"**只用于类 A、B**。
+- **类 D 是性质轴、不缩**：D1 `n=2048`、D2 照定义、D3 `n=64`，只守"三数与统计"两条。
+- **类 C**：按"**独立工作足够让并行有意义**"逐程序定，守 10 ms 下限、**不缩到 10–20 ms**；**`prl` 5× 验收是单独读数**（归并 `1e8` 的固定程序），保持原规模、**不是矩阵格**。
+- **尺寸扫描**（`perf-b1-size`、`perf-e-size`）按设计变规模，不受 10–20 ms 约束，守三数与统计。
+- **每格三个数**：**启动**（整进程墙钟减 `main` 体）、**首次执行（冷）**、**稳态（其余各次）**；正文用稳态，补充材料给启动与冷启动。
+- **统计**：每格约 **10 次**、各后端**轮流交错**、**丢第一次**；正文报**中位数与 95% bootstrap 置信区间**，比值按**同轮配对 bootstrap**；补充材料给最小值与完整分布。**计时一律 `time::timed`**。
+- **"冷/稳态"在矩阵程序上的取法**：矩阵程序**一个进程只执行一次**，故 **第 1 次调用 = 冷（n=1、无 CI）**、**第 2–10 次 = 稳态（n=9、中位+95% CI）** —— 这与"丢第一次"是**同一个观测**，不是两套。meta 里写明"类 A/B 每进程只执行一次，故 first 只有 1 个值、无 CI"。
+- **每份 meta 一行标定**：`time::timed` 的**分辨率**与**单次开销**（**空 `timed` 调用重复量**）+ 对照语言时钟同样两个数（Python `time.perf_counter`、Node `process.hrtime.bigint`、C++ `std::chrono::steady_clock`，C++ 分"只读"与"含 `timed` 环绕"两种），并对照 10 ms 下限写"可忽略"。**Node 已实测**：分辨率 **100 ns（0.1 µs）**（1e6 次计数间隔取最小正差，正间隔 380 114 个、p50 100 ns、p99 200 ns）；单次开销**≤ 0.1 µs（低于刻度、以分辨率作上界）**，占 10 ms 下限 **1×10⁻⁵**。**那个 0 µs 不是"开销为零"**，不许当可忽略的证据。
+- **共享实现**：`benchmarks/cc/paper-data/timing-shared.mjs`（`cap-probe` 写、`651c2687da`、172 行）——`cellFromRuns(runs, {discard=1, resamples, level, seed})` → `{startup, first, steady}` 每段 `{n, discarded, median, lo95, hi95, min, values}`；另有 `summarise`/`bootstrapCI`/`pairedRatio`/`medianOf`/`clockOverhead`/`clockResolution`/`calibrationLine`。**单写者**：`perf-startup` 与 `crosslang` 都 import 它，**不许造第二套**；`scripts/lib/perf-ratio.mjs` 的 `spread`/`judge` **保留作性能闸门、不出论文数**；`crosslang-timing.mjs:229` 的私有 `median` 改为 `import { medianOf }`。
+- **`#jit` 的"遍时即编计入启动"**：现在**走 (a)**——`jit` 的机器码生成发生在 `pass/std::jit` 这一行内、时间线**没有可读分界**，故 meta 写明"本读数的启动不含这部分"；**(b) 由决策者的子代理 `dev-kinds` 实现**（`jit::compile` 改成遍时即编 ⇒ `--time-phases` 多一行 `pass/jit::compile`；profile 构建里加 `jit:compile` 计时，**只走 `CAMEL_PROFILE` 一个开关**），落地后**只换取数来源、不改口径**，补充材料的冷启动列从 `jit:compile` 取。
+
+## 21:30 枝的归属：`dm/core-hot-opt` 记在本事项名下
+
+- `dm/core-hot-opt`（决策者的开发枝：`timed` 不再误拒带可变形参的函数值、`hot` 交错版脚本与 `indirect` 变体）此前没有事项挂它，插件按"没有归属的分支"点名。
+- 记在本事项名下，因为它落尖后本事项的热函数四格读数才跑得起来（尖上缺 `a5_collatz_indirect.cml` 与交错版 `run_hot.sh`）。它仍是决策者那边的开发枝，经手不归协调者。
+- `lane/cc-prelim-window-mode` 也记在本事项下：它是读数窗口的 `-Mode formal|prelim` 改动（`benchmarks/cc/paper-data/mlp-cpu-wall-runner.ps1`）。
+
+## 22:20 今晚只出 prelim：同轮对读的口径
+
+- 本机**空载底噪 27–50%（中位约 30%）**，且**不是 camel 在跑**（`camel.exe` 数 0；6 秒增量采样里 `Everything`/`pwsh`/`ChatGPT`/`WmiPrvSE`/`node`/`msedge` 合计约占整机 24%，与 load 30% 对得上）⇒ 铁律 22 的 load ≤8% 今晚过不了。
+- 于是四格按**同轮对读**出 prelim：比值是同一轮里 `fvm -t 1` 与 `prl` 背靠背取的，稳态背景负载对两者同向、比值一阶抵消；判据 = `camel.exe` 数 0、load（1 分钟）中位 ≤35% 且 6 样本极差 ≤15 点、5 轮比值极差 ≤1.5×；**每格标 `prelim-not-quiet` + "非严格静窗、按同轮对读"**，附逐轮原值与 `LoadPercentage`。
+- **`cpu/wall` 8.6–9.7 对 21:16 的 12.6–13.0**：可能是竞争、也可能是尖上 prl 宽度变窄，**今晚只记疑似**，不下结论。
+- **正式读数只在负责人主动要时做**（`D-1202-271`）：静窗复量不排、明早照样只出 prelim、补空格、备脚本。
+- 一条会误伤计时资格的坑：本机常驻 `camel-ls.exe --stdio`（编辑器语言服务器，`D:\Projects\OpenCML-Ext\.local\camel\runtime\bin`，11-23 起），**用 `Get-Process -Name 'camel*'` 会把它数成"别人在跑 camel"**；只数 `camel.exe`。
+
+## 01:40 20 核轴五档 COMPLETE（prelim，525 次运行）
+
+- 树 `b0d4ceb884`（比当尖少两笔纯文档提交），二进制 `sha256_16 FA53E767DB3E73C6`，掩码 `0xFFFF5555`（8P+12E），`High`、高性能，`marker=prelim-not-quiet`。
+- c0-A（恢复为 prelim）`860.56 -> 87.44 -> 85.47 ms`；c0-B `878.40 -> 94.31 ms`（9.31x）；c1 `852.73 -> 87.97`（9.69x）；c2 `872.45 -> 82.21`（10.61x）；c3 `842.51 -> 81.58`（10.33x）；c4 `836.51 -> 90.28`（9.27x），每档 `end_q_med=0`。
+- 跨档中位（每 `-t` 取五档中位的中位）：`t1 852.73ms`、`t2 441.83(1.93x)`、`t4 224.44(3.80x)`、`t8 134.04(6.36x)`、`t12 126.34(6.75x)`、`t16 97.44(8.75x)`、`t20 87.97(9.69x)`、`t24 76.07(11.21x，超订)`；效率 `t20 48.5%`、`t24 46.7%`、`t10` 前 72%+；曲线 21 行在 `mc-cores20b-curve.txt`。
+- 外来进程按 `D-1202-334` 全部保留：`external_c2_cuda`（外会话 `c2_cuda.py`）与 `internal_overlap`（我方四格 `wt-timed`）在 `.log` 的 `[foreign] … detail=` 里分开写，`max foreign_camel` 只数前者。
+- 损耗：c0-A 的 CSV 被 c0-B 同名覆盖（脚本固定文件名），c0-A 只留三个关键数；明早 07:00 用新加的 `-Tag r2` 补跑 c0 全曲线、不覆盖旧文件。
+- 交付物在 `D:\Temp\ab-window\out\`（`mc-cores20b-c0..c4.csv/.log`、`mc-cores20b-curve.txt`、`mc-cores20b-meta.txt`）。
+
+
+## 2026-12-03 06:1x（协调者）`cc-eval-stage-faults` 判完：只有仪器进车，读数页留本地
+
+原枝五笔（`4e1f8331de`，落后 535）。逐笔 `--stat` 判性质：**四笔是读数页**（只改 `internal/reports/cc-prelim/` 的 `perf-bounds*`、`stage-faults-injected*` 的 csv/meta——数字、窗口、说明文字），**不进车**；只有 `7df2275510` 含**仪器修正**：`benchmarks/cc/paper-data/bounds.mjs` 加"`T_serial > T1` 就拒该行"与 `containment` 元数据、五个 `bounds/*-timed.cml` 把 serial span 挪进**同一次运行**的总跨度（此前 T1 与 T_serial 来自两次调用，才出现 bound<1 那种算术而非读数）、`bounds.md` 记一句包含关系。
+
+取出成新枝 **`lane/cc-eval-stage-faults-instrument @ 7e33059522f2`**（基 = 当尖 `7227bdf41cb4`），两笔：仪器 7 文件 **+88/−62**；AST 记录 **5 行**（`-UpdateAstHashes -AstOnly` 只重记五个 bounds 路径，其余 1100+ 行未动）。读数：第一次只落仪器笔时三红（`frontend.ast_record_changed`/`ast_record`/`ast_snapshot`，因五个 `.cml` 改了而合法），补 5 行后 `reading tree = the branch tip 7e33059522f2 (it already contains 7227bdf41cb4)`、`total 135 / pass 113 / fail 0 (known 0, new 0)` / skip 22、`[TREE] clean`、`check-doc-links`/`gpu-plans`/`cc-faults` 全 exit 0。**红→绿是合法的**（先红在记录、补记录后归零），不是把红藏起来。
+
+**读数页的复现入口**：`benchmarks/cc/paper-data/bounds.mjs`——它写 `perf-bounds.csv`/`perf-bounds-spans.csv` 与 meta，别人要复现这些数直接跑它，不靠读数页。三份未提交的本地读数存 `D:\Temp\cc-faults-local\`。原枝已打 `archive/cc-eval-stage-faults-4e1f8331de9f` 后删除；事项 `branches` 里把旧名换成新枝名。

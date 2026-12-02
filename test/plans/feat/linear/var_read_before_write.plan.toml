@@ -45,17 +45,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller
@@ -84,17 +73,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller
@@ -124,17 +102,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller
@@ -164,17 +131,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller
@@ -204,17 +160,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller
@@ -270,17 +215,6 @@ verify_script = """
 const want = ['int 2 1', 'int 2 1', 'array [7, 7] [1, 1]', 'arm 0 5 1', 'loop 0 2', 'steps 2 3', 'after 2 2']
 const out = input.normalized.stdout.trim().split('\n')
 assert(JSON.stringify(out) === JSON.stringify(want), `unexpected output: ${out.join(' | ')}`)
-// The rule this case was written for is retired: it required a diagnostic for every write outside
-// a sync block, and expected eight SemanticDiag::IgnoredSideEffect -- one per `var` argument, per
-// assignment, per branch arm and per loop body. the rule (design principles 3.1,
-// 3.5) makes a write to a `var` a value and not an effect: the write a `var` argument takes is
-// handed back where the call stands, and an assignment is that same shape, so neither is reported
-// by IgnoredSideEffect any more, and neither is an arm's write or a loop body's: the 2026-11-16
-// ruling retires both remaining `var` branches of that warning, because a write to the program's
-// own variable is a value whatever block it is written in. Asserted as none at all: a warning
-// here is the retired reading coming back.
-const ignored = input.normalized.stderr.split('\n').filter((l) => l.includes('name=SemanticDiag::IgnoredSideEffect')).map((l) => (l.match(/cml:(\d+:\d+):/) || [])[1])
-assert(ignored.length === 0, `no write outside a sync block is reported for a var: ${ignored.join(', ')}: ${input.normalized.stderr}`)
 // A write is reported by SemanticDiag::UnusedAssignedValue only when the value it stores is read by
 // nobody, and every write in this file is read: the three the case used to name -- 52:7, 85:7 and
 // 87:7 -- are each read by the `let` written right after them, the `x = v` of `swap` by the caller

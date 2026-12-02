@@ -58,7 +58,10 @@ node_handle_t Builder::captureInto(
     node_handle_t origin,
     const std::string &name,
     DraftGraphBuilder *capturing) {
-    GUARD(graph != nullptr && origin != nullptr, "A capture needs a graph and a value.");
+    GUARD(
+        graph != nullptr && origin != nullptr,
+        "A capture needs a graph and a value: " + name + " in " +
+            (graph != nullptr ? graph->name() : std::string("?")));
     // The graph the capture is made for: this frame's graph when the walk starts here, and
     // whatever the outermost frame was otherwise. It is not `currGraph_`: a call site captures
     // on a callee's behalf while the builder stands in another graph (`linkCaptureSites`).
@@ -114,19 +117,15 @@ node_handle_t Builder::captureInto(
             currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
     (void)captureInto(graph->outerGraph(), origin, name, capturingGraph);
 
-    const bool isVar = isVariable(origin);
-    // A name the program declares with `var` is a name even where it stands for a value and not a
-    // cell: design principles 3.5 (198) refuses assigning it from the making of this closure to its
-    // last use, and that rule is about the name, not about where its value is kept. A `var` whose
-    // value is a handle is a value and its cell is gone, so the record is kept for the
-    // value the name stood for where the capture is written -- that value is what the closure holds.
-    const bool namedVar = isVar || isSsaValue(origin, name);
+    // A name the program declares with `var` is a name even where it stands for a value: design
+    // principles 3.5 (198) refuses assigning it from the making of this closure to its last use,
+    // and that rule is about the name. The value the name stood for where the capture is written is
+    // what the closure holds.
+    const bool namedVar = isSsaValue(origin, name);
     // A function value holds the captures its graph had when it was made; a direct call is
-    // given a capture made later at the link step (linkCaptureSites), but not one of a
-    // variable: the call has been ordered among the uses of the variables it was known to use
-    // (recordWrite), and that cannot be redone once the caller is built. Function bodies are
-    // built before they are used (ensureFunctionBuilt), so this is only met in recursion.
-    if (valueUsedGraphs_.contains(graph.get()) || (graph->parameterized() && isVar)) {
+    // given a capture made later at the link step (linkCaptureSites). Function bodies are built
+    // before they are used (ensureFunctionBuilt), so a late capture is only met in recursion.
+    if (valueUsedGraphs_.contains(graph.get())) {
         // Once per function and value: the next use of the value fails the same way.
         if (!lateCaptures_.insert({graph.get(), origin}).second) {
             throw BuildAbortException();
@@ -140,13 +139,10 @@ node_handle_t Builder::captureInto(
     }
 
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);
-    // A `var` is a cell a closure shares only in the shapes `decideCaptureByValue` names and
-    // exempts (a module-level `var`, a `var` parameter, the generator machine's step function and a
-    // decorated block); everywhere else the port is a value port: it carries the value the variable
-    // had where the capture is written, its type is that value's, and nothing that reads the port
-    // can write the variable (design principles 3.5, 197).
-    const bool byValue = captureByValue(graph, origin);
-    Type *portType     = byValue ? valueTypeOf(nodeTypeOf(origin)) : nodeTypeOf(origin);
+    // A capture is a value port: it carries the value the name had where the capture is written,
+    // its type is that value's, and nothing that reads the port can write the name (design
+    // principles 3.5, 197).
+    Type *portType = valueTypeOf(nodeTypeOf(origin));
     node_handle_t port = graph->addPortNode(portType != nullptr ? portType : nodeTypeOf(origin), shown, false);
     graph->edit().removeNormPort(nodeIdOf(port));
     if (graph->parameterized()) {
@@ -163,14 +159,11 @@ node_handle_t Builder::captureInto(
     // capture would make is not that path's one read. It is refused here, at the one place a
     // capture is made, and not by the pass that counts reads: inside the closure the capture port
     // and what it captured are one value, so counting edges would see one read where the program
-    // wrote two names. A cell is not the value -- `var` is a name that may be bound again and a
-    // capture is a capture of the value the name holds there (design principles 3.5), so the reads
-    // of the name are judged where they stand, and the standard library's `tee` hands its source on
-    // that way to key its report. What the rule refuses is the read the capture would make, so what the
+    // wrote two names. What the rule refuses is the read the capture would make, so what the
     // closure makes of the port is settled with the pass, once its body is built: a closure that
-    // only hands the value on -- into a cell, into a report, into the captures of a call -- reads
-    // nothing, and the standard library's `tee` holds its source that way to key its report.
-    if (!isVar && camel::compile::gir::streamReadOnce(nodeTypeOf(origin))) {
+    // only hands the value on -- into a report, into the captures of a call -- reads nothing, and
+    // the standard library's `tee` holds its source that way to key its report.
+    if (camel::compile::gir::streamReadOnce(nodeTypeOf(origin))) {
         StreamViolation violation;
         violation.kind   = StreamViolation::Kind::Captured;
         violation.graph  = graph.get();
@@ -179,21 +172,6 @@ node_handle_t Builder::captureInto(
         Type *valueType  = valueTypeOf(nodeTypeOf(origin));
         violation.what   = valueType != nullptr ? valueType->toString() : std::string("a stream");
         streamViolations_.push_back(std::move(violation));
-    }
-    if (isVar && !byValue) {
-        // A cell the closure shares: the port is the variable, reads of it are `:var/get`, and the
-        // cell has to be kept because a body reads it as a cell.
-        variables_.insert(port);
-        captures_[graph.get()].variables.push_back(origin);
-        escapingVariables_.insert(origin);
-    } else if (isVar) {
-        // A value port names the variable of the capturing graph's scope without making it one:
-        // a read of it reads a value (`variables_` is what makes `:var/get` of a name), and the
-        // cell keeps no share in it, so no unit is kept for a body that only reads.
-        captures_[graph.get()].variables.push_back(origin);
-        // Where the cell is, so that the graph that declares it drops the unit nobody reads any
-        // more (dropCarriedVariableUnits).
-        valueCapturedCells_.insert(origin);
     }
     if (namedVar && !compilerMadeClosure(graph->name()) && !decoratedBlockGraph(graph)) {
         // Design principles 3.5 (198): from the making of this closure to its last use the name may
@@ -226,87 +204,6 @@ node_handle_t Builder::captureInto(
     return port;
 }
 
-bool Builder::captureByValue(const compile_graph_ptr_t &graph, node_handle_t origin) {
-    if (!isVariable(origin)) {
-        return false;
-    }
-    // A graph whose write has to land in the cell (`decideCaptureByValue`) records its answer
-    // before the cache is read: a cell one such graph captures is a cell for every graph that
-    // captures it, and an earlier "value" from a program closure must not hand the generator's step
-    // function a value where it writes. This is the direction that keeps the cell.
-    if (compilerMadeClosure(graph->name()) || decoratedBlockGraph(graph)) {
-        captureByValueOf_[origin] = false;
-        return false;
-    }
-    // One answer per cell: every capture of it has to agree (see `captureByValueOf_`).
-    if (const auto decided = captureByValueOf_.find(origin); decided != captureByValueOf_.end()) {
-        return decided->second;
-    }
-    const bool byValue        = decideCaptureByValue(graph, origin);
-    captureByValueOf_[origin] = byValue;
-    return byValue;
-}
-
-bool Builder::decideCaptureByValue(const compile_graph_ptr_t &graph, node_handle_t origin) const {
-    // A closure written where it stands captures a cell of the body it stands in by value (design
-    // principles 3.5, 197): a lambda and a function declared inside a body alike. A value of the
-    // top level of a module is captured by value only where the function itself is used as a value:
-    // `uses var` and `pure` are judged on the resources a body reaches, a module `var` a body reads
-    // is one of them, so a capture of such a value keeps the cell.
-    const bool localCell = topLevelValues_.find(origin) == topLevelValues_.end();
-    if (!localCell && !valuePortGraphs_.contains(graph.get()) &&
-        !programMakesValueOf(graph->name())) {
-        return false;
-    }
-    // A `var` parameter is a cell a caller handed in: it is the caller's, and the callee's writes
-    // go through to it. Only a cell the program declared itself is a candidate.
-    if (nodeKindOf(origin) != camel::runtime::GCNodeKind::Oper) {
-        return false;
-    }
-    // The name the graph knows the value by: what the writer sets below are looked up with.
-    const auto known = originNames_.find(origin);
-    const std::string name =
-        known != originNames_.end() ? known->second : captureNameOf(origin, std::string{});
-    if (name.empty()) {
-        return false;
-    }
-    // A module-level `var` keeps its cell where some function of the program writes it: `uses var`
-    // and `pure` are judged on the resources a body reaches, and a function the program made a
-    // value of still reaches the module cell it reads, so the account rides on the cell
-    // (`test/cases/linear/toplevel_var/err_pure_parameter.cml`: `run(bump)` asks whether `bump`
-    // uses `cnt`). A cell the body declared itself does not consult this set: the set
-    // matches by NAME, and a write another function makes of a same-named variable cannot reach a
-    // local cell, so consulting it there refused a capture the rule allows.
-    if (!localCell && programWrites(name)) {
-        return false;
-    }
-    // A name the program hands to a call is NOT a reason to keep the cell. A `var` parameter is
-    // "passed in by value, passed back by value" (design principles 3.5, 192): the callee writes
-    // its own name, and the write-back is an assignment written at the call. Where a closure is
-    // written AT the argument position of that very call, the closure's last use IS that call and
-    // the write-back counts after it, so 3.5 (198) has no stretch to report and the program is
-    // legal. `test/cases/linear/byref/var_param_reference.cml`'s `write_then_read` is that shape:
-    // `var w = 0; write_then_read(w, (): int => w)` prints 0, because the closure captured the
-    // value `w` had when it was made and `w = 7` in the callee only changes the callee's own name
-    // until the call returns. 0 is the semantics, not a wrong value, so a name handed to a call
-    // does not keep its cell on that account.
-
-    // The cell is kept where the rule above is not the one that governs the write. Design
-    // principles 3.5 (197) makes a name a closure mentions unassignable, and the write a closure
-    // makes of it is refused by `requireCapturedNameWritable` -- except in two shapes, which that
-    // function names and exempts for the same reason: the generator machine's own step function,
-    // which writes the cells of the body it was cut from between two `yield`s (visitGeneratorBody),
-    // and a decorated block, whose write is the block's own. In both, the write has to land in the
-    // cell the closures around it share, so the capture stays a capture of the cell.
-    if (compilerMadeClosure(graph->name()) || decoratedBlockGraph(graph)) {
-        return false;
-    }
-    // Where neither shape holds, the cell's value cannot change after the capture -- a write of
-    // the name is now refused, in the closure and in the body around it alike (3.5, 197 and 198) --
-    // and the capture is the value the name holds there.
-    return true;
-}
-
 void Builder::noteMachinePortOrigin(node_handle_t port, node_handle_t origin) {
     GUARD(port != nullptr && origin != nullptr, "A port stands for a value.");
     machinePortOrigin_[port] = origin;
@@ -314,19 +211,6 @@ void Builder::noteMachinePortOrigin(node_handle_t port, node_handle_t origin) {
 
 node_handle_t Builder::captureValueOf(const CapturedValue &captured) {
     const node_handle_t here = captureInto(currGraph_, captured.origin, captured.name);
-    if (isVariable(captured.port)) {
-        // A cell the closure shares: what it is worth as of this call is the value its nearest write
-        // gave it, so a cell written before the call and again after it hands the first write on.
-        const node_handle_t version = valueVersionOf(here);
-        return version != nullptr ? version : here;
-    }
-    if (here != nullptr && isVariable(here)) {
-        // A capture of a value is handed the value the variable holds where the call stands, never
-        // the cell (design principles 3.5, 197). The read is the node the call takes as its input:
-        // it is a reader of the cell like any other, so the fold at the end of the body hands it the
-        // value the write wrote (collapseNonEscapingVariableReads) and the call is handed that value.
-        return readVariable(here);
-    }
     return here;
 }
 

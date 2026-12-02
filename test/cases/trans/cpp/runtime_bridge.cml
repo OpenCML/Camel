@@ -1,6 +1,13 @@
-/// std::cpp has no standalone translation of a string operator: the program links the runtime.
-import str
+/**
+ * The one program a bridged translation is pinned on: `zen()` of the `this` module has no
+ * standalone translation, and it is meant to have none -- the text it returns is a value the
+ * bridge carries, so the operator is what the two operators the writer leaves to the runtime
+ * (`this:zen` and `test_support:rendezvous`) are pinned through. The translation succeeds (exit
+ * 0); what the case is read for is the warning and the link line, not its output.
+ */
+
+import { zen } from this
 
 func main() sync {
-    println(str::to_upper('a'))
+    println(len(zen()))
 }

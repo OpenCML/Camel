@@ -1,0 +1,12 @@
+/** Two reads of the one field of a struct that holds a reference: the same accounting as the tuple. */
+
+import state
+type Holder = { cell: state::Ref<int>, tag: int }
+func main() sync {
+    let r = state::ref(5)
+    let h: Holder = { cell: r, tag: 2 }
+    let a = h.cell
+    let b = h.cell
+    println(state::get(a))
+    println(state::get(b))
+}

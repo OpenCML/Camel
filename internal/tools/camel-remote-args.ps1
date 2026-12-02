@@ -24,9 +24,21 @@
 # Every element split on commas, trimmed, empties dropped. `$null` and `$empty` both give an empty
 # array, so a caller cannot tell "given nothing" from "given nothing that names anything" -- which is
 # what the caller's own bound-parameter test is for.
+#
+# `pwsh -File script.ps1 -Plan 'a','b'` hands the script one string, quotes included: the shell that
+# would have removed them is not there, so the value arrives as `a','b` and splitting on the comma
+# leaves one quote on each element -- `a'` and `'b`, neither a matched pair. Every element then names
+# nothing, and the run refuses both: a caller who listed two real directories is told both are
+# missing. A path or a glob does not begin or end with a quote, so the quote characters are not part
+# of what an element names and are trimmed from its ends here, which is the last place that still
+# knows these came from one command-line word.
 function Split-CamelArgList {
     param([string[]]$Values = @())
-    @($Values | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $quoteChars = [char[]]@("'", '"')
+    @($Values |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim().Trim($quoteChars).Trim() } |
+        Where-Object { $_ })
 }
 
 # `--only '<glob>'` per element, for `check.py snapshot --update`. The globs are single-quoted because
@@ -161,23 +173,60 @@ function Get-CamelEnvAssignments {
     return @{ Text = $text; Problem = '' }
 }
 
-# The base a `-AsMerge` run reads against: the merge base of the branch's HEAD and the integration
-# tip, which must be that tip itself. A branch not rebased on the current tip reads a tree the merge
-# would not have, so its reading cannot stand for the merge's: it is refused here, before anything is
-# sent to the host (which holds the branch's commits, not a tip the branch does not contain).
-# Returns `@{ Base = <commit>; Problem = '' }`, or an empty Base and the reason.
+# The tree a `-AsMerge` run reads: the branch's tip when the integration tip is already under it, and
+# otherwise a merge of that branch onto that tip, made here as a commit and read on the host.
+#
+# `-AsMerge` means "read on the tree the merge would have". The tip moves every few minutes and a mirror
+# is always a step behind, so "the branch must already contain the tip" cannot be met for long and is not
+# required: the merge is made by this function, on the tip as it stands when the run starts, and only a
+# conflict or a branch left more than a day behind refuses. The merge is made in the object database, not
+# in the checkout -- `merge-tree --write-tree` gives the tree the merge would have, `commit-tree` makes
+# it a merge commit with the tip as first parent and the branch as second -- so the checkout is never
+# moved and nothing has to be reset afterwards.
+#
+# Returns `@{ Base; Merge; Reading; Problem }`: `Base` is the tip the reading is measured against,
+# `Merge` the commit the reading is taken on ('' when the branch already has the tip), `Reading` the one
+# phrase a transcript can show for which tree was read, and `Problem` the sentence that refuses.
 function Get-CamelAsMergeBase {
     param([string]$Path, [string]$Ref)
     $tip = (@(git -C $Path rev-parse --verify --quiet "$Ref^{commit}" 2>$null) | Select-Object -First 1)
     if (-not $tip) {
-        return @{ Base = ''; Problem = "-AsMerge: cannot read $Ref here; fetch it, then rebase onto it. What a merge would read is unknown, so nothing is selected." }
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: cannot read $Ref here; fetch it. What a merge would read is unknown, so nothing is selected." }
     }
-    $mergeBase = (@(git -C $Path merge-base HEAD $tip 2>$null) | Select-Object -First 1)
-    if ($mergeBase -ne $tip) {
-        $shown = if ($mergeBase) { $mergeBase.Substring(0, 12) } else { 'none' }
-        return @{ Base = ''; Problem = "-AsMerge: rebase onto the current integration tip first (base $shown, tip $($tip.Substring(0, 12))). A branch that is not on the tip reads a tree the merge would not have." }
+    $head = (@(git -C $Path rev-parse HEAD 2>$null) | Select-Object -First 1)
+    if (-not $head) {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = '-AsMerge: HEAD does not resolve to a commit here, so there is no branch side of the merge to read.' }
     }
-    return @{ Base = $tip; Problem = '' }
+    git -C $Path merge-base --is-ancestor $tip $head 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        return @{ Base = $tip; Merge = ''; Reading = "the branch tip $($head.Substring(0, 12)) (it already contains $($tip.Substring(0, 12)))"; Problem = '' }
+    }
+    $tipTime = [long](@(git -C $Path log -1 --format=%ct $tip 2>$null) | Select-Object -First 1)
+    $headTime = [long](@(git -C $Path log -1 --format=%ct $head 2>$null) | Select-Object -First 1)
+    if ($tipTime -gt 0 -and $headTime -gt 0 -and ($tipTime - $headTime) -gt 86400) {
+        $behind = [math]::Floor(($tipTime - $headTime) / 86400)
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the branch tip $($head.Substring(0, 12)) is $behind day(s) older than the tip $($tip.Substring(0, 12)); rebase onto the current tip and read again. A merge of a branch that far behind reads a tree nobody would land." }
+    }
+    $merged = @(git -C $Path merge-tree --write-tree --name-only $tip $head 2>&1)
+    $tree = if ($merged.Count -gt 0) { "$($merged[0])".Trim() } else { '' }
+    if ($LASTEXITCODE -ne 0) {
+        $conflicts = @()
+        for ($k = 1; $k -lt $merged.Count; $k += 1) {
+            $line = "$($merged[$k])".Trim()
+            if ($line -eq '') { break }
+            $conflicts += $line
+        }
+        $named = if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { 'none named' }
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the branch does not merge onto the tip $($tip.Substring(0, 12)); the conflicted path(s): $named. Resolve them, then read again." }
+    }
+    if ($tree -notmatch '^[0-9a-f]{40}$') {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: git merge-tree named no tree for the merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)), so what the merge would read is unknown." }
+    }
+    $merge = (@(git -C $Path commit-tree $tree -p $tip -p $head -m "Merge $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)): the tree a -AsMerge reading is taken on" 2>$null) | Select-Object -First 1)
+    if (-not $merge) {
+        return @{ Base = ''; Merge = ''; Reading = ''; Problem = "-AsMerge: the merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12)) could not be written, so what it would read is unknown." }
+    }
+    return @{ Base = $tip; Merge = "$merge".Trim(); Reading = "merge of $($head.Substring(0, 12)) onto $($tip.Substring(0, 12))"; Problem = '' }
 }
 
 # The base a `-Changed` run (and the change-scoped checks of a plan run) measure against.
@@ -212,6 +261,32 @@ function Get-CamelChangedBase {
     return @{ Ref = ''; Problem = '' }
 }
 
+# A run that ends with nothing built has no reading to show, and `state=read` in its summary said
+# otherwise: `read` is the state of a run that got its readings, and a run whose plan never started
+# because nothing was built must not borrow the word. The three ways "nothing was built" differ in what
+# a caller does next, so the state names which one it was:
+#
+#   build-failed        the build ran and failed -- the exit code is the build's, the plan never ran;
+#   build-cancelled     a build was running or waiting and the run was ended before it finished;
+#   build-not-requested -NoBuild asked for no build, and there was no earlier build of this tree to read;
+#   build-not-made      nothing built by this run, and none of the above said why.
+#
+# Answers `@{ State; Sentence }`: the state goes where `state=read` used to, and the sentence says the
+# same thing in words, because a state word alone is what misled two lanes in one night.
+function Get-CamelNotBuiltState {
+    param([switch]$BuildFailed, [int]$BuildExit = -1, [switch]$Cancelled, [switch]$NotRequested)
+    if ($BuildFailed) {
+        $why = if ($BuildExit -ge 0) { "exit $BuildExit" } else { 'no exit code read' }
+        return @{ State = 'build-failed'; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
+    }
+    if ($Cancelled) {
+        return @{ State = 'build-cancelled'; Sentence = 'state=build-cancelled: a build was running or waiting and this run ended before it finished, so no plan ran and nothing here is a reading' }
+    }
+    if ($NotRequested) {
+        return @{ State = 'build-not-requested'; Sentence = 'state=build-not-requested: -NoBuild asked for no build and this tree has no build to read, so no plan ran and nothing here is a reading' }
+    }
+    return @{ State = 'build-not-made'; Sentence = 'state=build-not-made: this run built nothing, so no plan ran and nothing here is a reading' }
+}
 # The layer a `-AsMerge` run reads: the merge selection's own, asked of the file that owns it
 # (`scripts/lib/merge-selection.mjs`, `MERGE_TIER`) rather than written here a second time. A copy of
 # the layer in this script would be a second authority for it, and a merge reading is exactly the
@@ -232,6 +307,113 @@ function Get-CamelAsMergeLayer {
 function Get-CamelLayerKey {
     param([string]$Tier)
     (@($Tier -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique) -join ',')
+}
+
+# What the selector said about a merge's selection: `@{ Empty = <bool>; Why = <sentence> }`.
+#
+# The selector (`scripts/test.js --changed --list`) has two ways to say "nothing is selected": it lists
+# no plan, or it refuses with `the selection is empty` and exit 2 -- the second is what it does when no
+# rule in `test/plan-selection.json` matches the change, and it is deliberate (an empty selection must
+# not become a plan expansion). Both mean the same thing to a merge reading: nothing would start, and a
+# run that starts nothing prints no `[SUMMARY]`, which is not a reading of the branch. `Empty` is true
+# for both, `Why` says which of the two it was, and anything else it said (an unreadable base, a broken
+# rule file) is not an empty selection: the host's own refusal stands and `Empty` is false.
+#
+# `-ChangedFiles` only fills the sentence in; the decision never rests on it.
+function Get-CamelSelectionVerdict {
+    param(
+        [bool]$ExitOk = $false,
+        [AllowEmptyString()][string]$Text = '',
+        [int]$ChangedFiles = 0
+    )
+    if ($ExitOk) {
+        # The listing's own shape: `[INFO]` lines say how the answer was reached, `(no plan ...)` is
+        # the empty answer spelled out, and every other line is a plan path.
+        $plans = @("$Text" -split "`n" |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('[') -and -not $_.StartsWith('(no plan') })
+        if ($plans.Count -gt 0) { return @{ Empty = $false; Why = '' } }
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) name no plan in test/plan-selection.json -- --changed selects nothing from them"
+        }
+    }
+    if ("$Text" -match 'the selection is empty') {
+        return @{
+            Empty = $true
+            Why   = "the $ChangedFiles changed file(s) match no rule in test/plan-selection.json -- the selector refuses an empty selection rather than widening it, so nothing would have started"
+        }
+    }
+    return @{ Empty = $false; Why = '' }
+}
+
+# Whether the reading left the checkout changed: `@{ Changed = <bool>; Why = <sentence> }`.
+#
+# `-AsMerge` merges in the object database (`Get-CamelAsMergeBase`) and pushes that commit; nothing is
+# checked out, so the checkout it was given must come back with the same HEAD and the same contents.
+# That is checked rather than assumed, because the failure it guards against is silent and devastating
+# for whoever works in that tree: an index holding one tree and files holding another is `git status`
+# full of changes the lane never made (the shape a mixed reset leaves), and a lane that cannot tell its
+# own work from a reading's has lost the one thing the tool must never cost it. The tree is refused
+# unless clean before the merge, so anything that differs afterwards is the reading's, not the lane's.
+function Get-CamelCheckoutDrift {
+    param(
+        [string]$HeadBefore = '',
+        [string]$HeadAfter = '',
+        [string]$StatusBefore = '',
+        [string]$StatusAfter = '',
+        [bool]$MergeHeadLeft = $false
+    )
+    $short = {
+        param([string]$sha)
+        $text = "$sha".Trim()
+        if ($text.Length -gt 12) { $text.Substring(0, 12) } else { $text }
+    }
+    $moved = @($StatusAfter -split "`n" | Where-Object { $_.Trim() }).Count
+    $why = @(
+        if ("$HeadAfter".Trim() -ne "$HeadBefore".Trim()) { "HEAD moved from $(& $short $HeadBefore) to $(& $short $HeadAfter)" }
+        if ("$StatusAfter".Trim() -ne "$StatusBefore".Trim()) { "$moved path(s) differ from before the reading" }
+        if ($MergeHeadLeft) { 'MERGE_HEAD is set' }
+    ) -join '; '
+    return @{ Changed = [bool]$why; Why = $why }
+}
+
+# Put back what can be put back without touching a file, and say what was left alone.
+#
+# `@{ Repaired = <bool>; Why = <sentence> }`, where `Why` is what is still different afterwards (empty
+# when the repair worked). Only the index is ever moved here, and only when the tracked files on disk are
+# already identical to `-Head`: that is the shape a mixed reset leaves -- the index names one tree, the
+# files name another -- and `reset --mixed` repairs it while leaving every file where it is. A checkout
+# whose files have been *edited* is not repaired, by anything: the tree was clean before the reading, so
+# an edited file is somebody's work in progress (a person or an agent using this checkout while the run
+# was away on the host), and erasing it to make a transcript tidy is exactly the trade this tool must not
+# make. Untracked paths are left for the same reason. `MERGE_HEAD` is removed only in the safe case: with
+# the files intact it is a marker with no content behind it.
+function Restore-CamelCheckout {
+    param(
+        [string]$Path,
+        [string]$Head = '',
+        [string]$StatusBefore = ''
+    )
+    git -C $Path diff --quiet "$Head" -- 2>$null
+    $trackedClean = ($LASTEXITCODE -eq 0)
+    $untracked = @(git -C $Path ls-files --others --exclude-standard 2>$null | Where-Object { "$_".Trim() })
+    $repaired = $false
+    if ($trackedClean -and $untracked.Count -eq 0) {
+        @(git -C $Path reset --mixed "$Head" 2>&1) | Out-Null
+        $mergeHeadPath = "$(git -C $Path rev-parse --git-path MERGE_HEAD 2>$null)".Trim()
+        if ($mergeHeadPath) {
+            if (-not [System.IO.Path]::IsPathRooted($mergeHeadPath)) { $mergeHeadPath = Join-Path $Path $mergeHeadPath }
+            Remove-Item -LiteralPath $mergeHeadPath -Force -ErrorAction SilentlyContinue
+        }
+        $repaired = $true
+    }
+    $rest = Get-CamelCheckoutDrift -HeadBefore $Head `
+        -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+        -StatusBefore $StatusBefore `
+        -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+        -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+    return @{ Repaired = $repaired; Why = $rest.Why }
 }
 
 # The parameters `-AsMerge` cannot honour, as the one sentence that says so, or nothing when it can.
