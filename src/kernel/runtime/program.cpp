@@ -83,7 +83,45 @@ void Program::noteAll() {
     }
 }
 
+FreedGraphWatch::~FreedGraphWatch() {
+    if (manager_ != nullptr) {
+        manager_->unwatch(this);
+    }
+}
+
+void FreedGraphWatch::noteFreed(const GCGraph *graph) {
+    std::lock_guard lock(mutex_);
+    freed_.push_back(graph);
+    pending_.store(true, std::memory_order_release);
+}
+
+std::vector<const GCGraph *> FreedGraphWatch::take() {
+    std::lock_guard lock(mutex_);
+    return std::exchange(freed_, {});
+}
+
+void FreedGraphWatch::settled() {
+    std::lock_guard lock(mutex_);
+    pending_.store(!freed_.empty(), std::memory_order_release);
+}
+
+std::unique_ptr<FreedGraphWatch> GCGraphManager::watchFreedGraphs() {
+    std::lock_guard lock(mutex_);
+    std::unique_ptr<FreedGraphWatch> watch(new FreedGraphWatch(*this));
+    watches_.push_back(watch.get());
+    return watch;
+}
+
+void GCGraphManager::unwatch(FreedGraphWatch *watch) {
+    std::lock_guard lock(mutex_);
+    std::erase(watches_, watch);
+}
+
 void GCGraphManager::freeGraph(GCGraph *graph) {
+    // Every cache keyed by this graph's address is told before the memory can be handed on.
+    for (FreedGraphWatch *watch : watches_) {
+        watch->noteFreed(graph);
+    }
     // A graph-space block can be in the manager's books before it is a graph: an encoder binds
     // the memory a graph is built in, then builds it (graph_encode.cpp, a draft session), and a
     // run that ends while it builds -- the graph or the block space at its limit -- leaves the
@@ -570,6 +608,11 @@ void GCGraphManager::freeDead(
 
 GCGraphManager::~GCGraphManager() {
     std::lock_guard lock(mutex_);
+    // A watch that outlives the manager has no manager to leave.
+    for (FreedGraphWatch *watch : watches_) {
+        watch->manager_ = nullptr;
+    }
+    watches_.clear();
     gcRoots_.clear();
     for (auto *graph : graphs_) {
         freeGraph(graph);

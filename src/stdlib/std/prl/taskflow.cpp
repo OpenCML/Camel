@@ -577,6 +577,9 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
     if (graph == nullptr) {
         return true; // unknown callee
     }
+    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
+        dropFreedGraphs();
+    }
     {
         std::lock_guard lock(heavyMutex_);
         if (auto it = heavyGraphs_.find(graph); it != heavyGraphs_.end()) {
@@ -657,8 +660,34 @@ uint64_t TaskflowExecSchedPass::nextPlanEpoch() {
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
+void TaskflowExecSchedPass::dropFreedGraphs() {
+    // Under the plans' lock, so a thread that meets the notice while another drops what it names
+    // waits for the drop instead of reading a plan that is about to go.
+    std::unique_lock lock(plansMutex_);
+    const std::vector<const GCGraph *> freed = freedGraphs_->take();
+    if (!freed.empty()) {
+        for (const GCGraph *graph : freed) {
+            plans_.erase(const_cast<GCGraph *>(graph));
+        }
+        // The plans the threads remember are by address too: a new epoch puts them all aside.
+        planEpoch_ = nextPlanEpoch();
+        std::lock_guard heavy(heavyMutex_);
+        for (const GCGraph *graph : freed) {
+            heavyGraphs_.erase(const_cast<GCGraph *>(graph));
+        }
+        std::lock_guard linear(linearCacheMutex_);
+        for (const GCGraph *graph : freed) {
+            linearArmEntryCache_.erase(const_cast<GCGraph *>(graph));
+        }
+    }
+    freedGraphs_->settled();
+}
+
 TaskflowExecSchedPass::GraphPlan *TaskflowExecSchedPass::planFor(GCGraph *graph) {
     GUARD(graph != nullptr, "Taskflow plan lookup requires a runtime graph.");
+    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
+        dropFreedGraphs();
+    }
     // Every call looks the plan of its callee up. The plans a thread used last are remembered
     // per thread, so that the table and its lock, which all workers share, are only reached
     // the first time a thread meets a graph in a run.
@@ -690,7 +719,7 @@ TaskflowExecSchedPass::GraphPlan *TaskflowExecSchedPass::planFor(GCGraph *graph)
         (void)inserted;
         plan = it->second.get();
     }
-    cached = {planEpoch_, graph, plan};
+    cached = {planEpoch_.load(), graph, plan};
     return plan;
 }
 
@@ -1609,6 +1638,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         plans_.clear();
         planEpoch_ = nextPlanEpoch();
     }
+    freedGraphs_ = context_->watchFreedGraphs();
     linearArmEntryCache_.clear();
     const bool gcStats = options_.gcStats > 0;
     TaskflowGcGate::instance().resetStats();
@@ -3737,6 +3767,9 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
 gc_node_ref_t TaskflowExecSchedPass::branchArmEntryForLinear(
     GCGraph *graph, gc_node_ref_t brchRef, size_t armIndex,
     std::span<const gc_node_ref_t> topoNodes) {
+    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
+        dropFreedGraphs();
+    }
     // The entry is built under the lock: a worker that found it just inserted would otherwise
     // read an empty list. Entries are never removed or changed while a pass runs.
     std::lock_guard lock(linearCacheMutex_);

@@ -358,13 +358,18 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
-    // A graph is named by its identity and its revision, not by its address: the space hands the
-    // address of a graph that was freed to the next one it builds, and the answer remembered for
-    // the first is not the second's.
-    const CostKey key{graph->id(), graph->revision()};
+    if (freedGraphs_ == nullptr) {
+        freedGraphs_ = context_->watchFreedGraphs();
+    }
+    if (freedGraphs_->pending()) [[unlikely]] {
+        for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
+            costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+        }
+        freedGraphs_->settled();
+    }
     const auto known = costIsUnbounded_.find(graph);
-    if (known != costIsUnbounded_.end() && known->second.key == key) [[likely]] {
-        return known->second.unbounded;
+    if (known != costIsUnbounded_.end()) [[likely]] {
+        return known->second;
     }
     // Direct callees, walked out from `graph`: the cost of a call of it is what its argument
     // decides exactly when the walk comes back to it. The walk is bounded -- a program too large
@@ -407,7 +412,7 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
             // Not a graph the back end can place: nothing is claimed about its cost.
         }
     }
-    costIsUnbounded_.insert_or_assign(graph, CostAnswer{key, unbounded});
+    costIsUnbounded_.emplace(graph, unbounded);
     return unbounded;
 }
 
