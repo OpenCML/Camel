@@ -81,7 +81,6 @@ bool viewHasNode(const DraftNodeHeader *header) {
     }
     switch (header->kind) {
     case GCNodeKind::Join:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return false;
     default:
@@ -128,7 +127,6 @@ NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return NodeKind::Data;
     }
@@ -312,8 +310,8 @@ camel::core::sem::PermissionMask DraftGraphAdapter::effectivePermissionsOf(
 
 std::span<const NodeRef> DraftGraphAdapter::inputs(NodeRef ref, PortGroup group) const {
     const GraphDraft &draft = *graph_;
-    // A record at the place, not `contains` (see graph_view.h): a JOIN and a DREF hold one and
-    // answer their ports.
+    // A record at the place, not `contains` (see graph_view.h): a JOIN holds one and
+    // answers its ports.
     if (!holdsPlace(ref) || draft.header(sourceOf(ref)) == nullptr) {
         return {};
     }

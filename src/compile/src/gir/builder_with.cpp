@@ -142,7 +142,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
         if (genericDrefs_.contains(node)) {
             return true;
         }
-        if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+        if (node == nullptr || !isDrefNode(node)) {
             return false;
         }
         const auto &target = nodeGraphOf(node)->drefTarget(node);

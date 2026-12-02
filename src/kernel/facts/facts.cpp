@@ -1642,7 +1642,7 @@ Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &
 }
 
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
-    // A node the graph's own face does not have -- a JOIN, a DREF, a place that was removed -- is
+    // A node the graph's own face does not have -- a JOIN, a place that was removed -- is
     // not a node this fact can be asked about: the store rejects an anchor whose node the view does
     // not contain (`checkAnchors`), because "no such node" is a caller's mistake and not a fact.
     // The answer a placement decision gets is "not freely arrangeable", which is where a node a

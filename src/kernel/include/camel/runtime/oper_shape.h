@@ -113,8 +113,6 @@ inline std::string_view nodeKindName(camel::runtime::GCNodeKind kind) noexcept {
         return "OPER";
     case camel::runtime::GCNodeKind::Gate:
         return "GATE";
-    case camel::runtime::GCNodeKind::Dref:
-        return "DREF";
     case camel::runtime::GCNodeKind::Loop:
         return "LOOP";
     case camel::runtime::GCNodeKind::Each:
