@@ -2,6 +2,34 @@ title = "prl 执行 EACH：四种取法的并行语义，以及 prl 用例改写
 owner = "lane-kinds-oper"
 stage = "在办"
 since = "2026-12-02T10:45+08:00"
-branches = ["lane/prl-each-single-overhead", "lane/prl-each-exec", "lane/prl-each-dm-triage", "lane/prl-each-exec-2", "lane/each-body-void-diag", "lane/loop-without-state"]
-criteria = ["`each` 用例在 `nvm`/`fvm`/`prl` 上结果相同（带效应的按内容集合比）", "每轮框架开销（B7 ⓪，**排在 each 三件之首**，归执行侧）：单线程（`-t 1` 或顺序后端）上 EACH 不付任何并行代价——取任务、结果槽写回、barrier/join、上下文守卫在顺序执行时都不存在，EACH 的体与 `map` 内部循环同形、读写同一套槽；顺序后端里把 EACH 当并行结构再退化成一个线程的，就是那约 45 ns/轮的来源；目标 `each/map` ≤ 1.05×（两步走：先 `runEachInline` 到 1.20–1.25，再"体走 `map` 同一入口"到 1.05），每压一步给一次交错 A/B", "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）", "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）", "每轮框架开销（B7 ⓪，**排在 each 三件之首**，归执行侧）：单线程（`-t 1` 或顺序后端）上 EACH 不付任何并行代价——取任务、结果槽写回、barrier/join、上下文守卫在顺序执行时都不存在，EACH 的体与 `map` 内部循环同形、读写同一套槽；顺序后端里把 EACH 当并行结构再退化成一个线程的，就是那约 45 ns/轮的来源；目标 `each/map` ≤ 1.05×（两步走：先 `runEachInline` 到 1.20–1.25，再"体走 `map` 同一入口"到 1.05），每压一步给一次交错 A/B", "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）", "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）", "`prl -t 8` 下 `cpu/wall` 明显大于 1", "`find`/`race` 的早停有读数：**开始的轮数少于总轮数**（要有计数来源，不只看时长）", "四种取法：`collect`/`keep` 结果按下标排好；`first` 下标 i 命中后更大下标的轮不再开始、结果与按序找相同；`fastest` 一轮成功就停、都出错报下标最小的错误；被放弃的纯计算轮直接丢弃", "带效应的轮这一步**一律跑完、丢结果**（'可取消'尚未设计，不自己加取消）", "用例改写：`benchmarks/parallel/cases/` 与 `test/cases/para/` 里用 `map`/`unordered_foreach`/`:mark/*_arr` 表达并行的改成 `each`/`find`/`race` 写法；每个程序改写前后同窗各量一次，**改写后默认 `std::prl` 的加速不得低于改写前**，结果逐值一致", "守卫与 W4 配方随之改用新写法", "删掉 `unordered_foreach` 与 `:mark/*_arr`，连同 `prelude`/`para`/`prl` 执行器里的支持代码（与设计稿一起删）", "库函数 `find`/`any`/`all` 改用 `find for` 写、补 `first_of`（race）；列表推导式改成 `each` 的糖（各轮访问不冲突降成 EACH，否则降成按下标收集的 LOOP）", "execution-path（B7 ③，**冻结前做、排在编译侧之后**）：带写的 each 按资源修饰词判轮间冲突（编译侧归决策者），prl 上 EACH 的轮真正并发跑——今天 exec_plan.cpp:295-300 与 LOOP 同走顺序的 ExecLoop，taskflow.cpp 只对 mark/unordered_*_arr 扇出；改完要读数证明带效应 each 的轮确实并发（同一计数器丢写的用例 + GIR 扇出证据）；验收原文见 fsh-dev 的 internal/plans/2026-12-04-freeze-acceptance.cn.md 第一节第 3 条", "two-spellings（B7 ④，待 ①-③ 落地且 each 覆盖其用法后）：按 D-1201-087 删 unordered_foreach、unordered_reduce 与 :mark/*_arr，用例改写成 each/find/race；删前先列哪些用例依赖它、改写成什么，逐条给改写前后读数", "order-reading（B7 附）：有写的轮降成顺序 LOOP 之后只剩真正冲突（普通资源上的写）；顺序执行合法但不得静默——profile 构建要给一行这处 each 因轮间写冲突顺序执行的读数"]
-links = ["`docs/design/repetition`", "`internal/reports/2026-12-01-prl-window-readings.cn.md`"]
+branches = [
+  "lane/prl-each-single-overhead",
+  "lane/prl-each-exec",
+  "lane/prl-each-dm-triage",
+  "lane/prl-each-exec-2",
+  "lane/each-body-void-diag",
+  "lane/loop-without-state",
+]
+criteria = [
+  "每轮框架开销（B7 ⓪，排在 each 三件之首，归执行侧）：单线程（`-t 1` 或顺序后端）上 EACH 不付任何并行代价——取任务、结果槽写回、barrier/join、上下文守卫在顺序执行时都不存在，EACH 的体与 `map` 内部循环同形、读写同一套槽；顺序后端里把 EACH 当并行结构再退化成一个线程的，就是那约 45 ns/轮的来源；目标 `each/map` ≤ 1.05×（两步走：先 `runEachInline` 到 1.20–1.25，再让体走 `map` 同一入口到 1.05），每压一步给一次交错 A/B",
+  "`each` 用例在 `nvm`/`fvm`/`prl` 上结果相同（带效应的按内容集合比）",
+  "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）",
+  "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）",
+  "Ref 归还按边定（B7 ①，决策者子代理在做、冻结前完成）",
+  "each 单线程调用体对 `map` ≤ 1.05×（B7 ②，冻结前；之后推导式只降成 EACH，切默认与删旧路由由决策者子代理接）",
+  "`prl -t 8` 下 `cpu/wall` 明显大于 1",
+  "`find`/`race` 的早停有读数：**开始的轮数少于总轮数**（要有计数来源，不只看时长）",
+  "四种取法：`collect`/`keep` 结果按下标排好；`first` 下标 i 命中后更大下标的轮不再开始、结果与按序找相同；`fastest` 一轮成功就停、都出错报下标最小的错误；被放弃的纯计算轮直接丢弃",
+  "带效应的轮这一步**一律跑完、丢结果**（'可取消'尚未设计，不自己加取消）",
+  "用例改写：`benchmarks/parallel/cases/` 与 `test/cases/para/` 里用 `map`/`unordered_foreach`/`:mark/*_arr` 表达并行的改成 `each`/`find`/`race` 写法；每个程序改写前后同窗各量一次，**改写后默认 `std::prl` 的加速不得低于改写前**，结果逐值一致",
+  "守卫与 W4 配方随之改用新写法",
+  "删掉 `unordered_foreach` 与 `:mark/*_arr`，连同 `prelude`/`para`/`prl` 执行器里的支持代码（与设计稿一起删）",
+  "库函数 `find`/`any`/`all` 改用 `find for` 写、补 `first_of`（race）；列表推导式改成 `each` 的糖（各轮访问不冲突降成 EACH，否则降成按下标收集的 LOOP）",
+  "execution-path（B7 ③，**冻结前做、排在编译侧之后**）：带写的 each 按资源修饰词判轮间冲突（编译侧归决策者），prl 上 EACH 的轮真正并发跑——今天 exec_plan.cpp:295-300 与 LOOP 同走顺序的 ExecLoop，taskflow.cpp 只对 mark/unordered_*_arr 扇出；改完要读数证明带效应 each 的轮确实并发（同一计数器丢写的用例 + GIR 扇出证据）；验收原文见 fsh-dev 的 internal/plans/2026-12-04-freeze-acceptance.cn.md 第一节第 3 条",
+  "two-spellings（B7 ④，待 ①-③ 落地且 each 覆盖其用法后）：按 D-1201-087 删 unordered_foreach、unordered_reduce 与 :mark/*_arr，用例改写成 each/find/race；删前先列哪些用例依赖它、改写成什么，逐条给改写前后读数",
+  "order-reading（B7 附）：有写的轮降成顺序 LOOP 之后只剩真正冲突（普通资源上的写）；顺序执行合法但不得静默——profile 构建要给一行这处 each 因轮间写冲突顺序执行的读数",
+]
+links = [
+  "`docs/design/repetition`",
+  "`internal/reports/2026-12-01-prl-window-readings.cn.md`",
+]
