@@ -17,7 +17,7 @@
 
 [[tests]]
 name = "arrangeable_families.loops_and_branches"
-desc = "The whole table at once, on the program that carries every family: 210 nodes, and the eight family rows that cover them. `brch` 11 with 5 kept is the branch whose arm carries an exit GATE -- the branch is then a statement on the chain its arm runs on, and a pass that moved it would move the order it holds (3.4). `loop` 11 with 7 free is the other side of the same principle: a bounded `for` over a body that cannot fault and reaches nothing is known to end, so 3.4 tells nothing a pass may not move about, while the 4 kept ones carry their order inside them. `oper_may_fault` 17 kept and `oper_no_record` 1 free are the operator record read for what it states: a division may fault where it is written, and a FILL names no operator, so the fact answers it by the operation the node performs. `value` 132, `oper` 20, `call` 17 and `gate` 1 are the four other families, and the rows add up to the total. The draft answers the same 210 nodes the same way, so this is a reading of the model and not of one representation of it."
+desc = "The whole table at once, on the program that carries every family: 210 nodes, and the seven family rows that cover them. `brch` 11 with 5 kept is the branch whose arm carries an exit GATE -- the branch is then a statement on the chain its arm runs on, and a pass that moved it would move the order it holds (3.4). `loop` 11 with 7 free is the other side of the same principle: a bounded `for` over a body that cannot fault and reaches nothing is known to end, so 3.4 tells nothing a pass may not move about, while the 4 kept ones carry their order inside them. `oper_may_fault` 17 kept is the operator record read for what it states: a division may fault where it is written. `value` 132, `oper` 21, `call` 17 and `gate` 1 are the other families, and the rows add up to the total. The draft answers the same 210 nodes the same way, so this is a reading of the model and not of one representation of it."
 kind = "behavior"
 case = "../../../cases/loops/arm_loops.cml"
 args = ["${case}", "test::facts_compare"]
@@ -35,9 +35,8 @@ const num = (t, n) => { const m = t.match(new RegExp(n + '=([0-9]+)')); assert(m
 // family: [nodes, free, kept]
 const want = {
     value: [132, 132, 0],
-    oper: [20, 20, 0],
+    oper: [21, 21, 0],
     oper_may_fault: [17, 0, 17],
-    oper_no_record: [1, 1, 0],
     call: [17, 0, 17],
     brch: [11, 6, 5],
     loop: [11, 7, 4],

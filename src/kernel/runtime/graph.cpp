@@ -22,6 +22,7 @@
 #include "camel/runtime/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/region_roots.h"
 #include "graph/draft_view.h"
 #include "graph/gc_graph_view.h"
@@ -76,13 +77,10 @@ const camel::core::type::FunctionType *GCOperBody::chosenSignature() const {
     return static_cast<const camel::core::type::FunctionType *>(type);
 }
 
-/// Which of the four operations a node of a draft performs, whichever way it is spelled
-/// (`camel/runtime/oper_shape.h`): the kind half (`shapeOfKind`) answers for a node kind, and only
-/// `Construction` and `Access` have one -- a conversion and a copy are calls of `:op/cast` and
-/// `:op/copy` now, and their shape is the operator's own record. Every question about a draft node
-/// whose answer depends on the operation -- is it freely arrangeable, may it fault, does it take an
-/// order edge, is it a chain statement -- asks this, so the two spellings cannot be answered two
-/// ways.
+/// Which of the four operations a node of a draft performs (`camel/runtime/oper_shape.h`): the
+/// shape its operator's record states, None for a node that is not an operator call. Every question
+/// about a draft node whose answer depends on the operation -- is it freely arrangeable, may it
+/// fault, does it take an order edge, is it a chain statement -- asks this.
 ///
 /// It is declared in `camel/runtime/draft.h`, because the view a fact reads a draft through answers
 /// `GraphView::shapeOf` with it, and it is defined here where the rest of the draft's questions
@@ -93,7 +91,7 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
         return camel::ops::OperShape::None;
     }
     if (header->kind != GCNodeKind::Oper) {
-        return camel::runtime::shapeOfKind(header->kind);
+        return camel::ops::OperShape::None;
     }
     const std::span<const std::byte> payload = draft.payloadOf(id);
     const camel::core::OperId oper =
@@ -152,17 +150,8 @@ bool shapesAreFixed(const camel::core::type::Type *type) {
 bool nodeMayFault(
     GCNodeKind kind, camel::core::OperId oper, const camel::core::type::Type *castTarget,
     const camel::core::type::Type *castSource, bool fixedShapes) {
-    // The four operators the front end still builds as nodes of their own -- a conversion, a
-    // copy, a construction, an access -- are asked by their shape, not by their kind: that is the
-    // one seam for them (`camel/runtime/oper_shape.h`), and what each of
-    // them can fail is a property of the operator, not of the record it is stored in today.
-    //
     // Design principles 3.9 makes "may fault" one item of the operator record, stated by `panic`,
-    // and the answer below is that item for every node that names an operator. A conversion, a
-    // construction and an access are not operators at all yet: each takes a compile-time parameter
-    // a record keyed by URI cannot carry (`src/stdlib/std/builtin/modules/globals.cpp`),
-    // so they carry `kNoOper` and have no record to ask; this shape answer is theirs until the
-    // front end builds them as ordinary OPER nodes.
+    // and the answer below is that item for every node that names an operator.
     // A conversion, an entering and a refinement are asked by their **shape**: the compiler builds
     // them as calls of `:op/cast`, `:op/enter` and `:op/refine_extent`, and the shape the record
     // states is the one the deleted node kinds stood for. Their answers differ, so they are written
@@ -182,30 +171,12 @@ bool nodeMayFault(
         }
     }
 
-    switch (camel::runtime::shapeOfKind(kind)) {
-    case camel::ops::OperShape::Conversion:
-        return castMayFault(castTarget, castSource);
-    case camel::ops::OperShape::Entering:
-    case camel::ops::OperShape::Refining:
-        // Unreachable, and the two are not one answer: `shapeOfKind` names no kind for either --
-        // both are OPER nodes, answered above, and it answers `None` for every kind but `Fill` and
-        // `Accs`. The labels are here only because the switch names every shape; `false` is the
-        // entering's answer, while a refinement's is the record's `panic`, which is what the OPER
-        // branch above falls through to and not what this line would say.
-        return false;
-    case camel::ops::OperShape::Clone:
-    case camel::ops::OperShape::Construction:
-    case camel::ops::OperShape::Access: // reads a field of a value whose type has it
-        return false;
-    case camel::ops::OperShape::None:
-        break;
-    }
-
     switch (kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
     case GCNodeKind::Brch:
     case GCNodeKind::Join:
+    case GCNodeKind::Bind:
         return false;
     case GCNodeKind::Oper: {
         // The operator's own answer, from its record: `panic` is the one statement of it
@@ -235,11 +206,6 @@ namespace graph {
 bool is_chain_statement(
     GCNodeKind kind, camel::core::OperId oper, const camel::core::type::Type *castTarget,
     const camel::core::type::Type *castSource, bool standsForRegion) {
-    if (camel::runtime::shapeOfKind(kind) == camel::ops::OperShape::Conversion) {
-        // A conversion is a statement exactly when running it can fail: a value check the model
-        // cannot move is one the chain has to reach (design principles 3.4, 3.9).
-        return nodeMayFault(kind, camel::core::kNoOper, castTarget, castSource);
-    }
     switch (kind) {
     case GCNodeKind::Call:
     case GCNodeKind::Func:
@@ -317,16 +283,6 @@ bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref) {
         }
         return is_chain_statement(node->kind, oper, nullptr, nullptr, standsForRegion);
     }
-    if (camel::runtime::shapeOfKind(node->kind) == camel::ops::OperShape::Conversion) {
-        const auto inputs    = graph.normInputsOf(ref);
-        const GCNode *source = inputs.size() == 1 ? graph.node(inputs[0]) : nullptr;
-        return is_chain_statement(
-            node->kind,
-            camel::core::kNoOper,
-            node->dataType(),
-            source != nullptr ? source->dataType() : nullptr,
-            standsForRegion);
-    }
     switch (node->kind) {
     case GCNodeKind::Oper: {
         const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
@@ -379,7 +335,7 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
         return false;
     }
     const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Func) {
+    if (node == nullptr || (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Bind)) {
         return false;
     }
     const auto exported = graph.closureNodes();
@@ -402,15 +358,6 @@ bool nodeMayFault(const GCGraph &graph, gc_node_ref_t ref) {
     const GCNode *node = graph.node(ref);
     if (node == nullptr) {
         return true;
-    }
-    if (camel::runtime::shapeOfKind(node->kind) == camel::ops::OperShape::Conversion) {
-        const auto inputs    = graph.normInputsOf(ref);
-        const GCNode *source = inputs.size() == 1 ? graph.node(inputs[0]) : nullptr;
-        return nodeMayFault(
-            node->kind,
-            camel::core::kNoOper,
-            node->dataType(),
-            source != nullptr ? source->dataType() : nullptr);
     }
     switch (node->kind) {
     case GCNodeKind::Oper: {
@@ -828,9 +775,8 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         }
         switch (node->kind) {
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
         case GCNodeKind::Call:
-        case GCNodeKind::Accs:
-        case GCNodeKind::Fill:
         case GCNodeKind::Brch:
         case GCNodeKind::Join:
         case GCNodeKind::Oper:
@@ -878,14 +824,14 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         for (gc_node_ref_t input : graph->ctrlInputsOf(ref)) {
             validateRef(input, "ctrl-input");
         }
-        if (node->kind == GCNodeKind::Func) {
+        if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
             // A graph names another graph only through its reference table (I12/I13).
             const auto *body = graph->nodeBodyAs<GCFuncRef>(ref);
             if (!body || body->ref >= graph->refs().size() || !isValid(graph->refs()[body->ref]) ||
                 (graph->refRoles(body->ref) & kGraphRefCallee) == 0) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has FUNC node {} without callee graph.",
+                        "Runtime graph '{}' has node {} (a FUNC or a BIND) without target graph.",
                         graph->name(),
                         ref));
             }
@@ -1053,20 +999,19 @@ struct DraftPayloadPlan {
     gc_cnt_t payloadWordCount = 0;
 };
 
-/// Words of the payload area a node of this kind takes: its body (for ACCS, OPER and FILL the
+/// Words of the payload area a node of this kind takes: its body (for OPER and FILL the
 /// bytes the draft holds), rounded up to whole words; 0 for kinds without a payload.
 size_t draftPayloadWords(const DraftNodeHeader &header) {
     size_t bodyBytes = 0;
     switch (header.kind) {
     case GCNodeKind::Func:
+    case GCNodeKind::Bind:
         bodyBytes = sizeof(GCFuncRef);
         break;
     case GCNodeKind::Call:
         bodyBytes = sizeof(GCCallBody);
         break;
-    case GCNodeKind::Accs:
     case GCNodeKind::Oper:
-    case GCNodeKind::Fill:
         bodyBytes = std::max<size_t>(header.payloadBytes, 1);
         break;
     case GCNodeKind::Brch:
@@ -1440,6 +1385,7 @@ void emitDraftPayload(
         const auto payloadBytes = draft.payloadOf(planned.draftId);
         switch (draftHeader->kind) {
         case GCNodeKind::Func:
+        case GCNodeKind::Bind:
             if (!payloadBytes.empty()) {
                 const GraphId callee = draft.calleeIdOf(planned.draftId);
                 // The frozen node names the callee by its index in the reference table; a
@@ -1499,9 +1445,7 @@ void emitDraftPayload(
                 payloadBytes.empty() ? GCCallBody{}
                                      : *reinterpret_cast<const GCCallBody *>(payloadBytes.data()));
             break;
-        case GCNodeKind::Accs:
         case GCNodeKind::Oper:
-        case GCNodeKind::Fill:
             if (!payloadBytes.empty()) {
                 std::memcpy(
                     payload.payload + header.payload,
@@ -2109,7 +2053,7 @@ bool isUnanchoredPure(const GraphDraft &draft, gc_node_ref_t node) {
                 reinterpret_cast<const GCOperBody *>(payload.data())->oper)) {
             return false;
         }
-    } else if (camel::runtime::shapeOfKind(header->kind) != camel::ops::OperShape::Conversion) {
+    } else {
         return false;
     }
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
@@ -2345,7 +2289,8 @@ std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph) {
 
 bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
     const DraftNodeHeader *header = draft.header(node);
-    if (header == nullptr || !draft.alive(node) || header->kind != GCNodeKind::Func) {
+    if (header == nullptr || !draft.alive(node) ||
+        (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
         return false;
     }
     const std::span<const gc_node_ref_t> exported = draft.closureNodes();
@@ -2364,30 +2309,43 @@ bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
 
 uint32_t aggregateArity(const GraphDraft &draft, gc_node_ref_t ref) {
     const DraftNodeHeader *header = draft.header(ref);
-    if (header == nullptr || !draft.alive(ref) || header->kind != GCNodeKind::Fill) {
+    if (header == nullptr || !draft.alive(ref)) {
         return 0;
     }
-    const auto payload = draft.payloadOf(ref);
-    if (payload.size() < sizeof(GCFillBody)) {
+    const auto fill = fillPayloadOf(draft, ref);
+    if (!fill || fill->fillKind != GCFillKind::Tuple) {
         return 0;
     }
-    const auto *body = reinterpret_cast<const GCFillBody *>(payload.data());
-    if (body->fillKind != GCFillKind::Tuple) {
-        return 0;
-    }
-    return body->slotCount;
+    return static_cast<uint32_t>(fill->values.size());
 }
 
 uint32_t aggregateArity(const GCGraph &graph, gc_node_ref_t ref) {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Fill) {
+    const auto fill = fillPayloadOf(graph, ref);
+    if (!fill || fill->fillKind != GCFillKind::Tuple) {
         return 0;
     }
-    const auto *body = graph.nodeBodyAs<GCFillBody>(ref);
-    if (body == nullptr || body->fillKind != GCFillKind::Tuple) {
-        return 0;
+    return static_cast<uint32_t>(fill->values.size());
+}
+
+std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
+GCGraph::intervalBoundsOf(gc_node_ref_t ref) const {
+    const auto fill = fillPayloadOf(*this, ref);
+    if (!fill || fill->values.size() != 2) {
+        return std::nullopt;
     }
-    return body->slotCount;
+    std::optional<gc_node_ref_t> from, to;
+    for (size_t i = 0; i < fill->values.size(); ++i) {
+        const size_t component = static_cast<size_t>(fill->slots[i]);
+        if (component == 0) {
+            from = fill->values[i];
+        } else if (component == 1) {
+            to = fill->values[i];
+        }
+    }
+    if (!from.has_value() || !to.has_value()) {
+        return std::nullopt;
+    }
+    return std::pair{*from, *to};
 }
 
 AggregateTailVerdict aggregateTailVerdict(const GraphDraft &draft, gc_node_ref_t ref) {
@@ -2395,8 +2353,8 @@ AggregateTailVerdict aggregateTailVerdict(const GraphDraft &draft, gc_node_ref_t
     if (arity < 2) {
         return AggregateTailVerdict::NotAnAggregate;
     }
-    // The members of an aggregate are the frame slots its payload names (`GCFillBody::slots` is a
-    // span of `gc_slot_idx_t`), not its ordinary inputs: an aggregate with two members has one
+    // The members of an aggregate are the frame slots its construction names (a span of
+    // `gc_slot_idx_t`), not its ordinary inputs: an aggregate with two members has one
     // input. So the member-to-node mapping this question needs is the inversion "which node writes
     // that slot", which no layer provides yet -- and until it does, the only honest answer is that
     // the shape cannot be judged.
@@ -3304,6 +3262,23 @@ const TupleType *GCGraph::staticDataType() const { return staticDataType_; }
 
 const TupleType *GCGraph::closureType() const { return closureType_; }
 
+const TupleType *GCGraph::closureTupleType() const {
+    if (closureType_ != nullptr) {
+        return closureType_;
+    }
+    if (const TupleType *made = closureTupleCache_.load(std::memory_order_acquire)) {
+        return made;
+    }
+    std::vector<camel::core::type::Type *> types;
+    for (const gc_node_ref_t port : closureNodes()) {
+        const GCNode *record = node(port);
+        types.push_back(record == nullptr ? nullptr : record->dataType());
+    }
+    const TupleType *made = TupleType::create(std::move(types));
+    closureTupleCache_.store(made, std::memory_order_release);
+    return made;
+}
+
 // A graph without constants has no static area; its frame layout is the runtime data type.
 bool GCGraph::hasFrameLayout() const { return runtimeDataType() != nullptr; }
 
@@ -3441,20 +3416,14 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
     size_t bytes     = 0;
     switch (n->kind) {
     case GCNodeKind::Func:
+    case GCNodeKind::Bind:
         bytes = sizeof(GCFuncRef);
         break;
     case GCNodeKind::Call:
         bytes = sizeof(GCCallBody);
         break;
-    case GCNodeKind::Accs:
-        bytes = sizeof(GCAccsBody);
-        break;
     case GCNodeKind::Oper:
         bytes = sizeof(GCOperBody);
-        break;
-    case GCNodeKind::Fill:
-        bytes = sizeof(GCFillBody) +
-                sizeof(gc_slot_idx_t) * reinterpret_cast<const GCFillBody *>(body)->slotCount;
         break;
     case GCNodeKind::Brch:
         bytes = sizeof(GCBrchBody);
@@ -3558,7 +3527,7 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
 
 GraphId GCGraph::calleeIdOf(gc_node_ref_t ref) const {
     const GCNode *n = node(ref);
-    if (!n || n->kind != GCNodeKind::Func || !n->hasPayload()) {
+    if (!n || (n->kind != GCNodeKind::Func && n->kind != GCNodeKind::Bind) || !n->hasPayload()) {
         return kInvalidGraphId;
     }
     const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
@@ -3594,11 +3563,9 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
     if (n == nullptr) {
         return {.reason = "not-a-node"};
     }
-    if (n->kind == GCNodeKind::Fill && n->hasPayload() &&
-        nodeBodyAs<GCFillBody>(ref)->fillKind == GCFillKind::FunctionClosure) {
-        // A closure being assembled: a static function and the values it captured, filled into one
-        // value at run time. It names no graph *here*, because the graph is one input of the fill
-        // and the captured values are the others -- a name for it would be a name for a half-built
+    if (n->kind == GCNodeKind::Bind) {
+        // A closure: a graph and the values it captured, bound into one function value at run
+        // time. It names no graph *here* -- a name for it would be a name for a half-bound
         // function, and a transposed callee for it would have to take those captures as parameters
         // of its own.
         return {.reason = "function-closure"};

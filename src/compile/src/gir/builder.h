@@ -4369,19 +4369,19 @@ class Builder {
     /// component order. Nothing about a construction configures the call -- `with` is what says
     /// which function this is -- so the whole call is ordinary parameters: the declaration says so,
     /// and the order the components are written in is the operand order. `target` is the type being
-    /// made and the values' types are the declaration's `...F`. Falls back to `addFillNode` where
-    /// no declaration answers, so a construction the rule does not cover keeps the node kind it
-    /// had.
+    /// made and the values' types are the declaration's `...F`. Falls back to the same call
+    /// written by the operator alone (`GraphDraft::addConstruction`) where no declaration answers.
     node_handle_t fillNodeOf(
         node_handle_t tmpl, camel::core::type::Type *target,
-        const std::vector<node_handle_t> &values);
+        const std::vector<node_handle_t> &values,
+        const std::vector<runtime::gc_slot_idx_t> &slots = {});
     /// A member read written as the operator it is (`access::<T, U>` by place, `access_key::<T, U>`
     /// by name, of the prelude): an OPER node whose first ordinary operand is the place or the name
     /// -- a constant of the program, so a DATA node -- and whose second is the value it reads,
     /// which is the order the declaration writes. `target` is the member's type and the value's
     /// type is the aggregate's; the two are the call's written type arguments. Falls back to
-    /// `addAccsNode` where no declaration answers, so a read the rule does not cover keeps the node
-    /// kind it had instead of disappearing.
+    /// `addMemberReadNode` where no declaration answers, so a read the rule does not cover keeps
+    /// the node kind it had instead of disappearing.
     node_handle_t memberReadNodeOf(
         node_handle_t value, camel::core::type::Type *target, uint32_t at,
         const GCT::node_ptr_t &origin = nullptr);

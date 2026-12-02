@@ -175,11 +175,11 @@ bool typeNeedsAShapeWitness(const camel::core::type::Type *type);
 /// reads this one must hand the refusal on by name rather than fall back to another rule.
 bool answersAPair(const camel::runtime::GCGraph *callee, std::string *why = nullptr);
 
-/// `lin`: `backwardId`'s graph as a function value closed over `residuals` -- a FILL of the
-/// `FunctionClosure` kind whose static input names the graph and whose `with` inputs are the values in
-/// the closure's order. The one writer of that shape: the cut uses it to hand the linear half out of
-/// the forward half, and a call site that transposes a pair-answering callee uses it to close the same
-/// graph over the values it stands on, so the two are the same value and neither states a count.
+/// `lin`: `backwardId`'s graph as a function value closed over `residuals` -- a BIND of that graph
+/// whose context inputs are the values in the closure's order. The one writer of that shape: the
+/// cut uses it to hand the linear half out of the forward half, and a call site that transposes a
+/// pair-answering callee uses it to close the same graph over the values it stands on, so the two
+/// are the same value and neither states a count.
 camel::runtime::gc_node_ref_t buildLinearClosure(
     camel::runtime::GraphDraft &draft, const camel::runtime::Program *program,
     camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,

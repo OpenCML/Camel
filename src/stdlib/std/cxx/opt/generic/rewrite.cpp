@@ -16,6 +16,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 
 #include "camel/core/type/intern.h"
@@ -104,13 +105,19 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     // that running. The chain question is asked in one place for every kind of node
     // (`runtime::isChainStatement`), the same answer the seal keeps, so the sweep cannot read the
     // two questions two ways.
-    if (camel::execute::shapeOfKind(h->kind) != camel::execute::OperShape::None) {
+    const auto operation = camel::runtime::nodeOperatorOf(draft, id);
+    if (operation == camel::runtime::NodeOperator::Fill ||
+        operation == camel::runtime::NodeOperator::Access) {
         return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
                !camel::runtime::isChainStatement(draft, id);
     }
     switch (h->kind) {
     case GCNodeKind::Data:
         return h->dataIndex < 0;
+    case GCNodeKind::Bind:
+        // A closure is a value for nothing but its reader.
+        return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
+               !camel::runtime::isChainStatement(draft, id);
     case GCNodeKind::Oper:
         // The operator's own two answers: a pass may arrange it (`core.arrangeable`) and it may be
         // computed ahead of time (`OperatorTable::mayBeRecomputed`). An unfoldable, infallible
@@ -249,11 +256,6 @@ bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_
     const auto *header = draft.header(id);
     if (header == nullptr) {
         return false;
-    }
-    // A conversion runs when it is read, and may fail, so its running is observed like an
-    // operator's; the shape says it is one (`camel/execute/shaped_operators.h`).
-    if (camel::execute::shapeOfKind(header->kind) == camel::execute::OperShape::Conversion) {
-        return !camel::facts::nodeIsFreelyArrangeable(draft, id);
     }
     switch (header->kind) {
     case GCNodeKind::Oper:
