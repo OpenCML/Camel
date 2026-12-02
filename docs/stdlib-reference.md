@@ -6623,19 +6623,19 @@ a node as one value.
 - Example (a fragment, not compiled): `is_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
-#### `touches_variable`
+#### `reads_written_slot`
 
 ```camel
-touches_variable: (n: Node) => bool
+reads_written_slot: (n: Node) => bool
 ```
 
 Whether reading the node twice may read two values: one of its inputs is a value a write may
-land in, or an operation that reads a variable. It is the C++ cse's `readsVariable`, and it is
-what makes two equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1` again reads
-the cell twice, and the second read may answer something else -- so a sweep that merges equal
-expressions asks it rather than listing the kinds that read a cell.
+land in (the array an in-place update changes). It is what makes two equal expressions two
+values -- `len(xs)`, then an in-place update of `xs`, then `len(xs)` again reads the array
+twice, and the second read may answer something else -- so a sweep that merges equal
+expressions asks it rather than listing the operators that write in place.
 
-- Example (a fragment, not compiled): `touches_variable(n)`
+- Example (a fragment, not compiled): `reads_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
 #### `ungated`
