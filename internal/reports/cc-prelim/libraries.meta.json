@@ -122,7 +122,15 @@
         "metric": "probe programs where the library derivative equals the engine: 9 of 20",
         "metric2": "refused 10, silently wrong 1"
       },
-      "status": "older tree; re-read at the freeze tip by re-running the same probes there"
+      "status": "older tree; re-read at the freeze tip by re-running the same probes there",
+      "reference_format": {
+        "text": "the paper's text names the outside reference as finite differences / JAX; this line records the format and step so the number in the text can be traced to the meta",
+        "difference_scheme": "central",
+        "difference_step": "1e-6",
+        "jax_version": "0.6.2",
+        "where_the_step_is_recorded": "the paper text states the scheme and the step; the probe script that produced 9 of 20 (docker container camel-lanes, /work/dm/scratch-libad/run.sh) is not in this repository, so its own h is not recorded in-tree -- this line reads the step from the text statement, and re-running that script is the way to confirm it verbatim",
+        "jax_reading": "JAX 0.6.2 is the version this workstation's outside reference ran on for the batching row (comparison_readings[batching].command, 2026-12-01, same machine); the differentiation probe's own JAX run is not recorded separately, so the version is named from the same machine's reference rather than assumed"
+      }
     },
     {
       "row": "batching",
