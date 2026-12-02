@@ -129,6 +129,21 @@
 # checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
 #
+# --- the build configuration is the profile build unless a caller says otherwise -------
+# `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
+# `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
+# (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
+# two different configurations is exit 2 before anything runs. With neither named this builds
+# **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
+# Release build, so a gate that only ever built Release read the diagnostic promises in their
+# refusal branch alone and never in their accepting one -- the merge gate now reads the profile
+# build, and `-Build release` is how a caller that wants the faster Release build says so. The
+# profile build is the slow one (about 290 s on the host plus a 28.9 s cache layer), and that
+# slowness is a cost of the reading, not a reason to quietly build Release instead.
+#
+# The run prints its configuration on its second line (`build configuration: RelWithDebInfo
+# (-Build profile)`), so a log never has to be told from another configuration's by its speed.
+#
 # A checkout that predates the guard has no scripts/build-info.js: the run prints a warning that it
 # cannot be verified and continues. That is the one honest hole: an old branch cannot be guarded, and
 # refusing would block every old worktree. With git unavailable the stamp records no revision and
@@ -346,12 +361,20 @@ param(
     # The directory holding build-state.json, test-state.json and run-registry.jsonl. Empty means
     # the local settings file decides.
     [string]$StateDir = '',
-    [ValidateSet('Release', 'Debug')][string]$Config = 'Release',
+    # The build configuration. It follows `-Build` when `-Config` is not named (`release` ->
+    # Release, `debug` -> Debug, `profile` -> RelWithDebInfo), and the caller may name either one;
+    # naming both and meaning two different configurations is refused rather than guessed. The
+    # default is the profile build: a merge gate that only ever built Release measured the diagnostic
+    # paths compiled out (`if constexpr`), so the "two readings" promises about diagnostics were
+    # only ever read in their refusal branch.
+    [ValidateSet('', 'Release', 'Debug', 'RelWithDebInfo')][string]$Config = '',
     # The build the plan reads, handed to the runner as `--build <value>` (`release` = out/latest,
     # `debug` = out/debug). `-Config Debug` builds that install; it does not make a plan read it,
     # because the runner chooses by layer (`--tier debug` -> out/debug) and a fast-layer run would
-    # read out/latest. Empty passes no `--build` and leaves the runner's own choice alone.
-    [ValidateSet('release', 'debug')][string]$Build = '',
+    # read out/latest. `profile` (the default) builds RelWithDebInfo into out/latest, and no
+    # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
+    # own choice reaches the same install (see "another configuration" above).
+    [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 16,
@@ -581,6 +604,30 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# --- the build configuration ---------------------------------------------------
+# `-Build` names the configuration by the name the build commands use (release | debug | profile)
+# and `-Config` by the CMake name (Release | Debug | RelWithDebInfo). One is derived from the other:
+# the caller may name either, naming both and meaning two configurations is refused instead of
+# guessed, and naming neither builds the profile (RelWithDebInfo) -- the merge gate reads the
+# diagnostics, and a Release-only gate read every one of them compiled out.
+$script:ConfigForBuild = @{ release = 'Release'; debug = 'Debug'; profile = 'RelWithDebInfo' }
+$script:BuildForConfig = @{ Release = 'release'; Debug = 'debug'; RelWithDebInfo = 'profile' }
+$script:namedBuild = $PSBoundParameters.ContainsKey('Build')
+$script:namedConfig = $PSBoundParameters.ContainsKey('Config') -and -not [string]::IsNullOrWhiteSpace($Config)
+if ($script:namedBuild -and $script:namedConfig -and $script:ConfigForBuild[$Build] -ne $Config) {
+    Write-Host ("[camel-remote] -Build '{0}' is configuration '{1}', but -Config named '{2}': one build, two names for it -- name one of them" -f `
+        $Build, $script:ConfigForBuild[$Build], $Config)
+    exit 2
+}
+# A parameter may normalise itself and may not otherwise be rewritten at script scope (the rule
+# `camel-remote-args.test.ps1` enforces, and the reason is in that check: a script-scope assignment
+# silently replaces the caller's word). Both lines below are that one allowed form.
+$Config = if ([string]::IsNullOrWhiteSpace($Config)) { $script:ConfigForBuild[$Build] } else { $Config }
+$Build = if ($script:namedConfig -and -not $script:namedBuild) { $script:BuildForConfig[$Config] } else { $Build }
+# One line, early, so every reading below says which configuration it measured (a build log that does
+# not name its configuration cannot be told from another one's).
+Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
 
 # --- the machine-local settings --------------------------------------------
 # Nothing below names a host or a path on this workstation: those come from
@@ -1305,7 +1352,7 @@ if ($null -ne $loadStart) {
 # every other run reads out/latest, unless `-Build` names the install. The -NoBuild guard checks that
 # directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
 # and a guard still checking out/latest would accept a Debug install nobody verified.
-$verifyTag = if ($Build) { if ($Build -eq 'debug') { 'debug' } else { 'latest' } } elseif ($Tier -eq 'debug') { 'debug' } else { 'latest' }
+$verifyTag = if ($Tier -eq 'debug' -or $Build -eq 'debug') { 'debug' } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
@@ -2634,8 +2681,11 @@ try {
     if ($Backends) { $tierArg += " --backends '$Backends'" }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
-    # the debug layer. Empty is nothing, and the runner's choice stands.
-    $buildArg = if ($Build) { " --build '$Build'" } else { '' }
+    # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
+    # nothing: the RelWithDebInfo build collects into out/latest (scripts/collect-out.js), which is
+    # the install the runner's own choice names, so `--build profile` would name a directory the
+    # runner does not know -- and it does not need to.
+    $buildArg = if ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
     # The back ends this run asks the runner to keep, said on this side, because two of the three ways
     # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
     # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
@@ -2677,7 +2727,7 @@ try {
 # adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
 # a diagnostic build is a different build.
 $stackTraceArg = if ($StackTrace) { ' -- --stack-trace' } else { '' }
-$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "npm run build$stackTraceArg" }
+$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$stackTraceArg" } else { "npm run build$stackTraceArg" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
     # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide

@@ -99,6 +99,16 @@
  *                                   commit the reading was taken on -- not at whatever its branch
  *                                   grew to after it was queued; the commit must be on the branch.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
+ *        [--build-config <profile|release>]
+ *                                   the configuration the default build names (default `profile`,
+ *                                   i.e. RelWithDebInfo); `release` switches it back. Only the
+ *                                   default build is affected: `--build` is a command and keeps
+ *                                   whatever configuration it names. The merge gate builds the
+ *                                   profile configuration because the diagnostic counts are compiled
+ *                                   out of Release (`if constexpr`), so a Release-only gate reads
+ *                                   the diagnostics' refusal branch and never their accepting one.
+ *                                   It is the slow build (about 290 s on the host); that cost is the
+ *                                   reading's, not a reason to build Release in silence.
  *        [--red-exit <n>]           the build's exit code that means "the sources do not build"
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
@@ -123,8 +133,11 @@
  *                                   30 s) and pushes then, and pushes nothing (exit 6) if it never does
  *
  * The default build command runs `internal/tools/camel-remote.ps1` on the seat with no plan, which
- * builds on the host and runs nothing else. The default plan run is the same script with `-Plan` and
- * `-Tier fast`, the layer the promotion's red table is measured on.
+ * builds on the host and runs nothing else. It builds the profile configuration
+ * (`RelWithDebInfo`, `--build-config release` switches it back): the diagnostic counts are compiled
+ * out of Release, so a Release-only merge gate read the diagnostics' refusal branch and never their
+ * accepting one. The default plan run is the same script with `-Plan` and `-Tier fast,slow`, the
+ * layers the promotion's and the daily all-layer red tables are measured on.
  *
  * A lane whose own added lines carry process traces (the check the pre-push hook runs, when the seat
  * has it) is skipped before the build, with the lines it found; a check that cannot read a lane is
@@ -175,7 +188,11 @@ import { MERGE_TIER, selectedBackends, selectedPlans } from './lib/merge-selecti
 const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel -Build {buildConfig}'
+
+// The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
+// which configuration the batch built, and `profile` is the default (see the usage above for why).
+const BUILD_CONFIGS = { profile: 'RelWithDebInfo', release: 'Release' }
 
 const DEFAULT_READ =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier {tier} -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
@@ -207,7 +224,8 @@ function parseArgs(argv) {
         seat: null,
         lanes: [],
         lanesFile: null,
-        build: DEFAULT_BUILD,
+        build: null,
+        buildConfig: 'profile',
         redExit: 1,
         buildTimeout: 5400,
         read: DEFAULT_READ,
@@ -239,6 +257,7 @@ function parseArgs(argv) {
             out.lanes.push(laneSpec(spec.slice(0, at), spec.slice(at + 1)))
         } else if (name === '--lanes') out.lanesFile = value()
         else if (name === '--build') out.build = value()
+        else if (name === '--build-config') out.buildConfig = value()
         else if (name === '--red-exit') out.redExit = Number(value())
         else if (name === '--build-timeout') out.buildTimeout = Number(value())
         else if (name === '--read') out.read = value()
@@ -283,6 +302,15 @@ function parseArgs(argv) {
         seen.add(lane.branch)
     }
     if (!Number.isInteger(out.redExit)) fail(2, '--red-exit needs an integer')
+    if (!Object.hasOwn(BUILD_CONFIGS, out.buildConfig)) {
+        fail(2, `--build-config must be one of ${Object.keys(BUILD_CONFIGS).join(', ')}, got '${out.buildConfig}'`)
+    }
+    if (out.build === null) {
+        out.build = DEFAULT_BUILD.split('{buildConfig}').join(out.buildConfig)
+        out.buildIsDefault = true
+    } else {
+        out.buildIsDefault = false
+    }
     if (!(out.buildTimeout > 0)) fail(2, '--build-timeout needs a positive number of seconds')
     if (!(out.readTimeout > 0)) fail(2, '--read-timeout needs a positive number of seconds')
     if (!out.base) out.base = `${out.remote}/${out.integration}`
@@ -1357,6 +1385,18 @@ function main() {
     buildTimeout = args.buildTimeout
     readTimeout = args.readTimeout
     const startedAt = Date.now()
+    // Which configuration this batch builds, said before any build starts: a build log that does not
+    // name its configuration cannot be told from another configuration's, and the default is the
+    // profile build for a reason the reader should see here rather than infer from the timing.
+    if (args.buildIsDefault) {
+        process.stdout.write(
+            `merge-batch: the build configuration is ${BUILD_CONFIGS[args.buildConfig]} (${args.buildConfig})` +
+                (args.buildConfig === 'profile' ? '; --build-config release builds Release instead' : '') +
+                '\n',
+        )
+    } else {
+        process.stdout.write('merge-batch: --build names its own command, so the configuration is whatever that command builds\n')
+    }
     refuseUncommittedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
