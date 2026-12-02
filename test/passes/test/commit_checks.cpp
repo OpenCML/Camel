@@ -234,7 +234,7 @@ ConsoleWrite findPrint(const Program &program) {
             continue;
         }
         // The walk is over the nodes the face answers, so a place that is not a node -- a removed
-        // one, a draft's placeholder, a branch's JOIN -- is not visited: none of them writes.
+        // one, a draft's placeholder, a branch's merge -- is not visited: none of them writes.
         const camel::graph::GraphView &face = graph->view();
         for (const auto ref : face.nodes()) {
             if (writesTheConsole(face, ref)) {
@@ -404,16 +404,17 @@ gc_node_ref_t spliceCopyBetweenArms(
     const gc_node_ref_t copy     = draft.addOperNode(type, nullptr, ":op/copy");
     draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&from, 1));
     draft.setNodeRegion(copy, arms.firstArm);
-    std::vector<gc_node_ref_t> joinInputs(
-        arms.graph->withInputsOf(arms.join).begin(),
-        arms.graph->withInputsOf(arms.join).end());
-    for (gc_node_ref_t &slot : joinInputs) {
-        if (slot == arms.firstResult) {
-            slot = copy;
+    // The branch reads the result of each arm after its selector.
+    std::vector<gc_node_ref_t> branchInputs(
+        arms.graph->normInputsOf(arms.join).begin(),
+        arms.graph->normInputsOf(arms.join).end());
+    for (size_t i = 1; i < branchInputs.size(); ++i) {
+        if (branchInputs[i] == arms.firstResult) {
+            branchInputs[i] = copy;
         }
     }
-    draft.setWithInputs(
-        arms.join, std::span<const gc_node_ref_t>(joinInputs.data(), joinInputs.size()));
+    draft.setNormInputs(
+        arms.join, std::span<const gc_node_ref_t>(branchInputs.data(), branchInputs.size()));
     draft.setRegionResult(arms.firstArm, copy);
     return copy;
 }

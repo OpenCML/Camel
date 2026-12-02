@@ -29,10 +29,9 @@ operation changes a map or a set that exists, so two values never alias observab
 ```
 OPER :coll/map_idx      : int?    <- m, k
 OPER :op/tag_is_null    : bool    <- OPER :coll/map_idx
-BRCH                              <- OPER :op/tag_is_null
-FUNC arm0  (body: 0)              <- [ctrl] BRCH
-FUNC arm1  (body: :op/tag_null_value of the lookup)
-JOIN                    : int
+BRCH                    : int     <- OPER :op/tag_is_null, arm0 result, arm1 result
+arm0  region            (result: 0)
+arm1  region            (result: :op/tag_null_value of the lookup)
 ```
 
 ## 2. Two routes, and the one taken

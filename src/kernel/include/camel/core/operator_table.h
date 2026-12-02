@@ -106,63 +106,33 @@ namespace camel::core {
 
 /// The operators the core recognises by identity, with their ids fixed at compile time. The
 /// table interns their URIs (kWellKnownOperatorUris, same order) before anything else, so
-/// `body->oper == oper::VarGet` asks the question by operator id, not by comparing the uri.
+/// `body->oper == oper::SetIndex` asks the question by operator id, not by comparing the uri.
 ///
-/// Besides the variables, the list holds the operators the compiler emits itself, as the
+/// The list holds the operators the compiler emits itself, as the
 /// lowering of a construct (`__enum_make__`, `__throw__`, `__set_index__`): the builder refers
 /// to those by one of these ids, obtained from the table at start-up, not by the entity name
 /// a module registered them under. An id names one URI; a group of several URIs (`__assn__` and
 /// `__iter__`, whose overloads are chosen by the operand types) has no one id and is referred
 /// to by the name of its group.
 namespace oper {
-inline constexpr OperId VarNew        = 1;  // ":var/new"  `var v = e`
-inline constexpr OperId VarGet        = 2;  // ":var/get"  reading a variable
-inline constexpr OperId VarPeek       = 3;  // ":var/peek" a read whose value cannot be kept
-inline constexpr OperId VarTake       = 4;  // ":var/take" the value, moved out of the variable
-inline constexpr OperId AssnOwned     = 5;  // ":op/assn_owned"
-inline constexpr OperId SetField      = 6;  // ":op/set_field"
-inline constexpr OperId SetIndex      = 7;  // ":op/set_index"
-inline constexpr OperId TagIsNull     = 8;  // ":op/tag_is_null"
-inline constexpr OperId TagNullValue  = 9;  // ":op/tag_null_value"
-inline constexpr OperId TagIsError    = 10; // ":op/tag_is_error"
-inline constexpr OperId TagErrorValue = 11; // ":op/tag_error_value"
-inline constexpr OperId TagErrorInfo  = 12; // ":op/tag_error_info"
-inline constexpr OperId TagThrow      = 13; // ":op/tag_throw"
-inline constexpr OperId EnumMake      = 14; // ":enum/make"
-inline constexpr OperId EnumTag       = 15; // ":enum/tag"
-inline constexpr OperId EnumField     = 16; // ":enum/field"
-inline constexpr OperId CopyArray     = 17; // ":struct/copy_arr"
-inline constexpr OperId AppendOwned   = 18; // ":struct/append_arr_owned"
-inline constexpr OperId MacroCmp      = 19; // ":macro/cmp"
-/// A cell with no value in it yet, of the type its single `with` argument names. What a local of a
-/// generator body becomes: its value is written where the statement stands, and not in the body
-/// that creates the stream (design principles 5.4).
-inline constexpr OperId VarNewEmpty = 20; // ":var/new/empty"
-/// The cell a call wrote, taken after the call: what a read of a variable written by a call through
-/// a function value takes as its version when the call's value carries no version of its own (it
-/// may be `void`). The result is the cell itself; the call is an input so that taking the value
-/// makes the call run (design principles 3.1).
-inline constexpr OperId VarAfter = 21; // ":var/after"
-/// The plain form `append` writes and the in-place form that grows a local array. The compiler
-/// writes both itself, so both are named once here and no reader spells the URI to recognise them.
-inline constexpr OperId Append        = 22; // ":struct/append_arr"
-inline constexpr OperId AppendInPlace = 23; // ":struct/append_arr_in_place"
-inline constexpr OperId kWellKnownCount = 24; // kNoOper included
-
-/// Reading a variable: `:var/get`, or `:var/peek`, the same read for a value that only goes to
-/// operations that cannot keep it (it leaves the variable's sole-reference mark set; see
-/// Builder::markNonRetainingReads and __builtin__var_peek__). Whatever looks at reads of
-/// variables treats the two alike.
-inline constexpr bool isVariableRead(OperId id) { return id == VarGet || id == VarPeek; }
-
-/// One of the core's six variable operators: the cell's creation (`:var/new`, and the empty cell a
-/// generator's local starts as), its three readings, and the take. The `:var/` namespace is the
-/// core's -- no module declares an operator in it -- so the six are ids, and a reader of a graph
-/// asks this instead of the prefix of the URI it happens to hold.
-inline constexpr bool isVariableOperator(OperId id) {
-    return id == VarNew || id == VarNewEmpty || id == VarGet || id == VarPeek || id == VarTake ||
-           id == VarAfter;
-}
+inline constexpr OperId SetField      = 1;  // ":op/set_field"
+inline constexpr OperId SetIndex      = 2;  // ":op/set_index"
+inline constexpr OperId TagIsNull     = 3;  // ":op/tag_is_null"
+inline constexpr OperId TagNullValue  = 4;  // ":op/tag_null_value"
+inline constexpr OperId TagIsError    = 5;  // ":op/tag_is_error"
+inline constexpr OperId TagErrorValue = 6;  // ":op/tag_error_value"
+inline constexpr OperId TagErrorInfo  = 7;  // ":op/tag_error_info"
+inline constexpr OperId TagThrow      = 8;  // ":op/tag_throw"
+inline constexpr OperId EnumMake      = 9;  // ":enum/make"
+inline constexpr OperId EnumTag       = 10; // ":enum/tag"
+inline constexpr OperId EnumField     = 11; // ":enum/field"
+inline constexpr OperId CopyArray     = 12; // ":struct/copy_arr"
+inline constexpr OperId AppendOwned   = 13; // ":struct/append_arr_owned"
+inline constexpr OperId MacroCmp      = 14; // ":macro/cmp"
+/// The plain form `append` writes; its in-place form is `AppendOwned`. The compiler writes both
+/// itself, so both are named once here and no reader spells the URI to recognise them.
+inline constexpr OperId Append          = 15; // ":struct/append_arr"
+inline constexpr OperId kWellKnownCount = 16; // kNoOper included
 } // namespace oper
 
 /**
@@ -231,11 +201,6 @@ const ConstructedOperators &constructedOperators();
 /// The URIs of the ids in namespace `oper`, indexed by id (index 0, kNoOper, is empty).
 inline constexpr std::string_view kWellKnownOperatorUris[oper::kWellKnownCount] = {
     "",
-    ":var/new",
-    ":var/get",
-    ":var/peek",
-    ":var/take",
-    ":op/assn_owned",
     ":op/set_field",
     ":op/set_index",
     ":op/tag_is_null",
@@ -250,16 +215,12 @@ inline constexpr std::string_view kWellKnownOperatorUris[oper::kWellKnownCount] 
     ":struct/copy_arr",
     ":struct/append_arr_owned",
     ":macro/cmp",
-    ":var/new/empty",
-    ":var/after",
     ":struct/append_arr",
-    ":struct/append_arr_in_place",
 };
 
 /// The numbering is dense and fixed: an id is the index of its URI in this list. The assertion
 /// guards against a later entry inserted in the middle, which would move every id after it.
-static_assert(oper::VarNew == 1 && oper::AppendOwned == 18 && oper::VarAfter == 21 &&
-              oper::Append == 22 && oper::AppendInPlace == 23);
+static_assert(oper::SetField == 1 && oper::AppendOwned == 13 && oper::Append == 15);
 
 /**
  * The types a conversion of the language reads and writes: `:op/itod` is an i32 going into a
@@ -286,7 +247,7 @@ struct OperatorTraits {
     /// Output element i depends only on input elements i (after broadcasting).
     bool elementwise = false;
     /// Not pure, but without an effect outside the program's own variables: it creates, reads
-    /// or changes a variable (`:var/new`, `:var/get`, `:var/take`); which of them is its
+    /// or changes a variable of the program (an assignment); which of them is its
     /// resource declaration's to say, the effect summaries read it there. Its result depends on
     /// when it runs, so it is never folded, merged or moved across a write; it is not an effect a
     /// user can observe, so it is not reported as one (effect trace).
@@ -436,7 +397,7 @@ class OperatorTable {
     /// Number of entries, kNoOper included.
     uint32_t size() const { return entries_.size(); }
 
-    /// The operator's URI has no module protocol (`:op/add_i`, `:var/get`): it is one of the
+    /// The operator's URI has no module protocol (`:op/add_i`, `:op/set_index`): it is one of the
     /// interpreter's own. Lock-free.
     bool isBuiltin(OperId id) const { return (entries_[id].family & kFamilyBuiltin) != 0; }
 
@@ -657,7 +618,7 @@ class OperatorTable {
     // The operator's result is a value one of its operands already holds instead of a value the
     // operator makes: the element read answers the slot the array holds (`__index_arr__`), and the
     // field read answers the slot the variant holds (`__enum_field__`). It is therefore a carrier
-    // of that operand's value, as a JOIN, a GATE and a port are carriers of theirs -- it makes no
+    // of that operand's value, as a merge, a GATE and a port are carriers of theirs -- it makes no
     // reference of its own, and the reference of the value it hands on is the holder's. Declared
     // where the operator is registered, beside `declareReusesOperand`, and read by the plan --
     // `forwardsItsValue` (src/execute/exec_plan.cpp) -- so there is one fact and one place to write

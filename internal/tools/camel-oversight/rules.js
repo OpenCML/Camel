@@ -328,24 +328,6 @@ export const RULES = [
         },
     },
     {
-        // The slow layer has no table of its own beyond the whole-tree reading, so a day without
-        // one is a day a slow case can turn red unseen.
-        id: 'daily-all-due',
-        level: 'quiet',
-        hold: 0,
-        cooldown: 180,
-        check: ({ m, limits }) => {
-            const a = readable(m.dailyAll) && m.dailyAll
-            if (!a || (!a.none && a.ageMinutes <= limits.dailyAllMinutes)) return null
-            return {
-                key: a.none ? 'none' : `age:${Math.floor(a.ageMinutes / limits.dailyAllMinutes)}`,
-                text: a.none
-                    ? '还没有一份全量读数（-Tier all）发布在 internal/reports/：慢层的红没有任何表在看。挑负载低的窗口跑一次，红表与 record 照晋级的格式发布（*-daily-all-reds.tsv、*-daily-all.record.json）。'
-                    : `上一份全量读数（-Tier all）发布在 ${Math.round(a.ageMinutes / 60)} 小时前：今天的还没跑。挑负载低的窗口跑一次，照晋级的格式发布，并与上一份逐名比，新增的才是甲。`,
-            }
-        },
-    },
-    {
         id: 'fsh-dev-ahead',
         level: 'quiet',
         hold: 30,
@@ -463,6 +445,62 @@ export const RULES = [
                 key: waiting.map((run) => run.worktree).join(','),
                 text: `主机上有运行等槽超过 ${limits.slotWaitMinutes} 分钟：${waiting.map((run) => `${run.worktree}（${Math.round(run.queueSeconds / 60)} 分钟）`).join('、')}。看是谁占着槽、是不是该排到后面。`,
             }
+        },
+    },
+    {
+        // Pure test time only: the build, the merge and the queue are not counted, only the seconds since
+        // the plan began (the runner's own test phase). Each run is also written once to the tell
+        // stream, keyed by its run id (see `tells`).
+        id: 'test-time-over',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 24 * 60,
+        check: ({ m, limits }) => {
+            const p = readable(m.panel) && m.panel
+            if (!p || !p.running) return null
+            const limitOf = { merge: limits.mergeTestMinutes, promote: limits.promoteTestMinutes }
+            const kindName = { merge: '合并', promote: '晋级' }
+            const over = p.running.filter(
+                (run) => limitOf[run.kind] && run.testSeconds !== null && run.testSeconds > limitOf[run.kind] * 60,
+            )
+            if (over.length === 0) return null
+            const line = (run) => {
+                const context = [
+                    run.buildSeconds !== null && run.buildSeconds !== undefined ? `构建 ${run.buildSeconds} 秒` : null,
+                    run.queueSeconds !== null && run.queueSeconds !== undefined ? `排队 ${run.queueSeconds} 秒` : null,
+                ].filter(Boolean)
+                const name = [run.worktree, run.branch].filter(Boolean).join(' / ') || run.runId
+                return `${kindName[run.kind]}读数 ${name} 的纯测试已跑 ${Math.round(run.testSeconds / 60)} 分钟，超过 ${limitOf[run.kind]} 分钟的上限${context.length ? `（供参考：${context.join('，')}，都不计入测试时间）` : ''}`
+            }
+            return {
+                key: over.map((run) => run.runId || run.worktree).sort().join(','),
+                text: `${over.map(line).join('；')}。看它卡在哪个计划、是不是该截断或另行安排。`,
+                tells: over.map((run) => ({ key: run.runId || run.worktree, text: `${line(run)}。` })),
+            }
+        },
+    },
+    {
+        // The runner ended a run at its test-time cap, or a full-tier or stress run was started on
+        // approval: either way it is written to the tell stream, once per run.
+        id: 'run-flagged',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 24 * 60,
+        check: ({ m, limits }) => {
+            const p = readable(m.panel) && m.panel
+            if (!p || !Array.isArray(p.flagged) || p.flagged.length === 0) return null
+            const tells = []
+            for (const run of p.flagged) {
+                const name = [run.worktree, run.branch].filter(Boolean).join(' / ') || run.runId
+                if (run.capped) {
+                    tells.push({ key: `${run.runId}:capped`, text: `测试运行超过 ${limits.testCapMinutes} 分钟已截断：${name}，未跑 ${run.cappedUnrun} 项` })
+                }
+                if (run.approvedBy) {
+                    tells.push({ key: `${run.runId}:approved`, text: `经批准的全量层或压力测试运行已开始：${name}（${run.approvedBy}）` })
+                }
+            }
+            if (tells.length === 0) return null
+            return { key: tells.map((t) => t.key).sort().join(','), text: tells.map((t) => t.text).join('；') + '。', tells }
         },
     },
     {
@@ -586,9 +624,13 @@ export const DEFAULT_LIMITS = {
     developStallMinutes: 25,
     staleMinutes: 120,
     promotionMinutes: 180,
-    dailyAllMinutes: 26 * 60,
     staleShown: 5,
     slotWaitMinutes: 30,
+    // Pure test-phase minutes a merge reading and a promotion reading may run before the alert, and
+    // the cap the runner itself enforces (test/tools/run-tests.mjs, TEST_CAP_MINUTES).
+    mergeTestMinutes: 15,
+    promoteTestMinutes: 30,
+    testCapMinutes: 45,
     dmOfflineMinutes: 60,
     stuckMinutes: 15,
     dayEndMinutes: 23 * 60 + 30,

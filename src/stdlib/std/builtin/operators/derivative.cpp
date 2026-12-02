@@ -763,7 +763,6 @@ void registerBuiltinDerivatives() {
     registry.setRule(":struct/append_arr_owned", appendArrayVjp);
     // The in-place form of a rebinding (`Builder::inPlaceRebindingOf`): an append whose appended
     // value is still the call's with input, so the value's gradient is the same last element.
-    registry.setRule(":struct/append_arr_in_place", appendArrayVjp);
     // The appended array is a value too: its gradient is the tail of the output's gradient.
     // The private copy a rewritten loop starts from is the identity on values: its gradient is
     // the gradient of the array it copied, unchanged.

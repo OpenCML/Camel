@@ -81,9 +81,9 @@ feat/compile @ dc4761012 + 本笔   2627 / 2605 pass / 5 fail / 17 known
 
 ## 4. 没做的事
 
-- 11-16 那两页、`docs/technical/61_capture_census.md`、`63_what_the_348_units_are.md` 里的 `__gen_halt__`
+- 11-16 那两页、已删除的普查页、`63_what_the_348_units_are.md` 里的 `__gen_halt__`
   是那几页的读数，**不动**。
-- `scripts/check-capture-census.mjs` 里的两处注释同样不动：它的 `capture_ports_generator` 会因为少了一格而下降，
+- 已删除的捕获普查脚本 里的两处注释同样不动：它的 `capture_ports_generator` 会因为少了一格而下降，
   那是读数移动，不是判据移动。
 
 **补记（`lane-census`，2026-11-18，本笔之后）**：上面两条「不动」是**那一笔**的处置，已被另一条车道执行——

@@ -13,7 +13,7 @@
 | `Graph`、`Node<T>`、`Op`、`TypeRef`、`Region`、`Tag` | 命名某个函数的图里的东西 | 一个被追踪的 `Handle` 对象（`lib/graph/handle.h`）：种类、所属的 `Program`、`GraphId`、序号、`Type*` |
 | `Draft<F>` | 在函数 `f: F` 上开的事务 | 句柄资源类型：外部资源对象持有一个草稿会话；`F` 是这次提交会造出的函数类型，`commit(d)` 给出同类型的 `F!`。句柄类型带类型实参，`Draft<F>` 与 `Graph` 同一种句柄（`HandleKind::Graph`），`F` 只作类型表的 intern 键，所以事务里读它的算子照旧按 `Graph` 写 |
 | `Value` | 值；目前与 `Node` 同一个类型 | `Node` 的另一个名字 |
-| `NodeKind` | `Data, Port, Fill, Accs, Brch, Join, Call, Func, Oper, Gate, Loop` | Camel 的 `enum`（`nodekind.cpp` = `src/stdlib/graph/nodekind.cpp`）；`nodeKindTag` 对 `GCNodeKind` 做穷尽的 `switch`，图模型新增一种节点时这里编译不过，直到它被放进枚举或明确排除（`Bind`、`Dref`、`Dead` 不是程序里看得见的节点）。`Cast`、`Copy`、`Sync` 不在这张表里，也不是节点种类：转换与拷贝是 `:op/cast` / `:op/copy` 的调用，`kind` 对它们答 `Oper`，`op_name` 给出是哪一种；`sync` 块的次序由同步边表达 |
+| `NodeKind` | `Data, Port, Fill, Accs, Brch, Call, Func, Oper, Gate, Loop` | Camel 的 `enum`（`nodekind.cpp` = `src/stdlib/graph/nodekind.cpp`）；`nodeKindTag` 对 `GCNodeKind` 做穷尽的 `switch`，图模型新增一种节点时这里编译不过，直到它被放进枚举或明确排除（`Bind`、`Dref`、`Dead` 不是程序里看得见的节点）。`Cast`、`Copy`、`Sync` 不在这张表里，也不是节点种类：转换与拷贝是 `:op/cast` / `:op/copy` 的调用，`kind` 对它们答 `Oper`，`op_name` 给出是哪一种；`sync` 块的次序由同步边表达 |
 | `RegionKind` | `Root, Arm, LoopCond, LoopBody, Inline, Block, Dead` | Camel 的 `enum`（`regionkind.cpp`），与 `GCRegionKind` 一一对应；新增一种区域时 `regionKindTag` 编译不过 |
 
 句柄用 `==` / `!=` 比较（模块通过 `__eq__` / `__neq__` 算子组为自己的类型定义，设计原则 4.3）。两个句柄相等，当且仅当种类、来源（快照或草稿）、图与序号都相同。`id(h)` 给出图的 `GraphId`、节点的 `NodeId` 或算子的 `OperId`，在同一个函数的图里稳定，Map 的键用它。
@@ -24,7 +24,7 @@
 
 读取算子都是纯的，直接读冻结的图（`GCGraph`）：`graph_of(f)`（函数自己的图）、`graphs_of(f)`（从它可达的全部图）、`name`、`nodes`（`NodeId` 序，跳过 `Dead`）、`inputs` / `with_inputs` / `sync_inputs` / `order_inputs`（普通输入、with 输入、同步边与顺序边的前驱）、`users` / `value_users`（经图缓存的使用者索引）、`kind`、`op` / `op_name`、`is_pure`、`is_anchor`、`is_constant`、`constant::<T>(n)`、`type_of` / `type_name`、`callee`、`tags`、`origin`、`show`、`shape_text`。可能没有的结果是 `T?`，用 `match` 取出。`constant::<T>(n)` 的类型实参是答案的类型：值的类型只出现在结果里，调用处用显式类型实参固定它（设计原则 4.4），`n` 不是 `T` 类型的常量时得到 `null`。
 
-区域：`region_of(n)` 给出节点所在的最内层区域，每个节点都有一个；区域 0 是函数体，只有体、没有区域表的图（`regionCount() == 0`）也返回区域 0，不会返回 `null`。`region_kind(r)` 给出 `RegionKind`，体的种类是 `Root`；`region_parent(r)` 给出父区域（体没有父区域，返回 `null`）。区域列在 R2b 落地后由分支臂与内联共同写入；区域规则（2）（3）（节点只读自己区域或祖先区域的节点、JOIN 的 with 输入可读本 BRCH 的 Arm 区域的结果、加边的默认区域取最深的输入区域）由分支臂校验执行（`kernel/runtime/branch_arms.cpp` 的 `verifyBranchArmRegions`），`EdgeChecker` 只检查等价写入在同一区域。
+区域：`region_of(n)` 给出节点所在的最内层区域，每个节点都有一个；区域 0 是函数体，只有体、没有区域表的图（`regionCount() == 0`）也返回区域 0，不会返回 `null`。`region_kind(r)` 给出 `RegionKind`，体的种类是 `Root`；`region_parent(r)` 给出父区域（体没有父区域，返回 `null`）。区域列在 R2b 落地后由分支臂与内联共同写入；区域规则（2）（3）（节点只读自己区域或祖先区域的节点、BRCH 的臂结果输入可读它自己 Arm 区域的结果、加边的默认区域取最深的输入区域）由分支臂校验执行（`kernel/runtime/branch_arms.cpp` 的 `verifyBranchArmRegions`），`EdgeChecker` 只检查等价写入在同一区域。
 
 事实（`docs/technical/40_graph_facts.md`）经上下文的事实库读取：`effects(g)`（`external`、`writes_variables`、`may_fault`、`may_not_terminate`）、`shape(n)`、`permissions(n)`。第一次问时计算，之后只要它读过的图没有变就不重算。
 

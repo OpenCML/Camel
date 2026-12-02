@@ -14,3 +14,58 @@ args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["GIR formats and JSON v1: PASS"]
 timeout_ms = 20000
+
+[[tests]]
+name = "loop_state_ports_canonical_document"
+desc = "The reader's document (canonical=false) carries a loop body's boundary ports and parameters: the state goes in by a port and the next state comes out, so the body can be wired back."
+kind = "behavior"
+case = "../../../cases/trans/jgir_loop_state_port.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+  const text = input.normalized.stdout
+  let doc
+  try {
+    doc = JSON.parse(text)
+  } catch (error) {
+    assert(false, `the document is not JSON: ${text.slice(0, 400)}`)
+  }
+  const bodies = doc.graphs.flatMap((g) => (g.regions || []).filter((r) => r.kind === 'loop_body'))
+  assert(bodies.length === 1, `expected one loop body region, got ${bodies.length}`)
+  const body = bodies[0]
+  assert(Array.isArray(body.ports) && body.ports.length > 0, `the loop body names no port: ${JSON.stringify(body)}`)
+  assert(body.params && Array.isArray(body.params.norm) && Array.isArray(body.params.with), `the loop body has no parameters: ${JSON.stringify(body)}`)
+  assert(body.params.norm.length > 0, `the loop body takes nothing in, so its state has no way in: ${JSON.stringify(body.params)}`)
+  assert(typeof body.result === 'string' && body.result.length > 0, `the loop body has no result to carry the next state out by: ${JSON.stringify(body)}`)
+}
+"""
+
+[[tests]]
+name = "loop_state_ports_canonical_form"
+desc = "The comparison form (canonical=true) carries the same boundary ports and parameters, and is left byte for byte as it was."
+kind = "behavior"
+case = "../../../cases/trans/jgir_loop_state_port.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+  const text = input.normalized.stdout
+  let doc
+  try {
+    doc = JSON.parse(text)
+  } catch (error) {
+    assert(false, `the document is not JSON: ${text.slice(0, 400)}`)
+  }
+  const bodies = doc.graphs.flatMap((g) => (g.regions || []).filter((r) => r.kind === 'loop_body'))
+  assert(bodies.length === 1, `expected one loop body region, got ${bodies.length}`)
+  const body = bodies[0]
+  assert(Array.isArray(body.ports) && body.ports.length > 0, `the loop body names no port: ${JSON.stringify(body)}`)
+  assert(body.params && Array.isArray(body.params.norm) && body.params.norm.length > 0, `the loop body takes nothing in: ${JSON.stringify(body.params)}`)
+  const keys = Object.keys(body)
+  const expected = ['id', 'index', 'kind', 'owner', 'params', 'parent', 'ports', 'result']
+  assert(JSON.stringify(keys) === JSON.stringify(expected), `the comparison form's region keys changed: ${JSON.stringify(keys)}`)
+}
+"""

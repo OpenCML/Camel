@@ -53,9 +53,8 @@ std::vector<std::byte> bytesForOperPayload(
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForBranchPayload(gc_node_ref_t joinRef, gc_cnt_t armCount) {
-    DraftBrchPayload body;
-    body.join     = joinRef;
+std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount) {
+    GCBrchBody body;
     body.armCount = armCount;
     return bytesForStruct(body);
 }
@@ -327,35 +326,19 @@ gc_node_ref_t GraphDraft::addConstruction(
     return made;
 }
 
-gc_node_ref_t GraphDraft::addBrchNode(
-    camel::core::type::Type *type, gc_node_ref_t joinRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
+gc_node_ref_t
+GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
     ++mutations_;
-    dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForBranchPayload(joinRef, armCount);
+    // The value's slot is taken once the type is known (see `ensureValueSlot`).
+    if (type != nullptr) {
+        dataIndex = ensureValueSlot(*this, type, dataIndex);
+    }
+    const auto payload = bytesForBranchPayload(armCount);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,
             .dataType  = type,
             .kind      = GCNodeKind::Brch,
-            .payload   = payload,
-        });
-}
-
-gc_node_ref_t GraphDraft::addJoinNode(
-    camel::core::type::Type *type, gc_node_ref_t brchRef, gc_cnt_t armCount,
-    gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    GCJoinBody body;
-    body.brch          = brchRef;
-    body.armCount      = armCount;
-    const auto payload = bytesForStruct(body);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type,
-            .kind      = GCNodeKind::Join,
             .payload   = payload,
         });
 }
@@ -523,7 +506,7 @@ void GraphDraft::appendInput(
     ASSERT(node(inputId) != nullptr, "Cannot append a missing input draft node.");
     const DraftEdgeSlot slot = edgeSlotOf(kind, role);
     // Value inputs are positional and may legitimately repeat, e.g. `(x, x)`, `[x, x]`, or
-    // `x + x`; `with` inputs carry ordered payloads for FILL/JOIN/CALL. The runtime graph must
+    // `x + x`; `with` inputs carry ordered payloads for FILL/merge/CALL. The runtime graph must
     // preserve that multiplicity instead of collapsing repeated edges into a set. Every other
     // kind states a dependency, each stated once: a control input, an order input, and a sync
     // edge (one statement is written directly before another, once).

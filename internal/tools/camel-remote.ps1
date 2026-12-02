@@ -380,8 +380,17 @@ param(
     [int]$Jobs = 16,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
+    # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
+    # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
+    # and `lane` otherwise. The monitor judges the test phase of a merge and of a promotion against
+    # different limits, and the token class alone cannot tell them apart (both are `funnel`).
+    [ValidateSet('', 'lane', 'merge', 'promote')][string]$Kind = '',
+    # The dispatch id that carries the owner's approval of a full-tier or stress run
+    # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
+    [string]$ApprovedBy = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
-    # over several back ends, only these copies start. Empty keeps every back end.
+    # over several back ends, only these copies start. Empty is not "every back end": the run reads the
+    # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
     [string]$Backends = '',
     # Skip the build and run the plan against whatever is already built there. Refuses (exit 4)
     # when out/<tag>/build-info.json says that install was built from different sources; see the
@@ -707,6 +716,10 @@ if (Test-Path -LiteralPath $keptGeneratedListPath) {
         $keptGeneratedList = @()
     }
 }
+# Whether the merge selection came out empty, and why, decided below where the change list is at
+# hand. They say which layer the reading runs at and what the header line about it says.
+$asMergeSelectionEmpty = $false
+$asMergeSelectionWhy = ''
 if ($AsMerge) {
     # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
     # and the layer are the merge selection's own. A parameter that names another selection, another
@@ -753,6 +766,14 @@ if ($CancelCheckout -ne '' -and -not $Cancel) {
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
 # The host text of one checker, and the refusal of a table row that has no command.
 . (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
+# The full tier and the stress plans need the owner's approval; the runner refuses them without one,
+# and this side says so before anything is pushed or built.
+$fullSuite = $Tier -eq 'all' -and -not $Changed -and -not $AsMerge -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
+if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^|[\\/])stress([\\/]|$)' }).Count -gt 0)) {
+    Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner approval; pass -ApprovedBy <dispatch id> (for example D-1202-340)'
+    exit 2
+}
+$readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
 # The class the build stage queues in. A lane's build is what that lane is waiting on, so an ordinary
@@ -827,13 +848,88 @@ if ($AsMerge) {
             exit 2
         }
     }
+    # What the checkout looked like before the reading, so the end of the run can say the reading gave it
+    # back (`Get-CamelCheckoutDrift`). The merge itself lives in the object database and nothing is
+    # checked out, so this is expected to be untouched; it is recorded because the guard has to compare
+    # against something, and because the refusal above is what makes a repair safe: the tree is clean
+    # here, so any path that differs afterwards is the reading's and not the lane's work.
+    $asMergeHeadBefore = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
+    $asMergeStatusBefore = @(git -C $Path status --porcelain -z -uall 2>$null) -join "`n"
     $Changed = $true
+    # What the merge selection names, asked here instead of left to the host. A selection that names no
+    # plan starts nothing, and a run that starts nothing prints no `[SUMMARY]`: it reads as a build that
+    # was handed no plan, and a gate cannot tell that from a correct selection of no branch. The change
+    # list is the same one the host is given (`git diff --name-only` against the base, which is
+    # readable here and not there), and the selector below is the runner's own, so the answer is the
+    # answer the host would give. The fast layer is the floor a merge gate stands on, so an empty
+    # selection reads that layer of the same tree rather than nothing; `$asMergeSelectionWhy` carries
+    # which of the two ways it came out empty.
+    $mergeChanged = @()
+    $mergeListProblem = ''
+    try {
+        $mergeChanged = @(git -C $Path diff --name-only $changedBaseRef 2>$null |
+            ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        if ($LASTEXITCODE -ne 0) { $mergeListProblem = "git diff --name-only against $changedBaseRef failed (exit $LASTEXITCODE)" }
+    } catch {
+        $mergeListProblem = "$($_.Exception.Message)"
+    }
+    if (-not $mergeListProblem) {
+        if ($mergeChanged.Count -eq 0) {
+            $asMergeSelectionEmpty = $true
+            $asMergeSelectionWhy = "the merge changes no file against $changedBaseRef -- git diff --name-only names none -- so there is nothing for --changed to select a plan from"
+        } else {
+            # The selector reads this checkpoint's rules and plan files; when the merge touches either,
+            # this tree's copies are not the merged tree's and an answer from here would be about
+            # another tree, so the question is left to the host rather than answered wrongly here.
+            $rulesDiffer = $false
+            if ($asMergeTree) {
+                git -C $Path diff --quiet $asMergeTree HEAD -- 'test/plan-selection.json' 'test/plans' 2>$null
+                $rulesDiffer = ($LASTEXITCODE -ne 0)
+            }
+            if (-not $rulesDiffer) {
+                $askFile = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-asmerge-changed-{0}.txt" -f [guid]::NewGuid().ToString('N'))
+                $askedPlans = @()
+                $askOk = $false
+                $askRaw = @()
+                $previousBase = $env:CAMEL_TEST_BASE
+                try {
+                    [System.IO.File]::WriteAllText($askFile, (($mergeChanged -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+                    $env:CAMEL_TEST_BASE = $asMergeBase
+                    $askRaw = @(& node (Join-Path $Path 'scripts/test.js') --changed --list --changed-files $askFile 2>&1)
+                    $askOk = ($LASTEXITCODE -eq 0)
+                } catch {
+                    $askOk = $false
+                } finally {
+                    if ($null -eq $previousBase) { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue } else { $env:CAMEL_TEST_BASE = $previousBase }
+                    Remove-Item -LiteralPath $askFile -Force -ErrorAction SilentlyContinue
+                }
+                # Both ways the selector says "nothing is selected" -- an empty listing, and the
+                # refusal `the selection is empty` -- are one answer here (`Get-CamelSelectionVerdict`);
+                # anything else it said is not an empty selection and the host's own refusal stands.
+                $verdict = Get-CamelSelectionVerdict -ExitOk $askOk -ChangedFiles $mergeChanged.Count `
+                    -Text (($askRaw | ForEach-Object { "$_" }) -join "`n")
+                if ($verdict.Empty) {
+                    $asMergeSelectionEmpty = $true
+                    $asMergeSelectionWhy = $verdict.Why
+                }
+            }
+        }
+    }
 }
 # Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
 # tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
 if ($AsMerge -and $asMergeReading) {
     $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
     Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha"
+    # The selection the merge makes, on the same header: the tree is one thing and the layer is
+    # another, and a reader comparing this transcript with a `[SUMMARY]` needs both. `selection empty
+    # → fast layer` is the one line that says the run was not the merge selection and that this is not
+    # a widened reading of it either: the fast layer is the floor a merge gate stands on, read on the
+    # same tree.
+    if ($asMergeSelectionEmpty) {
+        Write-Host "[camel-remote] selection empty → fast layer: $asMergeSelectionWhy."
+        Write-Host "[camel-remote] the layer this run reads is the fast layer of that tree, not the merge selection's own two layers: nothing would have started otherwise, and a reading of nothing is not a reading of the branch. The run is still the merge tree's; the record names the layer that ran."
+    }
 }
 
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
@@ -1064,16 +1160,6 @@ $checkers = [ordered]@{
     'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
     'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
-    # The capture census: the two numbers the closure-capture work is accepted by -- `:var/new` nodes
-    # and capture ports bound by reference -- read out of `std::jgir` (the JSON GIR; `std::stats`
-    # carries neither an operator breakdown nor a capture table) over `test/cases/**`, with the
-    # fingerprint of the file set it counted (`list_sha`, the paths and their content hashes) printed
-    # beside them. It is a reading and not a wall: the author's target is 0/0 and there is no baseline
-    # yet, so a red here would invent the threshold it claims to hold. `findings` reduces its summary
-    # line to `capture_ports`, the number that line leads with; the script's `--enforce` is the mode
-    # this entry becomes once the reading is 0/0. The script's header states the scope, the counting
-    # rule and what the repository-wide corpus would add (`--all`).
-    'capture-census'        = @{ script = 'scripts/check-capture-census.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-capture-census: ([0-9]+) reference capture port.*/\1/p' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
@@ -1088,6 +1174,28 @@ $checkers = [ordered]@{
     # and judges nothing, so it runs only when named.
     'ops-table'             = @{ script = 'scripts/check-operator-uses.mjs'; args = @('--dump'); compiler = $true; namedOnly = $true }
     'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
+    # The library's derivative against the engine's, case by case: `scripts/autodiff-parity.mjs` runs
+    # every case that differentiates through `autodiff` twice -- as written, and with those names moved
+    # to the library's `vjp` -- and classifies the pair. Its own summary line is the reading:
+    # `[PARITY] cases=<n> different=<n> different-text=<n> ...`, and `different` is the number of cases
+    # where both sides ran and the numbers disagree by more than 1e-6 relative: a silent wrong answer
+    # on one side. `findings` reduces exactly that number, so the line a lane pastes is the script's
+    # own count and not a second count kept here.
+    #
+    # `reportOnly` today, and by the table's own rule that is honest rather than convenient: the
+    # script exits 0 whatever it finds (it prints a reading, it does not judge one), so an unmarked row
+    # would be a wall whose exit code is always zero -- a green that proves nothing. The criterion this
+    # row is heading for is `different = 0` apart from the differences the script records with their
+    # reason (`KNOWN_DIFFERENCES` at `scripts/autodiff-parity.mjs`); the row becomes that wall by
+    # losing this mark on the decision that the number has come down, not by this row deciding it.
+    #
+    # `compiles = $true`: it starts the tree's binary on every case, several at a time, so it takes the
+    # run's width and is handed `--jobs <jobs>` the same way the compiler entries are. `compiler =
+    # $false` because the script resolves the install itself (`CAMEL_HOME`, else `out/latest`) and has
+    # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
+    # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
+    # the install it read before the first checker for exactly this reason.
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -1649,6 +1757,19 @@ orphan_watch() {
     kill -KILL "$run" 2>/dev/null
     # Ending the processes closes their descriptors, and that is how the tokens this run held or
     # was queued for (`flock`s) are given back: nothing here releases them by name.
+    #
+    # The record in the lock file is not a descriptor, and closing the fd does not clear it: a
+    # record naming this run's own pid is what the next job reads as "this checkout is busy", so
+    # it is cleared here by the side that ended the run. The record names the pid it belongs to
+    # (`pid=<pid>`), and `$run` is that pid, so only this run's own record matches -- the lock may
+    # have passed to another run while this one was being ended, and its record is not ours.
+    if [ -n "${tree_lock:-}" ] && [ -r "$tree_lock" ]; then
+        _rec=$(head -n 1 "$tree_lock" 2>/dev/null)
+        case "$_rec" in
+            *"pid=$run "*) : > "$tree_lock" 2>/dev/null
+                            echo "[camel-remote] the lock record naming pid $run is cleared" >> "$log" ;;
+        esac
+    fi
     exit 0
 }
 orphan_begin() {
@@ -1866,23 +1987,44 @@ holder=`$(printf '%s' "`$record" | sed -n 's/.* pid=\([0-9][0-9]*\).*/\1/p')
 run_id=`$(printf '%s' "`$record" | sed -n 's/.* run=\([^ ]*\).*/\1/p')
 exec 6>>"`$tree_lock"
 if flock -n 6; then
-    echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    # The lock is free and a record still names a run: that run is over -- its watchdog ended it
+    # when the workstation side went away -- and the record is what the next run reads as "this
+    # checkout is busy", so it is left holding the checkout for good. Clear it here, where the
+    # checkout is provably free, and say which run's record it was.
+    if [ -n "`$record" ]; then
+        : > "`$tree_lock"
+        echo "[camel-remote] -Cancel: no run holds the lock; the record it left was stale and is cleared: `$record"
+    else
+        echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
+    fi
     exit 0
 fi
 echo "[camel-remote] -Cancel: the lock records: `$record"
 if [ -z "`$holder" ] || ! kill -0 "`$holder" 2>/dev/null; then
-    # The record's pid is gone and something still holds the lock: those holders are what to end.
+    # The record's pid is gone and something still holds the lock. The holders are listed, and the
+    # one that is ended must belong to the run the record names: the run's children inherit
+    # `CAMEL_TEST_RUN_NAME=<run id>`, and a job queued on this same lock does not. Nothing is
+    # ended by name, and when no holder carries the id nothing is ended at all -- the lock then
+    # belongs to somebody else's run, and its record is not ours to clear.
+    seen=""; holder=""
     for d in /proc/[0-9]*/fd; do
         p=`${d#/proc/}; p=`${p%/fd}
         [ "`$p" = "`$`$" ] && continue
         for l in "`$d"/*; do
-            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then holder="`$p"; break 2; fi
+            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then
+                seen="`$seen `$p"
+                if [ -n "`$run_id" ] && tr '\0' '\n' < "/proc/`$p/environ" 2>/dev/null | grep -qx "CAMEL_TEST_RUN_NAME=`$run_id"; then
+                    holder="`$p"
+                fi
+                break
+            fi
         done
+        [ -n "`$holder" ] && break
     done
-fi
-if [ -z "`$holder" ]; then
-    echo "[camel-remote] -Cancel: the lock is held but no holder process is visible; nothing to end"
-    exit 0
+    if [ -z "`$holder" ]; then
+        echo "[camel-remote] -Cancel: the record's pid is gone and no holder belongs to run `$run_id (holders seen:`$seen); not ending anything"
+        exit 0
+    fi
 fi
 # The marker goes down before the run is stopped: a reading cut short must not be read back as a
 # reading that finished, and the run's own closing steps will not run.
@@ -2311,6 +2453,14 @@ $run = @{
     jobsRequested   = $Jobs
     buildJobs       = $null
     tier            = $Tier
+    # merge | promote | lane: which reading this is, so the monitor can hold its test phase to the
+    # limit of its kind. `planStartedAt` below is when the test phase began.
+    kind            = $readingKind
+    # The dispatch id that approved a full-tier or stress run, and what the runner said about its cap:
+    # `capped` when the 45-minute test-time cap ended the run, `cappedUnrun` the cases it did not run.
+    approvedBy      = $null
+    capped          = $false
+    cappedUnrun     = 0
     plan            = @($Plan)
     target          = if ($Plan.Count -gt 0) { $Plan[0] } else { '' }
     lastLine        = "[camel-remote] pushing $branch to $sshHost"
@@ -2736,6 +2886,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
         if ($p) { $planArgs += " '$p'" }
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
+    if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
@@ -2798,9 +2949,17 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
-        $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        if ($AsMerge -and $asMergeSelectionEmpty) {
+            # The merge selection names no plan, so the run is the fast layer of the same tree: `all`
+            # with the layer named, which is the one form the runner does not have to guess a layer
+            # for. No `--changed-files`: the change is what selected nothing, and reading the layer
+            # through it would be the widening this fallback is not.
+            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg"
+        } else {
+            $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
+            $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
+            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -3207,7 +3366,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # printed in the header, and two different asks in those two places is how a reading starts
         # lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 16)
-        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier all"
+        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
@@ -3218,7 +3377,7 @@ echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
-CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier all' > '$gpuReadingFile' 2>&1
+CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
 if [ "`$gpu_code" -eq 2 ]; then
     # The runner exits 2 when it took no reading: some case got no token within the wait, nothing
@@ -3677,7 +3836,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
         echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
         echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
         exit 4
     fi
     echo "[camel-remote] this checkout is held; waiting for it (-QueueOnTreeLock, at most $SlotWaitSeconds s): `$(tree_busy_note)"
@@ -3689,7 +3848,7 @@ if ! flock -n 6; then
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
             echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
             echo 'HOST_NOSLOT=checkout'
-        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
+        echo "[camel-remote] to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '$name' -- the lock records: `$(tree_holder)"
             exit 4
         fi
         sleep 5
@@ -4291,6 +4450,10 @@ $fetchStage
 if [ -n '$checkList' ]; then
     checkfail=0
     echo '__CAMEL_REMOTE_CHECKS_START__'
+    # What the checkers below read: the tree this run built and patched, and the install a checker that
+    # starts the binary is pointed at. A reading of a checker that names neither can be read against
+    # the wrong tree, and a lane comparing two runs cannot tell whether it compared the same binary.
+    echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
@@ -4868,6 +5031,19 @@ exit `$code
                 }
             } else {
                 Update-TestProgress $line
+                # The runner's own words about an approval it used: only a run that needed one says so.
+                if ($cleanLine -match '^\[APPROVED\] approved: (\S+)') {
+                    $run.approvedBy = $Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
+                # The runner's own words about its cap: the heading carries how many cases it left unrun.
+                if ($cleanLine -match '^\[CAP\] .*: not run \((\d+) case') {
+                    $run.capped = $true
+                    $run.cappedUnrun = [int]$Matches[1]
+                    $run.lastLine = $cleanLine
+                    Publish-Run
+                }
                 if (((Get-Date) - $publishClock.at).TotalSeconds -ge 3) {
                     $run.lastLine = $cleanLine
                     $run.phase = 'plan'
@@ -5734,12 +5910,41 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 ("checkout: {0}" -f $name),
                 ("holder: {0}" -f $run.lockHolder),
                 ("processes on the lock: {0}" -f $run.lockHolders),
-                ("to end it: internal/tools/camel-remote.ps1 -Cancel -CancelCheckout '{0}'" -f $name)
+                ("to end it: internal/tools/camel-remote.ps1 -Cancel -Path '<a local tree>' -CancelCheckout '{0}'" -f $name)
             )
             [System.IO.File]::WriteAllText((Join-Path $heldDir 'HELD'), (($heldLines -join "`n") + "`n"),
                 (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             Write-Host ("[camel-remote] could not leave the held record in the seat: {0}" -f $_)
+        }
+    }
+    # The checkout, back the way it was given. `-AsMerge` merges in the object database and pushes that
+    # commit, so this is a no-op on a correct run; it is checked because the failure it guards against
+    # is silent: a checkout whose index holds one tree and whose files hold another reads as a lane full
+    # of changes nobody made, and the lane that sees that has no way to tell its own work from the
+    # reading's. Checked before the exit code so the reader sees the repair next to the verdict, and
+    # repaired rather than only reported because the tree was refused unless clean before the merge:
+    # every path that differs now came from this run.
+    if ($AsMerge) {
+        $drift = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
+            -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
+            -StatusBefore $asMergeStatusBefore `
+            -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
+            -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
+        if ($drift.Changed) {
+            Write-Host ("[camel-remote] the reading left this checkout changed: {0}." -f $drift.Why)
+            # Only the index can be put back without touching a file, and only when the files are
+            # already what HEAD says (`Restore-CamelCheckout`): that is the mixed-reset shape. An edited
+            # or added file is somebody's work in progress in this checkout while the run was away, and
+            # this tool does not erase work to make a transcript tidy.
+            $repair = Restore-CamelCheckout -Path $Path -Head $asMergeHeadBefore -StatusBefore $asMergeStatusBefore
+            if ($repair.Repaired -and -not $repair.Why) {
+                Write-Host ("[camel-remote] the index is back on {0}; no file was touched, so whatever was edited here during the run is still there." -f $asMergeHeadBefore)
+            } elseif ($repair.Repaired) {
+                Write-Host ("[camel-remote] the index is back on {0}, and this checkout is still not what it was: {1}." -f $asMergeHeadBefore, $repair.Why)
+            } else {
+                Write-Host ("[camel-remote] this checkout has files that differ from {0}, which the reading cannot have written -- the merge it reads is made in the object database. They are left exactly as they are: they are somebody's work in this checkout, not the run's. If that is not so, git reset --hard {0} followed by git clean -fd puts the tree back." -f $asMergeHeadBefore)
+            }
         }
     }
     exit $code

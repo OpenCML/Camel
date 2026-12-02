@@ -190,7 +190,7 @@ GIR 是**无损数据转储**：它能打印语言写不出的图（两张写法
 
 ### 4.4 控制：`if`/`match`、循环
 
-- `BRCH` + `JOIN`，臂是 `Arm` 区域，`region.index` 是臂号。
+- 一个 `BRCH` 节点，臂是 `Arm` 区域，`region.index` 是臂号；节点的值是被走臂的值。
   - `BRCH` 没有 with（模式）输入、恰好 2 臂 → `if cond then <arm0> else <arm1>`；臂结果可能是区域外的节点（`p1` 的空臂），直接打印那个表达式。
   - `BRCH` 有 with 输入 → `match subject { case <pattern0> => <arm0> … }`；模式是静态值（bool/int/string）时直接写；默认臂（`with` 数量 = 臂数 − 1，且最后一臂没有模式）写 `case _`；模式与臂的对应按 `index`，不按输入顺序（5.8）。
   - `:op/tag_is_null` + `:op/tag_null_value` 的形状 → `match x { case null => …; case v => … }`；`??` 用规范形式。
@@ -303,7 +303,7 @@ GIR 是**无损数据转储**：它能打印语言写不出的图（两张写法
 
 ### S2：分支、同步、闭包
 
-- 产物：`BRCH/JOIN` + `Arm` 区域 → `if`/`match`/`??`；臂序号；空臂/默认臂；控制边 → `sync` 块（`CmlEffectOrder` 的预测/回退）；GATE；lambda/闭包/捕获；函数值作为参数/返回值；高阶算子方法调用。
+- 产物：`BRCH` + `Arm` 区域 → `if`/`match`/`??`；臂序号；空臂/默认臂；控制边 → `sync` 块（`CmlEffectOrder` 的预测/回退）；GATE；lambda/闭包/捕获；函数值作为参数/返回值；高阶算子方法调用。
 - 测试：`p17/p18/p19` 的形态、`p11/p12` 的边集逐条比较、`bound_closures.cml`、闭包捕获、嵌套 `if`/`sync`。
 - 独立理由：分支/同步/闭包是大多数用例的核心；循环可以之后。
 

@@ -2028,13 +2028,11 @@ bool liftGraph(
         std::vector<uint32_t> liftedRegion(
             function.regionCount() > 0 ? function.regionCount() : 1,
             0);
-        std::unordered_map<gc_node_ref_t, gc_node_ref_t>
-            liftedJoin; // the original Join -> its copy
         std::
             unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
-                branchOfBrch; // a Brch -> the branch it is (the Join made before it)
+                branchOfBrch; // a Brch -> the branch it is (begun before the walk)
         std::unordered_map<gc_node_ref_t, Type *>
-            joinTypeOfBrch; // a Brch -> the type its Join takes
+            joinTypeOfBrch; // a Brch -> the type of the value its copy takes
         // A branch is begun in the region its source branch stands in, so its Join and Brch are
         // nodes of that region of the lifted graph: a branch inside a loop's condition or body is
         // a branch of that region, and a Join left in the function's own body would read a Brch
@@ -2048,14 +2046,7 @@ bool liftGraph(
                     function.nodeRegion(ref) != sourceRegion) {
                     continue;
                 }
-                const gc_node_ref_t joinRef = function.view().branchValueOf(ref);
-                if (joinRef == rt::kInvalidNodeRef) {
-                    continue;
-                }
-                const rt::GCNode *join = nodeOf(function, joinRef);
-                if (join == nullptr) {
-                    continue;
-                }
+                const rt::GCNode *join = node;
                 // The Join's type is the pair of the value it yields: an arm yields the pair in the
                 // lifted graph, so the node that joins the arms is the pair's type -- the value's
                 // own
@@ -2077,10 +2068,8 @@ bool liftGraph(
                     // left in the draft.
                     continue;
                 }
-                auto branch              = rt::beginBranch(draft);
-                const gc_node_ref_t made = branch.join();
-                liftedJoin[joinRef]      = made;
-                joinTypeOfBrch[ref]      = joinType;
+                auto branch         = rt::beginBranch(draft);
+                joinTypeOfBrch[ref] = joinType;
                 if (!branchOfBrch.contains(ref)) {
                     branchOfBrch.try_emplace(ref, std::move(branch));
                 }
@@ -2088,7 +2077,7 @@ bool liftGraph(
                     // The Join carries the pair itself: an arm writes the pair into it, so a reader
                     // of the join -- the exit among them -- already holds the pair and must not
                     // take it apart.
-                    pairIsTheCopy.insert(joinRef);
+                    pairIsTheCopy.insert(ref);
                 }
             }
             draft.setInsertRegion(0);
@@ -2377,8 +2366,8 @@ bool liftGraph(
         };
         // The FUNC nodes, read off the view: `nodes()` is every place the view has a node at, and
         // `kindOf` answers `Func` for exactly the places the stored kind said `Func` for -- the
-        // places the view does not have (a JOIN, a placeholder, a tombstone) cannot be a FUNC node,
-        // so the set of nodes this loop lifts is the same one the numbering walk lifted.
+        // places the view does not have (a merge, a placeholder, a tombstone) cannot be a FUNC
+        // node, so the set of nodes this loop lifts is the same one the numbering walk lifted.
         for (const camel::graph::NodeRef ref : function.view().nodes()) {
             if (nodeCaseOf(function, ref) == NodeCase::Oper) {
                 const auto *oper = nodeBodyOrNull<rt::GCOperBody>(function, ref);
@@ -3482,15 +3471,18 @@ bool liftGraph(
                 }
                 break;
             }
-            case NodeCase::Join: {
-                // Made before the walk (its type is the pair of the value it yields). Its inputs
-                // are wired after it.
-                const auto at = liftedJoin.find(ref);
-                if (at == liftedJoin.end()) {
+            case NodeCase::Brch: {
+                // The condition is wired after the walk, because it is a value the walk has not
+                // reached yet. What the branch does not change is the condition itself: it is
+                // copied as written and read by the Brch, never differentiated -- the choice of arm
+                // is not a value the derivative flows through.
+                const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
+                const auto at    = branchOfBrch.find(ref);
+                if (body == nullptr || at == branchOfBrch.end()) {
                     complete = false;
                     break;
                 }
-                copyOf[ref] = at->second;
+                copyOf[ref] = at->second.brch();
                 copied[ref] = true;
                 ++copiedKinds;
                 bool readByAnOperator = false;
@@ -3508,11 +3500,11 @@ bool liftGraph(
                     }
                 }
                 if (pairIsTheCopy.contains(ref) && readByAnOperator) {
-                    // The join carries the pair its arms wrote, so a reader that is not the exit
+                    // The branch carries the pair its arms wrote, so a reader that is not the exit
                     // takes the value and the tangent apart: the two halves are projections of the
                     // pair, the same reading a loop-carried state port gets. Without them a value
                     // chosen by a branch and then used by an operator had no tangent to hand it.
-                    const gc_node_ref_t joined = at->second;
+                    const gc_node_ref_t joined = at->second.brch();
                     const gc_node_ref_t half   = draft.addMemberReadNode(node->dataType(), 0);
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
                     const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
@@ -3520,22 +3512,6 @@ bool liftGraph(
                     valueOf[ref]   = half;
                     tangentOf[ref] = halfTangent;
                 }
-                break;
-            }
-            case NodeCase::Brch: {
-                // The condition is wired after the walk, because it is a value the walk has not
-                // reached yet. What the branch does not change is the condition itself: it is
-                // copied as written and read by the Brch, never differentiated -- the choice of arm
-                // is not a value the derivative flows through.
-                const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-                const auto at    = branchOfBrch.find(ref);
-                if (body == nullptr || at == branchOfBrch.end()) {
-                    complete = false;
-                    break;
-                }
-                copyOf[ref] = at->second.brch();
-                copied[ref] = true;
-                ++copiedKinds;
                 break;
             }
             case NodeCase::Gate: {
@@ -4794,20 +4770,15 @@ bool liftGraph(
                 complete = false;
                 break;
             }
-            std::vector<gc_node_ref_t> condition;
-            for (gc_node_ref_t input : function.normInputsOf(ref)) {
-                if (input >= function.nodeCount() || !copied[input]) {
-                    complete = false;
-                    break;
-                }
-                condition.push_back(copyOf[input]);
-            }
-            if (!complete) {
+            // The selector is the branch's first normal input; the others are the values its arms
+            // hand on, which the close writes from the arms' results below.
+            const auto normals = function.normInputsOf(ref);
+            if (normals.empty() || normals.front() >= function.nodeCount() ||
+                !copied[normals.front()]) {
+                complete = false;
                 break;
             }
-            if (!condition.empty()) {
-                draft.setNormInputs(brch, condition);
-            }
+            const gc_node_ref_t condition = copyOf[normals.front()];
             std::vector<gc_node_ref_t> armResults;
             for (rt::gc_cnt_t k = 0; k < body->armCount; ++k) {
                 const rt::GCRegion *arm = nullptr;
@@ -4877,9 +4848,7 @@ bool liftGraph(
             }
             // The close: the type the arms write, the condition that chooses, the arm count. The
             // arms' results were written into the Join here, one per arm, in arm order.
-            branchOfBrch.at(ref).finishBranch(
-                joinTypeOfBrch.at(ref),
-                condition.empty() ? rt::kInvalidNodeRef : condition.front());
+            branchOfBrch.at(ref).finishBranch(joinTypeOfBrch.at(ref), condition);
         }
         if (!complete) {
             if (refusal.refusedConstruct.empty()) {
@@ -4935,8 +4904,7 @@ bool liftGraph(
                 for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {
                     const rt::GCNode *predNode =
                         pred < function.nodeCount() ? nodeOf(function, pred) : nullptr;
-                    if (predNode != nullptr && predNode->kind != rt::GCNodeKind::Brch &&
-                        copied[pred]) {
+                    if (predNode != nullptr && copied[pred]) {
                         ctrl.push_back(copyOf[pred]);
                     }
                 }

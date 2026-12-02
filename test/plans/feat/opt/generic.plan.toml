@@ -990,7 +990,7 @@ assert(stats.graphs === 4, `unexpected graph count: ${stats.graphs}`)
 assert(stats.specializations === 1, `unexpected specialization count: ${stats.specializations}`)
 // 50, not 48: every interval in the program is the call `range(a, b, 1)`, and that
 // call has one node the retired two-argument spelling did not -- the constant `1`.
-assert(stats.nodes === 52, `unexpected node count: ${stats.nodes}`)
+assert(stats.nodes === 50, `unexpected node count: ${stats.nodes}`)
 assert(out.endsWith('4.0'), `unexpected output: ${out}`)
 }
 """
@@ -1332,8 +1332,8 @@ assert(out.includes('main start'), `the program did not run: ${out}`)
 timeout_ms = 8000
 
 [[tests]]
-name = "broken_branch.node_in_no_arm"
-desc = "The branch-arm invariant (docs/technical/17_graph_rewrite_api_contracts.md, 4.1) is checked when a rewrite is committed, in release builds too. The test-only pass test::leak_branch_arm (a test-only pass) adds a node that waits on a BRCH and that only the JOIN waits on: it runs because of the branch and belongs to no arm. The commit is rejected as PassInternalError naming the pass, the graph, the node, the BRCH and the JOIN, and nothing executes. Such a graph passed every other structural check; the back ends lay the node out behind the last arm and never run it."
+name = "broken_branch.node_in_an_arm_waits_on_the_branch"
+desc = "The branch-arm invariant (docs/technical/17_graph_rewrite_api_contracts.md, 4.1) is checked when a rewrite is committed, in release builds too. The test-only pass test::leak_branch_arm puts a node in the first arm that waits on the BRCH, which itself waits on that node: the branch reads the results of its arms, so nothing in an arm may wait on it. The commit is rejected as PassInternalError naming the pass, the graph, the node and the BRCH, and nothing executes."
 kind = "behavior"
 case = "../../../cases/opt/generic/broken_branch.cml"
 args = ["--diag-format", "json", "${case}", "test::leak_branch_arm", "std::fvm"]
@@ -1345,7 +1345,7 @@ verify_script = """
 const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::leak_branch_arm"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::PassInternalError"'), `name missing: ${out}`)
-assert(/Runtime graph 'main' breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) runs between BRCH \d+ and its JOIN \d+ and belongs to no arm/.test(out), `reason missing: ${out}`)
+assert(/Runtime graph 'main' breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) runs in an arm of BRCH \d+ and waits on it: the branch waits on its arms/.test(out), `reason missing: ${out}`)
 assert(!out.includes('main start'), `the program ran: ${out}`)
 }
 """
@@ -1365,7 +1365,7 @@ verify_script = """
 const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::share_branch_arm"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::PassInternalError"'), `name missing: ${out}`)
-assert(/breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) runs between BRCH \d+ and its JOIN \d+ and belongs to two arms, 0 and 1/.test(out), `reason missing: ${out}`)
+assert(/breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) belongs to two arms of BRCH \d+, 0 and 1/.test(out), `reason missing: ${out}`)
 assert(!out.includes('main start'), `the program ran: ${out}`)
 }
 """
@@ -1796,7 +1796,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "simplify_growth_budget.table_is_not_an_owner"
-desc = "A specialization belongs to the program, not to the session that made it, but the table is a cache, not an owner. std::opt simplifies in rounds, each a session over the program the round before produced; a copy made in one round is found in the next while the program still reaches it, instead of being made again. A commit binds the graphs the root reaches and drops the entries whose copy nothing reachable calls any more. fib(10) and fib(18) inline the copies they specialize into the model, so those copies become unreachable immediately: the numbers the five surviving copies carry are the ones a program that made every copy again would give them (fib$spec123, 124, 126, 130 and 138: the budget is charged before a copy is made, so a copy too large for what is left is not made and a smaller one after it still is), and the table that was measured at 20 entries (it pinned every copy it had made) now holds only the copies the root reaches. The reachable program itself is unchanged: it reaches the same copies the round before produced (the rules library's algebra removes one more operation than the old C++ pass did)."
+desc = "A specialization belongs to the program, not to the session that made it, but the table is a cache, not an owner. std::opt simplifies in rounds, each a session over the program the round before produced; a copy made in one round is found in the next while the program still reaches it, instead of being made again. A commit binds the graphs the root reaches and drops the entries whose copy nothing reachable calls any more. fib(10) and fib(18) inline the copies they specialize into the model, so those copies become unreachable immediately: the numbers the eleven surviving copies carry are the ones a program that made every copy again would give them (fib$spec124, 126, 130, 138, 154, 155, 156, 158, 162, 170 and 186: the budget counts nodes, and a branch is one node, so the same budget lets the unrolling reach further than it did when a branch was two; the budget is charged before a copy is made, so a copy too large for what is left is not made and a smaller one after it still is), and the table that was measured at 20 entries (it pinned every copy it had made) now holds only the copies the root reaches. The reachable program itself is unchanged: it reaches the same copies the round before produced (the rules library's algebra removes one more operation than the old C++ pass did)."
 kind = "behavior"
 case = "../../../cases/opt/generic/simplify_growth_budget.cml"
 args = ["${case}", "std::opt", "std::stats", "std::jgir", "std::nop"]
@@ -1809,7 +1809,7 @@ const at = out.indexOf('GRAPH_STATS ')
 const stats = JSON.parse(out.slice(at + 'GRAPH_STATS '.length, out.indexOf('}', at) + 1))
 const names = JSON.parse(out.slice(out.indexOf('}', at) + 1).trim()).graphs.map((g) => g.name)
 const specialized = names.filter((name) => name.startsWith('fib$')).sort()
-assert(JSON.stringify(specialized) === JSON.stringify(['fib$spec123', 'fib$spec124', 'fib$spec126', 'fib$spec130', 'fib$spec138']), `the copies that survive are not the ones the program reaches: ${specialized}`)
+assert(JSON.stringify(specialized) === JSON.stringify(['fib$spec124', 'fib$spec126', 'fib$spec130', 'fib$spec138', 'fib$spec154', 'fib$spec155', 'fib$spec156', 'fib$spec158', 'fib$spec162', 'fib$spec170', 'fib$spec186']), `the copies that survive are not the ones the program reaches: ${specialized}`)
 assert(stats.specializations === specialized.length, `the table must hold exactly the copies the program reaches, got ${stats.specializations} for ${specialized.length} reachable copies`)
 }
 """

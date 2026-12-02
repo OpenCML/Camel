@@ -80,7 +80,11 @@ node_handle_t Builder::elementNodeOf(const std::string &name, const GCT::node_pt
     node_handle_t node{};
     refOrigin_ = literal->origin();
     if (const std::string own = moduleLevelName(name); nodeAt(own).has_value()) {
-        node = valueOf(resolveNodeByRef(own));
+        node = resolveNodeByRef(own);
+        if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, own);
+            entry != nullptr && entry->slotPayload != nullptr) {
+            node = slotValueOf(node, literal);
+        }
     } else {
         // Not a value that was bound: the name of a function (`[inc, dec]`), looked up as
         // the name is anywhere else. An unknown name is reported at the literal.
@@ -188,15 +192,9 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
 }
 
 node_handle_t Builder::addCallNodeOf(const compile_graph_ptr_t &callee) {
-    // The value the call hands on, and the mask the run time packs it from, are decided here,
-    // once: a callee's writes are only exact once every body is built, and its callers' types
-    // cannot wait for that (Builder::captureWriteMaskOf).
-    const uint32_t writtenCaptures = captureWriteMaskOf(callee);
-    node_handle_t call =
-        currGraph_->addFuncNode(callee, callValueTypeOf(callee, writtenCaptures), writtenCaptures);
-    if (writtenCaptures != 0) {
-        callWriteMasks_[call] = writtenCaptures;
-    }
+    // The value a call hands on is its callee's lowered exit: the result, and the final values of
+    // the `var` parameters after it.
+    node_handle_t call = currGraph_->addFuncNode(callee, callee->funcType()->loweredExitType(), 0);
     return call;
 }
 
@@ -287,28 +285,7 @@ node_handle_t Builder::createFuncDataNode(
         node_vec_t refNodes;
         const std::vector<CapturedValue> captured = capturedValues_[graph.get()];
         for (const CapturedValue &value : captured) {
-            node_handle_t ref      = captureInto(currGraph_, value.origin, value.name);
-            // The port the closure holds says whether this capture is a value or a cell: a value
-            // port is not a variable, a by-reference port is (`captureInto`). Asked of the port
-            // rather than worked out again from the origin, so that what is handed over here is
-            // the node the capture table holds, not one derived from the origin a second time.
-            const bool byValue = !isVariable(value.port);
-            // A call written before this value in the same graph may be a writer of the variable
-            // the value captures (the conservative writer set), and the closure reads it when it
-            // runs: what it captures is the variable as it stands after that call, not the cell
-            // from before it. The claim is the same one readVariableThrough takes, met here
-            // because the read is inside the value rather than in this graph.
-            if (const node_handle_t claim = claimedWriterOf(currGraph_.get(), value.origin);
-                claim != nullptr && sameGraph(claim, currGraph_) && ref != nullptr &&
-                isVariable(ref)) {
-                ref = variableAfterCall(ref, claim);
-            }
-            if (byValue && isVariable(ref)) {
-                // A value port is handed the value the variable holds where the closure is made,
-                // never the cell (design principles 3.5).
-                ref = readVariable(ref);
-            }
-            refNodes.push_back(ref);
+            refNodes.push_back(captureInto(currGraph_, value.origin, value.name));
         }
         auto bindNode = currGraph_->addBindNode(graph, graph->funcType(), refNodes);
         markMacroNode(bindNode);
@@ -316,7 +293,7 @@ node_handle_t Builder::createFuncDataNode(
     }
     if (!callableAsResult) {
         // A direct call of a graph whose value was made before: called through a value.
-        auto callNode = addCallSite(currGraph_, graph->funcType()->exitType());
+        auto callNode = addCallSite(currGraph_, graph->funcType()->loweredExitType());
         markMacroNode(callNode);
         linkNodes(LinkType::With, resultNode, callNode);
         resultNode = callNode;
@@ -562,7 +539,7 @@ node_handle_t Builder::partialApplicationOf(
     // position reads the variable at the call, which is the same value as before.
     std::vector<std::string> boundNames;
     for (const Argument &arg : bound) {
-        boundNames.push_back(bindTemporary(arg.node != nullptr ? arg.node : valueOf(arg.node)));
+        boundNames.push_back(bindTemporary(arg.node != nullptr ? arg.node : arg.node));
     }
     const auto make = [&](GCT::node_ptr_t node) {
         node->setOrigin(at);
@@ -799,7 +776,7 @@ node_handle_t Builder::ruleBindingValueOf(node_handle_t target, const GCT::node_
         const node_handle_t constant = currGraph_->addStaticDataNode(value);
         rememberConstant(constant, value);
         registerNodeOrigin(context_, constant, at, "gir.rule.with");
-        boundNames.push_back(bindTemporary(valueOf(constant)));
+        boundNames.push_back(bindTemporary(constant));
     }
     GCT::node_ptr_t with = make(tree_->makeWith(boundNames.size()));
     *with << tree_->clone(calleeGct);
@@ -869,27 +846,12 @@ compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target
         for (draft_node_ref_t port : graph->view().normPorts()) {
             linkNodes(LinkType::Norm, graph->view().ref(port), call);
         }
-        // A target whose captures are values is called with values: this graph holds them, so its
-        // own captures of the same variables are values as well (`captureByValue`).
-        for (const CapturedValue &value : capturedValues_[target.get()]) {
-            if (!isVariable(value.port)) {
-                valuePortGraphs_.insert(graph.get());
-                break;
-            }
-        }
         addCaptureSite(call, target);
         bindGraphScopedFuncNodeDebug(sourceContext, targetOrigin, target, call);
-        // The summaries see the target as a function this graph calls: what the target
-        // writes of the captured variables, this graph writes.
-        (void)capturedUsesOf(target);
-        // What the forwarder returns is the target's return value: the first part of what the
-        // call hands on, which is the call itself when the target writes no captured variable.
-        draft_node_ref_t returned = nodeIdOf(call);
-        if (callWriteMasks_.contains(call) && targetType->hasExitType() &&
-            !isVoidGraphExitType(targetType->exitType())) {
-            returned = nodeIdOf(callValuePartOf(call, 0));
-        }
-        setGraphReturnFromResult(graph, nodeIdOf(call), returned, targetType->exitType());
+        // What the forwarder returns is what the target returns: its pack, when it has `var`
+        // parameters.
+        const draft_node_ref_t returned = nodeIdOf(call);
+        setGraphReturnFromResult(graph, nodeIdOf(call), returned, targetType->loweredExitType());
         bodyStates_[graph.get()] = BodyState::Built;
         registerBuiltBody(graph);
     } catch (...) {
@@ -959,63 +921,9 @@ std::string Builder::withArgumentsHint(
 
 node_handle_t Builder::visitOperand(const GCT::node_ptr_t &expr, const GCT::node_ptr_t &call) {
     if (expr->type() == GCT::NodeKind::DREF) {
-        const std::string name = moduleLevelName(expr->name());
-        refOrigin_             = expr->origin();
-        if (nodeAt(name).has_value()) {
-            if (node_handle_t node = resolveNodeByRef(name); isVariable(node)) {
-                if (recorder_) {
-                    recorder_->valueReferenced(
-                        expr->origin(),
-                        name,
-                        declarationOf(name),
-                        valueTypeOf(nodeTypeOf(node)));
-                }
-                return node;
-            }
-        }
+        refOrigin_ = expr->origin();
     }
     return argumentNodeOf(visit(expr), call);
-}
-
-void Builder::requireMutableArgument(const Argument &arg) {
-    // A name the program may not write was refused before this was asked (requireWritableRoot,
-    // where the call passes its `var` arguments). What is asked here is about the name the argument
-    // starts at: the argument itself, or the root of a path (`xs[i]`, `p.a`), whose write-back after
-    // the call is a write of that name (design principles 3.5, 198; writeBackPath).
-    const GCT::Node *root = placeRootOf(arg.expr);
-    if (root == nullptr) {
-        return;
-    }
-    const std::string name = moduleLevelName(root->name());
-    if (!nodeAt(name).has_value()) {
-        return;
-    }
-    const bool wholeName = root == arg.expr;
-    node_handle_t node   = resolveNodeByRef(name);
-    // ① first cut: a name handed to a `var` parameter is the caller's cell, and the callee's
-    // write-back lands in it, so it is no version: the cell is made here, where the call is
-    // written, and the name takes the cell path from this use on.
-    if (wholeName && versionBindingOf(node) != nullptr) {
-        node = materializeCell(node);
-    }
-    // The name a closure captured is a PORT and not a variable once the capture is by value (design
-    // principles 3.5, 197): the port is the value the name had where the closure was made, so there
-    // is nothing for the callee's write-back to write, and the rule that answers that write is the
-    // capture's. It is asked for a port and a cell alike (`requireCapturedNameWritable`); without
-    // this the general rule for a name that is not a variable answers, naming neither the rule nor
-    // the way out.
-    if (node != nullptr && (isVariable(node) || capturePortOfAVariable(node))) {
-        // The callee's write-back is the assignment written at the call (design principles 3.5,
-        // 192): where the name is one a closure of this body already holds the value of, the
-        // write-back is the write 3.5 (198) refuses.
-        requireCapturedNameWritable(node, name, true, arg.expr->origin());
-    }
-    // The whole name is handed to the callee as a resource: the cell is shared with it, so it keeps
-    // its cell and is never built as a value, wherever the callee is written. A path is handed in
-    // as its value, in a cell of its own, and the name's cell stays here.
-    if (wholeName && isVariable(node)) {
-        escapingVariables_.insert(node);
-    }
 }
 
 GCT::node_ptr_t Builder::argumentPlaceOf(
@@ -1064,7 +972,7 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
             index = tree_->clone(index);
         } else {
             ExpectedValueScope indexScope(expectedValueType_, nullptr);
-            node_handle_t value = valueOf(visitOperand(index, node));
+            node_handle_t value = visitOperand(index, node);
             if (isDrefNode(value) || boundWithArgs_.contains(value)) {
                 rejectNameWithoutValue(value, "the index", index);
             }
@@ -1077,10 +985,8 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
     return place(argument);
 }
 
-void Builder::writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place) {
-    // The read is the variable as the call left it: the call is the cell's last writer
-    // (recordWrite), so the read takes the version after it and is ordered after it.
-    const std::string value = bindTemporary(readVariable(cell));
+void Builder::writePathValue(node_handle_t result, const GCT::node_ptr_t &place) {
+    const std::string value = bindTemporary(result);
     GCT::node_ptr_t assign  = tree_->makeAssign(GCT::AssignmentForm::Plain);
     assign->setOrigin(place->origin());
     GCT::node_ptr_t written = tree_->makeDRef(value);

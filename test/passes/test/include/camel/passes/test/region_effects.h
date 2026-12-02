@@ -7,7 +7,7 @@
  * (`src/kernel/runtime/core_facts.cpp`, `noBulkAnchors`): a region is not an anchor, so the answer
  * lives at the node that owns the region and is asked for there, one node at a time.
  *
- * It asks about LOOP, EACH and JOIN only. Every other kind has no regions to run, and its answer is
+ * It asks about LOOP, EACH and merge only. Every other kind has no regions to run, and its answer is
  * "no answer" -- asking would print one `none` line per node and say nothing.
  *
  *   REGION-FX kg=EACH arms() body() cond()

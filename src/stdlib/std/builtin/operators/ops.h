@@ -7,15 +7,7 @@
 #include "camel/core/rtdata/equality.h"
 #include "camel/core/type.h"
 
-slot_t __builtin__var_new__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__var_new_empty__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__var_after__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__var_get__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__var_peek__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__var_take__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_owned__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

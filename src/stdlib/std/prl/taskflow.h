@@ -269,6 +269,9 @@ class TaskflowGcRegion {
             gate_.poll(ts_, reason);
         }
     }
+    // Whether a collector wants the regions empty: two plain loads, and the question a region asks
+    // before it pays for leaving and entering at a safepoint (`safepoint` below).
+    bool collectorWanted() const { return gate_.collectorWanted(); }
     // A safepoint between two pieces of leaf work, where every live value is in a frame. The
     // region stays held unless a collector wants in: entering and leaving it are sequentially
     // consistent stores, and a graph that does a few built-in operators between two
@@ -361,17 +364,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void runOnExecutor(tf::Taskflow &flow);
 
     tf::Executor executor_;
-    // Per graph and BRCH: where each arm starts executing in the linear order
-    // (resolveRuntimeBranchArmEntry, shared with NodeVM and FastVM). Used by the node-by-node
-    // fallback only; a structured plan resolves the entries when it is built.
-    std::unordered_map<
-        camel::runtime::GCGraph *,
-        std::unordered_map<
-            camel::runtime::gc_node_ref_t, std::vector<camel::runtime::gc_node_ref_t>>>
-        linearArmEntryCache_;
-    // Filled on first use by whichever worker gets there first (the elements of one `map`
-    // call the same graph at once).
-    std::mutex linearCacheMutex_;
 
     // ---- Graph-level task execution -------------------------------------------------------
     //
@@ -381,7 +373,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // node-by-node evaluator (and NodeVM) execute:
     //
     //   scope   the top level of a graph, or one arm of a branch
-    //   item    one executable node of a scope, or a whole BRCH..JOIN region (the BRCH picks
+    //   item    one executable node of a scope, or a whole BRCH..merge region (the BRCH picks
     //           an arm at run time and that arm's scope runs inside the item)
     //   chain   a maximal run of items between which no concurrency is possible; one task
     //
@@ -396,7 +388,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // FUNC in tail position: evaluated by the loop of evalGraph, not by a nested call.
         bool tailCall = false;
         // Comes after the tail value in the linear order (forwarding GATEs), or is the tail
-        // JOIN: skipped once a tail call has replaced the rest of the graph.
+        // merge: skipped once a tail call has replaced the rest of the graph.
         bool afterTail = false;
         // An operator of a module (not one of the built-in `:...` operators): it can run for
         // long or block, so the region is left after it and a waiting collector gets in. After
@@ -462,7 +454,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         MarkedOper,      // the scheduler runs the element calls itself (`:mark/...`)
         CallsGraphsOper, // the operator calls graphs: it owns the region around the call
         LinearOper,      // an operator whose function is a plain pointer: executePreparedOperator
-        LinearNode, // any other node kind the walk dispatches on (a JOIN, a GATE, a conversion)
+        LinearNode, // any other node kind the walk dispatches on (a merge, a GATE, a conversion)
         Brch,       // the walk selects an arm here
     };
     /// One topo index, prepared: what the walk does there and everything the call needs, read
@@ -515,7 +507,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
         // The FUNC nodes in tail position (sorted): the tail value itself, or a call whose
-        // result reaches the tail JOIN only through forwarding GATEs and nested JOINs, with
+        // result reaches the tail merge only through forwarding GATEs and nested merges, with
         // nothing of its arm running after it (the rule NodeVM and FastVM use).
         std::vector<camel::runtime::gc_node_ref_t> tailCalls;
         // Per node ref: where an operator reads its arguments. The function the operator resolves to
@@ -773,8 +765,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
     /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
     /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
-    static LinearAction
-    linearActionOf(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref);
+    static LinearAction linearActionOf(
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref,
+        camel::runtime::ExecStep step);
     /// The whole work of an operator node that is neither marked nor calls graphs: the function
     /// the plan resolved it to, called with the argument spans the plan prepared, its rows
     /// applied, and its value published in the slot the step names. Falls back to
@@ -824,9 +817,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // taskflow.cpp for how the elements are grouped and when other workers are asked to help).
     template <typename Body>
     void runElements(const ElementCallSite &site, GraphPlan *targetPlan, size_t n, Body &&body);
-    camel::runtime::gc_node_ref_t branchArmEntryForLinear(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchRef, size_t armIndex,
-        std::span<const camel::runtime::gc_node_ref_t> topoNodes);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of

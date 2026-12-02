@@ -3,7 +3,8 @@
  * turns the captures into parameters that every direct call passes; the function value used to
  * be made without them, and the function then read parameters nobody had set (a crash, progen
  * finding F25). In either order, in a nested function, at module level, and with a captured
- * variable.
+ * variable: the function holds the value the name had where the function was written, so the
+ * name is not assigned while the function can still be used (design principles 3.5, 197, 198).
  */
 
 let base = 100
@@ -41,7 +42,6 @@ func main() sync {
         return a + c
     }
     println(read_c(1))
-    c = 7
     println([1, 2]->map<read_c>)
     let k = g
     println(k(41))

@@ -1,0 +1,16 @@
+func gen(n: int) => int.. sync {
+    var acc = 0
+    if n > 1 then {
+        acc = acc + 5
+        yield acc
+    } else {
+        yield 0
+    }
+    yield acc + 1
+}
+func main() sync {
+    loop k = 0 for v in gen(2) do sync {
+        let _ = println(v)
+        k + 1
+    }
+}

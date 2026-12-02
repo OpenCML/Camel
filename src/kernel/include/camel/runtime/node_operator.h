@@ -165,7 +165,6 @@ enum class NodeCase : uint8_t {
     Data,
     Port,
     Brch,
-    Join,
     Call,
     Func,
     Oper,
@@ -188,8 +187,6 @@ inline NodeCase nodeCaseOf(runtime::GCNodeKind kind) noexcept {
         return NodeCase::Port;
     case runtime::GCNodeKind::Brch:
         return NodeCase::Brch;
-    case runtime::GCNodeKind::Join:
-        return NodeCase::Join;
     case runtime::GCNodeKind::Call:
         return NodeCase::Call;
     case runtime::GCNodeKind::Func:

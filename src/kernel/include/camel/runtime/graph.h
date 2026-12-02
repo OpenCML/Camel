@@ -166,12 +166,6 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref);
 /// only reader is such a node be called dead (design principles 3.1, 9.7). Sorted by ref.
 std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph);
 
-/// The JOIN that closes the branch `brch` (`kInvalidNodeRef` for a node that is not a branch). It
-/// is the branch's other half -- the arm that is taken hands it the value -- and a walk that reads
-/// only data, control and sync edges keeps the two together because the edge between them is read
-/// through the payload.
-gc_node_ref_t branchJoinOf(const GCGraph &graph, gc_node_ref_t brch);
-
 /// The aggregate questions of `camel/runtime/draft.h`, asked of a frozen graph: how many members
 /// the aggregate has (0 when it is not one), and whether its last member may be dropped -- no root
 /// names it, nothing but the aggregate reads that member, and every reader of the aggregate reads a
@@ -195,11 +189,6 @@ const char *aggregateTailVerdictName(AggregateTailVerdict verdict);
 AggregateTailVerdict aggregateTailVerdict(const GCGraph &graph, gc_node_ref_t ref);
 
 namespace graph {
-/// The exit of the statement `ref` names: a branch's JOIN, or `ref` itself for every other kind.
-gc_node_ref_t chain_exit(const GCGraph &graph, gc_node_ref_t ref);
-/// Whether `ref` can hand a chain to the next statement, either as a statement or as the JOIN of a
-/// structural statement. A JOIN gets no independent chain place of its own.
-bool is_chain_exit(const GCGraph &graph, gc_node_ref_t ref);
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
@@ -507,16 +496,9 @@ struct GCCallBody {
 static_assert(std::is_trivially_copyable_v<GCCallBody>);
 
 struct GCBrchBody {
-    gc_node_ref_t join = kInvalidNodeRef;
-    gc_cnt_t armCount  = 0;
+    gc_cnt_t armCount = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCBrchBody>);
-
-struct GCJoinBody {
-    gc_node_ref_t brch = kInvalidNodeRef;
-    gc_cnt_t armCount  = 0;
-};
-static_assert(std::is_trivially_copyable_v<GCJoinBody>);
 
 // Payload of an OPER node. Fixed size: the operator is named by its index in the operator
 // table (camel/core/operator_table.h), which holds the URI and the declared traits once per
@@ -1039,10 +1021,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// pair is the value, not the form, so a loop's bounds are read the same from either. The first
     /// bound first. Nothing when `ref` is not such a constant.
     std::optional<std::pair<int64_t, int64_t>> intervalPairValuesOf(gc_node_ref_t ref) const;
-    gc_node_ref_t matchedJoinOutputOf(gc_node_ref_t ref) const;
 
     /// The payload of node `ref` as a `Body` (see the payload structs above). The node must
-    /// have one: every node of the kinds FUNC, CALL, FILL, BRCH, JOIN, OPER and LOOP does.
+    /// have one: every node of the kinds FUNC, CALL, BRCH, OPER and LOOP does.
     template <typename Body> const Body *nodeBodyAs(gc_node_ref_t ref) const {
         static_assert(
             std::is_trivially_copyable_v<Body>,
@@ -1211,6 +1192,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const gc_node_ref_t> closureNodes() const;
     /// The number of arms of the BRCH `brchRef` (0 for another node).
     gc_cnt_t armCountOf(gc_node_ref_t brchRef) const;
+    /// The frame slot in which a run keeps the arm each branch took, per branch (by node reference,
+    /// in node order). They are the last slots of the frame, one per branch: the frame is the
+    /// graph's, but which arm ran is state of a run, so no node's payload names its slot.
+    std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> branchChoiceSlots() const;
 
     class NodeIterator {
       public:

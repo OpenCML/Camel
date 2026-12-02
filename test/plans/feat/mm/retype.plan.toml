@@ -18,7 +18,7 @@ rebuild adds nothing of its own: a rebuild under an empty substitution has to be
 the same content, and the graph the program was built from has to be exactly what it was. The
 second is the probe the defunctionalization step needs: a `(float, (float) => float)` pair -- a
 value and its pullback -- replaced by an `enum` with one variant carrying the same tuple, changing
-no node. What proves that swap is the commit's own validation: a JOIN and the arms that feed it, a
+no node. What proves that swap is the commit's own validation: a branch and the arms that feed it, a
 function's signature and the call that reads it all have to be one type afterwards.
 """
 
@@ -41,7 +41,7 @@ expect_stdout_contains = ["RETYPE identity_changed=0 identity_same_version=1", "
 
 [[tests]]
 name = "retype.enum_pair"
-desc = "The probe: the pair type `(float, (float) => float)` of the program is replaced by an enum with one variant carrying exactly that tuple (test::retype_enum), on every graph at once and without touching a node. The commit's validators are the proof -- the branch's two arms, the JOIN that merges them, the function's signature and the call that reads it all agree on the enum -- and the graph is then dumped rather than run. Two things the pass reports are why: the static area keeps the entries whose value is an object of the old type (`statics_left=2`: an aggregate the program builds is a static template, and a rebuild may not put a new type over an object that keeps its class), and a rebuilt graph cannot be run at all before the rewrite that builds and matches the variants, because the runtime reads its values as the type the graph now declares."
+desc = "The probe: the pair type `(float, (float) => float)` of the program is replaced by an enum with one variant carrying exactly that tuple (test::retype_enum), on every graph at once and without touching a node. The commit's validators are the proof -- the branch's two arms and the branch node that merges them, the function's signature and the call that reads it all agree on the enum -- and the graph is then dumped rather than run. Two things the pass reports are why: the static area keeps the entries whose value is an object of the old type (`statics_left=2`: an aggregate the program builds is a static template, and a rebuild may not put a new type over an object that keeps its class), and a rebuilt graph cannot be run at all before the rewrite that builds and matches the variants, because the runtime reads its values as the type the graph now declares."
 kind = "behavior"
 case = "../../../cases/feat/mm/retype/retype_enum_pair.cml"
 args = ["${case}", "test::retype_enum", "std::gir", "std::nop"]

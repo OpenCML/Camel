@@ -1036,7 +1036,7 @@ Builder::staticLoopSequenceOf(const GCT::node_ptr_t &subject) {
             if (bound.has_value()) {
                 // A `var` may hold another array by the time the loop runs, and one built as a
                 // value is the same to the compiler's knowledge.
-                if (isVariable(*bound) || nameIsSsa(value->name())) {
+                if (nameIsSsa(value->name())) {
                     return std::nullopt;
                 }
                 return ofArrayData(constantOfNode(*bound));
@@ -1080,7 +1080,7 @@ Builder::staticLoopSequenceOf(const GCT::node_ptr_t &subject) {
         data_ptr_t data  = nullptr;
         const auto bound = nodeAt(expr->name());
         if (bound.has_value()) {
-            if (isVariable(*bound) || nameIsSsa(expr->name())) {
+            if (nameIsSsa(expr->name())) {
                 return std::nullopt;
             }
             data = constantOfNode(*bound);
@@ -1323,7 +1323,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     stateTypes.reserve(k);
     for (size_t j = 0; j < k; ++j) {
         const auto &initial = gct->staticLoopInitial(j);
-        node_handle_t node  = valueOf(functionValueOf(valueNodeOf(visit(initial)), initial));
+        node_handle_t node  = functionValueOf(valueNodeOf(visit(initial)), initial);
         Type *type          = valueTypeOf(nodeTypeOf(node));
         if (type == nullptr || type->code() == TypeCode::Void) {
             diags_->of(SemanticDiag::LoopStateWithoutType)
@@ -1476,7 +1476,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             for (size_t j = 0; j < k; ++j) {
                 Type *componentType = tuple->typeAt(j);
                 node_handle_t component =
-                    memberReadNodeOf(valueOf(value), componentType, static_cast<uint32_t>(j), body);
+                    memberReadNodeOf(value, componentType, static_cast<uint32_t>(j), body);
                 registerNodeOrigin(context_, component, body, "gir.static.loop.state");
                 node_handle_t stateValue = stateTypes[j]->assignableFrom(componentType)
                                                ? component
@@ -1641,7 +1641,7 @@ node_handle_t Builder::fillStaticValues(
     std::vector<node_handle_t> parts;
     parts.reserve(values.size());
     for (const node_handle_t &value : values) {
-        parts.push_back(valueOf(value));
+        parts.push_back(value);
     }
     node_handle_t out = fillNodeOf(base, type, parts);
     registerNodeOrigin(context_, out, origin, originKind);
@@ -1675,7 +1675,7 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
         const auto bound = nodeAt(keyNode->name());
         if (!bound.has_value()) {
             key = staticValueNamed(keyNode->name());
-        } else if (!isVariable(*bound) && !nameIsSsa(keyNode->name())) {
+        } else if (!nameIsSsa(keyNode->name())) {
             // A `let` bound to a value the compiler knows is a constant too: the binding is
             // immutable, and `first_leaf` in the library names the first field once this way.
             // A `var` is not: it can be assigned another key before the access, and one built as

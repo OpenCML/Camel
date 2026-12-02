@@ -878,7 +878,18 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     const Array *arr = norm.get<Array *>(0);
     auto *arrType    = tt::as_ptr<ArrayType>(norm.type(0));
-    return rtdata::toSlot(copyWithRoom(arr, 0, arrType));
+    // The elements that are objects of their own (the rows of an array of arrays) are not counted
+    // by the arrays that hold them, so a shallow copy would hand its rows to the original too, and
+    // a write in place to a row would show in both. The copy a loop takes over is private all the
+    // way down.
+    switch (arrType->elemType()->code()) {
+    case TypeCode::Array:
+    case TypeCode::Struct:
+    case TypeCode::Tuple:
+        return rtdata::toSlot(static_cast<Array *>(arr->clone(mm::autoSpace(), arrType, true)));
+    default:
+        return rtdata::toSlot(copyWithRoom(arr, 0, arrType));
+    }
 }
 
 // `xs->append<v>` on a value the compiler proved no one else can see (the loop-state rewrite,
@@ -895,14 +906,6 @@ slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     arr->append(elem, arrType);
     return rtdata::toSlot(arr);
-}
-
-// The in-place form of `append` (OperatorTable::setInPlaceForm): the array is the one
-// :var/take handed the call, which no one else refers to, so it may take the element in place.
-// When its storage cannot be written in place (an array of references, a view, a block
-// someone else holds) it copies exactly like `append`; the result is the same either way.
-slot_t __append_in_place_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return __append_owned_arr__(with, norm, ctx);
 }
 
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {

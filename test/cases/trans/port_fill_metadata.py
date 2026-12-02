@@ -23,7 +23,7 @@ for export in ("rgir", "gir", "argir", "agir"):
     for value_type in ("int[]", "(int, int)", "{ value: int, size: int }"):
         assert any(row.get("type") == "OPER" and row.get("label", "").replace("\\n", "") == ":op/fill" and row.get("value_type") == value_type for row in rows), (export, value_type)
     assert any(row.get("type") == "BIND" and row.get("value_type") == "() => int[] pure" for row in rows), (export, "closure")
-    for kind, value_type in (("DATA", "int[]"), ("OPER", "bool"), ("CALL", "int[]"), ("FUNC", "int[]"), ("BRCH", "int"), ("JOIN", "int[]")):
+    for kind, value_type in (("DATA", "int[]"), ("OPER", "bool"), ("CALL", "int[]"), ("FUNC", "int[]"), ("BRCH", "int[]")):
         assert any(row.get("type") == kind and row.get("value_type") == value_type for row in rows), (export, kind, value_type)
     # A member read is the operator that reads the member, and its row carries that operator's URI
     # as the label: `:op/access` reads an element by position, `:op/access_key` a field by name. A

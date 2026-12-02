@@ -3,9 +3,9 @@
  * needs for any function with a branch: it compiles self-recursive graphs only).
  *   down   passes its `var` parameter on: compiled. (With write-back at return it was excluded
  *          and overflowed the recursion limit.)
- *   read   reads the variable: not compiled. A read is the operator `:var/get`, and the JIT
- *          leaves every graph that contains a generic operator to the interpreter. Lowering
- *          `:var/get` and the assignment operators to JIT primitives is not implemented.
+ *   read   reads the variable: not compiled. The JIT leaves every graph that contains a
+ *          generic operator to the interpreter, and the write-back of the `var` parameter is
+ *          one. Lowering those operators to JIT primitives is not implemented.
  *   plain  no variable: compiled.
  * Output: 0, 7, 7.
  */

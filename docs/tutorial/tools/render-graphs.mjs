@@ -97,13 +97,6 @@ const SHEETS = [
         title: 'total 的子图：谁要谁的结果',
     },
     {
-        name: '10_var_order',
-        source: 'examples/10_var_order.cml',
-        passes: ['std::rgir'],
-        cluster: 'twice',
-        title: 'twice 的子图：格子和两次写之间的同步边',
-    },
-    {
         name: '17_rule_negated',
         source: 'examples/17_rule.cml',
         passes: ['std::opt', 'std::rgir'],
