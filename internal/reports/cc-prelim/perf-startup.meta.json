@@ -71,6 +71,9 @@
     "compile_ms_median": "plain 2390.6 ms, opt 2323.7 ms (a single column: the compiler process alone, measurable apart from the cell)",
     "translate_ms_median": "plain 1.9 ms, opt 1.9 ms",
     "startup_ms_median": "plain 5.0 ms, opt 5.0 ms (the built executable, whole process wall minus its main body)",
-    "earlier_revision": "the first revision of this row carried the clang-built cell: ms 1652.6, ms_opt 1652.2 (compile ~1475 ms); it is superseded by the g++ numbers"
+    "earlier_revision": "the first revision of this row carried the clang-built cell: ms 1652.6, ms_opt 1652.2 (compile ~1475 ms); it is superseded by the g++ numbers",
+    "coverage": "this cell covers 10 of the 12 matrix programs; b1 and c2 are not in the median",
+    "trial_pitfalls": "the first trial failed with \"g++.exe: fatal error: cannot execute 'as': CreateProcess: No such file or directory\" -- MinGW's assembler is found only when the compiler's own directory is on PATH; the second compiled but the run exited 0xC0000139 (STATUS_ENTRYPOINT_NOT_FOUND) -- the built program needs libstdc++/libgcc from that same directory at run time. Both are the driver finding the compiler's directory, not a property of the cell.",
+    "clang_version_note": "the clang-built cell (1652.6 / 1652.2) was the composition of the first revision of this row and is superseded: it appears only as a contrast, never mixed into the median."
   }
 }
