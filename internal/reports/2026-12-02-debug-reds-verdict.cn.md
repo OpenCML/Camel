@@ -137,3 +137,13 @@ expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node
 - **判成"该改"的 27 条**：#6 2 + #7 1（断言改诊断/删冗余 ASSERT）+ 21 条 `stdlib.fault` 条目（`out/latest` → 与配置无关）+ 3 条 tensor golden/哈希重录（`kernels.fvm`、`kernels_expanded.fvm`、`gelu_grad.bits`，前提是先指认移动它的那笔改动）。
 - **判成"该修"的 100 条**：7 根的 92 条 + 11 条里的 8 条；其中**已修 80 条**（#1 54、#2 14、#3A 8、#5 4）、**待修 20 条**（#3B 残部 4、#4 8、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。
 - **需要谁修**：#4（8 条）→ `modules/rewrite/module.cpp` 补 `RootScope`（消息里已写位置与生命周期），归 loader/rewrite 车主；#3B（4 条）→ `func.cpp:41` 补 `code() == Function` 守卫 + 诊断，归类型/autodiff 车主；json 2 条 → 解析栈深度，归 parser 车主；rules SIGSEGV 2 条 → rules 车主；transpose 1 条 → transforms 车主；commit_checks 1 条 → opt/`opt::cse` 车主；**该改的 27 条**（断言 3 + 条目 21 + golden 3）→ 协调者/条目维护者，随各自计划 owner 改，**不要与"该修"混在一单**。
+
+## 7. 三件 golden 的判法（决策者改判，2026-12-02 14:25）
+
+- **不取"按配置两套 golden"，也不取"Debug 跳过"**：Debug 与 Release 的可观察输出必须相同，Debug 只多断言；**差异本身就是缺陷，在产出处修**。
+- **先核前提再修**：在 Debug 二进制上打出**实际选中的向量单元**（`cpu.cpp` 选单元处），并用 **Release 加 `-ffp-contract=off`** 重跑这三条，看是否变成 Debug 的数。
+  - 假设：向量单元不分构建类型都编进去（`modules/tensor/CMakeLists.txt:71-88`），`unary_avx2.cpp` 靠 `-ffp-contract=on` 让编译器合成 FMA；`-O0` 不收缩 ⇒ Debug 的向量单元算出的位与 portable 相同；`kernels`/`kernels_expanded` 同根（GNU 方言 `-O2` 收缩 `a*b+c`，`-O0` 不收缩）。
+- **前提成立则**：全项目 `-ffp-contract=off`，需要 FMA 的地方（`vmath::tanh` 向量路径等）写**显式 `fma`**，位从此不随优化级别变；随后 Release 侧 golden 若变，**照实重钉一次**，写明依据"收缩改为显式"；`have-vector-tensor-unit.mjs` 改成**问二进制选了哪个单元**，不按处理器猜。
+- **前提不成立**：带读数回来再定。
+- **修好前**：`gelu_grad.bits`、`kernels`、`kernels_expanded` 三条在 Debug 层**留红**、进已知红表并写"**根因待查**"（本页第 6 节里"3 条 tensor golden/哈希重录"那行据此作废：不是重录，是按上面的机制修）。
+- **另**：21 条 `stdlib.fault` 条目的改法（模块相对路径，与安装目录名无关）**已认可**，照常进合并车。
