@@ -124,12 +124,15 @@
       },
       "status": "older tree; re-read at the freeze tip by re-running the same probes there",
       "reference_format": {
-        "text": "the paper's text names the outside reference as finite differences / JAX; this line records the format and step so the number in the text can be traced to the meta",
-        "difference_scheme": "central",
+        "source": "benchmarks/rq3/autodiff/check.py on the branch dm/cc-autodiff-jax (the script itself is the authority for the step and for the JAX version; a re-read of this row at the freeze tip runs the same script and copies its own h and JAX version into the meta)",
+        "readings": "archived under CC2027/eval/results/rq3-autodiff/readings.md and readings.json",
+        "difference_scheme": "central difference, per component, applied to Camel's own forward function",
         "difference_step": "1e-6",
-        "jax_version": "0.6.2",
-        "where_the_step_is_recorded": "the paper text states the scheme and the step; the probe script that produced 9 of 20 (docker container camel-lanes, /work/dm/scratch-libad/run.sh) is not in this repository, so its own h is not recorded in-tree -- this line reads the step from the text statement, and re-running that script is the way to confirm it verbatim",
-        "jax_reading": "JAX 0.6.2 is the version this workstation's outside reference ran on for the batching row (comparison_readings[batching].command, 2026-12-01, same machine); the differentiation probe's own JAX run is not recorded separately, so the version is named from the same machine's reference rather than assumed"
+        "jax_version": "0.12.1 (CPU, float64)",
+        "python_version": "3.12.3",
+        "camel_commit": "ef38147064",
+        "paper_numbers_traced_to_it": "the paper's 3.1e-9 and 2.5e-14 are read from this comparison (its readings.md / readings.json), not from any number in this CSV",
+        "separate_reading": "the differentiation row's 9 of 20 is a different reading -- the library's derivative against the engine's with_grad on 20 probe programs (comparison_readings[differentiation].cells above), not the finite-difference/JAX comparison; the two are recorded apart and must not be merged"
       }
     },
     {
