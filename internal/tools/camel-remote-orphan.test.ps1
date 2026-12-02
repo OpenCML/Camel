@@ -69,7 +69,13 @@ Check 'the token reporter is started with fd 6 closed' `
 Check 'the build is started with fd 6 closed' `
     ([regex]::IsMatch($srcText, '"`\$build_progress" 6>&- &')) 'the setsid build still inherits the checkout lock on fd 6'
 Check 'the plan stage closes fd 6' `
-    ([regex]::IsMatch($srcText, '(?m)\( RUNPLAN 2>&1 \) 6>&-\r?$')) 'the plan still inherits the checkout lock on fd 6'
+    ([regex]::IsMatch($srcText, '(?m)\( RUNPLAN 2>&1 \) 6>&- \| tee ')) 'the plan still inherits the checkout lock on fd 6'
+# The line above judges the plan stage's current spelling, and the spelling is where the descriptor
+# sits: the plan's output now goes through a `tee` (the rows and the plan's own lines share one
+# reader), so the `6>&-` is followed by the pipe and then by `tee`, not by the end of the line. What
+# it judges has not changed -- the plan's subshell hands no child a descriptor on the checkout lock
+# (fd 6). It is written to require the close *before* the pipe on purpose: a `| tee` with no `6>&-`
+# in front of it is exactly the spelling that leaks the lock, and that is why this check exists.
 Check 'the plan''s --ListKnown rows channel closes fd 6' `
     ([regex]::IsMatch($srcText, "\( RUNPLAN 2>&1 \) 6>&- \| tee 'TEETMP'")) 'the plan behind the rows tee still inherits the checkout lock on fd 6'
 Check 'the AST recorder closes fd 6' `
