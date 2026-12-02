@@ -25,7 +25,12 @@
   },
   "cxx": {
     "command": "<--cxx: the C++ compiler the gxx column is measured with, default g++>",
-    "flags": "<--cxx-flags: default `-O2 -std=c++17`; a compiler that spells them differently is named with its own>"
+    "flags": "<--cxx-flags: default `-O2 -std=c++17`; a compiler that spells them differently is named with its own>",
+    "column": "gxx",
+    "label": "<the table's name for the column, from that compiler's own --version line, e.g. C++ (clang++ 22.1.0-rc3)>"
+  },
+  "column_labels": {
+    "gxx": "<the same label: the column says which compiler measured it, and gxx stays the machine key the contract names>"
   },
   "toolchains": {
     "unread": "asked of the programs when the window runs, not in a dry run",

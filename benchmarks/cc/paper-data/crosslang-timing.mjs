@@ -265,6 +265,16 @@ function toolchainEntry(version, exePath) {
   return { version, path: exePath, sha256: sha, unread: sha ? null : 'the executable named is not a readable file' }
 }
 
+// The column is labelled with the compiler that measured it, not with the family it belongs to: a
+// reading taken with clang++ says so, and `gxx` stays the machine key the contract names. The version
+// is the one in that compiler's own --version line, not a number typed here.
+function cxxLabel(cxx, versionLine) {
+  if (!versionLine) return null
+  const version = (versionLine.match(/\d+\.\d+(?:\.\d+)?(?:[-\w.]*)?/) || [])[0] || null
+  const name = path.basename(String(cxx)).replace(/\.exe$/i, '')
+  return version ? `C++ (${name} ${version})` : `C++ (${name})`
+}
+
 function readToolchains(python, cxx) {
   const cpython = (() => {
     const version = ask(python, ['--version'])
@@ -435,6 +445,10 @@ function main() {
     : []
 
   const startedAt = new Date().toISOString()
+  const toolchains = dryRun
+    ? { unread: 'not read in a dry run: the toolchains are asked of the programs when the window runs' }
+    : readToolchains(python, cxx)
+  const gxxLabel = dryRun ? null : cxxLabel(cxx, toolchains.gxx && toolchains.gxx.version)
   const meta = {
     csv: 'perf-matrix.csv and perf-startup.csv (the cpython, node and gxx columns)',
     reading: `${wanted === 'all' ? 'cpython, node and gxx' : wanted} for the six cross-language programs`,
@@ -450,10 +464,12 @@ function main() {
     refs: refsNote,
     // The toolchains belong to this reading and are not the Camel binary: a cross-language column is
     // taken with its interpreters, and `perf-startup`'s `binary.sha256` stays that reading's own.
-    cxx: { command: cxx, flags: cxxFlags },
-    toolchains: dryRun
-      ? { unread: 'not read in a dry run: the toolchains are asked of the programs when the window runs' }
-      : readToolchains(python, cxx),
+    cxx: { command: cxx, flags: cxxFlags, column: 'gxx', label: gxxLabel },
+    // The paper's table says which compiler measured the C++ column instead of naming the column after
+    // a compiler that may not be the one that ran. `gxx` stays the machine key the contract names, so a
+    // reader who needs the identity reads it here and a script that matches rows still matches `gxx`.
+    column_labels: { gxx: gxxLabel },
+    toolchains,
     framing:
       'the timed interval is the algorithm body the entry expression names, measured inside the process by the language\'s own monotonic clock; import, argument parsing and printing are outside it',
     clocks: { cpython: 'time.perf_counter_ns()', node: 'process.hrtime.bigint()', gxx: 'std::chrono::steady_clock, read around the benchmark object\'s body' },
