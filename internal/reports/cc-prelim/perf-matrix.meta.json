@@ -67,5 +67,9 @@
     "note": "20 physical cores, 32 logical would need 16 hyper-threaded P-cores; this part has 8 P-cores (16 threads) + 12 E-cores = 28"
   },
   "reps": "3 per cell (`reps=3 per cell (median taken)` in the reading's own window line)",
-  "take": "median of the three"
+  "take": "median of the three",
+  "cpp_compiler": {
+    "name": "unknown",
+    "note": "the sweep file of that night records no compiler line; the column is kept because the page that read it is the paper own matrix source, but the compiler has to be established before this column is quoted"
+  }
 }

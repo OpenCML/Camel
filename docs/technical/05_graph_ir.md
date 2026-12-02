@@ -190,7 +190,6 @@
 | 属性 | 存放处 | 出处 |
 |---|---|---|
 | 端口名（`PORT`） | 建图期 `DraftGraphBuilder::nodePortNames_`，经 `nodePortName()` 读；`GCGraph` 没有端口名的访问器，运行期读的是值的源名 `GCGraph::nodeName` | `compile/include/camel/compile/gir/draft_graph_builder.h#nodePortName`；`kernel/include/camel/runtime/graph.h#nodeName` |
-| `ACCS` 的字符串键 | `GCAccsBody::value` 存 `SymId`，`key()` 取符号文本 | `kernel/include/camel/runtime/graph.h#GCAccsBody` |
 | `FUNC` 的被调图 | 建图期 `DraftGraphBuilder::funcTargets_`；冻结后是引用表下标 `GCFuncRef::ref` | `draft_graph_builder.h#funcTargets_`；`graph.h#GCFuncRef` |
 | `OPER` 的算子 | 建图期 `DraftGraphBuilder::operTargets_` 与 `operIndexRegistry_`；冻结后是 `GCOperBody::oper`（`OperId`）与调度器解析出的 `operator_t` | `draft_graph_builder.h#operTargets_`；`graph.h#GCOperBody` |
 | `DREF` 的目标 | 建图期 `DraftGraphBuilder::drefTargets_`（`variant`）；编码时遇到即报错 | `draft_graph_builder.h#DrefTarget`；`graph.h#GCNodeKind` |
@@ -206,8 +205,7 @@
 - `FUNC`：`GCFuncRef`（被调图在引用表里的下标；`graph.h#GCFuncRef`）。
 - `LOOP`：`GCLoopRef`（循环形式、条件/体图的引用下标、收集槽数；`graph.h#GCLoopRef`）。
 - `CALL`：`GCCallBody`（`GCCallKind`；`graph.h#GCCallBody`）。
-- `ACCS`：`GCAccsBody`（元组下标或字段名；`graph.h#GCAccsBody`）。
-- `FILL`：`GCFillBody`（种类与每个值填到哪个位置；`graph.h#GCFillBody`）。
+- `BIND`：`GCFuncRef`（它绑定的目标图；上下文输入按目标图闭包的顺序给捕获端口，值是那个函数；`graph.h#GCFuncRef`）。
 - `BRCH`：`GCBrchBody`（臂数；`graph.h#GCBrchBody`）。
 - `OPER`：`GCOperBody`（`OperId` 与调度器解析出的 `operator_t`；`graph.h#GCOperBody`）。
 - `DATA` / `PORT` / `GATE`：没有负载。`DATA` 的 `dataIndex` 为负时指向静态区；`PORT` 是图的三张端口之一（形参、`with` 形参、闭包捕获）。
