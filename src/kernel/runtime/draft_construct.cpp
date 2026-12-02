@@ -510,17 +510,6 @@ gc_node_ref_t GraphDraft::addGateNode(camel::core::type::Type *type, gc_slot_idx
         DraftNodeInit{.dataIndex = dataIndex, .dataType = type, .kind = GCNodeKind::Gate});
 }
 
-gc_node_ref_t GraphDraft::addDrefNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex) {
-    ++mutations_;
-    dataIndex = ensureValueSlot(*this, type, dataIndex);
-    return addNode(
-        DraftNodeInit{
-            .dataIndex = dataIndex,
-            .dataType  = type ? type : camel::core::type::Type::Void(),
-            .kind      = GCNodeKind::Dref,
-        });
-}
-
 void GraphDraft::appendInput(
     DraftEdgeKind kind, gc_node_ref_t userId, gc_node_ref_t inputId, PortRole role) {
     requireOneWriting("appendInput");
