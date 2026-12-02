@@ -2304,15 +2304,6 @@ void Builder::settleGenericOperatorArguments(
             type     = refusedType;
             return;
         }
-        if (isElementFunction(tmpl->func)) {
-            // The element function of a list comprehension: nothing to take `x` from.
-            Type *source = !normTypes.empty() ? valueTypeOf(normTypes.front()) : nullptr;
-            quiet.attach();
-            diags_->of(SemanticDiag::ComprehensionSourceRefused)
-                .atOrigin(call->origin())
-                .commit(source != nullptr ? source->toString() : std::string("void"));
-            throw BuildAbortException();
-        }
         quiet.attach();
         rejectGenericValue(
             tmpl,

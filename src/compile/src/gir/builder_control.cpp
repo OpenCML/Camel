@@ -3117,10 +3117,30 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                 throw BuildAbortException();
             }
         }
-        bodyPart =
-            buildArm(gct->eachBody(), {}, runtime::GCRegionKind::EachBody, [&](ArmBuild &part) {
-                declarePorts(part);
-            });
+        const size_t diagsBefore = diags_->count();
+        try {
+            bodyPart = buildArm(
+                gct->eachBody(), {}, runtime::GCRegionKind::EachBody, [&](ArmBuild &part) {
+                    declarePorts(part);
+                });
+        } catch (const BuildAbortException &) {
+            // The element expression of a comprehension failed: the report names the element and
+            // where it is, and says which comprehension's elements were being built -- the
+            // secondary label an instance of a generic function carries (instantiateGeneric), so
+            // the reader is told the element type beside the error.
+            if (gct->eachForm() == camel::core::RepetitionForm::Comprehension) {
+                diags_->addRelatedToErrorsFrom(
+                    diagsBefore,
+                    DiagLabel{
+                        SourceRange{gct->eachBody()->origin()},
+                        std::format(
+                            "in a list comprehension whose elements have type '{}'",
+                            elementType->toString()),
+                        ""},
+                    3);
+            }
+            throw;
+        }
     }
     Type *resultType = bodyPart->exitType();
     if (resultType == nullptr || resultType->code() == TypeCode::Void) {

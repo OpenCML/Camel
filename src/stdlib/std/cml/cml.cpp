@@ -6,9 +6,7 @@
 // assignment, `return` and straight-line `sync`, and branches (`if`, `match`, the join that
 // gives their value), loops (`for`, `while`, `for ... while`, their state and their regions),
 // closures (a lambda as a value, its captures, a body that is a sync block), and `with` and
-// A comprehension is one of them and is not a gap: `[e for x in xs if c]` *is*
-// `xs->filter<...>->map<...>` (docs/language/06_expressions.md:27) and the graph holds no
-// comprehension node of its own (:497), so the printer writes the call the sugar expands to.//
+// A comprehension is not one of them: it is an EACH node, which the printer refuses by name.//
 // `var` parameters. A construct outside that subset is refused by name instead of being printed
 // wrongly.
 
@@ -778,8 +776,8 @@ class CmlPrinter {
             case camel::runtime::GCRegionKind::LoopBody:
             // An EACH owns regions the way a LOOP does (`EachBody`, and `EachCond` when the
             // repetition has an `if`), and this printer has no source form for what such a region
-            // is part of: a comprehension is lowering's (filter-then-map, or an EACH with
-            // `--comprehension each`), and the `loop ... do ...` there is a written `loop`. The
+            // is part of: a comprehension is lowering's (an EACH), and the `loop ... do ...` there is
+            // a written `loop`. The
             // graph is refused at the EACH node instead, where the reason can be named, rather
             // than here where all this check knows is that the region is not a branch or loop one.
             case camel::runtime::GCRegionKind::EachBody:
@@ -3440,7 +3438,7 @@ class CmlPrinter {
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
         case camel::runtime::GCNodeKind::Each:
-            // A comprehension, lowered to an EACH (`--comprehension each`). Its source is `[ ...
+            // A comprehension, lowered to an EACH. Its source is `[ ...
             // for i in ... ]` and nothing here builds that text: a comprehension's iteration space
             // and the name its body reads the element by are the front end's, and the printer's
             // surface is the straight-line subset with branches and `loop ... do ...`. Naming the

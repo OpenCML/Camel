@@ -17,5 +17,5 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 name = "comprehension.fallback_reason.unnamed"
 desc = "A round that calls a function value the graph knows only by its type cannot be shown independent, so the comprehension is a LOOP that collects the rounds in order: the calls run once each, in the order written."
 case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
-args = ["--comprehension", "each", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_stdout_exact = "round 1\nround 2\nround 3\n[2, 3, 4]\n"
