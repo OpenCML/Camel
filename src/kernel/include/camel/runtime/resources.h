@@ -152,7 +152,10 @@ ValueOrigin originOf(const Program &program, const GCGraph &graph, gc_node_ref_t
 /// Whether the values of `a` and `b` (nodes of `graph`) may be the same resource: the same
 /// origin; never two different fresh allocations, nor a fresh allocation and a received value
 /// (what a caller passes exists before the activation that allocates); otherwise yes (two ports
-/// may receive one cell).
+/// may receive one cell), except two `var` ordinary parameters of this graph, which are two cells
+/// because a call that gives one name to both is refused (`VarArgumentSameRoot`, design principles
+/// 3.5) -- a `var` parameter whose type is a handle keeps the yes, as two names of one handle are
+/// one object.
 bool mayAlias(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
 /// The bounding box of the elements a mapped region reaches: one inclusive [lo, hi] per axis

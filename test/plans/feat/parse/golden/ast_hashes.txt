@@ -2392,6 +2392,8 @@ d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
 777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
 355175f857815482 ok test/cases/compile/var_writeback/duplicate_root_refused.cml
 7ccd57bb79a92c6a ok test/cases/compile/var_writeback/subscripted_root_refused.cml
+e91b87a712d45168 ok test/cases/compile/var_writeback/two_var_ports.cml
+bead7605a3e093a9 ok test/cases/compile/var_writeback/two_var_ports_same_root.cml
 42eb70a58efbd845 ok test/cases/compile/when/applied.cml
 d608a6883b4df499 ok test/cases/compile/when/fold_broken_body.cml
 29eb01f28b3759af ok test/cases/compile/when/function_query.cml

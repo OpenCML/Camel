@@ -1,0 +1,18 @@
+// The premise of "two `var` parameters are two cells": a call that hands one name to both is
+// refused at compile time (`VarArgumentSameRoot`, design principles 3.5, 198).
+
+func bump(var t: int) => int sync {
+    t += 1
+    return t
+}
+
+func both(var a: int, var b: int) sync {
+    bump(a)
+    bump(b)
+}
+
+func main() sync {
+    var x = 1
+    both(x, x)
+    println(x)
+}
