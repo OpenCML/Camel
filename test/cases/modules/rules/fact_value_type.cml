@@ -4,7 +4,7 @@
  * writing a type argument, because the node's own type gives it. A node a pass read out of a graph
  * states no value type, so the query on it writes `depth::<int>(n)`; the two read the same fact.
  */
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 import { max } from math
 
 fact depth::<T>(v: T): int match v {
@@ -29,8 +29,8 @@ func opText(n: Node) => string {
     }
 }
 
-func addsOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func addsIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])->filter<func (n: Node) => bool {
@@ -39,9 +39,10 @@ func addsOf::<F>(p: F, function: string) => Node[] spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    let adds = addsOf(p, 'target')
-    let written = loop t = 0 for n in adds do t + depthOfWritten(n)
-    let bare = loop t = 0 for n in adds do t + depthOfBare(n)
-    println('written', written, 'bare', bare)
+    let counts = view d = p {
+        let adds = addsIn(d, 'target')
+        [loop t = 0 for n in adds do t + depthOfWritten(n), loop t = 0 for n in adds do t + depthOfBare(n)]
+    }
+    println('written', counts[0], 'bare', counts[1])
     return p
 }

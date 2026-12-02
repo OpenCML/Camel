@@ -165,8 +165,10 @@ then an `edit` only for the changes that are real.
 
 A function written in the body (`func f() { ... }`, or a lambda) has a body of its own, where
 `return` is that body's exit, so the walk stops at one: the question is about the block's body and
-not about every `return` under it. A `yield` or an `exit` is an exit of its own kind and not the one
-this rule refuses.
+not about every `return` under it. The body of a `loop` is a construct of its own as well: a
+`return` there ends the round of that loop and hands on its next state. A block written in the body
+has its own body and is asked where it is read. A `yield` or an `exit` is an exit of its own kind and
+not the one this rule refuses.
 */
 AST::node_ptr_t firstReturnOfItsOwn(const AST::node_ptr_t &ast) {
     if (ast == nullptr) {
@@ -174,7 +176,10 @@ AST::node_ptr_t firstReturnOfItsOwn(const AST::node_ptr_t &ast) {
     }
     const AST::Load *load = ast->load().get();
     if (dynamic_cast<const AST::FuncDataLoad *>(load) != nullptr ||
-        dynamic_cast<const AST::FuncDeclLoad *>(load) != nullptr) {
+        dynamic_cast<const AST::FuncDeclLoad *>(load) != nullptr ||
+        dynamic_cast<const AST::LoopExprLoad *>(load) != nullptr ||
+        dynamic_cast<const AST::StaticLoopLoad *>(load) != nullptr ||
+        dynamic_cast<const AST::BlockHeadLoad *>(load) != nullptr) {
         return nullptr;
     }
     if (const auto *stmt = dynamic_cast<const AST::StmtLoad *>(load);
@@ -400,6 +405,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     if (headModule) {
         tree_->setBlockHeadModule(funcNode, headModule);
     }
+    tree_->setBlockKind(funcNode, isEdit ? 2 : 1);
     setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.block.type");
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.block.func");
     // An edit block's changes are all in or not at all (design 6, 15.1): the block's value is the
@@ -422,8 +428,12 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // handle. A block's head is the only source of a handle (design
         // `docs/design/graph-editing/README.cn.md` 64), so the user surface gains no name: the
         // import is the head's own.
+        const auto graphOfOper = camel::core::OperatorTable::instance().lookup("graph:graph_of");
+        if (!graphOfOper) {
+            throw std::runtime_error("gct: a view block is lowered without `graph`'s graph_of");
+        }
         rootHandle = tree_->makeLink(1);
-        *rootHandle << tree_->makeDRef("graph::graph_of") << headValue;
+        *rootHandle << tree_->makeDRef(*graphOfOper, "graph_of") << headValue;
         setOriginFromAst(
             context_,
             rootHandle,

@@ -10,7 +10,7 @@
  * equals itself; a node of one graph equals itself.
  */
 
-import { graph_of, nodes } from graph
+import { nodes } from graph
 import { Graph, Node } from graph
 
 func twice(x: int) => int {
@@ -18,10 +18,13 @@ func twice(x: int) => int {
 }
 
 func main() sync {
-    let g: Graph = graph_of(main)
-    let other: Graph = graph_of(twice)
-    let ns: Node[] = nodes(g)
-    println(g == g, g != g)
-    println(g == other, g != other)
-    println(ns[0] == ns[0], ns[0] != ns[0])
+    let same = view g = main {
+        view other = twice {
+            let ns: Node[] = nodes(g)
+            [g == g, g != g, g == other, g != other, ns[0] == ns[0], ns[0] != ns[0]]
+        }
+    }
+    println(same[0], same[1])
+    println(same[2], same[3])
+    println(same[4], same[5])
 }

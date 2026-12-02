@@ -7,7 +7,7 @@
 // The capture here is a plain `let`: what the operator looks at is that the value closes over
 // something, not where that something came from.
 
-import { Node, NodeKind, nodes, kind, open, inline } from graph
+import { Node, NodeKind, nodes, kind, inline } from graph
 
 // A value that exists only here: three steps of a subtraction, so the closure closes over it.
 func steps(w: float, n: int) => float {
@@ -26,8 +26,12 @@ func isOper(n: Node) => bool spelling {
 
 func main() spelling sync {
     let w = steps(1.3, 3)
-    let d = open(subject)
-    let operands = nodes(d)->filter<isOper>
-    inline(operands[0], func () => float { return w })
-    println('not reached')
+    let made = edit d = subject {
+        let operands = nodes(d)->filter<isOper>
+        let placed = inline(operands[0], func () => float { return w })
+    }
+    println(match made {
+        case error e => `refused: ${e.message}`
+        case f => 'not reached'
+    })
 }

@@ -1,6 +1,6 @@
 import types
 import transforms
-import { Node, nodes, op, op_name, graph_of, name } from graph
+import { Node, nodes, op, op_name, name } from graph
 
 // The subject the pass is applied to: a function made of operators, which is what `reinterp` walks
 // (`REINTERP target=subject primitives=... `), so the two routes print a reading of the same pass.
@@ -18,9 +18,11 @@ func opText(n: Node) => string spelling {
 }
 
 func describe(f: (x: int) => int) => string spelling {
-    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+    return view d = f {
+        name(d) + '\n' + nodes(d)->map<func (n: Node) => string {
         return opText(n)
     }>->join<'\n'>
+    }
 }
 
 // A module's own pass, named by its module and its name (`transforms::reinterp`): the declaration in

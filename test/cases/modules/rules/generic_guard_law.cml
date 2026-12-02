@@ -12,7 +12,7 @@
  * is left as the program wrote it, and nothing of the attempt that `int` cost reaches the program.
  */
 
-import { Graph, Node, NodeKind, kind, name, nodes, graphs_of } from graph
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { explain_all, rule_name, run, why_not } from rewrite
 
 /// A condition on the matched constant that only a floating type can evaluate. `0.0` beside `!=`
@@ -24,15 +24,15 @@ func nonzero::<T>(c: T) => bool {
 
 rule combine_nonzero::<T>(x: T, const c: T) when nonzero::<T>(c) { x * c + x => x * (c + 1.0) }
 
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
 }
 
-func portOf::<F>(p: F, function: string) => Node spelling {
-    let ports = nodesOf(p, function)->filter<func (n: Node) => bool {
+func portIn(d: Graph, function: string) => Node spelling {
+    let ports = nodesIn(d, function)->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Port
     }>
     return ports[0]
@@ -69,7 +69,8 @@ export func why_int::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<combine_nonzero, portOf(r.result, 'whole')> {
+            let answer = view d = r.result { r->why_not<combine_nonzero, portIn(d, 'whole')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result

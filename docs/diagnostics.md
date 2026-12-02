@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-343 diagnostics: 321 errors, 22 warnings. 15 carry a machine-applicable edit, 328 say why they carry none.
+346 diagnostics: 324 errors, 22 warnings. 15 carry a machine-applicable edit, 331 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -295,6 +295,9 @@ prints one entry.
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
 | `0x03000226` | [SemanticDiag::ExpressionNestedTooDeep](#expressionnestedtoodeep) | Error | no |
+| `0x03000230` | [SemanticDiag::HandleLeavesBlock](#handleleavesblock) | Error | no |
+| `0x03000231` | [SemanticDiag::HandleOutsideBlock](#handleoutsideblock) | Error | no |
+| `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x031000C1` | [SemanticDiag::EachFallbackToOrderedLoop](#eachfallbacktoorderedloop) | Warn | no |
@@ -6968,15 +6971,17 @@ Reading the spelling is a capability a signature writes in the same clause as 'p
 **Example** (`test/cases/trans/spelling/undeclared.cml`, run as `camel test/cases/trans/spelling/undeclared.cml`)
 
 ```camel
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func entry_name(g: Graph) => string {
     return name(g)
 }
 
 func main() {
-    let text = entry_name(graph_of(main))
-    len(text)
+    view d = main {
+        let text = entry_name(d)
+        len(text)
+    }
 }
 ```
 
@@ -9656,6 +9661,116 @@ func f(x: int) => int {
 
 func main() => int {
     return f(1)
+}
+```
+
+### HandleLeavesBlock
+
+`0x03000230` · Error · `SemanticDiag::HandleLeavesBlock`
+
+**Fix**
+
+None: choice: which answer the block should hand on in place of the handle is the writer's
+
+**Message**
+
+```text
+A graph handle cannot leave the block it belongs to: the value of this block has the type {0}.
+```
+
+**Help**
+
+```text
+A graph, a node, a region, a type, an operator, a tag and a draft are handles that a `view` or `edit` block gives its body, and they are good for as long as the block runs. What a view block hands on is a plain value -- a number, a text, a list of them -- so a handle, or a closure that took one, cannot be its value. Ask the question inside the block and hand on the answer, for instance `view d = f { len(nodes(d)) }` and not `view d = f { nodes(d) }`.
+```
+
+**Example** (`test/cases/modules/graph_scope/leaves_as_value.cml`, run as `camel test/cases/modules/graph_scope/leaves_as_value.cml std::nvm`)
+
+```camel
+// The value of a view block is a plain value: a node is a handle, and a handle does not leave the
+// block it belongs to.
+import { nodes } from graph
+
+func f(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let n = view d = f { nodes(d)[0] }
+    println(n == n)
+}
+```
+
+### HandleOutsideBlock
+
+`0x03000231` · Error · `SemanticDiag::HandleOutsideBlock`
+
+**Fix**
+
+None: choice: whether the code belongs in the block or in a graph operator is the writer's
+
+**Message**
+
+```text
+A graph handle is held where no block is running: this value has the type {0}.
+```
+
+**Help**
+
+```text
+Handles come from the head of a `view` or `edit` block, so a function that is neither the body of a block nor takes or gives a handle in its signature can hold none: a box, a list, a record or a local of such a type would keep the handle for after the block has ended. Do the work that needs the handle inside the block, or write the function with the handle in its signature, which makes it a graph operator that only a block calls.
+```
+
+**Example** (`test/cases/modules/graph_scope/held_outside.cml`, run as `camel test/cases/modules/graph_scope/held_outside.cml std::nvm`)
+
+```camel
+// A box that would keep a node for after the block ended is made in a function that is no block's
+// body and names no handle in its signature.
+import { Node } from graph
+import { Ref, ref, get } from state
+
+func main() sync {
+    let box: Ref<Node?> = ref::<Node?>(null)
+    println(get(box) == null)
+}
+```
+
+### EditNeedsEditBlock
+
+`0x03000232` · Error · `SemanticDiag::EditNeedsEditBlock`
+
+**Fix**
+
+None: choice: whether the block is meant to change the graph is the writer's
+
+**Message**
+
+```text
+{0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited.
+```
+
+**Help**
+
+```text
+A `view` block reads the graph of a function and changes nothing; the operators that replace, erase, evaluate, order, inline or outline a node, or add to a graph, are written in an `edit` block, whose handles name the draft they change. Change the head of the block to `edit`, or do the reading in the view and the change in an edit.
+```
+
+**Example** (`test/cases/modules/graph_scope/edit_in_view.cml`, run as `camel test/cases/modules/graph_scope/edit_in_view.cml std::nvm`)
+
+```camel
+// The handles of a view block read a graph that is not being edited: the operator that changes a
+// node is written in an edit block.
+import { nodes, inputs, replace } from graph
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func main() sync {
+    view d = f {
+        let n = nodes(d)[0]
+        replace(n, inputs(n)[0])
+    }
 }
 ```
 

@@ -1,4 +1,4 @@
-import { name, nodes, op, op_name, inputs, users, type_of, type_name, is_pure, callee, tags, show, constant, origin, graphs_of } from graph
+import { name, nodes, op, op_name, inputs, users, type_of, type_name, is_pure, callee, tags, show, constant, origin, graphs } from graph
 import { Graph, Node } from graph
 
 func compute(x: int) => int {
@@ -33,36 +33,38 @@ func calleeText(n: Node) => string spelling {
 
 func main() spelling sync {
     let p = main
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == 'compute'
-    }>
-    let g = found[0]
-    println(nodes(g)->map<func (n: Node) => string {
-        show(n)
-    }>)
-    println(nodes(g)->map<func (n: Node) => int {
-        len(inputs(n))
-    }>)
-    println(nodes(g)->map<func (n: Node) => int {
-        len(users(n))
-    }>)
-    println(nodes(g)->map<func (n: Node) => bool {
-        is_pure(n)
-    }>)
-    println(nodes(g)->map<opText>)
-    println(nodes(g)->map<typeText>)
-    println(nodes(g)->map<func (n: Node) => string {
-        tags(n)
-    }>)
-    println(nodes(g)->map<func (n: Node) => int? {
-        constant::<int>(n)
-    }>)
-    println(nodes(g)->map<func (n: Node) => bool {
-        origin(n) > 0
-    }>)
-    let wrap_graph = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == 'wrap'
-    }>
-    println(nodes(wrap_graph[0])->map<calleeText>)
-    wrap(1) - 3
+    view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'compute'
+        }>
+        let g = found[0]
+        println(nodes(g)->map<func (n: Node) => string {
+            show(n)
+        }>)
+        println(nodes(g)->map<func (n: Node) => int {
+            len(inputs(n))
+        }>)
+        println(nodes(g)->map<func (n: Node) => int {
+            len(users(n))
+        }>)
+        println(nodes(g)->map<func (n: Node) => bool {
+            is_pure(n)
+        }>)
+        println(nodes(g)->map<opText>)
+        println(nodes(g)->map<typeText>)
+        println(nodes(g)->map<func (n: Node) => string {
+            tags(n)
+        }>)
+        println(nodes(g)->map<func (n: Node) => int? {
+            constant::<int>(n)
+        }>)
+        println(nodes(g)->map<func (n: Node) => bool {
+            origin(n) > 0
+        }>)
+        let wrap_graph = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'wrap'
+        }>
+        println(nodes(wrap_graph[0])->map<calleeText>)
+        wrap(1) - 3
+    }
 }

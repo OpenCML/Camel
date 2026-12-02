@@ -12,7 +12,7 @@
  * code: there is no sum, product or `+ 1` in it.
  */
 
-import { Graph, Node, NodeKind, kind, name, nodes, graphs_of } from graph
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { Run, explain, explain_all, run, why_not } from rewrite
 
 rule zero_to_one(x: int) { x + 0 => x + 1 }
@@ -27,28 +27,28 @@ func never(n: Node) => bool {
     return false
 }
 
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
 }
 
 /// The operations of `f`: the values the cases chain.
-func addsOf::<F>(p: F) => Node[] spelling {
-    return nodesOf(p, 'f')->filter<func (n: Node) => bool {
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'f')->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Oper
     }>
 }
 
 /// The one addition of `f` in the program a pass gets.
-func addOf::<F>(p: F) => Node spelling {
-    return addsOf(p)[0]
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
 }
 
 /// The parameter of `f`: a value no rewrite made, so no chain starts there.
-func portOf::<F>(p: F) => Node spelling {
-    let ports = nodesOf(p, 'f')->filter<func (n: Node) => bool {
+func portIn(d: Graph) => Node spelling {
+    let ports = nodesIn(d, 'f')->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Port
     }>
     return ports[0]
@@ -135,14 +135,13 @@ export func without_attribution::<F>(p: F) => F! spelling sync {
 
 /// One rewrite, read forwards: the addition of the input and the one that replaced it.
 export func chain_forward::<F>(p: F) => F! spelling sync {
-    let before = addOf(p)
     return match p->run<[zero_to_one], explain: true> {
         case error e => {
             return e
         }
         case r => sync {
-            let after = addOf(r.result)
-            return match r->explain<before, after> {
+            let answer = view before = p { view after = r.result { r->explain<addIn(before), addIn(after)> } }
+            return match answer {
                 case error e => {
                     return e
                 }
@@ -158,14 +157,13 @@ export func chain_forward::<F>(p: F) => F! spelling sync {
 /// Two rewrites chained through a value that was rewritten away: `x + 0` became `x + 1` and then
 /// `x + 2`, so the chain names the intermediate even though the final program no longer has it.
 export func chain_through::<F>(p: F) => F! spelling sync {
-    let before = addOf(p)
     return match p->run<[zero_to_one, bump_one], explain: true> {
         case error e => {
             return e
         }
         case r => sync {
-            let after = addOf(r.result)
-            return match r->explain<before, after> {
+            let answer = view before = p { view after = r.result { r->explain<addIn(before), addIn(after)> } }
+            return match answer {
                 case error e => {
                     return e
                 }
@@ -180,13 +178,13 @@ export func chain_through::<F>(p: F) => F! spelling sync {
 
 /// The same chain from the other end: every step is read backwards, and the print says so.
 export func chain_backwards::<F>(p: F) => F! spelling sync {
-    let before = addOf(p)
     return match p->run<[zero_to_one, bump_one], explain: true> {
         case error e => {
             return e
         }
         case r => sync {
-            return match r->explain<addOf(r.result), before> {
+            let answer = view before = p { view after = r.result { r->explain<addIn(after), addIn(before)> } }
+            return match answer {
                 case error e => {
                     return e
                 }
@@ -207,7 +205,8 @@ export func chain_none::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->explain<portOf(r.result), addOf(r.result)> {
+            let answer = view d = r.result { r->explain<portIn(d), addIn(d)> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -229,7 +228,8 @@ export func why_not_operator::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<mul_zero, addOf(r.result)> {
+            let answer = view d = r.result { r->why_not<mul_zero, addIn(d)> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -250,7 +250,8 @@ export func why_not_condition::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<add_zero_when, addOf(r.result)> {
+            let answer = view d = r.result { r->why_not<add_zero_when, addIn(d)> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -271,7 +272,8 @@ export func why_not_fired::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<zero_to_one, addOf(r.result)> {
+            let answer = view d = r.result { r->why_not<zero_to_one, addIn(d)> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result

@@ -4,9 +4,11 @@
  * declaration's.
  */
 
-import { nodes, constant, graph_of } from graph
+import { nodes, constant } from graph
 
 func main() sync {
-    let ns = nodes(graph_of(main))
-    println(constant::<int>(ns[0], 1))
+    view d = main {
+        let ns = nodes(d)
+        println(constant::<int>(ns[0], 1))
+    }
 }

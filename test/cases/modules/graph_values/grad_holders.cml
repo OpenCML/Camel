@@ -4,7 +4,7 @@
  * time and with `std::macro` expanding it ahead of time: the output is the same.
  */
 import { grad, with_grad } from autodiff
-import { Graph, Node, constant, graph_of, inputs, nodes, op, op_name } from graph
+import { Graph, Node, constant, inputs, nodes, op, op_name } from graph
 
 func target(x: int) => int {
     return (x + 1) * 3
@@ -50,11 +50,16 @@ func user(x: float) => float {
 }
 
 func main() sync {
-    let before = size(graph_of(user))
+    let before = sizeOf(user)
     println(`before: ${loss<2.0>(3.0)} ${user(3.0)}`)
     let g = grad(loss)
     let vg = with_grad(loss)
     let (l, d) = vg<2.0>(3.0)
     println(`derived: ${g<2.0>(3.0)} ${l} ${d}`)
-    println(`after: ${loss<2.0>(3.0)} ${user(3.0)} ${size(graph_of(user)) == before}`)
+    println(`after: ${loss<2.0>(3.0)} ${user(3.0)} ${sizeOf(user) == before}`)
+}
+
+/// The number of nodes of the graph of a function value, read in a block of its own each time.
+func sizeOf::<F>(p: F) => int {
+    return view d = p { size(d) }
 }

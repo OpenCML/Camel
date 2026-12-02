@@ -1,0 +1,42 @@
+id = "modules.graph_scope"
+order = 301
+tier = "fast"
+tags = ["modules", "graph", "blocks"]
+# What a block's handles may do (graph-editing design 3 and 4): they come from the head of the block
+# and are good for as long as it runs.
+
+[[tests]]
+name = "graph_scope.a_handle_is_not_the_value_of_a_view_block"
+desc = "`view d = f { nodes(d)[0] }` is refused where the block is written: the block's value is a node."
+kind = "negative"
+case = "../../../cases/modules/graph_scope/leaves_as_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::HandleLeavesBlock"
+
+[[tests]]
+name = "graph_scope.a_handle_is_not_held_outside_a_block"
+desc = "A box of nodes made in a function that is no block's body is refused."
+kind = "negative"
+case = "../../../cases/modules/graph_scope/held_outside.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::HandleOutsideBlock"
+
+[[tests]]
+name = "graph_scope.an_edit_operator_is_not_written_in_a_view"
+desc = "`replace` in a view block is refused: the block's handles read a graph that is not being edited."
+kind = "negative"
+case = "../../../cases/modules/graph_scope/edit_in_view.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EditNeedsEditBlock"
+
+[[tests]]
+name = "graph_scope.what_a_block_may_do_with_its_handles"
+desc = "Helpers with a handle in their signature, locals, lists, boxes and closures made inside the block are accepted, and the block hands on a plain value."
+kind = "behavior"
+case = "../../../cases/modules/graph_scope/allowed.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\n"

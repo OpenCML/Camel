@@ -199,21 +199,10 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 
 ## 11. 迁移
 
-- `lib/graph/graph.cml`：删除 `graph_of`、`graphs_of`、`Txn<F>`、`open`、`commit`、`abort`；查询与编辑算子的签名不变，句柄类型带上块标签；新增 `inline`、`outline`、`order`、`exit` 一类锚点查询；删除 `add_constant`（它是 `inline(at, () => v)` 的特例）。
-  - 状态（2026-11-28 核）。状态靠标注，事实靠出处；"被谁调用"也是事实的一部分，所以每行三段：公开面 / 谁在调 / 能删吗。引用写符号、不写行号：行号随每次编辑移动。
-    - `Txn<F>`：公开面 `src/stdlib/graph.cml#Graph`（草稿的公开面就是这个类型；`export type` 表里没有 `Txn<F>`）｜谁在调 无（编译器与库都不引用这个名字；`src/stdlib/graph.cml#TxnUsed` 只是错误值名）｜能删 已落地。
-    - `graph_of`：公开面 `src/stdlib/graph.cml#graph_of`｜谁在调 编译器降级发它取块根（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；例子与文档面也写着它（如 `examples/case-study/README.md`）｜能删 不能：降级依赖，且要先把块根句柄改成不发它。
-    - `graphs_of`：公开面 `src/stdlib/graph.cml#graphs_of`｜谁在调 `src/stdlib/opt.cml#cse` 与 `src/stdlib/opt.cml#fold`（入口判断）、`examples/case-study/edits.cml#all_nodes`、`examples/case-study/edits.cml#break_rate`｜能删 要迁移那两个遍与例子，不是删一行。
-    - `open`：公开面 `src/stdlib/graph.cml#open`｜谁在调 编译器降级（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`，块闭包体的第一句）、`src/stdlib/opt.cml#merge_round`、`src/stdlib/opt.cml#dead_values`、`src/stdlib/opt.cml#fold_rounds`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 不能：降级与库都依赖，这一项欠收口、不欠迁移。
-    - `commit`：公开面 `src/stdlib/graph.cml#commit`｜谁在调 编译器降级**不**发它（块写的是内部的 `src/stdlib/graph.cml#commit`，发出处 `src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；Camel 面 `src/stdlib/opt.cml#merge_round`、`src/stdlib/opt.cml#erased`、`src/stdlib/opt.cml#committed`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 先把那几处与例子换成块写法或 `commit_of`，再收口；只删名字会断库。
-    - `abort`：公开面 `src/stdlib/graph.cml#abort`｜谁在调 `src/stdlib/opt.cml#abandoned`（`fold` 一轮没折成时）、`test/cases/modules/graph_facts/draft_facts.cml#main`、`test/cases/modules/graph_pass/neutral.cml#abandon`；编译器不发｜能删 欠收口，且收口前先定"显式放弃"这个写法还要不要。
-    - `inline` / `outline` / `order` / `exit`：公开面 `src/stdlib/graph.cml#inline` / `#outline` / `#order` / `#exit`｜谁在调 `test/cases/modules/graph_function/inline.cml#atPureThenOrder`、`test/cases/modules/graph_function/commit_effect.cml#main`、`test/cases/modules/graph_function/outline.cml#outlined`、`test/cases/modules/graph_pass/orderprobe.cml#order_add`｜能删 已落地（新增完成）。
-    - `add_constant`：公开面 `src/stdlib/graph.cml#add_constant`｜谁在调 `test/cases/modules/graph_pass/fold_constants.cml#foldAdd`、`test/cases/modules/graph_pass/typed_constants.cml#make`、`test/cases/modules/graph_draft_id.py#main`｜能删 未落地；换 `inline(at, () => v)` 之前先改那三个用例。
-    - 「查询与编辑算子的签名不变」：公开面 `src/stdlib/graph.cml#open` / `#commit` / `#abort` 的形参都已是草稿句柄｜谁在调 不适用｜能删 这句断言**不成立**，应改为"签名随之改变"。
-    - 「句柄类型带上块标签」：随 `task-389` 定案，本轮不标（没出处不写）。
-    - **在途**：`commit` 与 `commit_of` 的形参正在变 —— `lane/editview-commit`（`ce14a0e31a`）的 8 笔把 `commit` 的形参改成 `Draft<F>`，并把 `src/stdlib/graph.cml#commit` 同步过去；**尚未合入**。合入之后 `commit` 那行要再标一次（"形参已是 `Draft<F>`，上面按 `Graph` 写的调用点清单随之改变"），`commit_of` 同理。
+- `src/stdlib/graph.cml`：公开面已删除 `graph_of`、`graphs_of`、`open`、`commit`、`abort`、`Txn<F>`；`add_constant` 暂留（`inline(at, () => v)` 是它的一般形式）。块的降级仍要取块根、开草稿与提交，它们是 `graph.cml` 里不导出的内部算子，降级按算子 id 查表调用，程序写不出它们的名字。查询与编辑算子的签名不变；`inline`、`outline`、`order`、`exit` 已落地。
+  - 句柄的块作用域不进类型：编译器在构建函数体时记下每个函数图写在哪种作用域里（`view` 块体、`edit` 块体、签名里提到句柄类型的帮助函数、其他函数；lambda 取它所在的作用域），类型检查之后按这份记录报三条命名错误：`HandleLeavesBlock`（`view` 块的值或块值里的闭包带着句柄）、`HandleOutsideBlock`（非块、签名里也没有句柄的函数里出现句柄类型的值）、`EditNeedsEditBlock`（改图算子写在 `view` 块里）。记录只在编译器里，不进类型、不进图。已知的缺口：经由帮助函数传递的句柄不区分来自哪个块，所以两个块的句柄混用、`edit` 块的句柄交给 `view` 块里调用的帮助函数再去改，这两种不报错。
 - 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d = f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
-- `probe_handle`、`check_pass_boundary` 改成 `view` 块里的查询。
+- `probe_handle`、`check_pass_boundary` 保持函数形式：它们取函数值而不取句柄。
 - 测试：每条现有的 `Txn` 用例改写；另加反例，各报一条具名诊断：句柄作为块的值交出、存进块外的 `Ref`、被离开的闭包带走、图算子写在块外、`view` 的节点交给 `replace`。
 
 ## 12. 示例：报错的样子

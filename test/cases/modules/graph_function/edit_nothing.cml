@@ -1,0 +1,21 @@
+// An edit block that changes nothing hands back the function it was given, not a copy of it: the
+// two functions are one function, so a pass can ask "did the round change anything" of the values.
+import { nodes } from graph
+
+func f(x: int) => int {
+    return x * 2 + 1
+}
+
+func same(a: (x: int) => int, b: (x: int) => int) => bool {
+    return view da = a {
+        view db = b {
+            da == db
+        }
+    }
+}
+
+func main() sync {
+    let untouched = (edit d = f { }) !! f
+    let read_only = (edit d = f { let n = len(nodes(d)) }) !! f
+    println(same(untouched, f), same(read_only, f))
+}

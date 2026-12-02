@@ -191,7 +191,6 @@ class GraphModule final : public BuiltinModule {
             "graph",
             {
                 // the reads: a Program is not changed by them
-                {"graphs_of", true},
                 {"graphs", true},
                 {"check_pass_boundary", true},
                 {"name", true},
@@ -260,7 +259,6 @@ class GraphModule final : public BuiltinModule {
                 {"erase", false},
                 {"merge_attributes", false},
                 {"commit", false},
-                {"abort", false},
                 {"eval", false},
                 {"order", false},
                 {"inline", false},
@@ -315,7 +313,6 @@ class GraphModule final : public BuiltinModule {
                     {"add_param", drafts({0})},
                     {"add_constant", drafts({0})},
                     {"commit", drafts({0})},
-                    {"abort", drafts({0})},
                 });
             // What `open` touches: the draft it makes, which is the graph handle the edits above
             // then name. It reads the function value it is handed (a value, not a resource) and

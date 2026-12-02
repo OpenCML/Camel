@@ -102,12 +102,12 @@ await withServer(async (ls) => {
         return complete(m, 'c')
     }
     items = await membersOf('import graph', 'graph')
-    check(labels(items).includes('graph_of'), 'the exports of a module after `::`', labels(items).slice(0, 20))
-    check((items.find((i) => i.label === 'graph_of') || {}).detail !== undefined,
-        'with their signatures', items.find((i) => i.label === 'graph_of'))
-    // Two declared members side by side: `graph_of` takes any function (`when is_function::<F>()`), and
+    check(labels(items).includes('probe_handle'), 'the exports of a module after `::`', labels(items).slice(0, 20))
+    check((items.find((i) => i.label === 'probe_handle') || {}).detail !== undefined,
+        'with their signatures', items.find((i) => i.label === 'probe_handle'))
+    // Two declared members side by side: `probe_handle` takes any function (`when is_function::<F>()`), and
     // `constant` takes a node and answers the type its caller names as a type argument.
-    const graphOf = items.find((i) => i.label === 'graph_of')
+    const graphOf = items.find((i) => i.label === 'probe_handle')
     check(graphOf !== undefined && graphOf.detail.startsWith('(f: F)'),
         'a member declared over a type variable keeps its declared signature', graphOf)
     const constant = items.find((i) => i.label === 'constant')
@@ -127,8 +127,8 @@ await withServer(async (ls) => {
         })
         return r ? r.contents.value : null
     }
-    let h = await hoverMember('import graph', 'graph::graph_of(func (x: float) => float x + 1.0)', 'graph::graph_of', 7)
-    check(h !== null && h.includes('graph_of: (f: F) => Graph'),
+    let h = await hoverMember('import graph', 'graph::probe_handle(func (x: float) => float x + 1.0)', 'graph::probe_handle', 7)
+    check(h !== null && h.includes('probe_handle: (f: F) => F!'),
         'hover on a member of a migrated module over a type variable', h)
     check(h.includes('Function of module `graph`'), 'naming the module it comes from', h)
     h = await hoverMember('import re', 're::has_match<"a">("b")', 're::has_match', 5)
@@ -203,9 +203,9 @@ ${body}
     checkEq(await help(m, 't'), null, 'no signature help inside a tuple')
     // A member of a migrated module: one over a type variable and one over plain types.
     m = edit(MAIN.replace('import { now } from time', 'import { now } from time\nimport graph')
-        .replace('    return 0\n}', '    let r = graph::graph_of(/*m*/func (x: float) => float x + 1.0)\n    return 0\n}'))
+        .replace('    return 0\n}', '    let r = graph::probe_handle(/*m*/func (x: float) => float x + 1.0)\n    return 0\n}'))
     sh = await help(m, 'm')
-    check(sh !== null && sh.signatures[0].label.includes('graph_of: (f: F)'),
+    check(sh !== null && sh.signatures[0].label.includes('probe_handle: (f: F)'),
         'signature help on a member of a migrated module over a type variable', sh)
     checkEq(sh.activeParameter, 0, 'its first argument is active')
     m = edit(MAIN.replace('import { now } from time', 'import { now } from time\nimport math')

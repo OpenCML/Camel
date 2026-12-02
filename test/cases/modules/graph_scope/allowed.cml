@@ -1,0 +1,32 @@
+// What a block's handles may do: be passed to a helper that names a handle in its signature, be
+// held in a local, a list and a box made inside the block, and be read by a closure written and
+// called inside it; the block hands on a plain value.
+import { Graph, Node, nodes, inputs } from graph
+import { ref, get, set } from state
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func fan_in(n: Node) => int {
+    return len(inputs(n))
+}
+
+func total(d: Graph) => int {
+    return nodes(d)->map<fan_in>->reduce<func (a: int, b: int) => int {
+        a + b
+    }, 0>
+}
+
+func main() sync {
+    let n = view d = f {
+        let first = ref(nodes(d)[0])
+        let again = nodes(d)[0]
+        set(first, again)
+        let read = func () => int {
+            fan_in(get(first))
+        }
+        total(d) + read()
+    }
+    println(n >= 0)
+}

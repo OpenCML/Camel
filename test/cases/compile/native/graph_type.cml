@@ -4,8 +4,8 @@
  * own parameter name (`f`): the one source is `stdlib/graph.cml`, not the C++ module.
  */
 
-import { graph_of } from graph
+import { probe_handle } from graph
 
 func main() sync {
-    println(graph_of(42))
+    println(probe_handle(42))
 }

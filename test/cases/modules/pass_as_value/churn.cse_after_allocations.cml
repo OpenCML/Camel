@@ -1,5 +1,5 @@
 import std
-import { Node, nodes, op, op_name, graph_of, name } from graph
+import { Node, nodes, op, op_name, name } from graph
 
 // The subject `std::cxx::cse` is applied to: two equal expressions, so the unreduced graph reads
 // eight nodes and the pass leaves five.
@@ -20,9 +20,11 @@ func opText(n: Node) => string {
 // order. This is the same reading `cse_call.cml` makes, so this case has to print the same text it
 // prints.
 func describe(f: (x: int) => int) => string spelling {
-    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+    return view d = f {
+        name(d) + '\n' + nodes(d)->map<func (n: Node) => string {
         return opText(n)
     }>->join<'\n'>
+    }
 }
 
 // Ten thousand allocations before the call: the heap moves and the collector runs while the function

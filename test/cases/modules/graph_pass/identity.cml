@@ -1,13 +1,15 @@
-import { nodes, name, graphs_of } from graph
+import { nodes, name, graphs } from graph
 
 export func keep::<F>(p: F) => F! {
     return p
 }
 
 export func report::<F>(p: F) => F! sync {
-    let all = graphs_of(p)
-    println(len(all))
-    println(all->map<name>)
+    view d = p {
+        let all = graphs(d)
+        println(len(all))
+        println(all->map<name>)
+    }
     return p
 }
 

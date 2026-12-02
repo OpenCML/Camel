@@ -4,7 +4,7 @@
  * from runs after it.
  */
 
-import { open, commit, add_constant } from graph
+import { add_constant } from graph
 import { rewrite } from rewrite
 
 rule drop_one(x: int) when true { x * 1 => x }
@@ -14,9 +14,9 @@ func redex(x: int) => int {
 }
 
 export func interfere::<F>(p: F) => F! sync {
-    let d = open(p)
-    add_constant(d, 1)
-    let published = commit::<F, F>(d)
+    let published = edit d = p {
+        add_constant(d, 1)
+    }
     return match published {
         case error e => sync {
             println('commit error value: ', e.kind)

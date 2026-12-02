@@ -1,5 +1,5 @@
 import { opt } from std
-import { Node, nodes, op, op_name, graph_of, name } from graph
+import { Node, nodes, op, op_name, name } from graph
 
 // The subject the pass is applied to: two equal expressions, so the pipeline has something to
 // merge and the rewritten graph is not the graph the program wrote.
@@ -19,9 +19,11 @@ func opText(n: Node) => string spelling {
 // The canonical reading of a function's graph: its name, then one line per node in the graph's own
 // order.
 func describe(f: (x: int) => int) => string spelling {
-    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+    return view d = f {
+        name(d) + '\n' + nodes(d)->map<func (n: Node) => string {
         return opText(n)
     }>->join<'\n'>
+    }
 }
 
 // The same pass reached the other way: an import brings the name by name, and the bare name is the
