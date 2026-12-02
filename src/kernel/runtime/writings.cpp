@@ -262,19 +262,13 @@ camel::core::sem::PermissionMask DraftWritings::contextOf(gc_node_ref_t node) co
 
 namespace {
 
+/// Whether one of the inputs is a value a write may land in: reading it twice may read two values.
 template <typename Written>
-bool readsVariable(
-    const GraphTransaction &transaction, std::span<const gc_node_ref_t> norm,
-    std::span<const gc_node_ref_t> with, Written &&written) {
-    const auto &draft = transaction.graph();
+bool readsWrittenSlot(
+    std::span<const gc_node_ref_t> norm, std::span<const gc_node_ref_t> with, Written &&written) {
     for (auto inputs : {norm, with}) {
         for (gc_node_ref_t in : inputs) {
-            const auto *h = draft.header(in);
-            if (written(in) ||
-                (h != nullptr && h->kind == GCNodeKind::Oper &&
-                 camel::core::OperatorTable::instance().touchesClass(
-                     reinterpret_cast<const GCOperBody *>(draft.payloadOf(in).data())->oper,
-                     camel::core::sem::ResourceClass::Variable))) {
+            if (written(in)) {
                 return true;
             }
         }
@@ -342,8 +336,7 @@ uint8_t DraftWritings::shapeOf(gc_node_ref_t node) {
                             draft_.payloadOf(node)) &&
                         !writtenInPlace(node);
         if (yes && h->kind == GCNodeKind::Oper) {
-            yes = !readsVariable(
-                transaction(),
+            yes = !readsWrittenSlot(
                 draft_.normInputsOf(node),
                 draft_.withInputsOf(node),
                 [&](gc_node_ref_t in) { return writtenInPlace(in); });
@@ -624,7 +617,7 @@ gc_node_ref_t DraftWritings::lookupOrAdd(
     if (!greedy_ &&
         shapeTakesPart(transaction(), init.kind, init.dataIndex, init.dataType, init.payload) &&
         !(init.kind == GCNodeKind::Oper &&
-          readsVariable(transaction(), norm, with, [&](gc_node_ref_t in) {
+          readsWrittenSlot(norm, with, [&](gc_node_ref_t in) {
               return writtenInPlace(in);
           }))) {
         key = makeKey(
