@@ -1,0 +1,30 @@
+/**
+ * A changed-meaning injection of shape 12: a rule set in which one rule rewrites what another
+ * rule wrote.
+ *
+ * `double_to_plus_one` rewrites `a * 2` into `a + 1`; `plus_one_to_plus_three` matches the `a + 1`
+ * the first one wrote and rewrites it again, into `a + 3`. So a rule reads a writing another rule
+ * made -- the case the audit names -- and the function prints 13 where it printed 10, with every
+ * graph on the way legal. The two sections are what a differential run compares.
+ */
+
+import { Rule, rewrite } from rewrite
+
+rule double_to_plus_one(a: int) { a * 2 => a + 1 }
+
+rule plus_one_to_plus_three(a: int) { a + 1 => a + 3 }
+
+func double(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    println('[clean]')
+    println(double(5))
+
+    let chained: Rule[] = [double_to_plus_one, plus_one_to_plus_three]
+    let rewritten = double->rewrite<chained> !! double
+
+    println('[after]')
+    println(rewritten(5))
+}

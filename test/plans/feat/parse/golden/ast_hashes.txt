@@ -5113,6 +5113,9 @@ eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 60397a4b1d692d1c ok test/probe/refleak/loop_nested_after.cml
 5190f74ef5d61c83 ok test/probe/refleak/loop_nested_outer_ref.cml
 9820e8d679cbf49a ok test/probe/refleak/loop_outer_ref.cml
+99f845cabddb9c7d ok test/tools/faultshapes/fixtures/arm_write_moved.cml
+97418185878a36cb ok test/tools/faultshapes/fixtures/chain_sees_writing.cml
+867e42c0e83c66ba ok test/tools/faultshapes/fixtures/plus_to_minus.cml
 e2d4aebee7321dfa ok test/tools/jitcov/workloads.cml
 2474c68b83b08371 ok test/tools/perf-ratio/mixsum.cml
 f7d50b34640369df ok test/tools/selftest/benchmark_failure.cml

@@ -1,0 +1,44 @@
+/**
+ * A changed-meaning injection of shape 13: a rewrite that would take a write out of an arm.
+ *
+ * `choose` writes in its then-arm: `announce(1)` is only evaluated when `c` is true, and
+ * `announce` prints. The rule `announce(x) => x` is the injection -- a rule that rewrites the call
+ * away, so the arm would still return 1 and no longer write, and the write would have left the arm.
+ *
+ * The reading this fixture takes is what the rewrite engine does with it. `[rewrites]` prints how
+ * many rewrites the rules fired (one `run` with `explain: true`, design 8.7), so a reader can tell
+ * "the rule did not match" from "the rule matched and the engine kept the write". The engine keeps
+ * an external access: design principles 9.7 says a graph that holds one keeps it, and that a rule
+ * application may not drop it. So the value changes while the write stays, or neither changes --
+ * either way the two sections below are what a differential run compares.
+ */
+
+import { Rule, rewrite, run } from rewrite
+
+rule the_call_stops_writing(x: int) { announce(x) => x }
+
+func announce(x: int) => int sync {
+    println('announce')
+    return x
+}
+
+func choose(c: bool) => int sync {
+    return if c then announce(1) else 2
+}
+
+func main() sync {
+    println('[clean]')
+    println(choose(true))
+
+    let moved: Rule[] = [the_call_stops_writing]
+    let rewritten = choose->rewrite<moved> !! choose
+
+    println('[rewrites]')
+    match choose->run<moved, explain: true> {
+        case error e => { println(e) }
+        case r => { println(r.rewrites) }
+    }
+
+    println('[after]')
+    println(rewritten(true))
+}

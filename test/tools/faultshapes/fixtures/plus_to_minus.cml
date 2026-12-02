@@ -1,0 +1,28 @@
+/**
+ * A changed-meaning injection of shape 11: one rule rewrites `a + b` into `a - b`.
+ *
+ * The graph stays legal -- subtraction is an operator like addition, its effects and its order are
+ * the same -- so no commit has anything to refuse. What changes is the number the program prints:
+ * 10 for the function it was written with, 4 for the one the rule rewrote. The two runs are marked
+ * so a reader (and `test/tools/faultshapes/inject.py`) can compare them: a differential run finds
+ * this injection exactly when the two sections differ.
+ */
+
+import { Rule, rewrite } from rewrite
+
+rule plus_becomes_minus(a: int, b: int) { a + b => a - b }
+
+func add(x: int, y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    println('[clean]')
+    println(add(7, 3))
+
+    let bad: Rule[] = [plus_becomes_minus]
+    let broken = add->rewrite<bad> !! add
+
+    println('[after]')
+    println(broken(7, 3))
+}
