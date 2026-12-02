@@ -344,6 +344,7 @@ df185406ceffdd1d ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
 c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 66a979cd24a307b1 ok benchmarks/cc/hot/a5_collatz_hotstages.cml
 78747f1c9d74ff54 ok benchmarks/cc/hot/a5_collatz_hotstages_timed.cml
+cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 36c894b986858883 ok benchmarks/cc/hot/a5_collatz_plain.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
@@ -2390,6 +2391,7 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 0765ecdd655523f0 ok test/cases/compile/var_closure/ok_generator_body_is_not_a_program_closure.cml
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
 5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
+dda32ebc5acf7623 ok test/cases/compile/var_param_function/passed_on_as_value.cml
 d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
 777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
 355175f857815482 ok test/cases/compile/var_writeback/duplicate_root_refused.cml
