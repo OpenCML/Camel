@@ -1,0 +1,17 @@
+/**
+ * The case mappings of the string module: `to_upper` and `to_lower` of a text, by the
+ * unconditional Unicode mappings. The tables are the ones the runtime reads -- both are generated
+ * from the same Unicode data -- so the text is the interpreter's and the program needs no Camel
+ * library. A text that is plain ASCII takes the two-byte shortcut, one with a letter whose case
+ * mapping is a sequence (the German sharp s, the dotted capital I) takes the table.
+ */
+
+import str
+
+func main() sync {
+    println(str::to_upper('camel'))
+    println(str::to_lower('CAMEL'))
+    println(str::to_upper('straße'))
+    println(str::to_lower('İstanbul'))
+    println(str::to_upper('héllo'), str::to_lower('HÉLLO'))
+}

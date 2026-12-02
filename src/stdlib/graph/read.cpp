@@ -43,6 +43,7 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <map>
@@ -1238,8 +1239,9 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
                  {graph.normInputsOf(at), graph.withInputsOf(at), graph.ctrlInputsOf(at)}) {
                 work.insert(work.end(), run.begin(), run.end());
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(at)) {
-                work.push_back(edge.pred);
+            for (const camel::graph::NodeRef pred :
+                 graph.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+                work.push_back(pred);
             }
         }
     }

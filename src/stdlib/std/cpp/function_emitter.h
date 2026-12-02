@@ -194,6 +194,7 @@ class FunctionEmitter {
     /// is what a `(x: int) => void` parameter takes, and C++ does not convert it by itself).
     std::optional<std::string> functionValue(
         GCGraph *function, const std::vector<std::string> &captures, const Type *expected = nullptr);
+    void lowerBind(Frame &frame, gc_node_ref_t ref, Block &out);
     static GCGraph *functionConstantOf(const GCGraph *graph, gc_node_ref_t ref);
     static bool bridgeCarries(const Type *type);
     /// The count of open calls a call at `ref` passes: `rt::call(depth, site)`, which checks

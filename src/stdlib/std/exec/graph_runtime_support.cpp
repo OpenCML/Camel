@@ -32,8 +32,12 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <queue>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -1108,24 +1112,76 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     return frame->get<slot_t>(current->dataIndex);
 }
 
+const std::vector<camel::runtime::gc_slot_idx_t> *
+internFillSlots(std::span<const camel::runtime::gc_slot_idx_t> slots) {
+    static std::mutex lock;
+    static std::map<
+        std::vector<camel::runtime::gc_slot_idx_t>,
+        std::unique_ptr<std::vector<camel::runtime::gc_slot_idx_t>>>
+        tables;
+    std::vector<camel::runtime::gc_slot_idx_t> key(slots.begin(), slots.end());
+    std::lock_guard guard(lock);
+    auto it = tables.find(key);
+    if (it == tables.end()) {
+        auto owned = std::make_unique<std::vector<camel::runtime::gc_slot_idx_t>>(key);
+        it         = tables.emplace(std::move(key), std::move(owned)).first;
+    }
+    return it->second.get();
+}
+
+const BindTarget *internBindTarget(const BindTarget &target) {
+    static std::mutex lock;
+    static std::map<
+        std::tuple<const camel::runtime::Program *, camel::runtime::GraphId>,
+        std::unique_ptr<BindTarget>>
+        tables;
+    std::lock_guard guard(lock);
+    const auto key = std::make_tuple(target.program, target.graph);
+    auto it        = tables.find(key);
+    if (it == tables.end()) {
+        it = tables.emplace(key, std::make_unique<BindTarget>(target)).first;
+    }
+    return it->second.get();
+}
+
+Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> values) {
+    auto *function = Function::create(
+        target.program,
+        target.graph,
+        target.closureType,
+        camel::core::mm::autoSpace());
+    GUARD(function != nullptr, "a bind's function value is null.");
+    if (!values.empty()) {
+        Tuple *closure = function->tuple();
+        GUARD(closure != nullptr, "a bind's closure storage is null.");
+        const auto *tupleType = function->tupleType();
+        for (size_t k = 0; k < values.size(); ++k) {
+            CAMEL_ASSERT_NOT_VIEW(values[k], tupleType->typeAt(k), "a closure capture");
+            closure->set<slot_t>(k, values[k], tupleType);
+        }
+    }
+    return function;
+}
+
 void writeRuntimeFillSlots(
     camel::core::rtdata::Object *target, camel::core::type::Type *targetType,
-    const camel::runtime::GCFillBody *fillBody, std::span<const slot_t> values) {
-    GUARD(target != nullptr, "Runtime FILL target object is null.");
-    GUARD(targetType != nullptr, "Runtime FILL target type is null.");
-    GUARD(fillBody != nullptr, "Runtime FILL payload is missing.");
+    std::span<const camel::runtime::gc_slot_idx_t> slots, std::span<const slot_t> values) {
+    GUARD(target != nullptr, "Runtime construction target object is null.");
+    GUARD(targetType != nullptr, "Runtime construction target type is null.");
 
-    const auto slots = fillBody->slots();
     GUARD(
         slots.size() == values.size(),
-        "Runtime FILL slot mapping must match the number of with-input values.");
+        "Runtime construction slot mapping must match the number of with-input values.");
 
     switch (targetType->code()) {
     case camel::core::type::TypeCode::Tuple: {
         auto *tuple     = tt::as_ptr<Tuple>(target);
         auto *tupleType = tt::as_ptr<camel::core::type::TupleType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], tupleType->typeAt(slots[i]), "a FILL into a tuple");
+            CAMEL_ASSERT_NOT_VIEW(
+                values[i],
+                tupleType->typeAt(slots[i]),
+                "a construction into a tuple");
             tuple->set<slot_t>(slots[i], values[i], tupleType);
         }
     } break;
@@ -1133,7 +1189,7 @@ void writeRuntimeFillSlots(
         auto *array     = tt::as_ptr<Array>(target);
         auto *arrayType = tt::as_ptr<camel::core::type::ArrayType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], arrayType->elemType(), "a FILL into an array");
+            CAMEL_ASSERT_NOT_VIEW(values[i], arrayType->elemType(), "a construction into an array");
             array->set<slot_t>(slots[i], values[i], arrayType);
         }
     } break;
@@ -1141,14 +1197,17 @@ void writeRuntimeFillSlots(
         auto *str        = tt::as_ptr<Struct>(target);
         auto *structType = tt::as_ptr<camel::core::type::StructType>(targetType);
         for (size_t i = 0; i < values.size(); ++i) {
-            CAMEL_ASSERT_NOT_VIEW(values[i], structType->typeAt(slots[i]), "a FILL into a struct");
+            CAMEL_ASSERT_NOT_VIEW(
+                values[i],
+                structType->typeAt(slots[i]),
+                "a construction into a struct");
             str->set<slot_t>(slots[i], values[i], structType);
         }
     } break;
     case camel::core::type::TypeCode::Function: {
         auto *func         = tt::as_ptr<Function>(target);
         Tuple *closureData = func->tuple();
-        GUARD(closureData != nullptr, "Runtime FILL function closure storage is null.");
+        GUARD(closureData != nullptr, "Runtime construction function closure storage is null.");
         const auto *tupleType = func->tupleType();
         for (size_t i = 0; i < values.size(); ++i) {
             // A closure capture is a stored value: a view must have been
@@ -1158,7 +1217,8 @@ void writeRuntimeFillSlots(
         }
     } break;
     default:
-        throw std::runtime_error("Runtime FILL target type is not a supported GC container.");
+        throw std::runtime_error(
+            "Runtime construction target type is not a supported GC container.");
     }
 }
 

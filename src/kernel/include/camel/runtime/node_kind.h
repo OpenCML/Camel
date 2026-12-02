@@ -30,9 +30,6 @@ constexpr gc_off_t kInvalidOffset       = static_cast<gc_off_t>(-1);
 
 // The kinds of node. The numeric values are part of the graph model (docs/design/graph-model,
 // section 3.5) and must not be renumbered.
-//
-// Bind is reserved and never appears in a frozen graph (GCGraph): nothing creates it yet. Consumers
-// of frozen graphs therefore do not handle it.
 enum class GCNodeKind : uint8_t {
     Data = 0,
     Port = 1,
@@ -40,12 +37,18 @@ enum class GCNodeKind : uint8_t {
     // copy a call of `:op/copy`, the operators `lib/std/prelude.cml` declares for them (plan 2.3).
     // The numbers are not reused -- an encoded kind is a byte of the graph's format -- and a graph
     // that still holds them is the graph an older build wrote.
-    Fill = 4,
-    Accs = 5,
+    // 4 was the FILL node, deleted: a construction of an aggregate is a call of `:op/fill`, and a
+    // closure is a BIND. The number is not reused.
+    // 5 was the ACCS node, deleted: a member read is a call of `:op/access` (by place) or
+    // `:op/access_key` (by name), the operators `lib/std/prelude.cml` declares for them, the member
+    // being the call's `with` argument. The number is not reused.
     Brch = 6,
     Join = 7,
     Call = 8,
-    Bind = 9, // reserved, see above
+    // Binds the context arguments of a function: the node names its target graph in its payload (a
+    // GCFuncRef, as a FUNC names its callee) and its context inputs are the values the target's
+    // captured ports take, in the order of its closure tuple. Its value is the function.
+    Bind = 9,
     Func = 10,
     Oper = 11,
     // 12 was the SYNC node, deleted: a statement's place in its `sync` block is a sync edge, and

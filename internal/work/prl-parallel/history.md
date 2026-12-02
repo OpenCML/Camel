@@ -154,7 +154,8 @@ gc_stress_major            [stderr] double free or corruption (out)
 ## 2026-11-30T21:20+08:00 协调者：读数
 vm 与 prl 在同一程序上的输出一致性（8 个程序，只读，二进制 455cab34e0／Release／dirty=false，比当时尖落后 10 笔，三 scheduler 同一份二进制故列间对比有效）：
 
-6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即  ／2，endezvous 本身非确定性（设计原则 3.3）。
+6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即  ／2，
+endezvous 本身非确定性（设计原则 3.3）。
 
 结论：prl 没有"结果不同"类的不一致。由此得一条量具口径——**凡在 sync 里读挂钟的打印都不能当字节量具**。
 ## 2026-11-30T23:05+08:00 协调者：
@@ -266,7 +267,8 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **判据（写下来）**：**"开关翻一个 `true`"是语义改动，不是读数的一部分**——它必须单独立项、单开一笔、带语义判据与回归面；跟着读数一起提交，等于让"读数需要它"变成"程序行为改了"。这类开关（`kForkTakeEnabled` 这种"测量时打开、平时关着"的）尤其危险：**读数在 true 上取的，合进去的是 false 的树**，报告里的数字就不属于那份代码。
 ## 2026-12-01T05:45:00+08:00 W1-1 工作站窗口量完（30/36 格）；prl-width.ps1 归档
 **窗口读数**（页 2026-12-01-prl-w1-window-readings.cn.md，已进尖）：**30 格有读数、每格 3 跑、最大离散 6.0%（>10% 的 0 个）**，四件证据齐（powercfg 原方案 381b4222-…→SCHEME_MIN→恢复、绑核 mask  x4=CPU 2、HIGH_PRIORITY_CLASS、\System\Processor Queue Length A=0/B=1；LoadPercentage 35% 另注"非标准量、仅旁证"）。
-**6 个 cpp 格 efused**（2/b1/b2/b3/c0/c2）：**编译成功、exe 生成，但 stdout 为空**（stderr 无诊断）⇒ 记 NA，**不是时间读数**；**这是一条独立缺陷线索**（cpp 后端在这 6 个用例上什么都不输出），论文 cpp 列必须写"该格无输出"。
+**6 个 cpp 格 
+efused**（2/b1/b2/b3/c0/c2）：**编译成功、exe 生成，但 stdout 为空**（stderr 无诊断）⇒ 记 NA，**不是时间读数**；**这是一条独立缺陷线索**（cpp 后端在这 6 个用例上什么都不输出），论文 cpp 列必须写"该格无输出"。
 **偏差照实报**：窗口是**两段**（04:52:53–05:04:53 + 05:05:45–05:11:40，约 19 分钟）——第一段副本把相对路径指错、12 格 Cannot open file，挪到保持相对深度的位置补跑；两段各有完整证据，页里没并成一段。
 **量具**：prl-width.ps1（-SelfTest 9/9）读既有 [prl] offered/taken/inlined，断言 	aken ≤ offered、inlined = offered − taken、P≥2 宽度恒定；默认路径取 $PSScriptRoot，不写死池槽。
 
@@ -591,3 +593,30 @@ db7d934528   10-21   0.666         66.6
 - 两对独立：`blocking_leaves=false` 只清等待对（A2 1e8 `-t 16`：`bl=true` 2.92 s / `wait_ms` 429 / `max_wait` 20 对 `bl=false` 2.75 s / 400 / 15；若两对共用会拖回 400 ms 级等待，实测 B+false ≈ 3640 ms）；`process_state.stw_sleep_leaves_its_region` 2.54 s、`stw_give_up_escalates` 3.41 s 在本树 PASS。
 - 阈值：`kOutsideRegionMinElements = 4096`（曲线 `-t 1` 3 次中位：n=32 1.696/1.730、256 0.5250/0.5378、1024 0.5728/0.6152、4096 0.7047/0.7373、16384 0.7488/0.7934；`-t 8` n≤20000 两构建 `wait_ms=0.0`）。
 - **5× 判定仍未做**：旧 base 同窗为 2.6–2.8×（A2 `-t 16` 2.74 s / `-t 28` 2.87 s vs `fvm -t 1` 7.58 s），D 树为 4.4–6×；按 `D-1202-055` ①（reps≥5、同窗分母、中位+分布）等静窗，判时须写清树、二进制与窗口。
+
+## 2026-12-02 18:45（协调者）归并 5× 定底与算子名清理
+
+- **归并到底值多少（工作站静窗 17:54:30–17:58:05，`lane/prl-cases-to-each`）**：`std::fvm -t 1` 中位 12,826 ms（min 12,369）、`std::prl -t 20`（掩码 0xFFF5555）中位 10,624 ms（min 10,328）⇒ **加速比 1.20×（min 基准）/1.21×（median 基准）**；`-t 28` 为 1.20×/1.23×，**与 20 线程无差别**；`same_output=True` 六轮；身份 head `2076690ea3`、bin `FE524EEC3ECC2457`。**GC 补采（gc_stats 实际在 stderr）**：每次 44–50 次收集、`took_ms` 0.05–0.18 ms、`collect_ms` 合计 4.0/4.5 ms（10.6 s 的 0.04%）⇒ **GC 不是这条负载的瓶颈**，1.2× 不是被收集拖出来的。脚本缺陷 `ws_prl_speedup.ps1:74`（只扫 stdout）已修并复跑验证（`-t 20` 10,598/10,688 ms 与窗口一致）。
+- **算子名清理（`lane/prl-uri-ids @ 26531f120f`，两笔）**：① `fvm/compile.cpp` 的 40 行 `{URI, OpCode}` 指令表整张搬进新文件 `fvm/inline_operators_registry.{h,cpp}`（文件名带 registry ⇒ 按守卫规则 4 计入 home，**未改守卫、未改基线**），`compile.cpp` 只剩薄壳；② `prl/taskflow.cpp:1310` 的 `":op/slice_sub"` 改问属性——`OperatorTable::subscriptFormOf(oper) == SubscriptForm::Slice`（属性由 `builtin.cpp:863-865` 的 `declareSubscriptForm` 声明，读取 lock-free；**不新增字段、不碰 `operatorTraitBits`**，避免 hash 与 AST 金标跨车道变动）。语义依据：`takesAPiece` 判据要的是"call 拿到的是值的一块"，`Slice` 正是那一块。读数：`check-operator-uri-literals` **440 → 401 → 400**；`feat/para -Tier all` 6 计划 `total 135 / pass 101 / fail 0`；构建退出码 0。差的最后一步是换底到当尖后的 `-AsMerge` 枝面读数。
+
+## 2026-12-02 19:45（协调者）口径更正：上一节的 1.20× 是墙钟，不作判据
+
+- **上面 18:45 那条"归并 1.20×/1.21×"按口径撤回为附注**：那是**进程墙钟**比（`wall` 含 `shuffle` 与建数组约 6.0–6.5 s），而并行判据一律是**程序内 `time::now()` 框被测部分**——负责人 12-01 已定（`D-1201-099` 原话："打乱值当然不能测进去……用 camel 自己测量自己的部分性能吧，全程序墙钟……不作判据"），决策者 12-02 复述（`D-1202-210`）。**含 shuffle 的墙钟比有算术上限**：(6.1+6.7)/(6.1+2.2)=**1.54×** ⇒ 在墙钟上 5× 数学上不可能达到，1.20× 不是回退。
+- **判据改挂**：`benchmarks/parallel/cases/merge_sort_blocks_timed.cml --arg n=100000000 --arg leaf=1000000` 的 **`sort_seconds`**（新夹具）/ 老案例 `test/cases/para/core/merge_sort.cml` 的 **`own`**，对同窗同引擎串行。**≥3.04× ⇒ 没退、继续往 5× 修（GC 闸门 a/b）；<3.04× ⇒ 二分 `1ebb..234d46463a`**。墙钟比与 `shuffle` 占比照记 meta 作附注。
+- 三步证据：①上午 6.69/2.20 是 `own`（报告 §3 原文"`own` = 程序自己 `now()` 包住 `mergesort(arr)` 那一次调用"），同三轮 `wall` 8.72/8.24/8.37；②`6.69 + 6.1 ≈ 12.8` 正好等于 17:54 的 `fvm` wall；③夹具头注释原文"**the shuffle is 70% of this shape's serial run**, and a wall clock that includes it cannot say what the scheduler did with the part it can actually split"。
+
+## 2026-12-02 19:30（协调者）同一把钟两枚二进制：默认宽度两种写法都在 5 倍以上；`-t 20` 4.97 贴线，仍不算过
+
+- 量具先改：`lane/prl-timed-fixture @ 76a3cea627` 把两个程序的计时换成 `time::timed`（行名 `sort_seconds` 不变），已进合并车；页 `internal/reports/2026-12-02-prl-5x-timed.cn.md`（integration `d247b7cec9`）。
+- 身份：`2076690ea3`（`sha256_16 FE524EEC3ECC2457`，本机 Windows 编、干净）与 `1ebb86047c`（`BA486972796281EF`）。同窗 19:01–19:15、每格 5 轮丢热身、同轮 `fvm -t 1` 作分母。
+- `2076690ea3`：新夹具默认宽度 **5.37 倍**（1.430 s）、`-t 20` **5.36 倍**；老案例 `own` 默认宽度 **5.66 倍**（1.370 s）、`-t 20` **4.97 倍**（1.512 s）。
+- `1ebb86047c`：同四格 **4.02 / 3.72 / 3.60 / 3.01 倍** ⇒ 两枚二进制里 `2076` 的 prl 绝对时间更快，**没有可归因的回退，二分不做**。
+- 分母 `fvm -t 1`（`own` 中位）：`2076` 8.216/8.240 s、`1ebb` 7.610/7.770 s。meta：墙钟比 1.86–1.94 倍、`shuffle` 占墙钟 fvm 48.3–48.8 与 prl 76–84 个点、`cpu/wall` prl 2.36–2.77。
+- **这窗不是安静窗**（逐轮 31.5/100/99.9/56.4/37.8/31.7 个点），两枚二进制同轮背靠背、按同轮配对，所以对照成立、绝对数不标安静窗。`2076` r1 一次 `MemoryExhausted`（`std::prl` 块空间拒 47.7 MB）记偶发——**后来定性为环境（宿主提交耗尽），见下一节**。
+- 17:54 那组 `1.20 倍` 继续作附注、数保留，不作判据。
+
+## 2026-12-02 19:40（协调者）判据更正：默认宽度达标不算过，`-t 20` 也要过；`MemoryExhausted` 定为环境
+
+- 决策者 `D-1202-226` 指出：**判据原文是「`-t 20` 绑物理核」**，老案例 `own` 在 `-t 20` 是 **4.97 倍**（差 0.6 个百分点），且那窗不是静窗 ⇒ **不能写"判据收齐"**。要求：① GC 闸门 a/b 剩下的照修，把老案例 `-t 20` 推过 5 倍；② 冻结夜静窗按 `time::timed` 口径正式量**四格**（新夹具/老案例 × 默认宽度/`-t 20`），**四格都过才算过**；③ `MemoryExhausted` 不当偶发放过。
+- ③ 的结论（车道核了报错文本）：`error[...]: Out of memory in pass 'std::prl': The block space (data blocks) is exhausted: the host refused an allocation of 47.7 MB with 3457.1 MB in use; the host has no more memory to give; the space has no limit of its own.` ⇒ 走的是 `src/kernel/core/mm/growable.cpp:100-111` 的**宿主拒绝分支**（`throwHostExhausted` 只在 `VirtualAlloc` 真失败时抛），不是限额分支（那会说 `does not fit in any of the N segment(s)`）。当时系统提交余量只剩 1.1 GB、同一台机上另一条车道的探针工作集 23.7 GB ⇒ **环境（宿主提交耗尽），不是阈值、不是碎片、不是并发预留重复计**。
+- 判据改写：`MemoryExhausted` 这条从"查缺陷"改成"**查明为环境，并给出健康窗 0/12 的正向证据**"；`-t` × `block_mb` 扫描取消（没有限额分支就扫不出并发预留）。

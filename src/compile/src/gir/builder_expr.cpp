@@ -291,10 +291,9 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     }
                 }
             }
-            auto payload = runtime::makeFillPayload(fillKindForType(filledType), holeSlots);
+            std::vector<runtime::gc_slot_idx_t> fillSlots(holeSlots.begin(), holeSlots.end());
             node_handle_t srcNode = currGraph_->addStaticDataNode(literalData, filledType);
-            node                  = currGraph_->addFillNode(filledType, payload);
-            linkNodes(LinkType::Norm, srcNode, node);
+            node                  = fillNodeOf(srcNode, filledType, refNodes, fillSlots);
             // An array written in place with some elements computed: the constant elements
             // stay known to the operators the array is passed to (StaticArg::elements).
             if (auto array = std::dynamic_pointer_cast<ArrayData>(literalData);
@@ -329,7 +328,6 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             }
             std::vector<camel::source::origin_id_t> mergedInputs;
             for (const auto &refNode : refNodes) {
-                linkNodes(LinkType::With, refNode, node);
                 if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
                     auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(refNode), "");
                     if (origin != camel::source::kInvalidOriginId) {

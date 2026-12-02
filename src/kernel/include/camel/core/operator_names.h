@@ -129,6 +129,11 @@ inline constexpr std::string_view kFillOperatorUri  = ":op/fill";
 inline constexpr std::string_view kEnterOperatorUri = ":op/enter";
 inline constexpr std::string_view kCastOperatorUri  = ":op/cast";
 
+/// The two member reads the compiler writes when it lowers `t.0`, `t[0]` and `s.x`: the read by
+/// place and the read by name. The member is the call's `with` argument, a constant.
+inline constexpr std::string_view kAccessOperatorUri    = ":op/access";
+inline constexpr std::string_view kAccessKeyOperatorUri = ":op/access_key";
+
 /// The plain operator a compound assignment follows: `__add__` for `__assn_add__`; nullopt
 /// for any other group.
 std::optional<std::string_view> plainGroupOfCompoundAssignment(std::string_view group);

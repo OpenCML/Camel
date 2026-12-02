@@ -343,7 +343,8 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 | 读数 | 结果 |
 |---|---|
 | ① 宿主 \installed <sha>\ | **未取得**：\camel-remote.ps1\ 没有跑任意宿主命令的口子（\-Check\ 只认 release-gate 登记过的检查）。旁证：宿主每次打 \[camel-run] CAMEL_RUN 13625a1cf\，不等于本轮尖 \edb834871\；而 \internal/tools/host/**\ 与 \host-case.sh\ 在 \13625a1cf..bedb834871\ 之间 **0 个文件** ⇒ 现在 install 只会打印 \(from <尖的检出>; unchanged)\、不改任何字节。 |
-| ② \self-test\ | **未取得**（同上无口子）。代码口径已核：每项 \ok\/\FAIL\；无 \lock\ 或读不到 \/proc/locks\ 时打 \skip  camel-run self-test: …\ 且 \eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
+| ② \self-test\ | **未取得**（同上无口子）。代码口径已核：每项 \ok\/\FAIL\；无 \lock\ 或读不到 \/proc/locks\ 时打 \skip  camel-run self-test: …\ 且 \
+eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
 | ③ 同树同计划 \-Jobs 16\ 前后两行 | **不可比**。同树（\c7edb50518\ 两次一致、status 空）、同计划 \eat.modules.tiles\（68 条）：两次都是 \68/65/0/3\；\wall 2.1 → 2.3 s\、\SPLIT total 17.1 → 17.3 s\、\pre-spawn 20.0 → 21.9 s\、\	okenWaitSeconds 0.9 → 1.0\、\queued 0\。两次 \[load]\ 为 \14.71→16.87\ 与 \16.88→22.68\，都带 \1m load > 8\ 警告（\loadAtStart\ 15.73 vs 23.09、间隔 5 s）⇒ 0.2 s 是宿主负载噪声。 |
 
 **判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \ .9–1.0\、\queued\ 由 \79\ 降到 \ \，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。
@@ -725,3 +726,12 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 
 ## 2026-12-02 15:20（协调者）三辆落车，plan-inventory 6→0
 尖 192b07d7c9a6：\lane/tools-selfcheck-plans @ f0d75a47f7\（6 个新自检文件补计划条目，\plan-inventory\ 从 6 个问题到 0、\SELF_CHECK_EXCEPTIONS\ 仍空）、\lane/modules-import-audit-count @ a7febc0e1c\（\import.audit\ 期望 32/30 并点名 \jit\；\coverage-table\ 只随 \inputs.plans\ 重生成，无漂移）、\lane/perf-startup-prelim @ 8f091cc6a1\（读数版、\uilds 0\、\pagesOnly\ 分支）。之前两台：\count-quiet\（13 条红回绿、用参数闸换成"产出处按声明走"）与 \	ools-merge-gate-holes\（合并闸补洞，含"快层+全层两张表一起比"）。待落：\83e51c9099\（\camel-remote-checkout-update\ 的 Linux 夹具加 \skip_unless\）、\	ools-trace-check-message @ 8a0337e414ff\（提交说明也扫痕、口径 B、13 条用例）、\	ools-read-record\（\camel-read\ 由真实运行摘要写出，手写记录禁止）。
+
+## 21:40 交回：`--time-phases` 的两个条目（`lane/tools-phase-entries @ 8cc2109b73`）
+
+- `module-load <模块名>`：开口 `src/kernel/runtime/definitions.cpp:294-298`（`libraryFunction` 缓存未命中、`importLibrary` 之前），每个真正加载的模块一行。
+- `pass-commit <遍名>#<序号>`：开口 `src/kernel/runtime/draft_session.cpp:1776-1790`（`runCommit` 开头），是所有提交的唯一漏斗（`graph::commit`、`rewrite`、`saturate`、C++ pass 都过），一个 pass 一次改写提交一行。
+- 判据：`total 1 / pass 1 / fail 0`；两个条目发出且嵌对；34 条提交行全部落在它所命名那个 pass 行下；子项不超父项；三段可分开读；默认仍关、无新开关/环境变量；对账 `--time-phases` 的 34 条与 `commit_check_counts` 的 34 行相等。
+- 三条容易读错的实测事实：① 单独跑 `opt::fold` 时 `module-load opt` 在 depth 0、父行为空（库是在解析到这个 pass 名时载入，`pass` 相位还没开）；② 同一档提交 0 次，所以提交行要到 `std::opt` 那一跑读（`std::opt` 33 行 + `std::defunctionalize` 1 行）；③ `std::cxx::fold` 单独跑 0 提交、0 module-load 行——C++ pass 也走同一个 `session.commit`，`pass-commit` 行不区分语言，区分语言的只有 `module-load`。
+- 开销按 "读数、不是门" 记：least of 10 带报告 `std::opt −2.78%`、`std::nop −3.11%`，分布完全重叠（也见过 +12%/+34%），宿主 load 87→91 下给不出也否不了 1%；要真数字只能在静宿主或量进程内 CPU。
+- 读法页落在 `internal/reports/2026-12-02-time-phases-entries.cn.md`。

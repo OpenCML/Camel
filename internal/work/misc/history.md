@@ -139,12 +139,14 @@ tiles 计划（-Tier fast, jobs 16）: total 90, pass 84, fail 0, skip 6, wall 4
 
 排队中的 \lane/devices-warning@f9227995dd\ 做了独立第二读，判词**可以上**：
 - 记录 \D:\Projects\Camel\.git\camel-read\f9227995dd12….lane\（650 B）：\ase=6bc484a2e4\、\dirty=0\、12 个 target、\	otal 199 / pass 192 / fail 0\（7 跳过，5 份 \gpu/*\ 计划是最可能来源），与 19:34 的交回逐数一致。
-- 交付 1 笔 11 文件 \363+/10−\，无 \internal/reports/**\、无 \ecord:\/\gen:\ 独立笔（\st_hashes.txt\ 随因）。
+- 交付 1 笔 11 文件 \363+/10−\，无 \internal/reports/**\、无 \
+ecord:\/\gen:\ 独立笔（\st_hashes.txt\ 随因）。
 - 基落后于当尖 ⇒ 合并位换底重读，常规路径。
 
 ## 2026-11-30T20:04+08:00 协调者：RQ3 求导比读数（工作站单组，不与 88 主机相比）
 
-lane-witness 在**工作站**跑完 RQ3 三个程序的 grad/fwd（	iming.json：ounds 300、warmup 20、processes 7、	hreads 1、核 2–5、掩码  x3C、High、高性能计划；[load] 37→50 ⇒ **非独占单组**）。页首钉的提交是 **52f47b6df0**（取脚本与构建时的尖，enchmarks/rq3/autodiff 16 文件、	iming.py 7929 B；edb834871 是之后才到的尖），config Release、dirty false。
+lane-witness 在**工作站**跑完 RQ3 三个程序的 grad/fwd（	iming.json：
+ounds 300、warmup 20、processes 7、	hreads 1、核 2–5、掩码  x3C、High、高性能计划；[load] 37→50 ⇒ **非独占单组**）。页首钉的提交是 **52f47b6df0**（取脚本与构建时的尖，enchmarks/rq3/autodiff 16 文件、	iming.py 7929 B；edb834871 是之后才到的尖），config Release、dirty false。
 
 `
 grad/fwd（每进程 300 轮中位数之中位数；方括号为七进程极差）
@@ -161,7 +163,8 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 
 ## 2026-11-30T20:15+08:00 协调者：这一条已落，读数补记
 
-上面"修法（D-1130-272 甲）"那段是**修法落地前一分钟**写的，读起来像待办，实际**已落**：scripts/check-ast-hashes.mjs 现在走 esolveChangedBase()（:309-321）——基解析不了时打印 [check-ast-hashes] --changed: base unresolvable (…), read the whole record 并**整份读取**（scripts/lib/changed-base.mjs 见 5966ba5b52、 e8aaf9943 落了 --changed 那段）。
+上面"修法（D-1130-272 甲）"那段是**修法落地前一分钟**写的，读起来像待办，实际**已落**：scripts/check-ast-hashes.mjs 现在走 
+esolveChangedBase()（:309-321）——基解析不了时打印 [check-ast-hashes] --changed: base unresolvable (…), read the whole record 并**整份读取**（scripts/lib/changed-base.mjs 见 5966ba5b52、 e8aaf9943 落了 --changed 那段）。
 
 **现场读数（本轮核）**：宿主上 -Plan test/plans/feat/parse/frontend.plan.toml -Tier fast → [PASS] frontend.ast_record_changed、	otal 7 / pass 7 / fail 0、RUN_EXIT=0；--base nosuchref 仍 xit 2（手给错名照旧拒跑，没松）。
 
@@ -171,11 +174,14 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 
 **判定**：CMakeLists.txt:286 的 CAMEL_ALL_MODULES 里的 erify **不是旧账、也没有任何程序 import 它**——它以"源码目录形态"存在：src/stdlib/verify/ 只有 CMakeLists.txt、	ranslate.cpp、	ranslate.h，目录自己的 CMakeLists.txt:4-8 写明"It is not a Camel module … not a .cmo, the one place it is called from is modules/rewrite"。
 
-**机制**：CMakeLists.txt:316-318 的 oreach(_module IN LISTS _camel_modules) add_subdirectory(src/stdlib/) **同时是"要 dd_subdirectory 的目录名表"**；erify/CMakeLists.txt 用 PARENT_SCOPE 交出 CAMEL_VERIFY_SOURCES，src/stdlib/rewrite/CMakeLists.txt:10 消费它，清单里 erify 排在 ewrite **之前**正是为了让变量先设好。唯一真实调用方是 src/stdlib/rewrite/module.cpp（:64 include，:4004/:4493/:4634/:4847 四处 camel::verify::）。
+**机制**：CMakeLists.txt:316-318 的 oreach(_module IN LISTS _camel_modules) add_subdirectory(src/stdlib/) **同时是"要 dd_subdirectory 的目录名表"**；erify/CMakeLists.txt 用 PARENT_SCOPE 交出 CAMEL_VERIFY_SOURCES，src/stdlib/rewrite/CMakeLists.txt:10 消费它，清单里 erify 排在 
+ewrite **之前**正是为了让变量先设好。唯一真实调用方是 src/stdlib/rewrite/module.cpp（:64 include，:4004/:4493/:4634/:4847 四处 camel::verify::）。
 
-**⇒ 结论**：删这一格 = ewrite 缺 	ranslate.cpp、四个调用点链接失败；不补 .cml（它不是语言模块，不注册算子）。**清单保留。**
+**⇒ 结论**：删这一格 = 
+ewrite 缺 	ranslate.cpp、四个调用点链接失败；不补 .cml（它不是语言模块，不注册算子）。**清单保留。**
 
-**顺带记一条缺陷（CMake 元层，报决策者）**：CMakeLists.txt:304-313 的 -DCAMEL_MODULES=<子集> 只 dd_subdirectory 被点名的模块 ⇒ -DCAMEL_MODULES=rewrite 时 erify 不进去、CAMEL_VERIFY_SOURCES 未设、ewrite 缺 	ranslate.cpp、链接失败；完整构建不受影响。
+**顺带记一条缺陷（CMake 元层，报决策者）**：CMakeLists.txt:304-313 的 -DCAMEL_MODULES=<子集> 只 dd_subdirectory 被点名的模块 ⇒ -DCAMEL_MODULES=rewrite 时 erify 不进去、CAMEL_VERIFY_SOURCES 未设、
+ewrite 缺 	ranslate.cpp、链接失败；完整构建不受影响。
 
 **另一条记录**：lane/graph-inline-args（7545c099dc，3 笔）**作废**——尖上已有 inline(t, at, fn, args)（rgs 为单节点或节点数组，src/stdlib/graph/txn.cpp:947 起 givenArgs），枝上是另一种"变长实参"形状；同一特性两种对外形状属语义选择，不排车。标签 rchive/graph-inline-args-1130，枝暂留（等离开工作树后删）；枝上剩两笔用例/文档另行判价值。
 ## 2026-11-30T21:20+08:00 协调者：交接
@@ -474,7 +480,8 @@ ninja: build stopped: subcommand failed.
 ## 2026-12-02（夜）：pre-push 是逐笔扫新增行的——"先加后删"的两笔枝永远过不去
 
 - **现象（今晚第 4 次）**：lane/builder-call-comment 两笔——首笔把一个带日期的评审页引用**写进去**、次笔才**删掉**。pre-push 逐笔扫"该笔新增的行"，于是首笔永远报 process traces in comments: 1 in the lines added by c7e50cc9c3..f8aeac7cc2（uilder_call.cpp:2233），次笔删掉也不影响首笔的红。今晚 jit-array-inline、pass-as-function、uilder-call-comment 三辆都是这个形状。
-- **处置（合并位已固化）**：eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**不带日期/枝名/编号**），并核"树与原枝尖逐字节相同"（git diff 原枝尖 v2 = 0 行）⇒ 只改历史、不改内容。落地 d866edd142，合并提交 5cf05a7172。
+- **处置（合并位已固化）**：
+eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**不带日期/枝名/编号**），并核"树与原枝尖逐字节相同"（git diff 原枝尖 v2 = 0 行）⇒ 只改历史、不改内容。落地 d866edd142，合并提交 5cf05a7172。
 - **派工要求**：派工时直接写"**不要在提交里先写带日期的句子再删**"；如果已经这么写了，**压成一笔再交**（树不变）。
 - **教训的一般形**：钩子按**笔**判，不按**尖**判 ⇒ "整理历史"不能靠"后面再补一笔删掉"，只能靠"从基上重写"。
 
@@ -496,3 +503,16 @@ ninja: build stopped: subcommand failed.
 - **两件 ready 卡关掉**：`task-621`（模块自己的 pass 当值）**内容早在尖**——用例逐字节相同、计划条目在 `pass_as_value.plan.toml:182`、落它的是 `48c771fa1d`（11-30），而 `lane/module-ref` 的**枝引用已丢失、只剩提交对象** ⇒ 重建临时引用核对后打 `archive/module-ref-3827a1325d6f`、删引用；据此把"可落/不可落"补成五条（④ 枝在本地存在、不看远端；⑤ **内容不在尖上要单独核**：逐字节 + 落过它的同主题提交 + 计划条目行号）。`task-645`（`--lowering ssa` 的"没有造 cell"读数）**判据在基上已成立**——`bd77167c0d` 已加两条 `cell_count` 用例（legacy `:var/new === 4`、ssa `=== 0`，按算子名判），页 §5 已写两列 **3168 / 0**、对照组 legacy 33 例、3073→3168（+95）的差额与来源 ⇒ 关掉；派工前没先核基是我的错，记此一条。
 - **"门为空"的落地（12-02 10:45，一次性授权）**：`lane/probe-refleak-note @ a3fbb270d9f5`（1 文件 `+6/−8`，只把 `refleak.plan.toml` 三处说法统一成"在表示层给出每一轮的值之前保持红"）被 `merge-batch` 判 `plan run exit 2`——因为该 plan 的条目**全在 `tier=debug`**，快层结构上一条也选不到：`[FAIL] this run selected no test at all: 1 plan file(s) were read and none of their entries is in the 'fast' layer` → `[camel-remote] no [SUMMARY] … Treated as a failed run` ⇒ 工具把"选中了但该层为空"与"没东西可读"混成一类。**处置**：按手工落地（`merge --no-ff` + generated 旁支再合成），`Lane-Reading: text only, the gate is empty (this plan has debug tier entries only); the check is that the debug tier's red set is unchanged.`；落地尖 `6ef0e3cf2b75` 上 Debug 复核 **`total 32 / pass 7 / fail 1`、`[FAIL] probe.box_of_a_round.released.fvm … SIGABRT (rc=134)`、`Guarantee : !handle->disposed()` 逐项不变**；落前/落后 `check-doc-links` 各 exit 0。**只此一辆**，下一辆再遇空门停手报决策者。**工具洞记第五个**：`merge-batch` 不认"空门"、`camel-remote` 把 `no [SUMMARY]` 判 failed（工具代码一个字未动，归决策者）。
 - **分支归属**（同一批）：`lane/prl-gc-defaults`、`lane/prl-poison-merge-window`、`lane/prl-outside-region-kernel` 记进 `prl-parallel` 的 `branches`；`lane/test-kinds-probe-plans`、`lane/probe-refleak-note`、`lane/tools-doclink-fixture` 记进 `tools` 的 `branches`（原 `test-kinds` 事项已并入 `tools`）。
+
+## 21:55 交回：`lane/misc-crosslang` 七笔，`tensor-blas` 有主
+
+- `lane/misc-crosslang @ 963816fe55`（7 笔；原 8 笔按插件提醒并成 7 笔，`--fixup` 而非 `--amend`、未换底）：CLBG 两格与来源记录（`clbg-pages.json` 四份上游 sha256、源码不进树）、crosslang 三数协议、tensor 窗口 `-Mode formal|prelim`、paper-data README 来源、C2 变体与 PyTorch 对照、提交信息可点名 `internal/` 页、读数工具与 C++ 列改名。校验：相对整理前 9 笔尖只有 `crosslang-timing.mjs` 13+/3− 一处（`refs` 记录），其余逐字不变；`node --check` 0；树 0 行；与尖无冲突。已进合并队列。
+- `refs_dir` 与页面记录提前折进 CLBG 那笔：meta 里 `refs.path` 为绝对路径、`refs.clbg_pages_json.sha256 = eda421ff…`，外加 `refs_rule` 说明两级可追。
+- 工具坑（记入本页）：`crosslang-timing.mjs --allow-absent-refs` 只免 "参照缺失" 的判词，**不阻止**已挂载参照仓里的程序被真跑；`--refs` 指向真实 checkout 时照样跑满 176 步，空跑必须配不存在的 `--refs`。该车道发现后立即终止并确认无残留进程。
+- 事项 `tensor-blas` 由 `lane-misc` 自己绑定认领（`slot=misc`、`lane=lane/misc-crosslang`）；明早 PyTorch 对比接在它五件之后，按 "运行时开 OpenBLAS → MLP 剖析各段对照 → 只修剖析出的不改语义差距 → 才重量"，新枝 `lane/tensor-blas-pytorch`，占 GPU 前先报一行。
+
+## 21:45 `main` 的返回值按设计原则 9.8 改引擎（`lane/misc-main-return-value`）
+
+- 决策者 `D-1202-276` 裁定：`main` 的返回值就是这个函数的值，不论什么类型都是同一个意思；运行时写出去是驱动程序在边界上接在 `main` 后面的一次输出效应，与有没有写返回类型无关。现在 "只有声明了返回类型才写" 是被取代的旧规则残留。
+- 改一处：`src/kernel/execute/entry_args.cpp`（1 文件 +14/−18，`6bcc59bdb0`），直接取入口图推断出的 `exitType()`，只有 `Void`/空元组不写；其它读 `entryResultDeclared` 的地方未动。
+- 首轮读数：`var_pipelines` 176 → **16** wrong（未达 0）；同 plan slow 层红样是 "`main` 体最后一句的返回值被写出来"（9.8 要的样子）。后续：基线对照分 "多一行" 与 "本来红" 两类、只重录第一类并写明依据。

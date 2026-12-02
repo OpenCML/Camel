@@ -89,6 +89,8 @@ permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `per
 # derivative.cpp) are the engine's own rules for them, and the engine's leg is the only leg there is.
 
 cast	engine-autodiff	the conversion the front end introduces (`:op/cast`); the destination is a fact of the node, and no source operator names it, so the engine's `castVjp` is the reverse rule
+access	engine-autodiff	the read of a tuple element by place that the front end introduces (`:op/access`; `.0` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule
+access_key	engine-autodiff	the same read by name for a struct field (`:op/access_key`; `.x` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule for both spellings
 
 # ---- 乙: locally constant, or a value with no tangent space -----------------------------------
 #

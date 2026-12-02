@@ -85,7 +85,7 @@ extern "C" slot_t directSelfFuncInvoke(slot_t *callerSlots, void *ctx, const Byt
 // event at a round boundary (jitHelperLoopEnd) polls the same safepoint with the same argument.
 // OPER: calls the operator, stores and returns its result.
 extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
-// CAST, COPY, ACCS, FILL, and a JOIN of more than two arms: runs the bytecode on the frame.
+// CAST, COPY, ACCS, CONSTRUCT, and a JOIN of more than two arms: runs the bytecode on the frame.
 extern "C" slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc);
 // BRCH with case values (match): the index of the arm taken, also stored in the result slot.
 extern "C" slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc);

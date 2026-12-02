@@ -83,7 +83,7 @@ func rounds_by(ns: Node[], l: Node, fill: Node, cond: Node) => int {
     let counts_up = name == ':op/lt_l' || name == ':op/le_l'
     let ports = ports_of(ns, region_of(cond))
     return if !counts_up || len(ins) != 2 || len(ports) != 1 || ins[0] != ports[0] then 0 else rounds_step(
-        ns, region_of(fill), int_constant(inputs(l)[0]), int_constant(ins[1]), if kind(fill) == NodeKind::Fill then with_inputs(fill) else [fill], name == ':op/le_l'
+        ns, region_of(fill), int_constant(inputs(l)[0]), int_constant(ins[1]), if op_text(fill) == ':op/fill' then inputs(fill)[1..] else [fill], name == ':op/le_l'
     )
 }
 

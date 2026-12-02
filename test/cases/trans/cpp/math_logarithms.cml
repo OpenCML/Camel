@@ -1,0 +1,17 @@
+/**
+ * Logarithms of the math module: log, log2, log10 and log1p, of an f32 and of a float (the
+ * 64-bit real). Both widths cross no bridge -- each is the C library function of the same name
+ * on the operand as it is typed, the answer the module's own kernels give. The calls are ones
+ * whose answer is exact, so the printed text is the same on every backend.
+ */
+
+import { log, log1p, log2, log10 } from math
+
+func main() sync {
+    println(log(1.0), log2(1024.0), log10(1000.0), log1p(0.0))
+
+    let one: f32 = 1.0
+    let narrow: f32 = 1024.0
+    let zero: f32 = 0.0
+    println(log(one), log2(narrow), log10(narrow), log1p(zero))
+}

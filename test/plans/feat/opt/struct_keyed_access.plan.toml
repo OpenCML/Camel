@@ -31,7 +31,7 @@ desc = "The by-place read of a struct is refused at the commit and the message n
 case = "../../../cases/opt/struct_keyed_access/field_read.cml"
 args = ["${case}", "test::struct_keyed_access", "std::nvm"]
 expect_exit = 0
-expect_output_contains = ["STRUCT_KEYED_ACCESS refused", "graph 'fieldOf' node 3", "reads member 'x' of a Point by place, and a struct's member is read by key", "7\n9"]
+expect_output_contains = ["STRUCT_KEYED_ACCESS refused", "graph 'fieldOf' node 4", "reads member 'x' of a Point by place, and a struct's member is read by key", "7\n9"]
 expect_output_not_contains = ["STRUCT_KEYED_ACCESS accepted"]
 
 [[tests]]

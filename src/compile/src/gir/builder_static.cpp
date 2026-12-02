@@ -1739,7 +1739,7 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
         return tuple.elements[index];
     }
     // The target is still built when the access is dropped, so that a call in it keeps its
-    // effects; only the ACCS node is left out.
+    // effects; only the member read is left out.
     node_handle_t target = valueNodeOf(targetRes);
     if (target == nullptr) {
         diags_->of(SemanticDiag::StaticAccessNotInternal)
