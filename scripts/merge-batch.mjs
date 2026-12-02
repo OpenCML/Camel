@@ -183,7 +183,7 @@ import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
 import { isKnownRed, parseRedTable, planIdsOf, slowRedTable } from './lib/known-reds.mjs'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { MERGE_TIER, selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
-import { enforced as guardsEnforced, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
+import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
@@ -732,12 +732,13 @@ function guardsBlameLane(before, lanes) {
  *   - a count above where the batch started is red: the tool names the guard, the growth, and -- by
  *     walking the prefixes of the merge chain the way the build search does -- the lane that raised it,
  *     and nothing is pushed. A count the tip already carries above its baseline is not this batch's
- *     finding: it is the lane's to repay, and the baselines are judged by `--enforce`, which stays red
- *     while that debt stands and takes over as the gate once it is repaid;
+ *     finding: it is the lane's to repay, and the absolute baselines stay red while that debt stands,
+ *     taking over as the gate only once it is repaid; what this gate judges is growth over the tip;
  *   - a count below its baseline lowers the baseline in the same push, with the batch, and no count is
  *     ever raised: a raised baseline is a decision with a reason and a page, not a batch's accident. The
- *     lowered table is committed in a merge (integration takes merges only) and `--enforce` is asked to
- *     accept the tree that would be pushed.
+ *     lowered table is committed in a merge (integration takes merges only), and the tree that would be
+ *     pushed is asked to stand against the tip the batch started from rather than against the absolute
+ *     baselines, because the debt the tip carries is not this batch's to answer for.
  *
  * Returns the tip to push: the one it was given when nothing was lowered.
  */
@@ -777,12 +778,16 @@ function gateGuards(tip, before, lanes) {
         fs.rmSync(file, { force: true })
     }
     git(['checkout', '--quiet', '--detach', result])
-    const verify = guardsEnforced({ root: seat })
+    const verify = guardsEnforcedAgainst({ root: seat, before: before.counts })
     if (verify.code !== 0) {
-        fail(2, `the guards --enforce does not accept the baseline the batch wrote (exit ${verify.code}): ${verify.output.split('\n').slice(-3).join(' / ')}\nnothing was pushed`)
+        fail(2, `the guards do not stand against the tip the batch started from (exit ${verify.code}): ${verify.output.split('\n').slice(-3).join(' / ')}\nnothing was pushed`)
     }
+    const absolute = guardsEnforced({ root: seat })
     process.stdout.write(
-        `merge-batch: the guards the batch lowered are lowered in ${result.slice(0, 12)}, which is what the push sends (${lower.map((one) => `${one.name} ${one.from} -> ${one.to}`).join(', ')}); --enforce accepts it\n`,
+        `merge-batch: the guards the batch lowered are lowered in ${result.slice(0, 12)}, which is what the push sends (${lower.map((one) => `${one.name} ${one.from} -> ${one.to}`).join(', ')}); judged against the tip the batch started from, every count is at or below it` +
+            (absolute.code === 0
+                ? '; the absolute baselines accept the tree too, so that mode is the gate again\n'
+                : `; the absolute baselines are still red while the debt stands (exit ${absolute.code}), and growth over the tip stays the gate\n`),
     )
     return result
 }
