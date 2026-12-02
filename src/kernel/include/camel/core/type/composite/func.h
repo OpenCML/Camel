@@ -177,6 +177,9 @@ class FunctionType : public CompositeType {
 
     /// The interned signature equal to this one in everything but the result type.
     FunctionType *withExitType(Type *exitType) const;
+    /// The interned signature equal to this one in everything but the type of its `with`
+    /// parameter `index` (the parameter keeps its `var` mark).
+    FunctionType *withWithTypeAt(size_t index, Type *type) const;
 
     /// The resources this function type publishes (design effects plan 2.2).
     const sem::ResourceSignature &resources() const { return resources_; }

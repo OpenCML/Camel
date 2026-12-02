@@ -324,6 +324,15 @@ FunctionType *FunctionType::create(
     return intern(parts);
 }
 
+FunctionType *FunctionType::withWithTypeAt(size_t index, Type *type) const {
+    Parts changed = parts();
+    if (index >= changed.withCount) {
+        return const_cast<FunctionType *>(this);
+    }
+    changed.params[index].first = type;
+    return intern(changed);
+}
+
 FunctionType *FunctionType::withExitType(Type *exitType) const {
     Parts changed    = parts();
     changed.exitType = exitType;

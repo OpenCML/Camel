@@ -1470,6 +1470,39 @@ generic_template_ptr_t Builder::chooseGenericOverload(
     throw BuildAbortException();
 }
 
+namespace {
+
+/// The prefix of the extra binding of an instance that carries the function type a `with` parameter
+/// takes in it: the parameter's declared type with the resources of the function the call gives it
+/// (the declared type writes none). The rest of the name only says which parameter; what makes two
+/// calls one instance is the typed component, and function types with equal resources are equal.
+constexpr std::string_view kClauseBindingPrefix = "$resources:";
+
+/// `funcType` with each such parameter's type taking the resources the call's function has.
+FunctionType *adoptCallbackClauses(FunctionType *funcType, const type_bindings_t &bindings) {
+    for (const auto &[name, bound] : bindings) {
+        if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
+            bound->code() != TypeCode::Function) {
+            continue;
+        }
+        const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
+        for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
+            Type *own = funcType->withTypeAt(i);
+            if (funcType->argNameAt(i) != param || own == nullptr ||
+                own->code() != TypeCode::Function) {
+                continue;
+            }
+            const auto *ownFn = tt::as_ptr<FunctionType>(own);
+            funcType          = funcType->withWithTypeAt(
+                i,
+                ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
+        }
+    }
+    return funcType;
+}
+
+} // namespace
+
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
@@ -2013,6 +2046,29 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
     }
+    // A `with` parameter written as a function type that says nothing about resources takes the
+    // resources of the function the call gives it (design effects plan: `Generic` is instantiated at
+    // the call site by the actual value). The instance is then one per set of resources: its body
+    // reads the calls through that parameter from the real clause, so a callback that touches
+    // nothing lets the rounds of a repetition in the body run unordered, and a callback that writes
+    // makes them a sequence.
+    for (size_t i = 0; i < withCount; ++i) {
+        Type *declared = signature->withTypeAt(runtimeWithIndices[i]);
+        Type *actual   = valueTypeOf(withTypes[i]);
+        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Function ||
+            actual->code() != TypeCode::Function) {
+            continue;
+        }
+        const auto *declaredFn = tt::as_ptr<FunctionType>(declared);
+        const auto *actualFn   = tt::as_ptr<FunctionType>(actual);
+        if (declaredFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Generic &&
+            actualFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+            bindings.emplace_back(
+                std::string(kClauseBindingPrefix) +
+                    std::string(signature->argNameAt(runtimeWithIndices[i])),
+                declaredFn->withResources(actualFn->resources()));
+        }
+    }
     return instantiateGeneric(tmpl, bindings, extents, constas, call);
 }
 
@@ -2391,8 +2447,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     const std::vector<std::string> ownNames = typeParameterNames(tmpl);
     type_bindings_t bindings;
     for (const auto &binding : callBindings) {
+        const bool hiddenClause = binding.first.rfind(kClauseBindingPrefix, 0) == 0;
         const bool own =
-            std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end() &&
+            (hiddenClause ||
+             std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end()) &&
             findTypeBinding(tmpl->outerBindings, binding.first) == nullptr;
         const bool seen = findTypeBinding(bindings, binding.first) != nullptr;
         if (own && !seen) {
@@ -2668,6 +2726,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         lastSyncedNode_       = {};
 
         FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        funcType               = adoptCallbackClauses(funcType, bindings);
         const auto graphId     = context_->graphIds().allocate();
         graph = tmpl->name.empty()
                     ? createCompileGraph(graphId, funcType, currGraph_)
