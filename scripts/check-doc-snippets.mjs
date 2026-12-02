@@ -187,18 +187,7 @@ const EXCERPTS = [
 // snippets wait and for what: the list is a debt whose balance is printed, not an exemption that
 // stays in force. `--no-pending` reads the list as empty, which is how the plan pins that line's
 // zero (see below).
-const PENDING_ALL = [
-    {
-        file: 'docs/tutorial/17_teaching_a_law.cn.md',
-        key: 'cd76bbae032a82b2',
-        reason: "the law checker does not yet sample a conditional law's scalar parameters, so the law cannot fire",
-    },
-    {
-        file: 'docs/tutorial/17_teaching_a_law.en.md',
-        key: 'cd76bbae032a82b2',
-        reason: "the law checker does not yet sample a conditional law's scalar parameters, so the law cannot fire",
-    },
-]
+const PENDING_ALL = []
 
 // `--no-pending` reads the list as empty. It is the way to run the one case that pins the zero
 // reading, and the only honest way to see what a run says when nothing waits: a screen that shows
