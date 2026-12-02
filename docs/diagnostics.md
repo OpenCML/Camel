@@ -9454,17 +9454,24 @@ None: choice: which lowering to run is the writer's decision
 A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
 ```
 
-**Example** (`test/cases/compile/ssa_lowering/arm_crossing.cml`, run as `camel --lowering ssa test/cases/compile/ssa_lowering/arm_crossing.cml std::nvm`)
+**Example** (`test/cases/compile/ssa_lowering/generator_failure_local.cml`, run as `camel --lowering ssa test/cases/compile/ssa_lowering/generator_failure_local.cml std::nvm`)
 
 ```camel
+func fails() => int! {
+    return error('f1', 'broke')
+}
+
+func g() => string.. sync {
+    let r = fails()
+    yield 'before'
+    yield 'after'
+}
+
 func main() sync {
-    var a: int[] = [];
-    if true then {
-        a = a->append<1>;
-    } else {
-        a = a->append<2>;
-    };
-    println(a)
+    loop n = 0 for s in g() do sync {
+        println(s)
+        n + 1
+    }
 }
 ```
 

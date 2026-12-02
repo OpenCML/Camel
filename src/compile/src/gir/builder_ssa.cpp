@@ -131,6 +131,9 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
     // callee writes the caller's cell back, and a value has nowhere to write).
     std::unordered_map<const GCT::Node *, SsaAnswer> eligible;
     std::unordered_map<const GCT::Node *, size_t> declaredIn;
+    // The names of a `var` that declares several (`var c, d = 3, 4`): each is a declaration like a
+    // single one, whose value is the one the statement gives it.
+    std::unordered_set<const GCT::Node *> multiDeclared;
     // The regions the walk is inside, outermost first: the chain between a declaration and a use is
     // what says whether the value can be carried (a branch's JOIN or a loop head).
     std::vector<OpenRegion> regions;
@@ -335,6 +338,23 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                                              node->at(0)->type() == GCT::NodeKind::NREF);
                 if (!single) {
                     for (size_t i = 0; i < node->size(); ++i) {
+                        if (!varCells() && node->type() == GCT::NodeKind::VARI &&
+                            node->at(i) != nullptr && node->at(i)->type() == GCT::NodeKind::NREF) {
+                            multiDeclared.insert(node->at(i));
+                        }
+                        // The names are the children of the block the lowering made for the
+                        // declaration (a temporary that holds the value they are taken from has a number for its name).
+                        if (!varCells() && node->type() == GCT::NodeKind::VARI &&
+                            node->at(i) != nullptr && node->at(i)->type() == GCT::NodeKind::EXEC) {
+                            for (size_t k = 0; k < node->at(i)->size(); ++k) {
+                                if (node->at(i)->at(k) != nullptr &&
+                                    node->at(i)->at(k)->type() == GCT::NodeKind::NREF &&
+                                    !std::isdigit(static_cast<unsigned char>(
+                                        node->at(i)->at(k)->name().front()))) {
+                                    multiDeclared.insert(node->at(i)->at(k));
+                                }
+                            }
+                        }
                         walk(node->at(i), inner, nullptr, 0, childStatement, false, false, false);
                     }
                     if (region) {
@@ -355,12 +375,12 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 if (!typed && initializer != nullptr) {
                     walk(initializer, depth, nullptr, 0, false, false, false, false);
                 }
-                if (node->type() == GCT::NodeKind::VARI && !typed) {
+                if ((node->type() == GCT::NodeKind::VARI || multiDeclared.contains(node)) && !typed) {
                     eligible[nameNode]   = SsaAnswer{};
                     declaredIn[nameNode] = depth;
                 }
                 scopes.back()[nameNode->name()] =
-                    node->type() == GCT::NodeKind::VARI && !typed ? nameNode : nullptr;
+                    (node->type() == GCT::NodeKind::VARI || multiDeclared.contains(node)) && !typed ? nameNode : nullptr;
                 if (region) {
                     scopes.pop_back();
                     regions.pop_back();
@@ -863,8 +883,8 @@ node_handle_t Builder::packVarResults(
     std::vector<node_handle_t> members;
     // Whether the result is part of the pack: the signature says when it states one, and the value
     // does when the function leaves its result type to be inferred.
-    const bool hasValue = funcType->hasExitType() && camel::compile::hasPackedResult(funcType)
-                              ? camel::compile::packHoldsResult(funcType) && value != nullptr
+    const bool hasValue = funcType->hasExitType()
+                              ? !isVoidGraphExitType(funcType->exitType()) && value != nullptr
                               : value != nullptr && !isVoidGraphExitType(nodeTypeOf(value));
     if (hasValue) {
         parts.push_back(nodeTypeOf(value));
@@ -874,9 +894,10 @@ node_handle_t Builder::packVarResults(
         parts.push_back(varTypes[i]);
         members.push_back(finals[i]);
     }
-    if (funcType->hasExitType() && camel::compile::hasPackedResult(funcType)) {
-        // The signature states the pack: the tuple is built to that type, member by member.
-        const auto *stated = static_cast<const TupleType *>(funcType->exitType());
+    if (funcType->hasExitType()) {
+        // The signature states the result: the tuple is built to the type the function type says a
+        // graph of it returns, member by member.
+        const auto *stated = static_cast<const TupleType *>(funcType->loweredExitType());
         if (stated->size() == members.size()) {
             parts.clear();
             for (size_t i = 0; i < members.size(); ++i) {
@@ -885,6 +906,11 @@ node_handle_t Builder::packVarResults(
         }
     }
     Type *packType = TupleType::create(parts);
+    if (!funcType->hasExitType()) {
+        // The result is inferred from the first value the function returns: it is the declared
+        // result, and what the graph returns is derived from it and the `var` parameters.
+        graph->setExitType(hasValue ? nodeTypeOf(value) : Type::Void());
+    }
     if (const node_handle_t whole = wholeOfParts(packType, members); whole != nullptr) {
         return whole;
     }

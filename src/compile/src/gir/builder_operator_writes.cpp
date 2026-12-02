@@ -396,7 +396,10 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // round's next state (loopStateAssignmentOf).
     const bool carriedState =
         ssaTarget == nullptr && !isVariable(variable) && loopStatePorts_.contains(variable);
-    Type *rootType = ssaTarget != nullptr ? ssaTarget->type : valueTypeOf(nodeTypeOf(variable));
+    Type *rootType =
+        ssaTarget != nullptr
+            ? (ssaTarget->slotPayload != nullptr ? ssaTarget->slotPayload : ssaTarget->type)
+            : valueTypeOf(nodeTypeOf(variable));
     if (rootType == nullptr) {
         return nullptr;
     }
@@ -448,7 +451,10 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // wrote before this write, or the port. `:var/take` names a cell, and a port is not one.
     const bool inPlace =
         ssaTarget == nullptr && !carriedState && synced_ && rootType->code() == TypeCode::Array;
-    node_handle_t rootRead = ssaTarget != nullptr ? ssa_.valueOf(ssaTarget)
+    node_handle_t rootRead = ssaTarget != nullptr
+                                 ? (ssaTarget->slotPayload != nullptr
+                                        ? slotValueOf(ssa_.valueOf(ssaTarget), gct)
+                                        : ssa_.valueOf(ssaTarget))
                              : carriedState       ? valueOf(variable)
                              : inPlace            ? peekVariable(variable)
                                                   : readVariable(variable);

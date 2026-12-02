@@ -1237,7 +1237,7 @@ void NodeVMSchedPass::evalMarkedOperator_isolate(
         currFrame.set(resultSlot, camel::execute::isolatedFaultToError(fault));
         return;
     }
-    const Type *calleeResult = target->funcType() ? target->funcType()->exitType() : nullptr;
+    const Type *calleeResult = target->funcType() ? target->funcType()->loweredExitType() : nullptr;
     currFrame.set(
         resultSlot,
         camel::execute::wrapIsolatedResult(

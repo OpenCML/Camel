@@ -8,7 +8,6 @@
 #include <exception>
 
 #include "camel/compile/semantic_recorder.h"
-#include "camel/compile/var_results.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
@@ -522,9 +521,6 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         return nullptr;
     };
 
-    // The types of the `var` parameters, in the order the result pack holds them.
-    std::vector<Type *> varWithTypes;
-    std::vector<Type *> varNormTypes;
     // Process "with" parameters (context parameters)
     // Their types use the type variables the head declares (design principles 5.5), like the
     // ordinary parameters below.
@@ -622,9 +618,6 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             // The query of a fact marks its `with` parameters `const`: the compiler must compute
             // the argument, since it is part of which fact this is.
             factory.addWithArg(name, type, isVar, paramLoad->isConst());
-            if (isVar) {
-                varWithTypes.push_back(type);
-            }
         }
     }
 
@@ -752,24 +745,13 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             throw BuildAbortException();
         }
         factory.addNormArg(name, type, isVar);
-        if (isVar) {
-            varNormTypes.push_back(type);
-        }
     }
 
-    // The return type may use the head's type variables like any other type. A function with
-    // `var` parameters hands their final values back beside it, so its result type is the pack of
-    // both (var_results.h).
+    // The return type may use the head's type variables like any other type.
     const auto &exitTypeNode = ast->optAtAs<AST::TypeLoad>(2);
     if (exitTypeNode) {
         dimBindAllowed_ = false;
-        Type *declared  = visitType(exitTypeNode);
-        if (context_ != nullptr && context_->ssaLowering()) {
-            std::vector<Type *> varTypes = varWithTypes;
-            varTypes.insert(varTypes.end(), varNormTypes.begin(), varNormTypes.end());
-            declared = camel::compile::packedResultOf(declared, varTypes);
-        }
-        factory.setExitType(declared);
+        factory.setExitType(visitType(exitTypeNode));
     }
 
     LEAVE("FuncType");

@@ -279,6 +279,15 @@ class FunctionType : public CompositeType {
 
     /// The result type; void when none is known (see hasExitType).
     Type *exitType() const;
+    /// What a graph of this signature returns, and so what a call of it is worth. A `var` parameter
+    /// is a value that goes in and comes out, so the function hands the final value of each back
+    /// beside its result: the declared result first, unless it is `void`, then the `var` parameters
+    /// in the order they are written (`with` parameters first), always as a tuple. The declared
+    /// result when no parameter is `var`. The type of the source stays the declared one.
+    Type *loweredExitType() const;
+    /// Whether the functions that built their `var` parameters as values are in force: a process
+    /// that lowers every `var` as a value sets it once, before anything is built.
+    static void setVarWritesReturned(bool on);
     /// False while the body of an open signature has not decided the result type.
     bool hasExitType() const { return exitType_ != nullptr; }
 

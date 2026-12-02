@@ -283,3 +283,14 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "1\n5\n[10, 21, 32] 30\n101 102\n"
+
+[[tests]]
+name = "ssa_lowering.generator_failure_local.refused"
+desc = "A local of a generator body that holds a failure (`T!`) across a `yield` has no slot in the stream's state, which holds the nullable form of each local's type and has none for a failure. The shape is refused by name where the local is declared, and no fallback to another lowering runs."
+kind = "negative"
+case = "../../../cases/compile/ssa_lowering/generator_failure_local.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "generator_failure_local.cml"
+expect_output_contains = ["a generator local that holds a failure"]

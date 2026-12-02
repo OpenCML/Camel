@@ -663,8 +663,10 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     // `typeof <that value's expression>`, so the cell has a type and no value yet, and the body
     // that creates the stream evaluates nothing (design principles 5.4). The value is written
     // where the statement is reached, in the arm that reaches it.
+    std::unordered_map<std::string, Type *> cellTypes;
     const auto addCellOfType =
         [&](const std::string &name, Type *type, const AST::node_ptr_t &ast) {
+            cellTypes[name] = type;
             node_ptr_t ref = tree_->makeNRef(name);
             *ref << tree_->makeType(type);
             node_ptr_t vari = tree_->makeVari();
@@ -791,14 +793,32 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     // no zero value; the state carries `pc` alone. A local gets a slot in it only when the body
     // builds that local as a value instead of as a cell -- the declaration's own lowering, made
     // while the body is built and not by a later pass (design principles 3.5).
+    // On the SSA lowering no cell exists, so every local travels in the state. What its type is is
+    // known where the graph is built and not here (a cell's type is a `typeof` of its first
+    // value), so the state declares one slot per local of the type `void` and the graph builder
+    // fills in the types where the typed declarations are met; a slot starts as `null`, and the
+    // local is read out of it where it is read (var_results.h's sibling, `generator slots`).
+    const bool ssaSlots = context_ != nullptr && context_->ssaLowering();
+    const auto inState  = [&](const CellDecl &cell) {
+        return ssaSlots || cell.slotType != nullptr;
+    };
     std::vector<Type *> stateTypes;
     stateTypes.push_back(intLiteral(0)->data()->type());
     for (const CellDecl &cell : cells) {
-        if (cell.slotType != nullptr) {
+        if (!ssaSlots && cell.slotType != nullptr) {
             stateTypes.push_back(cell.slotType);
         }
     }
     Type *stateType = TupleType::create(std::move(stateTypes));
+    // The state's own type on the SSA lowering, once every local is known: one `void` slot per
+    // local after the point (the graph builder replaces them).
+    const auto slotsStateType = [&]() {
+        std::vector<Type *> types{intLiteral(0)->data()->type()};
+        for (size_t i = 0; i < cells.size(); ++i) {
+            types.push_back(Type::Void());
+        }
+        return static_cast<Type *>(TupleType::create(std::move(types)));
+    };
     // The tuple of values a `(…)` of these nodes makes, the way `pairValue` builds one.
     const auto tupleOf = [&](const std::vector<node_ptr_t> &parts) {
         TupleDataFactory factory;
@@ -820,7 +840,11 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     const auto stateZero = [&]() {
         std::vector<node_ptr_t> parts = {intLiteral(0)};
         for (const CellDecl &cell : cells) {
-            if (cell.slotType != nullptr) {
+            if (ssaSlots) {
+                // An unwritten slot is `null` entered into the slot's type, which only the graph
+                // builder knows (it declares the name where the typed declaration is met).
+                parts.push_back(readCell("__gen_zero_" + cell.name));
+            } else if (cell.slotType != nullptr) {
                 parts.push_back(tree_->makeData(zeroValueOf(cell.slotType)));
             }
         }
@@ -828,14 +852,30 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     };
     // The state as the pull that stands here leaves it: every slot read where the machine writes it,
     // so a `yield` packs the values this pull put there.
-    const auto stateNow = [&]() {
+    //
+    // On the SSA lowering the locals are not all known yet where a `yield` is met (one declared
+    // further on is a slot too, and holds `null` here), so the state is a block whose tuple is
+    // written once the body is walked (`pendingStates`). A slot is read as it stands in the state --
+    // not as the value the program means (`__slot_raw__`).
+    std::vector<node_ptr_t> pendingStates;
+    const auto stateParts = [&]() {
         std::vector<node_ptr_t> parts = {readCell(pcCell)};
         for (const CellDecl &cell : cells) {
-            if (cell.slotType != nullptr) {
+            if (ssaSlots) {
+                parts.push_back(readCell("__slot_raw__" + cell.name));
+            } else if (cell.slotType != nullptr) {
                 parts.push_back(readCell(cell.name));
             }
         }
-        return tupleOf(parts);
+        return parts;
+    };
+    const auto stateNow = [&]() -> node_ptr_t {
+        if (ssaSlots) {
+            node_ptr_t holder = makeExec(false, true);
+            pendingStates.push_back(holder);
+            return holder;
+        }
+        return tupleOf(stateParts());
     };
     // What one round hands to the next: the answer the pull has (or has not yet) and whether the
     // round answered at all. Both travel as the loop's *state* -- one value the round produces --
@@ -1537,21 +1577,36 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
         mark(vari, at, "gct.generator.state");
         *stepBody << vari;
     };
-    unpackSlot(pcCell, 0);
-    size_t slotPart = 1;
-    for (const CellDecl &cell : cells) {
-        if (cell.slotType != nullptr) {
-            unpackSlot(cell.name, slotPart++);
+    // The locals the body declares are found while it is walked, so on the SSA lowering the state
+    // is unpacked once the walk is done: every local is a slot of it, and the state blocks of the
+    // `yield`s take their tuple now that the locals are all known.
+    if (!ssaSlots) {
+        unpackSlot(pcCell, 0);
+        size_t slotPart = 1;
+        for (const CellDecl &cell : cells) {
+            if (cell.slotType != nullptr) {
+                unpackSlot(cell.name, slotPart++);
+            }
         }
     }
     fill(first, bodyStmts, 0, -1, std::string());
+    if (ssaSlots) {
+        unpackSlot(pcCell, 0);
+        size_t slotPart = 1;
+        for (const CellDecl &cell : cells) {
+            unpackSlot(cell.name, slotPart++);
+        }
+        for (const node_ptr_t &holder : pendingStates) {
+            *holder << tupleOf(stateParts());
+        }
+    }
     // Every cell that is still a cell is read here, before any arm names `step` again: a closure
     // holds the captures its function had when it was made, so a capture made later could not be
     // passed on. A cell with a slot is the step's own local -- every arm reads it there, and the
     // state carries its value -- so it is not one of these. Which of the two a cell is was decided
     // where it was declared (`CellDecl`), not here.
     for (size_t i = 0; i < cells.size(); ++i) {
-        if (cells[i].slotType != nullptr) {
+        if (inState(cells[i])) {
             continue;
         }
         node_ptr_t touch = tree_->makeNRef("__gen_touch__" + std::to_string(i));
@@ -1605,7 +1660,7 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     // `src/compile/gir/builder_helpers.h` makes carries that name; an unnamed parameter would be
     // port `__w0` with no name in scope.
     FunctionTypeFactory stepSignature;
-    stepSignature.addNormArg(stateParamName, stateType, false);
+    stepSignature.addNormArg(stateParamName, ssaSlots ? slotsStateType() : stateType, false);
     stepSignature.setExitType(stepType->exitType());
     FunctionType *stepTypeWithState = stepSignature.build();
     *stepFunc << tree_->makeType(stepTypeWithState) << stepBody;

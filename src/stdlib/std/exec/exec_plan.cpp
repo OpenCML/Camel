@@ -2311,7 +2311,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
 
     const size_t count        = plan->topo.size();
     const bool hasValueReturn = graph.funcType() != nullptr && graph.funcType()->hasExitType() &&
-                                graph.funcType()->exitType() != camel::core::type::Type::Void();
+                                graph.funcType()->loweredExitType() != camel::core::type::Type::Void();
 
     plan->directCallTargetIds.resize(count, kInvalidGraphId);
     plan->directCallTailEligible.resize(count, 0);

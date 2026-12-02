@@ -320,7 +320,7 @@ node_handle_t Builder::createFuncDataNode(
     }
     if (!callableAsResult) {
         // A direct call of a graph whose value was made before: called through a value.
-        auto callNode = addCallSite(currGraph_, graph->funcType()->exitType());
+        auto callNode = addCallSite(currGraph_, graph->funcType()->loweredExitType());
         markMacroNode(callNode);
         linkNodes(LinkType::With, resultNode, callNode);
         resultNode = callNode;
@@ -893,7 +893,7 @@ compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target
             !isVoidGraphExitType(targetType->exitType())) {
             returned = nodeIdOf(callValuePartOf(call, 0));
         }
-        setGraphReturnFromResult(graph, nodeIdOf(call), returned, targetType->exitType());
+        setGraphReturnFromResult(graph, nodeIdOf(call), returned, targetType->loweredExitType());
         bodyStates_[graph.get()] = BodyState::Built;
         registerBuiltBody(graph);
     } catch (...) {

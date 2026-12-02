@@ -4,6 +4,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/storage.h"
@@ -11,6 +12,7 @@
 #include "camel/utils/log.h"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <new>
 #include <type_traits>
@@ -358,6 +360,38 @@ void OpenFunctionType::setExitType(Type *type) { exitType_ = internComponent(typ
 Type *FunctionType::exitType() const {
     // Without a result type yet (an open signature), void; hasExitType() tells the two apart.
     return exitType_ ? exitType_ : Type::Void();
+}
+
+namespace {
+std::atomic<bool> varWritesReturned{false};
+} // namespace
+
+void FunctionType::setVarWritesReturned(bool on) { varWritesReturned.store(on); }
+
+Type *FunctionType::loweredExitType() const {
+    Type *declared = exitType();
+    if (!varWritesReturned.load()) {
+        return declared;
+    }
+    std::vector<Type *> parts;
+    if (declared->code() != TypeCode::Void) {
+        parts.push_back(declared);
+    }
+    const size_t declaredParts = parts.size();
+    for (size_t i = 0; i < withCount_; ++i) {
+        if (varMarks()[i] != 0) {
+            parts.push_back(types()[i]);
+        }
+    }
+    for (size_t i = 0; i < normCount_; ++i) {
+        if (varMarks()[withCount_ + i] != 0) {
+            parts.push_back(types()[withCount_ + i]);
+        }
+    }
+    if (parts.size() == declaredParts) {
+        return declared;
+    }
+    return TupleType::create(parts);
 }
 
 std::string_view FunctionType::argNameAt(size_t idx) const {

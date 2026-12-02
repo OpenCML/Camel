@@ -3490,11 +3490,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // A function with `var` parameters hands their final values back with its result: the call's
     // value is the pack (var_results.h), and the result the position takes is its first part.
     const bool packedCall = !varCells() && targetOperator == nullptr && targetFuncType != nullptr &&
-                            camel::compile::hasPackedResult(targetFuncType);
-    const bool callReturnsValue =
-        packedCall ? camel::compile::packHoldsResult(targetFuncType)
-                   : targetFuncType != nullptr && targetFuncType->hasExitType() &&
-                         !isVoidGraphExitType(targetFuncType->exitType());
+                            !camel::compile::varParamTypesOf(targetFuncType).empty();
+    const bool callReturnsValue = targetFuncType != nullptr && targetFuncType->hasExitType() &&
+                                  !isVoidGraphExitType(targetFuncType->exitType());
     if (writtenMask != 0) {
         CallValue value;
         value.hasReturn  = callReturnsValue;

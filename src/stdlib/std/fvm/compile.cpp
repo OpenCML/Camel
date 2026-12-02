@@ -165,7 +165,7 @@ static bytecode_vec_t compileRuntimeGraph(
     const auto *returnNode        = graph->returnNode();
     const camel::core::type::FunctionType *funcType = graph->view().funcType();
     const bool expectsValueReturn                  = funcType && funcType->hasExitType() &&
-                                                    funcType->exitType() != Type::Void();
+                                                    funcType->loweredExitType() != Type::Void();
     const bool hasValueReturn     = returnNodeRef != camel::runtime::kInvalidNodeRef &&
                                     returnNode != nullptr && returnNode->dataIndex != 0;
     if (expectsValueReturn && !hasValueReturn) {

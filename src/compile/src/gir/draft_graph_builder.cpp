@@ -261,7 +261,7 @@ DraftGraphBuilder::addCallNode(camel::core::type::Type *type, const runtime::GCC
 runtime::DraftNodeRef
 DraftGraphBuilder::addFuncNode(const FuncTarget &target, runtime::gc_slot_idx_t dataIndex) {
     GUARD(target != nullptr, "DraftGraphBuilder function target cannot be null.");
-    return addFuncNode(target, target->funcType()->exitType(), 0, dataIndex);
+    return addFuncNode(target, target->funcType()->loweredExitType(), 0, dataIndex);
 }
 
 runtime::DraftNodeRef DraftGraphBuilder::addFuncNode(

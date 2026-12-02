@@ -75,6 +75,10 @@ class SsaEnv {
         /// whose value is this declaration's.
         node_scope_ptr_t region;
         decl_key_t key = 0;
+        /// The type a generator local holds when the declaration is one: the declaration's own
+        /// type is the nullable slot it travels in, and a read takes the value out of it. Null for
+        /// every other declaration.
+        Type *slotPayload = nullptr;
     };
 
     /// The writes one arm of a branch made, as the arm ended: the declaration each wrote and the
@@ -124,6 +128,13 @@ class SsaEnv {
     /// as (null when the region binds a name to a port of its own). Answers the declaration's key.
     decl_key_t declare(
         const node_scope_ptr_t &region, const std::string &name, const GCT::Node *decl, Type *type);
+    /// The declaration `key` is a generator local: its type is the slot it travels in, and `payload`
+    /// is what it holds.
+    void markSlot(decl_key_t key, Type *payload) {
+        if (Entry *entry = entryOf(key)) {
+            entry->slotPayload = payload;
+        }
+    }
     /// A loop body's declaration of the name of a `var` the head carries as a value: the region
     /// binds the name to the port, and a write of it is the round's next state of that port.
     void declarePort(

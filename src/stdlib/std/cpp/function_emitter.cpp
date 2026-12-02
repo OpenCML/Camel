@@ -190,7 +190,7 @@ FunctionEmitter::FunctionEmitter(
 
 void FunctionEmitter::collectParameters(Member &member) {
     auto *graph        = member.graph;
-    const Type *result = graph->view().funcType()->exitType();
+    const Type *result = graph->view().funcType()->loweredExitType();
     if (!program_.values.type(result)) {
         throw Refusal{
             graph,
@@ -549,7 +549,7 @@ Block FunctionEmitter::lowerSequenceBody(
     case Tail::Kind::Return:
         // A function declared to return nothing ends with `return;` whatever its last value
         // (`return println(...)` in a `void` function gives the string println gives).
-        if (isVoid(current_->graph->view().funcType()->exitType())) {
+        if (isVoid(current_->graph->view().funcType()->loweredExitType())) {
             out.push_back(Stmt::line("return;"));
             break;
         }
@@ -1638,7 +1638,7 @@ std::optional<std::string> FunctionEmitter::functionValue(
     bool dropResult = false;
     if (expected != nullptr && function->view().funcType() != nullptr) {
         const auto *wanted = static_cast<const camel::core::type::FunctionType *>(expected);
-        dropResult = isVoid(wanted->exitType()) && !isVoid(function->view().funcType()->exitType());
+        dropResult = isVoid(wanted->exitType()) && !isVoid(function->view().funcType()->loweredExitType());
     }
     std::string params, args;
     size_t i = 0;

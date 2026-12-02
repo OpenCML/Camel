@@ -3332,10 +3332,6 @@ class Builder {
     /// parameter's port holds the value, and the callee hands the value it ends with back
     /// (var_results.h).
     bool varCells() const { return lowering_ != LoweringMode::Ssa; }
-    /// The result the function declares apart from what its `var` parameters hand back.
-    Type *declaredResultOf(const FunctionType *type) const {
-        return varCells() ? type->exitType() : camel::compile::declaredResultOf(type);
-    }
     /// A `var` parameter of the function being built: its port is the name's first value, and a
     /// write of the name is a rebinding like any other (`ssaAssignmentOf`).
     void bindVarParameter(node_handle_t port, Type *type);
@@ -3349,6 +3345,22 @@ class Builder {
     /// tuple), null otherwise. What a function with `var` parameters hands on from a call it
     /// makes in tail position is then the call, not a copy of its parts.
     node_handle_t wholeOfParts(Type *type, const std::vector<node_handle_t> &members);
+    /// A local of a generator body that lives across a `yield` travels in the stream's state, in a
+    /// slot that holds `null` until the local is written. The generator's desugaring declares the
+    /// locals with only their types (`var x: typeof ...`); where each is met its slot is recorded
+    /// here, and the step function's state is typed from them where the step is built.
+    struct GeneratorSlot {
+        std::string name;
+        Type *payload = nullptr; // what the local holds
+        Type *slot    = nullptr; // what the state holds for it: the payload, or its nullable form
+    };
+    std::vector<GeneratorSlot> generatorSlots_;
+    /// The slots of the step being built, by the name of the local.
+    std::unordered_map<std::string, GeneratorSlot> activeSlots_;
+    /// `step` with its state parameter typed from the locals recorded since the last step.
+    FunctionType *withGeneratorSlots(FunctionType *step);
+    /// The value a slot holds, for a read of the local it stands for.
+    node_handle_t slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin);
     // A new variable holding the value of `value` (`:var/new`).
     node_handle_t newVariable(node_handle_t value);
     /**

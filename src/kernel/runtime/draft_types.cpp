@@ -203,7 +203,7 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         if (!callee || !callee->hasExitType()) {
             return std::nullopt;
         }
-        return callee->exitType();
+        return callee->loweredExitType();
     }
     default:
         return std::nullopt;

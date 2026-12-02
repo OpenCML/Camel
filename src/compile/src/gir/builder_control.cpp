@@ -884,7 +884,7 @@ Type *Builder::declaredExitTypeHere() const {
         currGraph_->view().exitNode() != runtime::kInvalidNodeRef) {
         return nullptr;
     }
-    return declaredResultOf(funcType);
+    return funcType->exitType();
 }
 
 Type *Builder::ownDeclaredExitType() const {
@@ -896,7 +896,7 @@ Type *Builder::ownDeclaredExitType() const {
         currGraph_->view().exitNode() != runtime::kInvalidNodeRef) {
         return nullptr;
     }
-    return declaredResultOf(funcType);
+    return funcType->exitType();
 }
 
 Type *Builder::tailPositionType() const {

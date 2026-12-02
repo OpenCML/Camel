@@ -3266,7 +3266,7 @@ uint32_t funcWriteMaskOf(const GCGraph &graph, gc_node_ref_t ref) {
 
 camel::core::type::Type *callValueTypeOf(const GCGraph &callee, uint32_t writtenCaptures) {
     camel::core::type::FunctionType *calleeType = callee.funcType();
-    camel::core::type::Type *exit = calleeType != nullptr ? calleeType->exitType() : nullptr;
+    camel::core::type::Type *exit = calleeType != nullptr ? calleeType->loweredExitType() : nullptr;
     if (writtenCaptures == 0) {
         return exit;
     }

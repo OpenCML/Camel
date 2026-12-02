@@ -420,9 +420,15 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     // here (design principles 5.4).
     const bool typedCell = gct->size() > 0 && gct->at(0)->type() == GCT::NodeKind::TYPE;
     node_handle_t node{};
+    // A `var` declared with only its type has no value until the first write, and no cell on the
+    // SSA lowering: the name is declared, and its first value is the first write.
+    const bool unassigned = typedCell && isVar && !varCells();
+    Type *unassignedType  = nullptr;
     try {
         if (Type *declared = GCT::Tree::of(gct)->nativeValueTypeOf(gct)) {
             node = nativeValueNode(gct, declared);
+        } else if (unassigned) {
+            unassignedType = visitTypeNode(gct->at(0));
         } else if (typedCell) {
             node = newVariableOfType(visitTypeNode(gct->at(0)));
         } else {
@@ -509,7 +515,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     // stays in the region that declares it, which is exactly what a declaration built as a value
     // is. Anything else stops here, by the name of the class it belongs to, before any of it is
     // built: a cell made behind the reader's back is the default this path exists to rule out.
-    if (isVar && lowering_ == LoweringMode::Ssa && !ssaValue) {
+    if (isVar && lowering_ == LoweringMode::Ssa && !ssaValue && !unassigned) {
         LoweringClass kind = LoweringClass::Flat;
         if (!typedCell && !aHandle) {
             switch (ssaDeclarationRefusal(gct)) {
@@ -568,12 +574,48 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         registerNodeOrigin(context_, bound, gct, "gir.var");
     }
     bool success = insertNode(ident, bound);
+    if (success && unassigned) {
+        // Nothing stands for the name yet: a write gives it its first value, and a read before
+        // that is not one the program can write.
+        ssa_.declare(nodeScope_, ident, gct, unassignedType);
+        if (unassignedType != nullptr) {
+            Type *payload = unassignedType->widened();
+            Type *slot    = asNullable(payload) != nullptr ? payload : nullptr;
+            if (slot == nullptr && asTagged(payload) == nullptr) {
+                slot = TupleType::nullable(payload);
+            }
+            if (slot == nullptr) {
+                diags_->of(SemanticDiag::LoweringNotImplemented)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        loweringClassName(LoweringClass::Flat),
+                        "a generator local that holds a failure (`T!`)");
+                throw BuildAbortException();
+            }
+            generatorSlots_.push_back({ident, payload, slot});
+            // What an unwritten slot holds: `null` in the slot's type. The desugaring starts the
+            // first pull from it by this name.
+            node_handle_t zero = currGraph_->addStaticDataNode(Data::null());
+            if (node_handle_t entered = checkValue(zero, slot, gct)) {
+                zero = entered;
+            }
+            insertNode("__gen_zero_" + ident, zero);
+        }
+        LEAVE("NREF");
+        return node;
+    }
     if (success && ssaValue) {
         // The name stands for the value it was given: the declaration the reads take, and the entry
         // a write replaces. The type the entry keeps is the type the cell would have held, which is
         // `:var/new`'s value type, so a later write enters it as a store into that cell did.
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
-        ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
+        const SsaEnv::decl_key_t declared =
+            ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
+        if (const auto slot = activeSlots_.find(ident);
+            !varCells() && slot != activeSlots_.end() && currGraph_->name() == "__gen_step__" &&
+            slot->second.slot != slot->second.payload) {
+            ssa_.markSlot(declared, slot->second.payload);
+        }
     }
     if (success && isVar && !ssaValue && !lazyValue) {
         originNames_.try_emplace(bound, ident);
@@ -814,7 +856,7 @@ uint32_t Builder::captureWriteMaskOf(const compile_graph_ptr_t &callee) const {
 }
 
 Type *Builder::callValueTypeOf(const compile_graph_ptr_t &callee, uint32_t written) const {
-    Type *exit = callee->funcType()->exitType();
+    Type *exit = callee->funcType()->loweredExitType();
     if (written == 0) {
         return exit;
     }
@@ -1123,6 +1165,11 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             return built;
         }
     }
+    bool rawSlot = false;
+    if (written.starts_with("__slot_raw__")) {
+        rawSlot = true;
+        written = written.substr(std::string_view("__slot_raw__").size());
+    }
     const string name = moduleLevelName(written);
     // The position the name is read in, kept before the flag is cleared: in the callee position
     // a call of an `#impl` function is a call of its kernel, anywhere else the name is the
@@ -1139,6 +1186,9 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     auto optNode = nodeAt(name);
     if (optNode.has_value()) {
         node_handle_t node = optNode.value();
+        GUARD(
+            node != nullptr,
+            "A `var` declared with only its type is read before it is written: " + name);
         if (!sameGraph(node, currGraph_)) {
             // A name bound to an operator or to a set of overloads has no value that a
             // capture could hold (it was captured as a port of type void, and the call of
@@ -1173,7 +1223,14 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                 valueTypeOf(nodeTypeOf(node)));
         }
         LEAVE("DREF");
-        return valueOf(node);
+        node_handle_t read = valueOf(node);
+        if (!varCells() && !rawSlot) {
+            if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                entry != nullptr && entry->slotPayload != nullptr) {
+                read = slotValueOf(read, gct);
+            }
+        }
+        return read;
     }
     // A name a body-less `#op` declaration and a declaration with a body both write is one
     // overload set (design principles 6.4): the rules of its operator group and the functions
