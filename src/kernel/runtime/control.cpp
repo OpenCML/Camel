@@ -111,6 +111,14 @@ bool appendWait(
     // excluded: the inliner intentionally adds explicit argument ordering just before it
     // removes the call and may discard an unused argument. That edge must reach the body.
     const auto *source = draft.header(predecessor);
+    // Nothing runs a port: a value that is a region's port is there before any node of the region
+    // reads it, so waiting for one orders nothing (`reduceControlDependencies` drops such edges for
+    // the same reason). The edge is not written either, because the node that waits may stand in
+    // another region than the one whose port it would name -- a gate bypassed inside a repetition's
+    // body hands its wait to its readers, and one of them can be outside the body.
+    if (h && source && source->kind == GCNodeKind::Port && h->kind != GCNodeKind::Gate) {
+        return false;
+    }
     if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
         h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call &&
         !isBoundary(transaction, user) &&
