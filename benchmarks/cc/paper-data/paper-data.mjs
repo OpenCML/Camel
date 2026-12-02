@@ -226,13 +226,19 @@ const GENERATORS = {
         cpp_opt: 'matrix exec_ms, back end cpp, opt 1',
         expected: 'benchmarks/rq1/matrix/expected/<id>-bench.txt, first line'
       },
+      // Two different reasons live in these cells, and neither is "the reading is missing" for a row
+      // the table never had one for (D-1202-059, the mock's own shape): the reference columns exist
+      // for the classes the paper compares them in, and nowhere else.
       unreadable: {
         name: 'programs.tsv carries an id and a size, not a display name',
         class: 'the paper groups the programs, and that grouping is in no reading here',
-        cpython: 'the reference implementations are not in this tree: benchmarks/rq1/crosslang runs them only from --refs, and does not time them',
-        node: 'as cpython',
+        cpython:
+          'the table carries a cross-language reference for the A and B rows only: the C and D rows have no CPython peer by the table\'s design, not for want of a reading. Where the column does exist, nothing in this tree times it (`benchmarks/rq1/crosslang/README.md:97`)',
+        node:
+          'as cpython, and inside A and B the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`)',
         gxx: 'as cpython',
-        tensor: 'no reading in this tree carries this column',
+        tensor:
+          'the table carries a tensor peer for the D rows only (D1 PyTorch, D2 NumPy, D3 PyTorch): the A, B and C rows have no tensor reference by the table\'s design, and the D rows\' reading is the second batch\'s',
         tensor_peer: 'as tensor'
       }
     }
