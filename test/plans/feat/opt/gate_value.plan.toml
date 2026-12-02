@@ -83,11 +83,13 @@ verify_script = '''
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  // Red as `the block-value return anchor is missing`: the graph hands no value on.
  assert(gates.filter(n=>n.id===g.exit).length===1,'the block-value return anchor is missing');
- // `main` here writes its block value itself, so the exit is the only GATE and there is no chain
- // GATE to judge -- an `every` over that empty set would pass and judge nothing. The entry that
- // does judge a chain GATE is `other_wait.graph`, on gate_value_dependency.cml.
- // Red as `this case grew a chain GATE: the exit-only claim below no longer describes it`.
- assert(gates.filter(n=>n.id!==g.exit).length===0,'this case grew a chain GATE: the exit-only claim below no longer describes it');
+ // The `rand` the program calls has a body of several statements the block does not chain (it is
+ // not a `sync` block), so the inlined body is entered through the gates that carry the call's
+ // place and left through the gate that waits for all of its statements. Those gates are chain
+ // gates: every GATE besides the exit waits through a sync edge, and none only forwards a value
+ // (a forwarding gate is what `unread_gate` and `control_data` judge).
+ // Red as `a gate that waits for nothing remained`.
+ assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.target===n.id)),'a gate that waits for nothing remained');
  const node=id=>g.nodes.find(n=>n.id===id);
  // The graph has three kinds of edge: data, sync and order (docs/design/effects/edges.cn.md 1).
  // Red as `a control edge is back`.
@@ -114,11 +116,12 @@ verify_script = '''
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  // Red as `the block-value return anchor is missing`: the graph hands no value on.
  assert(gates.filter(n=>n.id===g.exit).length===1,'the block-value return anchor is missing');
- // `main` here writes its block value itself, so the exit is the only GATE and there is no chain
- // GATE to judge -- an `every` over that empty set would pass and judge nothing. The entry that
- // does judge a chain GATE is `other_wait.graph`, on gate_value_dependency.cml.
- // Red as `this case grew a chain GATE: the exit-only claim below no longer describes it`.
- assert(gates.filter(n=>n.id!==g.exit).length===0,'this case grew a chain GATE: the exit-only claim below no longer describes it');
+ // The `rand` the program calls has a body of several statements the block does not chain (it is
+ // not a `sync` block), so the inlined body is entered through the gates that carry the call's
+ // place and left through the gate that waits for all of its statements. Those gates are chain
+ // gates: every GATE besides the exit waits through a sync edge, and none only forwards a value.
+ // Red as `a gate that waits for nothing remained`.
+ assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.target===n.id)),'a gate that waits for nothing remained');
  const node=id=>g.nodes.find(n=>n.id===id);
  // The graph has three kinds of edge: data, sync and order (docs/design/effects/edges.cn.md 1).
  // Red as `a control edge is back`.
