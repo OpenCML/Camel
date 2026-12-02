@@ -737,6 +737,9 @@ std::optional<node_handle_t> Builder::importedModuleVariableCell(const std::stri
 
 node_handle_t Builder::resolveNodeByRef(const std::string &name) {
     auto optSrcNode = nodeAt(name);
+    if (optSrcNode.has_value() && optSrcNode.value() == nullptr) {
+        return unassignedValueOf(name);
+    }
     if (!optSrcNode.has_value()) {
         // A name that is another module's exported top-level `var`: the place it stands for is
         // the module's own cell, and both sides read and write that one place (design principles

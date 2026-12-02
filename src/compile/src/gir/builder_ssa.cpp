@@ -842,6 +842,19 @@ Builder::SsaRefusal Builder::ssaDeclarationRefusal(const GCT::node_ptr_t &decl) 
     return found == scanned->second.end() ? SsaRefusal::None : found->second.refusal;
 }
 
+node_handle_t Builder::unassignedValueOf(const std::string &name) {
+    const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+    GUARD(
+        entry != nullptr && entry->type != nullptr,
+        "A `var` declared with only its type is read before it is written: " + name);
+    const auto slot = currGraph_->addStaticSlot(slot_t{}, entry->type);
+    const auto ref  = currGraph_->edit().addDataNode(
+        entry->type,
+        slot,
+        static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
+    return currGraph_->view().ref(ref);
+}
+
 void Builder::bindVarParameter(node_handle_t port, Type *type) {
     if (varCells()) {
         variables_.insert(port);

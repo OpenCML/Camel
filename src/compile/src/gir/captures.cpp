@@ -58,7 +58,10 @@ node_handle_t Builder::captureInto(
     node_handle_t origin,
     const std::string &name,
     DraftGraphBuilder *capturing) {
-    GUARD(graph != nullptr && origin != nullptr, "A capture needs a graph and a value.");
+    GUARD(
+        graph != nullptr && origin != nullptr,
+        "A capture needs a graph and a value: " + name + " in " +
+            (graph != nullptr ? graph->name() : std::string("?")));
     // The graph the capture is made for: this frame's graph when the walk starts here, and
     // whatever the outermost frame was otherwise. It is not `currGraph_`: a call site captures
     // on a callee's behalf while the builder stands in another graph (`linkCaptureSites`).

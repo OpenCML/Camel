@@ -3361,6 +3361,10 @@ class Builder {
     FunctionType *withGeneratorSlots(FunctionType *step);
     /// The value a slot holds, for a read of the local it stands for.
     node_handle_t slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin);
+    /// A name declared with only its type, read before anything is written: a generator's local is
+    /// read where its type is asked for (`typeof` of it), and the read stands for a value of the
+    /// declared type that is never run.
+    node_handle_t unassignedValueOf(const std::string &name);
     // A new variable holding the value of `value` (`:var/new`).
     node_handle_t newVariable(node_handle_t value);
     /**

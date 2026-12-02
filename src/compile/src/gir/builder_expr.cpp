@@ -580,18 +580,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         ssa_.declare(nodeScope_, ident, gct, unassignedType);
         if (unassignedType != nullptr) {
             Type *payload = unassignedType->widened();
-            Type *slot    = asNullable(payload) != nullptr ? payload : nullptr;
-            if (slot == nullptr && asTagged(payload) == nullptr) {
-                slot = TupleType::nullable(payload);
-            }
-            if (slot == nullptr) {
-                diags_->of(SemanticDiag::LoweringNotImplemented)
-                    .atOrigin(gct->origin())
-                    .commit(
-                        loweringClassName(LoweringClass::Flat),
-                        "a generator local that holds a failure (`T!`)");
-                throw BuildAbortException();
-            }
+            Type *slot    = asNullable(payload) != nullptr ? payload : TupleType::nullable(payload);
             generatorSlots_.push_back({ident, payload, slot});
             // What an unwritten slot holds: `null` in the slot's type. The desugaring starts the
             // first pull from it by this name.
@@ -1186,9 +1175,10 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     auto optNode = nodeAt(name);
     if (optNode.has_value()) {
         node_handle_t node = optNode.value();
-        GUARD(
-            node != nullptr,
-            "A `var` declared with only its type is read before it is written: " + name);
+        if (node == nullptr) {
+            LEAVE("DREF");
+            return unassignedValueOf(name);
+        }
         if (!sameGraph(node, currGraph_)) {
             // A name bound to an operator or to a set of overloads has no value that a
             // capture could hold (it was captured as a port of type void, and the call of
