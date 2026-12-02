@@ -548,7 +548,14 @@ slot_t NodeVMSchedPass::call(
             if (n->kind == GCNodeKind::Bind) {
                 camel::execute::runBind(*currProgram, *currRuntimeGraph, en, *currFrame);
             } else if (en.shape != camel::execute::OperShape::None) {
-                camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
+                // The shaped fast path writes the node's slot itself, so it has to hand its value
+                // to the count's rows the way every other operator does: a member read is a
+                // further holder of what it read, and the plan holds it at this node's position
+                // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and
+                // the give-back at the reader released a box a second read still named.
+                (void)camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
+                    return camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
+                });
             } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
                 const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
                 const size_t jumpIdx =
@@ -851,8 +858,7 @@ slot_t NodeVMSchedPass::call(
             // with its count where the call ran -- before every reader, because the edge the plan
             // has from the call to each reader is also what runs this node first
             // (camel/execute/operator_call.h, `runNode`).
-            if (n->kind != GCNodeKind::Oper && n->kind != GCNodeKind::Loop &&
-                n->kind != GCNodeKind::Each) {
+            if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
                 (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
                     return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
                 });
