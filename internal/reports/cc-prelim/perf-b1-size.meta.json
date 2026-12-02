@@ -1,0 +1,34 @@
+{
+  "csv": "perf-b1-size.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md",
+  "producedFor": "internal/reports/cc-prelim (first batch: readings already taken, nothing re-measured)",
+  "units": "seconds (wall_ms / 1000); the mock rows read as seconds",
+  "tree": "0e32202727057cc1a68fc3a601f3895aa87c06b3",
+  "binary_sha256_16": "243c52618bbb34f8",
+  "filled": [
+    "nvm/fvm/jit medians at sizes 50..1600 (reps=3)"
+  ],
+  "empty": {
+    "jit at size=50": "one of three runs was a cold-start outlier (131/539 ms, median 319 ms); the page rules that median unusable",
+    "cpp": "the cpp column read here is the run only; the mock cpp value reads as generation + compile + run together, so it is not the same quantity -- left empty rather than mixed"
+  },
+  "sources": [
+    "D:\\Temp\\2026-12-02-paper-window-perf-b1-size.cn.md sec.1 (05:36:56 -> 05:44:32)"
+  ],
+  "window": "2026-12-02 05:36:56 -> 05:44:32, driver --cores parsed but no affinity applied (so not comparable with the pinned windows), gate camel 0, _Total 37.5 % -> 13.3 %",
+  "timing": "wall_ms of the whole pass (generation, opt, backend run) reported as seconds; medians of 3; the reading page rules these are shape-only, that no absolute second is quotable, and that cpp wall is the run only",
+  "commands": [
+    "node benchmarks/cc/paper-data/size-sweep.mjs --id b1 --sizes 50..1600 --backends nvm,fvm,jit --opt 1 --reps 3 --camel <bin>"
+  ],
+  "columns_from": "internal/plans/paper-data-mock/perf-b1-size.csv (names and order only; the mock rows are invented and no number is taken from them)",
+  "rows": 6,
+  "binary": "camel.exe sha256_16 243c52618bbb34f8, build-info revision 0e32202727057cc1a68fc3a601f3895aa87c06b3, dirty false, Release",
+  "backend_and_tier": "std::nvm / std::fvm / std::jit with one std::opt in front (--opt 1); Release build",
+  "machine_and_window": "workstation; 2026-12-02 05:36:56 -> 05:44:32; the driver parses --cores but applies no affinity, so this window is not pinned; gate camel 0, _Total 37.5 % at start and 13.3 % before the cpp segment; reps=3",
+  "implementation": {
+    "std::nvm": "the node VM of that tree",
+    "std::fvm": "the fast bytecode VM of that tree",
+    "std::jit": "the JIT-enabled bytecode VM of that tree",
+    "std::cpp": "the C++ source backend of that tree, measured only as the run segment in this reading"
+  }
+}
