@@ -904,6 +904,28 @@ func ct_of_b_stated::<T>(ct: T[...], a: T[?, ?], b: T[?], sb: int[]) => T[?]
 /// axis) is still refused by name and not read as open; a rank the lists carry that none of the
 /// branches serves faults here instead of being read as a matrix.
 ///
+/// The permutation that brings the last axis to the front and keeps the others in order: the
+/// layout a vector laid along the last axis of a batched operand is broadcast in.
+func last_axis_first(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i == 0 then rank - 1 else i - 1
+    }>
+}
+
+/// The inverse of `last_axis_first`: the first axis goes last.
+func first_axis_last(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i == rank - 1 then 0 else i + 1
+    }>
+}
+
+/// The permutation that exchanges the last two axes and leaves every earlier one where it is: the
+/// transposition a product with batch axes applies, the same exchange at each batch index.
+func swap_last_two_axes(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i == rank - 2 then rank - 1 else if i == rank - 1 then rank - 2 else i
+    }>
+}
 /// The cotangent of the left operand: `ct · bᵀ` reduced to `sa` when `a` is a row or a matrix and
 /// `b` a matrix, the outer product `ct ⊗ b` when `a` is a matrix and `b` a column.
 func ct_of_a_stated::<T, A, B>(ct: T[...], a: A, b: B, sa: int[]) => T[...]
@@ -914,6 +936,14 @@ func ct_of_a_stated::<T, A, B>(ct: T[...], a: A, b: B, sa: int[]) => T[...]
         sum_to(matmul(ct, transpose(b)), sa) as T[...]
     else if rank_a == 2 && rank_b == 1 then
         transpose(broadcast_like(ct, transpose(a))) * broadcast_like(b, a) as T[...]
+    else if rank_a >= 3 && rank_b == rank_a then
+        sum_to(matmul(ct, permute<swap_last_two_axes(rank_a)>(b)), sa) as T[...]
+    else if rank_a >= 3 && rank_b == 2 then
+        sum_to(matmul(ct, transpose(b)), sa) as T[...]
+    else if rank_a == 1 && rank_b == 1 then
+        broadcast_like(ct, b) * b as T[...]
+    else if rank_a >= 3 && rank_b == 1 then
+        permute<first_axis_last(rank_a)>(broadcast_like(ct, permute<last_axis_first(rank_a)>(a))) * broadcast_like(b, a) as T[...]
     else
         fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
 }
@@ -928,6 +958,12 @@ func ct_of_b_stated::<T, A, B>(ct: T[...], a: A, b: B, sb: int[]) => T[...]
         sum_to(broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))), sb) as T[...]
     else if rank_a == 2 && (rank_b == 1 || rank_b == 2) then
         sum_to(matmul(transpose(a), ct), sb) as T[...]
+    else if rank_a >= 3 && rank_b >= 2 then
+        sum_to(matmul(permute<swap_last_two_axes(rank_a)>(a), ct), sb) as T[...]
+    else if rank_a == 1 && rank_b == 1 then
+        broadcast_like(ct, a) * a as T[...]
+    else if rank_a >= 3 && rank_b == 1 then
+        sum_to(permute<first_axis_last(rank_a)>(broadcast_like(ct, permute<last_axis_first(rank_a)>(a))) * a, sb) as T[...]
     else
         fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
 }

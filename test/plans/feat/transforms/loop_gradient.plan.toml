@@ -239,3 +239,15 @@ expect_output_contains = ["two 200 ok", "two 5 ok", "two 1 ok", "three 60 ok", "
 expect_output_not_contains = ["differs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.batch_axis_product_gradient"
+desc = "Products with a batch axis (batched by batched, batched by matrix, batched by vector, vector by vector): the cotangent of each operand is the product transposed at every batch index, summed over the batch for an operand shared across it, and every number is the dedicated engine's."
+kind = "behavior"
+case = "../../../cases/compile/transforms/batch_axis_product_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["6.61150625", "[[[-1.15, -3.7, 1.55], [-1.0375, -0.675, 1.8875]], [[1.45625, -0.35, 1.5875], [0.6375, 3.1, -1.775]]]", "[[1.5625, -0.71875], [-2.0625, 0.53125], [2.3125, -1.34375]]", "[-0.8795, 1.5725, -0.3995]", "[-0.048, 0.096, -0.144]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
