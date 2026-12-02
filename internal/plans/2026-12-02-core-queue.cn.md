@@ -41,3 +41,7 @@
 ## 下一个空出的开发名额先接：`grad(grad f)`（反向套反向）
 
 `jvp(vjp f)` 已通（`dm/core-transforms@cf60b990c0`）。`grad(grad(x⁴))` 在 2 处应为 48，今天卡在 `split`：`exitHalvesOf` 把函数成员一律放进前向一半，而内层交出的回传闭包同时捕获前向的残差与只有线性一半能算的量。按 `docs/design/program-transforms/nested-transforms.cn.md` 2.5（负责人 12-02 定，论文重点）：闭包是 `BIND`（静态代码 + 捕获），三个算子各一句话、不为函数开特例。在 `BIND`（`dm/core-node-kinds`）合入之后基于它做，不在旧的闭包表示上打补丁。诊断与图转储见容器 `/work/dm/core-transforms-plan.md` §10。冻结前要做。
+
+## 定版后的重构项
+
+- **编译期求值器收成一套架构**（负责人 12-02）：编译器是黑盒、不要求产出图，但求值器不能散在各处。今天至少两份：语法树上的 `GctConstantEvaluator`（`src/compile/src/gir/builder_when.cpp:203`，类型函数与 `when` 条件）与建图期的 `literal.cpp`。定版后收成编译器内部的一个求值组件：一处定义"编译期能算什么、怎么算"，类型函数、`when`、静态循环界都经它；与执行器在同一表达式上的语义一致由差分测试钉住。
