@@ -12,7 +12,7 @@
   ],
   "empty": {
     "items 1/2 at 10^6": "waits for the 17:00 window; the file says so in the cell",
-    "items 3": "graph_versions_max/final/collections filled; nothing else on this row is missing",
+    "items 3": "graph_versions_max/final/collections filled; graph_versions_live_max is — because the counter is not at the pin (see reading_item3.graph_versions_live_max), not because the row was left alone",
     "items 4-6": "no reading yet: they are workstation timings (exec:plan, fvm:bytecode, the two stage shares)",
     "items 7/8": "no reading yet: needs the per-front-end line of std::profile, then a workstation timing",
     "total share": "needs items 3 to 6 first"
@@ -53,6 +53,13 @@
       "graph_programs_final": 5
     },
     "program": "benchmarks/cc/probes/v1_version_live.cml; prints v1 rounds=10000 total=57500.000000",
+    "graph_versions_live_max": {
+      "value": null,
+      "reason": "the pin's spaces line has no such counter: it prints graph_versions_max and graph_versions_final (the versions marked alive, i.e. reachable, which is the bounded quantity) but not the count of versions still held in the graph space with garbage not yet collected",
+      "where_it_exists": "the unmerged branch lane/misc-loop-program-versions @ 7bc91b9cab (its commit message: mm: count the versions a graph space holds where they are bound and freed)",
+      "when_it_is_read": "after that branch merges; the reading's `tree` becomes the branch tree then, and its pin stays the pin",
+      "not_written_as_a_guess": "the growth the decision note describes (one version per round, 1.89 KB per round, against a 64 MB threshold, so about 3.4e4 at the threshold) is arithmetic on that note, not a reading, so it stays out of the CSV"
+    },
     "note": "max 44 and final 44: the versions do not fall back after the run; the counters alone say how many stay live, not who pins them"
   },
   "machine_facts": {
