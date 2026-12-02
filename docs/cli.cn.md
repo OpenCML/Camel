@@ -75,7 +75,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
   - 运行 `camel --gpu-info` 查看当前安装的 Tiles、驱动、NVRTC 和设备数量。状态异常时，`reason` 会点出加载失败的组件。
   - 如果出现 `TagHasNoReader`，在流水线中加入 `tiles::compile`。训练程序用到 `with_grad` 时，先用 `std::macro` 展开反向图，再运行 `tiles::compile std::fvm`。
-  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#cpu` 块，把张量计算留在 `#gpu` 函数里。用 `std::macro tiles::census std::nop` 可以列出展开后的算子覆盖情况。
+  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#cpu` 块，把张量计算留在 `#gpu` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
 
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  
