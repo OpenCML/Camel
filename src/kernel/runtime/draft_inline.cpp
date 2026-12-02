@@ -2791,6 +2791,24 @@ DraftInlineResult inlineCallableInDraft(
     if (!bodyHasChain) {
         bodyHead = kInvalidNodeRef;
         bodyTail = kInvalidNodeRef;
+    } else {
+        // The chain goes on past the last statement through the nodes that stand on it without
+        // being statements -- the GATE that hands the body's value on is where it ends, and it is
+        // that end the call's followers have to follow.
+        for (int guard = 0; guard < 4096; ++guard) {
+            gc_node_ref_t next = kInvalidNodeRef;
+            for (gc_node_ref_t user : draft.syncUsersOf(bodyTail)) {
+                if (user >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(user) &&
+                    user != funcNodeId) {
+                    next = user;
+                    break;
+                }
+            }
+            if (next == kInvalidNodeRef) {
+                break;
+            }
+            bodyTail = next;
+        }
     }
     const std::vector<gc_node_ref_t> callSyncInputs(
         draft.syncInputsOf(funcNodeId).begin(),

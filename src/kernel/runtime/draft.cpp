@@ -2144,6 +2144,45 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
         appendChainStatement(user, pred) != kInvalidNodeRef) {
         return true;
     }
+    // A statement of a chain waits for one statement of its block only (docs/design/effects/
+    // edges.cn.md 4.6), so a node that waits for another one and cannot take the place joins the
+    // wait through a GATE on the value it reads (5.3): the GATE reads the value as it was, waits
+    // for `pred` with a sync edge, and the node reads the GATE. `pred` stays used for as long as
+    // the node is, and no other reader of the value is pushed behind it.
+    if ((isChainStatement(*this, pred) || isChainExit(*this, pred)) &&
+        controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
+        const std::vector<gc_node_ref_t> norm(normInputsOf(user).begin(), normInputsOf(user).end());
+        const std::vector<gc_node_ref_t> with(withInputsOf(user).begin(), withInputsOf(user).end());
+        const bool inNorm          = !norm.empty();
+        const gc_node_ref_t input  = inNorm ? norm.front() : (with.empty() ? kInvalidNodeRef : with.front());
+        const DraftNodeHeader *inputHeader = input == kInvalidNodeRef ? nullptr : header(input);
+        if (inputHeader != nullptr && input != pred) {
+            // The GATE a previous wait put there, read by this node alone, takes the wait too.
+            if (inputHeader->kind == GCNodeKind::Gate && normUsersOf(input).size() +
+                                                                 withUsersOf(input).size() == 1 &&
+                controlRegionOf(*this, input) == controlRegionOf(*this, user)) {
+                if (std::ranges::find(syncInputsOf(input), pred) != syncInputsOf(input).end()) {
+                    return false;
+                }
+                appendInput(DraftEdgeKind::Sync, input, pred);
+                return true;
+            }
+            const gc_node_ref_t gate = addGateNode(inputHeader->dataType, inputHeader->dataIndex);
+            setNodeRegion(gate, nodeRegion(user));
+            setNormInputs(gate, std::span<const gc_node_ref_t>(&input, 1));
+            appendInput(DraftEdgeKind::Sync, gate, pred);
+            if (inNorm) {
+                std::vector<gc_node_ref_t> inputs(norm.begin(), norm.end());
+                inputs.front() = gate;
+                setNormInputs(user, inputs);
+            } else {
+                std::vector<gc_node_ref_t> inputs(with.begin(), with.end());
+                inputs.front() = gate;
+                setWithInputs(user, inputs);
+            }
+            return true;
+        }
+    }
     return appendOrderDependency(user, pred);
 }
 
