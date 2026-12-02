@@ -4778,6 +4778,7 @@ a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
 e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml
 5acc5e71cbb84202 ok test/cases/probe/ssa-residue/extract_sync_fork_map.cml
 2f77bdb9d4e5cbe1 ok test/cases/probe/ssa-residue/extract_sync_fork_nested.cml
+b6077c8ccfe1a8fc ok test/cases/probe/ssa-residue/extract_cycle_wait_closure.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml
 53e416b02711dec7 ok test/cases/probe/t301/int.cml
 63372e24ba39d13a ok test/cases/probe/t301/string.cml
