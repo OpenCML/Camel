@@ -870,6 +870,9 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
                     continue;
                 }
                 const auto &o = loops[other];
+                if (o.guard) {
+                    continue; // the test before a condition, not a repetition
+                }
                 // A repetition that starts inside this one would be entered from several blocks at
                 // once; one this repetition stands inside of would enter it again every round.
                 if (o.begin >= loop.begin && o.begin <= loop.position) {
