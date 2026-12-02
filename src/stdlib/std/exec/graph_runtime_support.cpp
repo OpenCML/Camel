@@ -38,6 +38,14 @@
 
 using namespace camel::core::context;
 
+namespace {
+
+/// Bumped when a run begins (`RunPrograms::begin`): every bind an earlier run worked out is a miss
+/// (`DirectInvokeBind`, further down).
+std::atomic<uint64_t> directInvokeBindEpoch{1};
+
+} // namespace
+
 namespace camel::execute {
 
 void RunPrograms::begin(
@@ -56,6 +64,9 @@ void RunPrograms::begin(
     context_ = &context;
     main_    = main;
     others_.clear();
+    // A new run: the graphs a bind remembered are this run's, and the ones from the last are going
+    // back where a new graph can land (graph_runtime_support.cpp, `DirectInvokeBind`).
+    directInvokeBindEpoch.fetch_add(1, std::memory_order_relaxed);
     context.enterRun();
     active_ = true;
     if (main != nullptr) {
@@ -1185,6 +1196,29 @@ slot_t runtimeFuncValue(
     return camel::core::rtdata::toSlot(tuple);
 }
 
+/// The bind a direct invoke makes: which slot of the caller's frame goes into which slot of the
+/// callee's. Nothing in it is a value -- it is the caller graph's argument records, the callee
+/// graph's port records and the call node, and a call node sits in one graph and reaches one callee
+/// -- so a call node that runs again (a round of a repetition, a call body under one) binds its
+/// arguments from this instead of reading the two graphs' records again.
+struct DirectInvokeBind {
+    /// The run it was worked out in: a run's graphs go back when it ends, and the next run's graphs
+    /// can live where they lived, so an entry from another run is not this run's edge.
+    uint64_t epoch                        = 0;
+    const camel::runtime::GCGraph *caller = nullptr;
+    gc_node_ref_t node                    = camel::runtime::kInvalidNodeRef;
+    const camel::runtime::GCGraph *target = nullptr;
+    /// (the caller's slot, the callee's slot), in argument order.
+    std::vector<std::pair<camel::runtime::gc_data_idx_t, camel::runtime::gc_data_idx_t>> slots;
+};
+
+/// A few of them, because one graph can hold several call nodes and a round runs them in turn; the
+/// lookup is pointer compares on the hit that matters, and an entry that is not it answers "not me"
+/// at the first compare. The entries outnumber the call nodes a body usually has, so the ones a
+/// round runs in turn are all in it.
+thread_local std::array<DirectInvokeBind, 8> directInvokeBinds;
+thread_local size_t nextDirectInvokeBind = 0;
+
 void fillFrameForDirectInvoke(
     Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex) {
     if (from == nullptr || dest == nullptr) {
@@ -1200,6 +1234,35 @@ void fillFrameForDirectInvoke(
     }
     if (callerGraph->node(callNodeIndex) == nullptr) {
         throw std::runtime_error("Direct invoke call node record is null.");
+    }
+
+    // A call that has bound this edge before binds it from what it worked out then: the shift loop
+    // below runs twice -- once for the arguments in the normal ports, once for the ones the closure
+    // carries -- and every record it reads is the graphs', not the frames'. A round of a repetition
+    // asks for the same edge once per round, so this is the difference between reading two graphs'
+    // records per call and reading them once per call node.
+    const uint64_t epoch = directInvokeBindEpoch.load(std::memory_order_relaxed);
+    for (const DirectInvokeBind &bind : directInvokeBinds) {
+        if (bind.epoch != epoch || bind.caller != callerGraph || bind.node != callNodeIndex ||
+            bind.target != targetGraph) {
+            continue;
+        }
+        static constexpr size_t kInlineBound = 16;
+        std::array<slot_t, kInlineBound> inlineBound;
+        std::vector<slot_t> heapBound;
+        slot_t *bound = inlineBound.data();
+        if (bind.slots.size() > kInlineBound) {
+            heapBound.resize(bind.slots.size());
+            bound = heapBound.data();
+        }
+        // All arguments are read before the first parameter is written (see below).
+        for (size_t i = 0; i < bind.slots.size(); ++i) {
+            bound[i] = from->get<slot_t>(bind.slots[i].first);
+        }
+        for (size_t i = 0; i < bind.slots.size(); ++i) {
+            dest->set(bind.slots[i].second, bound[i]);
+        }
+        return;
     }
 
     const auto callerNormInputs = callerGraph->normInputsOf(callNodeIndex);
@@ -1256,6 +1319,13 @@ void fillFrameForDirectInvoke(
         staged = heapStaged.data();
     }
     size_t stagedCount = 0;
+    // The entry this call works the edge out into, taken before the first record is read and left
+    // invalid until the edge is known in full: a throw below must not leave half an edge under a
+    // key that a later call would then hit.
+    DirectInvokeBind &bind = directInvokeBinds[nextDirectInvokeBind];
+    nextDirectInvokeBind   = (nextDirectInvokeBind + 1) % directInvokeBinds.size();
+    bind.epoch             = 0;
+    bind.slots.clear();
     const auto stage   = [&](std::span<const gc_node_ref_t> args,
                              std::span<const gc_node_ref_t>
                                  ports,
@@ -1266,6 +1336,7 @@ void fillFrameForDirectInvoke(
             if (argRecord == nullptr || portRecord == nullptr) {
                 throw std::runtime_error(what);
             }
+            bind.slots.emplace_back(argRecord->dataIndex, portRecord->dataIndex);
             staged[stagedCount++] = {
                 portRecord->dataIndex,
                 from->get<slot_t>(argRecord->dataIndex)};
@@ -1282,6 +1353,12 @@ void fillFrameForDirectInvoke(
     for (size_t i = 0; i < stagedCount; ++i) {
         dest->set(staged[i].first, staged[i].second);
     }
+    // The edge is known: it can answer the next call. One entry gives way; the others hold the
+    // call nodes a body runs.
+    bind.caller = callerGraph;
+    bind.node   = callNodeIndex;
+    bind.target = targetGraph;
+    bind.epoch  = directInvokeBindEpoch.load(std::memory_order_relaxed);
 }
 
 void fillFrameForIndirectCall(
