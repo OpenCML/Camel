@@ -98,5 +98,3 @@ func unrelated(x: int) => int { return id(x) }   // 这一行不是它的事：�
 **`147/147` 不构成「捕获判定正确」的证据。** 这条线上通过的用例，可能通过的理由是错的；要判这一处，
 看的是一个闭包有没有**两个**类型，不是五条用例是不是绿的。
 
-配套：作者第 ④ 条（生成器状态作为值在拉取之间传递）落地前后，`scripts/check-capture-census.mjs` 的
-`capture_ports_generator` 应该归零（口径见 `61_capture_census.md`）；这一栏不归零，② 就还不成立。

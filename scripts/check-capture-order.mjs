@@ -11,7 +11,7 @@
  * whose hash is `std::hash<const void*>(draft) * 31 + id` (`src/kernel/include/camel/runtime/node_ref.h`) -- an
  * address. Two of them are walked to decide what a body builds: `Builder::captureOriginOf_` and
  * `Builder::machinePortOrigin_` are unioned to answer "these two handles are one value", and
- * `builder_expr.cpp#collapseNonEscapingVariableReads` / `#dropCarriedVariableUnits` fold and drop
+ * `src/compile/src/gir/builder_expr.cpp` once folded and dropped
  * the units of `Builder::variableReadSource_`, `Builder::carriedVersions_` and
  * `Builder::valueCapturedCells_` in the order they were collected. A graph numbers its nodes in
  * creation order, so a walk that followed the allocator numbered one body differently from run to
@@ -71,15 +71,15 @@ const DISPLAY = 'std::jgir'
 const CANONICAL = 'std::jgir canonical=true'
 
 // One program, two writings. `A` and `B` differ only in the order of two `var` declarations: the
-// cells are made in one order or the other, the two closures capture both of them, and the branch
-// carries one of them. Everything a reader sees -- the values, the statements, the printed line --
+// two closures capture both of them, and the branch carries one of them (a branch carries the names
+// its arms wrote in declaration order, so the arms write one name: two names would be two programs). Everything a reader sees -- the values, the statements, the printed line --
 // is the same.
 const DECLARATIONS = [
     ['    var first: int = 1', '    var second: int = 2'],
     ['    var second: int = 2', '    var first: int = 1'],
 ]
 const BODY = [
-    '    if first > 0 then { sync { first = 3 } } else { sync { second = 4 } }',
+    '    if first > 0 then { sync { first = 3 } } else { sync { first = 4 } }',
     '    let sum = func () => int { return first + second }',
     '    let diff = func () => int { return first - second }',
     '    println(sum(), diff(), first, second)',

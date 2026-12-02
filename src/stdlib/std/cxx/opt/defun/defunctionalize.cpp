@@ -19,7 +19,7 @@
  *    taken where the variant has no data;
  *  - a tag only known at run time is a match on it: `:enum/tag` reads the tag, one arm of a
  *    `BRCH` per variant takes that variant's captures out of the value and calls the function,
- *    and the `JOIN` hands back what the taken arm returned. The arms exclude each other, so the
+ *    and the `merge` hands back what the taken arm returned. The arms exclude each other, so the
  *    value is still the one the program wrote, and no call through a value is left.
  *
  * A *family* is one value's type: the signatures with the same parameters and the same result,
@@ -483,9 +483,9 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 
 /// A call through a value of `family` where the variant is not known until the program runs: the
 /// tag is read with `:enum/tag`, one arm of a `BRCH` per variant takes that variant's values out of
-/// the value with `:enum/field` and calls the function the variant names, and the `JOIN` hands back
-/// what the taken arm gave. One variant needs no branch: its values come out of the value and the
-/// call names its function.
+/// the value with `:enum/field` and calls the function the variant names, and the `merge` hands
+/// back what the taken arm gave. One variant needs no branch: its values come out of the value and
+/// the call names its function.
 ///
 /// Every call it writes carries `resultType`, so a family whose signature declares `void` drops
 /// what its functions give by the call alone (type/composite/func.h, `acceptsAsResult`); that is
@@ -514,7 +514,7 @@ gc_node_ref_t emitCallThroughValue(
     // the one the arms below are regions of -- and not in the region the draft happens to be
     // inserting into. Those are the same for a graph this pass writes itself, but not for a call
     // through a value in a loop body: there the insert point was the form or the root, so the
-    // `BRCH`, the cases it tests against and the `JOIN` landed in region 0 while the arms and the
+    // `BRCH`, the cases it tests against and the `merge` landed in region 0 while the arms and the
     // call were in the body. The order that came out put the branch before the loop and the loop's
     // own test before the values it reads, so the round never entered -- and a defect that looks
     // like "the loop does not run" is one a program that prints nothing in it never shows.
@@ -616,12 +616,12 @@ gc_node_ref_t emitCallThroughValue(
         return place;
     }
 
-    // The `BRCH` names the `JOIN` and the `JOIN` names the `BRCH`: when the caller has no node for
-    // the result, the `JOIN` is made first so the branch can name it. One branch, written in three
-    // steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back the
-    // call it made, and the close writes the tag as the condition, the case patterns and the arm
-    // count together. When the caller already has the node, it is the pair's `Join` (`place`), so
-    // the branch is the same branch and the node keeps its identity.
+    // The `BRCH` names the `merge` and the `merge` names the `BRCH`: when the caller has no node
+    // for the result, the `merge` is made first so the branch can name it. One branch, written in
+    // three steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back
+    // the call it made, and the close writes the tag as the condition, the case patterns and the
+    // arm count together. When the caller already has the node, it is the pair's `Join` (`place`),
+    // so the branch is the same branch and the node keeps its identity.
     camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
     const gc_node_ref_t tag = draft.addOperNode(ty::Type::Int64(), nullptr, ":enum/tag");
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
@@ -1876,7 +1876,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                             caps.c_str());
                     }
                 }
-                // Only the run time knows the tag: `:enum/tag`, one arm per variant, `JOIN`.
+                // Only the run time knows the tag: `:enum/tag`, one arm per variant, `merge`.
                 emitCallThroughValue(
                     draft,
                     *owner,

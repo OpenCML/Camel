@@ -40,7 +40,8 @@ namespace {
 
 constexpr PortGroupId kAllGroups[] = {
     PortGroupId::Args,         PortGroupId::ContextArgs, PortGroupId::Callee,
-    PortGroupId::Selector,     PortGroupId::CaseValues,  PortGroupId::Iterable,
+    PortGroupId::Selector,     PortGroupId::ArmResults,  PortGroupId::CaseValues,
+    PortGroupId::Iterable,
     PortGroupId::InitialState, PortGroupId::BodyResult,  PortGroupId::CondResult,
     PortGroupId::RoundPort,    PortGroupId::Spaces,      PortGroupId::RoundResults,
     PortGroupId::Value,        PortGroupId::RegionWrites,

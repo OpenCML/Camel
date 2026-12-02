@@ -6,7 +6,7 @@
  * `v = set_field(v, f, e)`, `v[i] = e` is `v = set_index(v, i, e)`. Both are ordinary pure
  * operators that return the value with one place changed; the in-place form of the index set
  * writes the array it is given and returns it, and only the compiler names it (the lowering
- * hands it the result of :var/take). The lowering itself is Builder::pathAssignmentOf.
+ * hands it the array it may write). The lowering itself is Builder::pathAssignmentOf.
  */
 
 #pragma once

@@ -228,7 +228,7 @@ class GraphModule final : public BuiltinModule {
                 {"rule_of", true},
                 {"is_anchor", true},
                 {"is_written_slot", true},
-                {"touches_variable", true},
+                {"reads_written_slot", true},
                 {"attributes_merge", true},
                 {"ungated", true},
                 {"reaches", true},

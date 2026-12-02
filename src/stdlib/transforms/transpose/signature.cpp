@@ -446,7 +446,7 @@ std::optional<size_t> unstatedParameterBehind(
         }
         seen[at] = true;
         // A place the view does not answer is not a node: a tombstone of the numbering, a draft's
-        // placeholder, or a JOIN, which owns no place of its own here.
+        // placeholder, or a merge, which owns no place of its own here.
         if (!function->contains(at)) {
             continue;
         }

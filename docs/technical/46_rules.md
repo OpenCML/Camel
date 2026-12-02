@@ -353,7 +353,7 @@ other case matched; the clauses after the body (`join` is required, `meet`, `wid
 are optional) each take a binary function -- a function's name or a lambda -- and every clause
 without one is the join. The case expression sees its pattern variables as `Node`s (like `when`);
 the fact type is restricted to trivial data, and the fact becomes one `user.fact.<name>` fact kind
-(Derived, scope Node, Anchors dependency). The facts are propagated in post-order, merged at JOIN
+(Derived, scope Node, Anchors dependency). The facts are propagated in post-order, merged at BRCH
 nodes and across the writings of a value, cached per graph revision and per draft revision. Which
 of a case's variables are values and which are facts was the open question the design's example
 left ambiguous; they are `Node`s.

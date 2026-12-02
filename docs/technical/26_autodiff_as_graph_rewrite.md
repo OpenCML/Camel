@@ -49,7 +49,7 @@ Deviations from the proposal below:
    runtime subsystem.
 2. **After macros, the program is a static graph.** Python frameworks trace at
    runtime because `if`/`else` cannot be overloaded. In Camel, branches are
-   `BRCH`/`JOIN` nodes of a static graph, so derivatives of programs with
+   `BRCH` nodes of a static graph, so derivatives of programs with
    branches, calls, and recursion can be built by static analysis.
 3. **Macros run what can run.** A macro function is directly executable; code
    that can be evaluated at macro time (recursion over constants, calls through
@@ -210,7 +210,7 @@ closures *is* the tape, and it is managed by the GC like any other value.
 | `FILL` | unchanged | the tangent of each filled slot is read back out |
 | `FUNC` to `h` | call `D[h]`, get `(y, pb_h)` | call `pb_h(dy)` |
 | `CALL` of a value `f` | see §4.4 | call the returned pullback |
-| `BRCH`/`JOIN` | each arm yields `(y_i, pb_i)`; `JOIN` joins both | call the joined pullback (§4.3) |
+| `BRCH` | each arm yields `(y_i, pb_i)`; the `BRCH` joins both | call the joined pullback (§4.3) |
 | `SYNC`, control edges | kept as they are | the backward is pure |
 
 Recursion needs no special handling: `D[run]` calls `D[run]`, and the pullback
@@ -222,7 +222,7 @@ into straight-line code, which is what translation passes want.
 
 Arms are inline regions of their graph. The transform treats each arm as a
 nested region: its primal part yields `(value, pb_arm)`, where `pb_arm` maps the
-arm's output tangent to tangents of the outer values the arm reads. `JOIN`
+arm's output tangent to tangents of the outer values the arm reads. The `BRCH`
 merges the values and the pullbacks, which share one function type. The
 backward of the enclosing region calls the joined pullback and accumulates what
 it returns. The arm that was taken is recorded by the closure itself, so the
@@ -325,32 +325,20 @@ position), `grad_effects_kept.*`, `loop_grad_iterable*.*`,
 
 ### 4.4a Variables
 
-A variable (`var`) is a cell: the graph passes the cell and reads its content with
-the operator `:var/get` (design principles 3.5). **Gradients do not flow through
-variables.** This is a rule of the library, not of the language:
+A variable (`var`) is a name for successive values (design principles 3.5): an
+assignment makes a new value, a branch that assigns an outer variable returns it
+as a result of the branch, and a loop that assigns one carries it as loop state.
+The graph the rewrite reads therefore holds only values joined by data edges,
+exactly as if the program had been written with `let`, and **gradients pass
+through assignments, branches and loop state like through any other value**.
+There is no variable-specific rule for the rewrite to apply:
+the cases a gradient cannot follow are the shared mutable states, `Ref` and the
+external resources, and those are refused with a diagnostic that names them.
 
-- A `var` parameter is not a differentiable input; `grad` and `with_grad`
-  take no gradient with respect to it. The gradient function keeps it a `var`
-  parameter, so the function's writes reach the caller's variable.
-- A read of a variable of a differentiable type is a **constant of the call**,
-  and it is accepted only where that is certain: in the differentiated function
-  itself (not in a function or branch arm it calls), for a variable that comes
-  in from outside (a `var` parameter or a captured variable), and only if every
-  operation of that function that assigns the variable a value depending on a
-  differentiated parameter, or that receives the variable and may write it (a
-  call, a branch, a closure), is ordered after the read, that is, depends on it.
-  `let a = acc * 1.0; acc = a * 0.5 + x` is accepted: the read feeds the
-  assignment.
-- Everything else is refused with a diagnostic that says so (a read after such
-  an assignment or call, a read in a callee or an arm, a variable of a
-  differentiable type declared inside the differentiated function). Taking those
-  reads as constants would return a wrong gradient without any sign of it.
-- Variables of types without a tangent (an integer counter, a flag) are not
-  affected.
-
-Not implemented: following a value through an assignment and a later read of the
-same variable (`acc = m.w * x; ... sum(acc)`). Use `let` for values a gradient
-has to pass through. Tests: `test/cases/modules/autodiff/var_tensor_*.cml`.
+A `var` parameter is passed in and passed back (design principles 3.5): the
+function takes the value and returns the new one, and the call writes it back.
+Variables of types without a tangent (an integer counter, a flag) are not
+affected. Tests: `test/cases/modules/autodiff/var_tensor_*.cml`.
 
 ### 4.5 Macro interplay
 
@@ -442,7 +430,7 @@ unrolling, branch selection, shape facts). These move to general passes:
 - **Static simplification:** `std::cxx::devirtualize` / `std::cxx::specialize` /
   `std::cxx::inline` / `std::cxx::fold` / branch pruning / `dce` until a fixpoint.
 - **`onnx::export_model` (a module-contributed translation pass):** lowers the
-  resulting graph node by node, `BRCH`/`JOIN` to `If`, reading shapes and
+  resulting graph node by node, `BRCH` to `If`, reading shapes and
   dtypes from node types. It reports anything left over (calls, unsupported
   operators) instead of evaluating it.
 
@@ -505,19 +493,12 @@ What differs from the design above:
   reads) is reported at the operator and no model is written. The check is
   structural: an effect in the arm of a branch on a constant condition that
   folding did not remove is refused too.
-- **Variables.** ONNX has no cells. A variable that is declared, assigned and
-  read directly in one function (`var acc = x * 2.0; acc = acc + 1.0; return
-  acc`) is only a name for a sequence of values: each read is translated as the
-  value of the assignment that reaches it, which is decided from the graph (the
-  assignments that must run before the read form a chain; the last one is
-  read; the declaration's initial value when there is none). A compound
-  assignment (`+=`, `*=`, ...) writes the content it finds combined with its
-  operand. No state appears in the model. Refused with a diagnostic: a variable read or assigned outside
-  the function that declares it (a `var` parameter, a captured variable, a
-  variable used in a branch arm) — its content would be state the model cannot
-  hold; a variable passed to a call or a closure; an assignment that the graph
-  does not order with a read. Tests: `export_var_local`,
-  `pass_export_refusal_var_*`.
+- **Variables.** ONNX has no mutable state. A `var` is a name for a sequence of values
+  (design principles 3.5), so the graph the exporter reads already holds those
+  values: each read is the value of the assignment that reaches it
+  (`var acc = x * 2.0; acc = acc + 1.0; return acc`), and a compound assignment
+  (`+=`, `*=`, ...) is the operation on the value it finds and its operand. No state
+  appears in the model.
 - **Tail recursion of dynamic depth is an ONNX Loop.** Simplification unrolls
   a recursion whose depth is known at export time. A call that is left is a
   recursion whose depth depends on the model input. When every recursive call

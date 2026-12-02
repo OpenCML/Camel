@@ -6,7 +6,7 @@
  *
  * A node is not always a single value. An argument passed to a `var` parameter is written by
  * the callee. For a function and for the assignment operators (`:op/assn*`) the argument is a
- * variable: the cell that `:var/new` created (TupleType::cell), which the callee stores into.
+ * variable: a cell (TupleType::cell), which the callee stores into.
  * For any other operator it is the object the operator changes in place (an in-place sort, an
  * append). The graph expresses this only through the callee's signature and the control edges
  * that order later readers after the writer. A rewrite that treats such a node as one value

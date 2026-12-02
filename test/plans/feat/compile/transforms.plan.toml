@@ -975,7 +975,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["TRANSPOSE function=split_of_jvp_of_pick_backward graph=", "type=(float) => (float,) nodes=11 arms=2", "TRANSPOSE function=split_of_jvp_of_merged_backward graph=", "type=(float) => (float,) nodes=16 arms=2", "TRANSPOSE function=laws::mul_tangent<float> graph=", "rhs=add_t,mul_t", "(2.0)", "(3.0)", "(7.0)", "(4.0)"]
+expect_output_contains = ["TRANSPOSE function=split_of_jvp_of_pick_backward graph=", "type=(float) => (float,) nodes=10 arms=2", "TRANSPOSE function=split_of_jvp_of_merged_backward graph=", "type=(float) => (float,) nodes=15 arms=2", "TRANSPOSE function=laws::mul_tangent<float> graph=", "rhs=add_t,mul_t", "(2.0)", "(3.0)", "(7.0)", "(4.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -988,8 +988,8 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["TRANSPOSE function=thrice graph=", "type=(float) => (float,)", "nodes=36 arms=0 rhs=mul_t", "TRANSPOSE function=quad graph=", "8.0", "16.0"]
-# Both loop lines are pinned one by one, because "36" is a claim about the shape and the two functions
+expect_output_contains = ["TRANSPOSE function=thrice graph=", "type=(float) => (float,)", "nodes=34 arms=0 rhs=mul_t", "TRANSPOSE function=quad graph=", "8.0", "16.0"]
+# Both loop lines are pinned one by one, because "34" is a claim about the shape and the two functions
 # are the two different round counts in it: a substring shared by the whole output would stay green if
 # one line's count moved and the other's did not.
 verify_script = """
@@ -1004,8 +1004,8 @@ const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0
 const shape = 'type=(float) => (float,) nodes=<> arms=0 rhs=mul_t'
 const three = pin(input.normalized.stderr, 'TRANSPOSE function=thrice graph=<> ' + shape)
 const four = pin(input.normalized.stderr, 'TRANSPOSE function=quad graph=<> ' + shape)
-assert(field(three, 'nodes') === 36, `thrice: nodes=${field(three, 'nodes')}, the machine loop's member is 36 nodes`)
-assert(field(four, 'nodes') === 36, `quad: nodes=${field(four, 'nodes')}, the machine loop's member is 36 nodes`)
+assert(field(three, 'nodes') === 34, `thrice: nodes=${field(three, 'nodes')}, the machine loop's member is 34 nodes`)
+assert(field(four, 'nodes') === 34, `quad: nodes=${field(four, 'nodes')}, the machine loop's member is 34 nodes`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1070,7 +1070,7 @@ expect_exit = 0
 # starts from, so the escape's `target` has to be one of the loop's `norm` inputs; and the `from`,
 # the body's product that handed the cotangent out, has to be one of the loop's `with` inputs. The
 # node the line names is the loop those two lists belong to.
-expect_output_contains = ["TRANSPOSE function=read_one graph=", "type=(float) => (float,) nodes=37 arms=0 rhs=add_t,mul_t", "15.0"]
+expect_output_contains = ["TRANSPOSE function=read_one graph=", "type=(float) => (float,) nodes=35 arms=0 rhs=add_t,mul_t", "15.0"]
 verify_script = """
 ({ input, assert }) => {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
@@ -1116,7 +1116,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_output_contains = ["22.0", "type=(float) => (float,) nodes=38 arms=0 rhs=add_t,mul_t"]
+expect_output_contains = ["22.0", "type=(float) => (float,) nodes=36 arms=0 rhs=add_t,mul_t"]
 # The same two relations as the reading above, for the same reason: the positions are `<>`, the rest
 # of each line is exact, and the claim lives in the numbers' relation. The escaped value is the
 # state's initial (one of the loop's `norm` inputs -- `answer=summed`), and the product `from` names,
@@ -2133,7 +2133,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:var/new", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_f6,:var/new", "f16 value=9.0 tangent=-6.0"]
+expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:op/set_field", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_f6,:op/set_field", "f16 value=9.0 tangent=-6.0"]
 expect_output_not_contains = ["skip=", "nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

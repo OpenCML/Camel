@@ -48,7 +48,7 @@ expect_output_not_contains = ["PassBoundaryResources", "PassBoundaryNodes", "Pas
 
 [[tests]]
 name = "source.declared_resources"
-desc = "Two calls of `consume` touch the same handle (the value they are given) and are ordered by control, two calls of `tick` touch the group's `db` and the console and are visible outside the program -- naming an ambient resource in a clause promises the effect that comes with it -- and two calls of `bump` touch the same cell: its body writes the cell its parameter list declares, and the clause names none of it, so that footprint comes from the body while the other two come from the clauses. The program's own output is the handle and the cell after both calls."
+desc = "Two calls of `consume` touch the same handle (the value they are given) and are ordered by control, two calls of `tick` touch the group's `db` and the console and are visible outside the program -- naming an ambient resource in a clause promises the effect that comes with it -- and two calls of `bump` pass a `var` argument: the body writes the parameter its list declares and hands the value back, so they reach no resource, and the second call takes the first one's result, which is the order between them. The program's own output is the handle and the cell after both calls."
 kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "test::resources"]
@@ -69,9 +69,9 @@ const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: rmw handle \S+::S
 pair('consume', handles)
 assert(handles[0][2] === handles[1][2], `consume: the two calls name different values: ${handles[0][0]} | ${handles[1][0]}`)
 
-const cells = nodes(/^RESOURCES node \S+ (\d+) FUNC bump: rmw variable \(node (\d+)\)/)
-pair('bump', cells)
-assert(cells[0][2] === cells[1][2], `bump: the two calls name different cells: ${cells[0][0]} | ${cells[1][0]}`)
+// A variable is a name for values, so the two calls of `bump` reach no resource: each takes a value and
+// hands one back, and the second takes the first one's result, which is the order between them (a data
+// edge, not a resource). The reading lists no access for them; the printed cell is the check.
 
 const ambient = nodes(/^RESOURCES node \S+ (\d+) FUNC tick: rmw ambient console; rmw ambient db; external$/)
 assert(ambient.length === 2, `tick: expected two calls of the group, got ${ambient.map((m) => m[0]).join(' | ')}; all nodes: ${allNodes}`)
@@ -367,7 +367,7 @@ expect_output_contains = ["err_pure_recursive.cml:8:", "(n: int) => int pure", "
 
 [[tests]]
 name = "err.wide_parameters"
-desc = "A use through a parameter the signature cannot number (the 257th) is not dropped: the measurement gives up on the body and records it as reaching something unknown, so a declaration whose clause cannot be shown to cover it is refused rather than passing on a use nobody recorded. The refusal stands at the declaration (9:1), because the use it cannot place is the unknown one; the `q += 1` in the body is no longer a second reason for it -- writing a `var` parameter is not a use of anything outside the program (design principles 3.1 and 3.5), so that write used to be the position this refusal was reported at."
+desc = "A use through a parameter the signature cannot number (the 257th) is not dropped: the measurement gives up on the body and records it as reaching something unknown, so a declaration whose clause cannot be shown to cover it is refused rather than passing on a use nobody recorded. The refusal stands at the declaration (9:1), because the use it cannot place is the unknown one. The use is `state::set` through the 257th parameter, a handle: a `var` parameter is a value passed in and handed back, not a use of anything outside the program (design principles 3.1 and 3.5), so the handle is what the case writes through that parameter."
 kind = "negative"
 case = "../../../cases/effects/err_wide_parameters.cml"
 args = ["${case}"]
@@ -755,7 +755,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast", "IgnoredSideEffect"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()

@@ -212,57 +212,6 @@ template <typename T> slot_t complexAssign(ArgsView &norm, TypeCode code, Comple
 
 } // namespace
 
-slot_t __builtin__var_new__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    Tuple *cell = Tuple::create(1, mm::autoSpace());
-    // The cell is a name of the value from here on, and the expression that gave it may be named
-    // elsewhere (a read of another variable, a `let` binding, an argument): the storage is
-    // counted for the new name (shareForSecondName).
-    cell->set<slot_t>(
-        0, shareForSecondName(norm.slot(0), norm.type(0)), TupleType::cell(norm.type(0)));
-    return toSlot(cell);
-}
-
-slot_t __builtin__var_new_empty__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // A cell with no value in it yet: its one slot stays the null slot `Tuple::create` filled it
-    // with until the write that fills it. The type the cell holds is the operator's one `with`
-    // argument, so the cell is a `var T` from the moment it is made, and every read of it has a
-    // type before it has a value (design principles 5.4: a generator's creation body evaluates
-    // nothing, so a local's value is written where its statement stands).
-    (void)with;
-    (void)norm;
-    (void)ctx;
-    return toSlot(Tuple::create(1, mm::autoSpace()));
-}
-
-slot_t __builtin__var_after__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The cell, taken after the call that wrote it: the result is the cell itself, and the call is
-    // an input so that reading the variable runs the call (design principles 3.1). The call's value
-    // may be `void` and is not read: the edge is the whole of what this operator asks of it.
-    (void)with;
-    (void)ctx;
-    return norm.slot(0);
-}
-
-slot_t __builtin__var_get__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    Tuple *cell = variableOf(norm);
-    // The value leaves the variable: from here on something else may refer to it, so what the
-    // read hands out is one of the names of the value and the storage is counted for it
-    // (shareForSecondName). The memory plan reads this read (against :var/peek) as the fact that
-    // ends the proof that the variable's value has no other observer
-    // (docs/design/arrays-memory/README.cn.md 4.3.1).
-    return shareForSecondName(cell->get<slot_t>(0), valueTypeOf(norm.type(0)));
-}
-
-// A read of a variable whose value goes only to operations that cannot keep it (the length,
-// an element of scalars, a comparison, ...) and that all run before the variable is written
-// again (Builder::markNonRetainingReads). The array cannot be referred to by anything but the
-// variable after such a read, so it does not end the proof that the variable's value has no
-// other observer: the memory plan reads it as the read that leaves the variable's own storage
-// reusable; :var/get is the read that ends it.
-slot_t __builtin__var_peek__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return variableOf(norm)->get<slot_t>(0);
-}
-
 slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     // The value stored is a name of its own from here on, and whatever named it before still
@@ -274,42 +223,6 @@ slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // holding what was written. The value written is the write's second
     // operand, and the builder takes it from there where an assignment
     // stands where a value is wanted.
-    return toSlot(cell);
-}
-
-// `xs = xs->sort`, `acc = acc->append<v>` written as a statement, for an operator that
-// declares an in-place form (OperatorTable::setInPlaceForm; Builder::inPlaceRebindingOf). The
-// compiler writes
-//
-//     :op/assn_owned(xs, <the in-place form>(..., :var/take(xs)))
-//
-// The meaning is that of the rebinding (design principles 11.3): the operator returns a
-// new value and the variable is bound to it. :var/take hands the in-place form the variable's
-// own array and the variable keeps nothing; whether the form writes that array in place or
-// copies it is the memory plan's decision, made once and written into the execution plan
-// (docs/design/arrays-memory/README.cn.md 4.3.1). :op/assn_owned stores the result, which is
-// then the value this variable made. Between the two nothing reads the variable: the three are
-// one statement of a sync block.
-//
-// Collectors: the copy is a new object, and the in-place forms reorder the slots of an array
-// of numbers, which hold no references.
-slot_t __builtin__var_take__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    Tuple *cell        = variableOf(norm);
-    auto *cellType     = static_cast<TupleType *>(norm.type(0));
-    const slot_t value = cell->get<slot_t>(0);
-    // A real move: the cell keeps no reference to the value it handed out, so what the update
-    // operator holds is all there is of it, and the cell is filled again by the assignment that
-    // stores the result.
-    cell->set<slot_t>(0, NullSlot, cellType);
-    return value;
-}
-
-slot_t __builtin__assn_owned__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    const slot_t value = norm.slot(1);
-    Tuple *cell        = variableOf(norm);
-    cell->set<slot_t>(0, value, static_cast<TupleType *>(norm.type(0)));
-    // As for :op/assn: the write gives the version of the variable, the
-    // cell itself.
     return toSlot(cell);
 }
 

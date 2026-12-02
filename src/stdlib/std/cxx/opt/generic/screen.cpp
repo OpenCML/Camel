@@ -38,7 +38,7 @@ namespace type = camel::core::type;
 
 /// What a frozen graph says of the value of node `ref` when a pass would take it for a constant:
 /// the bits and type of a static DATA seen through GATEs (as the passes' staticValueOf does), or
-/// `maybe` for what they read through a JOIN, which is not worked out here.
+/// `maybe` for what they read through a merge, which is not worked out here.
 struct ConstantValue {
     bool known             = false;
     bool maybe             = false;
@@ -252,7 +252,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         return true;
     }
     const size_t count = graph.nodeCount();
-    // Per node: the value users (norm and with), whether one of them is a JOIN or a BRCH, and
+    // Per node: the value users (norm and with), whether one of them is a merge or a BRCH, and
     // whether the node anchors the graph.
     std::vector<uint32_t> valueUsers(count, 0);
     std::vector<bool> joinOrBrchUser(count, false), anchor(count, false);

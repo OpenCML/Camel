@@ -1,8 +1,8 @@
 import { get_env } from env
 
 // Used with the test-only passes test::leak_branch_arm and test::share_branch_arm, which break
-// the branch below (a node between the BRCH and the JOIN that belongs to no arm, or to two) and
-// commit the program. The branch-arm check at commit must reject it before anything runs.
+// the branch below (a node in an arm that waits on the branch itself, or a node that belongs to
+// two arms) and commit the program. The branch-arm check at commit must reject it before anything runs.
 // The environment read has a branch of its own (`??`); it is kept out of `main`, whose first
 // branch is the one the test passes break.
 func opaque() => int {

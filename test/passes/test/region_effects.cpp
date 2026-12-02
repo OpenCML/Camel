@@ -19,7 +19,7 @@ using namespace camel::runtime;
 /// whose arms are regions. Everything else is "no regions", and printing that per node would be one
 /// line of noise each.
 bool ownsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Loop || kind == GCNodeKind::Each || kind == GCNodeKind::Join;
+    return kind == GCNodeKind::Loop || kind == GCNodeKind::Each || kind == GCNodeKind::Brch;
 }
 
 const char *kindName(GCNodeKind kind) {
@@ -28,8 +28,8 @@ const char *kindName(GCNodeKind kind) {
         return "LOOP";
     case GCNodeKind::Each:
         return "EACH";
-    case GCNodeKind::Join:
-        return "JOIN";
+    case GCNodeKind::Brch:
+        return "BRCH";
     default:
         return "?";
     }

@@ -1,7 +1,7 @@
 /**
  * A read that lets the value out of the variable, and then a write through the variable: `let
- * kept = v` takes the array out of the cell's keeping (`:var/get`), so `kept` and the cell are
- * two names. The write to `v[0]` in the callee copies, and `kept` keeps the value it was read as
+ * kept = v` names the array the variable holds, so `kept` and `v` are two names of one value.
+ * The write to `v[0]` in the callee copies, and `kept` keeps the value it was read as
  * (docs/design-principles.cn.md 3.5, 6.11).
  */
 

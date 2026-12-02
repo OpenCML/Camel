@@ -1056,3 +1056,16 @@ expect_exit = 0
 expect_stdout_contains = ["promotion-number: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.backends_default"
+tier = "slow"
+desc = "The reading's back ends, one case per situation the rule names: a change that touches no back end is read on the default back end alone (and a documentation path no longer widens it); a change to a back end's sources is read on every back end, and the header line names the path that asked for it; a case declaring its own back end runs as declared although the default names another. The header line is what the plan run prints, so a reading that named every back end and one that named the default cannot be read alike."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backends-default.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["backends-default: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

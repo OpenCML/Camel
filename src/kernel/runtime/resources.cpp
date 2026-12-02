@@ -334,7 +334,12 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
                 continue; // made by this activation: invisible to its caller
             }
             if (origin.kind == ValueOrigin::Kind::Unknown) {
-                addAny(fp, access.resource.cls);
+                // A variable is a name for values: an access on one the graph computed itself (a
+                // literal, a result) is the graph's own, and only a `var` parameter is the
+                // caller's.
+                if (access.resource.cls != ResourceClass::Variable) {
+                    addAny(fp, access.resource.cls);
+                }
                 continue;
             }
             // A port: which one, and how the graph's own numbering names it. `portPlacement` is the
@@ -930,12 +935,12 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
     if (x.kind != ValueOrigin::Kind::Port || y.kind != ValueOrigin::Kind::Port) {
         return false;
     }
-    // Two received values may be one: a caller passes one cell twice. Two `var` parameters of this
+    // Two received values may be one: a caller passes one name twice. Two `var` parameters of this
     // graph are the case that cannot happen -- a call that gives one name to both is refused as
-    // `VarArgumentSameRoot` (design principles 3.5), so the two cells are
-    // two cells however a caller reaches them. A handle is what that refusal leaves out: two names
-    // of one handle (`var b = a`) are two names and one object, so a `var` parameter of a handle
-    // type keeps the conservative answer.
+    // `VarArgumentSameRoot` (design principles 3.5), so the two values are two values however a
+    // caller reaches them. A handle is what that refusal leaves out: two names of one handle
+    // (`var b = a`) are two names and one object, so a `var` parameter of a handle type keeps the
+    // conservative answer.
     const auto varFormalOf = [&graph](gc_node_ref_t port) -> bool {
         const auto norm = graph.normPorts();
         const auto at   = std::find(norm.begin(), norm.end(), port);
@@ -1223,6 +1228,13 @@ ResourceConflict conflictOf(
             }
             // An ambient resource is named by its name only, which compatible() compared; a
             // resource named by a value meets it only when one of the two is of unknown class.
+            // A variable is a name for values: two accesses of it conflict only on one value. What
+            // orders the uses of different values is the data between them, not a resource.
+            if (x.resource.cls == ResourceClass::Variable &&
+                y.resource.cls == ResourceClass::Variable && !x.anyValue && !y.anyValue &&
+                x.value != y.value) {
+                continue;
+            }
             const bool ambientX = x.resource.cls == ResourceClass::Ambient;
             const bool ambientY = y.resource.cls == ResourceClass::Ambient;
             if (!ambientX && !ambientY && !x.anyValue && !y.anyValue &&

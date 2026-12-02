@@ -4,7 +4,7 @@
 /*
  * The body of a node that carries none.
  *
- * The kinds that carry a payload beyond their record are FUNC, CALL, ACCS, FILL, BRCH, JOIN, OPER
+ * The kinds that carry a payload beyond their record are FUNC, CALL, ACCS, FILL, BRCH, its merge, OPER
  * and LOOP; a Port, a Data node and the rest do not, and their `payload` is `kNoPayload`. Asking
  * one of them for its body used to return whatever the payload area holds at that offset,
  * reinterpreted as a body -- a value nobody wrote, in the build that ships.

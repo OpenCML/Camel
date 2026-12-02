@@ -1,8 +1,8 @@
 /**
  * A `#cpu` block between two device regions (docs/design/gpu/plan.cn.md 2.4 and 3.2): the label
  * says where the statements run, so the value the block reads is written back for it and the value
- * it writes goes back to the device. `TILES_RESIDENCY` names both boundaries -- two downloads (the
- * block reads the two device values it works on) and one upload (the value it writes) -- and the
+ * it writes goes back to the device. `TILES_RESIDENCY` names both boundaries -- one download (the
+ * block reads the one device value it works on, `y`) and one upload (the value it writes) -- and the
  * program's own number is the untagged program's: the label changes where the work runs, never what
  * it computes.
  */

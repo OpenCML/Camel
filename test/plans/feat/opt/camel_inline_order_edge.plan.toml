@@ -33,7 +33,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "camel_inline.order_edge.edge"
-desc = "The graph after the splice: an ORDER edge from the caller's `:var/get` to the inlined `:op/assn_l`, which is the edge the C++ engine's graph carries and the splice used to miss."
+desc = "The graph after the splice: the callee's write of its `var` formal is a value it hands back, so the caller's read of the variable and the inlined write are two values and no order between them is needed. The graph holds no `:var/` operator and no `:op/assn_l`; what orders the caller's use of `k` after the call is the data it reads. (The cell lowering needed an ORDER edge from the read to the write: they touched one cell.)"
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/order_edge.cml"
 args = ["${case}", "opt::inline", "std::gir", "std::nop"]
@@ -42,38 +42,11 @@ timeout_ms = 20000
 verify_script = '''
 ({ input }) => {
     const fail = (why) => { throw new Error("opt::inline, order_edge: " + why) }
-    const lines = input.normalized.stdout.split("\n")
-    const label = new Map()
-    for (const line of lines) {
-        const text = line.trim()
-        if (!text.startsWith("N")) continue
-        const at = text.indexOf(' [label="')
-        if (at < 0) continue
-        const id = text.slice(0, at)
-        const rest = text.slice(at + 9)
-        const close = rest.indexOf('"')
-        if (close > 0) label.set(id, rest.slice(0, close))
-    }
-    const of = (name) => [...label].filter(([, l]) => l === name).map(([id]) => id)
-    const reads = of(":var/get")
-    const writes = of(":op/assn_l")
-    if (reads.length === 0 || writes.length === 0) {
-        fail("the graph has no :var/get (" + reads.length + ") or no :op/assn_l (" + writes.length + ")")
-    }
-    const order = new Set()
-    for (const line of lines) {
-        const text = line.trim()
-        if (!text.includes(" -> ") || !text.includes('type="ORDER"')) continue
-        const from = text.slice(0, text.indexOf(" -> "))
-        const rest = text.slice(text.indexOf(" -> ") + 4)
-        const to = rest.slice(0, rest.indexOf(" "))
-        order.add(from + "->" + to)
-    }
-    const wanted = []
-    for (const read of reads) for (const write of writes) wanted.push(read + "->" + write)
-    if (!wanted.some((pair) => order.has(pair))) {
-        fail("no ORDER edge from a :var/get to an :op/assn_l; ORDER edges: " + [...order].join(" ") +
-             "; reads: " + reads.join(" ") + "; writes: " + writes.join(" "))
+    const text = input.normalized.stdout
+    const cells = text.split(':var/').length - 1
+    const writes = text.split(':op/assn_l').length - 1
+    if (cells !== 0 || writes !== 0) {
+        fail("the graph holds " + cells + " :var/ operator(s) and " + writes + " :op/assn_l node(s), expected none")
     }
 }
 '''

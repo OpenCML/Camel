@@ -4,7 +4,7 @@
 > 分母（不要重测）：`:var/new` **348**（census `list_sha=ac8288b4…`，files=3853 counted=2688），
 > A 生成器控制槽 0／B 闭包捕获 117（机器 64 + 程序 53）／C 普通局部 81／D `var` 形参 79／E 其他 71。
 > 直接构造之后 **270 消失**（C81 + D79 + E67 + B 只读程序捕获 43），**剩 78**（64 机器 + 10 模块级 + 4 判不了）。
-> 分类明细在 `docs/technical/63_what_the_348_units_are.md`（已合入本树；本页只用上面这几个数）。
+> 分类明细在 已删除的普查页（已合入本树；本页只用上面这几个数）。
 
 > **本页末尾有作者 2026-11-16 的批复，其中四条改变了下表，读表之前先读它：**
 > 1. S6 里「`FUNC` 上加生成器体标记」**不做**（建图器用自己的状态栈知道）；
@@ -32,7 +32,7 @@
 因此**每个声明从头到尾只有一种做法**，不存在「既不是旧做法也不是新做法」的名字，也没有需要重建的区域。
 每段一个提交，段末跑一次构建 + 一次闸门；闸门 `G` 指三件事同时成立：
 
-**`G` = `node scripts/test.js test/plans/feat/compile/stream` 仍 147/147 ｜ 全量红数 ≤ 76（`internal/archive/red-baseline.cn.md`）｜ `scripts/check-capture-census.mjs` 的 `var_new` 等于下表「剩」列。**
+**`G` = `node scripts/test.js test/plans/feat/compile/stream` 仍 147/147 ｜ 全量红数 ≤ 76（`internal/archive/red-baseline.cn.md`）｜ 已删除的捕获普查脚本 的 `var_new` 等于下表「剩」列。**
 
 | 段 | 这一段删掉什么 / 加上什么 | 348 → 剩 | 这一段结束时的判据 |
 |---|---|---|---|
