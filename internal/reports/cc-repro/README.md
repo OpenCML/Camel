@@ -1,5 +1,23 @@
 # Reproduction scripts for the `cc-prelim` readings
 
+**Where it runs.** These are Windows instruments. A reading's identity is a clean checkout plus the build stamp
+of `<tree>/out/<tag>` (`build-info.json`), every step is driven from PowerShell, and the default binary is
+`<tree>/out/latest/bin/camel.exe` -- so `repro.ps1` on Windows is what takes a reading, and `repro.sh` does not
+change that: each `tables/<name>.sh` hands its whole argument list to `tables/<name>.ps1` and needs `pwsh` on the
+host, and a table whose instrument is a Windows one is still not reproducible through it on Linux. The list, by
+dependency (each row's evidence is the instrument named in `TABLES.md` and in that ps1's own header):
+
+| dependency | tables | a Linux host (`pwsh` + `node` + `git` + `python`) |
+|---|---|---|
+| no instrument in the tree: it writes its provenance and refuses (exit 2) | `stage-faults-injected`, `stage-faults-roots` | ✅ runs, and refuses -- that is the whole of what it does |
+| `pwsh` + `node`/`python` + a `camel` built for that host, named with `-Camel`; no Windows-only tool in the chain | `libraries`, `perf-bounds`, `perf-cores`, `perf-e-size`, `runtime-cost`, `rewrite-eqsat`, `crosslang`, `tensor-d`, `mlp-four-stage` | ⚠ not as shipped (the default binary is `out/latest/bin/camel.exe`); with `-Camel` these run, and take a *Linux* reading, which is not the recorded one |
+| a Windows mechanism in the instrument itself | `perf-matrix`, `perf-startup` (`run_cell.ps1`: `out\latest\bin\camel.exe`, `G:\DevEnvs\LLVM\bin\clang++.exe`, `prog-<rep>.exe`, `ProcessorAffinity`/`High`), `perf-b1-size` (`size-sweep.ps1`: `ProcessorAffinity` and `High` on itself) | ❌ the instrument cannot start there |
+| one leg portable, one leg Windows-only | `local-rewrite` (segments + consistency: `python` + `camel`; the five share-of-time columns: wpr + WPA), `rewrite-native` (the line counts: pure `python`; `same_graph_pct`: the `camel-remote.ps1` plan run) | ⚠ half of it |
+
+A `.sh` entry therefore reproduces a table on Linux only in the ⚠ rows, and only against a build of that host
+handed in with `-Camel`; in the ❌ rows it stops where the table refuses, and the refusal names what is missing.
+No shell entry makes the sixteen tables reproducible on Linux, and this file does not claim one does.
+
 One script per table the paper's data contract names, in the tree, so a reading can be re-taken by anyone:
 sixteen tables, two entries, the tree's own instruments. Nothing here produces a number by itself -- every
 script drives an instrument that already exists (`benchmarks/`, `benchmarks/cc/paper-data/`,
@@ -20,9 +38,10 @@ pwsh -File internal/reports/cc-repro/repro.ps1 -Table perf-startup -Size bench -
 (If the checkout does not carry the executable bit, `bash internal/reports/cc-repro/repro.sh <name>` is the
 same entry.)
 
-`tables/<name>.sh` hands its whole argument list to `tables/<name>.ps1`: every instrument is a PowerShell
-driver or a Windows binary, and one implementation cannot drift from another. The freeze night runs these same
-scripts -- there is no second set.
+`tables/<name>.sh` hands its whole argument list to `tables/<name>.ps1`: one implementation, so the two entries
+cannot drift, and the identity it writes is the ps1's. What each table needs from the host -- and which of them a
+Linux host can take -- is the list at the top of this file. The freeze night runs these same scripts -- there is
+no second set.
 
 ## The identity of a reading (D-1202-149)
 
