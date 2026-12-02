@@ -392,6 +392,7 @@ c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 5c403daf5a542cab ok benchmarks/parallel/cases/asian_mc.cml
 7894ff86f1170ece ok benchmarks/parallel/cases/collatz_reduce.cml
 49d468a075d73602 ok benchmarks/parallel/cases/driver_inner.cml
+6a7f9dceb65d6a8e ok benchmarks/parallel/cases/each_vs_map_timed.cml
 22aa9fc2408135fe ok benchmarks/parallel/cases/fib.cml
 29bd1fcea7b59075 ok benchmarks/parallel/cases/kfold.cml
 c35cb3daf33c6026 ok benchmarks/parallel/cases/mandelbrot_rows.cml

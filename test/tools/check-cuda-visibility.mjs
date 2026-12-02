@@ -102,8 +102,19 @@ const CUDA_AWARE_MODULES = [
  * imports of a `.py` that a case names. That control is not run: the case reports whether the file
  * is in the tree and nothing more, so the test reaches no card either way -- and because Python is
  * named as its tool, the runner's default hides the machine's devices from it.
+     * 38 -> 46: the ONNX Runtime plans and the step-count plan joined. Three probes of
+          * feat/modules/onnx.plan.toml (pass_export_bytes_same, model_run_mlp, model_run_wrong_shape),
+          * one of feat/modules/onnx_cc_backward.plan.toml (cc_backward_export.ort), three of
+          * feat/modules/onnx_loop_collect.plan.toml (loop_collect_ort, loop_collect_while_ort,
+          * loop_collect_forward_main.ort), and two of feat/step_counts.plan.toml (step.count,
+          * step.elementwise); pass_export_refusals_json of the first plan left the population. The ONNX
+          * additions are CPU-only in the way of their neighbours (providers=["CPUExecutionProvider"] on a
+          * model they export and compare), the two step-count tests reach Python for their measurement,
+          * and the runner's default hides the machine's cards from all of them: none names a device, so
+          * none needs `cuda_devices = true`. The number is the population the freeze was measured on; the eight are
+          * what the plans added since.
  */
-export const EXPECTED_EXAMINED = 38
+    export const EXPECTED_EXAMINED = 46
 export const EXPECTED_DEVICE_LAYER = 17
 
 function walkPlanFiles(dir, out = []) {
