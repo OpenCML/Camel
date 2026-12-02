@@ -227,14 +227,14 @@ def torch_child(args):
     print('C2_WITNESSES', json.dumps(witnesses))
 
 
-def leg(cmd, env, steps, timeout):
+def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT):
     # The child flushes READY after setup and waits for our acknowledgement. Startup includes
     # process launch, imports, graph compilation and setup. The handshake precedes step timing.
     if timeout <= 0:
         raise TimeoutError('the measurement window is closed')
     begin = time.perf_counter_ns()
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, encoding='utf8', env=env) as child:
+                          stderr=stderr, encoding='utf8', env=env) as child:
         def stop_child():
             if child.poll() is None:
                 if os.name == 'nt':
@@ -319,11 +319,11 @@ def compare(args):
         workload['train'], workload['val'], workload['batch'])
     if not args.smoke and not standard_shape:
         raise ValueError(f'data or batch differs from showcase profile {args.workload_profile}: {workload}')
-    def run_leg(cmd, env, steps):
+    def run_leg(cmd, env, steps, stderr=subprocess.STDOUT):
         remaining = args.timeout
         if args.stop_before is not None:
             remaining = min(remaining, args.stop_before.timestamp() - time.time())
-        return leg(cmd, env, steps, remaining)
+        return leg(cmd, env, steps, remaining, stderr)
     args.camel = args.camel.resolve()
     measured_installation = installation(args.camel)
     env = dict(os.environ, CAMEL_HOME=str(args.camel.parents[1]))
@@ -388,10 +388,11 @@ def compare(args):
         if 'camel' in engines:
             audit_cmd = ['steps=1' if token.startswith('steps=') else token for token in cuda]
             vendor_log = Path(scratch, 'cublas.log')
-            audit_env = dict(env, CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG=str(vendor_log))
-            evidence = run_leg(audit_cmd, audit_env, 1)
+            audit_env = dict(env, CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
+            with vendor_log.open('wb') as log_stream:
+                evidence = run_leg(audit_cmd, audit_env, 1, log_stream)
             calls = re.findall(r'function[^\n]*\bcublasGemmEx\b[^\n]*called',
-                               vendor_log.read_text(errors='replace') if vendor_log.exists() else '', re.I)
+                               vendor_log.read_text(errors='replace'), re.I)
             audit = {'steps': 1, 'gemm_ex_calls': len(calls),
                      'placements': evidence.get('placements', [])}
         traffic = None

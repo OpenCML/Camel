@@ -150,9 +150,16 @@ verify_script = """
     const report = JSON.parse(reportText)
     assert(report.optimized.plan.kernels > 0 && report.optimized.device_ms.length > 0,
            'no timed device kernels')
+    const matmuls = report.optimized.plan.stages.flatMap((stage, i) =>
+        stage.implementation === 'cublas_f32' ? [report.optimized.executed_implementations[i]] : [])
+    assert(matmuls.length === 3 && matmuls.every(x => x === 'standard' || x === 'cublas_f32'),
+           'expected one forward product and two gradient products')
+    // Each six-element gradient depends on the forward ReLU mask and its own matrix product.
+    const relaxed = matmuls.slice(1).filter(x => matmuls[0] === 'cublas_f32' || x === 'cublas_f32').length * 6
     for (const check of [report.correctness_before, report.correctness_after])
-        assert(check.bitwise_elements === 12 && check.relaxed_elements === 0 && check.mismatches === 0,
-               'both matrix gradients must compare exactly')
+        assert(check.bitwise_elements === 12 - relaxed && check.relaxed_elements === relaxed &&
+               check.max_abs_error === 0 && check.max_rel_error === 0 && check.mismatches === 0,
+               'gradient comparison policy or exact values for these integer inputs differ')
 }
 """
 timeout_ms = 60000
@@ -1371,15 +1378,20 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/supported.cml"
 # Every operator in the scope has a device program for its static shapes: the pass accepts it and
 # the region runs on the device (one kernel), not on the host.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('14.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('14.0'), input.stdout)
+assert(input.stdout.includes('Function(graph=scale/tiles.region/'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 assert(report.device_work.kernels >= 1, JSON.stringify(report.device_work))
 }
 """
@@ -1398,7 +1410,7 @@ args = ["${case}", "--camel", "${camel}"]
 cuda_free_device = true
 # A host with no card at all is not a busy host (docs/test-plans.md, "A card that is not device 0"):
 # the runner hands out nothing there, so this case says for itself that it needs one.
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
 expect_exit = 0
 expect_stdout_contains = ["scope reuse:"]
 timeout_ms = 120000
@@ -1436,14 +1448,19 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/host.cml"
 # The same program without the tag: no placement fact, and the matmul runs on the host. Pinned
 # as it is today; the host side of the preference path is scheduled for deletion.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('21.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('21.0'), input.stdout)
 assert(!input.stdout.includes('TILES_PLACEMENT'), input.stdout)
+assert(input.stdout.includes('tensor:matmul') && !input.stdout.includes('tiles:run_preferred_resident'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 const row = report.operator_rows.find((r) => r.uri === 'tensor:matmul')
 assert(row && row.device === 'cpu', JSON.stringify(report.operator_rows))
 }
@@ -1456,15 +1473,20 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/shape_generic.cml"
 # the type-only template cannot fix the shapes, so the run retries with the actual arguments
 # and still gets a device program. A refusal here would break a call the device can serve.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('14.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('14.0'), input.stdout)
+assert(input.stdout.includes('Function(graph=square/tiles.region/'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 assert(report.device_work.kernels >= 1, JSON.stringify(report.device_work))
 }
 """
@@ -1476,13 +1498,14 @@ kind = "negative"
 case = "../../cases/gpu/nofallback/runtime_refusal.cml"
 # The signature does not fix the rank, so the compile pass defers; the actual arguments are rank 1
 # and the device refuses them. The run reports it instead of replaying the graph on the host.
-args = ["${case}", "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 # A run with no device is not a refusal: it is the host path `--devices cpu` names on purpose.
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeNoDeviceProgram"
-expect_output_contains = ["`#gpu` scope 'product'", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_contains = ["`#gpu` scope 'product/tiles.region/", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_not_contains = ["operator context arguments are not supported yet"]
 timeout_ms = 60000
 
 [[tests]]

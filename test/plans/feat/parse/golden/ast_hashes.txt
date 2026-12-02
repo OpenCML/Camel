@@ -4330,7 +4330,7 @@ a534d6a320733f49 ok test/cases/modules/tiles/math_ulp.cml
 1731faaddb04555f ok test/cases/modules/tiles/matmul.cml
 5509feac476ac012 ok test/cases/modules/tiles/matmul_edges.cml
 5ec4b44706332242 ok test/cases/modules/tiles/matmul_relu_gradient.cml
-9e0ae917a530dced ok test/cases/modules/tiles/matmul_rounding.cml
+97d2148fa65b7e7c ok test/cases/modules/tiles/matmul_rounding.cml
 d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
 63e6ef090e7d286c ok test/cases/modules/tiles/max_special.cml
 7f7703bb57750316 ok test/cases/modules/tiles/mean_grad.cml

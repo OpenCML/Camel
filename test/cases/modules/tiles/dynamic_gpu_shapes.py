@@ -25,7 +25,7 @@ def run(device, mode, *passes, status=0, case=CASE):
     args = [EXE, '--devices', device, '--arg', f'mode={mode}', case, 'std::macro', *passes]
     env = dict(os.environ, CAMEL_HOME=str(Path(EXE).resolve().parents[1]))
     if device != 'cpu':
-        env.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stdout')
+        env.update(CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
     result = subprocess.run(args, env=env, cwd=ROOT, encoding='utf8', capture_output=True, timeout=60)
     assert result.returncode == status, (args, result.stdout, result.stderr)
     return result.stdout + result.stderr

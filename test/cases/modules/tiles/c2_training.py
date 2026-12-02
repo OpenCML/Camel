@@ -166,7 +166,7 @@ def main():
     if args:
         raise SystemExit('usage: c2_training.py [--camel PATH]')
     env = dict(os.environ, CAMEL_HOME=str(Path(exe).resolve().parents[1]),
-               CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stdout')
+               CUBLAS_LOGINFO_DBG='1', CUBLAS_LOGDEST_DBG='stderr')
     folder = Path(tempfile.mkdtemp(prefix='c2-training-', dir=os.environ.get('CAMEL_TEST_TMPDIR')))
     data = prepare_data(folder, env)
     cpu, cpu_leaves, _ = train(exe, env, data, 'cpu', 'cpu', True, folder)
