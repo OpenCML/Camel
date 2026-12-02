@@ -304,16 +304,31 @@ check_integration_readings() {
             exit 1
         fi
         missing=''
+        unreadable=''
+        # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
+        # of "without" are reported apart, because the sentence a reader needs differs: a reading that
+        # is in the message but folded onto a second line is not a trailer the parser reads (the
+        # trailer block is the last paragraph, one `<key>: <value>` per line), and telling its author
+        # that the merge carries no Lane-Reading sends them looking for a line that is already there.
         for merge in $merges; do
             reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
-            if [ -z "$reading" ]; then
+            if [ -n "$reading" ]; then
+                continue
+            fi
+            if git log -n 1 --format=%B "$merge" 2>/dev/null | grep -q '^Lane-Reading:'; then
+                unreadable="$unreadable $merge"
+            else
                 missing="$missing $merge"
             fi
         done
-        if [ -n "$missing" ]; then
+        if [ -n "$missing" ] || [ -n "$unreadable" ]; then
             echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
             for merge in $missing; do
                 echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+            done
+            for merge in $unreadable; do
+                echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
             done
             echo 'pre-push: merge lanes with scripts/merge-batch.mjs, which writes the lane reading into the message;' >&2
             echo 'pre-push: a merge that only changes documentation carries "Lane-Reading: docs-only".' >&2

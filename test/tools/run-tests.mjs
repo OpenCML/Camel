@@ -27,6 +27,7 @@ import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, start
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
 import { writeLaneRecord } from '../../scripts/lib/own-reading.mjs'
+import { isKnownRed, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
@@ -1168,6 +1169,33 @@ const DEFAULT_JOBS = (() => {
 // blocks and the executor on a Debug build, where the view-escape assertion exists at all.
 const TIERS = new Set(['fast', 'slow', 'milestone', 'all', 'debug'])
 
+// The layers a single `--tier` value may name, alone or as a comma-separated list (`fast,slow` is
+// what a merge reads: the fast entries against the promotion's table, the slow ones against the
+// all-layer table). `all` and `debug` are selections of their own and do not combine with a list.
+const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
+
+/**
+ * The layers a `--tier` value names, as a Set: `fast` -> {fast}, `all` -> every layer but `debug`,
+ * `fast,slow` -> {fast, slow}. `debug` is its own selection, so it never combines. A name that is not
+ * a layer, or a list that mixes a selection of its own with a layer, is an error.
+ */
+function tierLayers(tier) {
+    if (tier === 'all') return new Set(['fast', 'slow', 'milestone'])
+    if (tier === 'debug') return new Set(['debug'])
+    const layers = String(tier).split(',').map((one) => one.trim()).filter(Boolean)
+    for (const layer of layers) {
+        if (!LAYER_NAMES.includes(layer)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+    }
+    return new Set(layers)
+}
+
+/** The same value, written one way: layers in the order above, a selection of its own as it is. */
+function canonicalTier(tier) {
+    if (tier === 'all' || tier === 'debug') return tier
+    const layers = tierLayers(tier)
+    return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
+}
+
 function positiveInteger(value, what) {
     const parsed = Number(value)
     if (!Number.isInteger(parsed) || parsed < 1) {
@@ -1302,13 +1330,13 @@ function parseArgs(argv) {
             options.listKnown = true
         } else if (arg === '--tier' && i + 1 < argv.length) {
             const tier = argv[++i]
-            if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
-            options.tier = tier
+            if (!TIERS.has(tier) && !tier.includes(',')) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+            options.tier = canonicalTier(tier)
             options.tierExplicit = true
         } else if (arg.startsWith('--tier=')) {
             const tier = arg.slice('--tier='.length)
-            if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
-            options.tier = tier
+            if (!TIERS.has(tier) && !tier.includes(',')) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
+            options.tier = canonicalTier(tier)
             options.tierExplicit = true
         } else if (arg === '--build' && i + 1 < argv.length) {
             const build = argv[++i]
@@ -2017,8 +2045,13 @@ function laneReadingRecord(options, outcome, start) {
     const changed = options.selectionCases !== null
     const planRoot = path.relative(REPO_ROOT, PLANS_ROOT)
     const targets = options.targets.length > 0 ? options.targets.map((one) => path.relative(REPO_ROOT, one)) : [planRoot]
+    // Every red the run found, of every layer it read: a record that kept only the fast ones would
+    // hide the slow reds the merge is about to compare (`scripts/merge-batch.mjs` splits the record's
+    // rows by their `tier` and compares each with its own table). A row whose tier says nothing is
+    // kept, because a red that cannot be placed must not be dropped.
+    const redLayers = tierLayers(options.tier)
     const reds = outcome.timings
-        .filter((row) => row.red !== false && (row.tier === undefined || row.tier === 'fast'))
+        .filter((row) => row.red !== false && (row.tier === undefined || redLayers.has(row.tier)))
         .map((row) => ({ plan: row.plan, test: row.test, plan_path: row.plan_path, flaky: row.flaky }))
     const summary = outcome.summary
     return {
@@ -2215,7 +2248,40 @@ async function flushOutput() {
     await Promise.all([flushStream(process.stdout), flushStream(process.stderr)])
 }
 
-function printRunSummary(summary, transcript) {
+/**
+ * How many of a merge reading's reds the tables that measure their layer list, and how many they do
+ * not: `fail: 10 (known: 10, new: 0)`. A merge reads two layers, and the number `fail:` folds
+ * together is two facts: a known red of the slow layer was there before the branch and is not this
+ * branch's, and a red outside the table is new. The criterion is `new: 0`, and the tables are named
+ * beside the counts, because "known" is only as good as the table it was read from.
+ *
+ * Only a merge reading (`CAMEL_READING_MODE=merge`, which `test/runner.mjs` sets for `--as-merge`)
+ * prints it: a single-layer run's summary keeps exactly the shape it had.
+ */
+function mergeReadingKnownCounts(options, outcome) {
+    if (process.env.CAMEL_READING_MODE !== 'merge') return null
+    const reds = outcome.timings.filter((row) => row.red !== false)
+    const promotion = newestPromotionTable(REPO_ROOT)
+    const fastKnown = promotion ? parseRedTable(promotion.text) : new Set()
+    const plans = options.targets.map((one) => path.relative(REPO_ROOT, one))
+    const table = slowRedTable(REPO_ROOT, { planIds: planIdsOf(REPO_ROOT, plans) })
+    const slowKnown = table.keys ?? new Set()
+    let known = 0
+    let fresh = 0
+    for (const row of reds) {
+        if (isKnownRed(row, row.tier === 'slow' ? slowKnown : fastKnown)) known += 1
+        else fresh += 1
+    }
+    return {
+        known,
+        new: fresh,
+        fast: promotion ? promotion.name : null,
+        slow: table.name ?? null,
+        slowMissing: table.missing ?? null,
+    }
+}
+
+function printRunSummary(summary, transcript, knownCounts = null) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
     // The back end copies this run did not read because the limit did not choose them: their own
@@ -2259,8 +2325,14 @@ function printRunSummary(summary, transcript) {
         ? `, re-run: ${summary.rerun}, re-run passed: ${summary.rerunPassed}`
         : ''
     console.log('')
+    // A merge reading says which of its reds are known, and against which tables: the criterion is
+    // `new: 0`, not `fail: 0` (a known red of a layer this branch never touched is not this branch's).
+    const against = knownCounts
+        ? ` (known: ${knownCounts.known}, new: ${knownCounts.new}; ` +
+          `tables: ${knownCounts.fast ?? 'no promotion table'} + ${knownCounts.slow ?? `no all-layer table (${knownCounts.slowMissing})`})`
+        : ''
     const line =
-        `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}` +
+        `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
         `${skipped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
@@ -4327,9 +4399,7 @@ export function testTier(plan, test) {
 // non-fast entries wherever they live, so no plan is "expected empty" in that mode.
 function coveredTiers(tier, compileOnly = false) {
     if (compileOnly) return new Set(['fast', 'slow', 'milestone', 'debug'])
-    if (tier === 'all') return new Set(['fast', 'slow', 'milestone'])
-    if (tier === 'debug') return new Set(['debug'])
-    return new Set([tier])
+    return tierLayers(tier)
 }
 
 // A plan path as a reader names it: relative to the repository root, forward slashes.
@@ -4338,6 +4408,7 @@ function relPath(abs) {
 }
 function selectTier(plans, tier, compileOnly = false, keep = null) {
     const order = []
+    const layers = tierLayers(tier)
     for (const plan of plans) {
         for (const test of plan.tests) order.push({ plan, test })
     }
@@ -4354,9 +4425,8 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
         // fast layer runs is compiled there already, and compiling it a second time is paying twice
         // for the same answer. What this sweep buys is the part nobody looks at.
         if (compileOnly) return testTier(plan, test) !== 'fast'
-        if (tier === 'all') return testTier(plan, test) !== 'debug'
         if (tier === 'debug') return plan.debug_tier === true || testTier(plan, test) === 'debug'
-        return testTier(plan, test) === tier
+        return layers.has(testTier(plan, test))
     }
     const indexOfName = new Map()
     const indexOfPlanName = new Map()
@@ -6543,7 +6613,7 @@ async function main() {
         )
     }
     printProvenance(options)
-    printRunSummary(outcome.summary, outcome.transcript)
+    printRunSummary(outcome.summary, outcome.transcript, mergeReadingKnownCounts(options, outcome))
     // After the numbers, and not between them and the line that states what they belong to: a
     // `[provenance]` line sits immediately before `[SUMMARY]` by its own rule
     // (test/cases/tools/provenance.mjs pins it), and this is the one line that says whether the

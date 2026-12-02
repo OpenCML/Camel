@@ -271,6 +271,29 @@ Check 'given and resolving: taken as given' ($baseGiven.Ref -eq 'origin/integrat
 $baseWrong = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/no-such' -Tool $baseTool
 Check 'given and not resolving: refused by name, not replaced by another base' ($baseWrong.Ref -eq '' -and $baseWrong.Problem -like '*origin/no-such*') "$($baseWrong.Ref) $($baseWrong.Problem)"
 
+# --- -Build / -Config: one configuration, named once --------------------------
+# The two names a caller can use for the build (`-Build` by the build command's name, `-Config` by the
+# CMake name) must not disagree, and the run must say which configuration it builds before it needs a
+# host. The run is started against a scratch tree and a settings file with no host in it, so it stops
+# at "no sshHost" -- after the configuration line, before anything leaves this machine.
+$cfgTree = Join-Path $scratch 'config-tree'
+$cfgSettings = Join-Path $scratch 'config-settings.json'
+New-Item -ItemType Directory -Force -Path $cfgTree | Out-Null
+Set-Content -LiteralPath $cfgSettings -Value '{}' -Encoding utf8
+function Invoke-ConfigRun {
+    param([string[]]$Extra)
+    $lines = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $cfgSettings @Extra 2>&1
+    [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
+}
+$cfgDefault = Invoke-ConfigRun @()
+Check 'with neither named, the run says it builds the profile configuration' ($cfgDefault.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') $cfgDefault.Text
+Check 'and it stops before a host is needed, because the settings file names none' ($cfgDefault.Code -eq 2 -and $cfgDefault.Text -like '*sshHost*') "$($cfgDefault.Code) $($cfgDefault.Text)"
+$cfgRelease = Invoke-ConfigRun @('-Build', 'release')
+Check '-Build release names Release, and its own command name' ($cfgRelease.Text -like '*build configuration: Release (-Build release)*') $cfgRelease.Text
+$cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
+Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
+$cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
+Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }
