@@ -655,3 +655,10 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 \perf-startup\ 10 格（\prelim-not-quiet\、\size=check\、\eps=3\）：\
 vm 26.05/144.0\、\vm 25.9/141.55\、\jit 26.1/140.7\、\prl 31.9/160.8\、\cpp 2397.3/2331.4\（\g++ 13.1.0\，12 个程序里 10 个可链；\1\/\c2\ 因 \libcamel.lib\ 是 MSVC 修饰名、与 MinGW 的 Itanium 名对不上而不计入中位——修法是给 \std::cpp\ 缺的算子补独立翻译，不做 ABI 迁就）。\cpython\/\
 ode\/\gxx\ 三列与 \	ensor\ 列待 17:20 跨语言与 20:30 D 类批，bench 正式读数排明早 05:00（\eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的同一次运行、两纯串行读出 \1.000134\/\1.000064\、\mandelbrot_rows\ 由 33.98 变 66.16（旧值来自另一遍扫描，按包含关系只有新值合法）；\ounds.mjs\ 新增拒绝 \T_serial > T1\；正式窗 20:00–20:30 跑 19:08 建的 Release。
+
+## 2026-12-02 18:45（协调者）D 类 prelim 第一批与 D2 定义
+
+- **D 类 prelim（工作站 18:27:41–18:28:33，`kind=prelim-not-quiet`）**：D3 MLP n=64（8000 步）`-t 1` 中位 **0.427 s**（0.420–0.438）、`-t 20` 中位 **0.429 s**（0.422–0.432）⇒ **20 线程零收益，如实记**；D2 当前程序 `image-pipeline.cml`（batch 8、64 步）`-t 1` **0.420 ms/步**（26.88 ms）、`-t 20` **0.372 ms/步**（23.83 ms）、`cpu/wall -t 20 = 3.217`。`loss_last` 五发逐位同（`2.8102520310824275e-14`）、D2 sha 五发同（`7b6436b0…07d61`）。GEMM：`CAMEL_TENSOR_BLAS=ON` 但 `CAMEL_CBLAS_LIBRARY/INCLUDE_DIR = NOTFOUND` ⇒ **无系统 BLAS，走内置 `gemm_blocked.inl`**。身份：树 `28d89986de`、bin `ae0870c3df582844`、Release。
+- **D2 可核性硬证据**：`image-pipeline.numpy.py --steps 64` 的 sha 与 Camel **逐位相同** ⇒ 这格可核；同窗 `pipeline_ns` 110.30 ms（threads 1）/112.70 ms（threads 20），**Lang 比 NumPy 快 4.1×/4.7×**。
+- **D 类定义（决策者 `D-1202-206`，照 `DESIGN.md §2.4`）**：D1 = MLP n=2048（对 PyTorch eager）、**D2 = `image-pipeline.cml`（对 `image-pipeline.numpy.py`，标签 `image pipeline`，`tensor_peer = NumPy`）**、D3 = MLP n=64（对 PyTorch eager）；**LeNet 只留在 `perf-matrix-tensor-cells.csv` 作参考行，不是矩阵行**。**D2 进矩阵要与其他行同格**：分母 = 整段工作在 `std::nvm` 上的秒数、每种策略给相对 nvm 的加速比、`±opt` 两档都要；`ms/步`、`cpu/wall` 留 meta ⇒ D2 按此重测（19:00–19:40 窗）。
+- **`lane/cc-eval-readings-d2` 换底**：7 笔里 5 笔已在 integration（rebase 时 skipped），真交付 2 笔（`image-pipeline.cml` + numpy 对照、`mlp-cpu-wall-runner.ps1`）；旧枝名被 `D:\Temp\ssa-arm` 工作树 checkOut 占住，结果挂 `lane/cc-eval-readings-d2-rebased @ 524a29c391`（相对当尖 2 笔 / 3 文件），以此枝当车、补 `-AsMerge` 后入队。

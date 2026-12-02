@@ -25,7 +25,7 @@
 | # | 站点（红表 / 当尖） | 条数 | 判定 | 现状 | 一句话依据 |
 |---|---|---|---|---|---|
 | **3** | `utils/type.h:45` / `:38` | 12 | **缺陷该修**（三批，见 §3） | 10 已修（`a356c4f23e` 8 条 + `2ce0da2785` 2 条）；残部未修 | 把 `Type*` 当 `FunctionType*` 用；Release 编掉后是未定义行为，不是"断言太严" |
-| **5** | `draft_undo.cpp:712` / `:728` | 4 | **缺陷该修**（下游症状，非独立根） | 已随 #3A 修掉（4/0） | 同一个 `arrayLengthReason` 守卫的下游：伪 `ArrayType` 读出伪长度 ⇒ 错误位置抛 `BuildAbortException` ⇒ 回滚被冤枉 |
+| **5** | `draft_undo.cpp:712` / `:728` | 4 | **缺陷该修、未结**（经手 `dev-release`，排在 Debug 两处断言之后） | **表里 4 条仍红**（`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`） | **根因在 draft/rollback 侧找、在那修**：`rollbackTo` 不截 `nodesById_`（`draft.cpp:2069-2070` 只置空不缩表）⇒ 槽数 3 vs 5 立刻倒；原先「随 #3A 已结」的判法**已撤销** |
 | **4** | `draft_session.cpp:1048` / `:1051` | 8 | **缺陷该修**（缺 `RootScope`） | 未修 | 断言消息自己写了修法："Open `RuntimeGraphDraftSession::RootScope` before the first draft is decoded … keep it until the commit reads the drafts again (`modules/rewrite/module.cpp`)" |
 | **6** | `pass_call_operator.cpp:59` / `:135` | 2 | **断言该改**（改成诊断/放行空名） | 未改 | 同文件 `passSpecOfCall` 的注释明写"视图没有 operator ⇒ 空名，由 `applyRegisteredPass` 报"；而这条 ASSERT 把同一状态变成进程死亡 |
 | **7** | `runtime/graph.h:1082` / `:1110` | 1 | **断言该改**（删 Debug-only ASSERT，留 GUARD） | 未改 | 计划条目要的正是 GUARD 那句（`expect_stderr_contains` 三项），Debug 的 ASSERT 措辞是另一句并抢先中止 |
@@ -56,7 +56,7 @@
 
 **断言原文**（当尖 `:716-728`）：「… a write of that class went round its hook … in a debug build starts in, an invariant rather than a line of output」，然后 `fail_invariant("rollbackTo leaves the draft the mark found", reading)`。
 **用例**：`rules.from_functions`、`rules.greedy`、`opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`。
-**判定：缺陷该修，但它是 #3 的下游、不是独立根。** 依据（history 的取证，我复核了结论方向）：伪 `ArrayType` 上读出的伪长度让 `rejectLiteralData` 在**错误位置**抛 `BuildAbortException`，draft 没走正常回滚就被判"没回到 mark"；守卫补上后诊断走正路，回滚不再被冤枉。**⇒ 修 #3A 的那 6 行同时结掉这 4 条**（history 实测 `draft_undo.cpp` 在两棵树上同 blob `debd93496939`，区间 49 笔提交没动它 ⇒ 不是它自己的缺陷）。已结（4/0）。
+**判定：缺陷该修、未结。**（`D-1202-193` 改判：原先“随 #3A 已结”的判法撤销，经手改为 `dev-release`，排在 Debug 两处断言之后；**表里 4 条仍红**。）**根因在 draft/rollback 侧、在那修**：`rollbackTo` 没把 `nodesById_` 截到 mark —— `draft.cpp:2069-2070` 只 `nodesById_[id] = nullptr; liveNodeCount_--;`，槽留着表不缩，同函数里 `staticSlots_`/`lowLevelEdits_`/`lowLevelSeen_` 都截断了唯独它不截 ⇒ `sameNodes`（`draft_undo.cpp:74`）第一条 `nodeSlotCount() != snapshot.nodes.size()` 立刻倒，报 mark 3/draft 5、mark 7/draft 8。**这是独立的根**（`draft_undo.cpp` 两棵树同 blob 只说明断言没动，不说明根因在 #3）。
 
 ### #4 `draft_session.cpp:1048` — `false`（GC draft-root invariant，8 条）
 
@@ -135,7 +135,7 @@ expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node
 ## 6. 三行交回
 
 - **判成"该改"的 27 条**：#6 2 + #7 1（断言改诊断/删冗余 ASSERT）+ 21 条 `stdlib.fault` 条目（`out/latest` → 与配置无关）+ 3 条 tensor golden/哈希重录（`kernels.fvm`、`kernels_expanded.fvm`、`gelu_grad.bits`，前提是先指认移动它的那笔改动）。
-- **判成"该修"的 100 条**：7 根的 92 条 + 11 条里的 8 条；其中**已修 80 条**（#1 54、#2 14、#3A 8、#5 4）、**待修 20 条**（#3B 残部 4、#4 8、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。
+- **判成"该修"的 100 条**：7 根的 92 条 + 11 条里的 8 条；其中**已修 76 条**（#1 54、#2 14、#3A 8）、**待修 24 条**（#3B 残部 4、#5 4、#4 8、json 深度 2、rules 静默 SIGSEGV 2、autodiff capture 2、transpose 1、commit_checks 1）。
 - **需要谁修**：#4（8 条）→ `modules/rewrite/module.cpp` 补 `RootScope`（消息里已写位置与生命周期），归 loader/rewrite 车主；#3B（4 条）→ `func.cpp:41` 补 `code() == Function` 守卫 + 诊断，归类型/autodiff 车主；json 2 条 → 解析栈深度，归 parser 车主；rules SIGSEGV 2 条 → rules 车主；transpose 1 条 → transforms 车主；commit_checks 1 条 → opt/`opt::cse` 车主；**该改的 27 条**（断言 3 + 条目 21 + golden 3）→ 协调者/条目维护者，随各自计划 owner 改，**不要与"该修"混在一单**。
 
 ## 7. 三件 golden 的判法（决策者改判，2026-12-02 14:25）
