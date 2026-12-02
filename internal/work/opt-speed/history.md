@@ -47,3 +47,10 @@
   - 原文：`| pass:std::cxx::cse | 2.54 | 2.67 | 355 |`、`| pass:std::cxx::fold | 5.79 | 4.60 | 91.88 |`；同表 `gir 11.69/5.60/175`、`encode 2.86/2.77/73.51`、`dce 2.23/2.42/90.58`、`inline 4.68/1.89/523`、`specialize 4.57/1.75/684`、`opt 250/94.52/5292`、`library ~20/20.8/20`、`wall 398/207/7769`。
   - **三条观察**：(a) 小程上 **cse 比 fold 便宜**（"两格之差"在小程上是**负**的，不可按 cse 更贵写字）；(b) `chain-128` 上真正大项是 **`std::opt` 5292 ms**、`specialize` 684、`inline` 523、`cse` 355 ⇒ **cse 不是主导成本**；(c) 三列 `library` 都 ~20 ms 常量，与"`opt` 不为饱和连带编 `rules`/`rewrite`"同一处钱。
   - 限制：`resnetbn`/`lora_mlp` 不进 `passes` 管线、phase 报表无 fold/cse 行 ⇒ 不量（结论一部分、非失败）；抖动代理 `(中位−最小)/中位` 全 <10%、未标 `prelim-not-quiet`；`large` 输入当尖**不可生成**（`bench.py:175` → `generate.py:1617`，`--large-size` 14/16/18 同失败；`small`/`medium`/`modules` 能生成），`bench.py:50` 文档那句已不成立 ⇒ 该格未跑。
+
+## 07:39 配格：`cap-probe` 接 `lane/opt-speed-numbers`（`task-695`，`D-1202-473`）
+
+- 决策者：`opt-speed` 是冻结验收第 5 节，不是"没人做"。07:00 读数（chain-128）：`std::opt` **5292 ms**，`specialize 684`、`inline 523`、`cse 355` ⇒ 大头就是 `std::opt`。
+- 换底：原 behind 22/ahead 3 ⇒ `git rebase origin/integration`（尖 `70f79e4a3f`）exit 0 ⇒ **behind 0 / ahead 3**，`status` 空；旧枝只有 `lane/opt-speed-numbers`（工作树 `D:\Temp\arbase2`），无同题旧枝。
+- 三步：① profile 构建拆 5.3 s（每轮各遍/规则匹配/提交/库载入逐项 ms）；② 按读数修大头（(a) 库跨运行复用 (b) 数组/映射"写一次拷一次"超线性 (c) 提交只碰改过的图）；③ 同窗重量三档 + 冻结验收三样数。**计时只在工作站、排 08:00 prl 静窗之后**；`opt.cml` 算法改动等 `dm/core-editblocks`。
+- 同日 `lane-editview-a` 接 `task-694`（`lane/opt-speed-fold-screen`）：`rewrite.cpp:767` 的 memo 键是 `passName + graphContentHash(graph)`，前提「pass 对图的作为只取决于图自身」被 `rb` 自递归 + 每轮 inline→fold 打破；`check_screens` 报 `'std::cxx::fold rewrote graph rb, which its screen or memo had skipped'`。修法两版（memo 按图版本作键 / screen 读 fold 同一事实），不放宽 `check_screens`。
