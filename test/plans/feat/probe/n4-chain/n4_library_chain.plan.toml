@@ -1,0 +1,20 @@
+id = "probe.n4_library_chain"
+order = 379
+tier = "fast"
+tags = ["probe", "onnx", "autodiff", "opt"]
+desc = """
+One training program whose graph goes through four libraries in turn: `opt::cse` (Lang), `with_grad`
+(Lang, `vjp.cml`), `onnx::model` (native export) and `onnx::run` (in program). The program prints a
+marker before each step, so the marker above a diagnostic names the step that failed. Nothing is
+asserted about the values yet: this is the probe that says where the chain breaks.
+"""
+
+[[tests]]
+name = "probe.n4_library_chain.chain"
+desc = "The chain as written; the first step that fails names itself in the last marker printed."
+kind = "behavior"
+case = "../../../../cases/probe/n4-chain/chain_probe.cml"
+args = ["${case}", "std::fvm"]
+
+expect_exit = 0
+timeout_ms = 180000
