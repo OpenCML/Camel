@@ -14,8 +14,11 @@
 #include "tiles/device.h"
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_submission.h"
+#include "tiles/internal/mixed_gemm.h"
 #include "tiles/internal/submission.h"
 #include "tiles/program.h"
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <climits>
@@ -66,6 +69,95 @@ std::vector<uint32_t> bits(const DeviceValue &value) {
     if (!bytes.empty())
         std::memcpy(result.data(), bytes.data(), bytes.size());
     return result;
+}
+
+void testNativeGemm() {
+    auto backend = sharedBackend();
+    Resources first(backend), second(backend);
+    auto &api             = backend->api;
+    const auto getCurrent = api.driver.symbol<decltype(&::cuCtxGetCurrent)>("cuCtxGetCurrent");
+    const auto current    = [&] {
+        CUcontext context = nullptr;
+        api.check(getCurrent(&context), "query GEMM caller context");
+        return context;
+    };
+    const auto callerContext = current();
+    std::unique_ptr<MixedGemm> firstGemm, secondGemm;
+    try {
+        firstGemm  = std::make_unique<MixedGemm>(backend, first.stream);
+        secondGemm = std::make_unique<MixedGemm>(backend, second.stream);
+    } catch (const GemmUnavailable &error) {
+        std::cout << "tiles cuBLAS: skipped (" << error.what() << ")\n";
+        return;
+    }
+    require(current() == callerContext, "native GEMM construction changed the caller context");
+    require(first.stream != second.stream, "cuBLAS test needs distinct streams");
+    require(firstGemm->supports(GemmPrecision::F32), "f32 GEMM was rejected by capability");
+    const auto preciseValue = std::bit_cast<float>(0x3f800001U);
+    Program p;
+    p.nodes = {
+        {.op = "input", .shape = {2, 2}, .data = {preciseValue, 0, 0, 2}},
+        {.op = "input", .shape = {2, 3}, .data = {1, -1, 0, 2, 3, 4}},
+        {.op = "matmul", .shape = {2, 3}, .inputs = {0, 1}}};
+    const auto submit = [&](Resources &resources, MixedGemm &gemm, GemmPrecision precision) {
+        std::vector<CUdeviceptr> pointers;
+        {
+            Current activate(api, backend->context);
+            for (const auto &node : p.nodes) {
+                pointers.push_back(resources.allocate(bytes(node)));
+                if (node.data.empty())
+                    continue;
+                void *staging = resources.allocateHost(bytes(node));
+                std::memcpy(staging, node.data.data(), bytes(node));
+                api.check(
+                    api.cuMemcpyHtoDAsync(pointers.back(), staging, bytes(node), resources.stream),
+                    "upload native GEMM input");
+            }
+        }
+        gemm.run(p, p.nodes.back(), pointers, precision);
+        require(current() == callerContext, "native GEMM changed the caller context");
+        auto *result = static_cast<float *>(resources.allocateHost(bytes(p.nodes.back())));
+        {
+            Current activate(api, backend->context);
+            api.check(
+                api.cuMemcpyDtoHAsync(
+                    result,
+                    pointers.back(),
+                    bytes(p.nodes.back()),
+                    resources.stream),
+                "queue native GEMM result");
+        }
+        return result;
+    };
+    const auto *a      = submit(first, *firstGemm, GemmPrecision::F32);
+    const auto *b      = submit(second, *secondGemm, GemmPrecision::F32);
+    const float *mixed = nullptr;
+    if (firstGemm->supports(GemmPrecision::BF16)) {
+        p.nodes.front().data.front() = 3;
+        mixed                        = submit(first, *firstGemm, GemmPrecision::BF16);
+    }
+    {
+        Current activate(api, backend->context);
+        api.check(api.cuStreamSynchronize(first.stream), "finish first native GEMM stream");
+        api.check(api.cuStreamSynchronize(second.stream), "finish second native GEMM stream");
+    }
+    const std::array expected{preciseValue, -preciseValue, 0.0f, 4.0f, 6.0f, 8.0f};
+    require(
+        std::memcmp(a, expected.data(), sizeof(expected)) == 0 &&
+            std::memcmp(b, expected.data(), sizeof(expected)) == 0,
+        "cuBLAS f32 changed the low mantissa bit or stream results differed");
+    if (mixed) {
+        const std::array bf16{3.0f, -3.0f, 0.0f, 4.0f, 6.0f, 8.0f};
+        require(
+            std::equal(bf16.begin(), bf16.end(), mixed),
+            "existing BF16 mode changed when sharing the f32 handle");
+    }
+    firstGemm.reset();
+    secondGemm.reset();
+    require(current() == callerContext, "native GEMM teardown changed the caller context");
+    std::cout << "tiles cuBLAS: exact f32 inputs, stream ordering and context restoration passed\n";
+    if (mixed)
+        std::cout << "tiles cuBLAS: BF16 and f32 share a handle correctly\n";
 }
 
 void testNativeChain() {
@@ -383,6 +475,7 @@ void testOwnershipAndFaultWithoutOutputs() {
 int main() {
     try {
         runMemoryPoolChecks();
+        testNativeGemm();
         testNativeChain();
         testFaultChain();
         testTakeFaultCompletion();
