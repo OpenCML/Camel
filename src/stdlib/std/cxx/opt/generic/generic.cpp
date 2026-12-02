@@ -934,7 +934,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 pred == join || inArmRegion(pred) || isComputedAfter(transaction, pred, root)) {
                 continue;
             }
-            camel::runtime::appendControlDependency(transaction, pred, root);
+            camel::runtime::appendWait(transaction, pred, root);
         }
     }
 

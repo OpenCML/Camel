@@ -71,7 +71,7 @@ void mandatoryDataPaths() {
 void waitsOnAGate() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
-    const auto a     = anchorNode(*owner);
+    const auto a     = camel::passes::test::anchorNode(*owner);
     const auto value = node(*owner);
     const auto gate  = draft.addNode(
         DraftNodeInit{
@@ -84,7 +84,7 @@ void waitsOnAGate() {
         draft.syncInputsOf(gate).size() == 1 && draft.syncInputsOf(gate).front() == a &&
             draft.orderInputsOf(gate).empty(),
         "the wait of a gate is not a sync edge");
-    const auto b = anchorNode(*owner);
+    const auto b = camel::passes::test::anchorNode(*owner);
     check(appendWait(*owner, b, gate), "a gate that ends its chain took one wait only");
     check(draft.syncInputsOf(gate).size() == 2, "a gate that ends its chain waits for several nodes");
 }
