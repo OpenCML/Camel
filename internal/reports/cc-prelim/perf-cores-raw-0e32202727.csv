@@ -1,0 +1,6 @@
+program,name,args,fvm_t1,prl_t1,prl_t2,prl_t4,prl_t8,prl_t16
+C0,markov_chain,states=64 steps=200,125.1,125.6,125.9,126.3,126.2,127.1
+C1,monte_carlo,seeds=8 m=20000,23.8,25.3,13.4,8.7,9.6,10.0
+C2,mandelbrot_rows,n=200,297.4,303.2,150.7,82.4,78.8,81.3
+C3,kfold,n=2000 epochs=5,60.0,70.7,36.4,23.3,25.6,24.5
+C4,fib,no arguments,176.9,366.3,175.8,177.1,178.1,178.2

@@ -1,7 +1,7 @@
 n,nvm,fvm,jit,cpp,pytorch
-32,,,,,
-64,17.24,18.13,17.37,,2.26
-128,,,,,
-256,,,,,
-512,,,,,
-1024,35.75,38.10,39.36,,5.35
+32,void-old-idiom,void-old-idiom,void-old-idiom,,
+64,void-old-idiom,void-old-idiom,void-old-idiom,,2.42
+128,void-old-idiom,void-old-idiom,void-old-idiom,,
+256,void-old-idiom,void-old-idiom,void-old-idiom,,
+512,void-old-idiom,void-old-idiom,void-old-idiom,,
+1024,void-old-idiom,void-old-idiom,void-old-idiom,,5.96
