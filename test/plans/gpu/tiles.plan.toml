@@ -1883,3 +1883,15 @@ case = "../../cases/modules/tiles/scalar_identity.cml"
 args = ["--devices", "0", "--arg", "device=true", "${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
+
+[[tests]]
+name = "gpu_scope.static_aggregate_arguments"
+desc = "Rebind a compiled nested Model on CUDA. Empty and nonnumeric siblings use the host member-read boundary."
+kind = "behavior"
+case = "../../cases/modules/tiles/gpu_scope_aggregate.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["model first [10.0, 21.0, 36.0]", "model second [6.0, 16.0, 30.0]", "model repeated [10.0, 21.0, 36.0]", "empty leaf [2.0, 4.0, 6.0]", "string leaf [5.0, 7.0, 9.0]"]
+expect_stderr_not_contains = ["no device for a #gpu scope"]
+timeout_ms = 60000

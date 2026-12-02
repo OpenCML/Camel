@@ -1621,3 +1621,40 @@ case = "../../../cases/modules/tiles/scalar_identity.cml"
 args = ["--devices", "cpu", "--arg", "device=false", "${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
+
+[[tests]]
+name = "gpu_scope.static_aggregate_arguments"
+desc = "A static device region takes one nested Model. Empty records and strings keep member reads at the host boundary."
+kind = "behavior"
+case = "../../../cases/modules/tiles/gpu_scope_aggregate.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10))
+  const parameterTypes = (scope) => {
+    const signatures = lines.filter((line) => line.includes('Function(graph=' + scope + '/tiles.region/'))
+    assert(signatures.length === 1, scope + ': ' + JSON.stringify(signatures))
+    const signature = signatures[0].split('value_type="(')[1]
+    assert(signature && signature.includes(') => '), signatures[0])
+    return signature.split(') => ')[0].split(', ').map((parameter) => parameter.split(': ')[1])
+  }
+  for (const [scope, expected] of [
+    ['model_step', ['Model']],
+    ['empty_leaf', ['f32[3]', 'f32[3]']],
+    ['string_leaf', ['f32[3]', 'f32[3]']],
+  ]) {
+    const actual = parameterTypes(scope)
+    assert(JSON.stringify(actual) === JSON.stringify(expected), scope + ': ' + JSON.stringify(actual))
+  }
+  const values = lines.filter((line) => ['model ', 'empty leaf ', 'string leaf '].some((prefix) => line.startsWith(prefix)))
+  assert(JSON.stringify(values) === JSON.stringify([
+    'model first [10.0, 21.0, 36.0]',
+    'model second [6.0, 16.0, 30.0]',
+    'model repeated [10.0, 21.0, 36.0]',
+    'empty leaf [2.0, 4.0, 6.0]',
+    'string leaf [5.0, 7.0, 9.0]',
+  ]), JSON.stringify(values))
+}
+"""
+timeout_ms = 30000

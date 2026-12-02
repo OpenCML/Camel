@@ -6,14 +6,17 @@
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/tree.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/facts.h"
-#include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/ops/support.h"
+#include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
 #include "tiles/internal/compiled_scope.h"
@@ -50,13 +53,14 @@ slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &
         const auto before = compilationExtractions();
         const auto first  = prepareProgram(function, args, context.facts(), true);
         const auto second = prepareProgram(function, args, context.facts(), true);
-        if (compilationExtractions() != before || first.parameterInputs.size() != args.size() ||
+        if (compilationExtractions() != before ||
+            first.parameterInputCounts.size() != args.size() ||
             second.parameterInputs != first.parameterInputs)
             throw std::runtime_error("compiled region reread its graph after outlining");
         // An independent fresh extraction is the input oracle for this test only.
         // The production path above must have completed without any extraction.
         const auto reference = compile(function, args, context.facts());
-        for (size_t i = 0; i < args.size(); ++i) {
+        for (size_t i = 0; i < first.parameterInputs.size(); ++i) {
             const auto &bound = first.nodes.at(first.parameterInputs[i]);
             const auto &fresh = reference.nodes.at(reference.parameterInputs.at(i));
             if (bound.data.size() != fresh.data.size() ||
@@ -161,20 +165,105 @@ void checkBindingKinds(core::context::Context &context) {
             throw std::runtime_error("compiled template acquired invocation data");
     }
 }
+
+void checkNestedBindings(core::context::Context &context) {
+    namespace ty     = core::type;
+    namespace td     = core::rtdata;
+    auto transaction = runtime::GraphTransaction::open(context.graphIds().allocate());
+    auto &draft      = transaction->edit();
+    auto *wide       = ty::Type::Float64();
+    auto *pairType   = ty::TupleType::create({ty::Type::Int64(), ty::Type::Float32()});
+    ty::StructTypeFactory fields;
+    fields.add("wide", wide);
+    fields.add("pair", pairType);
+    auto *treeType    = fields.build();
+    const auto tree   = draft.addPortNode(treeType, draft.allocateRuntimeSlot(treeType));
+    const auto scalar = draft.addPortNode(wide, draft.allocateRuntimeSlot(wide));
+    draft.appendNormPort(tree);
+    draft.appendNormPort(scalar);
+    const runtime::gc_node_ref_t reordered[]{scalar, tree};
+    const auto output = packGraphTuple(draft, reordered);
+    ty::FunctionTypeFactory signature;
+    signature.addNormArg("tree", treeType, false);
+    signature.addNormArg("scalar", wide, false);
+    signature.setExitType(draft.header(output)->dataType);
+    draft.setFuncType(signature.build());
+    draft.setOutputNode(output);
+    draft.setExitNode(output);
+    draft.setReturnNode(output, runtime::GCReturnKind::Self);
+    auto *graph    = draft.encode("tiles.test.tree_binding", "tiles.test.tree_binding");
+    auto *function = ::Function::create(
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
+        graph->id(),
+        ty::TupleType::create(std::vector<ty::Type *>{}),
+        core::mm::autoSpace());
+    const auto prototype = compileTypes(function, context.facts());
+    if (prototype.parameterInputCounts != std::vector<size_t>{3, 1} ||
+        prototype.outputs != std::vector<size_t>{
+                                 prototype.parameterInputs.at(3),
+                                 prototype.parameterInputs.at(0),
+                                 prototype.parameterInputs.at(1),
+                                 prototype.parameterInputs.at(2)})
+        throw std::runtime_error("compiled parameter tree flattened in the wrong order");
+    const auto before = compilationExtractions();
+    auto bind         = [&](double first, int64_t second, float third, double fourth) {
+        auto *pair = ::Tuple::create(2, core::mm::autoSpace());
+        pair->set(0, td::toSlot(second), pairType);
+        pair->set(1, td::toSlot(third), pairType);
+        auto *record = ::Struct::create(2, core::mm::autoSpace());
+        record->set(0, td::toSlot(first), treeType);
+        record->set(1, td::toSlot(pair), treeType);
+        auto bound = prepareProgram(
+            function,
+            {{td::toSlot(record), treeType}, {td::toSlot(fourth), wide}},
+            context.facts(),
+            true);
+        const auto &inputs = bound.parameterInputs;
+        if (bound.nodes.at(inputs.at(0)).scalarBits != std::bit_cast<uint64_t>(first) ||
+            bound.nodes.at(inputs.at(1)).integerData != std::vector<int64_t>{second} ||
+            bound.nodes.at(inputs.at(2)).data != std::vector<float>{third} ||
+            bound.nodes.at(inputs.at(3)).scalarBits != std::bit_cast<uint64_t>(fourth))
+            throw std::runtime_error("compiled parameter tree bound the wrong leaf value");
+    };
+    bind(-0.0, 9007199254740993LL, 3.0f, 5.0);
+    bind(6.0, -9007199254740993LL, 8.0f, 10.0);
+    if (compilationExtractions() != before)
+        throw std::runtime_error("compiled parameter tree reread its graph when rebinding");
+    const auto unbound = compileTypes(function, context.facts());
+    for (size_t input : unbound.parameterInputs)
+        if (hostData(unbound.nodes.at(input)) || unbound.nodes.at(input).resident)
+            throw std::runtime_error("compiled parameter tree retained invocation data");
+}
+
 void checkInvalidation(::Function *function, core::context::Context &context) {
+    namespace ty     = core::type;
+    namespace td     = core::rtdata;
     const auto first = compileTypes(function, context.facts());
+    size_t leaf      = 0;
+    auto zero        = [&](auto &&self, ty::Type *type) -> slot_t {
+        if (!ty::tree::isInternal(type)) {
+            const auto &node = first.nodes.at(first.parameterInputs.at(leaf++));
+            return hostLeafValue(type, node.shape, node.dtype, std::vector<std::byte>(bytes(node)));
+        }
+        const size_t count = *ty::tree::arity(type);
+        if (type->code() == ty::TypeCode::Struct) {
+            auto *record = ::Struct::create(count, core::mm::autoSpace());
+            auto *types  = static_cast<ty::StructType *>(type);
+            for (size_t i = 0; i < count; ++i)
+                record->set(i, self(self, types->typeAt(i)), types);
+            return td::toSlot(record);
+        }
+        auto *tuple = ::Tuple::create(count, core::mm::autoSpace());
+        auto *types = static_cast<ty::TupleType *>(type);
+        for (size_t i = 0; i < count; ++i)
+            tuple->set(i, self(self, types->typeAt(i)), types);
+        return td::toSlot(tuple);
+    };
     std::vector<Argument> args;
-    for (auto input : first.parameterInputs) {
-        const auto &node = first.nodes.at(input);
-        auto *tensor     = tensor::createTensor(
-            core::type::TypeCode::Float32,
-            node.shape,
-            core::mm::autoSpace());
-        std::fill_n(tensor->dataAs<float>(), elements(node.shape), 0.0f);
-        args.push_back(
-            {core::rtdata::toSlot(tensor),
-             tensor::ops::tensorOf(
-                 core::type::TypeCode::Float32, tensor::knownShape(node.shape))});
+    auto *signature = function->graph()->funcType();
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        auto *type = signature->normTypeAt(i);
+        args.push_back({zero(zero, type), type});
     }
     const auto before = compilationExtractions();
     context.facts().invalidateGraph(function->graph());
@@ -291,6 +380,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
             core::mm::NoCollectionScope noCollection;
             checkBindingKinds(*context_);
+            checkNestedBindings(*context_);
             runtime::RuntimeGraphDraftSession session(context_, result);
             std::vector<::Function *> templates;
             for (auto *graph : session.collectReachableRuntimeGraphs()) {

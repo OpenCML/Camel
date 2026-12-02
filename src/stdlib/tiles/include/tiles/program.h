@@ -107,9 +107,10 @@ struct Program {
     std::vector<Launch> launches;
     StoragePlan storage;
     size_t graphFactInstances = 0, specializedInstances = 0;
-    // Type-only templates bind exactly these nodes, in function parameter order.
-    // Embedded constants and captures are never invocation bindings.
+    // Input leaves in argument order and then depth-first field order. The per-argument counts
+    // delimit the ranges in parameterInputs. Constants and captures are not invocation bindings.
     std::vector<size_t> parameterInputs;
+    std::vector<size_t> parameterInputCounts;
 };
 
 // A recurrence owns its subprogram and exact iteration values. Body inputs correspond to

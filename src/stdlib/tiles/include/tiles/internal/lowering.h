@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace camel::core::type {
+class Type;
+}
+
 namespace camel::runtime {
 class GCGraph;
 class Program;
@@ -60,6 +64,9 @@ const OperatorLowering *operatorLowering(core::OperId oper);
 
 /// Whether this graph node licenses a library matmul accumulation order.
 bool allowsLibraryMatmul(const runtime::GCGraph &graph, uint32_t node);
+
+/// Whether all leaves of a nonempty static parameter can be bound to device inputs.
+bool supportsStaticParameter(core::type::Type *type);
 
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.

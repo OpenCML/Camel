@@ -4292,6 +4292,7 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 87a3ee6defa9342b ok test/cases/modules/tiles/fused_linear.cml
 2f5c99abcebbf2da ok test/cases/modules/tiles/fusion.cml
 9b5cc234501bd3c1 ok test/cases/modules/tiles/gpu_fallback.cml
+29298b5b764faece ok test/cases/modules/tiles/gpu_scope_aggregate.cml
 dea6d948ba604448 ok test/cases/modules/tiles/gpu_scope_arm_effect.cml
 bf4415e81b92986a ok test/cases/modules/tiles/gpu_scope_benchmark.cml
 8845eaf57edde18f ok test/cases/modules/tiles/gpu_scope_cpu_escape.cml

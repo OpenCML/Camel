@@ -16,6 +16,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/tree.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/core_values.h"
 #include "camel/runtime/core_facts.h"
@@ -138,6 +139,29 @@ bool allowsLibraryMatmul(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
 }
 
 namespace {
+bool supportsStaticParameterLeaf(ty::Type *type) {
+    if (deviceScalarDType(type))
+        return true;
+    const auto facts = tensor::tensorFactsOf(type);
+    return deviceArrayType(type) && facts.isStaticShape() &&
+           (facts.dtype == ty::TypeCode::Float32 || facts.dtype == ty::TypeCode::Int64 ||
+            facts.dtype == ty::TypeCode::Bool);
+}
+} // namespace
+
+bool supportsStaticParameter(ty::Type *type) {
+    if (!type || !ty::tree::isInternal(type))
+        return supportsStaticParameterLeaf(type);
+    const size_t count = *ty::tree::arity(type);
+    if (count == 0)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (!supportsStaticParameter(ty::tree::childType(type, i)))
+            return false;
+    return true;
+}
+
+namespace {
 thread_local size_t extractions = 0;
 struct IntegerArrayInput {
     slot_t slot;
@@ -162,6 +186,15 @@ struct Value {
     const rt::Program *functionProgram = nullptr; // the program `function` is a graph of
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
 };
+template <class Visit> void forEachValueLeaf(const Value &value, Visit &&visit) {
+    if (value.type && ty::tree::isInternal(value.type)) {
+        for (const auto &field : value.fields)
+            forEachValueLeaf(field, visit);
+    } else {
+        visit(value);
+    }
+}
+
 struct Frame {
     rt::GCGraph *graph;
     std::unordered_map<rt::gc_node_ref_t, Value> values;
@@ -635,6 +668,23 @@ class Compiler {
         }
         return {.type = type, .tensor = append(std::move(node))};
     }
+    Value parameterPlaceholder(ty::Type *type) {
+        if (type && ty::tree::isInternal(type)) {
+            Value aggregate{.type = type};
+            const auto count = *ty::tree::arity(type);
+            aggregate.fields.reserve(count);
+            for (size_t i = 0; i < count; ++i)
+                aggregate.fields.push_back(parameterPlaceholder(ty::tree::childType(type, i)));
+            return aggregate;
+        }
+        if (!supportsStaticParameterLeaf(type))
+            throw UnsupportedComputation(
+                "type-only compilation requires a supported scalar or a static tensor shape",
+                {},
+                UnsupportedComputation::Reason::Shape);
+        return placeholder(type);
+    }
+
     size_t materialize(const Value &value, const char *what) {
         if (value.tensor != SIZE_MAX)
             return value.tensor;
@@ -1816,21 +1866,8 @@ static Program compileInputs(
             throw UnsupportedComputation(
                 "type-only compilation requires an extracted closure-free region");
         auto *signature = function->graph()->funcType();
-        for (size_t i = 0; i < signature->normTypesCount(); ++i) {
-            auto *type = signature->normTypeAt(i);
-            const auto facts = tensor::tensorFactsOf(type);
-            if (!facts.isStaticShape() ||
-                (facts.dtype != ty::TypeCode::Float32 && facts.dtype != ty::TypeCode::Int64 &&
-                 type->code() != ty::TypeCode::Float64 &&
-                 !(facts.dtype == ty::TypeCode::Bool && deviceArrayType(type))))
-                throw UnsupportedComputation(
-                    "type-only compilation requires a supported scalar or a static tensor shape",
-                    {},
-                    UnsupportedComputation::Reason::Shape);
-            const auto parameter = c.placeholder(type);
-            c.program.parameterInputs.push_back(parameter.tensor);
-            norm.push_back(parameter);
-        }
+        for (size_t i = 0; i < signature->normTypesCount(); ++i)
+            norm.push_back(c.parameterPlaceholder(signature->normTypeAt(i)));
     } else {
         for (const auto &a : arguments)
             norm.push_back(c.host(a.value, a.type, true));
@@ -1860,13 +1897,15 @@ static Program compileInputs(
         }
     };
     collect(collect, out);
-    if (!fromTypes) {
-        for (const auto &parameter : norm) {
+    for (const auto &parameter : norm) {
+        const auto start = c.program.parameterInputs.size();
+        forEachValueLeaf(parameter, [&](const Value &value) {
             const size_t node =
-                parameter.integerArrayInput ? parameter.integerArrayInput->node : parameter.tensor;
+                value.integerArrayInput ? value.integerArrayInput->node : value.tensor;
             if (node != SIZE_MAX)
                 c.program.parameterInputs.push_back(node);
-        }
+        });
+        c.program.parameterInputCounts.push_back(c.program.parameterInputs.size() - start);
     }
     generate(c.program, {}, fromTypes ? InputBindings::Deferred : InputBindings::Required);
     return std::move(c.program);
@@ -1881,24 +1920,38 @@ Program compileRegionTemplate(Function *function, rt::fact::FactStore &facts) {
 }
 void bindRegionArguments(
     Program &program, const std::vector<Argument> &arguments, rt::fact::FactStore &facts) {
-    if (arguments.size() != program.parameterInputs.size())
+    if (arguments.size() != program.parameterInputCounts.size())
         throw std::runtime_error("compiled region argument count changed");
     // Reuse the ordinary input snapshot implementation; no graph node, operator
     // instantiation, inference, scheduling or source generation is visited here. It asks no
     // type rule, so it takes no context: a compiler with no rule to ask says so rather than
     // answering from another context's.
     Compiler bindings(facts, nullptr, nullptr);
+    std::vector<size_t> sources;
+    sources.reserve(program.parameterInputs.size());
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto &argument = arguments[i];
+        const auto end       = sources.size() + program.parameterInputCounts[i];
         const auto value     = bindings.host(argument.value, argument.type, true);
-        if (value.tensor == SIZE_MAX && !value.integerArrayInput)
-            throw std::runtime_error("compiled region requires tensor or scalar input");
-        const size_t source = value.integerArrayInput ? bindings.tensorValue(value) : value.tensor;
-        auto input          = std::move(bindings.program.nodes.at(source));
+        forEachValueLeaf(value, [&](const Value &leaf) {
+            if (sources.size() == end)
+                throw std::runtime_error("compiled region argument leaf count changed");
+            if (leaf.tensor == SIZE_MAX && !leaf.integerArrayInput)
+                throw std::runtime_error("compiled region requires tensor or scalar input");
+            const size_t source = leaf.integerArrayInput ? bindings.tensorValue(leaf) : leaf.tensor;
+            const auto &input   = bindings.program.nodes.at(source);
+            const auto &target  = program.nodes.at(program.parameterInputs.at(sources.size()));
+            if (input.shape != target.shape || input.dtype != target.dtype)
+                throw std::runtime_error("compiled region input shape or dtype changed");
+            sources.push_back(source);
+        });
+        if (sources.size() != end)
+            throw std::runtime_error("compiled region argument leaf count changed");
+    }
+    for (size_t i = 0; i < sources.size(); ++i) {
+        auto &input        = bindings.program.nodes.at(sources[i]);
         auto &target = program.nodes.at(program.parameterInputs[i]);
-        if (input.shape != target.shape || input.dtype != target.dtype)
-            throw std::runtime_error("compiled region input shape or dtype changed");
-        target.data       = std::move(input.data);
+        target.data        = std::move(input.data);
         target.integerData = std::move(input.integerData);
         target.boolData    = std::move(input.boolData);
         target.scalarBits = input.scalarBits;

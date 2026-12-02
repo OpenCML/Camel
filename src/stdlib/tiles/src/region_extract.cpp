@@ -13,6 +13,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/attrs.h"
+#include "src/stdlib/transforms/node_operator.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
@@ -220,7 +221,8 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         // The enclosing call takes the segment's place in the outer block. Waits between
         // members still order their computations, including which fault is observed first.
         require(
-            node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty(),
+            node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty() ||
+                transforms::memberReadOf(source, ref).has_value(),
             "context arguments in region");
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))

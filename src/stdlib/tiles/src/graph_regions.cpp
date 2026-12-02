@@ -7,7 +7,9 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/tree.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/graph.h"
@@ -354,7 +356,81 @@ SegmentAnalysis analyzeRegions(
             changed = true;
         }
     } while (changed);
+    // Pull only fixed projections feeding a device consumer in the same control region.
+    // Check the full input type so a string, empty record, or dynamic tensor in a sibling field
+    // keeps the existing host projection and scalar/tensor boundary.
+    std::vector<bool> inputProjections(nodes.size());
+    if (scopes != nullptr) {
+        std::vector<std::optional<rt::gc_node_ref_t>> readFrom(nodes.size());
+        std::vector<size_t> consumers;
+        for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
+            if (!scopes->covers(graph, id) || insideLoop[id])
+                continue;
+            if (nodes[id].eligible)
+                consumers.push_back(id);
+            if (transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Accs ||
+                !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
+                !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
+                continue;
+            const auto access = transforms::memberReadOf(graph, id);
+            if (!access)
+                continue;
+            auto *source = graph.node(access->value)->dataType();
+            if (source == nullptr || !ty::tree::isInternal(source))
+                continue;
+            size_t index = access->place;
+            if (access->kind == rt::GCAccsKind::StructKey &&
+                source->code() == ty::TypeCode::Struct) {
+                const auto field = static_cast<ty::StructType *>(source)->findField(access->key);
+                if (!field)
+                    continue;
+                index = *field;
+            } else if (
+                access->kind != rt::GCAccsKind::TupleIndex ||
+                source->code() != ty::TypeCode::Tuple) {
+                continue;
+            }
+            if (index < *ty::tree::arity(source) &&
+                ty::tree::childType(source, index) == graph.node(id)->dataType())
+                readFrom[id] = access->value;
+        }
+        while (!consumers.empty()) {
+            const auto user = consumers.back();
+            consumers.pop_back();
+            for (auto input : nodes[user].inputs) {
+                if (nodes[input].eligible || !readFrom[input] ||
+                    nodes[input].control != nodes[user].control)
+                    continue;
+                auto root = *readFrom[input];
+                while (readFrom[root])
+                    root = *readFrom[root];
+                if (!supportsStaticParameter(graph.node(root)->dataType()))
+                    continue;
+                nodes[input].eligible   = true;
+                inputProjections[input] = true;
+                consumers.push_back(input);
+            }
+        }
+    }
     auto regions = partitionRegions(nodes);
+    bool repartition = false;
+    for (const auto &region : regions) {
+        // If an intervening dependency prevents the merger, leave the projection on the host.
+        if (!std::all_of(region.members.begin(), region.members.end(), [&](size_t id) {
+                return inputProjections[id];
+            }))
+            continue;
+        for (auto id : region.members) {
+            nodes[id].eligible   = false;
+            inputProjections[id] = false;
+        }
+        repartition = true;
+    }
+    if (repartition)
+        regions = partitionRegions(nodes);
+    for (size_t id = 0; id < nodes.size(); ++id)
+        if (inputProjections[id])
+            reasons[id].clear();
     // The boundary answer comes from the residency conclusion, not from the partition: the
     // partition says which nodes form a segment, and the conclusion says what crosses its boundary
     // (`tiles/internal/residency.h`).
