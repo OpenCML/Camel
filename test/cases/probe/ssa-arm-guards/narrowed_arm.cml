@@ -1,0 +1,35 @@
+func f(a: int?, c: bool) => int? {
+    var x: int? = a
+    if (x ?? 0) > 100 then {
+        x = 7
+    }
+    if c then {
+        x = null
+    } else {
+        x = 3
+    }
+    x
+}
+func g(c: bool) => (int, int[])  {
+    var p = (1, [1])
+    if c then {
+        p = (2, [1, 2])
+    }
+    p
+}
+func h(c: bool) => int! {
+    var r: int! = 1
+    if c then {
+        r = error("e", "boom")
+    }
+    r
+}
+func main() sync {
+    println(f(1, true) ?? -1)
+    println(f(1, false) ?? -1)
+    println(f(null, false) ?? -1)
+    println(g(true))
+    println(g(false))
+    println(h(false) !! -1)
+    println(h(true) !! -1)
+}

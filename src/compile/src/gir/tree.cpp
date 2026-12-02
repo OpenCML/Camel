@@ -48,12 +48,12 @@ node_handle_t Builder::expandTreeCall(
         Type *type = valueTypeOf(nodeTypeOf(parent));
         auto out   = type->code() == TypeCode::Struct
                          ? memberReadNodeOf(
-                               valueOf(parent),
+                               parent,
                                fieldType(type, index),
                                fieldName(type, index),
                                origin)
                          : memberReadNodeOf(
-                               valueOf(parent),
+                               parent,
                                fieldType(type, index),
                                static_cast<uint32_t>(index),
                                origin);
@@ -73,7 +73,7 @@ node_handle_t Builder::expandTreeCall(
         std::vector<node_handle_t> parts;
         parts.reserve(values.size());
         for (auto value : values) {
-            parts.push_back(valueOf(value));
+            parts.push_back(value);
         }
         auto out = fillNodeOf(base, type, parts);
         registerNodeOrigin(context_, out, origin, "gir.tree.fill");
@@ -92,7 +92,7 @@ node_handle_t Builder::expandTreeCall(
             self(self, fieldType(shape, i), access(value, i));
         }
     };
-    walk(walk, valueTypeOf(nodeTypeOf(norm.front().node)), valueOf(norm.front().node));
+    walk(walk, valueTypeOf(nodeTypeOf(norm.front().node)), norm.front().node);
     return pack(leaves);
 }
 } // namespace camel::compile::gir

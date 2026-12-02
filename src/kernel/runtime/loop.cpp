@@ -497,7 +497,8 @@ void validateRuntimeLoopInterface(
     }
 }
 
-size_t fallBackToCopyingAppend(GraphDraft &body, uint32_t region) {
+size_t fallBackToCopyingUpdates(GraphDraft &body, uint32_t region) {
+    const auto &table = camel::core::OperatorTable::instance();
     size_t retargeted = 0;
     for (size_t id = 0; id < body.nodeSlotCount(); ++id) {
         const auto ref     = static_cast<gc_node_ref_t>(id);
@@ -512,18 +513,15 @@ size_t fallBackToCopyingAppend(GraphDraft &body, uint32_t region) {
         if (payload.size() < sizeof(GCOperBody)) {
             continue;
         }
-        // The operator whose append is rewritten: its id is well known to the table
-        // (`oper::AppendOwned`), so the node is recognised by the id it holds. The rewrite below
-        // still names the plain form by URI -- `retargetOperNode` takes no id.
-        if (reinterpret_cast<const GCOperBody *>(payload.data())->oper !=
-            camel::core::oper::AppendOwned) {
-            continue;
+        // The form a loop owns its state with is the in-place form of a plain operator, and the table
+        // names the plain form (`plainForm`). The rewrite names it by URI -- `retargetOperNode` takes
+        // no id. The group this loop was built against is not in hand here, so this write does not
+        // re-select: what it writes is the record the loop lowering decided on.
+        const auto oper = reinterpret_cast<const GCOperBody *>(payload.data())->oper;
+        if (const auto plain = table.plainForm(table.uri(oper)); plain.has_value()) {
+            body.retargetOperNode(ref, *plain);
+            ++retargeted;
         }
-        // The record is written by name: the array-append group this loop was built against is not
-        // in hand here (only its operator name is), so this write does not re-select -- what it
-        // writes is the record the loop lowering decided on, not a fresh answer from a group.
-        body.retargetOperNode(ref, ":struct/append_arr");
-        ++retargeted;
     }
     return retargeted;
 }

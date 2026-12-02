@@ -148,6 +148,9 @@ class SsaEnv {
     /// The value a declaration stands for now: the binding of its name in the region that declared
     /// it. One place, and the one every read of the name already takes.
     node_handle_t valueOf(const Entry *entry) const;
+    /// How many declarations stand for `node` now: a value that has one holder is one no other
+    /// name can observe.
+    size_t holdersOf(node_handle_t node) const;
     /// Whether `node` is the port of a loop head that carries a declaration as a value.
     bool isPort(node_handle_t node) const { return ports_.contains(node); }
     /// The port a loop head carries `name` with, from `region` outwards; null when no head does.

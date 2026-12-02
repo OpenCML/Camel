@@ -560,6 +560,9 @@ Rules buildRules() {
         },
         false,
     };
+    // The in-place form (OperatorTable::setInPlaceForm) is the same change: an array here is a
+    // value, so the form that may reuse its array has nothing to do in C++ but the store.
+    r[":op/set_index_in_place"] = r[":op/set_index"];
     // The field a store writes is an index, so the record's C++ member name is the type's: the
     // member pointer the runtime takes is that field's (camel/standalone/record.h).
     r[":op/set_field"] = {

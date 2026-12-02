@@ -262,6 +262,16 @@ std::optional<SsaEnv::BranchCarry> SsaEnv::branchCarry(
     return carry;
 }
 
+size_t SsaEnv::holdersOf(node_handle_t node) const {
+    size_t holders = 0;
+    for (const auto &[key, entry] : decls_) {
+        if (valueOf(entry) == node) {
+            ++holders;
+        }
+    }
+    return holders;
+}
+
 void SsaEnv::noteWrite(node_handle_t value, camel::source::origin_id_t origin) {
     writes_[value] = origin;
 }

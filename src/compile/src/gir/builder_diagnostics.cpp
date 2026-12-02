@@ -47,113 +47,6 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
-std::set<node_handle_t> Builder::capturedWritesOf(DraftGraphBuilder *root) const {
-    const auto isOpen = [&](DraftGraphBuilder *graph) {
-        auto state = bodyStates_.find(graph);
-        return state != bodyStates_.end() && state->second == BodyState::Open;
-    };
-    const auto summaryOf = [&](DraftGraphBuilder *graph) -> const CaptureSummary * {
-        auto summary = captures_.find(graph);
-        return summary == captures_.end() ? nullptr : &summary->second;
-    };
-    // A graph writes only variables it captured, and a write reaches `root` only through
-    // graphs that all captured the variable: only the callees that captured one of root's
-    // variables matter. (With all modules on one root, the calls reach across the whole
-    // program; walking every callee made this quadratic in the length of a call chain.)
-    const auto *rootSummary = summaryOf(root);
-    if (rootSummary == nullptr || rootSummary->variables.empty()) {
-        return {};
-    }
-    const std::unordered_set<node_handle_t> rootVariables(
-        rootSummary->variables.begin(),
-        rootSummary->variables.end());
-    const auto sharesVariable = [&](const CaptureSummary &summary) {
-        return std::ranges::any_of(summary.variables, [&](node_handle_t variable) {
-            return rootVariables.contains(variable);
-        });
-    };
-    // The graphs reachable through direct calls and arms. An open body is not looked into:
-    // what it will write is not known yet, so all it captured stands for it.
-    std::vector<DraftGraphBuilder *> reached{root};
-    std::unordered_set<DraftGraphBuilder *> seen{root};
-    std::unordered_map<DraftGraphBuilder *, std::set<node_handle_t>> writes;
-    for (size_t i = 0; i < reached.size(); ++i) {
-        DraftGraphBuilder *graph = reached[i];
-        const auto *summary      = summaryOf(graph);
-        if (isOpen(graph)) {
-            writes[graph].insert(summary->variables.begin(), summary->variables.end());
-            continue;
-        }
-        writes[graph] = summary->written;
-        for (DraftGraphBuilder *callee : summary->callees) {
-            const auto *calleeSummary = summaryOf(callee);
-            if (calleeSummary != nullptr && sharesVariable(*calleeSummary) &&
-                seen.insert(callee).second) {
-                reached.push_back(callee);
-            }
-        }
-    }
-    // Least fixpoint of: a graph writes what its callees write, as far as it captured the
-    // variable itself (a callee's write of the graph's own local variable stops there). A
-    // recursive call adds nothing to the function's own set, so recursion needs no special
-    // case here.
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (DraftGraphBuilder *graph : reached) {
-            const auto *summary = summaryOf(graph);
-            if (isOpen(graph)) {
-                continue;
-            }
-            auto &own = writes[graph];
-            for (DraftGraphBuilder *callee : summary->callees) {
-                auto calleeWrites = writes.find(callee);
-                if (calleeWrites == writes.end()) {
-                    continue; // not reached: it captured none of root's variables
-                }
-                for (node_handle_t variable : calleeWrites->second) {
-                    if (std::ranges::find(summary->variables, variable) !=
-                            summary->variables.end() &&
-                        own.insert(variable).second) {
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
-    return writes[root];
-}
-
-std::vector<Builder::CapturedUse> Builder::capturedUsesOf(const compile_graph_ptr_t &callee) {
-    auto &callees = captures_[currGraph_.get()].callees;
-    if (std::ranges::find(callees, callee.get()) == callees.end()) {
-        callees.push_back(callee.get());
-    }
-    if (ArmBuild *arm = activeArm()) {
-        arm->callees.push_back(callee.get());
-    }
-    auto summary = captures_.find(callee.get());
-    if (summary == captures_.end() || summary->second.variables.empty()) {
-        return {};
-    }
-    // Capturing into the current graph may add to its summary: copies.
-    const std::vector<node_handle_t> variables = summary->second.variables;
-    const std::set<node_handle_t> written      = capturedWritesOf(callee.get());
-    std::vector<CapturedUse> uses;
-    for (node_handle_t origin : variables) {
-        // The callee's variable, as the current graph sees it (see captureInto) -- but only when
-        // this graph is where that variable lives or lives inside it. A callee reached through a
-        // value was made somewhere else, and the cells of its captures travel inside that value:
-        // they are not this graph's to name, and naming them here is what a capture it cannot
-        // make is. A callee of an enclosing graph is unaffected, which is every direct call.
-        if (!enclosesOrigin(origin)) {
-            continue;
-        }
-        node_handle_t variable = captureInto(currGraph_, origin, captureNameOf(origin, ""));
-        uses.push_back({variable, origin, written.contains(origin)});
-    }
-    return uses;
-}
-
 bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
     // What a call touches is in the resources of the value's type, not in a flag on it: `sync` is
     // a property of a body block, not of a type (design principles 3.3, effects plan 5). A clause
@@ -2329,7 +2222,7 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     // A name built as a value is assignable just as the cell was, so the advice to
     // write the result to it still holds: the same reading, with the name standing for its value.
     if (target != nullptr &&
-        (isVariable(target) || capturePortOfAVariable(target) || nameIsSsa(call->at(1)->name()))) {
+        nameIsSsa(call->at(1)->name())) {
         const std::string variable = call->at(1)->name();
         fix = text.empty() ? std::format(
                                  "; to change the variable '{0}', bind it to the result: "

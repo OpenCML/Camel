@@ -1223,7 +1223,7 @@ Builder::answerValueGraphOf(Type *answerType, slot_t answer, const GCT::node_ptr
 node_handle_t Builder::attemptFunctionValue(const Argument &f, const GCT::node_ptr_t &origin) {
     // The argument is what the call would pass: a variable is read here, once, and the value
     // read is what the function captures.
-    node_handle_t fValue = valueOf(f.node);
+    node_handle_t fValue = f.node;
     Type *fType          = valueTypeOf(nodeTypeOf(fValue));
     GUARD(
         fType != nullptr && fType->code() == TypeCode::Function,

@@ -13,7 +13,6 @@
 #include <unordered_set>
 
 #include "camel/core/context/context.h"
-#include "camel/core/type/composite/func.h"
 #include "camel/core/type/resolver.h"
 
 #include "camel/core/global_config.h"
@@ -278,9 +277,6 @@ Context::Context(const EntryConfig &entryConf, const DiagsConfig &diagConf)
     : entryConfig_(entryConf), diagConfig_(diagConf),
       resolver_(entryConf.entryDir, entryConf.searchPaths) {
     gLiveContexts.fetch_add(1, std::memory_order_acq_rel);
-    // The lowering of a `var` is the process's: a function with `var` parameters returns their
-    // final values beside its result when every `var` is a value.
-    camel::core::type::FunctionType::setVarWritesReturned(entryConf.ssaLowering);
 }
 
 size_t Context::threadLimit() const {

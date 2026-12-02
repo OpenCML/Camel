@@ -367,7 +367,7 @@ node_handle_t Builder::convertStructValue(
         Type *sourceFieldType = source->typeAt(from);
         Type *targetFieldType = target->typeAt(i);
         node_handle_t access = memberReadNodeOf(
-            valueOf(value), sourceFieldType, std::string(source->fieldName(from)));
+            value, sourceFieldType, std::string(source->fieldName(from)));
         node_handle_t field = access;
         if (targetFieldType != nullptr && sourceFieldType != nullptr &&
             !targetFieldType->equals(sourceFieldType)) {
@@ -409,7 +409,7 @@ node_handle_t Builder::convertStructValue(
                 return nullptr;
             }
         }
-        fields.push_back(valueOf(field));
+        fields.push_back(field);
     }
     node_handle_t out = fillNodeOf(base, target, fields);
     registerNodeOrigin(context_, out, origin, "gir.cast.struct");
@@ -586,7 +586,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         // principles 5.2).
         if (target->code() == TypeCode::Struct && !target->equals(source) &&
             target->castSafetyFrom(source) == CastSafety::Safe) {
-            return castNodeTo(valueOf(node), target, origin);
+            return castNodeTo(node, target, origin);
         }
         // The value's type goes from `T` to `T[..]` here, and that is where the run's
         // representation is made: the slot holds the rank-zero array that *is* the element (design
@@ -595,7 +595,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         // every position that gives a value its type comes through here, and a call argument, which
         // does not, asks the same question before it enters (builder_operators.cpp).
         if (isRankZeroEdge(target, source)) {
-            return castNodeTo(valueOf(node), target, origin);
+            return castNodeTo(node, target, origin);
         }
         return node;
     }
@@ -662,7 +662,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
     // rules above, not a general entrance: `entersImplicitly` is unchanged.
     if (TupleType *fallible = asFallible(target);
         fallible != nullptr && source->equals(errorType())) {
-        const std::string name = bindTemporary(valueOf(node));
+        const std::string name = bindTemporary(node);
         node_handle_t failed   = applyTagOperator(camel::core::oper::TagThrow, name, origin);
         return nodeTypeOf(failed)->equals(fallible) ? failed : castNodeTo(failed, fallible, origin);
     }
@@ -674,11 +674,11 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         // element with the array's own words. `T[]` and `T[3, ..]` are not this edge -- they state
         // dimensions the element has not -- and they stay refused, as the table refuses them.
         if (isRankZeroEdge(target, source)) {
-            return refineExtentNodeOf(valueOf(node), target, origin);
+            return refineExtentNodeOf(node, target, origin);
         }
         return nullptr;
     }
-    node = valueOf(node); // what a variable holds, not the variable
+    node = node; // what a variable holds, not the variable
     if (TupleType *tagged = asTagged(target)) {
         // `null` is the null slot of every `T?`; any other value enters the payload first.
         if (tagged->isNullable() && source->code() == TypeCode::Void) {

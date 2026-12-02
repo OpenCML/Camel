@@ -798,7 +798,7 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
     // value), so the state declares one slot per local of the type `void` and the graph builder
     // fills in the types where the typed declarations are met; a slot starts as `null`, and the
     // local is read out of it where it is read (var_results.h's sibling, `generator slots`).
-    const bool ssaSlots = context_ != nullptr && context_->ssaLowering();
+    const bool ssaSlots = true;
     const auto inState  = [&](const CellDecl &cell) {
         return ssaSlots || cell.slotType != nullptr;
     };

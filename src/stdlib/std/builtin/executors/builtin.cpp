@@ -916,8 +916,10 @@ void registerBuiltinOperatorTraits() {
     // The in-place append (Builder::inPlaceRebindingOf): the array :var/take handed it is
     // appended to and returned; it changes nothing outside the program's own variables.
     registry.set(":struct/append_arr_in_place", {.stateOnly = true});
-    registry.setInPlaceForm(":struct/append_arr", ":struct/append_arr_in_place");
-    registry.declareReusesOperand(":struct/append_arr_in_place");
+    // The in-place form of `append` is the loop-state append: it appends inside storage the loop
+    // holds alone and copies when the array has another holder (`__append_owned_arr__`).
+    registry.setInPlaceForm(":struct/append_arr", ":struct/append_arr_owned");
+    registry.declareReusesOperand(":struct/append_arr_owned");
     // What a program writes for the loop-state append (Builder::markLoopStateInPlace):
     // `xs->append<v>`, the same name the plain and in-place forms answer, because that is the call
     // the program wrote and the form is what the compiler made of it. This one had neither a call

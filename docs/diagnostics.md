@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
+343 diagnostics: 321 errors, 22 warnings. 15 carry a machine-applicable edit, 328 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -289,7 +289,6 @@ prints one entry.
 | `0x0300021C` | [SemanticDiag::ReadonlyWriteModifier](#readonlywritemodifier) | Error | no |
 | `0x0300021D` | [SemanticDiag::ObservedReadonlyResource](#observedreadonlyresource) | Error | no |
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
-| `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
@@ -9431,47 +9430,6 @@ func main() => int sync {
     let xs: float[3] = [1.0, 2.0, 3.0]
     let y = xs[[1], 0]
     return 0
-}
-```
-
-### LoweringNotImplemented
-
-`0x0300021F` · Error · `SemanticDiag::LoweringNotImplemented`
-
-**Fix**
-
-None: choice: which lowering to run is the writer's decision
-
-**Message**
-
-```text
---lowering ssa does not handle {0} yet: {1}.
-```
-
-**Help**
-
-```text
-A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
-```
-
-**Example** (`test/cases/compile/ssa_lowering/generator_failure_local.cml`, run as `camel --lowering ssa test/cases/compile/ssa_lowering/generator_failure_local.cml std::nvm`)
-
-```camel
-func fails() => int! {
-    return error('f1', 'broke')
-}
-
-func g() => string.. sync {
-    let r = fails()
-    yield 'before'
-    yield 'after'
-}
-
-func main() sync {
-    loop n = 0 for s in g() do sync {
-        println(s)
-        n + 1
-    }
 }
 ```
 

@@ -4,7 +4,7 @@ tier = "fast"
 name = "ip.ssa_arm_hands_out_the_value_it_carries"
 kind = "behavior"
 case = "../../../cases/probe/inplace_append/arm_last_use.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["[0, 2]"]
 
@@ -12,6 +12,6 @@ expect_stdout_contains = ["[0, 2]"]
 name = "ip.legal_shape_ssa"
 kind = "behavior"
 case = "../../../cases/probe/inplace_append/flat_append.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["[1]"]

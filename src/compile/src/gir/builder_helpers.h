@@ -602,8 +602,7 @@ inline void setNodeStaticHold(node_handle_t node, bool enabled) {
 
 inline compile_graph_ptr_t createCompileGraph(
     runtime::GraphId id, FunctionType *funcType, const compile_graph_ptr_t &outer,
-    std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {},
-    bool varCells = true) {
+    std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {}) {
     // The graph's identity is taken by the transaction it is built in: this is the one place a
     // compile graph comes into being, and it comes into being inside a transaction.
     auto graph = std::make_shared<DraftGraphBuilder>(
@@ -636,10 +635,9 @@ inline compile_graph_ptr_t createCompileGraph(
             const std::string portName = i < funcType->argNamesCount()
                                              ? std::string(funcType->argNameAt(i))
                                              : std::format("__w{}", i);
-            const bool isVar           = funcType->withIsVarAt(i);
             Type *type                 = funcType->withTypeAt(i);
             const node_handle_t port = graph->addPortNode(
-                isVar && varCells ? TupleType::cell(type) : type,
+                type,
                 portName,
                 true);
             stampPortOrigin(port, i);
@@ -649,10 +647,9 @@ inline compile_graph_ptr_t createCompileGraph(
             const std::string portName = argIndex < funcType->argNamesCount()
                                              ? std::string(funcType->argNameAt(argIndex))
                                              : std::format("__n{}", i);
-            const bool isVar           = funcType->normIsVarAt(i);
             Type *type                 = funcType->normTypeAt(i);
             const node_handle_t port = graph->addPortNode(
-                isVar && varCells ? TupleType::cell(type) : type,
+                type,
                 portName,
                 false);
             stampPortOrigin(port, argIndex);

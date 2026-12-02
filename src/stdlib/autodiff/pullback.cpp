@@ -5130,7 +5130,7 @@ LoopBodyPlan Engine::buildLoopBody(
     // the same final array in every entry. The loop needs the tape, so its body copies instead:
     // a fallback, not a refusal — the program is legal either way, and the value and the
     // gradients do not change (test/cases/modules/autodiff/loop_grad_in_place.cml).
-    rt::fallBackToCopyingAppend(draft, bodyRegion);
+    rt::fallBackToCopyingUpdates(draft, bodyRegion);
     // The calls and the nested loops of the body are differentiated in place, in the body
     // region.
     const GraphScope scope{.role = GraphRole::LoopBody};

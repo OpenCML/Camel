@@ -2679,8 +2679,8 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
         const auto graphId     = context_->graphIds().allocate();
         graph = tmpl->name.empty()
-                    ? createCompileGraph(graphId, funcType, currGraph_, "", {}, varCells())
-                    : createCompileGraph(graphId, funcType, currGraph_, instanceName, {}, varCells());
+                    ? createCompileGraph(graphId, funcType, currGraph_)
+                    : createCompileGraph(graphId, funcType, currGraph_, instanceName);
         if (const auto declaring = units_.find(tmpl->module.get());
             declaring != units_.end() && !tmpl->name.empty()) {
             // Shown with the module that declares it (design principles 10.2).
@@ -2806,9 +2806,7 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         context_->graphIds().allocate(),
         scratchSignature,
         nullptr,
-        "__typeof__",
-        {},
-        varCells());
+        "__typeof__");
     scratch->setOuterGraph(currGraph_);
     std::erase_if(unit_->builtBodies, [&](const compile_graph_ptr_t &known) {
         return known.get() == scratch.get();
@@ -2880,16 +2878,6 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         savedDiags,
         scratch.get()};
 
-    std::vector<node_handle_t> signatureVariables;
-    struct VariableRestore {
-        Builder &self;
-        std::vector<node_handle_t> &nodes;
-        ~VariableRestore() {
-            for (const node_handle_t node : nodes) {
-                self.variables_.erase(node);
-            }
-        }
-    } variableRestore{*this, signatureVariables};
 
     diags_ = sink;
     enterGraphScope(scratch, "__typeof__");
@@ -2898,19 +2886,11 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         for (size_t i = 0; i < withPorts.size(); ++i) {
             const node_handle_t port = scratch->view().ref(withPorts[i]);
             insertNode(scratch->nodePortName(port), port);
-            if (varCells() && scratchSignature->withIsVarAt(i)) {
-                variables_.insert(port);
-                signatureVariables.push_back(port);
-            }
         }
         const auto normPorts = scratch->view().normPorts();
         for (size_t i = 0; i < normPorts.size(); ++i) {
             const node_handle_t port = scratch->view().ref(normPorts[i]);
             insertNode(scratch->nodePortName(port), port);
-            if (varCells() && scratchSignature->normIsVarAt(i)) {
-                variables_.insert(port);
-                signatureVariables.push_back(port);
-            }
         }
     }
     lastSyncedNode_ = {};

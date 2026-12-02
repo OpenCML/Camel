@@ -12,7 +12,6 @@
 #include "camel/utils/log.h"
 
 #include <algorithm>
-#include <atomic>
 #include <limits>
 #include <new>
 #include <type_traits>
@@ -362,17 +361,8 @@ Type *FunctionType::exitType() const {
     return exitType_ ? exitType_ : Type::Void();
 }
 
-namespace {
-std::atomic<bool> varWritesReturned{false};
-} // namespace
-
-void FunctionType::setVarWritesReturned(bool on) { varWritesReturned.store(on); }
-
 Type *FunctionType::loweredExitType() const {
     Type *declared = exitType();
-    if (!varWritesReturned.load()) {
-        return declared;
-    }
     std::vector<Type *> parts;
     if (declared->code() != TypeCode::Void) {
         parts.push_back(declared);
@@ -392,6 +382,35 @@ Type *FunctionType::loweredExitType() const {
         return declared;
     }
     return TupleType::create(parts);
+}
+
+size_t FunctionType::varParamCount() const {
+    size_t count = 0;
+    for (size_t i = 0; i < withCount_ + normCount_; ++i) {
+        if (varMarks()[i] != 0) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+Type *FunctionType::declaredResultOf(Type *lowered) const {
+    const size_t vars = varParamCount();
+    if (vars == 0 || lowered == nullptr) {
+        return lowered;
+    }
+    Type *declared = exitType();
+    if (declared->code() == TypeCode::Void) {
+        return declared;
+    }
+    if (lowered->code() != TypeCode::Tuple) {
+        return nullptr;
+    }
+    const auto *pack = static_cast<const TupleType *>(lowered);
+    if (pack->size() != vars + 1) {
+        return nullptr;
+    }
+    return pack->typeAt(0);
 }
 
 std::string_view FunctionType::argNameAt(size_t idx) const {

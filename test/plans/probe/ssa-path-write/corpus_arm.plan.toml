@@ -11,11 +11,11 @@
 
 [[tests]]
 name = "probe.corpus_arm.mandelbrot_rows"
-desc = "The parallel benchmark the shape table lists under `branch arm`: on the SSA lowering its branch now carries instead of being refused, so the reading is that it compiles and the graph is dropped without being run."
+desc = "The parallel benchmark the shape table lists under `branch arm`: its branch carries, so the reading is that it compiles and the graph is dropped without being run."
 kind = "positive"
 tier = "fast"
 case = "../../../../benchmarks/parallel/cases/mandelbrot_rows.cml"
-args = ["--lowering", "ssa", "${case}", "std::nop"]
+args = ["${case}", "std::nop"]
 expect_exit = 0
 
 [[tests]]
@@ -24,5 +24,5 @@ desc = "The fannkuch model the shape table lists under `branch arm`: `perm` is h
 kind = "positive"
 tier = "fast"
 case = "../../../../benchmarks/rq1/fannkuch-redux/model.cml"
-args = ["--lowering", "ssa", "${case}", "std::nop"]
+args = ["${case}", "std::nop"]
 expect_exit = 0

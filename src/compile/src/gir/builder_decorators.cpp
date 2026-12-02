@@ -394,7 +394,7 @@ node_handle_t Builder::lowerDecoratedGraphValue(
     }
     node_handle_t decoratorFactoryValue = createFuncDataNode(decoratedGraph, true, false);
     node_handle_t decoratorInvoke =
-        addCallSite(currGraph_, decoratedGraph->funcType()->exitType());
+        addCallSite(currGraph_, decoratedGraph->funcType()->loweredExitType());
     linkNodes(LinkType::With, decoratorFactoryValue, decoratorInvoke);
     return decoratorInvoke;
 }

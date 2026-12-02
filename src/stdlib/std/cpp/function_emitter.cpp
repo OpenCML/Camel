@@ -2274,11 +2274,13 @@ bool FunctionEmitter::lowerVariable(
         frame.values[ref]    = CppValue{cell.text, false, cell.cell};
         return true;
     }
-    if (uri == ":struct/append_arr_in_place") {
-        return lowerAppendInPlace(frame, ref, out);
+    // An in-place form of an update that stands in a variable's own assignment is lowered with it
+    // (below); one that stands alone, on a value, is the operator's own rule.
+    if (uri == ":struct/append_arr_in_place" && lowerAppendInPlace(frame, ref, out)) {
+        return true;
     }
-    if (uri == ":op/set_index_in_place") {
-        return lowerSetIndexInPlace(frame, ref, out);
+    if (uri == ":op/set_index_in_place" && lowerSetIndexInPlace(frame, ref, out)) {
+        return true;
     }
     if (uri == ":op/assn_owned") {
         // `xs = xs->append<v>` (the in-place form of `append`) is written
