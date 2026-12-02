@@ -2051,6 +2051,36 @@ std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
     }
 }
 
+/// Holds the region for exactly the scope that needs it, and leaves it again however the scope
+/// ends: a round's join reads the node's value out of the frame slot and appends to it, and a
+/// collection on another worker may move that value between the two while this thread sits
+/// outside every region -- which is what tells the stop-the-world handshake (`TaskflowGcGate`)
+/// that this thread needs no wait. The region is the caller's own object on purpose: the round's
+/// safepoint leaves and re-enters that same object, and a second one would count this thread as
+/// active twice and keep the collector out of the rounds. A thread that was already inside a
+/// region is left exactly as it was found, so the pair is balanced even where an outer scope
+/// holds one.
+class RegionHeld {
+  public:
+    explicit RegionHeld(TaskflowGcRegion &region)
+        : region_(region), entering_(region.thread().depth == 0) {
+        if (entering_) {
+            region_.enter();
+        }
+    }
+    ~RegionHeld() {
+        if (entering_) {
+            region_.leave();
+        }
+    }
+    RegionHeld(const RegionHeld &)            = delete;
+    RegionHeld &operator=(const RegionHeld &) = delete;
+
+  private:
+    TaskflowGcRegion &region_;
+    const bool entering_;
+};
+
 } // namespace
 
 void TaskflowExecSchedPass::runLinearBody(
@@ -2340,18 +2370,25 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // it, and this copy looks redundant beside them and is not. A block that starts
             // without it starts with nothing to fill; with this line gone the run does not fail
             // at the fan-out, it fails later in the rounds, on the value this slot should hold.
-            if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-                child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
-            }
-            if (keep) {
-                auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
-                child->set(
-                    loop.stateSlot,
-                    ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
-            }
-            child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
             TaskflowGcRegion taskRegion;
             InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            // The block's own value is made and stored with the region held: the stop-the-world
+            // handshake may run between the array being made and its slot being set, and the array
+            // is young, so a collection in that window reaches it through no root and leaves a
+            // moved pointer in the slot.
+            {
+                const RegionHeld setupHeld(taskRegion);
+                if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
+                    child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
+                }
+                if (keep) {
+                    auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+                    child->set(
+                        loop.stateSlot,
+                        ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
+                }
+                child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
+            }
             taskRegion.enter();
             // The condition's ports name the first round of this block; the rounds after it are
             // bound by the `loopEnd` that ended the round before (the same call the linear run
@@ -2376,12 +2413,25 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 if (!skipped) {
                     runNodesInRange(plan, child, taskRegion, loop.condEnd, loop.position);
                 }
-                const bool more =
-                    camel::execute::loopEnd(*child, loop, camel::execute::loopRoundSafepoint([&] {
-                        taskRegion.leave();
-                        taskRegion.poll("taskflow each round");
-                        taskRegion.enter();
-                    }));
+                // The join of the round runs with the region held: `loopEnd` writes the round's
+                // result into the node's value, and `joinEachRound` appends it to an array it reads
+                // out of the frame slot -- a collection on another worker may move that array
+                // between the two while this thread is outside every region, which a `--gc-check
+                // poison` run reports as a pointer used after the object moved. The round's own
+                // safepoint (the lambda) still leaves this region and re-enters it, so the
+                // collector still starts between two rounds.
+                bool more = false;
+                {
+                    const RegionHeld held(taskRegion);
+                    more = camel::execute::loopEnd(
+                        *child,
+                        loop,
+                        camel::execute::loopRoundSafepoint([&] {
+                            taskRegion.leave();
+                            taskRegion.poll("taskflow each round");
+                            taskRegion.enter();
+                        }));
+                }
                 if (!more) {
                     if (oneRound) {
                         const slot_t value = child->get<slot_t>(loop.stateSlot);
