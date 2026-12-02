@@ -429,6 +429,17 @@ class OperatorTable {
         return declared && declared->elementCalls ? &*declared->elementCalls : nullptr;
     }
 
+    /// The operator's kernel may run outside the caller's GC region
+    /// (`sem::OperatorSemantics::outsideRegionKernel`): it is one long native computation that
+    /// reads and writes only block-backed pure data and allocates nothing, so a scheduler that
+    /// holds the thread inside a region may let it out (mm/native_kernel.h). Lock-free. False
+    /// when nobody declared it, and false for a record that only carries effect facts: a fact
+    /// nobody stated keeps the call inside the region, as it was before this fact existed.
+    bool outsideRegionKernel(OperId id) const {
+        const sem::OperatorSemantics *facts = semantics(id);
+        return facts != nullptr && facts->outsideRegionKernel;
+    }
+
     /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_add_i`, ...): `=` or a compound
     /// assignment, storing its second operand (or the result of the operation) into the
     /// variable cell that is its first. Lock-free.
@@ -878,6 +889,18 @@ class OperatorTable {
     /// declareSemantics checks (check 6); the definition itself is compiled and checked when it
     /// is first asked for (camel/runtime/definitions.h).
     void declareDefinition(std::string_view uri, sem::Definition definition);
+
+    /// Declares that the kernel of the operator `uri` may run outside the caller's GC region
+    /// (`sem::OperatorSemantics::outsideRegionKernel`): one long native computation over
+    /// block-backed pure data that allocates nothing. Its semantics record gets the fact, as
+    /// declareResources gives resources (a record of its own, or the existing one a minor version
+    /// up: a fact added). It is a promise about the kernel, not something the table can check, so
+    /// a kernel whose arrays are not block-backed must still keep the call inside the region --
+    /// the fact only lets the kernel ask (mm/native_kernel.h).
+    void declareOutsideRegionKernel(std::string_view uri, bool outside = true);
+
+    /// declareOutsideRegionKernel for `protocol:name`, one name each (a module's load).
+    void declareOutsideRegionKernel(std::string_view protocol, std::initializer_list<std::string_view> operators);
 
     /// declareResources for `protocol:name`, one `{name, resources}` each (a module's load).
     void declareResources(
