@@ -406,6 +406,37 @@ check_integration_built() {
                     echo "pre-push: a batch with new reds is not pushed; the seat decides which lane brought them (scripts/merge-batch.mjs prints them)." >&2
                     exit 1
                 fi
+                # A record written by `scripts/read-record.mjs` names the run it came from and the
+                # digest of the summary that run left, and the summary is copied beside the record.
+                # The name is checked against that copy: a record that says a run measured this tree
+                # must name the summary standing next to it, byte for byte. A record without a `run=`
+                # line -- the merge batch's own, and every record written before this -- is read as
+                # it was, which is why this narrows nothing about which records are accepted.
+                run_id=$(sed -n 's/^run=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                if [ -n "$run_id" ]; then
+                    summary_beside="$common/camel-read/$commit.summary.json"
+                    if [ ! -f "$summary_beside" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says it is run $run_id, and no summary.json of that run stands beside it." >&2
+                        echo "pre-push: a record is the summary of a run that measured the tree; write it with scripts/read-record.mjs --summary <the run's summary.json>." >&2
+                        exit 1
+                    fi
+                    said=$(sed -n 's/^summary=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    actual=$(node -e 'const c = require("crypto"), fs = require("fs"); process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$summary_beside") || {
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the summary beside the reading of $commit could not be read." >&2
+                        exit 1
+                    }
+                    if [ -z "$said" ] || [ "$said" != "$actual" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit names run $run_id but not this summary (record says ${said:-nothing}, the file beside it is $actual)." >&2
+                        echo "pre-push: the record and the summary beside it are one run's; write both with scripts/read-record.mjs, which copies the summary it read." >&2
+                        exit 1
+                    fi
+                    path_run=$(sed -n 's|^summary_path=.*/fetched/\([^/]*\)/summary\.json$|\1|p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
+                    if [ -z "$path_run" ] || [ "$path_run" != "$run_id" ]; then
+                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says run $run_id and its summary_path names ${path_run:-no run}." >&2
+                        echo "pre-push: the run id and the fetched path are one run's; write the record with scripts/read-record.mjs." >&2
+                        exit 1
+                    fi
+                fi
                 read_seen=1
             fi
             [ -z "$built_seen" ] || [ -z "$read_seen" ] || continue 2
