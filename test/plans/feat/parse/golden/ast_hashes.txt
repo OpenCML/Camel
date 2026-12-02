@@ -3791,6 +3791,7 @@ e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 de0a0cce45a81301 ok test/cases/modules/pass_not_found/no_pass.cml
 3398c533bf380b25 ok test/cases/modules/pass_not_found/shadowed_rules/main.cml
 aba52c4013b5b7a6 ok test/cases/modules/pass_not_found/shadowed_rules/rules.cml
+03332efe92f73e46 ok test/cases/modules/pass_params_defaults/entry_pass.cml
 fb208806b2e2254b ok test/cases/modules/random/kernel_call.cml
 0e592ee1ddebfa1d ok test/cases/modules/random/keyed_random.cml
 f81d62fcedb25af9 ok test/cases/modules/random/keyed_scalars.cml
