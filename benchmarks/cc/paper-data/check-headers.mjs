@@ -36,6 +36,12 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CONTRACT_FILE = path.join(HERE, 'columns.json')
 
+// Where the contract fixes the rows themselves and not just the header: `perf-startup`'s nine rows
+// are the matrix's nine columns, in the mock's order.
+const ROW_LABELS = {
+  'perf-startup': ['nvm', 'fvm', 'jit', 'prl', 'cpp', 'cpython', 'node', 'gxx', 'tensor']
+}
+
 const exit2 = (message) => {
   process.stderr.write(`check-headers: ${message}\n`)
   process.exit(2)
@@ -119,6 +125,28 @@ for (const family of families) {
   if (ragged.length > 0) {
     failures.push(`row width ${family.name}.csv: row(s) ${ragged.join(',')} do not hold ${header.length} cells`)
     continue
+  }
+  // The rows are part of the contract for the tables whose rows are the contract's own labels
+  // rather than data. A generator that drops a column's row, adds one, or renames one still writes a
+  // well-formed header, and then the figure reads a row the paper does not name -- which is the same
+  // silent drift this check exists for, one level down.
+  const labels = ROW_LABELS[family.name]
+  if (labels) {
+    const got = rows.map((row) => row[0])
+    const ordered = got.length === labels.length && got.every((value, index) => value === labels[index])
+    if (!ordered) {
+      const missing = labels.filter((label) => !got.includes(label))
+      const extra = got.filter((label) => !labels.includes(label))
+      const what = [
+        missing.length > 0 ? `missing ${missing.join(',')}` : '',
+        extra.length > 0 ? `not in the contract ${extra.join(',')}` : '',
+        missing.length === 0 && extra.length === 0 ? 'the rows are out of order' : ''
+      ].filter(Boolean)
+      failures.push(
+        `row labels ${family.name}.csv: the contract names ${labels.length} row(s) [${labels.join(',')}], the file holds ${got.length} [${got.join(',')}]: ${what.join('; ')}`
+      )
+      continue
+    }
   }
   // A cell that could not be read is empty; a marker in its place would read as data later.
   const marked = []

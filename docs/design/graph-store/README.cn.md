@@ -266,6 +266,7 @@ export let simplify = [mul_one, add_assoc, fuse_map]
 三份构造于是收敛成"一份可编辑的图（草稿）+ 一次编码"，图的内容只在一处造（`constructInPlace`）。剩下的收敛是第 2 步的"前端在事务中直接建图、删掉草稿与旁路表"，它一次改动前端、内联、自动微分与全部后端，单独一步做不成独立的一步，排在第 1 步之后。
 
 ### 9.2 第 1 步清单里已落地的部分（不再重复做）
+> 本节记的是图存储第一版的实现现状。设计原则 2.3 与核心抽象第 2 节（负责人 2026-11-22 定）已改为：没有单独的程序层，函数值 = 图 + 捕获 + 环境表，`GraphId` 不再是核心概念。下面所列的 `GraphId`、`Program` 快照与本文前文（第 105 行一带）的新规定相悖，按核心层施工队列逐步撤除；两处冲突以新规定为准。
 
 - **`GraphId`**（`4.4`）：每程序一个 `GraphIdAllocator`（`Context::graphIds()`，`kernel/include/camel/core/context/context.h#graphIds`），建图处取号：`compile/src/gir/builder.cpp#graphIds`、`compile/src/gir/builder_generics.cpp#graphIds`，改写造的新图由编码取新号（`compile/src/gir/graph_encode.cpp#prepareGraph`）。
 - **函数值持（快照，`GraphId`）**：`Function::program()` 与 `Function::graphId()`，取图走 `program->graph(id)`（`src/kernel/include/camel/core/rtdata/func.h#graphId`）。

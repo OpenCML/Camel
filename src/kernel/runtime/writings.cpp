@@ -124,9 +124,6 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
     case GCNodeKind::Gate:
         text += "gate";
         break;
-    case GCNodeKind::Dref:
-        text += "dref";
-        break;
     case GCNodeKind::Loop:
         text += "loop";
         break;

@@ -281,9 +281,7 @@ gc_node_ref_t buildRuleTangent(
 /// tangent of the k-th value by position rather than by arithmetic on the pairs, and the halves are
 /// equal in length because `split` reads the seam at `count / 2` (`split.cpp#valuePortsOf`,
 /// `#parameterOfPort`, `#tangentArgumentsOf`). `jvp(f)(2.0, 1.0)` passes two numbers, so the graph
-/// reads two ports; handing the pair in as one tuple would need a node that takes it apart, and the
-/// only such node -- `Dref` -- belongs to graph construction and is refused outright in a runtime
-/// graph (src/runtime/graph.cpp).
+/// reads two ports; handing the pair in as one tuple would need a node that takes it apart.
 ///
 /// A `with` value keeps its place in the `with` list in every lift but one (the exception is
 /// below): the top-level one `jvp(f)` answers, and the `jvp_of_g` this transform writes for a call
@@ -2437,7 +2435,7 @@ bool liftGraph(
                 return false;
             }
         }
-        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Dref);
+        for (std::uint8_t kind = 0; kind <= static_cast<std::uint8_t>(rt::GCNodeKind::Gate);
              ++kind) {
             bool seen = false;
             for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {

@@ -869,13 +869,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         if (node->kind == GCNodeKind::Dead) {
             continue;
         }
-        if (node->kind == GCNodeKind::Dref) {
-            throw std::runtime_error(
-                std::format(
-                    "Runtime graph '{}' contains unresolved DREF node at ref {}.",
-                    graph->name(),
-                    ref));
-        }
         for (gc_node_ref_t input : graph->normInputsOf(ref)) {
             validateRef(input, "norm-input");
         }
@@ -2446,7 +2439,6 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         return !draft.ctrlInputsOf(node).empty() || !draft.syncInputsOf(node).empty();
     case GCNodeKind::Dead:
     case GCNodeKind::Bind:
-    case GCNodeKind::Dref:
         return false; // not nodes of a graph a pass works on
     default: {
         // Every other node carries the order when either of two questions is answered yes: whether

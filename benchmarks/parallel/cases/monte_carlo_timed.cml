@@ -1,14 +1,18 @@
-// `monte_carlo.cml` with the simulation timed inside the program: `now()` is read once before the
-// comprehension that runs the streams and once after it, and the difference is printed as
-// `mc_seconds`, so the reading is the simulation. The sum over the per-stream hits and the print are
-// outside that interval; the streams are a comprehension (nothing orders one against another), so
-// the interval is the part a scheduler is answerable for.
+// `monte_carlo.cml` with the simulation timed inside the program: the comprehension that runs the
+// streams is one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
+// reading is the simulation and no clock is read by hand around a stretch of the graph. The sum over
+// the per-stream hits and the print are outside the call; the streams are a comprehension (nothing
+// orders one against another), so the call is the part a scheduler is answerable for.
 //
 // The first line is the case's own data line, so a leg that simulates wrongly cannot pass by
-// printing a plausible duration: only the last two lines (the label and the interval) differ
-// between legs.
+// printing a plausible duration: only the last line, the reading, differs between legs.
+//
+// `seeds` is the unit count, and is what a window sweeps: eight and sixteen are the sizes the
+// readings used first, and sixteen is all a machine with more than sixteen cores can split, so
+// `seeds=112` is the same work per stream with four streams for each of twenty-eight threads. `m` is
+// the work of one stream and does not change with the size.
 
-import { now } from time
+import { timed } from time
 
 func stream_hits(seed: int, m: int) => int sync {
     var a = seed * 7919 + 1
@@ -28,11 +32,9 @@ func stream_hits(seed: int, m: int) => int sync {
 }
 
 func main(seeds: int, m: int) sync {
-    let t0 = now()
-    let per_seed = [ stream_hits(s, m) for s in 0 .. seeds ]
-    let t1 = now()
+    let simulate = func (u: int) => int[] { [ stream_hits(s, m) for s in 0 .. seeds ] }
+    let (per_seed, nanoseconds) = timed(simulate, 0)
     let total = loop acc = 0 for v in per_seed do acc + v
     println(total)
-    println("mc_seconds")
-    println(t1 - t0)
+    println(format<nanoseconds>('mc_ns={}'))
 }

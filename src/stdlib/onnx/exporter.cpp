@@ -4796,6 +4796,25 @@ Value Evaluator::applyOper(
                     "the export is not inside a loop body it computed the rounds of",
                     act.graph->name()));
         }
+        // A transform (`transforms:jvp`, `transforms:split`, `transforms:transpose`) is not a
+        // tensor operator: it takes and answers a *function*, because the reverse mode is
+        // run-time machinery. The library's `grad` and `with_grad` build a gradient as
+        // `transpose(lin)(seed)` over the linear map `split(jvp(f))` answers, and that map is a
+        // value, so the transposition reaches the graph as a run-time operator (the call-closure
+        // branch of the transpose walk). A lowering maps an operator's tensor operands to ONNX
+        // nodes, so no entry in the table can express one of these, and "has no ONNX lowering at
+        // opset N" would send the reader after a lowering that cannot exist: what a static
+        // rewriting leaves behind is a tensor graph, and that is what an export can lower.
+        if (uri.rfind("transforms:", 0) == 0) {
+            unsupported(
+                act,
+                std::format(
+                    "'{}' is a run-time transform of the language, not an operator the export "
+                    "could lower: it takes and answers a function value, so what exports is the "
+                    "tensor graph a static rewriting leaves behind (or a gradient that the "
+                    "tensor-level lowerings serve), never this node",
+                    uri));
+        }
         unsupported(
             act,
             std::format(

@@ -473,6 +473,9 @@ func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, f32>()
 func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, float>()
 
 // merge_sorted: one pass over two inputs in order; an input out of order is sorted with the rest.
+// The kernel is one long computation over the elements' bytes alone, so it may run outside the GC
+// region of the thread that calls it; declarations carry that fact, not this line (see the
+// kernel's own comment in std/builtin/operators/array.cpp).
 #op('array:merge_sorted_i')
 func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, i32>()
 #op('array:merge_sorted_l')
@@ -483,6 +486,8 @@ func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, f32>()
 func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, float>()
 
 // sort: `xs = xs->sort` runs the in-place form of the kernel when nothing else refers to xs.
+// The kernel is one long computation over the elements' bytes alone, so it may run outside the GC
+// region of the thread that calls it, on the same terms as `merge_sorted` above.
 #op('array:sort_i')
 func sort_kernel::<T>(xs: T[]) => T[] when is_same::<T, i32>()
 #op('array:sort_l')

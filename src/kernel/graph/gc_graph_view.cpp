@@ -61,7 +61,6 @@ bool viewHasNode(const GCNode *node) {
     }
     switch (node->kind) {
     case GCNodeKind::Join:
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         return false;
     default:
@@ -70,7 +69,7 @@ bool viewHasNode(const GCNode *node) {
 }
 
 /// Whether the graph holds a node record at `ref`: the question `inputs`, `users` and
-/// `predecessors` ask. It is **not** `contains` (see graph_view.h): a JOIN, a DREF and a dead place
+/// `predecessors` ask. It is **not** `contains` (see graph_view.h): a JOIN and a dead place
 /// hold a record and no kind, and their ports are a fact about the graph's edges that a reader
 /// standing on the numbering still needs -- a cut has to carry what a join's arms hand out.
 bool holdsRecord(const GCGraph &graph, NodeRef ref) {
@@ -117,7 +116,6 @@ NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
-    case GCNodeKind::Dref:
     case GCNodeKind::Dead:
         // Not asked: `contains` refuses these before any reader can name one. Answered as the kind
         // a place of the numbering is closest to, so that a caller which asked anyway gets a value

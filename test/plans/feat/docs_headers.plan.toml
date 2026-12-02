@@ -21,6 +21,13 @@ desc = "Every hand-written source file carries the two-line header of docs/desig
 # undecided file. The second case runs the same guard on test/plans/feat/headers/fixture, whose six
 # files are broken one way each, so the red conditions are pinned instead of being inferred from
 # the first case's green.
+#
+# The third case is the other side of the undecided rule: a `.out` file is data -- a run's captured
+# output, which a comment cannot enter without changing what it is evidence of -- so the suffix is
+# named as data in the rules and the file is skipped wherever it stands, never reported as undecided.
+# Its fixture, test/plans/feat/headers/out-fixture, holds one `.out` beside one
+# canonical `.h`, so the case checks a tree with a member file rather than the empty tree the guard
+# refuses.
 
 [[tests]]
 name = "docs.headers.canonical"
@@ -44,5 +51,18 @@ args = ["${case}", "--check", "--root", "test/plans/feat/headers/fixture"]
 expect_exit = 1
 expect_stdout_contains = ["missing_header.h: missing the two-line header", "year_in_header.h: header line 1 is", "a header line carries a year", "author_came_back.h: line 4", "came back", "no_blank_line.h: the header is not followed by a blank line", "legacy_block.h: legacy header", "tool.rs: undecided", "5 of 6 member files"]
 expect_stdout_not_contains = ["good.h:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "docs.headers.data_out"
+desc = "A .out file is data, not source: the rule is its suffix, so it is skipped wherever it stands instead of being reported as undecided. The fixture holds one canonical .h beside one .out, so the scope is a tree with a member file; --check exits 0 and names the one member."
+kind = "behavior"
+tool = "node"
+case = "../../../scripts/headers.mjs"
+args = ["${case}", "--check", "--root", "test/plans/feat/headers/out-fixture"]
+expect_exit = 0
+expect_stdout_contains = ["every one of 1 member files"]
+expect_stdout_not_contains = ["undecided", "run.out"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000

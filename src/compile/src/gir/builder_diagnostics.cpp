@@ -2037,7 +2037,7 @@ void Builder::reportUnusedFallibleValues() {
 
 void Builder::rejectNameWithoutValue(
     node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    if (!isDrefNode(node)) {
         return;
     }
     rejectUnappliedBinding(node, origin);
@@ -2550,7 +2550,7 @@ void Builder::rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &
     std::string why;
     if (genericDrefs_.contains(node)) {
         why = "it is a generic function, whose type variables are fixed by a call";
-    } else if (nodeIsKind(node, runtime::GCNodeKind::Dref)) {
+    } else if (isDrefNode(node)) {
         const auto &target = nodeGraphOf(node)->drefTarget(node);
         if (std::holds_alternative<graph_vec_ptr_t>(target)) {
             auto graphs = asCompileGraphVec(target);
