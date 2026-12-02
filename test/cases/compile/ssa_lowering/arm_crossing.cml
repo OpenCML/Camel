@@ -1,11 +1,8 @@
 /**
- * The arm class with one value crossing it: both arms write `a`, and the write of the second arm
- * reads `a` first, so the value it takes is the node the first arm left instead of the one the name
- * entered the branch with. That node runs only when the first arm is taken, while the second arm
- * reads it whenever it runs: the graph holds a node that belongs to two arms, which the branch-arm
- * invariant refuses (`branch_arms.cpp`, section 4.1 of the graph rewrite contracts). The default
- * lowering gives each arm its own cell, so it runs and answers `[1]`; the SSA lowering has no answer
- * for the shape and refuses it by name at the `if`.
+ * Both arms write `a`, and the write of each arm reads `a` first. The name an arm reads is the value
+ * the branch was entered with, whichever arm was built before it (a binding made in an arm is only
+ * that arm's), so each arm appends to the empty array and the join hands on the one that ran:
+ * the program answers `[1]` on either lowering.
  */
 func main() sync {
     var a: int[] = [];

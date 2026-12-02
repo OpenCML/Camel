@@ -1,16 +1,18 @@
 /**
- * A recursive function that uses a captured variable only after it calls itself: the call could
- * not pass it, because the call was ordered among the uses of the variables known at that moment
- * (CaptureAfterRecursiveCall). The variable is a local `var` of the function that owns the
- * recursive one, which is where a mutable cell stands now that a module's top level refuses one.
+ * A recursive function that uses a captured variable only after it made a value of itself: the
+ * value holds the captures the function had when it was made, so a capture added after it could
+ * not be in it (CaptureAfterRecursiveCall). The name is a local `var` of the function that owns the recursive
+ * one, and the function only reads it: a closure holds the value a name had where it was made, so
+ * it never writes it (design principles 3.5, 197).
  */
 
 func main() sync {
     var count = 0
     func walk(n: int) => int sync {
-        let rest = if n > 0 then walk(n - 1) else 0
-        count += 1
-        return rest + count
+        let f = walk
+        let rest = if n > 0 then f(n - 1) else 0
+        let seen = count
+        return rest + seen
     }
     println(walk(3))
 }

@@ -1238,7 +1238,7 @@ void FastVMSchedPass::evalMarkedOperator_reduce_arr(
     const type::Type *accumulatorType = nullptr;
     if (Function *fn = currFrame.get<Function *>(wargs[0]); fn != nullptr) {
         accumulatorType = fn->graph() != nullptr && fn->graph()->funcType() != nullptr
-                              ? fn->graph()->funcType()->exitType()
+                              ? fn->graph()->funcType()->loweredExitType()
                               : nullptr;
     }
 
@@ -1360,7 +1360,7 @@ void FastVMSchedPass::evalMarkedOperator_isolate(
         return;
     }
     const auto *calleeType   = site.runtimeGraph->funcType();
-    const Type *calleeResult = calleeType ? calleeType->exitType() : nullptr;
+    const Type *calleeResult = calleeType ? calleeType->loweredExitType() : nullptr;
     currFrame.set(
         self,
         camel::execute::wrapIsolatedResult(value, calleeResult, currFrame.typeAt<Type>(self)));

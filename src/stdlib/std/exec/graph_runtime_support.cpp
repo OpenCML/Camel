@@ -1084,7 +1084,7 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
 
     if (const auto *funcType = graph->funcType();
         funcType == nullptr || !funcType->hasExitType() ||
-        funcType->exitType() == camel::core::type::Type::Void()) {
+        funcType->loweredExitType() == camel::core::type::Type::Void()) {
         return NullSlot;
     }
 
@@ -1233,9 +1233,9 @@ slot_t runtimeFuncValue(
     // arguments come first, then the captures in the order the callee made them.
     camel::core::type::FunctionType *calleeType = calleeGraph->funcType();
     const size_t declaredWith = calleeType != nullptr ? calleeType->withTypesCount() : size_t{0};
-    const bool hasExit        = calleeType != nullptr && calleeType->hasExitType() &&
-                                calleeType->exitType() != nullptr &&
-                                calleeType->exitType()->code() != camel::core::type::TypeCode::Void;
+    const bool hasExit = calleeType != nullptr && calleeType->hasExitType() &&
+                         calleeType->loweredExitType() != nullptr &&
+                         calleeType->loweredExitType()->code() != camel::core::type::TypeCode::Void;
     std::vector<slot_t> parts;
     if (hasExit) {
         parts.push_back(result);

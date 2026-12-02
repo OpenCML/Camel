@@ -399,10 +399,10 @@ verify_script = """
   // the three summaries below rather than by walking the rows.
   const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5'
   assert(lines.includes(main), 'main counts four in place and five copied: ' + lines.join(' | '))
-  // The `var` parameter is a cell, so its sort is the two-layer answer and not this decision: the
-  // plan lays no row for it and the array's own count decides (`by-count`).
-  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 1 declared 0 copied 0'
-  assert(lines.includes(param), 'the var parameter stays with the array count: ' + lines.join(' | '))
+  // The `var` parameter is a value handed in and handed back: the callee cannot prove that the
+  // caller holds no other name of the array (a name of a value is not counted), so the sort copies.
+  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  assert(lines.includes(param), 'the var parameter copies: ' + lines.join(' | '))
   // The closure `fs` is read after the sort, so it copies: nothing about capturing is in place.
   const closure = 'COPIES __g_248__ updates 1 in-place 0 by-count 0 declared 0 copied 1'
   assert(lines.includes(closure), 'the closure copies: ' + lines.join(' | '))

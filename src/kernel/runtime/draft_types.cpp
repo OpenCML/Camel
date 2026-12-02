@@ -198,7 +198,7 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         if (!callee || !callee->hasExitType()) {
             return std::nullopt;
         }
-        return callee->exitType();
+        return callee->loweredExitType();
     }
     default:
         return std::nullopt;
@@ -264,8 +264,10 @@ size_t reinferDraftTypes(GraphDraft &draft) {
     const gc_node_ref_t result = draft.returnNode();
     if (result != kInvalidNodeRef) {
         const gc_node_ref_t value = draft.resolveForwardedValueRef(result);
-        if (type::Type *t = typeOf(draft, value != kInvalidNodeRef ? value : result);
-            t && t != exitType && exitType) {
+        // What the body returns is the lowered exit; the signature keeps the declared result.
+        type::Type *returned = typeOf(draft, value != kInvalidNodeRef ? value : result);
+        type::Type *t        = returned != nullptr ? funcType->declaredResultOf(returned) : nullptr;
+        if (t && t != exitType && exitType) {
             exitType = t;
             differs  = true;
         }

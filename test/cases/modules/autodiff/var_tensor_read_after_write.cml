@@ -1,7 +1,8 @@
 /**
- * Refused: the variable is read after the differentiated function assigned it a value that
- * depends on a differentiated parameter. Taking the read as a constant would drop the
- * gradient through `acc` (the true gradient of p0 is 2 * x) without any sign of it.
+ * A `var` is a name for values: the variable is read after the differentiated function assigned it
+ * a value that depends on a differentiated parameter, and the gradient flows through that value
+ * like through any other. The loss is `2 * sum(p0 * x)`, so the value is 2 and the gradient of
+ * `p0` is `2 * x`, which sums to 6.
  */
 import { with_grad } from autodiff
 import { reshape, sum } from tensor
