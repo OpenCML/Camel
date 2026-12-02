@@ -678,3 +678,9 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - **每份 meta 一行标定**：`time::timed` 的**分辨率**与**单次开销**（**空 `timed` 调用重复量**）+ 对照语言时钟同样两个数（Python `time.perf_counter`、Node `process.hrtime.bigint`、C++ `std::chrono::steady_clock`，C++ 分"只读"与"含 `timed` 环绕"两种），并对照 10 ms 下限写"可忽略"。**Node 已实测**：分辨率 **100 ns（0.1 µs）**（1e6 次计数间隔取最小正差，正间隔 380 114 个、p50 100 ns、p99 200 ns）；单次开销**≤ 0.1 µs（低于刻度、以分辨率作上界）**，占 10 ms 下限 **1×10⁻⁵**。**那个 0 µs 不是"开销为零"**，不许当可忽略的证据。
 - **共享实现**：`benchmarks/cc/paper-data/timing-shared.mjs`（`cap-probe` 写、`651c2687da`、172 行）——`cellFromRuns(runs, {discard=1, resamples, level, seed})` → `{startup, first, steady}` 每段 `{n, discarded, median, lo95, hi95, min, values}`；另有 `summarise`/`bootstrapCI`/`pairedRatio`/`medianOf`/`clockOverhead`/`clockResolution`/`calibrationLine`。**单写者**：`perf-startup` 与 `crosslang` 都 import 它，**不许造第二套**；`scripts/lib/perf-ratio.mjs` 的 `spread`/`judge` **保留作性能闸门、不出论文数**；`crosslang-timing.mjs:229` 的私有 `median` 改为 `import { medianOf }`。
 - **`#jit` 的"遍时即编计入启动"**：现在**走 (a)**——`jit` 的机器码生成发生在 `pass/std::jit` 这一行内、时间线**没有可读分界**，故 meta 写明"本读数的启动不含这部分"；**(b) 由决策者的子代理 `dev-kinds` 实现**（`jit::compile` 改成遍时即编 ⇒ `--time-phases` 多一行 `pass/jit::compile`；profile 构建里加 `jit:compile` 计时，**只走 `CAMEL_PROFILE` 一个开关**），落地后**只换取数来源、不改口径**，补充材料的冷启动列从 `jit:compile` 取。
+
+## 21:30 枝的归属：`dm/core-hot-opt` 记在本事项名下
+
+- `dm/core-hot-opt`（决策者的开发枝：`timed` 不再误拒带可变形参的函数值、`hot` 交错版脚本与 `indirect` 变体）此前没有事项挂它，插件按"没有归属的分支"点名。
+- 记在本事项名下，因为它落尖后本事项的热函数四格读数才跑得起来（尖上缺 `a5_collatz_indirect.cml` 与交错版 `run_hot.sh`）。它仍是决策者那边的开发枝，经手不归协调者。
+- `lane/cc-prelim-window-mode` 也记在本事项下：它是读数窗口的 `-Mode formal|prelim` 改动（`benchmarks/cc/paper-data/mlp-cpu-wall-runner.ps1`）。
