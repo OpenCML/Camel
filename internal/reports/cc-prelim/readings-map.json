@@ -121,10 +121,11 @@
   "RQ2-1": {
     "status": "prelim",
     "files": [
-      "readings-1204/fig8-segments/fig8-segments.csv"
+      "readings-1204/fig8-segments/fig8-segments-all-summary.csv",
+      "readings-1204/fig8-segments/fig8-segments-all-runs.csv"
     ],
     "meta": "readings-1204/fig8-segments/fig8-segments.meta.json",
-    "note": "figure 8 by segment on the hoisted program, pipelines starting with std::macro: C0 train 103.9 ms, C1 93.1, Rjit 91.9, C3 prime (C1 plus onnx::run, not through tiles) inference 13.7 ms; C2 stops at the named transpose refusal; see fig8-segments.cn.md"
+    "note": "alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md"
   },
   "RQ2-2": {
     "status": "prelim",

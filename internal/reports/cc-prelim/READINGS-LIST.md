@@ -24,9 +24,9 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
-| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments.csv` | — | clean | — | — | readings-1204/fig8-segments/fig8-segments.meta.json: names no tree |
+| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
-| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | DIRTY | workstation | 99bfc0c2cd9a | readings-1204/rq2-3-consistency.meta.json: dirty tree |
+| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
 | RQ2-6 | pending | — | — | — | — | — | — |
@@ -42,7 +42,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
+| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
@@ -177,12 +177,12 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — figure 8 by segment on the hoisted program, pipelines starting with std::macro: C0 train 103.9 ms, C1 93.1, Rjit 91.9, C3 prime (C1 plus onnx::run, not through tiles) inference 13.7 ms; C2 stops at the named transpose refusal; see fig8-segments.cn.md
+- **Status:** prelim — alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
 - **When citing:**
-  - **结论只落在 `train` 段**：C1 比 C0 少 **10.855 ms（10.4%）**、Rjit 少 **12.000 ms（11.5%）**；`read`/`scalar`/`inference` 三段差 2–16 µs，是抖动
+  - **写进论文的那句**：在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开
   - **只写量级**：至少是慢直调的 28 倍、另一端约 330 倍
   - `onnx::run` 是**算子**不是 pass（`src/stdlib/onnx/module.cpp:704`；模块唯一注册的 pass 是 `onnx::export_model`，`passes/export.cpp:56`），所以它是 `eval` 段变体、不是一条流水线
 
@@ -385,6 +385,3 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ## Problems
 
 - RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
-- RQ2-1: readings-1204/fig8-segments/fig8-segments.meta.json: names no tree
-- RQ2-3: readings-1204/rq2-3-consistency.meta.json: dirty tree
-- RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
