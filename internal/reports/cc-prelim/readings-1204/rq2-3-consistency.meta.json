@@ -136,7 +136,18 @@
       {
         "cell": "C3/onnx/logits",
         "why": "the export ran and exited 0 but wrote no model: the compiler reported `{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: .../four_stage_gpu.cml:157:22 }`. ONNX Runtime is present on the host (1.23.2), so this is a refusal to export the #gpu variant, not a missing runtime.",
-        "exit_code": 0
+        "exit_code": 0,
+        "bisected": {
+          "older_install": "F_c, _g0cb8ef5745",
+          "older_install_result": "refused too: the ExportUnsupported line verbatim, exit 0, no .onnx file",
+          "so": "the refusal is older than the 14 commits between 0cb8ef5745 and 550498a39c; it starts somewhere between the install that did export (D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed, 3890-byte model) and _g0cb8ef5745",
+          "mechanism_read": [
+            "src/stdlib/onnx/exporter.cpp:4648 -- applyOper refuses any operator whose core::sem::Effect is not Pure",
+            "src/stdlib/tiles/src/module.cpp:1049 -- tiles:download_block is declared {.pure = false}"
+          ],
+          "mechanism_note": "the exporter's verdict did not change and is not wrong; what changed is the graph that reaches it -- after tiles::compile the forward graph carries a download_block. The fix belongs in that graph, not in the exporter's impure check.",
+          "not_this_reading": "a separate read-only run by the lane that holds the two installs; it measured nothing this page reports and is recorded here as where the defect starts"
+        }
       }
     ],
     "extremes": "over the 92 measured cells the largest differences are all on C3: max abs 9.5367431640625e-07 (logits.npy), max rel 8.286606316687539e-05 (same row). Every other cell of C1, C2 and auto is bitwise equal to C0."
