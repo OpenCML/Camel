@@ -751,10 +751,19 @@ bool runtimeArmEndsWithValue(
     if (armTailRef == valueRef) {
         return true;
     }
-    const auto inputGroups = [graph](gc_node_ref_t ref) {
-        return std::array<std::span<const gc_node_ref_t>, 2>{
-            graph->normInputsOf(ref),
-            graph->withInputsOf(ref)};
+    // What a node runs after: the values it reads and the statements it waits for. A forwarding
+    // GATE that hands the arm's value on waits for the statements written after the value in the
+    // arm, and those are the "something happens after the value" this check looks for.
+    const auto inputsOf = [graph](gc_node_ref_t ref) {
+        std::vector<gc_node_ref_t> inputs;
+        for (const auto group : {graph->normInputsOf(ref), graph->withInputsOf(ref)}) {
+            inputs.insert(inputs.end(), group.begin(), group.end());
+        }
+        for (const camel::graph::NodeRef pred :
+             graph->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+            inputs.push_back(pred);
+        }
+        return inputs;
     };
     // Whether `ref` runs after the value: the value is among its transitive inputs.
     std::unordered_map<gc_node_ref_t, bool> afterValue;
@@ -768,13 +777,11 @@ bool runtimeArmEndsWithValue(
         while (!work.empty() && !found) {
             const gc_node_ref_t current = work.back();
             work.pop_back();
-            for (const auto inputs : inputGroups(current)) {
-                for (gc_node_ref_t input : inputs) {
-                    if (input == valueRef) {
-                        found = true;
-                    } else if (seen.insert(input).second) {
-                        work.push_back(input);
-                    }
+            for (gc_node_ref_t input : inputsOf(current)) {
+                if (input == valueRef) {
+                    found = true;
+                } else if (seen.insert(input).second) {
+                    work.push_back(input);
                 }
             }
         }
@@ -795,11 +802,9 @@ bool runtimeArmEndsWithValue(
             }
             continue;
         }
-        for (const auto inputs : inputGroups(current)) {
-            for (gc_node_ref_t input : inputs) {
-                if (input != valueRef && seen.insert(input).second) {
-                    work.push_back(input);
-                }
+        for (gc_node_ref_t input : inputsOf(current)) {
+            if (input != valueRef && seen.insert(input).second) {
+                work.push_back(input);
             }
         }
     }
