@@ -21,6 +21,12 @@
  * that the reason names the file and the line, that no trace line or message reaches the pushed tree,
  * and that the clean lane is merged and built.
  *
+ * A second repository asks the other half of the same rule: a range the checker cannot read is a
+ * refusal on both sides. The hook refuses a push whose commits could not be read, so a lane whose
+ * range could not be read is skipped here and named, not merged unchecked into a push that will
+ * refuse it. That scenario's checker answers what the real one's unreadable-range path answers
+ * (exit 2), and the lane it is asked about has nothing else wrong with it.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
 import fs from 'node:fs';
@@ -96,23 +102,23 @@ const root0 = commit(maker, 'the integration tip the lanes branch from');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
 
 /** A lane of one or more commits, branched from `from`; each commit is `{files, note}`. */
-function laneOf(name, from, commits) {
-    git(maker, ['checkout', '--quiet', '-b', name, from]);
+function laneOf(work, name, from, commits) {
+    git(work, ['checkout', '--quiet', '-b', name, from]);
     let sha = from;
     for (const one of commits) {
         for (const [rel, text] of Object.entries(one.files)) {
-            if (text === null) fs.rmSync(path.join(maker, rel), { force: true });
-            else write(maker, rel, text);
+            if (text === null) fs.rmSync(path.join(work, rel), { force: true });
+            else write(work, rel, text);
         }
-        sha = commit(maker, one.note);
+        sha = commit(work, one.note);
     }
-    git(maker, ['push', '--quiet', 'origin', name]);
-    git(maker, ['checkout', '--quiet', 'integration']);
+    git(work, ['push', '--quiet', 'origin', name]);
+    git(work, ['checkout', '--quiet', 'integration']);
     return sha;
 }
 
 const traced = '// measured at 2026-12-03 20:11 on camel-remote-merge-seat-1-29056\n';
-laneOf('lane/trace-then-clean', root0, [
+laneOf(maker, 'lane/trace-then-clean', root0, [
     {
         files: { 'src/z_note.cpp': `// what z does\n${traced}int z() { return 0; }\n` },
         note: 'record where the number came from',
@@ -122,13 +128,13 @@ laneOf('lane/trace-then-clean', root0, [
         note: 'the note, without the aside',
     },
 ]);
-laneOf('lane/message-trace', root0, [
+laneOf(maker, 'lane/message-trace', root0, [
     {
         files: { 'src/m.cpp': '// what m does\nint m() { return 1; }\n' },
         note: 'src: measured 2026-12-03 20:11 by lane/witness on camel-remote-merge-seat-1-29056',
     },
 ]);
-laneOf('lane/clean', root0, [{ files: { 'src/c.cpp': '// what c does\nint c() { return 2; }\n' }, note: 'add c' }]);
+laneOf(maker, 'lane/clean', root0, [{ files: { 'src/c.cpp': '// what c does\nint c() { return 2; }\n' }, note: 'add c' }]);
 
 execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat]);
 identity(seat);
@@ -194,6 +200,65 @@ if (result) {
     check('the clean lane is in the pushed tree', treeOf(result.tip).includes('src/c.cpp'), treeOf(result.tip).join(','));
     check('the batch reached its build with the clean lane in it', builds >= 1, `${builds} build(s)`);
 }
+
+// --- a reading the checker cannot produce is a refusal, as the hook refuses it ----------
+// The hook refuses a push whose commits could not be read, so a batch that merged a lane it could
+// not read would hand the push a lane that is refused there. The checker here answers what its own
+// unreadable-range path answers (exit 2), on a lane with nothing else wrong with it: the batch must
+// skip the lane and name the reading, not merge it unchecked.
+const unreadableRoot = path.join(root, 'unreadable');
+const unreadableRemote = path.join(unreadableRoot, 'remote.git');
+const unreadableMaker = path.join(unreadableRoot, 'maker');
+const unreadableSeat = path.join(unreadableRoot, 'seat');
+execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', unreadableRemote]);
+execFileSync('git', ['init', '--quiet', '--initial-branch=integration', unreadableMaker]);
+identity(unreadableMaker);
+git(unreadableMaker, ['remote', 'add', 'origin', unreadableRemote]);
+write(
+    unreadableMaker,
+    'scripts/check-process-traces.mjs',
+    `const at = process.argv.indexOf('--range');\n` +
+        `console.log('check-process-traces: the range ' + (process.argv[at + 1] || '') + ' could not be read: fatal: bad object');\n` +
+        `console.log('An unreadable range is not an empty one, so nothing is passed on it.');\n` +
+        `process.exit(2);\n`,
+);
+write(unreadableMaker, 'src/base.cpp', '// what the tip holds\nint base() { return 0; }\n');
+const unreadableRoot0 = commit(unreadableMaker, 'the integration tip the lane branches from');
+git(unreadableMaker, ['push', '--quiet', 'origin', 'integration']);
+const readableLane = laneOf(unreadableMaker, 'lane/readable', unreadableRoot0, [
+    { files: { 'src/r.cpp': '// what r does\nint r() { return 3; }\n' }, note: 'add r' },
+]);
+execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', unreadableRemote, unreadableSeat]);
+identity(unreadableSeat);
+git(unreadableSeat, ['fetch', '--quiet', 'origin', `lane/readable:lane/readable`]);
+git(unreadableSeat, ['checkout', '--quiet', '--detach', 'origin/integration']);
+const unreadableLanes = path.join(unreadableRoot, 'lanes.json');
+fs.writeFileSync(unreadableLanes, JSON.stringify([{ branch: 'lane/readable', reading: 'camel-read/4444444444444444444444444444444444444444' }]));
+const unreadableRun = spawnSync(
+    process.execPath,
+    [tool, '--seat', unreadableSeat, '--lanes', unreadableLanes, '--build', `node "${buildStub}"`],
+    { encoding: 'utf8' },
+);
+const unreadableOut = `${unreadableRun.stdout ?? ''}${unreadableRun.stderr ?? ''}`;
+const unreadableLine = unreadableOut.split('\n').find((one) => one.startsWith('MERGE_BATCH_RESULT '));
+const unreadableResult = unreadableLine ? JSON.parse(unreadableLine.slice('MERGE_BATCH_RESULT '.length)) : null;
+check(
+    'a lane whose range the checker could not read is skipped, not merged unchecked',
+    unreadableResult !== null && unreadableResult.merged.length === 0,
+    unreadableOut,
+);
+const couldNotRead = unreadableResult ? unreadableResult.skipped.find((one) => one.branch === 'lane/readable') : undefined;
+check(
+    'the skip names the reading that could not be produced',
+    couldNotRead !== undefined && couldNotRead.reason.includes('could not read'),
+    couldNotRead ? couldNotRead.reason : JSON.stringify(unreadableResult && unreadableResult.skipped),
+);
+check(
+    'the refused lane is not in the tree the batch would push',
+    unreadableResult !== null && !git(unreadableSeat, ['ls-tree', '-r', '--name-only', unreadableResult.tip]).split('\n').includes('src/r.cpp'),
+    '',
+);
+void readableLane;
 
 const failed = checks.filter((one) => !one.holds);
 for (const one of checks) process.stdout.write(`${one.holds ? 'ok  ' : 'FAIL'} ${one.name}\n`);
