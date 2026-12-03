@@ -1,7 +1,7 @@
 install=D:\Projects\Camel-wt\read-install\out\profile-install
 binary=D:\Projects\Camel-wt\read-install\out\profile-install\bin\camel.exe sha256=33c90e43a607d4df1ab550584576b144aeeb7ca5e0c13545e6bf41cb5fccfff6 libcamel=ccd05ee2b69b607c8bd2d47c11f1a6cf43729c6b844867c572fda000e3bff1e6
-load_before=8.8%
-window_start=2026-12-03 18:05:41
+load_before=36.2%
+window_start=2026-12-03 18:06:48
 res_p3_r3: rounds=3 live_blocks=6 live_bytes=1040 peak=1040 exit=0
 res_p3_r6: rounds=6 live_blocks=9 live_bytes=1808 peak=1808 exit=0
 res_p3_r9: rounds=9 live_blocks=12 live_bytes=2576 peak=2576 exit=0
@@ -10,5 +10,5 @@ resfwd_p3_r3: rounds=3 live_blocks=0 live_bytes=0 peak=0 exit=0
 resfwd_p3_r6: rounds=6 live_blocks=0 live_bytes=0 peak=0 exit=0
 resfwd_p3_r9: rounds=9 live_blocks=0 live_bytes=0 peak=0 exit=0
 resfwd_p3_r12: rounds=12 live_blocks=0 live_bytes=0 peak=0 exit=0
-window_end=2026-12-03 18:05:42
-load_after=11.6%
+window_end=2026-12-03 18:06:49
+load_after=29.8%
