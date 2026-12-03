@@ -13,6 +13,7 @@
 // The pushes go to a throw-away bare repository in the temporary directory: the project's remote is
 // never part of a test.
 
+import './git-env.mjs';
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'

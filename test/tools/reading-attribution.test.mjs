@@ -22,6 +22,7 @@
  * Usage: node test/tools/reading-attribution.test.mjs
  * Exit: 0 when every reading is judged as above, 1 when one is not.
  */
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

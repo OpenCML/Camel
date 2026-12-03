@@ -66,6 +66,13 @@ export function slotLeaseOf(tree) {
         const common = execFileSync('git', ['-C', tree, 'rev-parse', '--git-common-dir'], {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'ignore'],
+            // The tree this asks about is the one it names: a `GIT_DIR` inherited from a hook would
+            // answer for the checkout the hook runs in instead (test/tools/git-env.mjs).
+            env: (() => {
+                const env = { ...process.env }
+                for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key]
+                return env
+            })(),
         }).trim()
         if (!common) return null
         const dir = isAbsolute(common) ? common : join(tree, common)

@@ -31,6 +31,7 @@
  * Exit: 0 when every check holds, 1 when one does not, 2 when the hook or the shell git ships could
  * not be read -- a host that cannot run this cannot say the hook is fine.
  */
+import './git-env.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

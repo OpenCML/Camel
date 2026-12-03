@@ -6,6 +6,7 @@
 // rows in slots.js, and the rules `item-overrun`, `branch-orphan` and `lanes-below`'s item judgement.
 // Run without the host, against a throw-away repository.
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
