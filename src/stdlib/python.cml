@@ -26,6 +26,15 @@
  * attribute -- is an error value of kind `PythonError` whose message is the exception, its text and
  * its traceback, never a fault of Camel's.
  *
+ * Calls from rounds that run at the same time (`each` on `std::prl`) take turns: every function
+ * here holds the interpreter's lock (the GIL) for the whole call, so one call is atomic with
+ * respect to the interpreter's state and never sees another call half done. That is a statement
+ * about the interpreter, not about what the called function means: a Python function that
+ * releases the GIL (`time.sleep`, file or network I/O, many C extensions) lets other rounds in
+ * while it waits, and its effects outside the interpreter are not made atomic by it. Several calls
+ * that must form a whole -- set a variable, then call a function that reads it -- go in an
+ * `atomic` block; the lock does not span two calls.
+ *
  * The interpreter is started the first time a function here runs.
  * The other direction, Python calling Camel, is the package `camel` (`pip install camel-lang`).
  */

@@ -25,6 +25,7 @@ inline constexpr auto kResourceModifierWords = std::to_array<std::string_view>({
     "overwriting",
     "readonly",
     "observed",
+    "exclusive",
 });
 
 /// How many modifiers the language has: the length of the table above, which is also the number of
