@@ -128,11 +128,12 @@
     "note": "every configuration starts with std::macro: C0, C1 (jit::compile std::fvm) and Rjit agree bit for bit; C2 eval segment on the device (kernels 8, cuda:0), C2 train segment stops: the transposition of the lowered blocks gives zero gradients (a refusal is being made to name it); see rq2-1.cn.md"
   },
   "RQ2-2": {
-    "status": "pending",
+    "status": "prelim",
     "files": [
-      "c3-onnx-run-phases-prelim.csv"
+      "readings-1204/rq2-2-onnx-vs-direct.csv"
     ],
-    "note": "the listed file is from an older binary; in-program onnx::run re-read after the onnx:run resource declaration lands"
+    "meta": "readings-1204/rq2-2-onnx-vs-direct.meta.json",
+    "note": "Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md"
   },
   "RQ2-3": {
     "status": "pending",

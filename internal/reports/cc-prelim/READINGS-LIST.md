@@ -25,7 +25,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `readings-1204/rq2-1/rq2-1-ablations.csv`<br>`readings-1204/rq2-1/rq2-1-c2-eval.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree; readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree |
-| RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
+| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
@@ -184,7 +184,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-2 `onnx::run` against the direct call
 
-- **Status:** pending — the listed file is from an older binary; in-program onnx::run re-read after the onnx:run resource declaration lands
+- **Status:** prelim — Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md
 - **Claim:** "It takes `\mock{?}` ms on `std::fvm` against 2.1 ms for the direct call". Answer: "Handing the small trained network to ONNX Runtime makes inference `\mock{?}`x slower than the direct call."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (C3 rows) + `<batch>/onnx-run-vs-direct.csv`.
