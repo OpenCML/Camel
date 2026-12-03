@@ -758,7 +758,7 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 12 name(s)
+**`tiles`** — import { ... } from tiles — 13 name(s)
 
 ```text
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
@@ -770,7 +770,8 @@ benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var
 regions: <fn: (a: f32, b: f32) => f32> () => string
 available: () => bool uses var driver
 device: () => string! uses var driver
-compile: <constant_budget: int = 8388608> (f: F) => F! uses var driver when is_function::<F>()
+memory_stats: () => string! uses var driver
+compile: <constant_budget: int = 8388608, safe_fp: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 census: (f: F) => F! when is_function::<F>()
 test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
 ```

@@ -4,17 +4,26 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 16, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 04, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
 // Structural mutation tests for physical kernel types, scopes and convergence.
 #include "tiles/internal/kernel_ir.h"
+#include "adam_temporary_slots.h"
 #include "tiles/internal/codegen_cache.h"
+#include "tiles/internal/serial_execute.h"
 #include "tiles/program.h"
 #include "tiles/internal/regions.h"
 #include "camel/core/operator_table.h"
+#include "src/stdlib/tensor/kernels/update.h"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstring>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 using namespace camel::tiles;
 using namespace camel::tiles::kernel;
@@ -150,9 +159,247 @@ void checkI64PositionRead() {
                  "a plain symbol of the same name still refuses, and i64 arithmetic stays refused\n";
 }
 
+void checkMaskScalars() {
+    const auto at = IndexExpr::variable("k_at");
+    const auto mask = ScalarExpr::symbol("k_mask", DType::Bool);
+    const auto count = ScalarExpr::symbol("k_count", DType::I64);
+    const auto valid = Predicate(true);
+    const KernelBody body{
+        {{MemorySpace::Global, DType::Bool, 0, 2, false},
+         {MemorySpace::Global, DType::F32, 1, 2, true},
+         {MemorySpace::Global, DType::I64, 2, 1, true}},
+        {ScalarBinding{"k_count", ScalarExpr::literal(ScalarValue::i64(0))},
+         Loop{"k_at", IndexExpr(0), IndexExpr(2), 1,
+              {Load{"k_mask", {0, at, valid}, ScalarValue::boolean(false)},
+               Store{{1, at, valid}, ScalarExpr::cast(DType::F32, mask)},
+               Assignment{"k_count", ScalarExpr::countTrue(count, mask)}}},
+         Store{{2, IndexExpr(0), valid}, count}}};
+    validateBody(body);
+    const auto run = serialExecute(
+        body, {},
+        {{DType::Bool, {std::byte{0}, std::byte{1}}},
+         {DType::F32, std::vector<std::byte>(8)},
+         {DType::I64, std::vector<std::byte>(8)}});
+    if (run.writes.size() != 3 || run.writes[0].value.bits != 0 ||
+        run.writes[1].value.bits != ScalarValue::f32(1.0f).bits ||
+        run.writes[2].value.asI64() != 1)
+        throw std::runtime_error("mask conversion or counting changed a one-byte bool");
+    if (emitBody(body).find("reinterpret_cast<unsigned char*>") == std::string::npos)
+        throw std::runtime_error("CUDA mask buffer is not one byte per element");
+    std::cout << "tiles bool masks: one-byte loads, exact f32 conversion and i64 counting passed\n";
+}
+
+void checkClassLabelLoss() {
+    namespace sem       = camel::core::sem;
+    const auto contract = [](const char *uri) {
+        sem::OperatorSemantics decl{.key = sem::OperatorKey::of(uri)};
+        decl.numeric.compute = camel::core::type::TypeCode::Float64;
+        decl.faults          = std::vector<sem::FaultSpec>{
+            {sem::FaultKind::ShapeMismatch, 0},
+            {sem::FaultKind::ShapeMismatch, 1},
+            {sem::FaultKind::IndexOutOfRange, 1}};
+        return decl;
+    };
+    const auto forward  = contract("nn:softmax_cross_entropy_labels");
+    const auto pullback = contract("nn:softmax_cross_entropy_labels_grad");
+    Program p;
+    p.contracts = {
+        {"nn:softmax_cross_entropy_labels", forward.key, &forward},
+        {"nn:softmax_cross_entropy_labels_grad", pullback.key, &pullback}};
+    p.nodes = {
+        Node{.op = "input", .shape = {3, 2}},
+        Node{.op = "input", .shape = {3}, .dtype = DType::I64},
+        Node{.op = "input", .dtype = DType::F64},
+        Node{
+            .op       = "ce_labels_rows",
+            .shape    = {3},
+            .inputs   = {0, 1},
+            .dtype    = DType::F64,
+            .semantic = 0},
+        Node{.op = "ce_labels_mean", .inputs = {3}, .dtype = DType::F64, .semantic = 0},
+        Node{.op = "ce_labels_grad", .shape = {3, 2}, .inputs = {0, 1, 2}, .semantic = 1}};
+    Launch rows{.node = 3, .elements = 3, .blockX = 2};
+    Launch mean{.node = 4, .elements = 1, .blockX = 1};
+    Launch grad{.node = 5, .elements = 6, .blockX = 2};
+    const auto buffer = []<typename T>(DType dtype, const std::vector<T> &values) {
+        SerialBuffer result{dtype, std::vector<std::byte>(values.size() * sizeof(T))};
+        if (!values.empty())
+            std::memcpy(result.bytes.data(), values.data(), result.bytes.size());
+        return result;
+    };
+    const auto buffers = [&] {
+        std::vector<SerialBuffer> result;
+        for (const auto &node : p.nodes)
+            result.push_back(
+                {node.dtype,
+                 std::vector<std::byte>(elements(node.shape) * dtypeWidth(node.dtype))});
+        result[1] = buffer(DType::I64, std::vector<int64_t>{0, 1, 0});
+        result[2] = buffer(DType::F64, std::vector<double>{3.0});
+        return result;
+    };
+    const SerialGrid rowGrid{.blockX = 2};
+    const auto rowsBody = crossEntropyLabelsBody(p, rows);
+    const auto meanBody = crossEntropyLabelsBody(p, mean);
+    const auto gradBody = crossEntropyLabelsBody(p, grad);
+    const auto rowRun   = serialExecute(rowsBody, rowGrid, buffers());
+    const auto loss     = serialExecute(meanBody, {}, rowRun.buffers);
+    const auto gradient = serialExecute(gradBody, rowGrid, buffers());
+    if (rowRun.faulted || rowRun.writes.size() != 3 || loss.writes.size() != 1 ||
+        !(std::abs(loss.writes.front().value.asF64() - std::log(2.0)) <= 1e-15) || gradient.faulted ||
+        gradient.writes.size() != 6)
+        throw std::runtime_error("class-label reduction or pullback failed on uniform logits");
+    const float expected[] = {-0.5f, 0.5f, 0.5f, -0.5f, -0.5f, 0.5f};
+    for (const auto &write : gradient.writes)
+        if (write.value.bits != ScalarValue::f32(expected[write.address]).bits)
+            throw std::runtime_error("class-label pullback stored an invalid gradient");
+    auto cancellation = buffers();
+    cancellation[3]   = buffer(DType::F64, std::vector<double>{0x1p54, 1, -0x1p54});
+    if (serialExecute(meanBody, {}, std::move(cancellation)).writes.front().value.bits != 0)
+        throw std::runtime_error("class-label mean reordered the subtraction across rows");
+    auto invalid            = buffers();
+    constexpr int64_t first = 9007199254740993LL;
+    invalid[1]              = buffer(DType::I64, std::vector<int64_t>{0, first, INT64_MIN});
+    // Lane zero reaches row two before lane one runs row one.
+    for (const auto *body : {&rowsBody, &gradBody})
+        if (serialExecute(*body, rowGrid, invalid).faultIndex != first)
+            throw std::runtime_error("class-label fault did not retain the first invalid i64");
+    p.nodes[0].shape[1] = p.nodes[5].shape[1] = 0;
+    grad.elements                             = 0;
+    invalid                                   = buffers();
+    invalid[1]             = buffer(DType::I64, std::vector<int64_t>{first, 1, 2});
+    const auto zeroClasses = serialExecute(crossEntropyLabelsBody(p, grad), rowGrid, invalid);
+    if (launchWorkItems(p, grad) != 3 || zeroClasses.faultIndex != first)
+        throw std::runtime_error("zero-width class-label pullback skipped index validation");
+    p.nodes[1].shape.front() = 1;
+    invalid[1]               = buffer(DType::I64, std::vector<int64_t>{first});
+    const auto mismatch      = serialExecute(crossEntropyLabelsBody(p, grad), rowGrid, invalid);
+    if (launchWorkItems(p, grad) != 1 || !mismatch.faulted || mismatch.faultIndex)
+        throw std::runtime_error("class-label count fault did not precede index validation");
+    p.nodes[0].shape[0] = p.nodes[1].shape[0] = p.nodes[3].shape[0] = p.nodes[5].shape[0] = 0;
+    invalid               = buffers();
+    invalid[1]            = buffer(DType::I64, std::vector<int64_t>{});
+    rows.elements         = 0;
+    const auto emptyBatch = serialExecute(crossEntropyLabelsBody(p, rows), rowGrid, invalid);
+    if (launchWorkItems(p, rows) != 1 || !emptyBatch.faulted || emptyBatch.faultIndex)
+        throw std::runtime_error("empty class-label batch did not report a shape fault");
+    std::cout
+        << "tiles class-label loss: ordered f64 loss and gradient, exact first fault passed\n";
+}
+
+void checkAdamLeaf() {
+    adam_temporary_test::checkPlan();
+    using camel::tensor::kernels::adaptiveUpdateOne;
+    using camel::tensor::kernels::AdaptiveUpdateRates;
+    const AdaptiveUpdateRates rates{
+        .lr       = 0.001,
+        .beta1    = 0.9,
+        .beta2    = 0.999,
+        .eps      = 1e-8,
+        .correct1 = 1.0 - std::pow(0.9, 2.0),
+        .correct2 = 1.0 - std::pow(0.999, 2.0)};
+    const std::array samples{
+        std::vector{0.0f, 1.25f, -0.0f, 3.0f},
+        std::vector{0.1f, -0.37f, 0.0f, std::numeric_limits<float>::infinity()},
+        std::vector{0.0f, 0.05f, -0.0f, 0.0f},
+        std::vector{0.001f, 0.08f, 0.2f, 0.0f}};
+    const auto make = [&](const Shape &shape) {
+        Program p;
+        for (const auto &sample : samples) {
+            auto data = sample;
+            data.resize(elements(shape));
+            p.nodes.push_back(Node{.op = "input", .shape = shape, .data = std::move(data)});
+        }
+        for (const auto scalar :
+             {rates.lr, rates.beta1, rates.beta2, rates.eps, rates.correct1, rates.correct2}) {
+            p.nodes.push_back(
+                Node{
+                    .op         = "input",
+                    .scalarBits = std::bit_cast<uint64_t>(scalar),
+                    .dtype      = DType::F64});
+        }
+        const auto producer = p.nodes.size();
+        p.nodes.push_back(
+            Node{
+                .op      = "adam_leaf",
+                .shape   = shape,
+                .inputs  = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+                .results = {{shape}, {shape}, {shape}}});
+        p.outputs.clear();
+        for (int64_t result = 0; result < 3; ++result) {
+            p.outputs.push_back(p.nodes.size());
+            p.nodes.push_back(
+                Node{.op = "result", .shape = shape, .inputs = {producer}, .attributes = {result}});
+        }
+        generate(p);
+        return p;
+    };
+    const auto execute = [](const Program &p) {
+        const auto &launch = p.launches.at(0);
+        std::vector<SerialBuffer> buffers;
+        for (const auto &node : p.nodes) {
+            buffers.push_back(
+                {node.dtype,
+                 node.op == "input"
+                     ? hostStorage(node)
+                     : std::vector<std::byte>(elements(node.shape) * dtypeWidth(node.dtype))});
+        }
+        return serialExecute(
+            adamLeafBody(p, launch),
+            {.blockX = launch.blockX, .gridX = launch.gridX},
+            std::move(buffers));
+    };
+    const auto p      = make({4});
+    const auto &stage = p.launches.at(0);
+    if (p.launches.size() != 1 || stage.implementation != "adam_leaf" ||
+        stage.outputs != p.outputs || p.storage.slots[stage.node] != SIZE_MAX ||
+        p.source().find("__dsqrt_rn(") == std::string::npos ||
+        p.source().find("__ddiv_rn(") == std::string::npos)
+        throw std::runtime_error(
+            "Adam leaf must be one device pass over independent result buffers");
+    const auto run = execute(p);
+    if (run.faulted || run.writes.size() != 12)
+        throw std::runtime_error("Adam leaf did not write all three results for every element");
+    for (const auto &write : run.writes) {
+        const auto i = write.address;
+        std::array<double, 3> expected{};
+        adaptiveUpdateOne(
+            rates,
+            samples[0].at(i),
+            samples[1].at(i),
+            samples[2].at(i),
+            samples[3].at(i),
+            expected[0],
+            expected[1],
+            expected[2]);
+        const auto ordinal = std::ranges::find(p.outputs, write.buffer) - p.outputs.begin();
+        const auto value   = static_cast<float>(expected.at(ordinal));
+        if (std::isnan(value) ? !std::isnan(write.value.asF32())
+                              : write.value.bits != ScalarValue::f32(value).bits)
+            throw std::runtime_error("Adam leaf diverged from the f64 host update");
+    }
+    const auto scalar = make({});
+    const auto empty  = make({2, 0});
+    if (execute(scalar).writes.size() != 3 || !execute(empty).writes.empty() ||
+        launchWorkItems(empty, empty.launches.front()) != 0)
+        throw std::runtime_error("Adam leaf changed rank-zero or empty tensor behavior");
+    auto incorrect     = p;
+    incorrect.nodes[5] = Node{.op = "input", .data = {0.9f}};
+    try {
+        validatePlan(incorrect);
+        throw std::logic_error("Adam leaf accepted a narrowed rate");
+    } catch (const std::runtime_error &error) {
+        if (std::string_view(error.what()).find("rate or correction") == std::string_view::npos)
+            throw;
+    }
+    std::cout << "tiles Adam leaf: one pass, ordered f64 update and three f32 results passed\n";
+}
+
 void checkKernelIR() {
     checkScalarI64();
     checkI64PositionRead();
+    checkMaskScalars();
+    checkClassLabelLoss();
+    checkAdamLeaf();
     checkPointwiseContracts();
     checkReductionContracts();
     checkGeneralReductions();
@@ -258,6 +505,25 @@ void checkKernelIR() {
     faultBad=fault;faultBad.statements.push_back(Barrier{});rejected(faultBad,"reconvergence proof");
     faultBad=fault;faultBad.statements.push_back(Conditional{ScalarPredicate{ScalarCompare::Equal,x,zero},{}});rejected(faultBad,"comparison type mismatch");
     faultBad=fault;faultBad.statements.push_back(Conditional{ScalarPredicate{ScalarCompare::Less,ScalarExpr::symbol("k_missing",DType::F64),f64zero},{}});rejected(faultBad,"unbound scalar");
+
+    constexpr int64_t badValue = -9007199254740993LL;
+    const auto badIndex = ScalarExpr::literal(ScalarValue::i64(badValue));
+    KernelBody indexedFault{
+        {},
+        {CheckedIndex{
+             "k_address", badIndex, 3, {}, {ReportFault{0, {StoreFaultIndex{badIndex}}}}},
+         ReportFault{0, {StoreFaultIndex{ScalarExpr::literal(ScalarValue::i64(7))}}}},
+        0};
+    validateBody(indexedFault);
+    const auto run = serialExecute(indexedFault, {2, 1, 1, 1}, {});
+    if (!run.faulted || run.fault != 0 || run.faultIndex != badValue)
+        throw std::runtime_error("the first winning report did not preserve the i64 index");
+    faultBad = indexedFault;
+    faultBad.statements.push_back(ReportFault{1});
+    rejected(faultBad, "multiple sources");
+    faultBad = indexedFault;
+    faultBad.statements.push_back(StoreFaultIndex{badIndex});
+    rejected(faultBad, "requires a winning report");
     std::cout<<"tiles kernel faults: IEEE conditions, resources and early-exit convergence passed\n";
     std::cout<<"tiles kernel bodies: scopes, typed memory and uniform barriers passed\n";
 }
@@ -285,12 +551,12 @@ void checkMatrixContracts() {
     inst.output={.coords={m,n},.mode=sem::WriteMode::Combine};inst.law=0;
     p.nodes[2].indexing=inst;
     generate(p);
-    const auto original=p.source;
+    const auto original=p.source();
     const auto before=generationCacheStats();
     auto transposed=p;
     transposed.nodes[2].indexing->norm[0].coords={k,m};
     generate(transposed);
-    if(generationCacheStats().misses!=before.misses+1 || transposed.source==original)
+    if(generationCacheStats().misses!=before.misses+1 || transposed.source()==original)
         throw std::runtime_error("core access map was ignored by generation or cache");
     auto originalLaunch=p.launches.front(), transposedLaunch=transposed.launches.front();
     const auto originalBody=matmulBody(p,originalLaunch), transposedBody=matmulBody(transposed,transposedLaunch);
@@ -357,7 +623,7 @@ void checkPointwiseContracts() {
     transposed.nodes[1].indexing->norm[1].coords={col,row};
     const auto before=generationCacheStats();
     generate(transposed);
-    if(transposed.source==p.source || generationCacheStats().misses!=before.misses+1)
+    if(transposed.source()==p.source() || generationCacheStats().misses!=before.misses+1)
         throw std::runtime_error("pointwise core map ignored by source cache");
     if(pointwiseAddress(transposed,transposed.nodes[1],0,IndexExpr(1)).evaluate({})!=1 ||
        pointwiseAddress(transposed,transposed.nodes[1],1,IndexExpr(1)).evaluate({})!=2 ||
@@ -418,7 +684,7 @@ void checkReductionContracts() {
     generate(p);
     auto transposed=p;transposed.nodes[1].indexing->norm[0].coords={col,row};
     const auto before=generationCacheStats();generate(transposed);
-    if(p.source==transposed.source || generationCacheStats().misses!=before.misses+1 ||
+    if(p.source()==transposed.source() || generationCacheStats().misses!=before.misses+1 ||
        !canonicalAxisReduction(p,p.nodes[1]) || canonicalAxisReduction(transposed,transposed.nodes[1]))
         throw std::runtime_error("reduction access map ignored by source or row eligibility");
     for(size_t output=0;output<2;++output)
@@ -477,7 +743,7 @@ void checkGeneralReductions() {
         auto &inst=*changed.nodes[1].indexing;
         std::swap(inst.norm[0].coords[0],inst.norm[0].coords[2]);
         const auto before=generationCacheStats();generate(changed);
-        if(p.source==changed.source || generationCacheStats().misses!=before.misses+1)
+        if(p.source()==changed.source() || generationCacheStats().misses!=before.misses+1)
             throw std::runtime_error("general reduction maps not represented in CUDA/cache");
         const size_t width=to?4:12, rows=to?3:1;
         for(size_t row=0;row<rows;++row) for(size_t r=0;r<width;++r) {

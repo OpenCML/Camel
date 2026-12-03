@@ -591,13 +591,13 @@ void checkStatedBinaryExtents(ArgsView &norm, std::string_view op) {
     const std::vector<int64_t> ax = intListArg(norm, 2, op);
     const std::vector<int64_t> aw = intListArg(norm, 3, op);
     if (norm.code(0) == TypeCode::Array) {
-        checkStatedExtents(tensorArg(norm, 0), ax, 0, op);
+        checkStatedExtents(tensorMetadataArg(norm, 0), ax, 0, op);
     } else if (!ax.empty()) {
         reportShapeError(
             op, "the left operand is one number, so its stated extents are the empty list");
     }
     if (norm.code(1) == TypeCode::Array) {
-        checkStatedExtents(tensorArg(norm, 1), aw, 0, op);
+        checkStatedExtents(tensorMetadataArg(norm, 1), aw, 0, op);
     } else if (!aw.empty()) {
         reportShapeError(
             op, "the right operand is one number, so its stated extents are the empty list");

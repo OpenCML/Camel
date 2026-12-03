@@ -559,6 +559,7 @@ runtime	DeviceUnavailable	0x000070	error	CUDA device {0} was named by --devices 
 # of replaying the graph on the host (GPU design 6.1). That discovery is the run's own, so it is a
 # runtime fault and stays a diagnostic.
 runtime	GpuScopeNoDeviceProgram	0x0001A7	error	`#gpu` scope '{0}': {1} ({2}).	The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.	none: runtime: the fault is raised while the program runs, and the repair is in the program's logic
+runtime	HostArrayAccess	0x000227	error	Host operator '{0}' cannot access the elements of an array on {1} device {2}.	Download the array to the CPU before using its elements in this host operation.	none: runtime: the device holding the actual array is known when the operator runs
 # An operator the device back end has no use of, asked for by an operator that needs one
 # (`inspect`, `source`, `benchmark`, `regions`). No `#gpu` scope is claimed: the graph may be a
 # function no tag covers (`source<noisy>`) or one segment of a scope the pass has cut, and a

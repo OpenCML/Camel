@@ -1,0 +1,53 @@
+import { matmul } from tensor
+
+type Worker = (x: f32[...]) => f32[...] pure
+
+func wrap(inner: Worker) => (Worker,) {
+    return (func (x: f32[...]) => f32[...] { return inner(x) },)
+}
+
+func only_device(a: f32[...]) => (Worker,) {
+    let inner = func (b: f32[...]) => f32[...] { return a @ b }
+    return (func (x: f32[...]) => f32[...] { return inner(x) },)
+}
+
+func shared(a: f32[...]) => (Worker,) {
+    return wrap(func (b: f32[...]) => f32[...] { return a @ b })
+}
+
+func choices(a: f32[...], first: bool) => (Worker,) {
+    let inner = if first then func (b: f32[...]) => f32[...] { return a @ b }
+                else func (b: f32[...]) => f32[...] { return (a @ b) * f32(2.0) }
+    return (func (x: f32[...]) => f32[...] { return inner(x) },)
+}
+
+#gpu
+func device(a: f32[...], b: f32[...]) => f32[...] {
+    return only_device(a).0(b)
+}
+
+#gpu
+func mixed_device(a: f32[...], b: f32[...]) => f32[...] {
+    return shared(a).0(b)
+}
+
+#cpu
+func mixed_host(a: f32[...], b: f32[...]) => f32[...] {
+    return shared(a).0(b)
+}
+
+#gpu
+func ambiguous(a: f32[...], b: f32[...], first: bool) => f32[...] {
+    return choices(a, first).0(b)
+}
+
+func main() sync {
+    let a = [[1.0, 2.0]] as f32[1, 2]
+    let b = [[3.0], [4.0]] as f32[2, 1]
+    let v = [1.0, 2.0] as f32[2]
+    println(device(a, b))
+    println(mixed_device(a, b))
+    println(mixed_host(v, b))
+    println(ambiguous(v, b, true))
+    println(ambiguous(v, b, false))
+}

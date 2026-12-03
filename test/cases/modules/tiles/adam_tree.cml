@@ -1,0 +1,42 @@
+import { OptimizerState, adam, adam_state } from nn
+
+type Model = { weights: f32[...], version: int, stamps: i64[...] }
+
+#gpu
+func initial(p: Model) => OptimizerState {
+    return adam_state(p)
+}
+
+#gpu
+func step(p: Model, g: Model, state: OptimizerState, rate: float) => (Model, OptimizerState) {
+    return adam(p, g, state, rate)
+}
+
+#gpu
+func tuned(p: Model, g: Model, state: OptimizerState) => (Model, OptimizerState) {
+    return adam(p, g, state, -0.25, 0.0, 0.0, 0.5)
+}
+
+func host_step(p: Model, g: Model, rate: float) => Model {
+    return adam(p, g, adam_state(p), rate).0
+}
+
+func main(bad: bool) sync {
+    let p: Model = { weights: [1.0, 0.125] as f32[2], version: 7, stamps: [17, -9007199254740993] as i64[2] }
+    let g: Model = { weights: [0.5, -0.125] as f32[2], version: 0, stamps: [64, 0] as i64[2] }
+    if bad then sync {
+        let wrong = adam_state([1.0] as f32[1])
+        println('before invalid state')
+        let _ = step(p, g, wrong, 0.015)
+        println('after invalid state')
+    }
+    let state = initial(p)
+    let first = step(p, g, state, 0.015)
+    let second = tuned(first.0, g, first.1)
+    let fork = tuned(p, g, state)
+    println(p)
+    println(first.0)
+    println(second.0)
+    println(fork.0)
+    println(host_step(p, g, 0.015))
+}

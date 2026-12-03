@@ -7,6 +7,7 @@
 #include "camel/execute/devices.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/profile_hooks.h"
+#include "tiles/program.h"
 
 #include <cstdint>
 #include <memory>
@@ -18,6 +19,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -81,17 +83,20 @@ std::vector<std::string> nvrtcPaths() {
     std::vector<std::string> paths;
     if (auto *overridePath = std::getenv("CAMEL_TILES_NVRTC"))
         paths.emplace_back(overridePath);
+    paths.emplace_back(CAMEL_TILES_CUDA_NVRTC);
 #ifdef _WIN32
     std::vector<std::filesystem::path> dirs;
-    if (auto *root = std::getenv("CUDA_PATH"))
+    if (auto *root = std::getenv("CUDA_PATH")) {
+        dirs.emplace_back(std::filesystem::path(root) / "bin" / "x64");
         dirs.emplace_back(std::filesystem::path(root) / "bin");
-    dirs.emplace_back(CAMEL_TILES_CUDA_BIN);
+    }
     for (const auto &dir : dirs) {
         std::error_code ec;
         std::vector<std::string> found;
         for (const auto &e : std::filesystem::directory_iterator(dir, ec)) {
             const auto name = e.path().filename().string();
-            if (name.starts_with("nvrtc64_") && name.ends_with(".dll"))
+            if (name.starts_with("nvrtc64_") && name.ends_with(".dll") &&
+                !name.ends_with(".alt.dll"))
                 found.push_back(e.path().string());
         }
         std::sort(found.rbegin(), found.rend());
@@ -100,16 +105,15 @@ std::vector<std::string> nvrtcPaths() {
     paths.insert(paths.end(), {"nvrtc64_130_0.dll", "nvrtc64_120_0.dll", "nvrtc64_112_0.dll"});
 #else
     paths.insert(paths.end(), {"libnvrtc.so", "libnvrtc.so.13", "libnvrtc.so.12"});
-    paths.push_back((std::filesystem::path(CAMEL_TILES_CUDA_LIB) / "libnvrtc.so").string());
 #endif
     return paths;
 }
 } // namespace
-Api::Api()
+DriverApi::DriverApi()
 #ifdef _WIN32
-    : driver({"nvcuda.dll"}), rtc(nvrtcPaths()) {
+    : driver({"nvcuda.dll"}) {
 #else
-    : driver({"libcuda.so.1"}), rtc(nvrtcPaths()) {
+    : driver({"libcuda.so.1"}) {
 #endif
 #define TILES_STR_INNER(x) #x
 #define TILES_STR(x) TILES_STR_INNER(x)
@@ -127,6 +131,7 @@ Api::Api()
         driver.symbol<decltype(&::cuDevicePrimaryCtxRelease)>(TILES_STR(cuDevicePrimaryCtxRelease));
     cuCtxPushCurrent = driver.symbol<decltype(&::cuCtxPushCurrent)>(TILES_STR(cuCtxPushCurrent));
     cuCtxPopCurrent  = driver.symbol<decltype(&::cuCtxPopCurrent)>(TILES_STR(cuCtxPopCurrent));
+    cuCtxSynchronize = driver.symbol<decltype(&::cuCtxSynchronize)>(TILES_STR(cuCtxSynchronize));
     cuGetErrorName   = driver.symbol<decltype(&::cuGetErrorName)>(TILES_STR(cuGetErrorName));
     cuGetErrorString = driver.symbol<decltype(&::cuGetErrorString)>(TILES_STR(cuGetErrorString));
     cuModuleLoadData = driver.symbol<decltype(&::cuModuleLoadData)>(TILES_STR(cuModuleLoadData));
@@ -155,6 +160,10 @@ Api::Api()
     cuEventQuery = driver.symbol<decltype(&::cuEventQuery)>(TILES_STR(cuEventQuery));
     cuEventElapsedTime =
         driver.symbol<decltype(&::cuEventElapsedTime)>(TILES_STR(cuEventElapsedTime));
+#undef TILES_STR
+#undef TILES_STR_INNER
+}
+NvrtcApi::NvrtcApi() : rtc(nvrtcPaths()) {
     nvrtcCreateProgram  = rtc.symbol<decltype(&::nvrtcCreateProgram)>("nvrtcCreateProgram");
     nvrtcVersion        = rtc.symbol<decltype(&::nvrtcVersion)>("nvrtcVersion");
     nvrtcCompileProgram = rtc.symbol<decltype(&::nvrtcCompileProgram)>("nvrtcCompileProgram");
@@ -169,33 +178,34 @@ Api::Api()
         rtc.symbol<decltype(&::nvrtcGetNumSupportedArchs)>("nvrtcGetNumSupportedArchs");
     nvrtcGetSupportedArchs =
         rtc.symbol<decltype(&::nvrtcGetSupportedArchs)>("nvrtcGetSupportedArchs");
-#undef TILES_STR
-#undef TILES_STR_INNER
 }
-void Api::check(CUresult r, const char *action) {
-    if (r == CUDA_SUCCESS)
-        return;
-    const char *name = "CUDA error", *message = "unknown error";
-    cuGetErrorName(r, &name);
-    cuGetErrorString(r, &message);
-    throw std::runtime_error(std::string(action) + ": " + name + " (" + message + ")");
+void DriverApi::check(CUresult r, const char *action) {
+    if (r != CUDA_SUCCESS)
+        throw std::runtime_error(std::string(action) + ": " + failureText(r));
 }
-void Api::check(nvrtcResult r, const char *action) {
-    if (r != NVRTC_SUCCESS)
-        throw std::runtime_error(std::string(action) + ": " + nvrtcGetErrorString(r));
-}
-namespace {
-/// What the driver says about `result`, for a diagnostic that names a device.
-std::string cudaFailureText(Api &api, CUresult result) {
+std::string DriverApi::failureText(CUresult result) {
     const char *name    = nullptr;
     const char *message = nullptr;
-    if (api.cuGetErrorName(result, &name) != CUDA_SUCCESS || !name)
+    if (cuGetErrorName(result, &name) != CUDA_SUCCESS || !name)
         name = "CUDA error";
-    if (api.cuGetErrorString(result, &message) != CUDA_SUCCESS || !message)
+    if (cuGetErrorString(result, &message) != CUDA_SUCCESS || !message)
         message = "unknown error";
     return std::string(name) + " (" + message + ")";
 }
-} // namespace
+int DriverApi::driverVersion() {
+    int version = 0;
+    check(cuDriverGetVersion(&version), "query CUDA driver version");
+    return version;
+}
+void NvrtcApi::check(nvrtcResult r, const char *action) {
+    if (r != NVRTC_SUCCESS)
+        throw std::runtime_error(std::string(action) + ": " + nvrtcGetErrorString(r));
+}
+std::string NvrtcApi::compilerVersion() {
+    int major = 0, minor = 0;
+    check(nvrtcVersion(&major, &minor), "query NVRTC version");
+    return std::to_string(major) + "." + std::to_string(minor);
+}
 Current::Current(Api &a, CUcontext ctx) : api(a) {
     api.check(api.cuCtxPushCurrent(ctx), "activate CUDA context");
 }
@@ -204,8 +214,9 @@ Current::~Current() {
     api.cuCtxPopCurrent(&popped);
 }
 Backend::Backend(MemoryPolicy policy)
-    : devicePool_(api, PoolKind::Device, policy.device),
-      hostPool_(api, PoolKind::Host, policy.host) {
+    : devicePool_(api, PoolKind::Device, policy.device, this),
+      hostPool_(api, PoolKind::Host, policy.host),
+      scalarCacheOpen_(policy.device.maxEntries && policy.device.idleBytes) {
     // The selection is the run's configuration (design principles 13.4): without `--devices` a
     // missing device is a capability miss and the host runs the program; with it every named
     // device must be there, and a missing one is a diagnostic naming it, never a fallback.
@@ -221,7 +232,7 @@ Backend::Backend(MemoryPolicy policy)
         if (explicitSelection)
             throw DeviceUnavailable(
                 selection.cuda.front(),
-                "initializing CUDA failed: " + cudaFailureText(api, initialized));
+                "initializing CUDA failed: " + api.failureText(initialized));
         api.check(initialized, "initialize CUDA");
     }
     if (explicitSelection) {
@@ -234,7 +245,7 @@ Backend::Backend(MemoryPolicy policy)
                 throw DeviceUnavailable(
                     selected,
                     "this machine has " + std::to_string(count) + " CUDA device(s); " +
-                        cudaFailureText(api, result));
+                        api.failureText(result));
         }
     }
     const int ordinal = configuredCudaOrdinal().value_or(0);
@@ -279,8 +290,17 @@ Backend::Backend(MemoryPolicy policy)
     hostPool_.bindContext(context);
 }
 Compiled::Compiled(
-    Api &api, CUcontext context, const std::string &source, const std::vector<std::string> &options)
-    : api(api), context(context), source(source), options(options) {}
+    Api &api, CUcontext context, const std::string &source, const std::vector<std::string> &options,
+    std::shared_ptr<const GeneratedCuda> code)
+    : api(api), context(context), generated(std::move(code)),
+      rawSource(generated ? std::string{} : source), options(options) {}
+const std::string &Compiled::source() const { return generated ? generated->source : rawSource; }
+bool Compiled::matches(
+    const std::string &source, const std::shared_ptr<const GeneratedCuda> &code) const {
+    if (generated && code)
+        return generated == code || generated->key == code->key;
+    return !generated && !code && rawSource == source;
+}
 Compiled::~Compiled() {
     if (module && api.cuCtxPushCurrent(context) == CUDA_SUCCESS) {
         api.cuModuleUnload(module);
@@ -291,12 +311,13 @@ Compiled::~Compiled() {
 ModuleLease::ModuleLease(std::shared_ptr<Backend> backend, std::shared_ptr<Compiled> compiled)
     : backend(std::move(backend)), compiled(std::move(compiled)) {}
 Backend::~Backend() {
-    // Free pooled idle blocks while the primary context is still valid. Pool
-    // slots hold no Backend reference, so nothing here can extend this object's
-    // lifetime; active leases have already dropped their references.
+    // Return the ready scalars and free pooled idle blocks while the primary
+    // context is still valid. Active submissions have dropped their references.
+    clearReadyScalars();
     devicePool_.trim();
     hostPool_.trim();
     if (context) {
+        gemmHandles_.reset();
         cache.clear();
         api.cuDevicePrimaryCtxRelease(device);
     }
@@ -304,12 +325,61 @@ Backend::~Backend() {
 MemoryPool &Backend::pool(PoolKind kind) noexcept {
     return kind == PoolKind::Device ? devicePool_ : hostPool_;
 }
+std::shared_ptr<ReadyScalar> Backend::readyScalar(ScalarUploadKey key) {
+    std::lock_guard lock(scalarMutex_);
+    if (scalarCacheOpen_)
+        for (auto entry = readyScalars_.begin(); entry != readyScalars_.end(); ++entry)
+            if (entry->value && entry->key == key) {
+                std::rotate(readyScalars_.begin(), entry, entry + 1);
+                return readyScalars_.front().value;
+            }
+    return {};
+}
+void Backend::rememberScalar(
+    ScalarUploadKey key, const std::shared_ptr<AllocationLease> &lease) noexcept {
+    if (!lease || lease->kind_ != PoolKind::Device || lease->backend_.get() != this ||
+        !lease->block_.handle || lease->capacity() > 4096)
+        return;
+    try {
+        auto value = std::make_shared<ReadyScalar>(devicePool_);
+        std::shared_ptr<ReadyScalar> evicted;
+        {
+            std::lock_guard lock(scalarMutex_);
+            if (!scalarCacheOpen_)
+                return;
+            for (auto entry = readyScalars_.begin(); entry != readyScalars_.end(); ++entry)
+                if (entry->value && entry->key == key) {
+                    std::rotate(readyScalars_.begin(), entry, entry + 1);
+                    return;
+                }
+            value->block_ = std::exchange(lease->block_, {});
+            evicted       = std::move(readyScalars_.back().value);
+            std::move_backward(readyScalars_.begin(), readyScalars_.end() - 1, readyScalars_.end());
+            readyScalars_.front() = {key, std::move(value)};
+        }
+        // Returning an evicted block may enter the driver and must be outside the mutex.
+    } catch (const std::bad_alloc &) {
+        // A cache miss retains the current allocation policy on a host allocation failure.
+    }
+}
+void Backend::clearReadyScalars() noexcept {
+    decltype(readyScalars_) retired;
+    {
+        std::lock_guard lock(scalarMutex_);
+        retired.swap(readyScalars_);
+    }
+}
 void Backend::disableReuse() noexcept {
     // Stop reuse on both pools before any owner drops a lease share, so a block
     // that may still be the target of pending work is abandoned rather than
     // cached or freed.
     devicePool_.disableReuse();
     hostPool_.disableReuse();
+    {
+        std::lock_guard lock(scalarMutex_);
+        scalarCacheOpen_ = false;
+    }
+    clearReadyScalars();
 }
 std::vector<std::string> Backend::compileOptions() const {
     // These are language defaults, not permissions to relax numerical semantics.
@@ -321,21 +391,26 @@ std::vector<std::string> Backend::compileOptions() const {
         "--prec-sqrt=true",
         "--ftz=false"};
 }
-bool Backend::cached(const std::string &source) {
+bool Backend::cached(const Program &program) {
     const auto options = compileOptions();
     std::lock_guard lock(mutex);
     return std::any_of(cache.begin(), cache.end(), [&](const auto &entry) {
-        return entry->source == source && entry->options == options;
+        return entry->options == options &&
+               entry->matches(program.source(), program.generatedCuda());
     });
 }
-ModuleLease Backend::module(const std::string &source) {
+ModuleLease Backend::module(const std::string &source) { return module(source, {}); }
+ModuleLease Backend::module(const Program &program) {
+    return module(program.source(), program.generatedCuda());
+}
+ModuleLease Backend::module(const std::string &source, std::shared_ptr<const GeneratedCuda> code) {
     const auto options = compileOptions();
     // Device, context and NVRTC library are fixed for this backend's lifetime.
     // Hold the cache lock only for lookup/publication, never for compilation or
     // execution. Each caller activates its context on its own thread.
     auto find = [&]() -> std::shared_ptr<Compiled> {
         for (size_t i = 0; i < cache.size(); ++i) {
-            if (cache[i]->source != source || cache[i]->options != options)
+            if (cache[i]->options != options || !cache[i]->matches(source, code))
                 continue;
             auto found = cache[i];
             std::rotate(cache.begin() + i, cache.begin() + i + 1, cache.end());
@@ -384,7 +459,7 @@ ModuleLease Backend::module(const std::string &source) {
     api.check(api.nvrtcGetPTXSize(program, &size), "get PTX size");
     std::string ptx(size, '\0');
     api.check(api.nvrtcGetPTX(program, ptx.data()), "get PTX");
-    auto compiled = std::make_shared<Compiled>(api, context, source, options);
+    auto compiled = std::make_shared<Compiled>(api, context, source, options, code);
     Current current(api, context);
     api.check(api.cuModuleLoadData(&compiled->module, ptx.data()), "load PTX");
     std::shared_ptr<Compiled> evicted;

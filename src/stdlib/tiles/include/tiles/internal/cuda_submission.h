@@ -10,12 +10,22 @@
 #ifdef CAMEL_TILES_CUDA
 #include "tiles/device.h"
 #include "tiles/internal/cuda_resources.h"
+#include "tiles/internal/kernel_fault.h"
+#include "tiles/internal/submission.h"
 #include <condition_variable>
 #include <exception>
+#include <functional>
 #include <mutex>
 #include <optional>
 
 namespace camel::tiles::cuda_detail {
+class MixedGemm;
+using GemmFactory = std::function<std::shared_ptr<MixedGemm>(std::shared_ptr<Backend>, CUstream)>;
+ScalarUploadKey scalarUploadKey(const Node &node);
+SubmittedProgram submitWithGemmFactory(
+    std::shared_ptr<const Program> program, const GemmFactory &factory,
+    std::span<const size_t> preserveInputs = {});
+
 class Submission final : public DeviceCompletion {
     enum class State { Open, Recorded, Completing, Complete };
     std::shared_ptr<Backend> backend_;
@@ -23,6 +33,7 @@ class Submission final : public DeviceCompletion {
     // owners, including when another member's constructor throws.
     mutable std::shared_ptr<const Program> program_;
     mutable std::optional<ModuleLease> module_;
+    mutable std::shared_ptr<MixedGemm> gemm_;
     mutable std::unique_ptr<Resources> resources_;
     std::unique_ptr<CompletionEvent> event_;
     const CUstream stream_;
@@ -30,9 +41,10 @@ class Submission final : public DeviceCompletion {
     mutable std::condition_variable changed_;
     mutable std::vector<std::shared_ptr<DeviceCompletion>> dependencies_;
     mutable std::vector<std::shared_ptr<void>> owners_;
+    mutable std::function<void()> afterSuccess_;
     mutable State state_ = State::Open;
     bool recorded_       = false;
-    unsigned *faultHost_ = nullptr;
+    kernel::FaultRecord *faultHost_ = nullptr;
     mutable std::exception_ptr failure_;
 
     // Only one caller finalizes. No submission mutex is held while visiting
@@ -59,6 +71,8 @@ class Submission final : public DeviceCompletion {
     // keepAlive; a raw native caller must not rely on the producer's staging.
     void depend(std::shared_ptr<DeviceCompletion> dependency);
     void keepAlive(std::shared_ptr<void> owner);
+    void keepGemm(std::shared_ptr<MixedGemm> gemm);
+    void afterSuccess(std::function<void()> action);
     void finish(CUdeviceptr fault = 0);
 
     // Concurrent observations are supported. ready never waits for an ancestor

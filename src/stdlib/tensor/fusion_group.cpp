@@ -155,13 +155,15 @@ bool chainAtHead(
            numericOperand(view.typeOf(midInputs[1]));
 }
 
-k::Operand operandOf(const FusionGroupView &view, gc_node_ref_t node, k::ScalarOperand &store) {
+k::Operand operandOf(
+    const FusionGroupView &view, gc_node_ref_t node, k::ScalarOperand &store, std::string_view op) {
     type::Type *t = view.typeOf(node);
     if (isTensorType(t)) {
         auto *array = camel::core::rtdata::fromSlot<Array *>(view.valueOf(node));
         if (array == nullptr) {
-            ops::reportKernelError("tensor.fusion vjp_div_neg", "a tensor operand is null");
+            ops::reportKernelError(op, "a tensor operand is null");
         }
+        array->requireHostElements(op);
         return k::Operand::of(array);
     }
     store = k::ScalarOperand::fromSlot(t->code(), view.valueOf(node));
@@ -226,9 +228,9 @@ Array *runChain(
     const auto headInputs = view.inputsOf(head);
     const auto midInputs  = view.inputsOf(middle);
     k::ScalarOperand dyStore, rhsStore, yStore;
-    const k::Operand dy  = operandOf(view, headInputs[0], dyStore);
-    const k::Operand rhs = operandOf(view, headInputs[1], rhsStore);
-    const k::Operand y   = operandOf(view, midInputs[1], yStore);
+    const k::Operand dy  = operandOf(view, headInputs[0], dyStore, "tensor:div");
+    const k::Operand rhs = operandOf(view, headInputs[1], rhsStore, "tensor:div");
+    const k::Operand y   = operandOf(view, midInputs[1], yStore, "tensor:mul");
 
     // One pass over the tail's buffer: the operators' three roundings, in the operators' order,
     // with one buffer written and the two intermediates never stored. The denominator may be one
@@ -296,8 +298,8 @@ template <typename T> void fusedPair(const T *lhs, const T *y, T *out, int64_t c
 Array *runPair(const FusionGroupView &view, gc_node_ref_t middle) {
     const auto midInputs = view.inputsOf(middle);
     k::ScalarOperand lhsStore, yStore;
-    const k::Operand lhs = operandOf(view, midInputs[0], lhsStore);
-    const k::Operand y   = operandOf(view, midInputs[1], yStore);
+    const k::Operand lhs = operandOf(view, midInputs[0], lhsStore, "tensor:mul");
+    const k::Operand y   = operandOf(view, midInputs[1], yStore, "tensor:mul");
     if (isTensorType(view.typeOf(midInputs[0])) &&
         isTensorType(view.typeOf(midInputs[1]))) {
         const auto *a = static_cast<const Array *>(lhs.data);
@@ -612,6 +614,10 @@ bool linearSite(const FusionGroupView &view, gc_node_ref_t matmul, LinearSite &s
 /// unwritten.
 Array *runLinear(const FusionGroupView &view, const LinearSite &site) {
     const auto *bias = camel::core::rtdata::fromSlot<Array *>(view.valueOf(site.bias));
+    site.x->requireHostElements("tensor:matmul");
+    site.w->requireHostElements("tensor:matmul");
+    if (bias)
+        bias->requireHostElements("tensor:add");
     if (bias != nullptr && bias->rank() == 1 && bias->dtype() == site.w->dtype() &&
         bias->dim(0) == site.w->dim(1)) {
         Array *result = k::linear(site.x, site.w, bias, ops::resultAllocator());

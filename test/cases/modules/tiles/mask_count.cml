@@ -1,0 +1,41 @@
+import { sum } from tensor
+import { benchmark, upload, download, run_preferred_resident } from tiles
+
+func mask(a: int[4], b: int[4]) => bool[4] {
+    return a === b
+}
+
+func counted(x: bool[...]) => int {
+    return sum(x)
+}
+
+func mask_and_count(a: int[4], b: int[4]) => (bool[4], int) {
+    let hits = a === b
+    return (hits, sum(hits))
+}
+
+#gpu
+func equal_indices(a: int[4], b: int[4]) => bool[4] {
+    return mask(a, b)
+}
+
+#gpu
+func count_as_float(x: bool[...]) => float {
+    return float(counted(x))
+}
+
+func main(on_device: bool) sync {
+    let a = [9007199254740995, 9007199254740996, -9007199254740995, -9007199254740996] as int[4]
+    let b = [9007199254740996, 9007199254740996, -9007199254740995, -9007199254740995] as int[4]
+    let hits = equal_indices(a, b)
+    println(hits)
+    println(count_as_float(hits))
+    println(count_as_float([] as bool[]))
+    if on_device then sync {
+        let resident = run_preferred_resident<mask>((upload(a), upload(b)))
+        println(download(resident))
+        println(download(run_preferred_resident<counted>(resident)))
+        println(download(upload(hits)))
+        println(benchmark<mask_and_count>((a, b)))
+    }
+}

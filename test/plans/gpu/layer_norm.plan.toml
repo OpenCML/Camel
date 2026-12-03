@@ -1,0 +1,17 @@
+id = "gpu.tiles_layer_norm"
+order = 908
+tier = "slow"
+tags = ["gpu", "modules", "tiles"]
+
+[[tests]]
+name = "layer_norm_operators"
+desc = "Compare native and CUDA LayerNorm and all three gradients at the rounding boundaries on dynamic shapes."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/layer_norm_operators.py"
+args = ["${case}", "--camel", "${camel}"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["layer norm CPU/CUDA forward and all gradient bits passed"]
+timeout_ms = 180000

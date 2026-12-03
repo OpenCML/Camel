@@ -34,6 +34,8 @@ bool known(ScalarType type) {
 
 size_t width(ScalarType type) {
     switch (type.kind) {
+    case ScalarType::Bool:
+        return 1;
     case ScalarType::F16:
     case ScalarType::BF16:
         return 2;
@@ -60,8 +62,8 @@ class Thread {
   public:
     Thread(
         const KernelBody &body, std::vector<SerialBuffer> &buffers,
-        std::vector<SerialWrite> &writes, uint32_t &fault)
-        : body(body), buffers(buffers), writes(writes), fault(fault) {}
+        std::vector<SerialWrite> &writes, uint32_t &fault, std::optional<int64_t> &faultIndex)
+        : body(body), buffers(buffers), writes(writes), fault(fault), faultIndex(faultIndex) {}
 
     void run(const Index &start) {
         index = start;
@@ -73,6 +75,7 @@ class Thread {
     std::vector<SerialBuffer> &buffers;
     std::vector<SerialWrite> &writes;
     uint32_t &fault;
+    std::optional<int64_t> &faultIndex;
     Index index;
     Registers registers;
     bool returned = false;
@@ -131,6 +134,11 @@ class Thread {
         }
     }
 
+    void execute(const While &s) {
+        while (!returned && s.condition.evaluate(bindings()))
+            block(s.body);
+    }
+
     void execute(const Conditional &s) {
         const bool taken = std::visit(
             [&](const auto &condition) {
@@ -146,13 +154,29 @@ class Thread {
         block(taken ? s.body : s.otherwise);
     }
 
+    void execute(const CheckedIndex &s) {
+        const int64_t value = s.value.evaluate(bindings()).asI64();
+        if (value >= 0 && value < s.extent) {
+            index.insert_or_assign(s.name, static_cast<uint64_t>(value));
+            block(s.inBounds);
+        } else {
+            block(s.otherwise);
+        }
+    }
+
     // A serial run executes one thread to completion before the next, so a barrier is already
     // satisfied: there is no other thread between the store before it and the load after it.
     void execute(const Barrier &) {}
 
     void execute(const ReportFault &s) {
-        fault = fault == 0 || s.source < fault ? s.source : fault;
+        if (s.source < fault) {
+            fault = s.source;
+            faultIndex.reset();
+            block(s.onWin);
+        }
     }
+
+    void execute(const StoreFaultIndex &s) { faultIndex = s.value.evaluate(bindings()).asI64(); }
 
     void execute(const Return &) { returned = true; }
 
@@ -163,6 +187,8 @@ class Thread {
         require(at + size <= buffer.bytes.size(), "read outside the buffer");
         const auto *from = buffer.bytes.data() + at;
         switch (size) {
+        case 1:
+            return {buffer.type, std::to_integer<uint8_t>(*from)};
         case 2: {
             uint16_t bits = 0;
             std::memcpy(&bits, from, 2);
@@ -189,6 +215,9 @@ class Thread {
         require(at + size <= buffer.bytes.size(), "write outside the buffer");
         auto *to = buffer.bytes.data() + at;
         switch (size) {
+        case 1:
+            *to = static_cast<std::byte>(value.asBool());
+            break;
         case 2:
             std::memcpy(to, &value.bits, 2);
             break;
@@ -213,8 +242,14 @@ const std::vector<ScalarType> &serialElementTypes() {
     // than executed at a neighbour's width, so adding one to the type layer without adding it here
     // is a refusal a check can count instead of a wrong number nobody notices.
     static const std::vector<ScalarType> types = {
-        ScalarType::F32, ScalarType::F64, ScalarType::F16, ScalarType::BF16,
-        ScalarType::I32, ScalarType::U32, ScalarType::I64};
+        ScalarType::F32,
+        ScalarType::F64,
+        ScalarType::F16,
+        ScalarType::BF16,
+        ScalarType::I32,
+        ScalarType::U32,
+        ScalarType::I64,
+        ScalarType::Bool};
     return types;
 }
 
@@ -230,6 +265,7 @@ SerialRun serialExecute(
     }
     SerialRun run;
     run.buffers = std::move(buffers);
+    run.fault   = UINT32_MAX;
     for (unsigned by = 0; by < grid.gridY; ++by)
         for (unsigned bx = 0; bx < grid.gridX; ++bx)
             for (unsigned ty = 0; ty < grid.blockY; ++ty)
@@ -241,11 +277,13 @@ SerialRun serialExecute(
                         {"thread_x", tx},
                         {"thread_y", ty},
                         {"thread_z", 0}};
-                    Thread thread(body, run.buffers, run.writes, run.fault);
+                    Thread thread(body, run.buffers, run.writes, run.fault, run.faultIndex);
                     thread.run(index);
                     ++run.threads;
                 }
-    run.faulted = run.fault != 0;
+    run.faulted = run.fault != UINT32_MAX;
+    if (!run.faulted)
+        run.fault = 0;
     return run;
 }
 } // namespace camel::tiles::kernel

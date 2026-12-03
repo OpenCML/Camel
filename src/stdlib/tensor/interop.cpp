@@ -78,6 +78,7 @@ ArrayInference inferArrayType(slot_t slot, type::Type *valueType) {
 }
 
 void flattenArray(const Array *array, type::Type *valueType, Array *tensor, uint64_t &offset) {
+    array->requireHostElements("tensor:from_array");
     auto *arrayType      = static_cast<type::ArrayType *>(valueType);
     type::Type *elemType = arrayType->elemType();
     // Every element of the value, in the order it holds them: a rank-2 array's four elements are

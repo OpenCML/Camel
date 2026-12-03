@@ -119,6 +119,16 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             exactFloat(
                 "IEEE 754-2019 minimum per element: NaN on either side gives the canonical quiet "
                 "NaN, -0 < +0"));
+        t.emplace(
+            "gt",
+            exactFloat(
+                "broadcast operands and compare a > b at their common element type; unordered "
+                "values compare false"));
+        t.emplace(
+            "strict_eq",
+            exactFloat(
+                "broadcast operands and compare a == b at their common element type; unordered "
+                "values compare false and signed zeros compare equal"));
 
         // ---- Unary maps ----
         t.emplace("neg", exactFloat("-x per element: the sign flipped"));
@@ -194,12 +204,18 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
                 kReduce,
                 "per output element: the f64 sum from +0 over the axis in ascending index order, "
                 "rounded once to f32"));
-        t.emplace(
-            "mean_axis",
-            rounded(
-                f64,
-                kReduce,
-                "the f64 sum of sum_axis divided by the axis extent in f64, rounded once to f32"));
+        auto meanAxis = rounded(
+            f64,
+            kReduce,
+            "the f64 sum of sum_axis divided by the axis extent in f64, rounded once to f32; "
+            "an empty reduction axis is an InvalidArgument fault");
+        meanAxis.key.major = 2;
+        meanAxis.faults =
+            std::vector<FaultSpec>{{FaultKind::EmptyReduction, 0}, {FaultKind::Other, 1}};
+        auto meanAxisStated = meanAxis;
+        meanAxisStated.faults->push_back({FaultKind::ShapeMismatch, 3});
+        t.emplace("mean_axis_stated", std::move(meanAxisStated));
+        t.emplace("mean_axis", std::move(meanAxis));
         t.emplace(
             "max_axis",
             exactFloat(
@@ -255,6 +271,10 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
         t.emplace("slice", layout("the elements start, start + step, ... before stop of one axis"));
         t.emplace("broadcast_like", layout("the elements repeated along broadcast axes"));
         t.emplace("expand_axis", layout("the elements repeated along a reduced axis"));
+        auto take = layout(
+            "checks the indices in order, then copies the named first-axis rows in that order");
+        take.faults = std::vector<FaultSpec>{{FaultKind::IndexOutOfRange, 1}};
+        t.emplace("take", std::move(take));
         return t;
     }();
     return table;

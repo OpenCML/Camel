@@ -48,6 +48,19 @@ export func available() => bool uses var driver
 /// @example device() !! 'no device'
 export func device() => string! uses var driver
 
+/// The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out capacity,
+/// `idle_bytes` is capacity cached for reuse, and `reserved_bytes` is their sum. The corresponding
+/// `peak_live_bytes`, `peak_idle_bytes`, and `peak_reserved_bytes` are high-water marks since
+/// this pool was created. Capacity is measured after rounding to pool size classes.
+/// @fails error value `DeviceUnavailable` when this run has no CUDA device
+/// @example memory_stats() !! 'no device'
+export func memory_stats() => string! uses var driver
+
+/// Wait for previously issued CUDA work in this process's primary context on the
+/// selected device. This includes work on independent streams and copies no data.
+/// A run selecting the host cannot synchronize a CUDA device.
+export func synchronize() => void panic uses var driver
+
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program
 // -----------------------------------------------------------------------------
@@ -62,18 +75,20 @@ export func device() => string! uses var driver
 /// computation that builds it (design principles 9.6), and 0 materializes none. The default is
 /// written here and nowhere else -- the C++ side reads it from this declaration, so the
 /// `constant_budget=` word and the default are one thing.
-with <constant_budget: int = 8388608>
+/// `safe_fp=true` selects the canonical ascending FMA order for matrix products and their
+/// gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order locally.
+/// `report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
+/// `std::jgir` and the number of outlined execution blocks in each resolved callee.
+with <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false>
 /// @example (func (x: int) => int { x + 1 })->compile    // the pass as a value in a composition; its type carries the `uses var driver` this declaration writes
 export func compile::<F>(f: F) => F! uses var driver when is_function::<F>()
 
-/// Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
-/// with the number of surface operators, how many the device's capability table names and how many
-/// it does not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one
-/// `TILES_CENSUS_GAP` line per operator no device program exists for. The surface is what a `#gpu`
-/// scope asks the device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator
-/// of the gap, so the list is the work the support surface has left. It reads the program where the
-/// pipeline stands, which is why `std::macro` is written before it when a derived graph's operators
-/// are to be counted.
+/// Prints a `TILES_CENSUS` count and lists the distinct `tensor` and `nn` operators before handing
+/// the program back unchanged. `TILES_CENSUS_DEVICE` names operators with a device lowering recipe,
+/// `TILES_CENSUS_GAP` names operators without one, and `TILES_CENSUS_STATIC` lists queries answered
+/// from operand shapes during specialization. The summary includes `static=` when there are static
+/// queries, and `ops=` counts all three groups. A device recipe can require particular types and
+/// shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 /// @example census(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
 export func census::<F>(f: F) => F! when is_function::<F>()
 /// The outline pass the tests drive directly, with the readings they assert as parameters rather

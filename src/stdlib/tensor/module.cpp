@@ -258,9 +258,9 @@ bool TensorModule::load() {
                 if (path.extension() != ".npy") {
                     path += ".npy";
                 }
-                camel::tensor::saveNpy(
-                    camel::core::rtdata::fromSlot<camel::tensor::Array *>(value),
-                    path);
+                const auto *array = camel::core::rtdata::fromSlot<camel::tensor::Array *>(value);
+                array->requireHostElements("main result saver");
+                camel::tensor::saveNpy(array, path);
                 return camel::utils::pathToUtf8(path);
             });
         return true;

@@ -20,7 +20,12 @@ namespace {
 // One size class for both kinds. It also keeps every driver request at least one
 // byte, including a zero-byte logical value.
 constexpr size_t kCapacityGranularity = 256;
+std::atomic<PressureReclaimer> pressureReclaimer{nullptr};
 } // namespace
+
+PressureReclaimer exchangePressureReclaimer(PressureReclaimer reclaim) noexcept {
+    return pressureReclaimer.exchange(reclaim, std::memory_order_acq_rel);
+}
 
 MemoryPolicy MemoryPolicy::uncached() {
     MemoryPolicy policy;
@@ -28,8 +33,8 @@ MemoryPolicy MemoryPolicy::uncached() {
     policy.host   = PoolPolicy{};
     return policy;
 }
-MemoryPool::MemoryPool(Api &api, PoolKind kind, PoolPolicy policy) noexcept
-    : api_(api), kind_(kind), policy_(policy) {
+MemoryPool::MemoryPool(Api &api, PoolKind kind, PoolPolicy policy, Backend *pressureOwner) noexcept
+    : api_(api), kind_(kind), policy_(policy), pressureOwner_(pressureOwner) {
     // Only kMaxIdleEntries slots exist; a larger request cannot be honored.
     policy_.maxEntries = std::min(policy_.maxEntries, kMaxIdleEntries);
 }
@@ -76,7 +81,17 @@ CUresult MemoryPool::allocateRaw(void **handle, size_t bytes) noexcept {
     }
     return api_.cuMemHostAlloc(handle, bytes, 0);
 }
-MemoryPool::Block MemoryPool::allocate(size_t wanted) {
+PoolOutOfMemory::PoolOutOfMemory(PoolKind kind, size_t requested, size_t capacity)
+    : std::runtime_error(
+          std::string("CUDA out of memory allocating ") +
+          (kind == PoolKind::Device ? "device" : "pinned host") +
+          " memory after reclaim and retry: " + std::to_string(requested) + " bytes requested (" +
+          std::to_string(capacity) + " bytes of pool capacity)") {}
+void PoolOutOfMemory::raiseFor(std::string_view purpose) const {
+    throw std::runtime_error(std::string(what()) + " for " + std::string(purpose));
+}
+
+MemoryPool::Block MemoryPool::allocate(size_t wanted, size_t requested) {
     // Both kinds need the context active: cuMemHostAlloc maps the block into the
     // owning context and cuMemFreeHost later unmaps it there.
     Current current(api_, context_);
@@ -86,8 +101,20 @@ MemoryPool::Block MemoryPool::allocate(size_t wanted) {
         // Reclaim this kind's idle blocks outside the bookkeeping lock. The
         // retry is exactly one attempt; any other driver error is final.
         ++oomRetries_;
+        if (const auto reclaim = pressureReclaimer.load(std::memory_order_acquire)) {
+            reclaim();
+            // Discovering a failed stream during reclamation can disable this pool.
+            // No further allocations may be served in that case.
+            std::lock_guard lock(mutex_);
+            if (disabled_)
+                throw std::runtime_error("CUDA memory reuse is disabled after a drain failure");
+        }
+        if (pressureOwner_)
+            pressureOwner_->clearReadyScalars();
         drainIdle();
         result = allocateRaw(&handle, wanted);
+        if (result == CUDA_ERROR_OUT_OF_MEMORY)
+            throw PoolOutOfMemory(kind_, requested, wanted);
     }
     api_.check(
         result,
@@ -97,24 +124,29 @@ MemoryPool::Block MemoryPool::allocate(size_t wanted) {
 }
 MemoryPool::Block MemoryPool::checkout(size_t bytes) {
     const size_t wanted = capacityFor(bytes);
-    Block cached;
     {
         std::lock_guard lock(mutex_);
         if (disabled_)
             throw std::runtime_error("CUDA memory reuse is disabled after a drain failure");
-        cached = takeIdleLocked(wanted);
+        ++checkouts_;
+        if (const Block cached = takeIdleLocked(wanted); cached.handle) {
+            accountCheckoutLocked(cached);
+            return cached;
+        }
     }
-    ++checkouts_;
-    Block result = cached.handle ? cached : allocate(wanted);
+    Block result = allocate(wanted, bytes);
     {
-        // The block is part of the working set from here until `release`.
         std::lock_guard lock(mutex_);
-        ++liveBlocks_;
-        liveBytes_ += result.capacity;
-        peakLiveBlocks_ = std::max(peakLiveBlocks_, liveBlocks_);
-        peakLiveBytes_  = std::max(peakLiveBytes_, liveBytes_);
+        accountCheckoutLocked(result);
     }
     return result;
+}
+void MemoryPool::accountCheckoutLocked(Block block) noexcept {
+    ++liveBlocks_;
+    liveBytes_ += block.capacity;
+    peakLiveBlocks_    = std::max(peakLiveBlocks_, liveBlocks_);
+    peakLiveBytes_     = std::max(peakLiveBytes_, liveBytes_);
+    peakReservedBytes_ = std::max(peakReservedBytes_, liveBytes_ + idleBytes_);
 }
 bool MemoryPool::absorbLocked(Block block) noexcept {
     if (disabled_ || policy_.maxEntries == 0 || policy_.idleBytes == 0 ||
@@ -200,9 +232,11 @@ PoolStats MemoryPool::stats() const {
         std::lock_guard lock(mutex_);
         result.idleEntries = idleCount_;
         result.idleBytes   = idleBytes_;
+        result.liveBytes         = liveBytes_;
         result.peakLiveBlocks = peakLiveBlocks_;
         result.peakLiveBytes  = peakLiveBytes_;
         result.peakIdleBytes  = peakIdleBytes_;
+        result.peakReservedBytes = peakReservedBytes_;
         result.disabled    = disabled_;
     }
     result.checkouts   = checkouts_;

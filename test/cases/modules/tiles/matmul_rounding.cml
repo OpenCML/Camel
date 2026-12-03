@@ -1,6 +1,7 @@
 import { reshape, sum } from tensor
 import { run_preferred_resident, download } from tiles
 
+#strict
 func product(a: f32[...], b: f32[...]) => f32[...] {
     return a @ b
 }

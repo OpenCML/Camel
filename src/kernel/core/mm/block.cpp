@@ -146,7 +146,8 @@ Block *Block::create(size_t bytes) {
     return blockValue;
 }
 
-Block *Block::adoptExternal(void *data, size_t bytes, BlockRelease release, int device) {
+Block *
+Block::adoptExternal(void *data, size_t bytes, BlockRelease release, array::DLDevice device) {
     auto *block = new Block(
         BlockOwner::External, static_cast<std::byte *>(data), bytes, bytes, release);
     block->device_ = device;

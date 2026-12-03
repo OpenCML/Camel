@@ -1,0 +1,32 @@
+import { shape, take, zeros } from tensor
+import { upload, download, run_preferred_resident } from tiles
+
+func rows(values: int[...], indices: int[]) => int[...] {
+    return take(values, indices)
+}
+
+#gpu
+func required_rows(values: int[...], indices: int[]) => int[...] {
+    return rows(values, indices)
+}
+
+func data(kind: int) => int[...] {
+    return if kind == 0 then [[9007199254740993, -9007199254740995], [3, 4], [5, -7]] as int[3, 2]
+    else if kind == 1 then zeros::<int>([3, 0]) else zeros::<int>([0, 2])
+}
+
+func main(kind: int, first: int, second: int, empty: bool, resident: bool) sync {
+    let values = data(kind)
+    let indices = if empty then zeros::<int>([0]) as int[] else [0, first, second] as int[]
+    if resident then sync {
+        let selected = run_preferred_resident<rows>((upload(values), upload(indices)))
+        println('resident call returned')
+        let value = download(selected)
+        println(shape(value))
+        println(value)
+    } else sync {
+        let value = required_rows(values, indices)
+        println(shape(value))
+        println(value)
+    }
+}

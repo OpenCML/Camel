@@ -12,6 +12,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -99,7 +101,7 @@ inputs = {
            + [bits(rng.uniform(-110, 88)) for _ in range(1024)],
     'log': special + [rng.randrange(1, 0x7f800000) for _ in range(1024)],
 }
-with localcontext() as context, tempfile.TemporaryDirectory(prefix='camel-math-ulp-') as folder:
+with localcontext() as context, tempfile.TemporaryDirectory(dir=scratch, prefix='camel-math-ulp-') as folder:
     context.prec = 100
     folder = Path(folder)
     for name, data in inputs.items():

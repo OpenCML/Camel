@@ -15,6 +15,7 @@
 #include "../tensor/npy.h"
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"
+#include "adam_correction.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
@@ -27,6 +28,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/utils/type.h"
 
+#include <bit>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -60,12 +62,14 @@ using camel::tensor::Array;
 using camel::tensor::createTensor;
 using camel::tensor::viewTensor;
 
+using camel::core::OperId;
+
 // ---------------------------------------------------------------- tree walking
 
 /// Updates one trainable leaf. `in` holds the leaf of the primal tree followed by the leaves of
 /// the tangent-shaped trees; `out` receives the new primal leaf followed by new tangent leaves.
-using LeafUpdate =
-    std::function<void(Type *leafType, std::span<const slot_t> in, std::span<slot_t> out)>;
+using LeafUpdate = std::function<void(
+    OperId op, Type *leafType, std::span<const slot_t> in, std::span<slot_t> out)>;
 
 camel::core::rtdata::Object *newAggregate(Type *type) {
     const size_t size = aggregateSize(type);
@@ -108,15 +112,20 @@ bool isTensorLeaf(Type *type) { return camel::tensor::isTensorType(type); }
 /// Rebuilds one array of a trainable tree, element by element and with the length the primal
 /// value has. An array is walked like a record: its tangent is the array of its elements'
 /// tangents (design principles 9.9), so `blocks.0.wq` and `blocks.1.wq` are separate leaves.
-void walk(Type *type, std::span<const slot_t> in, std::span<slot_t> out, const LeafUpdate &leaf);
+void walk(
+    Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
+    const LeafUpdate &leaf);
 
 void walkArray(
-    Type *type, std::span<const slot_t> in, std::span<slot_t> out, const LeafUpdate &leaf) {
+    Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
+    const LeafUpdate &leaf) {
     auto *arrayType     = tt::as_ptr<camel::core::type::ArrayType>(type);
     Type *const tangent = gradientTypeOf(type);
     if (tangent == nullptr) {
         throw std::invalid_argument("the optimizer was given an array without a tangent");
     }
+    for (slot_t input : in)
+        fromSlot<::Array *>(input)->requireHostElements(op);
     auto *const primal     = fromSlot<::Array *>(in[0]);
     const size_t length    = primal->size();
     auto *tangentArrayType = tt::as_ptr<camel::core::type::ArrayType>(tangent);
@@ -130,7 +139,7 @@ void walkArray(
         for (size_t t = 1; t < in.size(); ++t) {
             childIn[t] = fromSlot<::Array *>(in[t])->get<slot_t>(i);
         }
-        walk(arrayType->elemType(), childIn, childOut, leaf);
+        walk(arrayType->elemType(), childIn, childOut, op, leaf);
         fromSlot<::Array *>(out[0])->set<slot_t>(i, childOut[0], arrayType);
         for (size_t t = 1; t < out.size(); ++t) {
             fromSlot<::Array *>(out[t])->set<slot_t>(i, childOut[t], tangentArrayType);
@@ -140,7 +149,9 @@ void walkArray(
 
 /// Walks a primal tree of type `type` together with tangent-shaped trees, rebuilding all of
 /// them with `leaf` applied to every trainable leaf.
-void walk(Type *type, std::span<const slot_t> in, std::span<slot_t> out, const LeafUpdate &leaf) {
+void walk(
+    Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
+    const LeafUpdate &leaf) {
     // A tensor is one trainable leaf whichever spelling its type uses, and the test comes first:
     // `Tensor` and `f32[m, n]` are both numeric arrays (`isTensorLeaf`), and the transitional
     // `Tensor` carries the code of a native array too, so asking by code alone took a model's
@@ -150,15 +161,15 @@ void walk(Type *type, std::span<const slot_t> in, std::span<slot_t> out, const L
     // result with `Array::create(mm::autoSpace(), length)`, the slot-array convenience that states
     // no element type (see `saveLeaves` below, which asks this question in this order).
     if (isTensorLeaf(type)) {
-        leaf(type, in, out);
+        leaf(op, type, in, out);
         return;
     }
     if (type->code() == TypeCode::Array) {
-        walkArray(type, in, out, leaf);
+        walkArray(type, in, out, op, leaf);
         return;
     }
     if (!isAggregate(type)) {
-        leaf(type, in, out);
+        leaf(op, type, in, out);
         return;
     }
     Type *tangent = gradientTypeOf(type);
@@ -178,7 +189,7 @@ void walk(Type *type, std::span<const slot_t> in, std::span<slot_t> out, const L
         for (size_t t = 1; t < in.size(); ++t) {
             childIn[t] = elementOf(tangent, in[t], *position);
         }
-        walk(elemType, childIn, childOut, leaf);
+        walk(elemType, childIn, childOut, op, leaf);
         setElement(type, out[0], i, childOut[0]);
         for (size_t t = 1; t < out.size(); ++t) {
             setElement(tangent, out[t], *position, childOut[t]);
@@ -237,14 +248,24 @@ slot_t floatSlot(Type *type, double value) {
 }
 
 LeafUpdate sgdLeaf(double lr) {
-    return [lr](Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
-        if (!isTensorLeaf(type)) {
+    return [lr](OperId op, Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
+        const bool tensor = isTensorLeaf(type);
+        const Array *p    = tensor ? leafTensor(in[0]) : nullptr;
+        const Array *g    = tensor ? leafTensor(in[1]) : nullptr;
+        if (tensor)
+            requireSameShape(p, g, "sgd");
+        // User gradients carry discrete fields in their original positions. Those fields have
+        // no update channel, so neither their representation nor their value changes.
+        if (camel::core::machineryTangentTypeOf(type) == nullptr) {
+            out[0] = in[0];
+            return;
+        }
+        if (!tensor) {
             out[0] = floatSlot(type, floatValue(type, in[0]) - lr * floatValue(type, in[1]));
             return;
         }
-        const Array *p = leafTensor(in[0]);
-        const Array *g = leafTensor(in[1]);
-        requireSameShape(p, g, "sgd");
+        p->requireHostElements(op);
+        g->requireHostElements(op);
         Array *next = newLike(p);
         // One step per element at the leaf's own element type, with the rate rounded to it: an f32
         // leaf keeps the f32 arithmetic it had, and an f64 leaf -- a written one or one whose type
@@ -268,25 +289,42 @@ LeafUpdate sgdLeaf(double lr) {
     };
 }
 
-struct AdamConfig {
-    double lr, beta1, beta2, eps;
-    int64_t step; // after this update, starting at 1
-};
+/// One calculation per step, shared by all trainable leaves.
+k::AdaptiveUpdateRates adamRates(ArgsView &args, size_t first, int64_t step) {
+    const auto number = [&](size_t offset, double fallback) {
+        const size_t i = first + offset;
+        return i < args.size() ? floatValue(args.type(i), args.get<slot_t>(i)) : fallback;
+    };
+    const double b1 = number(1, 0.9), b2 = number(2, 0.999);
+    return {
+        .lr       = floatValue(args.type(first), args.get<slot_t>(first)),
+        .beta1    = b1,
+        .beta2    = b2,
+        .eps      = number(3, 1e-8),
+        .correct1 = 1.0 - std::pow(b1, static_cast<double>(step)),
+        .correct2 = 1.0 - std::pow(b2, static_cast<double>(step))};
+}
 
 /// in: param, grad, m, v; out: param, m, v.
-LeafUpdate adamLeaf(const AdamConfig &c) {
-    // The formula lives in the tensor kernel (kernels/update.h): one definition, used both by the
-    // fused pass over a tensor leaf and by the scalar path below.
-    const k::AdaptiveUpdateRates rates{
-        .lr       = c.lr,
-        .beta1    = c.beta1,
-        .beta2    = c.beta2,
-        .eps      = c.eps,
-        .correct1 = 1.0 - std::pow(c.beta1, static_cast<double>(c.step)),
-        .correct2 = 1.0 - std::pow(c.beta2, static_cast<double>(c.step)),
-    };
-    return [rates](Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
-        if (!isTensorLeaf(type)) {
+LeafUpdate adamLeaf(k::AdaptiveUpdateRates rates) {
+    return [rates](OperId op, Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
+        const bool tensor = isTensorLeaf(type);
+        const Array *p    = tensor ? leafTensor(in[0]) : nullptr;
+        const Array *g    = tensor ? leafTensor(in[1]) : nullptr;
+        const Array *m    = tensor ? leafTensor(in[2]) : nullptr;
+        const Array *v    = tensor ? leafTensor(in[3]) : nullptr;
+        if (tensor) {
+            requireSameShape(p, g, "adam");
+            requireSameShape(p, m, "adam");
+            requireSameShape(p, v, "adam");
+        }
+        if (camel::core::machineryTangentTypeOf(type) == nullptr) {
+            out[0] = in[0];
+            out[1] = in[2];
+            out[2] = in[3];
+            return;
+        }
+        if (!tensor) {
             double np, nm, nv;
             k::adaptiveUpdateOne(
                 rates,
@@ -302,13 +340,8 @@ LeafUpdate adamLeaf(const AdamConfig &c) {
             out[2] = floatSlot(type, nv);
             return;
         }
-        const Array *p = leafTensor(in[0]);
-        const Array *g = leafTensor(in[1]);
-        const Array *m = leafTensor(in[2]);
-        const Array *v = leafTensor(in[3]);
-        requireSameShape(p, g, "adam");
-        requireSameShape(p, m, "adam");
-        requireSameShape(p, v, "adam");
+        for (const Array *input : {p, g, m, v})
+            input->requireHostElements(op);
         Array *np = newLike(p), *nm = newLike(p), *nv = newLike(p);
         // One pass over whole tensors, in double per element, split by the tensor module's grain
         // policy; the values are bit for bit those of the element-by-element loop it replaces. The
@@ -346,7 +379,7 @@ LeafUpdate adamLeaf(const AdamConfig &c) {
 }
 
 /// in: param; out: param (unchanged), zero, zero.
-void zerosLeaf(Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
+void zerosLeaf(OperId, Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
     out[0] = in[0];
     if (!isTensorLeaf(type)) {
         out[1] = out[2] = floatSlot(type, 0.0);
@@ -357,7 +390,8 @@ void zerosLeaf(Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
     // so an f64 leaf's moments are f64 and a step of it stays f64 (an f32 moment would move the
     // parameter, which is what the guard test/cases/modules/optim/native_dtype_exact.cml pins), and
     // a leaf whose type states no element type gets the moments its value asks for.
-    const TypeCode dtype = leafElementType(p);
+    const TypeCode dtype =
+        camel::core::machineryTangentTypeOf(type) == nullptr ? p->dtype() : leafElementType(p);
     for (size_t t = 1; t <= 2; ++t) {
         out[t] = toSlot<Array *>(createTensor(dtype, p->shapeSpan(), mm::autoSpace(), true));
     }
@@ -368,6 +402,8 @@ void zerosLeaf(Type *type, std::span<const slot_t> in, std::span<slot_t> out) {
 template <typename Fn> slot_t runOptimizer(const char *name, Fn &&body) {
     try {
         return body();
+    } catch (const camel::core::error::RuntimeFault &) {
+        throw;
     } catch (const std::exception &e) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, std::format("nn.{}: {}", name, e.what()));
     }
@@ -381,7 +417,7 @@ slot_t sgdKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("sgd", [&] {
         const std::array<slot_t, 2> in{norm.get<slot_t>(0), norm.get<slot_t>(1)};
         std::array<slot_t, 1> out{};
-        walk(norm.type(0), in, out, sgdLeaf(numberArg(norm, 2)));
+        walk(norm.type(0), in, out, norm.oper(), sgdLeaf(numberArg(norm, 2)));
         return out[0];
     });
 }
@@ -392,58 +428,179 @@ TupleType *momentsType(Type *params) {
     return TupleType::create(std::vector<Type *>{tangent, tangent});
 }
 
+::Tuple *makeTuple(TupleType *type, std::initializer_list<slot_t> fields) {
+    auto *tuple = ::Tuple::create(fields.size(), mm::autoSpace());
+    size_t i    = 0;
+    for (const auto field : fields)
+        tuple->set<slot_t>(i++, field, type);
+    return tuple;
+}
+
+::Tuple *zeroMoments(OperId op, Type *type, slot_t params) {
+    const std::array<slot_t, 1> in{params};
+    std::array<slot_t, 3> out{};
+    walk(type, in, out, op, zerosLeaf);
+    return makeTuple(momentsType(type), {out[1], out[2]});
+}
+
+void checkStateType(OptimizerStateObject *state, TupleType *expected) {
+    // Type sharpening can refine a model on only one side of the call.
+    if (!state->treesType()->assignableFrom(expected) &&
+        !expected->assignableFrom(state->treesType()))
+        throw std::invalid_argument("the state was created for a model of another shape");
+}
+
+std::array<slot_t, 3> updateTrees(
+    OperId op, Type *type, slot_t params, slot_t gradient, ::Tuple *moments,
+    const k::AdaptiveUpdateRates &rates) {
+    const std::array<slot_t, 4> in{
+        params,
+        gradient,
+        moments->get<slot_t>(0),
+        moments->get<slot_t>(1)};
+    std::array<slot_t, 3> out{};
+    walk(type, in, out, op, adamLeaf(rates));
+    return out;
+}
+
+slot_t packState(::Tuple *moments, TupleType *type, int64_t step, Array *clock = nullptr) {
+    return toSlot<OptimizerStateObject *>(
+        OptimizerStateObject::create(moments, type, step, mm::autoSpace(), clock));
+}
+
 slot_t adamStateKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam_state", [&] {
-        Type *type = norm.type(0);
-        const std::array<slot_t, 1> in{norm.get<slot_t>(0)};
-        std::array<slot_t, 3> out{};
-        walk(type, in, out, zerosLeaf);
-        TupleType *treesType = momentsType(type);
-        auto *trees          = ::Tuple::create(2, mm::autoSpace());
-        trees->set<slot_t>(0, out[1], treesType);
-        trees->set<slot_t>(1, out[2], treesType);
-        return toSlot<OptimizerStateObject *>(
-            OptimizerStateObject::create(trees, treesType, 0, mm::autoSpace()));
+        auto *type = norm.type(0);
+        return packState(zeroMoments(norm.oper(), type, norm.get<slot_t>(0)), momentsType(type), 0);
     });
 }
 
-// adam(params, grads, state, lr, beta1?, beta2?, eps?)
 slot_t adamKernel(ArgsView &, ArgsView &norm, Context &) {
     return runOptimizer("adam", [&] {
-        Type *type           = norm.type(0);
-        auto *state          = norm.get<OptimizerStateObject *>(2);
-        TupleType *treesType = momentsType(type);
-        // Passes may sharpen the model type (a static tensor shape) on one side only, so the
-        // two must be compatible, not identical.
-        if (!state->treesType()->assignableFrom(treesType) &&
-            !treesType->assignableFrom(state->treesType())) {
-            throw std::invalid_argument("the state was created for a model of another shape");
-        }
-        const AdamConfig c{
-            .lr    = numberArg(norm, 3),
-            .beta1 = norm.size() > 4 ? numberArg(norm, 4) : 0.9,
-            .beta2 = norm.size() > 5 ? numberArg(norm, 5) : 0.999,
-            .eps   = norm.size() > 6 ? numberArg(norm, 6) : 1e-8,
-            .step  = state->step() + 1,
-        };
-        const std::array<slot_t, 4> in{
+        auto *type    = norm.type(0);
+        auto *state   = norm.get<OptimizerStateObject *>(2);
+        auto *moments = momentsType(type);
+        checkStateType(state, moments);
+        const auto step = state->step() + 1;
+        const auto out  = updateTrees(
+            norm.oper(),
+            type,
             norm.get<slot_t>(0),
             norm.get<slot_t>(1),
-            state->trees()->get<slot_t>(0),
-            state->trees()->get<slot_t>(1)};
-        std::array<slot_t, 3> out{};
-        walk(type, in, out, adamLeaf(c));
+            state->trees(),
+            adamRates(norm, 3, step));
+        auto next = packState(makeTuple(moments, {out[1], out[2]}), moments, step);
+        return toSlot(
+            makeTuple(TupleType::create({type, OptimizerStateType::Default()}), {out[0], next}));
+    });
+}
 
-        auto *trees = ::Tuple::create(2, mm::autoSpace());
-        trees->set<slot_t>(0, out[1], treesType);
-        trees->set<slot_t>(1, out[2], treesType);
-        auto *next = OptimizerStateObject::create(trees, treesType, c.step, mm::autoSpace());
-        TupleType *resultType =
-            TupleType::create(std::vector<Type *>{type, OptimizerStateType::Default()});
-        auto *result = ::Tuple::create(2, mm::autoSpace());
-        result->set<slot_t>(0, out[0], resultType);
-        result->set<slot_t>(1, toSlot<OptimizerStateObject *>(next), resultType);
-        return toSlot<::Tuple *>(result);
+// Internal graph decomposition of the public optimizer. The state handle and step are host
+// values. The parameter and moment trees are ordinary graph values with their own placement.
+slot_t adamZeroTreesKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam_state", [&] {
+        return toSlot(zeroMoments(norm.oper(), norm.type(0), norm.get<slot_t>(0)));
+    });
+}
+
+slot_t adamUnpackKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
+        auto *state   = norm.get<OptimizerStateObject *>(1);
+        auto *moments = momentsType(norm.type(0));
+        checkStateType(state, moments);
+        const auto step = state->step() + 1;
+        const auto r    = adamRates(norm, 2, step);
+        auto *ratesType = TupleType::create(type_vec_t(6, Type::Float64()));
+        auto *rates     = makeTuple(
+            ratesType,
+            {toSlot(r.lr),
+             toSlot(r.beta1),
+             toSlot(r.beta2),
+             toSlot(r.eps),
+             toSlot(r.correct1),
+             toSlot(r.correct2)});
+        if (core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) !=
+            core::attr::unit())
+            return toSlot(makeTuple(
+                TupleType::create({moments, ratesType, Type::Int64()}),
+                {toSlot(state->trees()), toSlot(rates), toSlot(step)}));
+
+        auto *clock     = state->clock();
+        auto *clockType = OptimizerStateObject::clockType();
+        if (!clock) {
+            clock = Array::create(mm::autoSpace(), clockType, kAdamClockShape);
+            clock->set<Int64>(0, state->step());
+        }
+        const auto guarded =
+            correction::matchesPair(r.beta1, r.beta2, step, r.correct1, r.correct2);
+        return toSlot(makeTuple(
+            TupleType::create({moments, ratesType, Type::Int64(), clockType, Type::Int64()}),
+            {toSlot(state->trees()),
+             toSlot(rates),
+             toSlot(step),
+             toSlot(clock),
+             toSlot(int64_t(guarded))}));
+    });
+}
+
+slot_t adamRatesStepKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
+        const auto *clock = norm.get<Array *>(0);
+        if (!clock || clock->rank() != 1 || clock->size() != 1 || clock->dtype() != TypeCode::Int64)
+            throw std::invalid_argument("Adam clock must be i64[1]");
+        const auto step =
+            std::bit_cast<int64_t>(std::bit_cast<uint64_t>(clock->get<Int64>(0)) + uint64_t{1});
+        auto *type = OptimizerStateObject::clockType();
+        auto *next = Array::create(mm::autoSpace(), type, kAdamClockShape);
+        next->set<Int64>(0, step);
+        return toSlot(makeTuple(
+            TupleType::create({Type::Float64(), Type::Float64(), type}),
+            {norm.slot(3), norm.slot(4), toSlot(next)}));
+    });
+}
+
+slot_t adamUpdateTreesKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        if (norm.size() != 4 && norm.size() != 9)
+            throw std::invalid_argument("Adam update requires two moments and six rates");
+        const auto *tuple = norm.size() == 4 ? norm.get<::Tuple *>(3) : nullptr;
+        const auto rate   = [&](size_t i) {
+            return tuple ? tuple->get<double>(i) : norm.get<double>(i + 3);
+        };
+        const k::AdaptiveUpdateRates rates{
+            .lr       = rate(0),
+            .beta1    = rate(1),
+            .beta2    = rate(2),
+            .eps      = rate(3),
+            .correct1 = rate(4),
+            .correct2 = rate(5)};
+        auto *p        = norm.type(0);
+        auto *g        = gradientTypeOf(p);
+        const auto out = updateTrees(
+            norm.oper(),
+            p,
+            norm.get<slot_t>(0),
+            norm.get<slot_t>(1),
+            norm.get<::Tuple *>(2),
+            rates);
+        return toSlot(makeTuple(TupleType::create({p, g, g}), {out[0], out[1], out[2]}));
+    });
+}
+
+slot_t adamPackKernel(ArgsView &, ArgsView &norm, Context &) {
+    return runOptimizer("adam", [&] {
+        mm::NoCollectionScope noCollection;
+        const bool carriesClock =
+            norm.size() == 3 &&
+            core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) ==
+                core::attr::unit();
+        return packState(
+            norm.get<::Tuple *>(0),
+            tt::as_ptr<TupleType>(norm.type(0)),
+            norm.get<int64_t>(1),
+            carriesClock ? norm.arrayValue(2) : nullptr);
     });
 }
 
@@ -454,7 +611,9 @@ slot_t adamKernel(ArgsView &, ArgsView &norm, Context &) {
 void saveLeaves(
     Type *type, slot_t value, const std::filesystem::path &dir, const std::string &path) {
     if (isTensorLeaf(type)) {
-        camel::tensor::saveNpy(fromSlot<Array *>(value), dir / (path + ".npy"));
+        auto *array = fromSlot<Array *>(value);
+        array->requireHostElements("nn:save_params");
+        camel::tensor::saveNpy(array, dir / (path + ".npy"));
         return;
     }
     if (type->code() == TypeCode::Array) {
@@ -462,6 +621,7 @@ void saveLeaves(
         // `blocks.1.wq` are the two blocks, whichever the model calls them.
         auto *arrayType = tt::as_ptr<camel::core::type::ArrayType>(type);
         auto *array     = fromSlot<::Array *>(value);
+        array->requireHostElements("nn:save_params");
         for (size_t i = 0; i < array->size(); ++i) {
             const std::string name = std::to_string(i);
             saveLeaves(
@@ -598,6 +758,11 @@ std::unordered_map<std::string, operator_t> optimizerKernels() {
         {"sgd", &sgdKernel},
         {"adam_state", &adamStateKernel},
         {"adam", &adamKernel},
+        {"adam_zero_trees", &adamZeroTreesKernel},
+        {"adam_unpack", &adamUnpackKernel},
+        {"adam_rates_step", &adamRatesStepKernel},
+        {"adam_update_trees", &adamUpdateTreesKernel},
+        {"adam_pack", &adamPackKernel},
         {"save_params", &saveParamsKernel},
     };
 }

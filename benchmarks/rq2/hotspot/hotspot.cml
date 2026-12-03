@@ -1,0 +1,74 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+import { exit } from process
+import tiles
+import { load_npy, save_npy, shape, take, transpose } from tensor
+
+#gpu
+func thermal_step(
+    temperature: f32[...], power: f32[...],
+    north: int[], south: int[], west: int[], east: int[],
+    scale: f32, inv_rx: f32, inv_ry: f32, inv_rz: f32
+) => f32[...] {
+    let columns = transpose(temperature)
+    let twice = temperature + temperature
+    let vertical = take(temperature, south) + take(temperature, north) - twice
+    let horizontal = transpose(take(columns, east)) + transpose(take(columns, west)) - twice
+    let ambient = f32(80.0) - temperature
+    return temperature + scale * (power + vertical * inv_ry +
+                                 horizontal * inv_rx + ambient * inv_rz)
+}
+
+#cpu
+func coefficients(rows: int, cols: int) => (f32, f32, f32, f32) sync {
+    let thickness = float(f32(0.0005))
+    let dy = f32(float(f32(0.016)) / float(rows))
+    let dx = f32(float(f32(0.016)) / float(cols))
+    let cap = f32(0.5 * 1.75e6 * thickness * float(dx) * float(dy))
+    let rx = f32(float(dx) / (2.0 * 100.0 * thickness * float(dy)))
+    let ry = f32(float(dy) / (2.0 * 100.0 * thickness * float(dx)))
+    let rz = f32(thickness) / (f32(100.0) * dy * dx)
+    let max_slope = f32(3.0e6 / (0.5 * thickness * 1.75e6))
+    let dt = f32(0.001 / float(max_slope))
+    let scale = dt / cap
+    let inv_rx = f32(1.0) / rx
+    let inv_ry = f32(1.0) / ry
+    let inv_rz = f32(1.0) / rz
+    return (scale, inv_rx, inv_ry, inv_rz)
+}
+
+func main(temperature: string, power: string, output: string, steps: int, stats: bool = false) sync {
+    let initial = load_npy::<f32>(temperature)
+    let sources = load_npy::<f32>(power)
+    let dimensions = shape(initial)
+    let power_dimensions = shape(sources)
+    if steps < 0 || len(dimensions) != 2 || len(power_dimensions) != 2 then sync {
+        println('HotSpot requires rank-two arrays and a nonnegative step count.')
+        exit(2)
+    }
+    let rows = dimensions[0]
+    let cols = dimensions[1]
+    if rows <= 0 || cols <= 0 || power_dimensions[0] != rows || power_dimensions[1] != cols then sync {
+        println('HotSpot requires nonempty grids of equal shape.')
+        exit(2)
+    }
+
+    if steps == 0 then sync {
+        save_npy(initial, output)
+    } else sync {
+        let north = (0 .. rows)->map<func (r: int) => int { if r > 0 then r - 1 else 0 }>
+        let south = (0 .. rows)->map<func (r: int) => int { if r + 1 < rows then r + 1 else r }>
+        let west = (0 .. cols)->map<func (c: int) => int { if c > 0 then c - 1 else 0 }>
+        let east = (0 .. cols)->map<func (c: int) => int { if c + 1 < cols then c + 1 else c }>
+
+        let (scale, inv_rx, inv_ry, inv_rz) = coefficients(rows, cols)
+
+        let (result, round) = loop t = initial, i = 0 while i < steps do (
+            thermal_step(t, sources, north, south, west, east, scale, inv_rx, inv_ry, inv_rz),
+            i + 1
+        )
+        save_npy(result, output)
+    }
+    if stats then println(tiles::memory_stats() !! '{}')
+}

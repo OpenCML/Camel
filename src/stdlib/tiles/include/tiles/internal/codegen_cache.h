@@ -7,7 +7,7 @@
 #include "tiles/program.h"
 
 namespace camel::tiles::kernel {
-void emitCUDA(Program &program);
+std::string emitCUDA(Program &program);
 struct GenerationCacheStats {
     size_t hits, misses, entries, retainedBytes;
 };

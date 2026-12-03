@@ -987,6 +987,25 @@ function shortRevision(info) {
     return info.revision ? info.revision.slice(0, 10) : 'unknown'
 }
 
+/** The installed Camel's GPU report, from the host where this call runs. */
+export function readCamelGpuInfo(install) {
+    const run = spawnSync(path.join(install, 'bin', executableName), ['--gpu-info'], {
+        encoding: 'utf8',
+        env: { ...process.env, CAMEL_HOME: install },
+        timeout: 15_000,
+        windowsHide: true,
+    })
+    if (run.status === 0) {
+        try {
+            return JSON.parse(run.stdout)
+        } catch {
+            return { status: 'unknown', reason: 'camel --gpu-info returned invalid JSON' }
+        }
+    }
+    const detail = run.error?.message || run.stderr?.trim() || 'exit ' + (run.status ?? run.signal)
+    return { status: 'unknown', reason: 'camel --gpu-info failed: ' + detail }
+}
+
 /**
  * Write `out/<tag>/build-info.json` for the tree as it is now. Called by collect-out at the end of
  * every build (before the tag mirrors are made, and again for each mirror so its `tag` is its own).
@@ -1017,6 +1036,8 @@ export function writeBuildInfo(config, tag = 'latest', root = BASEDIR) {
         dirtyPaths: git.dirtyPaths,
         git: git.available,
         fingerprint,
+        // This host's GPU report at collection time. A run on another host queries its own CLI.
+        gpu: readCamelGpuInfo(path.resolve(root, 'out', tag)),
         // The configuration the sources were compiled with; `fingerprint` above says only which
         // sources. A stamp without this field is from a build that could not record its options.
         buildOptions: options

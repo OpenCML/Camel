@@ -7,10 +7,12 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', root / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 binary = root / 'out/latest/bin' / ('camel.exe' if os.name == 'nt' else 'camel')
 env = os.environ.copy()
 env['CAMEL_HOME'] = str(root / 'out/latest')
-with tempfile.TemporaryDirectory(prefix='camel-reduction-fusion-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-reduction-fusion-') as folder:
     env['TILES_TEST_OUT'] = folder
     for vm in ['std::nvm', 'std::fvm', 'std::jit']:
         result = subprocess.run([str(binary), str(Path(__file__).with_suffix('.cml')), vm],

@@ -202,6 +202,36 @@ assert(err.includes('tensor_definitions.cml:61:'), `located at the division of t
 """
 
 [[tests]]
+name = "mean_empty_axis"
+desc = "The mean over a nonempty axis keeps its empty output. A zero-length reduction axis with a nonempty output instead faults."
+kind = "behavior"
+case = "../../../cases/definitions/mean_axis_empty.cml"
+args = ["--arg", "mode=0", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_stdout_exact = "[0]\n"
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "mean_axis_empty.cml"
+expect_diagnostic_line = 6
+expect_output_contains = ["a reduction over no elements"]
+
+[[tests]]
+name = "mean_empty_axis_and_output"
+desc = "A zero-length reduction axis faults even when another zero dimension leaves no output positions."
+kind = "behavior"
+case = "../../../cases/definitions/mean_axis_empty.cml"
+args = ["--arg", "mode=1", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_stdout_exact = "[0]\n"
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "mean_axis_empty.cml"
+expect_diagnostic_line = 8
+expect_output_contains = ["a reduction over no elements"]
+
+[[tests]]
 name = "gradients_numel_shape"
 desc = "An element count is a shape, not data whose gradient is dropped: differentiating the definition graph of `tensor_definitions::mean` (the sum and the division in f64, one rounding into the element type) uses `numel(x)` as a constant shape count, so the mean is 2.5 and the gradient of the mean is 1/n per element (sum 1.0). This is the definition-level form of the `tensor:numel` exemption (design principles 9.9, 5.4)."
 kind = "behavior"

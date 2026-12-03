@@ -2559,7 +2559,7 @@ arguments -- `mean<0>`, `mean<1, true>` -- under the whole reduction's name (des
 one.
 
 - Pure.
-- Failure: fault `RuntimeError` when the axis is outside the rank, and fault `DivisionByZero` when the axis is empty.
+- Failure: fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis is empty.
 - Example: `mean<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])` gives `[1.5, 3.5]`
 
 #### `max`
@@ -7663,8 +7663,8 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
 ```
 
-Uploads every leaf of the value -- an array, or a scalar of the element type it is written
-with, alone or inside a tuple or a struct -- and gives the same tree with each leaf wrapped in
+Uploads f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
+struct, and gives the same tree with each leaf wrapped in
 `Device<...>`. A leaf of any other type is refused when the call is compiled.
 
 - Example (a fragment, not compiled): `host->upload` gives `a Device<f32[...]>`
@@ -7765,10 +7765,24 @@ memory.
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
 
+#### `memory_stats`
+
+```camel
+memory_stats: () => string! uses var driver
+```
+
+The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out capacity,
+`idle_bytes` is capacity cached for reuse, and `reserved_bytes` is their sum. The corresponding
+`peak_live_bytes`, `peak_idle_bytes`, and `peak_reserved_bytes` are high-water marks since
+this pool was created. Capacity is measured after rounding to pool size classes.
+
+- Failure: error value `DeviceUnavailable` when this run has no CUDA device.
+- Example: `memory_stats() !! 'no device'`
+
 #### `compile`
 
 ```camel
-compile: <constant_budget: int = 8388608> (f: F) => F! uses var driver when is_function::<F>()
+compile: <constant_budget: int = 8388608, safe_fp: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 ```
 
 Outlines the regions the device can run and replaces each with the operator that runs a device
@@ -7780,6 +7794,8 @@ reaches) materializes at most this many bytes of constants; a larger value is le
 computation that builds it (design principles 9.6), and 0 materializes none. The default is
 written here and nowhere else -- the C++ side reads it from this declaration, so the
 `constant_budget=` word and the default are one thing.
+`safe_fp=true` selects the canonical ascending FMA order for matrix products and their
+gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order locally.
 
 - Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
 - Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
@@ -7790,14 +7806,12 @@ written here and nowhere else -- the C++ side reads it from this declaration, so
 census: (f: F) => F! when is_function::<F>()
 ```
 
-Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
-with the number of surface operators, how many the device's capability table names and how many
-it does not, then one `TILES_CENSUS_DEVICE` line per operator the table names and one
-`TILES_CENSUS_GAP` line per operator no device program exists for. The surface is what a `#gpu`
-scope asks the device for (the `tensor` and `nn` modules); a `#gpu` scope refuses every operator
-of the gap, so the list is the work the support surface has left. It reads the program where the
-pipeline stands, which is why `std::macro` is written before it when a derived graph's operators
-are to be counted.
+Prints a `TILES_CENSUS` count and lists the distinct `tensor` and `nn` operators before handing
+the program back unchanged. `TILES_CENSUS_DEVICE` names operators with a device lowering recipe,
+`TILES_CENSUS_GAP` names operators without one, and `TILES_CENSUS_STATIC` lists queries answered
+from operand shapes during specialization. The summary includes `static=` when there are static
+queries, and `ops=` counts all three groups. A device recipe can require particular types and
+shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 
 - Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
@@ -8315,7 +8329,7 @@ read as one class label per row (the URI `nn:softmax_cross_entropy_labels`), and
 the same as the one-hot form's.
 
 - Pure.
-- Failure: fault `RuntimeError` when a label is outside `[0, classes)`.
+- Failure: fault `IndexOutOfRange` at the first label outside `[0, classes)`.
 - Example: `softmax_cross_entropy(logits, target)` gives `a float`
 
 #### `softmax_cross_entropy_grad`
@@ -8330,7 +8344,7 @@ shaped like `logits`. The label form (the URI `nn:softmax_cross_entropy_labels_g
 integer class labels instead of a target distribution and answers the same shape.
 
 - Pure.
-- Failure: fault `RuntimeError` when a label is outside `[0, classes)`.
+- Failure: fault `IndexOutOfRange` at the first label outside `[0, classes)`.
 - Example: `softmax_cross_entropy_grad(logits, target, 1.0)` gives `like logits`
 
 ### Optimizers

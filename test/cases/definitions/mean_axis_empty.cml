@@ -1,0 +1,10 @@
+import { mean, shape, zeros } from tensor
+
+func main(mode: int) sync {
+    println(shape(mean<1>(zeros::<f32>([0, 4]))))
+    if mode == 0 then {
+        println(shape(mean<0>(zeros::<f32>([0, 4]))))
+    } else {
+        println(shape(mean<0>(zeros::<f32>([0, 0]))))
+    }
+}

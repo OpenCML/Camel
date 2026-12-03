@@ -22,6 +22,7 @@ RuntimeDiag::GpuScopeMacroNotExpanded	test/cases/gpu/nofallback/grad_expand.cml
 RuntimeDiag::GpuScopeNoDeviceProgram	test/cases/gpu/nofallback/runtime_refusal.cml
 RuntimeDiag::GradientElementTypeMismatch	test/cases/modules/autodiff/refuse_gradient_element_type_rule.cml
 RuntimeDiag::GraphNoDeviceProgram	test/cases/modules/tiles/reject_effect.cml
+RuntimeDiag::HostArrayAccess	test/cases/modules/host_array_access.cml
 RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml

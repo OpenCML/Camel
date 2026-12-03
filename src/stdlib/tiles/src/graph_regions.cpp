@@ -1,17 +1,17 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Classify static core-indexed operations, then partition the complete dependency DAG.
+// Partition the dependency DAG using placement facts and the compiler's lowering checks.
 
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/facts/core_values.h"
+#include "camel/core/type/tree.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
-#include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
@@ -22,34 +22,22 @@
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/dtype_map.h"
-#include "tiles/internal/kernel_ir.h"
+#include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
-#include "tiles/program.h"
+#include "tiles/internal/shape_metadata.h"
 #include <algorithm>
+#include <optional>
 #include <span>
 #include <sstream>
-#include <unordered_map>
+#include <stdexcept>
 #include <utility>
 
 namespace camel::tiles {
 namespace {
-namespace rt  = runtime;
-namespace sem = core::sem;
-namespace ty  = core::type;
-/// The element types a device tensor can be read as: an f32 value, the i64 position an index
-/// answers in, and the two narrow floats `DType` names. This is the type gate, and it asks one
-/// question: does the device path know the type at all. A tensor of another element type (an f64
-/// tensor) has no width here and stays unresolved.
-bool tensorElement(ty::TypeCode code) {
-    return code == ty::TypeCode::Float32 || code == ty::TypeCode::Int64 ||
-           code == ty::TypeCode::BFloat16 || code == ty::TypeCode::Float16;
-}
+namespace rt = runtime;
+namespace ty = core::type;
 
-/// Whether the element type is one of the two narrow floats: 16-bit types the device path reads and
-/// names (`tiles/dtype.h`). The host computes with one -- the core's own values, and the host serial
-/// executor that runs a kernel body one element at a time -- while this back end carries no device
-/// kernel for one, so a narrow node stays on the host and the plan says so by name.
 bool narrowElement(DType dtype) { return dtype == DType::F16 || dtype == DType::BF16; }
 
 /// The narrow element type of a value, read from the same facts the shape is; nullopt for every
@@ -66,73 +54,10 @@ std::optional<DType> narrowElementType(ty::Type *type) {
     return std::nullopt;
 }
 
-std::optional<Shape> shape(ty::Type *type) {
-    if (!type)
-        return std::nullopt;
-    if (type->code() == ty::TypeCode::Float64)
-        return Shape{};
-    const tensor::TensorFacts facts = tensor::tensorFactsOf(type);
-    // A narrowly typed tensor reads as a shape here, because the device names the type and its
-    // width: what is not there for a narrow element is the kernel, and a refusal that says the type
-    // cannot be read would blame the wrong half (`eligibility` says which one below).
-    if (!facts.dtype || !tensorElement(*facts.dtype) || !facts.isStaticShape())
-        return std::nullopt;
-    return tensor::extentsOf(*facts.shape);
-}
-const std::unordered_map<core::OperId, std::string> &operations() {
-    static const auto result = [] {
-        std::unordered_map<core::OperId, std::string> result;
-        auto &table = core::OperatorTable::instance();
-        for (const char *name :
-             {"neg",
-              "abs",
-              "exp",
-              "log",
-              "sqrt",
-              "rsqrt",
-              "relu",
-              "add",
-              "subtract",
-              "multiply",
-              "divide",
-              "maximum",
-              "minimum",
-              "matmul",
-              "sum_axis",
-              "mean_axis",
-              "max_axis",
-              "sum_to",
-              // The layout operators are not computed: a device program for one is the address the
-              // core's own index instance gives (`kernel::coreViewAddress`), so the region reads the
-              // operand through it and writes nothing of its own.
-              "transpose",
-              "permute",
-              "reshape",
-              "broadcast_like"})
-            result.emplace(table.intern(std::string("tensor:") + name), name);
-        result.emplace(table.intern("tensor:sum"), "sum_all");
-        result.emplace(table.intern("tensor:mean"), "mean_all");
-        // `zeros_like` / `ones_like` are lowered without a kernel: the compiler writes their
-        // result as one constant read through the operand's shape with every stride zero
-        // (`compiler.cpp`, `operation`). They are in this list because a device program for one
-        // exists, and `eligibility` answers a use of them from the operand's type alone.
-        result.emplace(table.intern("tensor:zeros_like"), "zeros_like");
-        result.emplace(table.intern("tensor:ones_like"), "ones_like");
-        return result;
-    }();
-    return result;
-}
-
-
-/// Whether the operation is a layout one: its result is the operand read in another order, so there
-/// is no kernel to write for it, only an address (`kernel::coreViewAddress`) to read it through.
-bool layoutOperator(const std::string &op) {
-    return op == "transpose" || op == "permute" || op == "broadcast_like";
-}
-
 std::string eligibility(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool device) {
+    rt::fact::FactStore &facts, bool device, bool invocationShapes,
+    std::span<const rt::gc_node_ref_t> metadataInputs) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
@@ -163,165 +88,50 @@ std::string eligibility(
     // operands like the others (`sum<1>(x)` is the kernel's `(x, 1)`).
     if (!rt::kernelArgumentsOf(graph, id).with.empty())
         return "context_arguments";
-    auto &table      = core::OperatorTable::instance();
-    const auto oper  = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
-    const auto found = operations().find(oper);
-    if (found == operations().end())
-        return "unsupported_operator";
+    const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     if (!touchesNothing(oper))
         return "effect";
-    // The two fill-by-shape operators have no index instance and no lowering of their own: the
-    // compiler writes their result as one constant read through the operand's extents with every
-    // stride zero (`compiler.cpp`, `operation`). The operand's type is the whole answer -- its
-    // extents are the result's, and its element is the constant read through them -- so neither an
-    // instance nor the operator's own contract is asked for.
-    if (found->second == "zeros_like" || found->second == "ones_like") {
-        const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
-        if (inputs.size() != 1)
-            return "operand_arity";
-        ty::Type *source  = graph.node(inputs[0])->dataType();
-        if (!source || !shape(source))
-            return "unresolved_input_type";
-        if (narrowElementType(source))
-            return "device_element_kernel_missing";
-        if (source->code() == ty::TypeCode::Float64)
-            return "scalar_tensor_operand";
-        if (!shape(node->dataType()))
-            return "unresolved_type";
-        return {};
-    }
-    const auto *decl = table.semantics(oper);
-    if (!decl || decl->key.major != 1)
-        return "semantic_declaration";
-    const auto output = shape(node->dataType());
-    if (!output)
-        return "unresolved_type";
-    // A narrow element reached this line, so the type gate read it: the device names the type and
-    // knows its two bytes. The node is still not planned: this back end carries no device kernel for
-    // a two-byte element (`tiles/dtype.h`), so nothing here may store a four-byte value into one.
-    // The host half does compute it -- the core's own values, and the host serial executor that runs
-    // the same kernel body -- so the reason is an id the plan can read (`device_element_kernel_missing`)
-    // and `gpuRefusal` turns it into the sentence that names the device, where a device is in use.
-    if (narrowElementType(node->dataType()))
-        return "device_element_kernel_missing";
-    // The same node, asked of the store that keeps this kind (`camel/facts/core_values.h`): the
-    // instance the runtime kind answered is the one the node's operator declares at that node.
-    const auto fact = camel::facts::instanceAt(graph, static_cast<camel::facts::NodeId>(id));
-    if (!fact || !fact->instance || !fact->instance->extents())
-        return "unresolved_index_instance";
-    const auto &inst = *fact->instance;
-    if (!std::all_of(inst.domain.params.begin(), inst.domain.params.end(), [](const auto &p) {
-            return p.value.has_value();
-        }))
-        return "unresolved_index_instance";
-    Program program;
-    program.contracts = {
-        {.uri = std::string(table.uri(oper)), .key = decl->key, .declaration = decl}};
-    const auto permissions =
-        camel::core::tag::effectivePermissions(graph, id, core::sem::NumericPolicy::explicitOnly());
-    // The candidate carries the element type the node was inferred with, read from the same facts
-    // the shape came from. Reading it as f32 would plan a four-byte store for an eight-byte
-    // position -- the same lie the byte width told before an i64 leaf was readable -- and would
-    // read a two-byte narrow element through a four-byte one.
-    const tensor::TensorFacts outputFacts = tensor::tensorFactsOf(node->dataType());
-    const auto outputElement =
-        outputFacts.dtype ? dtypeOfElementType(*outputFacts.dtype) : std::optional<DType>{};
-    if (!outputElement)
-        return "unresolved_type";
-    Node candidate{
-        .op          = found->second,
-        .shape       = *output,
-        .inputs      = {},
-        .dtype       = *outputElement,
-        .permissions = permissions,
-        .semantic    = 0,
-        .indexing    = inst};
-    const auto inputs = rt::kernelArgumentsOf(graph, id).norm;
-    if (inputs.size() != inst.norm.size())
-        return "operand_arity";
-    for (size_t i = 0; i < inputs.size(); ++i) {
-        if (inst.norm[i].kind == sem::AccessKind::None)
-            continue;
-        const auto input = shape(graph.node(inputs[i])->dataType());
-        if (!input)
-            return "unresolved_input_type";
-        // A narrow operand is the same missing device kernel read from the other side: the
-        // program that would read it is written for a four-byte element, and this one is two.
-        if (narrowElementType(graph.node(inputs[i])->dataType()))
-            return "device_element_kernel_missing";
-        // Current physical tensor kernels take f32 tensor operands; f64 scalar
-        // arithmetic has its own lowering and is not selected by this table yet.
-        if (graph.node(inputs[i])->dataType()->code() == ty::TypeCode::Float64)
-            return "scalar_tensor_operand";
-        candidate.inputs.push_back(program.nodes.size());
-        program.nodes.push_back(Node{.op = "input", .shape = *input, .inputs = {}});
-    }
-    try {
-        if (layoutOperator(candidate.op)) {
-            // One data operand: `broadcast_like`'s second operand only names the shape the result
-            // takes, and the source map the core declared for the call reads the first one
-            // (modules/tensor/ops/indexing.cpp, broadcastLikeIndexing).
-            if (candidate.inputs.empty())
-                return "operand_arity";
-            Node view   = candidate;
-            view.op     = "reindex";
-            view.inputs = {candidate.inputs.front()};
-            (void)kernel::coreViewAddress(program, view, kernel::IndexExpr(0));
-        } else if (candidate.op == "reshape") {
-            // A reshape writes no element: it names the same buffer in another shape, and the
-            // compiler keeps the buffer only while the element count is the one the result has.
-            if (candidate.inputs.size() != 1)
-                return "operand_arity";
-            if (elements(program.nodes[candidate.inputs.front()].shape) != elements(candidate.shape))
-                return "unsupported_index_contract";
-        } else if (candidate.op == "sum_to") {
-            // `sum_to` names the shape its sum goes to in a second operand that the compiler reads
-            // as the result's shape and never as data (compiler.cpp). With that shape already the
-            // operand's, it reduces nothing and the instance writes each element once: the same
-            // address a view has, and the node the compiler keeps is a copy of it. Otherwise the
-            // sum is the reduction the first operand alone describes.
-            if (candidate.inputs.empty())
-                return "operand_arity";
-            Node single = candidate;
-            single.inputs = {candidate.inputs.front()};
-            if (inst.output.mode == sem::WriteMode::Unique) {
-                single.op = "reindex";
-                (void)kernel::coreViewAddress(program, single, kernel::IndexExpr(0));
-            } else
-                (void)kernel::reductionAccess(
-                    program,
-                    single,
-                    kernel::IndexExpr(0),
-                    kernel::IndexExpr(0));
-        } else if (elementwise(candidate.op)) {
-            for (size_t side = 0; side < candidate.inputs.size(); ++side)
-                (void)kernel::pointwiseAddress(program, candidate, side, kernel::IndexExpr(0));
-        } else if (candidate.op == "matmul") {
-            if (candidate.inputs.size() != 2 || program.nodes[0].shape.size() != 2 ||
-                program.nodes[1].shape.size() != 2)
-                return "matrix_rank";
-            kernel::validateMatmulContract(program, candidate);
-        } else {
-            if (candidate.inputs.size() != 1)
-                return "reduction_arity";
-            if (candidate.op.ends_with("_axis")) {
-                for (size_t d = 0; d < inst.domain.dims.size(); ++d)
-                    if (inst.domain.dims[d].role == sem::DimRole::Reduction)
-                        candidate.attributes.push_back(d);
-                if (candidate.attributes.size() != 1)
-                    return "axis_count";
-            }
-            (void)kernel::reductionAccess(
-                program,
-                candidate,
-                kernel::IndexExpr(0),
-                kernel::IndexExpr(0));
-        }
-    } catch (const std::exception &) {
-        return "unsupported_index_contract";
-    }
-    return {};
+    return operatorEligibility(graphs, graph, id, facts, invocationShapes, metadataInputs);
 }
+
+struct ShapeMetadata {
+    std::vector<rt::gc_node_ref_t> inputs;
+    std::vector<rt::gc_node_ref_t> nodes;
+};
+
+ShapeMetadata
+shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuScopes *scopes) {
+    ShapeMetadata result;
+    if (!scopes)
+        return result;
+    for (auto consumer : rt::liveNodesOf(graph)) {
+        const auto input = integerListPlanInput(graph, consumer);
+        if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
+            !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
+            *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
+            continue;
+        const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
+        if (users.size() != 1 || users.front() != consumer)
+            continue;
+        const auto proof = shapeMetadataNodes(program, graph, *input);
+        if (!proof || !std::ranges::all_of(*proof, [&](auto member) {
+                if (graph.nodeRegion(member) != graph.nodeRegion(consumer) ||
+                    member == graph.outputNodeRef() || member == graph.exitNodeRef() ||
+                    member == graph.returnNodeRef())
+                    return false;
+                return std::ranges::all_of(
+                    graph.view().successors(member, camel::graph::EdgeKind::Data),
+                    [&](auto user) {
+                        return user == consumer || std::ranges::find(*proof, user) != proof->end();
+                    });
+            }))
+            continue;
+        result.inputs.push_back(*input);
+        result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
+    }
+    return result;
+}
+
 void ids(std::ostream &out, const std::vector<size_t> &values) {
     out << '[';
     bool first = true;
@@ -378,9 +188,6 @@ bool structuralOperator(core::OperId oper) {
         return false;
     }
 }
-bool deviceCapable(core::OperId oper) {
-    return operations().find(oper) != operations().end() && touchesNothing(oper);
-}
 const char *
 gpuRefusal(const rt::GCGraph &graph, const SegmentAnalysis &analysis, rt::gc_node_ref_t id) {
     if (id >= analysis.exclusions.size())
@@ -388,22 +195,11 @@ gpuRefusal(const rt::GCGraph &graph, const SegmentAnalysis &analysis, rt::gc_nod
     const std::string &reason = analysis.exclusions[id];
     if (reason.empty() || !graph.node(id) || graph.node(id)->kind != rt::GCNodeKind::Oper)
         return "";
-    const auto oper   = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
-    // A host effect is the boundary of a device scope, not an operator the device must run
-    // The pass leaves it to the host and this refusal ignores it.
-    if (!touchesNothing(oper))
-        return "";
-    if (reason == "unsupported_operator") {
-        // Not in the device capability list: no module offers a device program for it.
-        return "the module provides none";
-    }
     if (reason == "semantic_declaration" || reason == "context_arguments") {
         // The operator or the call convention has no lowering, at any shape.
         return "no device program for this operator";
     }
-    if (reason == "matrix_rank" || reason == "scalar_tensor_operand" || reason == "axis_count" ||
-        reason == "operand_arity" || reason == "reduction_arity" ||
-        reason == "unsupported_index_contract") {
+    if (reason == "matrix_rank" || reason == "unsupported_index_contract") {
         // A lowering exists, but not for this shape or element type; a run with actual
         // arguments cannot change a static one.
         return "no device program for this shape";
@@ -428,14 +224,8 @@ gpuRefusal(const rt::GCGraph &graph, const SegmentAnalysis &analysis, rt::gc_nod
         // The operand side of the same gap: the node's own element is not the narrow one.
         return "the device has no kernel for a narrow element";
     }
-    // Unresolved types and index instances are not refusals: the run retries with the actual
-    // shapes and decides then; structural host code (`node_kind`, `control_edge`, `inside_loop`)
-    // is not an operator's business.
-    //
-    // A narrow element is the one reason this function answers: it is not "this scope is wrong",
-    // it is "the device has no kernel for this element", and it is said only where a device is in
-    // use -- the branch above (`device_element_kernel_missing`). Every other reason the plan names
-    // stays on the plan, where the host half computes the node.
+    // Unresolved types and index instances are retried with actual arguments. Static queries and
+    // structural host code do not need device kernels of their own.
     return "";
 }
 // The reading the residency conclusion is fed with: the graph's placements, and the blocks its
@@ -521,9 +311,25 @@ ResidencyPlan planResidency(
 
 SegmentAnalysis analyzeRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
-    const GpuScopes *scopes) {
+    const GpuScopes *scopes, bool specializeShapes) {
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
+    const auto metadata = shapeMetadata(graphs, graph, specializeShapes ? scopes : nullptr);
+    // A value-dependent index or domain has no static device plan for this
+    // graph. Splitting around it would run only part of the graph on the device.
+    for (const auto id : rt::liveNodesOf(graph)) {
+        if (placementOf(graph.view(), id).fact == "cpu")
+            continue;
+        if (const auto operand = runtimeShapeOperand(graph, id, metadata.inputs)) {
+            reasons[id]    = runtimeShapeDependency;
+            auto residency = planResidency(graphs, graph, nodes, {});
+            return {
+                {},
+                std::move(reasons),
+                std::move(residency),
+                SegmentAnalysis::RuntimeShapeInput{id, *operand}};
+        }
+    }
     // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
     const rt::ControlRegions control(graph);
 
@@ -549,8 +355,18 @@ SegmentAnalysis analyzeRegions(
             reasons[id] = "inside_loop";
             continue;
         }
-        const bool device  = scopes != nullptr && scopes->covers(graph, id);
-        reasons[id]        = eligibility(graphs, graph, id, facts, device);
+        const bool device = scopes != nullptr && scopes->covers(graph, id);
+        if (std::ranges::find(metadata.nodes, id) != metadata.nodes.end())
+            reasons[id] = "host_shape_metadata";
+        else
+            reasons[id] = eligibility(
+                graphs,
+                graph,
+                id,
+                facts,
+                device,
+                specializeShapes && device,
+                metadata.inputs);
         nodes[id].eligible = reasons[id].empty();
         nodes[id].embedded =
             graph.node(id)->kind == rt::GCNodeKind::Data && graph.node(id)->dataIndex < 0;
@@ -611,12 +427,148 @@ SegmentAnalysis analyzeRegions(
             changed = true;
         }
     } while (changed);
-    auto regions = partitionRegions(nodes);
+    // Pull only fixed projections feeding a device consumer in the same control region.
+    // Check the full input type so a string, empty record, or dynamic tensor in a sibling field
+    // keeps the existing host projection and scalar/tensor boundary.
+    std::vector<bool> inputProjections(nodes.size());
+    if (scopes != nullptr) {
+        std::vector<std::optional<rt::gc_node_ref_t>> readFrom(nodes.size());
+        std::vector<size_t> consumers;
+        for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
+            if (!scopes->covers(graph, id) || insideLoop[id])
+                continue;
+            if (nodes[id].eligible)
+                consumers.push_back(id);
+            if (transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Access ||
+                !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
+                !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
+                continue;
+            const auto access = transforms::memberReadOf(graph, id);
+            if (!access)
+                continue;
+            auto *source = graph.node(access->value)->dataType();
+            if (source == nullptr || !ty::tree::isInternal(source))
+                continue;
+            size_t index = access->place;
+            if (access->kind == rt::MemberKind::StructKey &&
+                source->code() == ty::TypeCode::Struct) {
+                const auto field = static_cast<ty::StructType *>(source)->findField(access->key);
+                if (!field)
+                    continue;
+                index = *field;
+            } else if (
+                access->kind != rt::MemberKind::TupleIndex ||
+                source->code() != ty::TypeCode::Tuple) {
+                continue;
+            }
+            if (index < *ty::tree::arity(source) &&
+                ty::tree::childType(source, index) == graph.node(id)->dataType())
+                readFrom[id] = access->value;
+        }
+        while (!consumers.empty()) {
+            const auto user = consumers.back();
+            consumers.pop_back();
+            for (auto input : nodes[user].inputs) {
+                if (nodes[input].eligible || !readFrom[input] ||
+                    nodes[input].control != nodes[user].control)
+                    continue;
+                auto root = *readFrom[input];
+                while (readFrom[root])
+                    root = *readFrom[root];
+                if (!supportsStaticParameter(graph.node(root)->dataType()))
+                    continue;
+                nodes[input].eligible   = true;
+                inputProjections[input] = true;
+                consumers.push_back(input);
+            }
+        }
+    }
+    std::vector<std::pair<size_t, size_t>> shapeAttributes;
+    if (specializeShapes && scopes) {
+        for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
+            if (!scopes->covers(graph, id) || insideLoop[id])
+                continue;
+            const auto index = staticIndexSource(graph, id, /*requireInRange=*/true);
+            // A literal is embedded by the region extractor. Only a shape query needs to
+            // travel with its consumer so the compiler can read the invocation's dimensions.
+            const auto shapeIndex =
+                index && !graph.view().constantOf(*index) ? index : std::nullopt;
+            const auto query = shapeIndex           ? shapeIndex
+                               : nodes[id].eligible ? shapeQueryForPlanAttribute(graph, id)
+                                                    : std::nullopt;
+            if (!query)
+                continue;
+            if (!scopes->covers(graph, *query) || insideLoop[*query] ||
+                nodes[*query].control != nodes[id].control) {
+                nodes[id].eligible = false;
+                reasons[id]        = shapeIndex ? "static_query" : "unresolved_index_instance";
+                continue;
+            }
+            if (shapeIndex) {
+                // An escaping shape stays a host value. Only absorb a shape consumed by this
+                // read, and leave an unproven subscript to the host's checked array operator.
+                const auto users = graph.view().successors(*query, camel::graph::EdgeKind::Data);
+                if (users.size() != 1 || users.front() != id || *query == graph.outputNodeRef() ||
+                    *query == graph.exitNodeRef() || *query == graph.returnNodeRef())
+                    continue;
+                nodes[id].eligible = true;
+                reasons[id].clear();
+            }
+            nodes[*query].eligible = true;
+            shapeAttributes.emplace_back(*query, id);
+        }
+    }
+
+    std::vector<Segment> regions;
+    bool repartition;
+    do {
+        repartition = false;
+        regions     = partitionRegions(nodes);
+        std::vector<size_t> regionOf(shapeAttributes.empty() ? 0 : nodes.size(), SIZE_MAX);
+        for (size_t r = 0; r < regions.size(); ++r) {
+            const auto &members = regions[r].members;
+            // Projections need a device consumer. A shape attribute must stay with its
+            // own consumer so the compiler never transfers the integer list.
+            const bool projectionsOnly =
+                std::ranges::all_of(members, [&](size_t id) { return inputProjections[id]; });
+            if (projectionsOnly) {
+                for (auto id : members) {
+                    nodes[id].eligible   = false;
+                    inputProjections[id] = false;
+                }
+                repartition = true;
+            } else if (!regionOf.empty()) {
+                for (auto id : members)
+                    regionOf[id] = r;
+            }
+        }
+        for (const auto [query, consumer] : shapeAttributes) {
+            if (!nodes[query].eligible ||
+                (regionOf[query] != SIZE_MAX && regionOf[query] == regionOf[consumer]))
+                continue;
+            nodes[query].eligible    = false;
+            nodes[consumer].eligible = false;
+            reasons[consumer] =
+                staticIndexSource(graph, consumer) ? "static_query" : "unresolved_index_instance";
+            repartition = true;
+        }
+    } while (repartition);
+
+    for (size_t id = 0; id < nodes.size(); ++id)
+        if (inputProjections[id])
+            reasons[id].clear();
+    for (const auto &relation : shapeAttributes)
+        if (nodes[relation.first].eligible)
+            reasons[relation.first].clear();
     // The boundary answer comes from the residency conclusion, not from the partition: the
     // partition says which nodes form a segment, and the conclusion says what crosses its boundary
     // (`tiles/internal/residency.h`).
+    for (auto &region : regions)
+        for (auto input : region.inputs)
+            if (std::ranges::find(metadata.inputs, input) != metadata.inputs.end())
+                region.metadataInputs.push_back(input);
     auto residency = planResidency(graphs, graph, nodes, regions);
-    return {std::move(regions), std::move(reasons), std::move(residency)};
+    return {std::move(regions), std::move(reasons), std::move(residency), {}, metadata.nodes};
 }
 namespace {
 // One graph's regions, the boundaries they extract and why the nodes in none are in none, as the
@@ -634,6 +586,11 @@ void writeAnalysis(
     // the segment it belongs to: what the segment uploads, what the host downloads from it, and
     // what it takes from an earlier segment in place.
     const auto &segments = analysis.residency.segments;
+    if (analysis.runtimeShape) {
+        out << "\"host_reason\":\"" << runtimeShapeDependency
+            << "\",\"shape_node\":" << analysis.runtimeShape->node
+            << ",\"shape_operand\":" << analysis.runtimeShape->operand + 1 << ',';
+    }
     out << "\"regions\":[";
     bool first = true;
     for (size_t r = 0; r < regions.size(); ++r) {

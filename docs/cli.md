@@ -73,6 +73,12 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
   the same under `--devices 0`, under `--devices cpu` and with no `--devices` at all: the report says the
   scope was cut for the device, not which device ran it.
 
+  The example prints the sum 12 from the device function and then 12 from its host counterpart.
+
+  - Run `camel --gpu-info` to inspect the installed Tiles backend, driver, NVRTC and device count. If loading fails, `reason` identifies the component.
+  - For `TagHasNoReader`, include `tiles::compile` in the pipeline. For a training program using `with_grad`, expand the backward graph with `std::macro` before running `tiles::compile std::fvm`.
+  - For `GpuScopeUnsupported`, follow the reported function, operator and refusal reason. Put work that requires the host in a `#cpu` block and keep tensor computation in the `#gpu` function. The pipeline `std::macro tiles::census std::nop` lists coverage of `tensor` and `nn` operators after expansion. Even with `gap=0`, scalar math, array subscripts, or a particular input shape can prevent a region from compiling. Run `std::macro tiles::compile std::gir std::nop` to inspect the resulting regions and compilation diagnostics.
+
 - `--tensor-isa <native|generic>`: The instruction set the kernels may use (design principles 13.4): `native` (default; what the processor reports, so the wider units run where both the CPU and the OS support them) or `generic` (the portable units only, whatever the processor has). A kernel's bits can differ between a portable and a wider unit, because a fused multiply-add rounds once: `generic` fixes the portable unit's bits on every machine, which is how the tests pin the GEMM and the fused GELU gradient (`gemm_canonical.generic_unit`, `gelu_grad.bits.generic_unit` in `test/plans/feat/modules/tensor.plan.toml`). The selection is applied once, before the first kernel is chosen.  
 - `--profile-mode <normal|full>`: Mode of the profiler that `--profile` starts; `full` also opens the Perfetto UI when the report is written (debug builds; needs `--profile`)  
 - `-n`, `--no-cache`: Disable cache modules  
@@ -632,6 +638,7 @@ Related settings, as pass parameters and options:
 ## Information Display
 
 - `-V`, `--version`: Show version information. The footprint line names the build: `(Build <footprint>)` for a Release build and `(Debug <footprint>)` for a Debug build, which is how the test runner tells the two apart  
+- `--gpu-info`: Print a JSON object describing the installed Tiles GPU backend. The `status` is `available` when the driver sees a CUDA device and NVRTC answers, `unavailable` when a runtime requirement fails, or `not_built` when the install has no CUDA backend. `driver_version` is the CUDA Driver API version integer (for example, `12080` for CUDA 12.8). `nvrtc_version` is a major.minor string. The report includes `device_count` and a `reason` for an unavailable backend. Unread values are JSON null. The query does not allocate a CUDA context or compile a kernel. Use this command on the host taking a measurement. The `gpu` field in `build-info.json` records the same query at install collection time.
 - `-h`, `--help`: Show help information  
 - `-d`, `--docs`: Show documentation of package or module  
 - `-a`, `--about`: Show copyright and project information  

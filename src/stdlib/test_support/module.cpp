@@ -42,6 +42,8 @@ bool TestSupportModule::load() {
             {"rendezvous", false},
             // Reads the threads of this process.
             {"thread_count", false},
+            // The shape, data and device of this ordinary array are fixed.
+            {"device_array", true},
             // Reads its with arguments and nothing else.
             {"with_probe", true},
             {"with_probe_array", true},

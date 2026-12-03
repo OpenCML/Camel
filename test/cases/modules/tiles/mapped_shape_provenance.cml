@@ -1,0 +1,49 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Array metadata can specialize a static index map. Ordinary scalar or list data that fixes
+// that map stays with the host graph, including when all input extents are known.
+import { inspect, benchmark, regions, run_preferred_resident, download } from tiles
+import { reshape, sum, transpose } from tensor
+
+#gpu
+func metadata(x: f32[...]) => f32[...] {
+    return slice(transpose(x + 1.0), 0, 1, 5, 2) + 2.0
+}
+
+#gpu
+func data_bound(x: f32[2, 6], end: int) => f32[...] {
+    return slice(transpose(x + 1.0), 0, 1, end, 2) + 2.0
+}
+
+#gpu
+func data_shape(x: f32[2, 6], extents: int[]) => f32[...] {
+    return reshape<extents>(x + 1.0) + 2.0
+}
+
+func main(mode: int, end: int) sync {
+    let x = [[0.0, 1.0, 2.0, 3.0, 4.0, 5.0], [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]] as f32[2, 6]
+    if mode == 0 then sync {
+        println(regions<metadata>())
+        println(regions<data_bound>())
+        println(sum(metadata(x)))
+        println(sum(metadata([[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]] as f32[1, 6])))
+        println(sum(data_bound(x, end)))
+        println(regions<data_shape>())
+        println(sum(data_shape(x, [3, 4])))
+        return 0
+    } else if mode == 1 then sync {
+        println(inspect<metadata>(x))
+        println(benchmark<metadata>(x))
+        return 0
+    } else if mode == 2 then sync {
+        println(inspect<data_bound>((x, end)))
+        return 0
+    } else if mode == 3 then sync {
+        println(benchmark<data_bound>((x, end)))
+        return 0
+    } else sync {
+        println(sum(download(run_preferred_resident<data_bound>((x, end)))))
+        return 0
+    }
+}

@@ -197,7 +197,7 @@ export func mean::<T>(t: T[...]) => T
 /// 7.3). The result's extents are the operand's, with that axis removed or kept as an extent of
 /// one.
 /// @pure
-/// @fails fault `RuntimeError` when the axis is outside the rank, and fault `DivisionByZero` when the axis is empty
+/// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis is empty
 /// @example mean<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1.5, 3.5]
 #op('tensor:mean_axis')
 with <axis: int, keepdims: bool = false>

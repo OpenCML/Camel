@@ -1,0 +1,27 @@
+import { grad } from autodiff
+import { relu, sum } from tensor
+import { benchmark, inspect, run_preferred_resident, download } from tiles
+
+type Pair = { x: f32[2, 3], w: f32[3, 2] }
+
+with <p: Pair>
+func loss() => f32 {
+    return sum(relu(p.x @ p.w))
+}
+
+#gpu
+func pullback(p: Pair) => Pair {
+    return grad(loss)<p>()
+}
+
+func main(measure: bool) sync {
+    let x = [[-1.0, 2.0, 1.0], [0.0, -2.0, 3.0]] as f32[2, 3]
+    let w = [[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]] as f32[3, 2]
+    let p = { x: x, w: w }
+    println(pullback(p))
+    if measure then sync {
+        println(download(run_preferred_resident<pullback>(p)))
+        println(inspect<pullback>(p))
+        println(benchmark<pullback>(p))
+    }
+}

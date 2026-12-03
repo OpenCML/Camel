@@ -1,0 +1,44 @@
+import { mean, shape, take, zeros } from tensor
+
+#gpu
+func average(x: f32[...]) => f32[...] {
+    return mean<0>(x)
+}
+
+#gpu
+func discard_axis(x: f32[...]) sync {
+    let _ = mean<0>(x)
+    println('after mean')
+}
+
+#gpu
+func axis_nonempty(x: f32[...]) => f32[...] {
+    return mean<1>(x)
+}
+
+#gpu
+func gather_first(x: f32[...], indices: int[]) => f32[...] {
+    return mean<1>(take(x, indices))
+}
+
+#gpu
+func select_mean(x: f32[...], selected: bool, otherwise: f32[...]) => f32[...] {
+    return if selected then mean<0>(x) else otherwise
+}
+
+func main(mode: int, index: int) sync {
+    if mode == 0 then sync {
+        println(average(zeros::<f32>([0, 4])))
+        0
+    } else if mode == 1 then sync {
+        discard_axis(zeros::<f32>([0, 0]))
+        0
+    } else if mode == 2 then sync {
+        println(gather_first(zeros::<f32>([2, 0]), [index] as int[]))
+        0
+    } else sync {
+        println(select_mean(zeros::<f32>([0, 1]), mode == 4, [7.0] as f32[]))
+        println(shape(axis_nonempty(zeros::<f32>([0, 4]))))
+        0
+    }
+}

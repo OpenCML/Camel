@@ -7,8 +7,10 @@
 #include "tiles/program.h"
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace camel::tiles::kernel {
@@ -63,7 +65,19 @@ void matrixContract(const Program &p, const Node &n, const Shape &domain) {
         lhs && rhs && lhs->strides[domain.size() - 2] == 0 && rhs->strides[domain.size() - 3] == 0,
         "cross-output dependence prevents tiled sharing");
 }
+std::optional<std::pair<unsigned, unsigned>>
+matmulGrid(const Shape &shape, const Shape &left, const Shape &right) {
+    const size_t cols = right.back(), rows = left.at(left.size() - 2);
+    const size_t gx = (cols + 15) / 16, gy = (rows + 15) / 16;
+    const auto batches = elements(Shape(shape.begin(), shape.end() - 2));
+    if (gx > 2147483647 || gy > 65535 || (gy && batches > 65535 / gy))
+        return std::nullopt;
+    return std::pair{
+        static_cast<unsigned>(std::max(gx, size_t(1))),
+        static_cast<unsigned>(std::max(gy * batches, size_t(1)))};
+}
 } // namespace
+
 void validateMatmulContract(const Program &p, const Node &n) {
     const auto &a = p.nodes.at(n.inputs.at(0)).shape;
     const auto &b = p.nodes.at(n.inputs.at(1)).shape;
@@ -75,6 +89,79 @@ void validateMatmulContract(const Program &p, const Node &n) {
     (void)affineAddress(*n.indexing, n.indexing->norm[0], a, point);
     (void)affineAddress(*n.indexing, n.indexing->norm[1], b, point);
 }
+
+bool canonicalLibraryMatmul(const Program &p, const Node &n) {
+    if (n.op != "matmul" || n.dtype != DType::F32 || !n.indexing || n.inputs.size() != 2)
+        return false;
+    const auto &a = p.nodes.at(n.inputs[0]), &b = p.nodes.at(n.inputs[1]);
+    if (a.dtype != DType::F32 || b.dtype != DType::F32 || a.shape.size() < 2 ||
+        b.shape.size() < 2 || n.shape.size() != std::max(a.shape.size(), b.shape.size()))
+        return false;
+    const auto rows = a.shape[a.shape.size() - 2], inner = a.shape.back(), cols = b.shape.back();
+    const auto fits = [](int64_t extent) {
+        return extent > 0 && extent <= std::numeric_limits<int>::max();
+    };
+    if (!fits(rows) || !fits(inner) || !fits(cols))
+        return false;
+    const size_t batchRank = n.shape.size() - 2;
+    int64_t batches        = 1;
+    for (size_t d = 0; d < batchRank; ++d) {
+        const auto extent = n.shape[d];
+        if (!fits(extent) || batches > std::numeric_limits<int>::max() / extent)
+            return false;
+        batches *= extent;
+    }
+    const auto singleMatrix = [](const Shape &shape) {
+        return std::all_of(shape.begin(), shape.end() - 2, [](int64_t extent) {
+            return extent == 1;
+        });
+    };
+    // StridedBatchedEx requires nonzero strides. Flatten a shared RHS into one
+    // ordinary GEMM; a repeated LHS has no equivalent flattening here.
+    if ((batches > 1 && singleMatrix(a.shape)) ||
+        (singleMatrix(b.shape) && batches > std::numeric_limits<int>::max() / rows))
+        return false;
+    // cuBLAS takes signed 64-bit element strides. The last address and the
+    // canonical fallback launch must both be representable before selecting it.
+    const auto maxSize = std::numeric_limits<int64_t>::max();
+    if (batches > maxSize / (rows * cols) || !matmulGrid(n.shape, a.shape, b.shape))
+        return false;
+    const auto matrixMap = [&](const auto &view,
+                               const Shape &operand,
+                               const Shape &matrixStrides,
+                               int64_t matrixSize) {
+        if (!view || view->offset != 0 || view->strides.size() != batchRank + 3 ||
+            !std::equal(
+                matrixStrides.begin(),
+                matrixStrides.end(),
+                view->strides.begin() + batchRank))
+            return false;
+        int64_t stride = singleMatrix(operand) ? 0 : matrixSize;
+        for (size_t d = batchRank; d-- > 0;) {
+            if ((n.shape[d] > 1 && view->strides[d] != stride) || stride > maxSize / n.shape[d])
+                return false;
+            stride *= n.shape[d];
+        }
+        return true;
+    };
+    const auto &inst = *n.indexing;
+    const auto left  = sem::rowMajorView(inst, inst.norm[0], a.shape);
+    const auto right = sem::rowMajorView(inst, inst.norm[1], b.shape);
+    return matrixMap(left, a.shape, {inner, 0, 1}, rows * inner) &&
+           matrixMap(right, b.shape, {0, 1, cols}, inner * cols);
+}
+
+void configureMatmulLaunch(const Program &p, Launch &launch) {
+    const auto &node = p.nodes.at(launch.node);
+    const auto grid =
+        matmulGrid(node.shape, p.nodes.at(node.inputs[0]).shape, p.nodes.at(node.inputs[1]).shape);
+    if (!grid)
+        throw std::runtime_error("matrix launch exceeds CUDA grid limits");
+    launch.blockX = launch.blockY = 16;
+    launch.gridX                  = grid->first;
+    launch.gridY                  = grid->second;
+}
+
 KernelBody matmulBody(const Program &p, Launch &launch) {
     const auto id  = launch.node;
     const auto &n  = p.nodes.at(id);
@@ -82,13 +169,8 @@ KernelBody matmulBody(const Program &p, Launch &launch) {
     const auto &b  = p.nodes.at(n.inputs.at(1)).shape;
     const size_t m = a.at(a.size() - 2), k = a.back(), cols = b.back();
     validateMatmulContract(p, n);
-    const size_t gx = (cols + 15) / 16, gy = (m + 15) / 16;
-    const auto batches = elements(Shape(n.shape.begin(), n.shape.end() - 2));
-    if (gx > 2147483647 || gy > 65535 || (gy && batches > 65535 / gy))
-        throw std::runtime_error("matrix launch exceeds CUDA grid limits");
-    launch.blockX = launch.blockY = 16;
-    launch.gridX                  = static_cast<unsigned>(std::max(gx, size_t(1)));
-    launch.gridY                  = static_cast<unsigned>(std::max(gy * batches, size_t(1)));
+    configureMatmulLaunch(p, launch);
+    const size_t gy = (m + 15) / 16;
     KernelBody result;
     result.buffers = {
         {MemorySpace::Global, DType::F32, n.inputs[0], elements(a), false},

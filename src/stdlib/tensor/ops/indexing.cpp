@@ -335,6 +335,32 @@ std::optional<IndexedInstance> permuteIndexing(const InferContext &ctx) {
     return permuted(*in, axes, 1);
 }
 
+/// `take` reads the index list along the first output axis and uses each value as a source
+/// row. The source-row extent is declared even for an empty row: the entry fault on a bad
+/// index still applies.
+std::optional<IndexedInstance> takeIndexing(const InferContext &ctx) {
+    const auto data    = shapeOf(ctx, 0);
+    const auto indices = shapeOf(ctx, 1);
+    if (!data || data->empty() || !indices || indices->size() != 1)
+        return std::nullopt;
+
+    IndexBuilder b;
+    b.extent(0, 0, data->front());
+    std::vector<ExprId> coords{b.dim(b.extent(1, 0, indices->front()))};
+    for (size_t axis = 1; axis < data->size(); ++axis)
+        coords.push_back(b.dim(b.extent(0, axis, (*data)[axis])));
+    auto source     = coords;
+    source.front()  = kNoExpr;
+    b.instance.norm = {
+        {.kind      = AccessKind::Indirect,
+         .coords    = std::move(source),
+         .onInvalid = OnInvalid::Fault,
+         .indirect  = Indirect{.indexOperand = 1, .indexCoords = {coords.front()}, .axis = 0}},
+        IndexBuilder::affine({coords.front()}),
+    };
+    return b.finish(std::move(coords));
+}
+
 /**
  * slice(t, axis, start, end, step = 1, written = 3): the core's own slice node -- `:op/slice_sub`
  * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 5.4),
@@ -966,7 +992,8 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         std::unordered_map<std::string_view, Indexing> t;
         const TypeCode f32 = TypeCode::Float32, f64 = TypeCode::Float64, i64 = TypeCode::Int64,
                        boolean = TypeCode::Bool;
-        for (std::string_view name : {"add", "subtract", "multiply", "divide", "maximum", "minimum"}) {
+        for (std::string_view name :
+             {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gt", "strict_eq"}) {
             t.emplace(name, Indexing{elementwise(2), {}});
         }
         for (std::string_view name : {"neg", "abs", "exp", "log", "sqrt", "rsqrt", "relu"}) {
@@ -978,6 +1005,7 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         t.emplace("unsqueeze", Indexing{unsqueezeIndexing, {}});
         t.emplace("broadcast_like", Indexing{broadcastLikeIndexing, {}});
         t.emplace("expand_axis", Indexing{expandAxisIndexing, {}});
+        t.emplace("take", Indexing{takeIndexing, {}});
 
         // sum and mean of everything: f32 elements are added in f64 and rounded into the
         // element type once; int64 and bool elements exactly in int64, wrapping (design
@@ -1005,14 +1033,14 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
                 {sumLaw("sum_axis_f32", f32, f64, f32),
                  sumLaw("sum_axis_i64", i64, i64, i64),
                  sumLaw("sum_axis_bool", boolean, i64, i64)}});
-        // mean over an empty axis is 0 / 0: NaN, not a fault.
+        // A zero reduction extent faults even when another axis makes the output empty.
         t.emplace(
             "mean_axis",
             Indexing{
                 reduceAxisIndexing,
-                {meanLaw("mean_axis_f32", f32, f64, f32, LawEmpty::Initial),
-                 meanLaw("mean_axis_i64", i64, i64, i64, LawEmpty::Initial),
-                 meanLaw("mean_axis_bool", boolean, i64, i64, LawEmpty::Initial)}});
+                {meanLaw("mean_axis_f32", f32, f64, f32, LawEmpty::Fault),
+                 meanLaw("mean_axis_i64", i64, i64, i64, LawEmpty::Fault),
+                 meanLaw("mean_axis_bool", boolean, i64, i64, LawEmpty::Fault)}});
         t.emplace(
             "max_axis",
             Indexing{

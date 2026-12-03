@@ -18,21 +18,13 @@
 
 #pragma once
 
+#include "camel/core/array/dlpack_device.h"
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/rtdata/array.h"
 
 #include <cstdint>
 
 namespace camel::core::array {
-
-enum DLDeviceType : int32_t {
-    kDLCPU = 1,
-};
-
-struct DLDevice {
-    int32_t device_type;
-    int32_t device_id;
-};
 
 struct DLDataType {
     uint8_t code;
@@ -75,7 +67,7 @@ struct DLManagedTensorVersioned {
 };
 
 /**
- * Exports a tensor as a DLPack managed tensor without copying. The argument must be a compact
+ * Exports a CPU tensor as a DLPack managed tensor without copying. The argument must be a compact
  * array (a numeric tensor); an inline one is promoted first, which copies it once. The Block
  * is retained; the caller (the consumer) owns the returned managed tensor and must call its
  * deleter exactly once.
@@ -83,7 +75,7 @@ struct DLManagedTensorVersioned {
 DLManagedTensor *toDLPack(Array *tensor);
 
 /**
- * Exports a tensor as a versioned managed tensor, read-only: the array is a value, and other
+ * Exports a CPU tensor as a versioned managed tensor, read-only: the array is a value, and other
  * Camel values may share its block, so a consumer must not write through it (design principles
  * 11.3). The block is retained as in `toDLPack`.
  */
