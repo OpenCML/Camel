@@ -1006,7 +1006,6 @@ struct JvpLift {
     const camel::runtime::Program *program;
     camel::runtime::GraphDraftGroup &group;
     camel::runtime::GraphTransaction &transaction;
-    camel::runtime::GraphDraft &draft;
     WalkStore store;
     std::vector<gc_node_ref_t> &copyOf;
     std::vector<bool> &copied;
@@ -1151,7 +1150,7 @@ struct JvpLift {
         if (const std::optional<slot_t> zero = camel::core::zeroTangentConstantOf(type)) {
             // A space that states its zero as a constant: one machine number in the width the
             // type has. Which widths answer is the registry's list, not this file's.
-            made = draft.materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
+            made = transaction.edit().materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
         } else if (type->code() == camel::core::type::TypeCode::Array) {
             const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(type);
             const std::span<const camel::core::type::ExtentForm> stated = arrayType->extents();
@@ -1188,7 +1187,7 @@ struct JvpLift {
                     std::span<const int64_t>(extents),
                     /*zeroInit=*/true);
                 if (zero != nullptr) {
-                    made = draft.materializeStaticValue(
+                    made = transaction.edit().materializeStaticValue(
                         camel::core::rtdata::toSlot<::Array *>(zero),
                         type,
                         rt::kGCNodeFlagConstant);
@@ -1211,8 +1210,8 @@ struct JvpLift {
         if (space == nullptr || space->zerosLikeUri.empty()) {
             return rt::kInvalidNodeRef;
         }
-        const gc_node_ref_t zero = draft.addOperNode(type, nullptr, space->zerosLikeUri);
-        draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&primal, 1));
+        const gc_node_ref_t zero = transaction.edit().addOperNode(type, nullptr, space->zerosLikeUri);
+        transaction.edit().setNormInputs(zero, std::span<const gc_node_ref_t>(&primal, 1));
         // A zero this transform wrote, like the static ones above: the value whose shape it was
         // read from does not move in forward mode, so a loop over it has no element tangent
         // either, and the loop must stay liftable.
@@ -1233,7 +1232,7 @@ struct JvpLift {
     const char *loopGiveUp;
     std::string branchGiveUp;
     gc_node_ref_t addCopiedGate(gc_node_ref_t sourceGate, Type *gateType, gc_node_ref_t forwarded) {
-        return copiedGate(function, store, draft, sourceGate, gateType, forwarded);
+        return copiedGate(function, store, transaction.edit(), sourceGate, gateType, forwarded);
     }
     std::unordered_set<gc_node_ref_t> pairIsTheCopy;
     std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> membersOfFill;
@@ -1260,9 +1259,9 @@ struct JvpLift {
                       ::Struct::create(camel::core::aggregateSize(type), mm::autoSpace()))
                 : camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                       ::Tuple::create(members.size(), mm::autoSpace()));
-        const gc_node_ref_t source = draft.materializeStaticValue(templateSlot, type);
+        const gc_node_ref_t source = transaction.edit().materializeStaticValue(templateSlot, type);
         const std::vector<rt::gc_slot_idx_t> slotList(slots.begin(), slots.end());
-        return draft.addConstruction(type, source, members, slotList);
+        return transaction.edit().addConstruction(type, source, members, slotList);
     }
     gc_node_ref_t fillTupleOf(Type *tupleType, std::span<const gc_node_ref_t> members) {
         std::vector<size_t> slots(members.size());
@@ -1296,12 +1295,12 @@ struct JvpLift {
     /// for a number, the space's `zeros_like` over the value for an array.
     gc_node_ref_t discreteZeroOf(Type *type, gc_node_ref_t value) {
         if (const std::optional<slot_t> zero = camel::core::discreteZeroSlot(type)) {
-            return draft.materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
+            return transaction.edit().materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
         }
         if (const std::string zeroUri = camel::core::discreteZeroOperatorOf(type);
             !zeroUri.empty() && value != rt::kInvalidNodeRef) {
-            const gc_node_ref_t zero = draft.addOperNode(type, nullptr, zeroUri);
-            draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&value, 1));
+            const gc_node_ref_t zero = transaction.edit().addOperNode(type, nullptr, zeroUri);
+            transaction.edit().setNormInputs(zero, std::span<const gc_node_ref_t>(&value, 1));
             return zero;
         }
         return rt::kInvalidNodeRef;
@@ -1362,7 +1361,7 @@ struct JvpLift {
             return std::nullopt;
         }
         Type *const lifted    = mixedMemberTypeOf(valueType);
-        const auto *copy      = draft.node(copyOf[loopRef]);
+        const auto *copy      = transaction.edit().node(copyOf[loopRef]);
         if (lifted == nullptr || copy == nullptr || copy->header.dataType != lifted) {
            
             return std::nullopt;
@@ -1384,13 +1383,13 @@ struct JvpLift {
             Type *const memberType = const_cast<Type *>(members->typeAt(j));
             Type *const liftedType = const_cast<Type *>(liftedAt->typeAt(j));
             const gc_node_ref_t member =
-                draft.addMemberReadNode(liftedType, static_cast<uint32_t>(j));
-            draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
+                transaction.edit().addMemberReadNode(liftedType, static_cast<uint32_t>(j));
+            transaction.edit().setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
             if (pairOf(memberType) != nullptr) {
-                const gc_node_ref_t half = draft.addMemberReadNode(memberType, 0);
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
-                const gc_node_ref_t halfTangent = draft.addMemberReadNode(memberType, 1);
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&member, 1));
+                const gc_node_ref_t half = transaction.edit().addMemberReadNode(memberType, 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
+                const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(memberType, 1);
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&member, 1));
                 values.push_back(half);
                 tangents.push_back(halfTangent);
                 continue;
@@ -1431,7 +1430,7 @@ struct JvpLift {
             // with an empty member is a graph the encoder rejects far from here.
             gc_node_ref_t valueLeg = valueOf[ref];
             if (valueLeg == rt::kInvalidNodeRef && copyOf[ref] != rt::kInvalidNodeRef) {
-                const auto *copiedNode = draft.node(copyOf[ref]);
+                const auto *copiedNode = transaction.edit().node(copyOf[ref]);
                 if (copiedNode != nullptr && copiedNode->header.dataType == type) {
                     valueLeg = copyOf[ref];
                 }
@@ -1456,9 +1455,9 @@ struct JvpLift {
         if (shape.type == nullptr) {
             return rt::kInvalidNodeRef;
         }
-        const gc_node_ref_t made    = draft.addOperNode(shape.type, nullptr, "transforms:jvp");
+        const gc_node_ref_t made    = transaction.edit().addOperNode(shape.type, nullptr, "transforms:jvp");
         const gc_node_ref_t operand = copyOf[ref];
-        draft.setNormInputs(made, std::span<const gc_node_ref_t>(&operand, 1));
+        transaction.edit().setNormInputs(made, std::span<const gc_node_ref_t>(&operand, 1));
         return made;
     }
     gc_node_ref_t liftedLoopBodyResult(
@@ -1488,7 +1487,7 @@ struct JvpLift {
         // tuple-level tangent at all, and needs none: nothing here asks for one.
         // The copy is a node of the graph being written, so its type is read there: reading it
         // from the source graph at the same number answers about another node.
-        const rt::DraftNodeHeader *exitCopyHeader = draft.header(exitCopy);
+        const rt::DraftNodeHeader *exitCopyHeader = transaction.edit().header(exitCopy);
         Type *exitCopyType =
             exitCopyHeader != nullptr ? const_cast<Type *>(exitCopyHeader->dataType) : nullptr;
         // The copy has pairs when it was written with a pair for each state that has one. A
@@ -1523,22 +1522,22 @@ struct JvpLift {
             }
             if (pairOf(tuple->typeAt(j)) == nullptr) {
                 const gc_node_ref_t half =
-                    draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                    transaction.edit().addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
                 members.push_back(half);
                 continue;
             }
             if (copyHasPairs) {
                 TupleType *pairType = pairOf(tuple->typeAt(j));
                 const gc_node_ref_t held =
-                    draft.addMemberReadNode(pairType, static_cast<uint32_t>(j));
-                draft.setNormInputs(held, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                    transaction.edit().addMemberReadNode(pairType, static_cast<uint32_t>(j));
+                transaction.edit().setNormInputs(held, std::span<const gc_node_ref_t>(&exitCopy, 1));
                 const gc_node_ref_t half =
-                    draft.addMemberReadNode(pairType->typeAt(0), static_cast<uint32_t>(0));
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&held, 1));
+                    transaction.edit().addMemberReadNode(pairType->typeAt(0), static_cast<uint32_t>(0));
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&held, 1));
                 const gc_node_ref_t halfTangent =
-                    draft.addMemberReadNode(pairType->typeAt(1), static_cast<uint32_t>(1));
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&held, 1));
+                    transaction.edit().addMemberReadNode(pairType->typeAt(1), static_cast<uint32_t>(1));
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&held, 1));
                 members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
                 continue;
             }
@@ -1546,11 +1545,11 @@ struct JvpLift {
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t half =
-                draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
-            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                transaction.edit().addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&exitCopy, 1));
             const gc_node_ref_t halfTangent =
-                draft.addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
-            draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
+                transaction.edit().addMemberReadNode(tuple->typeAt(j), static_cast<uint32_t>(j));
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
             members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
         }
         std::vector<gc_node_ref_t> collectedTangents;
@@ -1569,28 +1568,28 @@ struct JvpLift {
                 const bool filledPair =
                     memberPair != nullptr && filled != membersOfFill.end() &&
                     index < filled->second.size() && filled->second[index] != rt::kInvalidNodeRef &&
-                    draft.header(filled->second[index]) != nullptr &&
-                    draft.header(filled->second[index])->dataType != nullptr &&
-                    (draft.header(filled->second[index])->dataType == memberPair ||
+                    transaction.edit().header(filled->second[index]) != nullptr &&
+                    transaction.edit().header(filled->second[index])->dataType != nullptr &&
+                    (transaction.edit().header(filled->second[index])->dataType == memberPair ||
                      memberPair->equals(
-                         const_cast<Type *>(draft.header(filled->second[index])->dataType)));
+                         const_cast<Type *>(transaction.edit().header(filled->second[index])->dataType)));
                 if (filledPair) {
-                    value = draft.addMemberReadNode(memberPair->typeAt(0), 0);
-                    draft.setNormInputs(
+                    value = transaction.edit().addMemberReadNode(memberPair->typeAt(0), 0);
+                    transaction.edit().setNormInputs(
                         value,
                         std::span<const gc_node_ref_t>(&filled->second[index], 1));
-                    tangent = draft.addMemberReadNode(memberPair->typeAt(1), 1);
-                    draft.setNormInputs(
+                    tangent = transaction.edit().addMemberReadNode(memberPair->typeAt(1), 1);
+                    transaction.edit().setNormInputs(
                         tangent,
                         std::span<const gc_node_ref_t>(&filled->second[index], 1));
                 } else if (memberPair != nullptr && exitTangent != rt::kInvalidNodeRef) {
                     value =
-                        draft.addMemberReadNode(tuple->typeAt(index), static_cast<uint32_t>(index));
-                    draft.setNormInputs(value, std::span<const gc_node_ref_t>(&exitCopy, 1));
-                    tangent = draft.addMemberReadNode(
+                        transaction.edit().addMemberReadNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+                    transaction.edit().setNormInputs(value, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                    tangent = transaction.edit().addMemberReadNode(
                         memberPair->typeAt(1),
                         static_cast<uint32_t>(index));
-                    draft.setNormInputs(tangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
+                    transaction.edit().setNormInputs(tangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
                 }
                 if (value == rt::kInvalidNodeRef || tangent == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
@@ -1600,20 +1599,20 @@ struct JvpLift {
                 continue;
             }
             const gc_node_ref_t kept =
-                draft.addMemberReadNode(tuple->typeAt(index), static_cast<uint32_t>(index));
-            draft.setNormInputs(kept, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                transaction.edit().addMemberReadNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+            transaction.edit().setNormInputs(kept, std::span<const gc_node_ref_t>(&exitCopy, 1));
             members.push_back(kept);
         }
         members.insert(members.end(), collectedTangents.begin(), collectedTangents.end());
         return fillTupleOf(liftedType, members);
     }
     std::vector<uint32_t> liftedRegion;
-    std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
+    std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(transaction.edit())>>>
         branchOfBrch; // a Brch -> the branch it is (begun before the walk)
     std::unordered_map<gc_node_ref_t, Type *>
         joinTypeOfBrch; // a Brch -> the type of the value its copy takes
     auto beginBranchesIn(uint32_t sourceRegion, uint32_t liftedIn) {
-        draft.setInsertRegion(liftedIn);
+        transaction.edit().setInsertRegion(liftedIn);
         for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             const rt::GCNode *node = nodeOf(function, ref);
             if (node == nullptr || node->kind != rt::GCNodeKind::Brch ||
@@ -1639,10 +1638,10 @@ struct JvpLift {
             if (branchOfBrch.contains(ref)) {
                 // The same Brch met twice is one branch with one handle: a second handle would
                 // be begun and closed by nobody (the Join closes the first), and it would be
-                // left in the draft.
+                // left in the transaction.edit().
                 continue;
             }
-            auto branch         = rt::beginBranch(draft);
+            auto branch         = rt::beginBranch(transaction.edit());
             joinTypeOfBrch[ref] = joinType;
             if (!branchOfBrch.contains(ref)) {
                 branchOfBrch.try_emplace(ref, std::move(branch));
@@ -1654,7 +1653,7 @@ struct JvpLift {
                 pairIsTheCopy.insert(ref);
             }
         }
-        draft.setInsertRegion(0);
+        transaction.edit().setInsertRegion(0);
     }
     auto discardBranches() {
         for (auto &entry : branchOfBrch) {
@@ -1837,7 +1836,7 @@ struct JvpLift {
         // The call reaches the lifted callee through this node, so the callee is a dependency
         // of this graph by the reference table's own rule (a FUNC node names its callee).
         liftedCalleeOf[ref] = liftedCallee;
-        draft.addDependency(liftedCallee);
+        transaction.edit().addDependency(liftedCallee);
         return true;
     }
     std::unordered_set<gc_node_ref_t> loopElementPorts;
@@ -1861,22 +1860,22 @@ struct JvpLift {
         // at all (a function) cached.
         Type *const valueType = in != nullptr ? in->dataType() : nullptr;
         if (const std::optional<slot_t> discreteZero = camel::core::discreteZeroSlot(valueType)) {
-            return draft.materializeStaticValue(*discreteZero, valueType, rt::kGCNodeFlagConstant);
+            return transaction.edit().materializeStaticValue(*discreteZero, valueType, rt::kGCNodeFlagConstant);
         }
         // A discrete array is its own tangent space as well: the lifted callee's slot for it
         // is typed with the array (`liftSignature` asks `gradientTypeOf`), so the call fills
         // it with the zero the type's space builds from the value's own shape.
         if (const std::string zeroUri = camel::core::discreteZeroOperatorOf(valueType);
             !zeroUri.empty() && copyOf[input] != rt::kInvalidNodeRef) {
-            const gc_node_ref_t zero   = draft.addOperNode(valueType, nullptr, zeroUri);
+            const gc_node_ref_t zero   = transaction.edit().addOperNode(valueType, nullptr, zeroUri);
             const gc_node_ref_t source = copyOf[input];
-            draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&source, 1));
+            transaction.edit().setNormInputs(zero, std::span<const gc_node_ref_t>(&source, 1));
             return zero;
         }
         // Only a type with no tangent space at all -- a `string`, a function -- gets the
         // empty tuple.
         if (emptyTangent == rt::kInvalidNodeRef) {
-            emptyTangent = draft.materializeStaticValue(
+            emptyTangent = transaction.edit().materializeStaticValue(
                 camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                     ::Tuple::create(0, mm::autoSpace())),
                 emptyTupleType());
@@ -1889,7 +1888,7 @@ struct JvpLift {
         for (size_t i = firstWith; i < withArgs.size(); ++i) {
             const gc_node_ref_t input = withArgs[i];
             if (input >= function.nodeCount() || tangentOf[input] == rt::kInvalidNodeRef ||
-                isStructuralZeroTangent(draft.view(), zeroMade, tangentOf[input])) {
+                isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangentOf[input])) {
                 continue;
             }
             const size_t position = i - firstWith;
@@ -1935,7 +1934,7 @@ struct JvpLift {
           member(memberId), os(stream), refusal(refused), movingWith(moving),
           sourceType(typeOfSource), signature(liftedSignature), context(liftState.context),
           program(liftState.program), group(liftState.group),
-          transaction(liftState.group.transaction(memberId)), draft(transaction.edit()),
+          transaction(liftState.group.transaction(memberId)),
           store(sourceFunction.nodeCount()), copyOf(store.chain), copied(store.copied),
           valueOf(store.half), tangentOf(store.side) {}
 
@@ -2051,7 +2050,7 @@ std::optional<bool> JvpLift::liftPort(
     if (loopElementPorts.contains(ref)) {
         // The round's element: a value the array hands in, with no tangent of its own.
         copyOf[ref] =
-            draft.addPortNode(node->dataType(), draft.allocateRuntimeSlot(node->dataType()));
+            transaction.edit().addPortNode(node->dataType(), transaction.edit().allocateRuntimeSlot(node->dataType()));
         if (pairOf(node->dataType()) != nullptr) {
             tangentOf[ref] = zeroConstantFor(node->dataType());
         }
@@ -2064,13 +2063,13 @@ std::optional<bool> JvpLift::liftPort(
         const bool carried   = statePair != nullptr;
         camel::core::type::Type *portType =
             carried ? static_cast<Type *>(statePair) : node->dataType();
-        copyOf[ref] = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+        copyOf[ref] = transaction.edit().addPortNode(portType, transaction.edit().allocateRuntimeSlot(portType));
         if (carried) {
             const gc_node_ref_t pairOfState = copyOf[ref];
-            const gc_node_ref_t half        = draft.addMemberReadNode(node->dataType(), 0);
-            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
-            const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-            draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&pairOfState, 1));
+            const gc_node_ref_t half        = transaction.edit().addMemberReadNode(node->dataType(), 0);
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
+            const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&pairOfState, 1));
             valueOf[ref]   = half;
             tangentOf[ref] = halfTangent;
         }
@@ -2080,7 +2079,7 @@ std::optional<bool> JvpLift::liftPort(
         // Any other port -- the round number a loop writes -- is a place a value
         // arrives in: copied as it is, with no tangent.
         copyOf[ref] =
-            draft.addPortNode(node->dataType(), draft.allocateRuntimeSlot(node->dataType()));
+            transaction.edit().addPortNode(node->dataType(), transaction.edit().allocateRuntimeSlot(node->dataType()));
         copied[ref] = true;
         ++copiedKinds;
     }
@@ -2099,7 +2098,7 @@ std::optional<bool> JvpLift::liftData(
         // non-const pointer for the same object.
         Type *const constantType = const_cast<Type *>(function.view().typeOf(ref));
         copyOf[ref] =
-            draft.materializeStaticValue(*constant, constantType, rt::kGCNodeFlagConstant);
+            transaction.edit().materializeStaticValue(*constant, constantType, rt::kGCNodeFlagConstant);
         // A constant does not move: its tangent is the one zero every rule shares --
         // the zero of the constant's own type, since a tangent is a value of the
         // value's space. A constant of a discrete type (a `bool` condition) has no
@@ -2290,7 +2289,7 @@ std::optional<bool> JvpLift::liftFill(
                 break;
             }
             Type *fieldType              = camel::core::aggregateElement(node->dataType(), field);
-            const gc_node_ref_t constant = draft.materializeStaticValue(
+            const gc_node_ref_t constant = transaction.edit().materializeStaticValue(
                 structToTuple
                     ? camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)->slotAt(field)
                     : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)->slotAt(field),
@@ -2323,13 +2322,13 @@ std::optional<bool> JvpLift::liftFill(
     const gc_node_ref_t fillTemplate =
         templateCopy != rt::kInvalidNodeRef
             ? templateCopy
-            : draft.materializeStaticValue(
+            : transaction.edit().materializeStaticValue(
                   camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                       ::Tuple::create(arity, mm::autoSpace())),
                   const_cast<Type *>(fillType));
     const std::vector<rt::gc_slot_idx_t> madeSlots(fillSlots.begin(), fillSlots.end());
     const gc_node_ref_t made =
-        draft.addConstruction(const_cast<Type *>(fillType), fillTemplate, values, madeSlots);
+        transaction.edit().addConstruction(const_cast<Type *>(fillType), fillTemplate, values, madeSlots);
     copyOf[ref] = made;
     copied[ref] = true;
     ++copiedKinds;
@@ -2457,9 +2456,9 @@ std::optional<bool> JvpLift::liftAccs(
     const bool keyed        = read->kind == rt::MemberKind::StructKey;
     const auto project      = [&](gc_node_ref_t from) {
         const gc_node_ref_t projection =
-            keyed ? draft.addMemberReadNode(node->dataType(), read->key)
-                       : draft.addMemberReadNode(node->dataType(), read->place);
-        draft.setNormInputs(projection, std::span<const gc_node_ref_t>(&from, 1));
+            keyed ? transaction.edit().addMemberReadNode(node->dataType(), read->key)
+                       : transaction.edit().addMemberReadNode(node->dataType(), read->place);
+        transaction.edit().setNormInputs(projection, std::span<const gc_node_ref_t>(&from, 1));
         return projection;
     };
     const gc_node_ref_t tuple = inputs.front();
@@ -2496,7 +2495,7 @@ std::optional<bool> JvpLift::liftAccs(
             // from this same answer (`mixedMemberTypeOf` of the join's type), so a join
             // of such a struct is the lifted tuple whatever its node says now.
             if (function.view().isBranchValue(tuple) ||
-                draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
+                transaction.edit().node(copyOf[tuple])->header.dataType == liftedStruct) {
                 liftedField =
                     keyed
                         ? static_cast<const camel::core::type::StructType *>(tupleFace->dataType())
@@ -2511,9 +2510,9 @@ std::optional<bool> JvpLift::liftAccs(
     // The member read the walk writes, at the type it is given: by index into the
     // lifted tuple, or by the key / place the original wrote.
     const auto addMemberRead = [&](Type *type) {
-        return liftedField.has_value() ? draft.addMemberReadNode(type, *liftedField)
-               : keyed                 ? draft.addMemberReadNode(type, read->key)
-                                       : draft.addMemberReadNode(type, read->place);
+        return liftedField.has_value() ? transaction.edit().addMemberReadNode(type, *liftedField)
+               : keyed                 ? transaction.edit().addMemberReadNode(type, read->key)
+                                       : transaction.edit().addMemberReadNode(type, read->place);
     };
     // The value of a loop with several states (or with collection slots) is a tuple
     // with one lifted member per state -- a pair for a state that has a tangent space,
@@ -2533,17 +2532,17 @@ std::optional<bool> JvpLift::liftAccs(
             TupleType *memberPair = pairOf(node->dataType());
             Type *memberType =
                 memberPair != nullptr ? static_cast<Type *>(memberPair) : node->dataType();
-            const gc_node_ref_t member = draft.addMemberReadNode(memberType, read->place);
-            draft.setNormInputs(member, std::span<const gc_node_ref_t>(&source, 1));
+            const gc_node_ref_t member = transaction.edit().addMemberReadNode(memberType, read->place);
+            transaction.edit().setNormInputs(member, std::span<const gc_node_ref_t>(&source, 1));
             copied[ref] = true;
             ++copiedKinds;
             if (memberPair != nullptr) {
                 // A node's copy is its value, and its tangent is a node of its own:
                 // the pair is only where the two halves are read from.
-                const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
-                const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&member, 1));
+                const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
+                const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&member, 1));
                 copyOf[ref]    = half;
                 valueOf[ref]   = half;
                 tangentOf[ref] = halfTangent;
@@ -2591,14 +2590,14 @@ std::optional<bool> JvpLift::liftAccs(
         }
         if (memberShape.type != nullptr) {
             copyOf[ref] = addMemberRead(memberShape.type);
-            draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
+            transaction.edit().setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
             copied[ref] = true;
             ++copiedKinds;
             if (memberShape.pair) {
-                const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
-                const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
+                const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
+                const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
                 valueOf[ref]   = half;
                 tangentOf[ref] = halfTangent;
             } else {
@@ -2606,7 +2605,7 @@ std::optional<bool> JvpLift::liftAccs(
             }
         } else if (node->dataType() != nullptr) {
             copyOf[ref] = addMemberRead(node->dataType());
-            draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
+            transaction.edit().setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
             copied[ref] = true;
             ++copiedKinds;
         }
@@ -2635,9 +2634,9 @@ std::optional<bool> JvpLift::liftAccs(
             // for it and the branch above it answered "no arms".
             if (node->dataType() != nullptr &&
                 !camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
-                copyOf[ref] = keyed ? draft.addMemberReadNode(node->dataType(), read->key)
-                                    : draft.addMemberReadNode(node->dataType(), read->place);
-                draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
+                copyOf[ref] = keyed ? transaction.edit().addMemberReadNode(node->dataType(), read->key)
+                                    : transaction.edit().addMemberReadNode(node->dataType(), read->place);
+                transaction.edit().setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
                 copied[ref] = true;
                 ++copiedKinds;
             } else {
@@ -2654,11 +2653,11 @@ std::optional<bool> JvpLift::liftAccs(
         if ((tupleFace->kind == rt::GCNodeKind::Func || tupleFace->kind == rt::GCNodeKind::Call ||
              tupleFace->kind == rt::GCNodeKind::Oper) &&
             nodeCaseOf(function, tuple) != NodeCase::Fill && copyOf[tuple] != rt::kInvalidNodeRef &&
-            draft.node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
+            transaction.edit().node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
             node->dataType() != nullptr) {
-            copyOf[ref] = keyed ? draft.addMemberReadNode(node->dataType(), read->key)
-                                : draft.addMemberReadNode(node->dataType(), read->place);
-            draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
+            copyOf[ref] = keyed ? transaction.edit().addMemberReadNode(node->dataType(), read->key)
+                                : transaction.edit().addMemberReadNode(node->dataType(), read->place);
+            transaction.edit().setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
             copied[ref] = true;
             ++copiedKinds;
             return std::nullopt;
@@ -2668,9 +2667,9 @@ std::optional<bool> JvpLift::liftAccs(
             copyOf[ref] = valueMember;
         } else {
             const gc_node_ref_t liftedAggregate = copyOf[tuple];
-            copyOf[ref] = keyed ? draft.addMemberReadNode(memberShape.type, read->key)
-                                : draft.addMemberReadNode(memberShape.type, read->place);
-            draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&liftedAggregate, 1));
+            copyOf[ref] = keyed ? transaction.edit().addMemberReadNode(memberShape.type, read->key)
+                                : transaction.edit().addMemberReadNode(memberShape.type, read->place);
+            transaction.edit().setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&liftedAggregate, 1));
         }
         copied[ref] = true;
         ++copiedKinds;
@@ -2678,10 +2677,10 @@ std::optional<bool> JvpLift::liftAccs(
             // The member lifts to its own pair, so a reader of the member's value (or
             // of its tangent) reads the pair's halves -- the same two projections every
             // pair-shaped value is read through.
-            const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
-            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
-            const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-            draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
+            const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
+            const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&copyOf[ref], 1));
             valueOf[ref]   = half;
             tangentOf[ref] = halfTangent;
         } else {
@@ -2751,10 +2750,10 @@ std::optional<bool> JvpLift::liftBrch(
         // pair, the same reading a loop-carried state port gets. Without them a value
         // chosen by a branch and then used by an operator had no tangent to hand it.
         const gc_node_ref_t joined = at->second.brch();
-        const gc_node_ref_t half   = draft.addMemberReadNode(node->dataType(), 0);
-        draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
-        const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-        draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&joined, 1));
+        const gc_node_ref_t half   = transaction.edit().addMemberReadNode(node->dataType(), 0);
+        transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
+        const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+        transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&joined, 1));
         valueOf[ref]   = half;
         tangentOf[ref] = halfTangent;
     }
@@ -2792,7 +2791,7 @@ std::optional<bool> JvpLift::liftGate(
     // float)" (kernel/runtime, the gate's type against the value it forwards). Read
     // from the copy, the two agree by construction: whether a value is lifted is one
     // place's answer, not the gate's.
-    Type *gateType           = draft.node(copyOf[forwarded])->header.dataType;
+    Type *gateType           = transaction.edit().node(copyOf[forwarded])->header.dataType;
     const gc_node_ref_t gate = addCopiedGate(ref, gateType, copyOf[forwarded]);
     if (gate == rt::kInvalidNodeRef) {
         complete = false;
@@ -2826,8 +2825,8 @@ std::optional<bool> JvpLift::liftFunc(
         // (`zeroOfValueAtRunTime`). A tangent that neither can write stays absent, and
         // the walk refuses the body where it reads it, exactly as it did before.
         const GraphId calleeId   = calleeIdAt(ref);
-        const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
-        draft.addDependency(calleeId);
+        const gc_node_ref_t made = transaction.edit().addFuncNode(calleeId, node->dataType());
+        transaction.edit().addDependency(calleeId);
         // The callee may take ordinary parameters all the same (an answer with no
         // tangent space is copied however many it takes), and it is called with what
         // the original passed: the value half of each argument, since nothing here
@@ -2844,7 +2843,7 @@ std::optional<bool> JvpLift::liftFunc(
             arguments.push_back(valueHalfOf(input));
         }
         if (!arguments.empty()) {
-            draft.setNormInputs(made, arguments);
+            transaction.edit().setNormInputs(made, arguments);
         }
         std::vector<gc_node_ref_t> carries;
         for (gc_node_ref_t input : function.withInputsOf(ref)) {
@@ -2855,7 +2854,7 @@ std::optional<bool> JvpLift::liftFunc(
             carries.push_back(valueHalfOf(input));
         }
         if (!carries.empty()) {
-            draft.setWithInputs(made, carries);
+            transaction.edit().setWithInputs(made, carries);
         }
         // An effectful callee is copied the way it was written: a statement is executed
         // because it sits on the `sync` chain, and a print among them is why the chain
@@ -2871,7 +2870,7 @@ std::optional<bool> JvpLift::liftFunc(
             }
         }
         if (!waits.empty()) {
-            draft.setSyncInputs(made, waits);
+            transaction.edit().setSyncInputs(made, waits);
         }
         copyOf[ref] = made;
         copied[ref] = true;
@@ -2913,14 +2912,14 @@ std::optional<bool> JvpLift::liftFunc(
             return std::optional<bool>(fail(refusal));
         }
         Type *const tangentType   = static_cast<TupleType *>(answered.type)->typeAt(1);
-        const gc_node_ref_t value = draft.addFuncNode(
+        const gc_node_ref_t value = transaction.edit().addFuncNode(
             calleeId,
             node->dataType(),
             0,
-            draft.allocateRuntimeSlot(node->dataType()));
-        draft.addDependency(calleeId);
+            transaction.edit().allocateRuntimeSlot(node->dataType()));
+        transaction.edit().addDependency(calleeId);
         if (!values.empty()) {
-            draft.setNormInputs(value, values);
+            transaction.edit().setNormInputs(value, values);
         }
         std::vector<gc_node_ref_t> arguments = values;
         arguments.insert(arguments.end(), tangents.begin(), tangents.end());
@@ -2930,14 +2929,14 @@ std::optional<bool> JvpLift::liftFunc(
              ++position) {
             directions = static_cast<uint16_t>(directions | static_cast<uint16_t>(1u << position));
         }
-        const gc_node_ref_t direction = draft.addFuncNode(
+        const gc_node_ref_t direction = transaction.edit().addFuncNode(
             stubAt->second,
             tangentType,
             0,
-            draft.allocateRuntimeSlot(tangentType),
+            transaction.edit().allocateRuntimeSlot(tangentType),
             directions);
-        draft.addDependency(stubAt->second);
-        draft.setNormInputs(direction, arguments);
+        transaction.edit().addDependency(stubAt->second);
+        transaction.edit().setNormInputs(direction, arguments);
         // The call is executed where it sat on the `sync` chain, as every copied call
         // is.
         std::vector<gc_node_ref_t> waits;
@@ -2948,7 +2947,7 @@ std::optional<bool> JvpLift::liftFunc(
             }
         }
         if (!waits.empty()) {
-            draft.setSyncInputs(value, waits);
+            transaction.edit().setSyncInputs(value, waits);
         }
         copyOf[ref]    = value;
         tangentOf[ref] = direction;
@@ -3129,18 +3128,18 @@ std::optional<bool> JvpLift::liftFunc(
                 static_cast<uint16_t>(tangentMask | static_cast<uint16_t>(1u << position));
         }
     }
-    const gc_node_ref_t made = draft.addFuncNode(
+    const gc_node_ref_t made = transaction.edit().addFuncNode(
         at->second,
         valueType,
         0,
-        draft.allocateRuntimeSlot(valueType),
+        transaction.edit().allocateRuntimeSlot(valueType),
         tangentMask);
     if (!isValue) {
         if (!arguments.empty()) {
-            draft.setNormInputs(made, arguments);
+            transaction.edit().setNormInputs(made, arguments);
         }
         if (!carries.empty()) {
-            draft.setWithInputs(made, carries);
+            transaction.edit().setWithInputs(made, carries);
         }
         // The call runs where it sat on the chain of statements: a write or a print
         // written before it is carried by the call that waits for it, or it is dropped
@@ -3159,19 +3158,19 @@ std::optional<bool> JvpLift::liftFunc(
             }
         }
         if (!order.empty()) {
-            draft.setOrderInputs(made, order);
+            transaction.edit().setOrderInputs(made, order);
         }
         if (!sync.empty()) {
-            draft.setSyncInputs(made, sync);
+            transaction.edit().setSyncInputs(made, sync);
         }
     }
     copyOf[ref] = made;
     if (!isValue) {
         if (answer.pair) {
-            const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
-            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
-            const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-            draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
+            const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
+            const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
             valueOf[ref]   = half;
             tangentOf[ref] = halfTangent;
             pairIsTheCopy.insert(ref);
@@ -3345,11 +3344,11 @@ std::optional<bool> JvpLift::liftCall(
             }
             callCarries.push_back(valueHalfOf(input));
         }
-        const gc_node_ref_t made = draft.addCallNode(node->dataType());
+        const gc_node_ref_t made = transaction.edit().addCallNode(node->dataType());
         if (!callArguments.empty()) {
-            draft.setNormInputs(made, callArguments);
+            transaction.edit().setNormInputs(made, callArguments);
         }
-        draft.setWithInputs(made, callCarries);
+        transaction.edit().setWithInputs(made, callCarries);
         copyOf[ref] = made;
         copied[ref] = true;
         ++copiedKinds;
@@ -3440,9 +3439,9 @@ std::optional<bool> JvpLift::liftCall(
     arguments.reserve(values.size() + tangents.size());
     arguments.insert(arguments.end(), values.begin(), values.end());
     arguments.insert(arguments.end(), tangents.begin(), tangents.end());
-    const gc_node_ref_t made = draft.addCallNode(answer.type);
+    const gc_node_ref_t made = transaction.edit().addCallNode(answer.type);
     if (!arguments.empty()) {
-        draft.setNormInputs(made, arguments);
+        transaction.edit().setNormInputs(made, arguments);
     }
     std::vector<gc_node_ref_t> callWith;
     // The first `with` input is the callee value (`NodeVM::call` reads
@@ -3450,13 +3449,13 @@ std::optional<bool> JvpLift::liftCall(
     callWith.reserve(1 + carries.size());
     callWith.push_back(liftedValue);
     callWith.insert(callWith.end(), carries.begin(), carries.end());
-    draft.setWithInputs(made, callWith);
+    transaction.edit().setWithInputs(made, callWith);
     copyOf[ref] = made;
     if (answer.pair) {
-        const gc_node_ref_t half = draft.addMemberReadNode(node->dataType(), 0);
-        draft.setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
-        const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-        draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
+        const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+        transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
+        const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+        transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
         valueOf[ref]   = half;
         tangentOf[ref] = halfTangent;
         pairIsTheCopy.insert(ref);
@@ -3512,7 +3511,7 @@ std::optional<bool> JvpLift::liftLoop(
         complete = false;
         return std::nullopt;
     }
-    copyOf[ref] = draft.addLoopNode(liftedBody, liftedValueType);
+    copyOf[ref] = transaction.edit().addLoopNode(liftedBody, liftedValueType);
     copied[ref] = true;
     ++copiedKinds;
     // What the node hands its readers. With one state the lifted value *is* that
@@ -3527,10 +3526,10 @@ std::optional<bool> JvpLift::liftLoop(
     if ((body.collectionCount == 0 || liftCollections) && pairOf(node->dataType()) != nullptr) {
         if (stateCount == 1 && body.collectionCount == 0) {
             const gc_node_ref_t loopPair = copyOf[ref];
-            const gc_node_ref_t half     = draft.addMemberReadNode(node->dataType(), 0);
-            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&loopPair, 1));
-            const gc_node_ref_t halfTangent = draft.addMemberReadNode(node->dataType(), 1);
-            draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&loopPair, 1));
+            const gc_node_ref_t half     = transaction.edit().addMemberReadNode(node->dataType(), 0);
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&loopPair, 1));
+            const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&loopPair, 1));
             valueOf[ref]   = half;
             tangentOf[ref] = halfTangent;
             pairIsTheCopy.insert(ref);
@@ -3548,14 +3547,14 @@ std::optional<bool> JvpLift::liftLoop(
                 slots[j]                      = j;
                 const gc_node_ref_t loopValue = copyOf[ref];
                 const gc_node_ref_t component =
-                    draft.addMemberReadNode(valueTuple->typeAt(j), static_cast<uint32_t>(j));
-                draft.setNormInputs(component, std::span<const gc_node_ref_t>(&loopValue, 1));
+                    transaction.edit().addMemberReadNode(valueTuple->typeAt(j), static_cast<uint32_t>(j));
+                transaction.edit().setNormInputs(component, std::span<const gc_node_ref_t>(&loopValue, 1));
                 if (j >= stateCount) {
                     // A collected array and the array of its tangents.
                     const size_t at = count + (j - stateCount);
                     const gc_node_ref_t collectedTangent =
-                        draft.addMemberReadNode(valueTuple->typeAt(at), static_cast<uint32_t>(at));
-                    draft.setNormInputs(
+                        transaction.edit().addMemberReadNode(valueTuple->typeAt(at), static_cast<uint32_t>(at));
+                    transaction.edit().setNormInputs(
                         collectedTangent,
                         std::span<const gc_node_ref_t>(&loopValue, 1));
                     values.push_back(component);
@@ -3563,10 +3562,10 @@ std::optional<bool> JvpLift::liftLoop(
                     continue;
                 }
                 const auto *pairType     = static_cast<const TupleType *>(valueTuple->typeAt(j));
-                const gc_node_ref_t half = draft.addMemberReadNode(pairType->typeAt(0), 0);
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&component, 1));
-                const gc_node_ref_t halfTangent = draft.addMemberReadNode(pairType->typeAt(1), 1);
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&component, 1));
+                const gc_node_ref_t half = transaction.edit().addMemberReadNode(pairType->typeAt(0), 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&component, 1));
+                const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(pairType->typeAt(1), 1);
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&component, 1));
                 values.push_back(half);
                 tangents.push_back(halfTangent);
             }
@@ -3607,8 +3606,8 @@ std::optional<bool> JvpLift::liftOper(
             if (answered.type != nullptr && !answered.pair &&
                 liftedOperand != rt::kInvalidNodeRef) {
                 const gc_node_ref_t lifted =
-                    draft.addOperNode(answered.type, nullptr, "transforms:lift_transpose");
-                draft.setNormInputs(lifted, std::span<const gc_node_ref_t>(&liftedOperand, 1));
+                    transaction.edit().addOperNode(answered.type, nullptr, "transforms:lift_transpose");
+                transaction.edit().setNormInputs(lifted, std::span<const gc_node_ref_t>(&liftedOperand, 1));
                 copyOf[ref]  = lifted;
                 valueOf[ref] = lifted;
                 copied[ref]  = true;
@@ -3617,7 +3616,7 @@ std::optional<bool> JvpLift::liftOper(
             }
         }
     }
-    const gc_node_ref_t made = draft.addOperNode(node->dataType(), nullptr, body->uri());
+    const gc_node_ref_t made = transaction.edit().addOperNode(node->dataType(), nullptr, body->uri());
     std::vector<gc_node_ref_t> originals;
     std::vector<gc_node_ref_t> inputs;
     for (gc_node_ref_t input : function.normInputsOf(ref)) {
@@ -3643,11 +3642,11 @@ std::optional<bool> JvpLift::liftOper(
         return std::nullopt;
     }
     if (!inputs.empty()) {
-        draft.setNormInputs(made, inputs);
+        transaction.edit().setNormInputs(made, inputs);
     }
     // The operator's `<>` arguments are ports of the same node, in the same order and
     // after the normal ones (`OpDef::params` written `withAfterNorm`; `dataPortsOf` and
-    // `portRoleOf` in camel/runtime/draft.h are that one list). A rule's parameters
+    // `portRoleOf` in camel/runtime/transaction.edit().h are that one list). A rule's parameters
     // follow the port order too -- `modules/transforms/vmap.cpp` states the protocol
     // where it builds a call, "a `with` argument is a rule's argument too" -- so a copy
     // that dropped them would be a *different operator*: `softmax<1>(x)` copied without
@@ -3672,7 +3671,7 @@ std::optional<bool> JvpLift::liftOper(
         return std::nullopt;
     }
     if (!contextInputs.empty()) {
-        draft.setWithInputs(made, contextInputs);
+        transaction.edit().setWithInputs(made, contextInputs);
     }
     // The `sync` block's chain, copied edge for edge: a statement is executed because
     // it sits on that chain, and an effect whose result nobody reads is dropped at run
@@ -3686,7 +3685,7 @@ std::optional<bool> JvpLift::liftOper(
             }
         }
         if (!waits.empty()) {
-            draft.setSyncInputs(made, waits);
+            transaction.edit().setSyncInputs(made, waits);
         }
     }
     if (!camel::core::tangentSpaceOf(node->dataType()).hasSpace() &&
@@ -3753,7 +3752,7 @@ std::optional<bool> JvpLift::liftOper(
                 original < tangentOf.size() ? tangentOf[original] : rt::kInvalidNodeRef;
             readsAMovingValue =
                 readsAMovingValue || (direction != rt::kInvalidNodeRef &&
-                                      !isStructuralZeroTangent(draft.view(), zeroMade, direction));
+                                      !isStructuralZeroTangent(transaction.edit().view(), zeroMade, direction));
         }
         readsAMovingValue =
             readsAMovingValue && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
@@ -3809,8 +3808,8 @@ std::optional<bool> JvpLift::liftOper(
         const camel::core::TangentSpaceAnswer answer =
             camel::core::tangentSpaceOf(node->dataType());
         if (answer.hasSpace() && answer.space != nullptr) {
-            const gc_node_ref_t converted = draft.addOperNode(answer.space, nullptr, ":op/cast");
-            draft.setNormInputs(converted, std::span<const gc_node_ref_t>(&tangents.front(), 1));
+            const gc_node_ref_t converted = transaction.edit().addOperNode(answer.space, nullptr, ":op/cast");
+            transaction.edit().setNormInputs(converted, std::span<const gc_node_ref_t>(&tangents.front(), 1));
             tangentOf[ref] = converted;
             return std::nullopt;
         }
@@ -3824,7 +3823,7 @@ std::optional<bool> JvpLift::liftOper(
     // (`rule_expand.cpp#expandRuleRightSide`).
     std::unordered_set<gc_node_ref_t> structurallyZero;
     for (const gc_node_ref_t tangent : tangents) {
-        if (isStructuralZeroTangent(draft.view(), zeroMade, tangent)) {
+        if (isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent)) {
             structurallyZero.insert(tangent);
         }
     }
@@ -3909,7 +3908,7 @@ std::optional<bool> JvpLift::liftOper(
         // to write.
         bool nothingMoves = true;
         for (const gc_node_ref_t tangent : tangents) {
-            nothingMoves = nothingMoves && isStructuralZeroTangent(draft.view(), zeroMade, tangent);
+            nothingMoves = nothingMoves && isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent);
         }
         if (nothingMoves) {
             const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
@@ -3987,8 +3986,8 @@ std::optional<bool> JvpLift::liftBind(
         }
         target = movingClosureConstants.at(ref).lifted;
     }
-    copyOf[ref] = draft.addBindNode(target, const_cast<Type *>(node->dataType()), captures);
-    draft.addDependency(target);
+    copyOf[ref] = transaction.edit().addBindNode(target, const_cast<Type *>(node->dataType()), captures);
+    transaction.edit().addDependency(target);
     copied[ref] = true;
     ++copiedKinds;
     return std::nullopt;
@@ -3997,8 +3996,8 @@ std::optional<bool> JvpLift::liftBind(
 bool JvpLift::run() {
     copiedKinds = 0;
     seenKinds   = 0;
-    draft.setFuncType(signature);
-    draft.addLineageRef(source);
+    transaction.edit().setFuncType(signature);
+    transaction.edit().addLineageRef(source);
     parameterCount = sourceType->normTypesCount();
     withCount      = function.funcType() != nullptr ? function.funcType()->withTypesCount() : 0;
     originalWith   = function.view().ports(camel::graph::PortGroup::Context);
@@ -4019,8 +4018,8 @@ bool JvpLift::run() {
         // array of the same shape, and a rule that consumes it (`index_into`) takes it whole.
         // The element's tangent only appears one layer down, at `xs[i]`.
         const gc_node_ref_t value =
-            draft.addPortNode(valueType, draft.allocateRuntimeSlot(valueType));
-        draft.appendNormPort(value);
+            transaction.edit().addPortNode(valueType, transaction.edit().allocateRuntimeSlot(valueType));
+        transaction.edit().appendNormPort(value);
         valuePorts.push_back(value);
     }
     for (camel::core::type::Type *valueType : valueTypes) {
@@ -4050,8 +4049,8 @@ bool JvpLift::run() {
             typedSlot ? userTangent
                       : (tangentSpace.hasSpace() ? tangentSpace.space : emptyTupleType());
         const gc_node_ref_t slot =
-            draft.addPortNode(tangentType, draft.allocateRuntimeSlot(tangentType));
-        draft.appendNormPort(slot);
+            transaction.edit().addPortNode(tangentType, transaction.edit().allocateRuntimeSlot(tangentType));
+        transaction.edit().appendNormPort(slot);
         // A model with an integer field has no tangent space as a whole, and a tangent of its
         // own type all the same (`hasPartialTangent`): the weights' part is read from it.
         tangentPorts.push_back(
@@ -4083,8 +4082,8 @@ bool JvpLift::run() {
                 }
             }
             const gc_node_ref_t port =
-                draft.addPortNode(withType, draft.allocateRuntimeSlot(withType));
-            draft.appendWithPort(port);
+                transaction.edit().addPortNode(withType, transaction.edit().allocateRuntimeSlot(withType));
+            transaction.edit().appendWithPort(port);
             withPortOf[originalWith[i]] = port;
         }
         // The variables the body captures and its callers hand over as `with` arguments, after
@@ -4097,8 +4096,8 @@ bool JvpLift::run() {
                 continue;
             }
             const gc_node_ref_t port =
-                draft.addPortNode(captureType, draft.allocateRuntimeSlot(captureType));
-            draft.appendWithPort(port);
+                transaction.edit().addPortNode(captureType, transaction.edit().allocateRuntimeSlot(captureType));
+            transaction.edit().appendWithPort(port);
             withPortOf[originalWith[i]] = port;
         }
         // The extra ports are the original's captures, and the graph says so by its table of
@@ -4107,7 +4106,7 @@ bool JvpLift::run() {
         // lifted type declares is the original's, `liftSignature`).
         if (originalWith.size() > withCount) {
             const std::span<const camel::core::SymId> names = function.captureNames();
-            draft.setCaptureNames(names);
+            transaction.edit().setCaptureNames(names);
         }
     }
     {
@@ -4121,8 +4120,8 @@ bool JvpLift::run() {
                 continue;
             }
             const gc_node_ref_t port =
-                draft.addPortNode(captureType, draft.allocateRuntimeSlot(captureType));
-            draft.appendClosureNode(port);
+                transaction.edit().addPortNode(captureType, transaction.edit().allocateRuntimeSlot(captureType));
+            transaction.edit().appendClosureNode(port);
             capturePortOf[original] = port;
         }
         // The captures that move: each capture with a tangent space gets a port of its tangent
@@ -4143,14 +4142,14 @@ bool JvpLift::run() {
                     continue;
                 }
                 const gc_node_ref_t port =
-                    draft.addPortNode(space.space, draft.allocateRuntimeSlot(space.space));
-                draft.appendClosureNode(port);
+                    transaction.edit().addPortNode(space.space, transaction.edit().allocateRuntimeSlot(space.space));
+                transaction.edit().appendClosureNode(port);
                 captureTangentPortOf[original] = port;
             }
         }
         if (!capturePortOf.empty()) {
             if (const camel::core::type::TupleType *closureType = function.closureType()) {
-                draft.setClosureType(const_cast<camel::core::type::TupleType *>(
+                transaction.edit().setClosureType(const_cast<camel::core::type::TupleType *>(
                     capturesMove ? movingClosureTypeOf(closureType) : closureType));
             }
         }
@@ -4178,7 +4177,7 @@ bool JvpLift::run() {
             beginBranchesIn(r, liftedRegion[r]);
             continue;
         }
-        liftedRegion[r] = draft.addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
+        liftedRegion[r] = transaction.edit().addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
         beginBranchesIn(r, liftedRegion[r]);
     }
     struct DiscardOnExit {
@@ -4362,7 +4361,7 @@ bool JvpLift::run() {
             continue;
         }
         if (region < liftedRegion.size()) {
-            draft.setInsertRegion(liftedRegion[region]);
+            transaction.edit().setInsertRegion(liftedRegion[region]);
         }
         for (gc_node_ref_t port : function.regionPorts(region)) {
             if (port >= function.nodeCount() || copied[port]) {
@@ -4377,17 +4376,17 @@ bool JvpLift::run() {
                 // The round's element and its tangent, as one pair the zipped arrays hand in.
                 TupleType *elementPair = pairOf(portType);
                 copyOf[port] =
-                    draft.addPortNode(elementPair, draft.allocateRuntimeSlot(elementPair));
+                    transaction.edit().addPortNode(elementPair, transaction.edit().allocateRuntimeSlot(elementPair));
                 const gc_node_ref_t pairOfElement = copyOf[port];
-                const gc_node_ref_t half          = draft.addMemberReadNode(portType, 0);
-                draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfElement, 1));
-                const gc_node_ref_t halfTangent = draft.addMemberReadNode(portType, 1);
-                draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&pairOfElement, 1));
+                const gc_node_ref_t half          = transaction.edit().addMemberReadNode(portType, 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfElement, 1));
+                const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(portType, 1);
+                transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&pairOfElement, 1));
                 valueOf[port]   = half;
                 tangentOf[port] = halfTangent;
             } else if (loopElementPorts.contains(port)) {
                 // The round's element: a value the array hands in, with no tangent of its own.
-                copyOf[port] = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+                copyOf[port] = transaction.edit().addPortNode(portType, transaction.edit().allocateRuntimeSlot(portType));
                 if (pairOf(portType) != nullptr) {
                     tangentOf[port] = zeroConstantFor(portType);
                 }
@@ -4396,13 +4395,13 @@ bool JvpLift::run() {
                 // through projections -- the one shape a lifted loop's region can have.
                 TupleType *statePair = pairOf(portType);
                 Type *type   = statePair != nullptr ? static_cast<Type *>(statePair) : portType;
-                copyOf[port] = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+                copyOf[port] = transaction.edit().addPortNode(type, transaction.edit().allocateRuntimeSlot(type));
                 if (statePair != nullptr) {
                     const gc_node_ref_t pairOfState = copyOf[port];
-                    const gc_node_ref_t half        = draft.addMemberReadNode(portType, 0);
-                    draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
-                    const gc_node_ref_t halfTangent = draft.addMemberReadNode(portType, 1);
-                    draft.setNormInputs(
+                    const gc_node_ref_t half        = transaction.edit().addMemberReadNode(portType, 0);
+                    transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfState, 1));
+                    const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(portType, 1);
+                    transaction.edit().setNormInputs(
                         halfTangent,
                         std::span<const gc_node_ref_t>(&pairOfState, 1));
                     valueOf[port]   = half;
@@ -4413,7 +4412,7 @@ bool JvpLift::run() {
             ++copiedKinds;
         }
     }
-    draft.setInsertRegion(0);
+    transaction.edit().setInsertRegion(0);
     emptyTangent = rt::kInvalidNodeRef;
     stoppedAt    = rt::kInvalidNodeRef;
     walkingOn    = rt::kInvalidNodeRef;
@@ -4429,7 +4428,7 @@ bool JvpLift::run() {
         // A node written inside an arm is copied into that arm: the arms stay arms, and an
         // operator only one arm uses is not computed for the arm that was not taken.
         const uint32_t region = function.nodeRegion(ref);
-        draft.setInsertRegion(
+        transaction.edit().setInsertRegion(
             region != 0 && region < liftedRegion.size() ? liftedRegion[region] : 0);
         // The four families read as ordinary operators (a conversion, a copy, a construction,
         // a member read) are cases by operator; every other kind is a case by its kind
@@ -4604,7 +4603,7 @@ bool JvpLift::run() {
         discardBranches();
         return fail(refusal);
     }
-    draft.setInsertRegion(0);
+    transaction.edit().setInsertRegion(0);
     for (gc_node_ref_t ref = 0; complete && ref < function.nodeCount(); ++ref) {
         const rt::GCNode *node = nodeOf(function, ref);
         if (node == nullptr || node->kind != rt::GCNodeKind::Brch) {
@@ -4676,7 +4675,7 @@ bool JvpLift::run() {
                 complete = false;
                 break;
             }
-            draft.setInsertRegion(liftedRegion[armRegion]);
+            transaction.edit().setInsertRegion(liftedRegion[armRegion]);
             // The value leg is the value of the arm's result: where the walk carries a value as
             // its two halves, `copyOf` is the pair (a call's answer, a loop state) and `valueOf`
             // is the half, so a pair built from the copy would hold a pair where the value goes.
@@ -4686,8 +4685,8 @@ bool JvpLift::run() {
             const gc_node_ref_t pair =
                 armHasSpace ? liftedPair(valueTypeOf(arm->result), armValue, tangentOf[arm->result])
                             : copyOf[arm->result];
-            draft.setRegionResult(liftedRegion[armRegion], pair);
-            draft.setInsertRegion(0);
+            transaction.edit().setRegionResult(liftedRegion[armRegion], pair);
+            transaction.edit().setInsertRegion(0);
             armResults.push_back(pair);
             // The handle keeps its own arm table: the close reads it, so the result is
             // recorded where the close will look for it, not only in this vector.
@@ -4754,13 +4753,13 @@ bool JvpLift::run() {
                 }
             }
             if (!order.empty()) {
-                draft.setOrderInputs(loopCopy, order);
+                transaction.edit().setOrderInputs(loopCopy, order);
             }
             if (!sync.empty()) {
-                draft.setSyncInputs(loopCopy, sync);
+                transaction.edit().setSyncInputs(loopCopy, sync);
             }
             if (!ctrl.empty()) {
-                draft.setCtrlInputs(loopCopy, ctrl);
+                transaction.edit().setCtrlInputs(loopCopy, ctrl);
             }
         }
         // How many values this loop collects into arrays each round: the shape of its value and
@@ -4782,7 +4781,7 @@ bool JvpLift::run() {
             if (part == nullptr || part->owner != ref || part->kind != rt::GCRegionKind::LoopBody) {
                 continue;
             }
-            draft.setRegionOwner(liftedRegion[r], loopCopy, part->index);
+            transaction.edit().setRegionOwner(liftedRegion[r], loopCopy, part->index);
             std::vector<gc_node_ref_t> ports;
             for (gc_node_ref_t port : function.regionPorts(r)) {
                 if (port >= function.nodeCount() || !copied[port]) {
@@ -4796,7 +4795,7 @@ bool JvpLift::run() {
                 break;
             }
             if (!ports.empty()) {
-                draft.setRegionPorts(liftedRegion[r], ports);
+                transaction.edit().setRegionPorts(liftedRegion[r], ports);
             }
             const gc_node_ref_t exit = part->result;
             if (exit == rt::kInvalidNodeRef || !copied[exit]) {
@@ -4804,7 +4803,7 @@ bool JvpLift::run() {
                 loopGiveUp = "the body's result has no lifted copy";
                 break;
             }
-            draft.setInsertRegion(liftedRegion[r]);
+            transaction.edit().setInsertRegion(liftedRegion[r]);
             if (body.collectionCount == 0 && stateCount == 1) {
                 // A loop that collects nothing and carries one state yields that state and
                 // nothing else, so its body's result *is* the value: the exit becomes the pair
@@ -4843,8 +4842,8 @@ bool JvpLift::run() {
                 loopGiveUp = "the next round's state has no lifted form";
                 break;
             }
-            draft.setRegionResult(liftedRegion[r], newState);
-            draft.setInsertRegion(0);
+            transaction.edit().setRegionResult(liftedRegion[r], newState);
+            transaction.edit().setInsertRegion(0);
         }
         // A loop the source program wrote with a `while` also states a **condition**, in a
         // region of its own that the lifted loop owns in the same way and the same place. Its
@@ -4870,16 +4869,16 @@ bool JvpLift::run() {
             if (!complete) {
                 break;
             }
-            draft.setRegionOwner(liftedRegion[r], loopCopy, part->index);
+            transaction.edit().setRegionOwner(liftedRegion[r], loopCopy, part->index);
             if (!ports.empty()) {
-                draft.setRegionPorts(liftedRegion[r], ports);
+                transaction.edit().setRegionPorts(liftedRegion[r], ports);
             }
             if (part->result == rt::kInvalidNodeRef || !copied[part->result]) {
                 complete   = false;
                 loopGiveUp = "the walk stopped inside the loop";
                 break;
             }
-            draft.setRegionResult(liftedRegion[r], copyOf[part->result]);
+            transaction.edit().setRegionResult(liftedRegion[r], copyOf[part->result]);
         }
         if (!complete || newState == rt::kInvalidNodeRef) {
             complete   = false;
@@ -4933,9 +4932,9 @@ bool JvpLift::run() {
                     TupleType *elementPair = pairOf(elementType);
                     Type *zippedType       = ArrayType::create(elementPair);
                     const gc_node_ref_t zipped =
-                        draft.addOperNode(zippedType, nullptr, ":struct/zip");
+                        transaction.edit().addOperNode(zippedType, nullptr, ":struct/zip");
                     const std::array<gc_node_ref_t, 2> zipArguments{valueArray, iterableTangent};
-                    draft.setNormInputs(zipped, zipArguments);
+                    transaction.edit().setNormInputs(zipped, zipArguments);
                     loopInputs.push_back(zipped);
                     continue;
                 }
@@ -4966,7 +4965,7 @@ bool JvpLift::run() {
             break;
         }
         if (!loopInputs.empty()) {
-            draft.setNormInputs(loopCopy, loopInputs);
+            transaction.edit().setNormInputs(loopCopy, loopInputs);
         }
         // The first with-input is the body's result -- the new state; the rest (a round index,
         // what the body reads from outside) are copied as they are.
@@ -4985,7 +4984,7 @@ bool JvpLift::run() {
         if (!complete) {
             break;
         }
-        draft.setWithInputs(loopCopy, loopWith);
+        transaction.edit().setWithInputs(loopCopy, loopWith);
     }
     if (!complete) {
         if (refusal.refusedConstruct.empty()) {
@@ -5028,7 +5027,7 @@ bool JvpLift::run() {
             tangentOf[oldValue] = chainTangent;
         }
     }
-    const rt::DraftNodeHeader *chain = draft.header(chainValue);
+    const rt::DraftNodeHeader *chain = transaction.edit().header(chainValue);
     TupleType *exitPair              = pairOf(valueTypeOf(oldValue));
     const LiftedShape exitShape      = liftedShapeOf(valueTypeOf(oldValue));
     const bool exitIsLiftedValue     = exitShape.type != nullptr && !exitShape.pair;
@@ -5053,7 +5052,7 @@ bool JvpLift::run() {
         if (discreteWithUserGradient) {
             if (const std::optional<slot_t> zero = camel::core::discreteZeroSlot(exitValueType)) {
                 chainTangent =
-                    draft.materializeStaticValue(*zero, exitValueType, rt::kGCNodeFlagConstant);
+                    transaction.edit().materializeStaticValue(*zero, exitValueType, rt::kGCNodeFlagConstant);
             }
         }
     }
@@ -5106,9 +5105,9 @@ bool JvpLift::run() {
         }
         exit = gate;
     }
-    draft.setExitNode(exit);
-    draft.setOutputNode(exit);
-    draft.setReturnNode(exit, rt::GCReturnKind::Self);
+    transaction.edit().setExitNode(exit);
+    transaction.edit().setOutputNode(exit);
+    transaction.edit().setReturnNode(exit, rt::GCReturnKind::Self);
     std::string rules;
     for (const std::string &rule : usedRules) {
         rules += (rules.empty() ? "" : ",") + rule;
@@ -5126,8 +5125,8 @@ bool JvpLift::run() {
        << " kinds=" << copiedKinds << '/' << seenKinds
        << " exit=Tuple{chain,tangent} tangent=computed source=ruleset rules="
        << (rules.empty() ? "-" : rules) << '\n';
-    os << "REINTERP jvp built graph=" << rt::toValue(member) << " nodes=" << draft.nodeCount()
-       << " exit=" << exit << " regions=" << draft.regionCount() << " function=" << name << '\n';
+    os << "REINTERP jvp built graph=" << rt::toValue(member) << " nodes=" << transaction.edit().nodeCount()
+       << " exit=" << exit << " regions=" << transaction.edit().regionCount() << " function=" << name << '\n';
     for (auto &entry : branchOfBrch) {
         if (entry.second.state() == rt::BranchState::Open) {
             discardBranches();
