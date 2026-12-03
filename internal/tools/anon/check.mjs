@@ -257,6 +257,12 @@ if (args.binary) {
             ['one error', [binary, broken, 'std::fvm']],
         ]
         const table = [...BANNED, ...PATHS, ...BUILD_PATH_PATTERNS.map(({ source, flags, why }) => [why, new RegExp(source, flags)])]
+        // The version string is built by the machine, not written in the tree: `BUILD_FOOTPRINT`
+        // is `scripts/common.js`'s `key.slice(0,12) + '_' + gitVersion`, and `gitVersion` comes
+        // from the build host's bare repository ref. A tree whose own sources are clean still
+        // prints `_archive/bare_integration_<date>_<time>_g<sha>` unless the build is told
+        // otherwise, so the gate looks for that shape in what the binary says.
+        table.push(['build footprint in the version string', /_archive\/|bare_integration|_g[0-9a-f]{7,40}\b/])
         // A diagnostic names the file the user passed, and that path is the user's, not the
         // build's; the paths this run itself created are masked, and the report says so.
         const mask = (text) => text.split(scratch).join('<scratch>').split(broken).join('<broken>')
