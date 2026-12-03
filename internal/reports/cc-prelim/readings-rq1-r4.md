@@ -81,6 +81,12 @@ this cell says exactly that ("a total over 12 000 versions"), and the two builds
 `R7` figures are share-of-a-run readings on a profile build; this page's 0.1039 ms is a per-version
 cost on a Release build. The page says which machine each number came from because `R7` has two.
 
+**Why `R7` is the one set on a profile build:** that build exists there for the **phase decomposition
+and the `live-version-holders` count** (the counter is compiled in only when `kProfile` is true), **not
+for time** — a profile build carries instrumentation a Release build does not. So its times are never
+divided by, or tabulated against, a Release reading: this page compares the two **definitions** side by
+side and quotes no quotient across them, and `R7`'s own shares stay inside `R7`'s seven-round set.
+
 ## Command, run, provenance
 
 ```

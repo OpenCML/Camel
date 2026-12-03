@@ -17,6 +17,7 @@
 - 程序与命令（两套相同）：
   `camel benchmarks/cc/paper-data/training-residual-chain.cml std::profile gc_stats=1 std::macro std::opt std::fvm --time-phases=<json>`
 - 同一进程出四类：`--time-phases` 的相位、spaces 行（`graph_sweep_ms` 与版本计数器）、`TRAIN` 行，都来自那一次运行；**不跨运行相加**。
+- **这套读数用 profile 构建，是为了相位分解与 `live-version-holders` 计数**（该计数只在 `kProfile` 为真时编译进来），**不是为了时间**——profile 构建带着 Release 没有的插桩，所以**它的时间不与任何 Release 读数相除、不并列成同一张表**；本页所有占比都只在各自那 7 轮里成立。
 
 ## 两套并排（7 轮中位）
 
