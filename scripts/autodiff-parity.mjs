@@ -264,6 +264,7 @@ const targets = all.filter((file) => {
 // silent wrong answer to be read first.
 const KNOWN_DIFFERENCES = new Map([
     ['test/cases/trans/macro/grad_wrapper_graph.cml', 'the case counts the nodes of the graph, not a derivative'],
+    ['test/cases/modules/nn/bn_train_grad_sanity.cml', 'the case prints the sum of absolute differences between the gradient and the dedicated gradient operator: the engine calls that operator (0.0), the library transposes its own forward rule and agrees to f32 rounding (1e-6)'],
     ['test/cases/feat/mm/gc/gc_training_peak.cml', 'the case measures the allocator peak of the run: the loss is the same, the memory is what each leg holds'],
 ])
 

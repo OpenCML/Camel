@@ -1,0 +1,29 @@
+/**
+ * A comprehension whose array states no length: `f32[]` is one dimension the model does not state,
+ * so the rounds are not known when the model is written and the export cannot emit them one by one.
+ *
+ * The same EACH node (`[x * 2.0 for x in xs]`, with `--comprehension each`) is therefore exported as
+ * an ONNX `Loop`: the trip count is read from the array's shape at run time (`Shape` + `Gather`),
+ * the element of a round is `Gather(xs, round)`, and the rounds' values stacked along the new first
+ * axis are the array the node's value is. The round count is a run-time quantity -- the same model
+ * runs an array of four and an array of seven.
+ */
+import { get_env } from env
+import { export_model } from onnx
+import { reshape } from tensor
+
+func doubled(xs: f32[]) => f32[...] {
+    return [x * 2.0 for x in xs]
+}
+
+func main() => string! sync {
+    let xs = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    println(doubled(xs))
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(
+        func (xs: f32[]) => f32[...] { doubled(xs) }, xs) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}

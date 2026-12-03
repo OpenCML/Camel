@@ -163,7 +163,7 @@ assert(input.normalized.stdout === '34200000\n1999000\n42\nend\n', JSON.stringif
 tier = "slow"
 
 [[tests]]
-name = "attempt.many"
+name = "attempt.many.prl"
 desc = "The same on the parallel scheduler, 20000 rounds (about 54 s of CPU across the workers; the bound is 4x that)."
 kind = "behavior"
 backends = ["prl"]

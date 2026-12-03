@@ -286,14 +286,13 @@ func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
 }
 
 // A round that merged something is the next round's start, and one that merged nothing leaves the
-// program the round started from as the answer. Whether the round merged anything is a plain value
-// the block cannot hand on, so it is written to a cell of the function and read after the block.
+// program the round started from as the answer. A round that edits nothing hands back the function
+// it was given, so whether it merged anything is whether the block's value is that function.
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
-    let changed = ref(false)
     let made = edit d = f {
-        write_cell(changed, apply_plans(graphs(d), plans))
+        apply_plans(graphs(d), plans)
     }
-    return if read_cell(changed) then made->merge_rounds else f
+    return if same_function(made !! f, f) then f else made->merge_rounds
 }
 
 // The rounds of one sweep: a round reads the merges the whole program needs off the program itself,
