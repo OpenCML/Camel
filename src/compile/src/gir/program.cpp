@@ -55,35 +55,7 @@ using namespace camel::core::module;
 
 namespace camel::compile::gir {
 
-namespace {
-
-/// Stands the builder at one graph for as long as it lives, and puts it back where it was.
-///
-/// The top level of a unit builds the unit's *values* in the program root rather than in the unit's
-/// own top level. A value of a module's top level is what the functions of every unit that imports
-/// it capture, and a capture walks up the capturing graph's enclosing graphs to the graph that
-/// computes the value (`captures.cpp`, "captures travel up the call chain to the graph the value is
-/// computed in, the root graph for a top-level value"): only the root encloses every unit's
-/// functions. A value built in the unit's own top level would sit beside those functions instead of
-/// above them, and the edge that read it would have to leave its graph.
-class StandingInGraph {
-  public:
-    StandingInGraph(compile_graph_ptr_t &slot, const compile_graph_ptr_t &graph)
-        : slot_(slot), saved_(slot) {
-        slot_ = graph;
-    }
-    ~StandingInGraph() { slot_ = saved_; }
-    StandingInGraph(const StandingInGraph &)            = delete;
-    StandingInGraph &operator=(const StandingInGraph &) = delete;
-
-  private:
-    compile_graph_ptr_t &slot_;
-    compile_graph_ptr_t saved_;
-};
-
-} // namespace
-
-/// Puts the builder at the top level of a unit (its tree, diagnostics and scopes, the unit's top
+/// Puts the builder at the top level of a module (its tree, diagnostics and scopes, the root
 /// graph as the current graph, nothing of an enclosing construct in force) for as long as it
 /// lives, and back to where it was. Step two builds one module's declarations from inside
 /// another's body: everything the builder keeps of "where it is" is saved here.
@@ -103,9 +75,7 @@ class Builder::UnitContext {
         builder.module_               = unit.module;
         builder.diags_                = unit.diags;
         builder.tree_                 = unit.tree;
-        // The unit's own top level: the program root for the entry unit, and a graph of the unit's
-        // own for every other unit, so whatever the unit's declarations build hangs under the unit.
-        builder.currGraph_            = builder.unitTopOf(unit);
+        builder.currGraph_            = builder.rootGraph_;
         builder.nodeScope_            = unit.nodeScope;
         builder.graphScope_           = unit.graphScope;
         builder.decoratedScope_       = unit.decoratedScope;
@@ -263,35 +233,15 @@ Builder &Builder::of(const context_ptr_t &context) {
 }
 
 void Builder::claimRootNodes(size_t firstNode) {
-    // The program root, whatever unit is speaking: a value of a module's top level is a node of the
-    // root (`buildTopLevelValue` builds it there, because only the root encloses every unit's
-    // functions), so the nodes and ids a claim speaks of are the root's, not the unit's top graph's.
-    const compile_graph_ptr_t top = rootGraph_;
-    if (top == nullptr) {
-        return;
-    }
-    const size_t count            = top->view().nodeSlotCount();
-    std::vector<const ModuleUnit *> &owners = rootNodeOwners_[top.get()];
-    if (owners.size() < count) {
-        owners.resize(count, nullptr);
+    const size_t count = rootGraph_->view().nodeSlotCount();
+    if (rootNodeOwners_.size() < count) {
+        rootNodeOwners_.resize(count, nullptr);
     }
     for (size_t id = firstNode; id < count; ++id) {
-        if (owners[id] == nullptr) {
-            owners[id] = unit_;
+        if (rootNodeOwners_[id] == nullptr) {
+            rootNodeOwners_[id] = unit_;
         }
     }
-}
-
-const Builder::ModuleUnit *
-Builder::topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const {
-    if (top == nullptr) {
-        return nullptr;
-    }
-    const auto found = rootNodeOwners_.find(top.get());
-    if (found == rootNodeOwners_.end() || id >= found->second.size()) {
-        return nullptr;
-    }
-    return found->second[id];
 }
 
 // ---- Step one: declare ----
@@ -487,12 +437,7 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
     // Built in the namespace it is declared in, with the `using namespace` of its blocks.
     namespacePath_ = namespacesOf(declaration);
     UsingScope usings(*this, declaration.unit->tree->usingsOf(declaration.gct));
-    // A value of the module's top level is built in the program root; a function's declaration is
-    // built where the unit is, so that its graph hangs under the unit's top level (`StandingInGraph`).
-    const bool isValue = declaration.graph == nullptr;
-    StandingInGraph standing(
-        currGraph_, isValue && rootGraph_ != nullptr ? rootGraph_ : currGraph_);
-    const size_t firstNode = currGraph_->view().nodeSlotCount();
+    const size_t firstNode = rootGraph_->view().nodeSlotCount();
     try {
         (void)visit(declaration.gct);
         declaration.state = BuildState::Built;
@@ -1046,12 +991,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             // that call needed.
             linkCaptureSites();
             if (callEntry) {
-                // The entry call is the root graph's own: its function value and the call that
-                // names it are both nodes of the root, so the builder stands there while it is
-                // made. It is not always `currGraph_`: a library built as a program of its own
-                // (`buildLibraryEntry`) has an entry module that is not the context's main module,
-                // so its top level is a graph of its own, under the root.
-                StandingInGraph inRoot(currGraph_, rootGraph_);
                 buildEntryCall();
                 linkCaptureSites();
             }

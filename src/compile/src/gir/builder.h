@@ -148,25 +148,6 @@ class Builder {
     // module asks for it.
     struct PendingIgnoredWrite;
     struct ModuleUnit;
-
-
-    /// The graph a unit's top level is built into. The entry unit's top level is the program root,
-    /// so a program of one module builds exactly the tree it built before units had tops; every
-    /// other unit gets one of its own, a subgraph of the root, and its functions and generic
-    /// instances hang under it. A unit's subgraph tree is therefore the unit's own, with one edge
-    /// leaving it: its top's outer graph is the root. This is what a generic instance needs in order
-    /// to be built under the unit that asked for it rather than under the one that declared it:
-    /// every graph of a unit hangs under that unit's own top.
-    compile_graph_ptr_t unitTopOf(ModuleUnit &unit);
-
-    /// The top graph of the unit being built, or the program root when it has none yet (a build that
-    /// has not started a body, and every reader that asks about the root).
-    compile_graph_ptr_t currentUnitTop() const;
-
-    /// Whether the build is at the current unit's top level: the graph a unit's top-level bindings
-    /// are made in, which is the program root for the entry unit.
-    bool atUnitTop() const { return currGraph_ != nullptr && currGraph_ == currentUnitTop(); }
-
     // A top-level declaration of a module that is built when first needed (step two): a value
     // declaration (`let`/`var`, one or several names) or a function.
     enum class BuildState { Declared, Building, Built, Failed };
@@ -192,10 +173,6 @@ class Builder {
         std::unordered_map<Reference, Type *> typeDecls;
         // Whether the module is the entry of the program.
         bool entry = false;
-        // The graph this unit's top level is built into, and the graph its functions hang under:
-        // the program root for the entry unit, a graph of its own for every other unit. Made when
-        // the unit is first built, so a unit whose bodies are never built has none.
-        compile_graph_ptr_t topGraph;
         // Its top-level declarations to build, in the order they are written, and the value
         // declaration of each name of its top level.
         std::vector<std::unique_ptr<TopLevelDeclaration>> declarations;
@@ -257,12 +234,9 @@ class Builder {
     std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
     // The module being built.
     ModuleUnit *unit_ = nullptr;
-    // Which module's top level first made each node of each unit's top level, by the top graph and
-    // the node's id in it: a warning about an unused value at the top level of a module is about its
-    // own nodes only. Keyed by the graph as well as the id because ids are a graph's own -- two
-    // units' tops both start at 0, so a table keyed by the id alone would answer for another unit's
-    // node. This was one vector before every unit had a top of its own.
-    std::unordered_map<const DraftGraphBuilder *, std::vector<const ModuleUnit *>> rootNodeOwners_;
+    // The module whose top level put each node on the root graph, by node id: a warning about
+    // an unused value at the top level of a module is about its own nodes only.
+    std::vector<const ModuleUnit *> rootNodeOwners_;
     // The modules in the order they were declared.
     std::vector<ModuleUnit *> unitOrder_;
     // The full name of `name` of `unit`: `module::path::name`, without the module for the
@@ -446,9 +420,6 @@ class Builder {
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
-    // The module that first made node `id` of `top` (a unit's top level), or nullptr when no
-    // module recorded it.
-    const ModuleUnit *topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the

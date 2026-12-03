@@ -331,7 +331,7 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         tmpl->attrs          = currentAttrs_;
         // A generic function of a namespace (registered at the top level) is in that
         // namespace; one written in a body is where the body is.
-        tmpl->namespacePath = atUnitTop() ? Reference(name).paths() : namespacePath_;
+        tmpl->namespacePath = currGraph_ == rootGraph_ ? Reference(name).paths() : namespacePath_;
         tmpl->usingFrames   = usingFrames_;
         if (const auto *usings = GCT::Tree::of(child)->usingsOf(child)) {
             tmpl->usingFrames.push_back(usings);
@@ -2686,7 +2686,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             // Shown with the module that declares it (design principles 10.2).
             graph->setName(qualifiedName(*declaring->second, instanceName));
         }
-        if (atUnitTop()) {
+        if (currGraph_ == rootGraph_) {
             // The instance of a top-level generic function belongs to the module declaring it.
             const auto declaring = units_.find(tmpl->module.get());
             rootSubGraphOwners_[graph.get()] =

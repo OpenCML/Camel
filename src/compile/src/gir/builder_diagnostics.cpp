@@ -1257,7 +1257,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id)) {
             continue;
         }
-        if (graph == rootGraph_ && topNodeOwner(graph, id) != unit_) {
+        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level write, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1337,7 +1337,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id) || needed.contains(id)) {
             continue;
         }
-        if (graph == rootGraph_ && topNodeOwner(graph, id) != unit_) {
+        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level `fail`, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1383,8 +1383,7 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         if (!draft.alive(id)) {
             continue;
         }
-        const ModuleUnit *topOwner = topNodeOwner(graph, id);
-        if (ownedByUnit && topOwner != nullptr && topOwner != unit_) {
+        if (ownedByUnit && id < rootNodeOwners_.size() && rootNodeOwners_[id] != unit_) {
             // Another module's top-level value: its own pass over the root graph reports it.
             continue;
         }
@@ -1617,9 +1616,8 @@ node_handle_t Builder::effectOfGraph(
 void Builder::reportEffectfulConditions() {
     // A rule of a module's top level is a value of the root graph, and one written inside a
     // function is in that function's graph; the bodies of the module are still here (the dropped
-    // effects of the same step clear them). The root graph holds what the top level of every module
-    // built -- its values, which are built in the root by `buildTopLevelValue` -- so a rule reported
-    // from it is the one `unit_` wrote (`topNodeOwner`).
+    // effects of the same step clear them). The root graph holds the top levels of every module,
+    // so a rule reported from it is the one `unit_` wrote (`rootNodeOwners_`).
     std::vector<compile_graph_ptr_t> roots = unit_->builtBodies;
     roots.push_back(rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
