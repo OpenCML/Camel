@@ -966,9 +966,14 @@ bool Builder::reachOfOper(
         // today.
         if (access.resource.cls == sem::ResourceClass::Variable) {
             const node_handle_t cell = draft.ref(inputs[at]);
-            const bool localCell     = nodeGraphOf(cell) == graph && isVariable(cell) &&
-                                       walk.ports.find(inputs[at]) == walk.ports.end() &&
-                                       !walk.captured.contains(inputs[at]);
+            // A `var` cell is a port of the body that made it, which is what the draft keeps it as
+            // (a `let` binds a value and stays a Data node, so it is no cell of anybody), and the two
+            // exclusions after that test are the ones the tests below make: a cell this body was
+            // handed as a parameter or took as a capture is placed by them.
+            const bool localCell = nodeGraphOf(cell) == graph &&
+                                   nodeKindOf(cell) == runtime::GCNodeKind::Port &&
+                                   walk.ports.find(inputs[at]) == walk.ports.end() &&
+                                   !walk.captured.contains(inputs[at]);
             if (localCell) {
                 std::string key;
                 const bool keyed = handleKeyOf(walk, graph, transaction, inputs[at], key);
