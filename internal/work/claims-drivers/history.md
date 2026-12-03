@@ -18,3 +18,9 @@
 - 改在哪：`test/tools/faultshapes/inject.py` 的 `judge_absent` 加分类 + 探针 `effectful_call_in_arm`，表与 `--csv` 加 `absent_no_point`/`absent_unseen` 两列；计划断言、期望值、判据未动。
 - 待办：h2 落 integration 后换底、重跑、跑 `-AsMerge`，才排车；页 173 行增量由协调者落文档（车道枝不交读数页）。
 - 过程：`-FetchFile ... -FromThisRun` 在宿主满载时 `exit 2`（"the host has no run directory …"），加 `-QueueOnTreeLock` 后成功——记给 `tools` 事项。
+
+## 2026-12-04 07:16 协调者：定版前只做只读核对，重开后继续
+
+- 状态：开发一天无新提交（已 1d3h），工作树 `D:\Temp\h4drv` 归该车道。
+- 处置：**定版前不推进实现**；若定版页/清单需要“claims 在哪消费”的一句，按只读核对的结论写，不改代码。
+- 依据：插件 `item-overrun` 提醒。

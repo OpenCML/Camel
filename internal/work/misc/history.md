@@ -535,3 +535,9 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
 - 读数：`--check` exit 0；**`--coverage-check` exit 0**（双向关于码集成立）；`--verify-doc` 该树上基旧、按尖面记（`e36e0bc57d` 上 `verify-doc` exit 0、`--write` 写 0 文件）；`feat/linear -Tier fast` `611/300/0`、`var_read_before_write` 两条 `[PASS]`；`check-ast-hashes --changed` `1 file read, 0 stale`；`check-process-traces --root … --range f102a399d2..HEAD` exit 0（扫过 7 文件、5 行注释、1 条提交信息）。
 - 行为零改动、`docs/` 未动、注册表未动。旧写法按"删除过程痕迹"处理，不写成"为什么不用某条规则"。
 
+
+## 2026-12-04 07:16 协调者：杂项位在定版前只收不加
+
+- 状态：开发一天无新提交。
+- 处置：**定版前 `misc` 位只合已交回的小件、不开新题**；新题一律记进本节、定版后排队。
+- 依据：插件 `item-overrun` 提醒；铁律 4 的 misc 位是“只动文档/脚本/工具或测试、不改语义”，不与定版争构建机。
