@@ -212,8 +212,9 @@ def pullback_bodies(log):
     # One proof per concrete graph ID. Compiler-created siblings can share a name.
     verified = {}
     active = set()
-    structural = {'DATA', 'PORT', 'ACCS', 'FILL', 'GATE', 'OPER', 'FUNC', 'CALL'}
-    allowed = {'tiles:retain_block', 'tiles:exec_block', 'tiles:download_block', ':op/access'}
+    structural = {'DATA', 'PORT', 'ACCS', 'FILL', 'BIND', 'GATE', 'OPER', 'FUNC', 'CALL'}
+    allowed = {'tiles:retain_block', 'tiles:exec_block', 'tiles:download_block',
+               ':op/access', ':op/access_key', ':op/fill'}
 
     def blocks(g):
         return sum(n['kind'] == 'OPER' and n['label'] == 'tiles:exec_block' for n in g['nodes'])
@@ -257,8 +258,10 @@ def pullback_bodies(log):
             fn = operand(graph, timer, 0)
             if fn.get('kind') == 'FILL':
                 fn = operand(graph, fn, 0)
-            closure = fn.get('callee') if fn.get('kind') == 'DATA' else None
-            if closure not in by_id or fn.get('function', {}).get('graph') != closure:
+            closure = fn.get('callee')
+            if fn.get('kind') == 'DATA' and fn.get('function', {}).get('graph') != closure:
+                continue
+            if fn.get('kind') not in ('DATA', 'BIND') or closure not in by_id:
                 continue
             for train_call, train in named_targets(closure, 'train'):
                 for step_call, step in named_targets(train, 'step'):
