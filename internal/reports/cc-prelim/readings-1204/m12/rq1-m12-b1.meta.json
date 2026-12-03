@@ -12,5 +12,7 @@
     "rq1-m12-smoke.csv",
     "rq1-m12.log (ends: DONE rows 120 in 9.4 min)"
   ],
-  "instrument": "size-sweep driver, whole-process wall clock per size, backend by backend"
+  "instrument": "size-sweep driver, whole-process wall clock per size, backend by backend",
+  "install_revision_best_effort": "9e62d629ed",
+  "install_revision_best_effort_basis": "the only install on the build host that night: the same one the 22:37 batch and the m45 window name. The run itself recorded nothing, so this is the likely build and not a proved one."
 }
