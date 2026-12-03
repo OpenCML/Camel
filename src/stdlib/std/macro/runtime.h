@@ -42,6 +42,12 @@ struct MacroEvalResult {
     const slot_t *valueSlot       = nullptr;
     camel::core::type::Type *type = nullptr;
     uint8_t runtimeFlags          = 0;
+    /// The closure the answer is a new body for, when the operator was handed one: a FILL of the
+    /// function-closure kind in the candidate's graph whose static input names the code and whose
+    /// `with` inputs are the captured values (run-time values, which the evaluation never saw). The
+    /// answer is a function value over that closure's layout; it is spliced as the same captures
+    /// closed over the answer's code.
+    camel::runtime::gc_node_ref_t closureOperand = camel::runtime::kInvalidNodeRef;
 
     slot_t value() const { return valueSlot ? *valueSlot : NullSlot; }
     bool valid() const { return valueSlot != nullptr && type != nullptr; }

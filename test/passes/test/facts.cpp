@@ -908,13 +908,35 @@ FactNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     // after it puts the index back, so that the program this pass returns runs as it did.
     const gc_slot_idx_t index = grownRoot->node(kept)->dataIndex;
     RuntimeGraphDraftSession edit(context_, grown);
-    edit.edit(grownRoot).edit().setNodeDataIndex(kept, index + 1);
+    // A commit frees a static slot no live node reads, so while the node stands on another slot a
+    // node of its own keeps a reader on the slot it leaves: the constant it holds is still there for
+    // the commit that puts the index back.
+    gc_node_ref_t reader = kInvalidNodeRef;
+    {
+        auto &draft = edit.edit(grownRoot).edit();
+        if (index < 0) {
+            const auto *header = draft.header(kept);
+            reader             = draft.addNode(
+                DraftNodeInit{
+                    .dataIndex    = index,
+                    .dataType     = header->dataType,
+                    .kind         = GCNodeKind::Data,
+                    .runtimeFlags = header->runtimeFlags});
+        }
+        draft.setNodeDataIndex(kept, index + 1);
+    }
     const camel::runtime::Program *changed = edit.commit();
     os << "FACTS node_self node="
        << statusName(store.probe(k.node, std::vector<Anchor>{Anchor{changed, changed->root(), kept}}))
        << "\n";
     RuntimeGraphDraftSession restore(context_, changed);
-    restore.edit(changed->root()).edit().setNodeDataIndex(kept, index);
+    {
+        auto &draft = restore.edit(changed->root()).edit();
+        draft.setNodeDataIndex(kept, index);
+        if (reader != kInvalidNodeRef) {
+            draft.eraseNode(reader);
+        }
+    }
     const camel::runtime::Program *restored = restore.commit();
 
     // A constant's value is part of the constant's version: the same node reading another value in

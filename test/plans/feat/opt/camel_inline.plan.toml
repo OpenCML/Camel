@@ -117,7 +117,8 @@ verify_script = """
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
     for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "1/7", is_even: "1/14", is_odd: "1/8" }
+    // `is_odd` is named by no node once the pass has run, so it is no graph of the program.
+    const want = { __root__: "1/2", main: "1/7", is_even: "1/14" }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -167,7 +168,8 @@ verify_script = """
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
     for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "0/10", inc: "0/3", twice: "0/5" }
+    // `inc` and `twice` are inlined into `main` and nothing else names them, so they are no graphs of the program.
+    const want = { __root__: "1/2", main: "0/10" }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -192,7 +194,8 @@ verify_script = """
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
     for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "0/10", inc: "0/3", twice: "0/5" }
+    // `inc` and `twice` are inlined into `main` and nothing else names them, so they are no graphs of the program.
+    const want = { __root__: "1/2", main: "0/10" }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }

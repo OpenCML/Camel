@@ -3,9 +3,13 @@
  * call instantiates, so `forward` keeps the type it writes and the recursion it calls is the one
  * std::opt specializes to the shape the argument's type fixes: `shape(x)[1]` folds to a constant
  * and the recursion is unrolled into straight-line instances. The value must not change.
+ *
+ * The input has a static shape and values only known at run time (`rand`), so folding cannot turn
+ * the program into a constant and what is read is the unrolled code itself.
  */
 
 import { ones, zeros, shape, reshape } from tensor
+import { rand } from random
 
 func run(t: int, steps: int, x: f32[...], h: f32[...]) => f32[...] {
     let batch = shape(x)[0]
@@ -18,5 +22,6 @@ func forward(x: f32[...]) => f32[...] {
 }
 
 func main() sync {
-    println(forward(ones::<f32>([2, 3, 4])))
+    let x = ones::<f32>([2, 3, 4]) * f32(if rand() > 2.0 then 0 else 1)
+    println(forward(x))
 }

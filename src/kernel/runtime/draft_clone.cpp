@@ -232,7 +232,7 @@ void adoptRegions(
         owner.setRegionOrigin(made, from.origin);
         owner.setRegionAttrs(made, from.attrs);
         owner.setRegionParams(made, from.params);
-        owner.setRegionInline(made, from.inlineOf, mapNode(from.callSite));
+        owner.setRegionInline(made, from.inlineOf, mapNode(from.callSite), from.inlineName);
         std::vector<gc_node_ref_t> ports;
         for (gc_node_ref_t port : portsOf(source, r)) {
             ports.push_back(mapNode(port));

@@ -22,7 +22,9 @@ const assert = (condition, message) => {
     if (!condition) throw new Error(message)
 }
 
-const main = JSON.parse(input.normalized.stdout).graphs.find((graph) => graph.name === 'main')
+// `main` is inlined into the entry graph when nothing else names it, and the graph nothing names is
+// not in the program: its nodes are then the entry graph's.
+const main = JSON.parse(input.normalized.stdout).graphs.filter((graph) => graph.name === 'main' || graph.name === '__root__').sort((a, b) => (a.name < b.name ? 1 : -1))[0]
 assert(main, 'the main graph is missing from the JSON the pass printed')
 
 const node = (id) => main.nodes.find((n) => n.id === id)

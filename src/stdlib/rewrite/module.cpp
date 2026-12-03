@@ -777,7 +777,7 @@ class CompiledRuleSets {
 };
 
 CompiledRuleSets &compiledRuleSetsOf(Context &ctx) {
-    std::shared_ptr<void> &slot = ctx.compiledRuleSets();
+    std::shared_ptr<void> &slot = ctx.libraryState("rewrite.compiled_rules");
     if (slot == nullptr) {
         slot = std::make_shared<CompiledRuleSets>();
     }

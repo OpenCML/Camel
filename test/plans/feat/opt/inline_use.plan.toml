@@ -13,14 +13,18 @@ desc = "Inlining retains console uses; a generic pass can intentionally erase th
 # to be the same afterwards.
 #
 #   inline_keeps_stdout.write    the program as written: two writes of `console`, one per graph
-#   inline_keeps_stdout.inline   `std::cxx::inline` folds `noisy` into `main`: still two writes,
-#                                and the program prints what it printed
+#   inline_keeps_stdout.inline   `std::cxx::inline` folds `noisy` into `main`: still two writes in the
+#                                program, and the program prints what it printed. The count read over
+#                                the graphs of the program is one less than before, because it is
+#                                taken over the graphs a node of the program names, and `noisy` is
+#                                named by none once its call is gone: its own write was counted in the
+#                                program as written and is not a graph's any more (3, not 4)
 #   inline_keeps_stdout.drop     `test::inline_use_drop` erases both prints after the inline: the
 #                                generic boundary admits this intentional deletion without a selected check
 #   ....twice_write / .twice_inline
 #                                the same function called twice: the copies replace the nodes they
-#                                came from (`48:0`, `48:3` -> `48:11`, `48:15`) and the count stays
-#                                six. A copy that names the same resource the same way is not a
+#                                came from (`48:0`, `48:3` -> `48:11`, `48:15`) and the count is five:
+#                                the callee's own write is no graph's any more. A copy that names the same resource the same way is not a
 #                                change: `ambientUsesOf` compares the set, and design principles'
 #                                own note says so ("the count of effects is not the invariant
 #                                (inlining copies a body and the copies are not all run)").
@@ -51,7 +55,7 @@ desc = "`std::cxx::inline` folds `noisy` into its caller: the print moved graphs
 case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=4", "noisy", "2"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=3", "noisy", "2"]
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
@@ -60,7 +64,7 @@ desc = "The generic route permits an intentional deletion without an explicit su
 case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use_drop", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE_DROP erased=3"]
+expect_stdout_contains = ["INLINE_USE_DROP erased=2"]
 expect_output_not_contains = ["PassBoundaryNodes", "PassBoundaryPorts"]
 
 [[tests]]
@@ -74,9 +78,9 @@ expect_output_not_contains = ["PassBoundaryResources"]
 
 [[tests]]
 name = "inline_keeps_stdout.twice_inline"
-desc = "Both calls inlined: the count stays six and so does the output, and the per-node lines show the copies replacing the nodes they came from (48:11, 48:15 for 48:0, 48:3) -- a copy is not a new resource, and it is not a new use either when the node it copies is gone."
+desc = "Both calls inlined: the output is the same and the count is five (it was six with the callee's own write, which is no graph of the program once both calls are gone), and the per-node lines show the copies replacing the nodes they came from -- a copy is not a new resource, and it is not a new use either when the node it copies is gone."
 case = "../../../cases/opt/effects/inline_keeps_stdout_twice.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=6", "noisy", "3"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=5", "noisy", "3"]
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]

@@ -1,0 +1,23 @@
+// A gradient taken in each of 300 rounds with the library's `with_grad`, while `opt::cse` is in the
+// pipeline. Each round builds the transposed function of its own program, and the program is
+// unreachable once the round is over, so what the graph space holds at the end is how many versions
+// stay alive at once, not how many were built: a transpose the run kept for the next round, or a
+// table that rooted what it cached, would make that grow with the rounds.
+import { with_grad } from vjp
+
+with <x: float>
+func h() => float {
+    return x * x + 3.0 * x
+}
+
+func step(acc: float, i: int) => float {
+    let g = with_grad(h);
+    let (value, slope) = g<0.5>();
+    return acc + value + slope
+}
+
+func main() sync {
+    let rounds = 300;
+    let total = (0 .. rounds)->reduce<step, 0.0>;
+    `rounds=${rounds} total=${total:.6f}`->println
+}

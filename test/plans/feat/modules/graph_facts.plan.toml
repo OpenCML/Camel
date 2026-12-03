@@ -111,15 +111,15 @@ const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
 for (const l of [
   'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
-  'FACTS seeded core.effects 6', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 4',
+  'FACTS seeded core.effects 7', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 8',
   // Each graph also holds one `core.nodeEffects` fact per OPER node: every pass's effect-boundary
-  // check reads them (pass.cpp, collectEffects), so seeding and inlining store them. The per-graph
-  // counts below are the earlier ones plus that many: layer +1, total +2, count +2, twice +1,
-  // main +11.
-  'FACTS seeded core.nodeEffects 11',
-  'FACTS graph layer valid=7 revalidated=0 stale=0', 'FACTS graph total valid=6 revalidated=0 stale=0',
-  'FACTS graph count valid=4 revalidated=0 stale=0', 'FACTS graph twice valid=9 revalidated=0 stale=0',
-  'FACTS graph main valid=11 revalidated=6 stale=9', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  // check reads them (pass.cpp, collectEffects), so seeding and inlining store them.
+  'FACTS seeded core.nodeEffects 18',
+  // The case keeps a live callee so the facts have a subject: `countdown` is recursive, so
+  // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
+  // and are no graphs of the program afterwards (their facts are among the ones gone, below).
+  'FACTS graph countdown valid=6 revalidated=0 stale=0',
+  'FACTS graph main valid=15 revalidated=6 stale=11', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
   // every such fact on main is stale. The check pass collects the versions the inlining replaced
   // first, which is when the framework's store moves a fact to the version still there and checks
@@ -130,16 +130,16 @@ for (const l of [
   // the conservative rule and both are stale.
   'FACTS graph kind main core.effects valid=0 revalidated=0 stale=1',
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
-  'FACTS graph kind main core.resources valid=0 revalidated=0 stale=3',
+  'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
   'FACTS graph kind main core.shape valid=0 revalidated=6 stale=3',
-  'FACTS gone 0',
+  'FACTS gone 12',
   '60.0',
 ]) line(l)
 // Inlining adds no operator declaration: the epoch is the same seed and check, and on the graphs
 // the pass did not change no fact of any kind is stale.
 assert(num(/FACTS epoch seed=(\d+)/, 'seed epoch') === num(/FACTS epoch check=(\d+)/, 'check epoch'),
   'std::cxx::inline declared an operator; this case asserts that it does not')
-for (const g of ['layer', 'total', 'count', 'twice']) {
+for (const g of ['countdown']) {
   assert(num(new RegExp(`FACTS seed revision ${g} (\\d+)`), `${g} seed revision`) ===
     num(new RegExp(`FACTS check revision ${g} (\\d+)`), `${g} check revision`), `${g} changed under std::cxx::inline`)
   const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
@@ -172,9 +172,11 @@ const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${g
 // fact may depend on how an operator is declared, so any new declaration invalidates it.
 const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effects'])
 for (const l of [
-  // main also holds the eleven core.nodeEffects facts its OPER nodes got from the passes'
-  // effect-boundary checks; they are valid here (main's rewrite touches nodes, not operators).
-  'FACTS graph main valid=6 revalidated=0 stale=26', 'FACTS gone 0', '60.0',
+  // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
+  // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
+  // else into the root; the facts of the graphs that are gone are the ones counted as gone.
+  'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
+  'FACTS gone 44', '60.0',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -184,20 +186,20 @@ for (const l of [
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
 assert(checkEpoch > seedEpoch, `std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case explains the stale facts by a declaration-epoch change`)
-assert(revision('seed', 'main') !== revision('check', 'main'), 'std::opt did not change main')
-for (const g of ['layer', 'total', 'count', 'twice']) {
-  assert(revision('seed', g) === revision('check', g), `${g} changed under std::opt: revision ${revision('seed', g)} -> ${revision('check', g)}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
+assert(revision('seed', 'countdown') !== revision('check', 'countdown'), 'std::opt did not change countdown')
+// countdown is rewritten (its revision moved) and is the graph the facts are read on: the facts
+// that read declarations are stale, and the per-node effects of its nodes are kept.
+{
+  const kinds = out.split('\n').filter(l => l.startsWith('FACTS graph kind countdown '))
+  assert(kinds.length > 0, 'countdown has no per-kind line')
   for (const k of kinds) {
     const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+)$/)
     assert(m, `unreadable per-kind line: ${k}`)
     const kind = m[2], valid = m[3], stale = m[5]
     if (readsDeclarations.has(kind)) {
-      assert(valid === '0' && Number(stale) > 0, `${g} ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
-    } else {
-      assert(stale === '0', `${g} ${kind}: stale although neither its graph nor a declaration it reads changed (stale=${stale})`)
+      assert(valid === '0' && Number(stale) > 0, `countdown ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
     }
+    if (kind === 'core.nodeEffects') assert(Number(valid) > 0, 'countdown lost its per-node effects')
   }
 }
 
@@ -229,28 +231,31 @@ const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`
 const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
 const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effects'])
 for (const l of [
-  // main also holds the eleven core.nodeEffects facts its OPER nodes got from the passes'
-  // effect-boundary checks; they are valid here (main's rewrite touches nodes, not operators).
-  'FACTS graph main valid=6 revalidated=0 stale=26', 'FACTS gone 0', '60.0',
+  // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
+  // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
+  // else into the root; the facts of the graphs that are gone are the ones counted as gone.
+  'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
+  'FACTS gone 44', '60.0',
 ]) line(l)
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
 assert(checkEpoch > seedEpoch, `std::macro and std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch})`)
-for (const g of ['layer', 'total', 'count', 'twice']) {
-  assert(revision('seed', g) === revision('check', g), `${g} changed under std::macro and std::opt`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
+// countdown is rewritten (its revision moved) and is the graph the facts are read on: the facts
+// that read declarations are stale, and the per-node effects of its nodes are kept.
+{
+  const kinds = out.split('\n').filter(l => l.startsWith('FACTS graph kind countdown '))
+  assert(kinds.length > 0, 'countdown has no per-kind line')
   for (const k of kinds) {
     const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+)$/)
     assert(m, `unreadable per-kind line: ${k}`)
     const kind = m[2], valid = m[3], stale = m[5]
     if (readsDeclarations.has(kind)) {
-      assert(valid === '0' && Number(stale) > 0, `${g} ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
-    } else {
-      assert(stale === '0', `${g} ${kind}: stale although neither its graph nor a declaration it reads changed (stale=${stale})`)
+      assert(valid === '0' && Number(stale) > 0, `countdown ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
     }
+    if (kind === 'core.nodeEffects') assert(Number(valid) > 0, 'countdown lost its per-node effects')
   }
 }
+
 assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
 const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
 assert(after, 'missing the after-recompute line')
@@ -273,13 +278,13 @@ verify_script = """
 const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 for (const l of [
-  'FACTS exported core.shape 18', 'FACTS exported core.reorder 2', 'FACTS exported core.effects 6',
-  'FACTS exported core.permissions 2', 'FACTS text round trip 28/28',
+  'FACTS exported core.shape 18', 'FACTS exported core.reorder 2', 'FACTS exported core.effects 7',
+  'FACTS exported core.permissions 2', 'FACTS text round trip 29/29',
   // The text round trip covers all 28 exported facts. The importer fills the older store, which
   // no longer registers the four kinds the framework answers (shape, reorder, permissions are
   // exported from it, instance has no text form): only the six effect facts are loaded back.
-  'FACTS imported stored 6', 'FACTS imported unknown kind (no kind has that key) 22',
-  'FACTS loaded equal to a fresh computation 6/6',
+  'FACTS imported stored 7', 'FACTS imported unknown kind (no kind has that key) 22',
+  'FACTS loaded equal to a fresh computation 7/7',
   'FACTS reloaded main graph changed 1', 'FACTS reloaded __root__ graph changed 1',
   'FACTS reloaded layer stored 1', 'FACTS reloaded total stored 1',
   'FACTS reloaded twice stored 1', 'FACTS reloaded count stored 1',
