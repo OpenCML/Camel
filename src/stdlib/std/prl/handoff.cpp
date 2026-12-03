@@ -380,8 +380,8 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // carries nothing for the calls that come after it.
         const bool parentWaiting = handle->awaited.load(std::memory_order_acquire) != 0;
         const FastVmForkScope nestedForks(
-            parentWaiting ? FastVmForkHook{}
-                          : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
+            parentWaiting || !forksUseful() ? FastVmForkHook{}
+                                            : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
         // The activation's safepoints leave and re-enter this thread's region through the gate, as
         // a hosted call's do. Without the scope the interpreter's call boundary falls back to the
         // allocator (fvm/hosted.cpp, fastVmSafepointSlowPath) and collects there: that collection
@@ -887,6 +887,31 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     }
     for (const auto &[graph, pc] : handoff->entries()) {
         planFor(graph)->bytecodeEntry = pc;
+    }
+    // Whether an offer can lead anywhere: a worker that is not the caller, and a call in the image
+    // whose callee is one of the image's own graphs -- the shape a fork is about. Both are facts of
+    // the run, read once here: with one worker the answer is no whatever the image holds, and an
+    // image of graphs that call nothing outside themselves has nothing to offer. Where it is no, the
+    // fragments run on the bytecode std::fvm runs, with no hook installed (handoff.h, `call`).
+    {
+        bool reachesAnother = false;
+        for (const auto &[graph, pc] : handoff->entries()) {
+            const camel::graph::GraphView &view = graph->view();
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                    continue;
+                }
+                if (handoff->entries().find(programs_.of(graph).calleeOf(*graph, ref)) !=
+                    handoff->entries().end()) {
+                    reachesAnother = true;
+                    break;
+                }
+            }
+            if (reachesAnother) {
+                break;
+            }
+        }
+        handoff->setForksUseful(executor_.num_workers() > 1 && reachesAnother);
     }
     handoff_ = std::move(handoff);
 }
