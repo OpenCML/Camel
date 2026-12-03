@@ -1,0 +1,21 @@
+{
+  "reading": "RQ1_M5",
+  "what_is_measured": "RQ1 matrix read on the jit backend, opt column: the same columns as the prl file",
+  "csv": "perf-jit-opt.csv",
+  "columns": "row,scale,backend,opt,rounds_read,k,first_ns_median,steady_ns_median,steady_ns_min,steady_ns_max,segment_ns_median,cpu_ns_median,busy_cores,status,note",
+  "units": "ns; busy_cores is the CPU time divided by the segment time",
+  "protocol": "k calls per round after the first; the steady value is the median over rounds of the per-round median of calls 2..k; first is the median of call 1",
+  "rounds_read": 4,
+  "k": 3,
+  "host": "build host tangshan88, where this cell was read as part of the m45 window",
+  "window": {
+    "dir": "readings-1204/m45",
+    "log": "build.log, cap-m4.log, cap-m5.log, window2-open.log"
+  },
+  "camel": {
+    "install_revision": "9e62d629ed",
+    "camel_exe_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+    "version_string": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)"
+  },
+  "note_written": "this meta was written on 2026-12-04 from the window logs beside the CSV and the install the rest of the batch names; no number in the CSV changed."
+}
