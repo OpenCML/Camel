@@ -276,6 +276,13 @@ function Get-CamelChangedBase {
 function Get-CamelNotBuiltState {
     param([switch]$BuildFailed, [int]$BuildExit = -1, [switch]$Cancelled, [switch]$NotRequested)
     if ($BuildFailed) {
+        # A build ended for not finishing steps is not the same event as one that ran and failed: it ran
+        # out of progress, not out of work. Saying "exit 124" left the reader to look up which of the two
+        # it was, so the timeout says so itself, and the build's own lines carry how long it ran and
+        # where it last moved.
+        if ($BuildExit -eq 124) {
+            return @{ State = 'build-failed'; Sentence = 'state=build-failed: the build timed out (it stopped finishing steps and was ended, exit 124), so no plan ran and nothing here is a reading' }
+        }
         $why = if ($BuildExit -ge 0) { "exit $BuildExit" } else { 'no exit code read' }
         return @{ State = 'build-failed'; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
     }
