@@ -133,8 +133,12 @@
 #
 #   funnel   what every lane waits on (the merge seat, a promotion)       nice 0
 #   build    a build for one lane                                         nice 0
-#   test     a per-case take, which is what a plan run is made of (default) nice 10
-#   batch    work nobody is waiting for                                   nice 19
+#   test     a per-case take, which is what a plan run is made of (default) nice 0
+#   batch    work nobody is waiting for                                   nice 0
+#
+# Every class runs at nice 0: the pool decides *when* a run starts, and the CPU decides how fast the
+# machine is -- a run that has been let in is not then made slower than the one beside it (D-1204-25).
+# The class still orders the queue; it no longer changes the priority of what it starts.
 #
 # Every `CAMEL_TOKEN_AGE_S` seconds a ticket has waited (default 300) moves its effective class one step
 # toward `build`, so nothing waits for ever behind a stream of more important arrivals. Aging stops at
@@ -176,7 +180,10 @@
 set -u
 
 TOKEN_DIR="${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-POOL_SIZE="${CAMEL_TOKENS:-24}"
+# Thirty: the host has 32 cores, and two are left for git, ssh and the system itself (D-1204-36). A run
+# that takes a token is a run that should not have to wait for a core, and a build opened at the width it
+# was granted (`-j $HOST_BUILD_JOBS`) is what keeps the pool's number and the compiler's number the same.
+POOL_SIZE="${CAMEL_TOKENS:-30}"
 # Who is asking, for the record and for the queue message. A lane sets these; a bare run says so.
 LANE="${CAMEL_LANE:-$(basename "$PWD")}"
 WHO="${CAMEL_TOKEN_WHO:-$$}"
@@ -325,8 +332,8 @@ set_class() {
     case "$1" in
         funnel) CLASS_RANK=0; NICE_N=0 ;;
         build)  CLASS_RANK=1; NICE_N=0 ;;
-        test)   CLASS_RANK=2; NICE_N=10 ;;
-        batch)  CLASS_RANK=3; NICE_N=19 ;;
+        test)   CLASS_RANK=2; NICE_N=0 ;;
+        batch)  CLASS_RANK=3; NICE_N=0 ;;
         *) die "CAMEL_TOKEN_CLASS is '$1', not one of funnel, build, test, batch" ;;
     esac
     TOKEN_CLASS="$1"
@@ -872,7 +879,30 @@ show() {
     free=0
     free_open=0
     held=0
-    echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE reading=$(read_holder_mode)"
+    # The serve this host is running, read from the lock: the pool line carries its version, so the
+    # line changes when `install` replaces it, and the line below names the PID and when it started.
+    # `none` on both when there is no lock -- which is also the reading that says the singleton is not
+    # in place on this host (a host that never ran the installed copy shows `serve=none` here).
+    local serve_version= serve_pid= serve_started= serve_cwd=
+    if [ -f "$SERVE_LOCK/version" ]; then
+        serve_version=$(tr -d '\n' <"$SERVE_LOCK/version" 2>/dev/null) || serve_version=''
+        serve_pid=$(tr -d '\n' <"$SERVE_LOCK/pid" 2>/dev/null) || serve_pid=''
+        serve_started=$(tr -d '\n' <"$SERVE_LOCK/started" 2>/dev/null) || serve_started=''
+        serve_cwd=$(tr -d '\n' <"$SERVE_LOCK/cwd" 2>/dev/null) || serve_cwd=''
+    fi
+    if [ -n "$serve_pid" ] && [ -n "$serve_version" ]; then
+        # A lock whose PID is gone is not a serve: say so rather than print a version for nothing.
+        if [ -d "/proc/$serve_pid" ]; then
+            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=$serve_version reading=$(read_holder_mode)"
+            echo "serve: pid $serve_pid version $serve_version started ${serve_started:-?} cwd ${serve_cwd:-?} (lock $SERVE_LOCK)"
+        else
+            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(read_holder_mode)"
+            echo "serve: none running; the lock at $SERVE_LOCK names pid $serve_pid version $serve_version, which is gone (a stale lock the next start takes over)"
+        fi
+    else
+        echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(read_holder_mode)"
+        echo "serve: none (no lock at $SERVE_LOCK; a serve that starts here takes it)"
+    fi
     count_funnel_held
     echo "funnel holders: $FUNNEL_HELD of share $FUNNEL_SHARE (a funnel ticket orders as build at or above the share)"
     local table=''
@@ -978,7 +1008,7 @@ release_held() {
 # why a pool can show a lane in line that has no process left. `take` sweeps before it queues, `serve`
 # sweeps when it starts and when it goes, and the sweep is cheap: one stat per ticket.
 reap_gone() {
-    local f name pid n=0
+    local f name pid n=0 m=0
     [ -r /proc/self/stat ] || return 0
     for f in "$TOKEN_DIR/queue"/t-*; do
         [ -e "$f" ] || continue
@@ -986,22 +1016,33 @@ reap_gone() {
         pid=''
         { read -r _ _ _ pid _ < "$f"; } 2> /dev/null || true
         case "$pid" in
-            ''|*[!0-9]*) rm -f "$f"; n=$((n + 1)); continue ;;
+            ''|*[!0-9]*)
+                # A ticket with no PID in it can never be served: it is corrupt, not held.
+                echo "host-tokens: reaped ticket $name (no holder pid in the ticket)" >&2
+                rm -f "$f"; n=$((n + 1)); continue ;;
         esac
         [ -d "/proc/$pid" ] && continue
+        # Named with its holder's PID: the log says which run left it, which is what a post-mortem reads.
+        echo "host-tokens: reaped ticket $name (holder pid $pid is gone)" >&2
         rm -f "$f"; n=$((n + 1))
     done
     for f in "$TOKEN_DIR"/token-*.holder; do
         [ -e "$f" ] || continue
+        name="${f##*/}"
         pid=''
         { read -r pid _ < "$f"; } 2> /dev/null || true
         case "$pid" in
-            ''|*[!0-9]*) rm -f "$f"; continue ;;
+            ''|*[!0-9]*)
+                echo "host-tokens: cleared $name (no holder pid in the record)" >&2
+                rm -f "$f"; m=$((m + 1)); continue ;;
         esac
-        [ -d "/proc/$pid" ] || rm -f "$f"
+        [ -d "/proc/$pid" ] || {
+            echo "host-tokens: cleared $name (holder pid $pid is gone; the kernel released the token)" >&2
+            rm -f "$f"; m=$((m + 1))
+        }
     done
     if [ "$n" -gt 0 ] && [ "${CAMEL_TOKEN_QUIET:-0}" != 1 ]; then
-        echo "host-tokens: reaped $n ticket(s) whose holder is gone"
+        echo "host-tokens: reaped $n ticket(s) and cleared $m record(s) whose holder is gone"
     fi
 }
 # The share is a ceiling, not a priority: below its share a funnel taker goes ahead of the queue,
@@ -1392,6 +1433,10 @@ serve_drop() {
 # The lease behind the `serve` verb (see the header): one token it waits for, more it takes without
 # waiting, and the ones it is told to give back. What to hold, and when to change it, is the caller's.
 LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
+# How often an idle serve wakes to sweep the queue and the holder records (see the loop below). One
+# second by default: a ticket left by a killed run costs the next caller at most this much, and the
+# sweep itself is a `stat` per file.
+SERVE_POLL_S="${CAMEL_TOKEN_POLL_S:-1}"
 serve() {
     local line verb rest rc
     # One serve per host: taken before anything is prepared, released on the way out by any path --
@@ -1408,7 +1453,28 @@ serve() {
     echo ready
     # The caller asks every second (its lease reads the pool on a timer), so silence is a caller that is
     # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies.
-    while IFS= read -r -t "$LEASE_SILENCE_S" line; do
+    #
+    # The read is short on purpose. A serve that only looked when a line arrived would leave a ticket of a
+    # killed run in the queue until the next caller happened to sweep, and the caller that arrives in the
+    # meantime queues behind a process that has already returned: the wait is then one full poll interval
+    # longer than it needs to be. So every SERVE_POLL_S the loop wakes with no line, sweeps, and goes back
+    # to sleep -- the sweep is one `stat` per ticket, and the tokens themselves are already back, because
+    # the kernel released their flock when the holder died.
+    local idle=0
+    while :; do
+        if IFS= read -r -t "$SERVE_POLL_S" line; then
+            idle=0
+        else
+            rc=$?
+            if [ "$rc" -le 128 ]; then
+                # EOF: the caller closed the pipe without saying `quit`. The trap reaps on the way out.
+                exit 0
+            fi
+            idle=$((idle + SERVE_POLL_S))
+            reap_gone
+            [ "$idle" -lt "$LEASE_SILENCE_S" ] || exit 0
+            continue
+        fi
         verb="${line%% *}"
         rest="${line#* }"
         case "$verb" in
