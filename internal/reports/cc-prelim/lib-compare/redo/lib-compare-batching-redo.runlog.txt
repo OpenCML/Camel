@@ -1,0 +1,16 @@
+load_before=18.4%
+window_start=2026-12-03 17:46:56
+run1: CONSISTENCY max_abs_diff=0.000000000e+00
+run1: CONSISTENCY batch_sum=4.178604736e+02 loop_sum=4.178605652e+02
+run1: WARM batch_ns 212100 loop_ns 2890900
+run1: exit=0
+run2: CONSISTENCY max_abs_diff=0.000000000e+00
+run2: CONSISTENCY batch_sum=4.178604736e+02 loop_sum=4.178605652e+02
+run2: WARM batch_ns 207900 loop_ns 2636100
+run2: exit=0
+run3: CONSISTENCY max_abs_diff=0.000000000e+00
+run3: CONSISTENCY batch_sum=4.178604736e+02 loop_sum=4.178605652e+02
+run3: WARM batch_ns 223200 loop_ns 3009500
+run3: exit=0
+window_end=2026-12-03 17:46:57
+load_after=22.2%
