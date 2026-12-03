@@ -219,6 +219,97 @@ function fixture(name) {
     )
 }
 
+// --- 6. a change to the owner's rules names a rule the registry lists -------------
+{
+    const page = [
+        "# The owner's rules",
+        '',
+        '- `owner-rules-registry` -- this page and the check that reads it.',
+        "- `lane-reads-own-tip` -- a merge names the record the lane's own run left.",
+        '',
+    ].join('\n')
+    const attempt = (tag, line) => {
+        const f = fixture(tag)
+        git(f.seat, ['checkout', '--quiet', '-b', 'lane/rules'])
+        fs.mkdirSync(path.join(f.seat, 'internal', 'collab'), { recursive: true })
+        fs.writeFileSync(path.join(f.seat, 'internal', 'collab', 'owner-rules.md'), page)
+        git(f.seat, ['add', '-A'])
+        git(f.seat, ['commit', '--quiet', '-m', `the rules page, changed\n\n${line}`])
+        git(f.seat, ['checkout', '--quiet', 'integration'])
+        // An arrival is a merge, so the marker line goes on the merge's message, which is the commit a
+        // reader of the page's history finds.
+        // The trailer needs a paragraph of its own, so the line under test stands alone above it.
+        git(f.seat, ['merge', '--quiet', '--no-ff', '-m', `Merge the rules page\n\n${line}\n\nLane-Reading: docs-only`, 'lane/rules'])
+        const made = run('git', ['-C', f.seat, 'push', '--quiet', 'origin', 'HEAD:refs/heads/integration'])
+        const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
+        return { made, landed }
+    }
+    const dispatch = attempt('rule-dispatch', 'Owner-Rule-Change: D-1202-589')
+    check(
+        'a dispatch number is not a rule id, and the push is refused',
+        dispatch.made.status !== 0 && dispatch.made.out.includes('a dispatch number is not a rule id') && dispatch.landed === 'base',
+        `${dispatch.made.out}\nremote integration tip: ${dispatch.landed}`,
+    )
+    const unlisted = attempt('rule-unlisted', 'Owner-Rule-Change: not-a-rule')
+    check(
+        'a word the registry does not list is refused, and the ids are listed back',
+        unlisted.made.status !== 0 &&
+            unlisted.made.out.includes('the registry does not list it') &&
+            unlisted.made.out.includes('promotion-reads-release') &&
+            unlisted.landed === 'base',
+        `${unlisted.made.out}\nremote integration tip: ${unlisted.landed}`,
+    )
+    const listed = attempt('rule-listed', 'Owner-Rule-Change: promotion-reads-release')
+    // The fixture tree is not this repository: the gates behind this one (the work panel reads
+    // `scripts/work.mjs`) refuse it for their own reasons. What is asserted is the owner-rules gate's
+    // answer, which is the one this check owns.
+    const listedBlocked =
+        listed.made.out.includes("changes the owner's rules") ||
+        listed.made.out.includes('Owner-Rule-Change') ||
+        listed.made.out.includes('the registry does not list it')
+    check(
+        'an id the registry lists is not refused by the owner-rules gate',
+        !listedBlocked,
+        `${listed.made.out}\nremote integration tip: ${listed.landed}`,
+    )
+    const silent = attempt('rule-silent', 'no marker here')
+    check(
+        'a change with no marker at all is refused and the ids are listed back',
+        silent.made.status !== 0 && silent.made.out.includes('without naming the rule it changes') && silent.made.out.includes('lane-reads-own-tip'),
+        `${silent.made.out}\nremote integration tip: ${silent.landed}`,
+    )
+}
+
+// --- 7. no force push: integration only moves forward -----------------------------
+{
+    const f = fixture('no-force')
+    // The remote moves on without the seat: the seed adds a commit the seat never had, so the seat's
+    // integration and the remote's have parted. The seat's own arrival is a merge with a docs-only
+    // reading, so the gates before this one have nothing to say about it and the force push is the
+    // only thing left to refuse.
+    fs.writeFileSync(path.join(f.seed, 'later.txt'), 'later\n')
+    git(f.seed, ['add', '-A'])
+    git(f.seed, ['commit', '--quiet', '-m', 'integration moves on'])
+    git(f.seed, ['push', '--quiet', 'origin', 'integration'])
+    git(f.seat, ['fetch', '--quiet', 'origin'])
+    git(f.seat, ['checkout', '--quiet', '-b', 'lane/more'])
+    fs.writeFileSync(path.join(f.seat, 'more.txt'), 'more\n')
+    git(f.seat, ['add', '-A'])
+    git(f.seat, ['commit', '--quiet', '-m', 'adds more'])
+    git(f.seat, ['checkout', '--quiet', 'integration'])
+    git(f.seat, ['merge', '--quiet', '--no-ff', '-m', 'Merge the lane that adds more\n\nLane-Reading: docs-only', 'lane/more'])
+    const forced = run('git', ['-C', f.seat, 'push', '--quiet', '--force', 'origin', 'HEAD:refs/heads/integration'])
+    const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
+    check(
+        'a force push to integration is refused, and the remote keeps its tip',
+        forced.status !== 0 &&
+            forced.out.includes('this is no-force-push') &&
+            forced.out.includes('only moves forward') &&
+            landed === 'integration moves on',
+        `${forced.out}\nremote integration tip: ${landed}`,
+    )
+}
+
 fs.rmSync(root, { recursive: true, force: true })
 console.log(`owner-rules: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

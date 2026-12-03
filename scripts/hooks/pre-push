@@ -121,6 +121,49 @@ done <<EOF
 $refs
 EOF
 
+# --- no force push: a protected line only moves forward --------------------------
+#
+# `integration`, `develop` and the branches lanes hand work over on are lines other people's work sits
+# on. A force push there rewrites what they already read: a lane's reading names a tip, the promotion
+# compares against a table, and both stop meaning anything if the history under them moves. A push that
+# only adds commits is a fast-forward and is left alone; anything else stops here, with the two commits
+# named so the pusher can see which side it is behind.
+check_no_force_push() {
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${remote_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        [ -n "$local_sha" ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_ref" in
+            refs/heads/integration | refs/heads/develop | refs/heads/lane/*) : ;;
+            *) continue ;;
+        esac
+        # A ref the remote does not have yet has nothing to move, and deleting is not a move forward;
+        # both are left to the checks that read what the push carries.
+        case "$remote_sha" in
+            '' | *[!0]*) : ;;
+            *) continue ;;
+        esac
+        if git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+            continue
+        fi
+        echo "pre-push: refusing to push $local_ref to $remote_ref: this is no-force-push, and $remote_sha is not an ancestor of $local_sha" >&2
+        echo "pre-push: $remote_ref only moves forward. A push that can fast-forward, fast-forwards; anything else moves to the newest tip and merges again:" >&2
+        echo "pre-push:   git fetch origin; git merge --no-ff origin/${remote_ref#refs/heads/}" >&2
+        exit 1
+    done <<EOF5
+$refs
+EOF5
+}
+
+# A protected line being rewritten is refused before anything is read out of the push: what a force
+# push carries is the history it is about to replace, so the shape and reading checks below would be
+# answering questions about a push that is not allowed in the first place.
+check_no_force_push
+
 # --- what a push sends carries no leftover conflict marker -----------------------
 #
 # A conflict marker is the defect no build catches: `<<<<<<<` is a valid line in most of what this
@@ -366,14 +409,29 @@ if [ -n "$integration_pushes" ]; then
     check_integration_readings
 fi
 
-# --- a change to the owner's rules says which order made it ----------------------
+# --- a change to the owner's rules names the rule it changes --------------------
 #
 # `internal/collab/owner-rules.md` and the test that holds it are the owner's constraints, not a
-# lane's preference: a commit that changes them carries `Owner-Rule-Change: <dispatch id>`, and a
-# push without it is refused. The line is what a reader follows back to the order; without it the
-# change reads as a lane editing the rules on itself.
+# lane's preference: a commit that changes them carries `Owner-Rule-Change: <rule id>`, where the id is
+# one the page registers. The id is what a reader follows back to the constraint; a dispatch number is
+# not one of these names (the order behind a rule is recovered from the rule's own wording), and a word
+# the registry does not list names nothing a reader can arrive at.
+#
+# The list below is the page's registry, and it is written out here so the check does not depend on how
+# the page is laid out. Adding a rule to the page means adding its id here, and that change carries
+# `owner-rules-registry` like any other change to the registry itself.
+owner_rule_ids='merge-seat-no-reading lane-reads-own-tip merge-reading-scope approval-for-whole-tree-and-stress test-time-cap promotion-fast-only promotion-reads-release red-fixed-in-two-hours no-force-push profile-only-diagnostics owner-rules-registry'
+
+list_owner_rule_ids() {
+    echo "pre-push: the ids the owner's rules are registered under:" >&2
+    for id in $owner_rule_ids; do
+        echo "pre-push:   $id" >&2
+    done
+}
+
 check_owner_rule_change() {
     paths='internal/collab/owner-rules.md test/tools/owner-rules.test.mjs'
+    page='internal/collab/owner-rules.md'
     while IFS=' ' read -r local_ref local_sha remote_sha; do
         [ "$local_ref" != '(delete)' ] || continue
         [ -n "$local_sha" ] || continue
@@ -391,9 +449,28 @@ check_owner_rule_change() {
             exit 1
         fi
         for one in $commits; do
-            if ! git log -n 1 --format=%B "$one" | grep -qE '^Owner-Rule-Change:[[:space:]]*[^[:space:]]'; then
-                echo "pre-push: refusing to push $local_ref to $integration_ref: $one changes the owner's rules without saying which order did" >&2
-                echo "pre-push: add a line 'Owner-Rule-Change: <dispatch id>' to that commit's message." >&2
+            value=$(git log -n 1 --format=%B "$one" | grep -E '^Owner-Rule-Change:' | head -n 1 | sed 's/^Owner-Rule-Change:[[:space:]]*//; s/[[:space:]]*$//')
+            if [ -z "$value" ]; then
+                echo "pre-push: refusing to push $local_ref to $integration_ref: $one changes the owner's rules without naming the rule it changes" >&2
+                echo "pre-push: add a line 'Owner-Rule-Change: <rule id>' to that commit's message; the ids are those the rules in $page are registered under:" >&2
+                list_owner_rule_ids
+                exit 1
+            fi
+            case "$value" in
+                D-[0-9][0-9][0-9][0-9]-[0-9]*)
+                    echo "pre-push: refusing to push $local_ref to $integration_ref: $one names '$value' in its Owner-Rule-Change line, and a dispatch number is not a rule id" >&2
+                    echo "pre-push: the order behind a rule is traced through that rule's wording in $page; name the rule instead:" >&2
+                    list_owner_rule_ids
+                    exit 1
+                    ;;
+            esac
+            known=''
+            for id in $owner_rule_ids; do
+                [ "$id" = "$value" ] && known=yes
+            done
+            if [ -z "$known" ]; then
+                echo "pre-push: refusing to push $local_ref to $integration_ref: $one names '$value' in its Owner-Rule-Change line, and the registry does not list it" >&2
+                list_owner_rule_ids
                 exit 1
             fi
         done
