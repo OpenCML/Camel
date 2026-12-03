@@ -4164,6 +4164,11 @@ export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
 # The pool's queue order and CPU priority for this run (-TokenClass); the build stage below queues in
 # a class of its own, set on that one command.
 export CAMEL_TOKEN_CLASS='$TokenClass'
+# The pool's load gate is off for every run this script starts, so no caller has to remember it: the
+# gate reads the other work on a shared host, a run it refuses measured nothing, and the load it reads
+# is often the run in front of it, which then never finishes. Every stage below (build, checkers,
+# plan) inherits this. A caller that wants the gate back names a number in its own environment.
+export CAMEL_TOKEN_LOAD_MAX="`${CAMEL_TOKEN_LOAD_MAX:-0}"
 # The plan step's runner names its run directory this (it is set on that one command, see `$runPlan`),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
