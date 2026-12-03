@@ -1,0 +1,16 @@
+{
+  "tool": "camel",
+  "binary_sha256": "42a03c24b333675c626dbae8a5876dd1a9d9727031361e32a8337e92caa964d5",
+  "install_tag": "promotion/123",
+  "revision": "8277a0359f39683c971ecdbadad2334e4f6634d3",
+  "config": "Release",
+  "built_at": "2026-12-02T12:51:59.406Z",
+  "host": "KOGLER-WORKSTAT",
+  "logical_cpus": "28",
+  "load_start": 65.0,
+  "load_end": 62.0,
+  "started": "2026-12-03T17:13:29",
+  "finished": "2026-12-03T17:15:10",
+  "discipline": "1+10 runs, median and range, prelim-not-quiet (workstation shared with other work)",
+  "note": "phase split is --time-phases (wall_ns; cpu_ns is 0 on this platform where the clock has no such accounting)"
+}

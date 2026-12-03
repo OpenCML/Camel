@@ -1,0 +1,27 @@
+{
+  "csv": ["fault-stages-b2.csv", "fault-pass-entries-b2.csv", "fault-map-b2-commit16-to-shapes13.csv", "fault-shapes-by-stage-b2.csv"],
+  "task": "D-1202-659 / D-1202-662 第二批：①21 条遍阶段注入逐条实证判 ②16→两套 13 的映射 ③形状×阶段×捕获者",
+  "batch": 2,
+  "status": "prelim-not-quiet（随时量，不作废；本批未新跑注入，全部为只读统计与断言正文阅读）",
+  "tree": "D:/Projects/Camel @ bc2e48ee6e7c464de38a3237b6f1b619fb81ba11 (git rev-parse HEAD，读时)",
+  "date": "2026-12-03",
+  "host_load": "未测（本批无运行）；上一批同树也没跑",
+  "machine": "本机读取，只读；无宿主 run、无压力测试",
+  "findings": {
+    "two_thirteens": "w6-2-faults.csv 的 class-1 13 类与 H2 报告的 13 形状不是同一套：w6 的 13 类全是非法图(order/effect/cycle/exit_region/ancestor/sibling_arm/loop_body_read/port_type/made_graph_order/made_graph_port_type/value_retype_twice/dangling_input/inline_region_root_unordered)；H2 的 13 = 10 个非法图(把 ancestor 的第 5、第 10 行算成两条) + 3 个语义注入。两套不能直接相加，也不能互相当作核对表。",
+    "pass_stage_one_runtime_catcher": "21 条遍阶段注入里 20 条在编译期被诊断(提交校验/PassGuard/内部错误/内存诊断)，1 条(callee_arity.commit_accepts_the_call)提交检查放行、由运行时间接调用检查捕获——这是提交检查的一个缺口样本，不是漏报(诊断仍在，只是晚一步)。",
+    "controls_not_injected": "commit_refusal 的 legal_splice / reads_spliced / inline_region_root_unordered 是回归对照(合法或已修好)，不是故障注入；narrowed_signature 属 commit_tier 的次要面(两个 cell 都拒绝)。",
+    "semantic_class2": "语义注入 3 个夹具：11、12 在 40 档 injected=3 found=3、60 档 4/4；13(arm_write_moved) injected=0、absent_unseen=3/4(装置够不到)。提交层对三条都是 caught_commit=no。"
+  },
+  "commit_counter_item": {
+    "question": "训练链里(3)的“一次运行里各阶段提交计数”",
+    "answer": "有每次提交的计数行，没有“按阶段分段”的计数器",
+    "instrument": "std::profile commit_check_counts=true 打印 [commit-check-count] tier=<all|tiered> committed_graphs=<n> before_graphs=<n> encoded=<n> asked=<n>，一行一次提交",
+    "source": "src/kernel/include/camel/profile/profile.h:272-279; src/kernel/runtime/draft_session.cpp:2215-2230",
+    "limitation": "只在 profile 构建(kProfile)里打印；那一行不分阶段(没有“这是前端/遍/提交/调度/后端里的哪一段发起的提交”这一列)，所以“各阶段提交计数”要新加归因，本轮不造"
+  },
+  "gaps_next": [
+    "③ 表里 40/60 两档数来自 H2 prelim 驱动(commit_fault_shapes.plan.toml),本批未复跑;若要归到本树尖需在宿主跑一次 slow 两档",
+    "提交阶段 13 装置 vs 16 计划条目的映射已给,但“13 形状”若要统一,建议以 w6 class-1 的 13 类为准(可加 derived/inline 两种对照),因为它与 test/cases/opt/commit_checks/ 一一对应"
+  ]
+}

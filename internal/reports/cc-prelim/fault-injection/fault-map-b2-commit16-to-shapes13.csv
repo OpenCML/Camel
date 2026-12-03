@@ -1,0 +1,17 @@
+计划条目(commit_refusal),注入遍,w6 class-1 的 13 类(#),H2 的 13 形状(#),性质,期望
+commit_refusal.order,commit_order,1,1,非法图,拒绝(expect_exit=1+断言)
+commit_refusal.effect,commit_effect,2,2,非法图,拒绝
+commit_refusal.cycle,commit_cycle,3,3,非法图,拒绝
+commit_refusal.exit_region,commit_exit_region,4,4,非法图,拒绝(H2 判词由驱动给)
+commit_refusal.ancestor_region,commit_ancestor,5,5 与 10(同一份 draft 两个名字),非法图,拒绝
+commit_refusal.sibling_arm,commit_sibling_arm,6,6,非法图,拒绝
+commit_refusal.loop_body_read,commit_loop_body_read,7,9,非法图,拒绝
+commit_refusal.port_type,commit_port_type,8,7,非法图,拒绝
+commit_refusal.made_graph_order,commit_made_order,9,—(H2 表未收),非法图,拒绝
+commit_refusal.made_graph_port_type,commit_made_graph_ports,10,8,非法图,拒绝
+commit_refusal.value_retype_twice,value_retype_twice,11,—(H2 表未收),非法图,拒绝
+commit_refusal.dangling_input,commit_dangling_input,12,—(H2 表未收),非法图,拒绝
+commit_refusal.inline_region_root_unordered,std::cxx::inline,13,—(H2 表未收),回归对照(编好后应当跑通),expect_exit=0 且 stdout 匹配 ^7$
+commit_refusal.legal_splice,commit_legal_splice,—,—,对照(合法 splice),提交放行并跑
+commit_refusal.reads_spliced,(无注入:std::opt),—,—,对照(无故障),expect_exit=0 且 stdout 匹配 ^8$
+commit_refusal.narrowed_signature,commit_tier,—,—,对照/次要面(两个 cell 两种拒法),两个 cell 都拒绝(check=order / check=effect)

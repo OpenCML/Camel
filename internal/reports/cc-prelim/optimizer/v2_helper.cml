@@ -1,0 +1,12 @@
+func sq(x: int) => int {
+    return x * x
+}
+
+func v(x: int) => int {
+    return sq(x) + 2 * x + 1
+}
+
+func main() sync {
+    let (r, _) = loop s = 0, i = 0 while i < 1000000 do (s + v(i), i + 1)
+    println(r)
+}
