@@ -504,6 +504,23 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         diags_->of(SemanticDiag::InvalidOperatorURI).atOrigin(gct->origin()).commit(uri);
         throw BuildAbortException();
     }
+    // A declaration that writes `#macro` (design principles 8) says the operator may be evaluated
+    // ahead of time by `std::macro`. The table is where a reader of the operator asks that, and the
+    // declaration is the one place the fact is written, so it is copied from there rather than
+    // stated a second time beside the operator's implementation: the four transforms say `#macro`
+    // in `transforms/signatures/transforms.cml` and said nothing to the table, so a graph that
+    // called `transpose` could not be built ahead of time (`operators declared .macro = true`
+    // stayed the only carriers of the fact, and each of them was a copy).
+    //
+    // The traits are re-stated whole because the table's entrance states them whole; every other
+    // trait is the one the operator already answers.
+    if (camel::core::tag::declaresMacro(tagFactsOf(gct, camel::core::tag::Func).declaration)) {
+        auto &table = camel::core::OperatorTable::instance();
+        if (auto traits = table.find(uri); traits.has_value() && !traits->macro) {
+            traits->macro = true;
+            table.set(uri, *traits);
+        }
+    }
     // How a call of this operator is written is a fact of this declaration, so it is recorded
     // here rather than worked out again from the URI's spelling by whoever prints the call: the
     // name is the function's (a tag may name the operator differently, and the function's name is

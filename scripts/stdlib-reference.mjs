@@ -3280,8 +3280,6 @@ const EXCEPTIONS = {
                 'parameter 1 is `(float, float) => float`, a function type the declaration writes as a bare `F`',
             'split (transforms:split)#parameter':
                 'parameter 1 is `(float, float) => (float, float)`, a function type the declaration writes as a bare `F`',
-            'transpose (transforms:transpose)#parameter':
-                'parameter 1 is a union of function types, `(float) => float | (float, ...) => float`',
             'with_grad (autodiff:with_grad)#parameter':
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'with_grad (autodiff:with_grad_aux)#parameter':
