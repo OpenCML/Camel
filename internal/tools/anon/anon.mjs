@@ -31,16 +31,24 @@ const REPO = path.resolve(import.meta.dirname, '..', '..', '..')
 const DEFAULT_OUT_ROOT = 'D:\\Temp\\anon-out'
 
 // The paper calls the language Lang. Longer names first, so `OpenCML` is not eaten by a
-// shorter rule and `CAMEL_` never becomes `LANG_` twice.
+// shorter rule and `CAMEL_` never becomes `LANG_` twice. The third element names the kind of
+// identity a rule carries; `check.mjs` reads this table rather than keeping a second copy, so
+// there is one word list and it is this one.
 const REPLACEMENTS = [
-    ['OpenCML', 'Orgle'],
-    ['opencml', 'orgle'],
-    ['OPENCML', 'ORGLE'],
-    ['CAMEL_', 'LANG_'],
-    ['CAMEL', 'LANG'],
-    ['Camel', 'Lang'],
-    ['camel', 'lang'],
-    ['.cml', '.lang'],
+    ['.opencmlrc', '.langrc', 'config file name'],
+    ['opencmlrc', 'langrc', 'config file name'],
+    ['OpenCML', 'Orgle', 'organisation'],
+    ['opencml', 'orgle', 'organisation'],
+    ['OPENCML', 'ORGLE', 'organisation'],
+    ['CAMEL_', 'LANG_', 'prefix'],
+    ['CAMEL', 'LANG', 'project name'],
+    ['Camel', 'Lang', 'project name'],
+    ['camel', 'lang', 'project name'],
+    ['.cml', '.lang', 'source extension'],
+    ['OpenCmlRc', 'LangRc', 'config identifier'],
+    ['openCmlRc', 'langRc', 'config identifier'],
+    ['workstation', 'reference machine', 'machine wording'],
+    ['Workstation', 'Reference machine', 'machine wording'],
 ]
 
 // Identity, paths and hosts. Each entry is [regex, replacement, why].
@@ -58,7 +66,7 @@ const SCRUBS = [
     [/github\.com\/[A-Za-z0-9_.-]+\/(?:Camel|camel)/g, 'github.com/orgle/lang', 'repository URL'],
     [/pypi\.org\/project\/camel/gi, 'pypi.org/project/lang', 'package URL'],
     [/\bcamel-lanes\b/g, 'lang-lanes', 'container name'],
-    [/Kogler7/gi, 'workstation', 'workstation name'],
+    [/Kogler7/gi, 'reference machine', 'workstation name'],
     [/88z[j]wei/g, 'build-host', 'build host alias'],
     [/Camel-Archive/gi, 'lang-archive', 'archive directory'],
     [/ECOOP2027/gi, 'venue', 'venue tag'],
@@ -67,6 +75,14 @@ const SCRUBS = [
     [/([A-Za-z]:\\[^\s"']*?)\\Camel[-]wt\\[^\s"']*/g, '$1\\lang-src', 'workstation checkout path'],
     [/([A-Za-z]:\\[^\s"']*?)\\Camel[-]wt\b/g, '$1\\lang-src', 'workstation checkout path'],
     [/[A-Za-z]:\\Temp\\[^\s"']*/g, 'tmp\\', 'scratch path'],
+    // Any remaining absolute path on any drive, `C:` through `Z:`: the old rule was written as
+    // `[a-z]:\\` and so missed `<out-dir>` and `G:\`; the drive letter and everything above the
+    // named directory are ours, the path below it is what the sentence needs.
+    [/\b([A-Za-z]):\\([^\s"'<>|]*)/g, 'path\\$2', 'drive-letter path on any drive'],
+    // Conversation links are as identifying as repository links: the session is the author's.
+    [/https?:\/\/(?:claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|aistudio\.google\.com|chat\.deepseek\.com|kimi\.moonshot\.cn)\/[^\s)"'<>]*/gi, 'https://example.invalid/conversation', 'conversation link'],
+    // The project's own item numbers, which order the private backlog and mean nothing outside it.
+    [/\b[A-Z]{1,3}-\d{3,4}-\d{1,3}\b/g, 'TASK-000', 'internal item number'],
 ]
 
 const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase']
@@ -78,6 +94,22 @@ const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipe
 const DROP_FILES = ['AGENTS.md']
 
 const TEXT_LIMIT = 4 * 1024 * 1024
+
+// The one word list. `check.mjs` imports these two arrays instead of keeping a copy: a gate with
+// its own list is a second truth, and the two drift -- the gate starts passing trees the
+// generator never cleaned, which is the one failure mode this tool exists to prevent.
+export const IDENTITY_TOKENS = REPLACEMENTS.map(([from, to, why]) => ({ from, to, why }))
+export const SCRUB_PATTERNS = SCRUBS.map(([re, to, why]) => ({ source: re.source, flags: re.flags, to, why }))
+
+// Paths a compiled binary must not carry: the build tree the sources were compiled in. A source
+// file's own path reaches the binary through `__FILE__` and through debug info, so the generated
+// tree maps them away at configure time (`PREFIX_MAP_BLOCK` below) and the gate looks for what is
+// left.
+export const BUILD_PATH_PATTERNS = [
+    { source: String.raw`[A-Za-z]:\\[^\s"']*(?:Camel[-]wt|Camel\\|anon-out|lang-src)`, flags: '', why: 'a build path of this workstation' },
+    { source: String.raw`/home/[^\s"']*/(?:camel|lang)-[^\s"']*`, flags: '', why: 'a build path of the build host' },
+    { source: String.raw`/tmp/[^\s"']*/build/`, flags: '', why: 'a build directory of the build host' },
+]
 
 function git(args, opts = {}) {
     const r = spawnSync('git', args, { cwd: REPO, encoding: 'utf8', ...opts })
@@ -92,6 +124,106 @@ function walk(dir, out = []) {
         else out.push(p)
     }
     return out
+}
+
+/**
+ * Non-ASCII outside CJK is typography nine times in ten: a dash drawn as one glyph, a quote, an
+ * arrow, a circled number. The submission's prose is ASCII, so those are folded rather than left
+ * for a reader to wonder about. CJK is left alone here -- a Chinese document is a decision the
+ * owner makes entry by entry (docs), a Chinese comment is stripped where it is a comment.
+ */
+const ASCII_FOLD = new Map(Object.entries({
+    '\u2014': '--', '\u2013': '-', '\u2012': '-', '\u2015': '--', '\u2212': '-', '\u00ad': '',
+    '\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201b': "'",
+    '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u201f': '"', '\u00ab': '<<', '\u00bb': '>>',
+    '\u2026': '...', '\u00a0': ' ', '\u2007': ' ', '\u2009': ' ', '\u202f': ' ', '\u3000': ' ',
+    '\u2192': '->', '\u2190': '<-', '\u2191': '^', '\u2193': 'v', '\u21d2': '=>', '\u21d4': '<=>', '\u21a6': '|->',
+    '\u00d7': 'x', '\u00f7': '/', '\u2264': '<=', '\u2265': '>=', '\u2260': '!=', '\u2248': '~', '\u221e': 'inf',
+    '\u00b1': '+/-', '\u2022': '*', '\u00b7': '.', '\u00b0': ' deg', '\u00bd': '1/2', '\u00bc': '1/4', '\u00be': '3/4',
+    '\u00a7': 'S', '\u00b6': 'P', '\u00a9': '(c)', '\u00ae': '(R)', '\u2122': '(TM)',
+    '\u00e9': 'e', '\u00e8': 'e', '\u00ea': 'e', '\u00eb': 'e', '\u00e0': 'a', '\u00e1': 'a', '\u00e2': 'a', '\u00e4': 'a',
+    '\u00e7': 'c', '\u00ee': 'i', '\u00ef': 'i', '\u00f4': 'o', '\u00f6': 'o', '\u00f9': 'u', '\u00fb': 'u', '\u00fc': 'u',
+    '\u00df': 'ss', '\u00f1': 'n',
+    '\u2460': '(1)', '\u2461': '(2)', '\u2462': '(3)', '\u2463': '(4)', '\u2464': '(5)', '\u2465': '(6)',
+    '\u2466': '(7)', '\u2467': '(8)', '\u2468': '(9)', '\u2469': '(10)', '\u246a': '(11)', '\u246b': '(12)',
+    '\u246c': '(13)', '\u246d': '(14)', '\u246e': '(15)', '\u246f': '(16)', '\u2470': '(17)', '\u2471': '(18)',
+    '\u2472': '(19)', '\u2473': '(20)',
+    // Box drawing and blocks: the only thing they draw is a tree, and `-`, `|` and `+` draw it too.
+    '\u2500': '-', '\u2502': '|', '\u250c': '+', '\u2510': '+', '\u2514': '+', '\u2518': '+', '\u251c': '+', '\u2524': '+',
+    '\u252c': '+', '\u2534': '+', '\u253c': '+', '\u2550': '=', '\u2551': '|', '\u2588': '#', '\u2591': '.', '\u2592': ':', '\u2593': '#',
+    '\u25ba': '>', '\u25b6': '>', '\u25c0': '<', '\u25cf': '*', '\u25a0': '#', '\u25a1': '#',
+    // Superscripts and subscripts, which are exponents and indices written small.
+    '\u00b9': '^1', '\u00b2': '^2', '\u00b3': '^3', '\u2070': '^0', '\u2074': '^4', '\u2075': '^5', '\u2076': '^6',
+    '\u2077': '^7', '\u2078': '^8', '\u2079': '^9', '\u1d40': '^T',
+    '\u2080': '_0', '\u2081': '_1', '\u2082': '_2', '\u2083': '_3', '\u2084': '_4', '\u2085': '_5', '\u2086': '_6',
+    '\u2087': '_7', '\u2088': '_8', '\u2089': '_9',
+    // Greek, named in the prose that uses it.
+    '\u03b1': 'alpha', '\u03b2': 'beta', '\u03b3': 'gamma', '\u03b4': 'delta', '\u03b5': 'epsilon', '\u03b6': 'zeta',
+    '\u03b7': 'eta', '\u03b8': 'theta', '\u03b9': 'iota', '\u03ba': 'kappa', '\u03bb': 'lambda', '\u03bc': 'mu',
+    '\u03bd': 'nu', '\u03be': 'xi', '\u03c0': 'pi', '\u03c1': 'rho', '\u03c2': 'sigma', '\u03c3': 'sigma', '\u03c4': 'tau',
+    '\u03c5': 'upsilon', '\u03c6': 'phi', '\u03c7': 'chi', '\u03c8': 'psi', '\u03c9': 'omega',
+    '\u0393': 'Gamma', '\u0394': 'Delta', '\u0398': 'Theta', '\u039b': 'Lambda', '\u039e': 'Xi', '\u03a0': 'Pi',
+    '\u03a3': 'Sigma', '\u03a6': 'Phi', '\u03a8': 'Psi', '\u03a9': 'Omega',
+    // Operator and set notation.
+    '\u2297': '(x)', '\u2295': '(+)', '\u2261': '===', '\u2262': '!==', '\u222a': 'union', '\u2229': 'intersect',
+    '\u2227': 'and', '\u2228': 'or', '\u00ac': 'not', '\u2208': 'in', '\u2209': 'not in', '\u2200': 'forall',
+    '\u2203': 'exists', '\u2211': 'sum', '\u220f': 'prod', '\u221a': 'sqrt', '\u2234': 'therefore', '\u2235': 'because',
+    '\u22a5': 'undefined', '\u2243': '~=', '\u2245': '~=', '\u2248': '~', '\u221d': 'proportional to',
+    '\u2020': '+', '\u2021': '++', '\u2194': '<->', '\u21a6': '|->', '\u2032': "'", '\u2033': '""',
+    // Currency, which the prose names rather than draws.
+    '\u20ac': 'EUR', '\u00a3': 'GBP', '\u00a5': 'JPY', '\u00a2': 'cent', '\u00b5': 'u',
+    // Emoji: a picture in a sentence about a programming language, and one of them is the animal
+    // this project used to be named after.
+    '\U0001F600': '(emoji)', '\U0001F42A': '(emoji)', '\U0001F680': '(emoji)', '\U0001F4A1': '(emoji)', '\u2705': '(ok)', '\u274c': '(x)',
+    '\u270b': '(hand)', '\u26a0': '(warning)', '\u2b50': '(star)', '\u2764': '(heart)',
+}))
+
+function foldAscii(text) {
+    let n = 0
+    let unmapped = 0
+    let out = ''
+    for (const ch of text) {
+        const code = ch.codePointAt(0)
+        if (code < 128) { out += ch; continue }
+        // CJK and its punctuation stay: a Chinese document is a decision the owner makes entry by
+        // entry, and a full stop between two Chinese sentences is part of that document.
+        if (code >= 0x4e00 && code <= 0x9fff) { out += ch; continue }
+        if (code >= 0x3000 && code <= 0x303f) { out += ch; continue }
+        if (code >= 0xfe30 && code <= 0xffef) { out += ch; continue }
+        const folded = ASCII_FOLD.get(ch)
+        if (folded !== undefined) { out += folded; n += 1; continue }
+        const stripped = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        if (stripped && stripped !== ch && !/[^\x00-\x7F]/.test(stripped)) { out += stripped; n += 1; continue }
+        out += ch
+        unmapped += 1
+    }
+    return { text: out, n, unmapped }
+}
+
+const CODE_EXT = new Set(['.cpp', '.h', '.hpp', '.c', '.py', '.mjs', '.js', '.ts', '.ps1', '.sh', '.lang', '.cml', '.cmake', '.in', '.toml', '.yml', '.yaml'])
+const COMMENT_START = /(?:\/\/|#|--|\/\*|\*|<!--|;|%)/
+
+/**
+ * A comment is not a document: the submission's sources are read as code, and a Chinese sentence
+ * inside `//` is text the reader cannot use. It is replaced where it stands, so the line stays
+ * where it was; Chinese outside a comment (a string literal, a message a test compares) is
+ * reported, never rewritten -- that would change what the program does.
+ */
+function stripChineseComments(text) {
+    const lines = text.split('\n')
+    let stripped = 0
+    let outside = 0
+    const out = lines.map((line) => {
+        if (!/[\u4e00-\u9fff]/.test(line)) return line
+        const m = COMMENT_START.exec(line)
+        if (!m) { outside += 1; return line }
+        const head = line.slice(0, m.index)
+        const tail = line.slice(m.index)
+        if (!/[\u4e00-\u9fff]/.test(tail)) { outside += 1; return line }
+        stripped += 1
+        return head + tail.replace(/[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]+/g, '(removed for the anonymous copy)')
+    })
+    return { text: out.join('\n'), stripped, outside }
 }
 
 function isText(file) {
@@ -113,6 +245,8 @@ function rewriteHeaders(text) {
 function anonymiseTree(out, commit) {
     const counts = new Map()
     const touched = []
+    const chineseComments = []
+    const chineseOutside = []
     for (const file of walk(out)) {
         if (!isText(file)) continue
         const rel = path.relative(out, file).split(path.sep).join('/')
@@ -143,12 +277,34 @@ function anonymiseTree(out, commit) {
                 text = text.replace(re, to)
             }
         }
+        // The test tree keeps its own bytes: a fixture that contains a non-ASCII character is
+        // testing that character, and folding it would test a different thing.
+        if (!rel.startsWith('test/')) {
+            const folded = foldAscii(text)
+            if (folded.n > 0) {
+                counts.set('non-ASCII folded to ASCII', (counts.get('non-ASCII folded to ASCII') || 0) + folded.n)
+                text = folded.text
+            }
+            if (folded.unmapped > 0) counts.set('non-ASCII glyph with no ASCII spelling left in place', (counts.get('non-ASCII glyph with no ASCII spelling left in place') || 0) + folded.unmapped)
+        }
+        if (CODE_EXT.has(path.extname(file).toLowerCase()) && !rel.startsWith('test/')) {
+            const cjk = stripChineseComments(text)
+            if (cjk.stripped > 0) {
+                counts.set('Chinese in code comments', (counts.get('Chinese in code comments') || 0) + cjk.stripped)
+                chineseComments.push(`${rel} (${cjk.stripped} line(s))`)
+            }
+            if (cjk.outside > 0) {
+                counts.set('Chinese outside a code comment (reported, not rewritten)', (counts.get('Chinese outside a code comment (reported, not rewritten)') || 0) + cjk.outside)
+                chineseOutside.push(`${rel} (${cjk.outside} line(s))`)
+            }
+            text = cjk.text
+        }
         if (text !== before) {
             fs.writeFileSync(file, text)
             touched.push(rel)
         }
     }
-    return { counts, touched, commit }
+    return { counts, touched, commit, chineseComments, chineseOutside }
 }
 
 /** Every commit id that survived in the text becomes the null id. */
@@ -237,6 +393,38 @@ function manifest(out) {
     return rows.join('\n') + '\n'
 }
 
+/**
+ * A source file's own path reaches the binary twice: through `__FILE__` (and `__func__`-like
+ * macros) and through the debug information a configure keeps. Both are the building machine's
+ * directory, so the generated tree compiles with the path mapped to `.` and the build directory to
+ * `build` -- the compiler does the rewriting, so no later pass has to look at a binary.
+ */
+const PREFIX_MAP_BLOCK = `
+# An anonymised build: neither the source tree nor the build tree reaches the binary or its
+# diagnostics, and the mapping is done by the compiler rather than by a later pass over the binary.
+if(NOT MSVC)
+    add_compile_options(-ffile-prefix-map=\${CMAKE_SOURCE_DIR}=. -fmacro-prefix-map=\${CMAKE_SOURCE_DIR}=.)
+    add_compile_options(-ffile-prefix-map=\${CMAKE_BINARY_DIR}=build -fdebug-prefix-map=\${CMAKE_BINARY_DIR}=build)
+else()
+    add_compile_options("/pathmap:\${CMAKE_SOURCE_DIR}=." "/pathmap:\${CMAKE_BINARY_DIR}=build")
+endif()
+`
+
+function hardenBuild(out) {
+    const file = path.join(out, 'CMakeLists.txt')
+    if (!fs.existsSync(file)) return false
+    const text = fs.readFileSync(file, 'utf8')
+    if (text.includes('CMAKE_SOURCE_DIR}=.')) return false
+    // After `project(...)`, because `add_compile_options` reaches the targets defined after it.
+    const at = text.search(/^\s*project\s*\(/m)
+    if (at < 0) return false
+    const close = text.indexOf(')', text.indexOf('(', at))
+    if (close < 0) return false
+    const end = text.indexOf('\n', close) + 1
+    fs.writeFileSync(file, text.slice(0, end) + PREFIX_MAP_BLOCK + text.slice(end))
+    return true
+}
+
 function knownShortIds(commit) {
     // A short id is a commit id only if git can resolve it; that keeps the scrub from
     // rewriting ordinary hex constants in the sources.
@@ -303,10 +491,11 @@ function main() {
         }
     }
 
-    const { counts } = anonymiseTree(out, commit)
+    const { counts, chineseComments, chineseOutside } = anonymiseTree(out, commit)
     const commitHits = scrubCommitIds(out, knownShortIds(commit))
     const renames = renameExtensions(out)
     const pathRenames = renamePaths(out)
+    const hardened = hardenBuild(out)
 
     const file = `${out}.manifest.txt`
     fs.writeFileSync(file, manifest(out))
@@ -316,10 +505,19 @@ function main() {
     console.log(`dropped     = ${dropped.join(', ') || '(nothing)'}`)
     console.log(`renamed     = ${renames} file(s) .cml -> .lang`)
     console.log(`paths       = ${pathRenames} name(s) carrying the old project name renamed`)
+    console.log(`build       = ${hardened ? 'source and build paths mapped out of the binary' : 'CMakeLists.txt not found, nothing to harden'}`)
     console.log(`commit ids  = ${commitHits} occurrence(s) replaced with the null id`)
     console.log(`manifest    = ${file}`)
     console.log('replacements:')
     for (const [what, n] of [...counts].sort()) console.log(`  ${what}: ${n}`)
+    // What the run did to Chinese is a list, not a count: a comment it rewrote is a decision read
+    // back, and a literal it left alone is a decision still to make.
+    fs.writeFileSync(`${out}.chinese.txt`,
+        '# Chinese inside code comments was replaced; Chinese outside a comment was left alone.\n' +
+        `# comments (${chineseComments.length} file(s)):\n` + chineseComments.map((l) => `comment  ${l}`).join('\n') + '\n' +
+        `# outside a comment (${chineseOutside.length} file(s)), for the owner to decide:\n` + chineseOutside.map((l) => `outside  ${l}`).join('\n') + '\n',
+        'utf8')
+    console.log(`chinese     = ${chineseComments.length} file(s) of comments rewritten, ${chineseOutside.length} file(s) outside a comment left alone (${out}.chinese.txt)`)
 }
 
-main()
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) main()

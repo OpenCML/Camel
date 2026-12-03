@@ -2,38 +2,40 @@
 /**
  * The compliance checks a generated tree has to pass before it can leave the machine.
  *
- *   node internal/tools/anon/check.mjs <tree>
+ *   node internal/tools/anon/check.mjs <tree> [--binary <path>] [--program <file.lang>]
  *
- * Four checks, each printing its own evidence:
+ * Five checks, each printing its own evidence:
  *   1. banned words: the project's name in any case, the organisation, the machine's
- *      user name, the checkout paths and the tailnet host -- zero hits;
+ *      user name, the checkout paths and the tailnet host -- zero hits. The word list is
+ *      `anon.mjs`'s table, imported here: the generator is the one source of it and this
+ *      gate keeps no copy of its own;
  *   2. secrets: a second, independent scan (different file set and different patterns
  *      from the one `anon.mjs` uses while rewriting), zero hits;
  *   3. commit ids: no commit id of this repository resolves inside the tree;
  *   4. Chinese documents: the list, because the submission is English-only and the
- *      owner has to decide about each one.
+ *      owner has to decide about each one;
+ *   5. the tree's own binary, when `--binary` names one: `--version`, the first run of a
+ *      program, and one deliberate error -- three outputs scanned for the same words and
+ *      for build paths, with the position of every hit printed.
  *
- * Exit code 0 only when 1, 2 and 3 are zero. The Chinese list never decides the exit.
+ * Exit code 0 only when 1, 2, 3 and (when asked) 5 are zero. The Chinese list never
+ * decides the exit.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { BUILD_PATH_PATTERNS, IDENTITY_TOKENS, SCRUB_PATTERNS } from './anon.mjs'
 
-const BANNED = [
-    ['Camel', /Camel/],
-    ['camel', /camel/],
-    ['CAMEL', /CAMEL/],
-    ['OpenCML', /OpenCML/],
-    ['organisation', /\b(?:zjwei|Zhenjie|zhenjie)\b/],
-    ['workstation path', /[A-Za-z]:\\[^\s"']*(?:Camel-wt|Camel\\|anon-out)/],
-    ['tailnet host', /\b[\w.-]+\.ts\.net\b/],
-    ['workstation name', /Kogler7/i],
-    ['build host alias', /88zjwei/],
-    ['home directory', /\/home\/zjwei/],
-    ['archive directory', /Camel-Archive/i],
-    ['venue tag', /(?:CC|ECOOP|ICPC)2027/],
-    ['scratch path', /[A-Za-z]:\\Temp\\/],
-    ['workstation checkout path', /Camel-wt/],
+// The generator's own table, one entry per word it replaces: a hit here is a word that should
+// have been replaced and was not.
+const BANNED = IDENTITY_TOKENS.map(({ from, to, why }) => [`${why} (${from} -> ${to})`, new RegExp(escape(from))])
+const PATHS = SCRUB_PATTERNS.map(({ source, flags, why }) => [`${why}`, new RegExp(source, flags)])
+
+// A second opinion on what the generator removes in the prose trees and would not rewrite in a
+// sentence: a role name or a references to the private ledger. The generator is still the source
+// for every identity word above.
+const EXTRA = [
     ['private ledger path', /\binternal\//],
     ['role name', /(?:决策者|协调者|协调员|负责人|决策组|决者|代理)\b/],
 ]
@@ -49,8 +51,12 @@ const SECRETS = [
 const TEXT_EXT = new Set([
     '.md', '.txt', '.json', '.jsonl', '.toml', '.cml', '.lang', '.py', '.sh', '.ps1',
     '.mjs', '.js', '.ts', '.yml', '.yaml', '.cmake', '.cpp', '.h', '.c', '.hpp', '.in',
-    '.cfg', '.ini', '.xml', '.rst', '.gitignore', '.gitattributes', '.cml',
+    '.cfg', '.ini', '.xml', '.rst', '.gitignore', '.gitattributes',
 ])
+
+function escape(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
 
 function walk(dir, out = []) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -83,6 +89,21 @@ function scan(tree, table, skipThirdParty) {
     return hits
 }
 
+// One output's hits, with where they are: a report that only says "cleaned" cannot be checked.
+function scanOutput(what, text, table) {
+    const hits = []
+    const lines = text.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i++) {
+        for (const [label, re] of table) {
+            const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
+            for (const m of lines[i].matchAll(g)) {
+                hits.push({ output: what, line: i + 1, column: (m.index || 0) + 1, label, word: m[0].slice(0, 80), text: lines[i].trim().slice(0, 140) })
+            }
+        }
+    }
+    return hits
+}
+
 function knownIds(repo) {
     const r = spawnSync('git', ['rev-list', '--all', '--max-count=4000'], { cwd: repo, encoding: 'utf8' })
     if (r.status !== 0) return new Set()
@@ -108,9 +129,21 @@ function isChineseDocument(file) {
     return cjk !== null && cjk.length >= 30
 }
 
-const tree = process.argv[2]
+function parseArgs(argv) {
+    const args = { tree: '', binary: '', program: '' }
+    for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === '--binary') args.binary = argv[++i]
+        else if (argv[i] === '--program') args.program = argv[++i]
+        else if (!args.tree) args.tree = argv[i]
+        else throw new Error(`check: unknown argument ${argv[i]}`)
+    }
+    return args
+}
+
+const args = parseArgs(process.argv.slice(2))
+const tree = args.tree
 if (!tree || !fs.existsSync(tree)) {
-    console.error('usage: node internal/tools/anon/check.mjs <tree>')
+    console.error('usage: node internal/tools/anon/check.mjs <tree> [--binary <path>] [--program <file.lang>]')
     process.exit(2)
 }
 const repo = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -118,8 +151,9 @@ const repo = path.resolve(import.meta.dirname, '..', '..', '..')
 let failed = false
 
 console.log('== 1. banned words ==')
+console.log(`  word list: ${BANNED.length} token(s) from internal/tools/anon/anon.mjs, ${PATHS.length} path pattern(s), ${EXTRA.length} local`)
 // `third_party/` keeps other projects' words: a hit there is not our identity leaving the tree.
-const banned = scan(tree, BANNED, true)
+const banned = scan(tree, [...BANNED, ...PATHS, ...EXTRA], true)
 if (banned.length === 0) console.log('  0 hit(s)')
 else {
     failed = true
@@ -160,5 +194,53 @@ console.log('== 4. Chinese documents ==')
 const chinese = walk(tree).filter(isChineseDocument).map((f) => path.relative(tree, f).split(path.sep).join('/')).sort()
 if (chinese.length === 0) console.log('  none')
 else for (const f of chinese) console.log(`  ${f}`)
+
+if (args.binary) {
+    console.log('== 5. what the tree\'s binary prints ==')
+    const binary = path.resolve(args.binary)
+    if (!fs.existsSync(binary)) {
+        console.log(`  no binary at ${binary}`)
+        failed = true
+    } else {
+        let program = args.program ? path.resolve(args.program) : ''
+        if (!program) {
+            const candidates = walk(tree)
+                .filter((f) => f.endsWith('.lang'))
+                .map((f) => ({ f, size: fs.statSync(f).size }))
+                .sort((a, b) => a.size - b.size)
+            program = candidates.length ? candidates[0].f : ''
+        }
+        const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-scan-'))
+        const broken = path.join(scratch, 'broken.lang')
+        fs.writeFileSync(broken, 'func main() {\n    let x = \n}\n', 'utf8')
+        const cases = [
+            ['--version', [binary, '--version']],
+            ['first run', program ? [binary, program, 'std::fvm'] : [binary, '--version']],
+            ['one error', [binary, broken, 'std::fvm']],
+        ]
+        const table = [...BANNED, ...PATHS, ...BUILD_PATH_PATTERNS.map(({ source, flags, why }) => [why, new RegExp(source, flags)])]
+        // A diagnostic names the file the user passed, and that path is the user's, not the
+        // build's; the paths this run itself created are masked, and the report says so.
+        const mask = (text) => text.split(scratch).join('<scratch>').split(broken).join('<broken>')
+            .split(program).join('<program>')
+        let printed = 0
+        for (const [what, command] of cases) {
+            const r = spawnSync(command[0], command.slice(1), { encoding: 'utf8', timeout: 300000 })
+            const text = mask(`${r.stdout || ''}${r.stderr || ''}`)
+            const hits = scanOutput(what, text, table)
+            console.log(`  ${what}: exit ${r.status}, ${text.length} B of output, ${hits.length} hit(s)`)
+            for (const h of hits) {
+                printed += 1
+                failed = true
+                if (printed <= 40) console.log(`    ${h.label} @ ${h.output} line ${h.line} col ${h.column}: ${h.word}`)
+            }
+            if (hits.length === 0) {
+                const first = text.trim().split(/\r?\n/).slice(0, 3).join(' | ')
+                console.log(`    output: ${first.slice(0, 200)}`)
+            }
+        }
+        fs.rmSync(scratch, { recursive: true, force: true })
+    }
+}
 
 process.exit(failed ? 1 : 0)
