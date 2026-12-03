@@ -1856,11 +1856,17 @@ bool splicedBodyNeedsOrder(const GraphTransaction &transaction, gc_node_ref_t id
 gc_node_ref_t spliceChainAnchor(
     GraphTransaction &transaction, size_t slotsBefore, gc_node_ref_t value, uint32_t region) {
     auto &draft = transaction.edit();
-    if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) &&
-        draft.syncInputsOf(value).empty() && draft.syncUsersOf(value).empty()) {
+    // A value that holds no place yet stands for the block's value as it is. A GATE the splice
+    // wrote for the value (the bridge gate of a body that carries nothing) already waits for what
+    // the call waited for: it is the place, and a second gate reading it would be a gate reading a
+    // gate where one stands for the value.
+    const DraftNodeHeader *valueHeader = draft.header(value);
+    const bool holdsNoPlace            = draft.syncUsersOf(value).empty() &&
+                              (draft.syncInputsOf(value).empty() ||
+                               (valueHeader != nullptr && valueHeader->kind == GCNodeKind::Gate));
+    if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) && holdsNoPlace) {
         return value;
     }
-    const DraftNodeHeader *valueHeader = draft.header(value);
     const DraftNodeInit gateInit{
         .dataIndex  = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
         .dataType   = valueHeader ? valueHeader->dataType : nullptr,
@@ -2790,7 +2796,34 @@ DraftInlineResult inlineCallableInDraft(
             slotsBefore,
             result.valueExit,
             draft.nodeRegion(funcNodeId));
+        // The anchor may be the bridge gate the splice wrote: it waits for what the call waited for
+        // and for the effects of arguments the body never read. It takes the call's place like any
+        // node that holds none, so its waits are set aside while the place is written and joined
+        // to the place's predecessors after, which keeps every one of them waited for.
+        std::vector<gc_node_ref_t> anchorWaits;
+        if (draft.header(chainAnchor)->kind == GCNodeKind::Gate) {
+            anchorWaits.assign(
+                draft.syncInputsOf(chainAnchor).begin(),
+                draft.syncInputsOf(chainAnchor).end());
+            if (!anchorWaits.empty()) {
+                draft.setSyncInputs(chainAnchor, {});
+            }
+        }
         draft.takeStatementPlace(funcNodeId, chainAnchor);
+        if (!anchorWaits.empty()) {
+            std::vector<gc_node_ref_t> waits(
+                draft.syncInputsOf(chainAnchor).begin(),
+                draft.syncInputsOf(chainAnchor).end());
+            for (gc_node_ref_t wait : anchorWaits) {
+                if (wait != chainAnchor && draft.alive(wait) &&
+                    std::ranges::find(waits, wait) == waits.end()) {
+                    waits.push_back(wait);
+                }
+            }
+            if (waits.size() != draft.syncInputsOf(chainAnchor).size()) {
+                draft.setSyncInputs(chainAnchor, waits);
+            }
+        }
         // 5.7: the caller's chain reaches the body's result by a sync edge. The body's statements
         // are reached from the graph's result through that chain (2), so the place the call had is
         // handed to the tail of the body's chain -- the statement the body's value reads, or the
