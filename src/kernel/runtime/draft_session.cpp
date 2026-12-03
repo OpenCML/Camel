@@ -27,6 +27,7 @@
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/utils/pointer_set.h"
 
 #include <algorithm>
@@ -35,6 +36,7 @@
 #include <cstring>
 #include <format>
 #include <mutex>
+#include <optional>
 #include <queue>
 #include <stdexcept>
 #include <string_view>
@@ -1758,6 +1760,15 @@ const Program *RuntimeGraphDraftSession::runCommit(
     bool declarationStated) {
     if (!runtimeRoot_) {
         return nullptr;
+    }
+    // RQ1-R7's "commit" part: how long a graph version takes to become a Program, timed where every
+    // commit starts and not per call site. A profile build reports it as the phase `commit`, which
+    // `--time-phases` writes beside the other phases; a Release build carries no phase here, so the
+    // reader finds the key only in the build that can measure it (`camel/profile/build_mode.h`).
+    // Opening it after the guard keeps a commit that does nothing out of the reading.
+    std::optional<camel::utils::phase::Scope> commitPhase;
+    if constexpr (camel::profile::kProfile) {
+        commitPhase.emplace("commit");
     }
     if (!staged) {
         // The staged program is what `prepared` handed its caller; this run makes its own.

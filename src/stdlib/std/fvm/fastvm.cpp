@@ -14,6 +14,7 @@
 #include "camel/execute/observer.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/runtime/exec_plan.h"
@@ -2189,6 +2190,17 @@ size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
     GUARD(graph != nullptr, "Runtime graph is null.");
     auto pc = fastVmEntryPcOf(graph);
     if (!pc) [[unlikely]] {
+        // RQ1-R7's "first execution of a new version": a version that has no entry point has never
+        // run, so this call is its first execution, and the phase measures what that first
+        // execution costs here -- giving the new version its bytecode (`compileLate`, which also
+        // opens `fvm:bytecode`, and is a part of this phase and not a second reading of it). A
+        // profile build reports it as the phase `first_execution`; a Release build carries no phase
+        // here, so the reader finds the key only in the build that can measure it
+        // (`camel/profile/build_mode.h`). Nothing about which version runs when changes.
+        std::optional<camel::utils::phase::Scope> firstExecutionPhase;
+        if constexpr (camel::profile::kProfile) {
+            firstExecutionPhase.emplace("first_execution");
+        }
         compileLate(graph);
         pc = fastVmEntryPcOf(graph);
     }
