@@ -410,6 +410,21 @@ gc_node_ref_t addPort(rt::GraphTransaction &transaction, Type *type) {
     return draft.addPortNode(type, draft.allocateRuntimeSlot(type));
 }
 
+/// `value` read through a GATE that waits for `wait`, or `value` itself when the wait cannot be
+/// written (a wait that is no statement of the value's region has no place to stand): a gate needs
+/// a wait of its own, so one that could not be given it is not made.
+rt::gc_node_ref_t gateWaiting(
+    rt::GraphTransaction &transaction, rt::gc_node_ref_t value, rt::gc_node_ref_t wait) {
+    auto &draft                  = transaction.edit();
+    const rt::gc_node_ref_t gate = draft.addGateNode(draft.header(value)->dataType);
+    draft.setNormInputs(gate, std::span<const rt::gc_node_ref_t>(&value, 1));
+    if (!draft.appendWait(gate, wait)) {
+        draft.eraseNode(gate);
+        return value;
+    }
+    return gate;
+}
+
 /// Makes `result` what the graph returns, keeping the effects the old exit waited for.
 void setResult(rt::GraphTransaction &transaction, gc_node_ref_t result) {
     auto &draft                   = transaction.edit();
@@ -417,9 +432,7 @@ void setResult(rt::GraphTransaction &transaction, gc_node_ref_t result) {
     const gc_node_ref_t oldOutput = draft.outputNode();
     gc_node_ref_t exit            = result;
     if (oldExit != kInvalidNodeRef && oldExit != oldOutput && oldExit != result) {
-        exit = draft.addGateNode(typeOf(transaction, result));
-        draft.setNormInputs(exit, std::span<const gc_node_ref_t>(&result, 1));
-        (void)draft.appendWait(exit, oldExit);
+        exit = gateWaiting(transaction, result, oldExit);
     }
     draft.setOutputNode(exit);
     draft.setExitNode(exit);
@@ -3239,9 +3252,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         const gc_node_ref_t oldResult = draft().region(region).result;
         gc_node_ref_t armResult       = result;
         if (oldResult != kInvalidNodeRef && oldResult != result) {
-            armResult = draft().addGateNode(typeOf(transaction_, result));
-            draft().setNormInputs(armResult, std::span<const gc_node_ref_t>(&result, 1));
-            (void)draft().appendWait(armResult, oldResult);
+            armResult = gateWaiting(transaction_, result, oldResult);
         }
         draft().setRegionResult(region, armResult);
         armResults.push_back(armResult);
@@ -5101,9 +5112,7 @@ LoopBodyPlan Engine::buildLoopBody(
     const gc_node_ref_t oldResult = draft.region(bodyRegion).result;
     gc_node_ref_t bodyResult      = fill;
     if (oldResult != kInvalidNodeRef && oldResult != fill) {
-        bodyResult = draft.addGateNode(typeOf(transaction, fill));
-        draft.setNormInputs(bodyResult, std::span<const gc_node_ref_t>(&fill, 1));
-        (void)draft.appendWait(bodyResult, oldResult);
+        bodyResult = gateWaiting(transaction, fill, oldResult);
     }
     draft.setRegionResult(bodyRegion, bodyResult);
     std::vector<gc_node_ref_t> with = copyOf(draft.withInputsOf(loop));
@@ -5253,10 +5262,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // gradient waits for it, so that the function's effects all happen, in their order.
     const gc_node_ref_t ran = draft.exitNode();
     if (ran != kInvalidNodeRef && ran != result && hasOrdering(*transaction, ran)) {
-        const gc_node_ref_t gate = draft.addGateNode(typeOf(*transaction, result));
-        draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&result, 1));
-        (void)draft.appendWait(gate, ran);
-        result = gate;
+        result = gateWaiting(*transaction, result, ran);
     }
     setResult(*transaction, result);
     pruneUnreachable(*transaction);

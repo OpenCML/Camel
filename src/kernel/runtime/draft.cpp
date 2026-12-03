@@ -1495,6 +1495,26 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
             continue;
         }
         setSyncInputs(user, {});
+        // A wait that a gate made on a statement is not that statement's successor: when the
+        // statement already has one, the user stands after the end of that chain, which is the one
+        // place a second statement can follow it.
+        for (gc_node_ref_t &pred : kept) {
+            for (size_t step = 0; step < 4096; ++step) {
+                gc_node_ref_t next = kInvalidNodeRef;
+                for (gc_node_ref_t follower : syncUsersOf(pred)) {
+                    const DraftNodeHeader *followerHeader = header(follower);
+                    if (follower != user && follower != id && alive(follower) &&
+                        followerHeader != nullptr && followerHeader->kind != GCNodeKind::Gate) {
+                        next = follower;
+                        break;
+                    }
+                }
+                if (next == kInvalidNodeRef) {
+                    break;
+                }
+                pred = next;
+            }
+        }
         if (kept.empty()) {
             continue;
         }
@@ -2207,11 +2227,18 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
         controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
         // The value a gate forwards is already read, so it ran before the gate: a wait on it says
         // nothing the data edge does not.
-        if (std::ranges::find(normInputsOf(user), pred) != normInputsOf(user).end()) {
+        // (A gate keeps at least one wait of its own: it is what makes it a gate.)
+        if (!syncInputsOf(user).empty() &&
+            std::ranges::find(normInputsOf(user), pred) != normInputsOf(user).end()) {
             return false;
         }
         appendInput(DraftEdgeKind::Sync, user, pred);
         return true;
+    }
+    // A GATE waits through sync edges only, and a sync edge stays inside one region: a wait from
+    // another region has no edge to be written as (an order edge on a gate is not a wait).
+    if (header(user)->kind == GCNodeKind::Gate) {
+        return false;
     }
     // A statement of a block that has no place in the chain yet and waits for the statement that
     // ends one takes the place: the wait is the chain link, which also keeps `pred` used.
