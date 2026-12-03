@@ -17,7 +17,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | pending | — | — | — | — | — | — |
-| RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
+| RQ1-R1 | prelim | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | pending | — | — | — | — | — | — |
 | RQ1-R4 | pending | — | — | — | — | — | — |
@@ -128,7 +128,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R1 Commit at 10^6 nodes
 
-- **Status:** void — --commit-check all asks only the graphs of the committed delta (1), not the program's (up to 211): a defect, fix ordered; re-read after it
+- **Status:** prelim — use the R1-a rows (tiered: the graphs the pass hands back), 0.29-0.37 ms from 10^2 to 10^6 nodes, tree 28d89986de on the build host; the R1-b (all) rows are void: they asked one graph, and the fixed full check refuses graphs whose type declares no effect. Re-read on the workstation in the readings round
 - **Claim:** "From 10^2 to 10^5 nodes, selective commit and full checking both take about 0.3 ms. At 10^6 nodes, they take `\mock{?}` and `\mock{?}`." s4: "A generated family of programs grows from 10^2 to 10^6 nodes (`\mock{family}`)."
 - **Reproduce:** `node benchmarks/cc/paper-data/e8-commit-cost.mjs --camel <bin> --sizes 100,1000,10000,100000,1000000 --reps 10`, once per `--commit-check tiered|all`.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` rows 1/2 at each size; meta names the family (generator + parameters).

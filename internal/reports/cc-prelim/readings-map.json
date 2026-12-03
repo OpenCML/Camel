@@ -76,11 +76,11 @@
     "note": "n=512/1024 and PyTorch at 20 threads under the mask still to come"
   },
   "RQ1-R1": {
-    "status": "void",
+    "status": "prelim",
     "files": [
       "runtime-cost.csv"
     ],
-    "note": "--commit-check all asks only the graphs of the committed delta (1), not the program's (up to 211): a defect, fix ordered; re-read after it"
+    "note": "use the R1-a rows (tiered: the graphs the pass hands back), 0.29-0.37 ms from 10^2 to 10^6 nodes, tree 28d89986de on the build host; the R1-b (all) rows are void: they asked one graph, and the fixed full check refuses graphs whose type declares no effect. Re-read on the workstation in the readings round"
   },
   "RQ1-R2": {
     "status": "pending",
