@@ -1,0 +1,15 @@
+/**
+ * The imported unit of the ownership probe: an exported function, a function only it calls, and a
+ * top-level value only it reads. A build of this file alone has to produce all three, and a build of a
+ * program that imports it has to keep all three attributed to this file.
+ */
+
+let factor: int = 3
+
+func twice(x: int) => int {
+    return x + x
+}
+
+export func scale(x: int) => int {
+    return twice(x) * factor
+}

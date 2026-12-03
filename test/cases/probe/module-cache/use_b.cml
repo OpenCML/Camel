@@ -1,0 +1,7 @@
+import { first_of } from gen
+
+let kept: int = first_of(1, 2)
+
+export func take_b() => int {
+    return kept
+}

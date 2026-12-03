@@ -4893,6 +4893,12 @@ a729a56094d40a1a ok test/cases/probe/module-cache-unit-root/single.cml
 4a96b5229ad8da84 ok test/cases/probe/module-cache-unit-root/use_fn_only.cml
 2062870f72e87f20 ok test/cases/probe/module-cache-unit-root/use_value_lib.cml
 64b0e9ac586a4667 ok test/cases/probe/module-cache-unit-root/value_lib.cml
+93f08fa3b4fc097c ok test/cases/probe/module-cache/gen.cml
+ccfb561ef72680d2 ok test/cases/probe/module-cache/lib.cml
+3986c387033a236f ok test/cases/probe/module-cache/main.cml
+093766c55a8a98a5 ok test/cases/probe/module-cache/main_generic.cml
+f87965614f747850 ok test/cases/probe/module-cache/use_a.cml
+98432ccefb2e9e7a ok test/cases/probe/module-cache/use_b.cml
 d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
