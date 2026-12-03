@@ -722,3 +722,6 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
   - 后续不归本车道：A/B 在决策者子代理的内核修复构建上跑（同三档同命令）；修复后若 `versions_final` 仍等于 max ⇒ 查"谁还引用着这些图"（根集合里每张存活图的引用来源计数），不钻 sweep；若回收而墙钟仍平方，再用 profile 分阶段计时找那 56 s。
   - **论文**：v1 vjp 版**不引**、**不拿 engine 版顶替库的链**，等归因；冻结前修不好就照实引能跑完的规模并写明规模行为。
   - 读数页已落枝 `lane/cc-eval-readings-autodiff-parity`：`internal/reports/cc-prelim/v1-gc-counts.csv` + `.meta.json`（`02d54dd94e`），meta 结论句按 `D-1202-419` 口径逐字写"every graph built per round is kept … about 56 s … not accounted for"。
+
+- 2026-12-03 07:25（协调者） **预约读数（`D-1202-451`）：两项泄漏修复落尖后量版本/程序表增长**。等两项修复（**内核引用表按存活节点推** + **转置成员缓存不再挂程序**）到 integration 后、在**那个尖**上量：探针 `benchmarks/cc/probes/v1_version_live.cml`（用 `597185f018` 的 `import { with_grad } from vjp` 改法）、`rounds=10^5`；两档 = 默认阈值 / `--gc graph_mb=1`；每档记 `graph_versions_max`/`graph_versions_final`/`graph_programs_max`/`graph_collections`/图空间峰值内存/进程工作集峰值/墙钟；meta 写二进制 sha256 与库路径。**性质：计数类，按初步读数随时量；同尖同二进制、两档之间不换二进制**。落地那批的 sha 由决策者另报。已派 `lane-editview-commit` 先备命令表与 meta 模板、核 `597185f018` 可取性，**未跑**。
+
