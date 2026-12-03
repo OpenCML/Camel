@@ -16,6 +16,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M7 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
 | RQ1-M8 | void | `perf-bounds.csv` | — | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
+| RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | pending | — | — | — | — | — | — |
@@ -103,6 +104,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** Fig. perf-dynamics (b) caption: "The ... PyTorch peer have no reading yet." (MLP from D3 to D1).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-e-size.csv`, column `pytorch`.
+
+### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
+
+- **Status:** pending — waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation
+- **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
+- **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
+- **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
 
 ### RQ1-R1 Commit at 10^6 nodes
 
