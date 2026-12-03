@@ -295,6 +295,7 @@ func merge_rounds::<F>(f: F) => F! when is_function::<F>() sync {
 
 /// Equal values written twice are one node, until none is left.
 /// @example (func (x: int) { x * 2 + x * 2 })->cse
+#macro
 export func cse::<F>(f: F) => F! when is_function::<F>() {
     return merge_rounds(f)
 }
@@ -371,6 +372,7 @@ func dead_values::<F>(f: F) => F! when is_function::<F>() {
 
 /// Values nobody reads are erased, until none is left: the value half of `std::cxx::dce`.
 /// @example (func (x: int) { x + 1 })->dce
+#macro
 export func dce::<F>(f: F) => F! when is_function::<F>() {
     return dead_values(f)
 }
@@ -484,6 +486,7 @@ func has_evaluated::<F>(f: F) => bool {
 /// A pure operation whose operands are all constants is the value they compute, until none is
 /// left. A function that holds no node to evaluate at all is answered without opening a draft.
 /// @example (func (x: int) { 1 + 2 + x })->fold
+#macro
 with </// Bytes of constants this pass may materialize in a graph: the same measure and the same
 /// default as `std::cxx::fold` (`constantBytesOf`), read through `constant_bytes`; a value
 /// above it is left as the computation that builds it, and 0 materializes none.
@@ -500,6 +503,7 @@ export func fold::<F>(f: F) => F! when is_function::<F>() {
 /// that need no numeric permission are used, as `safe_fp=true` does for `std::cxx::algebra`.
 /// @fails error value `RuleInvalid` when a rule does not compile
 /// @example (func (x: int) { x * 3 + x * 4 })->algebra
+#macro
 with <strict: bool = false>
 export func algebra::<F>(f: F) => F! when is_function::<F>() {
     return f->simplify<strict: strict>
@@ -512,6 +516,7 @@ export func algebra::<F>(f: F) => F! when is_function::<F>() {
 /// saturation found (`f->extract<nodes>` of `rules` chooses among them). With `strict` only the
 /// laws that need no permission are used, as `safe_fp=true` does for `std::opt`.
 /// @example (func (x: int) { x * 3 + x * 4 })->saturate
+#macro
 with <rounds: int = 6, strict: bool = false>
 export func saturate::<F>(f: F) => F! when is_function::<F>() {
     return f->saturate_rules<concat(algebra_laws, distribution), rounds: rounds, strict: strict>
@@ -697,6 +702,7 @@ func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync
 /// as this module can read them (see the four unaligned items above).
 /// @fails fault `InvalidArgument` when a selected call is one `inline_call` refuses
 /// @example (func (x: int) { x + 1 })->inline
+#macro
 with </// Nodes a run may copy: one pool for the whole run, each expansion paying for the nodes its copy
 /// carries (`copy_cost`) -- the way `std::cxx::inline` spends one `growthSpent` (its default 4096);
 /// 0 expands nothing at all.
@@ -742,6 +748,7 @@ func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: i
 /// C++ pass's own bound of 16. Each stage takes its parameter from here, which is the
 /// `->pass<parameter: value>` form.
 /// @example (func (x: int) { x * 3 + x * 4 })->optimize
+#macro
 with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16>
 export func optimize::<F>(f: F) => F! when is_function::<F>() {
     return optimize_from(f, 0, growth_budget, constant_budget, safe_fp, max_rounds)
