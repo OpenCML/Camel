@@ -151,9 +151,9 @@ def frozen_source_tree(commit: str, *paths: Path) -> str:
         relative = [path.resolve().relative_to(REPO_ROOT).as_posix() for path in paths]
     except ValueError as error:
         raise ValueError("quiet benchmark source must be inside the frozen checkout") from error
-    if not _git("ls-files", "--error-unmatch", "--", *relative):
+    if not _git("--literal-pathspecs", "ls-files", "--error-unmatch", "--", *relative):
         raise ValueError("quiet benchmark source must be tracked in the frozen checkout")
-    changes = _git("status", "--porcelain=v1", "--untracked-files=normal", "--", *relative)
+    changes = _git("--literal-pathspecs", "status", "--porcelain=v1", "--untracked-files=normal", "--", *relative)
     if changes is None:
         raise ValueError("cannot verify benchmark source in the frozen checkout")
     if changes:
@@ -165,9 +165,10 @@ def gpu_driver_blockers(before, after):
     def drivers(rows):
         if not isinstance(rows, list):
             return set()
-        return {(row["uuid"], row["driver_version"]) for row in rows
-                if row.get("uuid", "").startswith("GPU-") and
-                re.fullmatch(r"\d+(?:\.\d+)+", row.get("driver_version", ""))}
+        observed = {(row["uuid"], row["driver_version"]) for row in rows
+                    if row.get("uuid", "").startswith("GPU-") and
+                    re.fullmatch(r"\d+(?:\.\d+)+", row.get("driver_version", ""))}
+        return observed if len(observed) == len(rows) else set()
 
     first, last = drivers(before), drivers(after)
     blockers = []

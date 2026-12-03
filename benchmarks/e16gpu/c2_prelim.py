@@ -172,8 +172,8 @@ def driver_rows(snapshot):
     gpu = snapshot.get('gpu', {})
     if gpu.get('returncode') != 0:
         return []
-    return [dict(uuid=row[1], driver_version=row[3])
-            for row in csv.reader(gpu['output'].splitlines(), skipinitialspace=True) if len(row) >= 4]
+    return [dict(zip(('index', 'uuid', 'name', 'driver_version'), row))
+            for row in csv.reader(gpu['output'].splitlines(), skipinitialspace=True) if row]
 
 
 def readings(raw):
@@ -313,7 +313,8 @@ def main():
     try:
         raw = c2_cuda.main(argv, observe_process=lambda child, command: ProcessSample(
             child, command, memory, .05, about['runs']))
-        about['end'] = load()
+        if args.quiet_window_confirmed:
+            about['end'] = load()
         rows = list(readings(raw))
         with csv_path.open('x', newline='', encoding='utf8') as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
