@@ -328,27 +328,32 @@ NONFUNNEL_RUNS=0
 
 # The last FUNNEL_RESERVE tokens of the pool are the merge seat's: a run of another class does not take
 # them, so the seat finds a token waiting when it arrives instead of queueing behind a full pool. It is a
-# parameter (`CAMEL_TOKEN_FUNNEL_RESERVE`, 8 by default) because the number of tokens that must stay
-# free for the seat is a property of the machine, not of this script. At least one token is always left
-# to the other classes: a reserve that covers the whole pool would stop every lane, which is not a
+# third of the pool (`CAMEL_TOKEN_FUNNEL_RESERVE`, 8 on twenty-four), rounded down and at least one: one
+# fixed number is a number for one pool, and on a smaller pool it would clamp into "leave one token and no
+# more", which stops the other classes instead of making room for the seat. At least one token is always
+# left to the other classes: a reserve that covers the whole pool would stop every lane, which is not a
 # reserve but a stop.
-FUNNEL_RESERVE="${CAMEL_TOKEN_FUNNEL_RESERVE:-8}"
+reserve_default=$((POOL_SIZE / 3))
+[ "$reserve_default" -ge 1 ] || reserve_default=1
+FUNNEL_RESERVE="${CAMEL_TOKEN_FUNNEL_RESERVE:-$reserve_default}"
 case "$FUNNEL_RESERVE" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_FUNNEL_RESERVE is not a number of tokens: '$FUNNEL_RESERVE'" ;;
 esac
+# A named value is honoured as named -- zero is how the reserve is turned off, and a caller that says zero
+# means it; only the default is kept at one. No value may cover the whole pool.
 [ "$FUNNEL_RESERVE" -lt "$POOL_SIZE" ] || FUNNEL_RESERVE=$((POOL_SIZE - 1))
 [ "$FUNNEL_RESERVE" -ge 0 ] || FUNNEL_RESERVE=0
 
 # How many tokens one build run may hold: a third of the pool by default (`CAMEL_TOKEN_BUILD_MAX`, 8 on
-# twenty-four). A build is one lane's work, and one build that takes the whole pool leaves the next lane's
-# build queueing behind it for as long as the first one takes -- the width a build needs is not the width
-# the machine has. A pool no bigger than the limit is not capped at all: the limit is about sharing a big
-# pool, not about making a small one narrower.
-BUILD_MAX="${CAMEL_TOKEN_BUILD_MAX:-8}"
+# twenty-four), for the same reason -- the width a build needs is not the width the machine has, and one
+# fixed number would cap a big pool's builds at a small pool's share. A build is one lane's work, and one
+# build that takes the whole pool leaves the next lane's build queueing behind it for as long as the first
+# one takes. Rounded down and at least one; a pool no bigger than the limit is not capped at all.
+BUILD_MAX="${CAMEL_TOKEN_BUILD_MAX:-$((POOL_SIZE / 3))}"
 case "$BUILD_MAX" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_BUILD_MAX is not a number of tokens: '$BUILD_MAX'" ;;
 esac
-[ "$BUILD_MAX" -ge 1 ] || die "CAMEL_TOKEN_BUILD_MAX is zero: a build that may hold no token cannot start"
+[ "$BUILD_MAX" -ge 1 ] || BUILD_MAX=1
 [ "$BUILD_MAX" -le "$POOL_SIZE" ] || BUILD_MAX="$POOL_SIZE"
 
 AGE_S="${CAMEL_TOKEN_AGE_S:-300}"
@@ -1408,20 +1413,21 @@ self_test() {
     # Exported, not only set: the workers it starts are new shells, and they read the environment.
     LOAD_MAX=0
     export CAMEL_TOKEN_LOAD_MAX=0
-    # Nor does the seat's reserve: these checks run on pools of three, and a reserve of eight would clamp
-    # to "all but one" and leave every other check a one-token pool. The check about the reserve sets its
-    # own and puts this back.
+    # Nor does the seat's reserve: these checks run on pools of three, where the default reserve is one
+    # token, and a check about the queue is not a check about how a machine shares its pool. The check
+    # about the reserve sets its own, and the one about the defaults leaves them alone on purpose.
     FUNNEL_RESERVE=0
     export CAMEL_TOKEN_FUNNEL_RESERVE=0
-    # The share is pinned for the same reason: on a pool of three the default is now one token, and the
-    # check that watches a seat reach the share counts on the second token being the share.
-    FUNNEL_SHARE_ENV=2
-    export CAMEL_TOKEN_FUNNEL_SHARE=2
-    # And the build limit: at the size of the biggest pool used below it never binds, so no existing check
-    # is narrowed; the check about it sets its own.
-    BUILD_MAX=24
-    export CAMEL_TOKEN_BUILD_MAX=24
+    # The share is pinned one short of the pool the checks below use: a holder of two tokens is then at the
+    # share, which is the line those checks read. Written as the pool less one rather than as a number: a
+    # literal would go stale the day the pool size here changes, and fail a check about something else.
     POOL_SIZE=3
+    FUNNEL_SHARE_ENV=$((POOL_SIZE - 1))
+    export CAMEL_TOKEN_FUNNEL_SHARE="$FUNNEL_SHARE_ENV"
+    # No cap on a build here: the biggest pool used below is no bigger than this, so the limit never binds
+    # and no check that is not about the limit is narrowed by it.
+    BUILD_MAX=$POOL_SIZE
+    export CAMEL_TOKEN_BUILD_MAX="$BUILD_MAX"
     export CAMEL_TOKENS=3
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan
     # run (as a case is), CAMEL_TOKENS_COVERED=1 would make every take below take nothing and every
@@ -1784,9 +1790,10 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
-    # 18b. the funnel share: with funnel holders at the share (two of three tokens here, two thirds
-    # rounded down), a funnel waiter orders as build and no longer jumps a build waiter that arrived
-    # before it; the test waiter that arrived first still comes last. `show` states the count.
+    # 18b. the funnel share: with funnel holders at or above the share (two of three tokens here, and the
+    # share is the pool's own half -- one token on three), a funnel waiter orders as build and no longer
+    # jumps a build waiter that arrived before it; the test waiter that arrived first still comes last.
+    # `show` states the count, and the count it is asked for is the one this pool's size gives.
     st_pool 3
     log=$(mktemp); : > "$log"
     ( set_class funnel; take 2 > /dev/null; exec sleep 60 ) &
@@ -1811,7 +1818,7 @@ self_test() {
     kill -9 "$holder" 2> /dev/null
     wait "$holder" 2> /dev/null
     order=$(st_order "$log")
-    case "$out" in *'funnel holders: 2 of share 2'*'class=funnel effective=build'*) shown=1 ;; *) shown=0 ;; esac
+    case "$out" in *"funnel holders: 2 of share $FUNNEL_SHARE_ENV"*'class=funnel effective=build'*) shown=1 ;; *) shown=0 ;; esac
     if [ "$order" = 'B F T ' ] && [ "$shown" = 1 ]; then
         echo 'ok    with funnel holders at the share a funnel waiter orders as build, and show says so'
     else
@@ -2211,16 +2218,22 @@ self_test() {
         sleep 0.1; i=$((i + 1))
     done
     b1width=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$b1f" 2> /dev/null)
-    CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- true > "$b2f" 2>&1
-    b2width=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$b2f" 2> /dev/null)
+    # The reading take comes before the second build, so what it finds is fixed: the first build holds
+    # two of five, three are free, and a take that is not a build asks for three and gets three. (With the
+    # second build in front of it the count would be a race against that build's own exit.)
     CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 3 -- true > "$tf" 2>&1
     twidth=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$tf" 2> /dev/null)
+    # Now the second build, while the first still holds its two: it must still find tokens, and its own
+    # limit caps it at two.
+    CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- true > "$b2f" 2>&1
+    b2width=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$b2f" 2> /dev/null)
     : > "$stopb/b1"
     wait "$b1pid" 2> /dev/null || true
     rm -rf "$stopb" "$b1f" "$b2f" "$tf"
     TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
     POOL_SIZE=3; export CAMEL_TOKENS=3
-    BUILD_MAX=24; export CAMEL_TOKEN_BUILD_MAX=24
+    FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE=0
+    BUILD_MAX=$POOL_SIZE; export CAMEL_TOKEN_BUILD_MAX="$BUILD_MAX"
     st_pool 3
     if [ "$b1width" = 2 ] && [ "$b2width" = 2 ]; then
         echo "ok    a build takes at most two of five with a limit of two, and the next build still takes two"
@@ -2235,6 +2248,40 @@ self_test() {
     fi
     checks=$((checks + 1))
     st_pool 5
+
+    # 29. the three numbers follow the pool instead of being written here: on a pool of six the defaults
+    # are a third for the build limit (two), a third for the reserve (two) and half for the seat's share
+    # (three), so a run of another class takes four of six and one build takes two. Nothing is pinned in
+    # this check -- it is the one that says the defaults scale, which is what keeps a small pool from being
+    # clamped into "one token for everybody else".
+    saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
+    TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    POOL_SIZE=6; export CAMEL_TOKENS=6
+    unset CAMEL_TOKEN_FUNNEL_RESERVE CAMEL_TOKEN_BUILD_MAX CAMEL_TOKEN_FUNNEL_SHARE
+    # Also in this process: `count_funnel_held` reads the value resolved at startup, so unsetting the
+    # environment name alone would leave `show` reporting the pinned share of the pool of three.
+    FUNNEL_SHARE_ENV=''
+    st_pool 6
+    scalef=$(mktemp); buildf=$(mktemp); showf=$(mktemp)
+    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 6 -- true > "$scalef" 2>&1
+    scalew=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$scalef" 2> /dev/null)
+    CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 6 -- true > "$buildf" 2>&1
+    buildw=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$buildf" 2> /dev/null)
+    show > "$showf" 2>&1
+    sharew=$(sed -n 's/.*of share \([0-9][0-9]*\).*/\1/p' "$showf" 2> /dev/null | head -1)
+    rm -f "$scalef" "$buildf" "$showf"
+    TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
+    POOL_SIZE=3; export CAMEL_TOKENS=3
+    FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE=0
+    FUNNEL_SHARE_ENV=$((POOL_SIZE - 1)); export CAMEL_TOKEN_FUNNEL_SHARE="$FUNNEL_SHARE_ENV"
+    BUILD_MAX=$POOL_SIZE; export CAMEL_TOKEN_BUILD_MAX="$BUILD_MAX"
+    st_pool 3
+    if [ "$scalew" = 4 ] && [ "$buildw" = 2 ] && [ "$sharew" = 3 ]; then
+        echo "ok    on a pool of six the defaults follow it: a run takes four, a build two, the seat's share is three"
+    else
+        echo "FAIL  the defaults on a pool of six: a run took '$scalew' (needs 4), a build '$buildw' (needs 2), share '$sharew' (needs 3)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
 
     rm -rf "$root"
     if [ "$bad" -eq 0 ]; then echo "selftest: $checks checks, 0 failed"; return 0; fi
