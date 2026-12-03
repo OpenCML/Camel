@@ -893,7 +893,7 @@ const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken', '
 // case, ends the running ones and prints what it did not run. The cap is the runner's own so that it
 // holds with no wrapper around it. `CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST` shortens it for the
 // runner's self-test and is not a user option.
-export const TEST_CAP_MINUTES = 45
+export const TEST_CAP_MINUTES = 30
 export function testCapMs(env = process.env) {
     const override = Number(env.CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST)
     return Number.isFinite(override) && override > 0 ? override : TEST_CAP_MINUTES * 60_000
