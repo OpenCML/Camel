@@ -997,17 +997,20 @@ acquire() {
         else
             parked=0
         fi
-        if [ "$parked" = 1 ]; then
-            release_held
-            behind=''
-        elif find_pred "$TK_KEY" "$MY_TICKET"; then
+        # A token that is free is taken before the queue order is read: order decides which waiter gets
+        # the next token, it does not hold a token nobody is using. Read the other way round -- order
+        # first -- a queued ticket parks every taker behind it while the pool shows open seats, which is
+        # the shape a busy host shows when the queue is long and the seats are not.
+        grab "$want"
+        if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
+            break
+        fi
+        if find_pred "$TK_KEY" "$MY_TICKET"; then
             release_held
             behind="$PRED"
+        elif yield_to_funnel; then
+            parked=1
         else
-            grab "$want"
-            if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
-                break
-            fi
             behind=''
         fi
         now_ms; tms=$((NOW_MS - t0))
