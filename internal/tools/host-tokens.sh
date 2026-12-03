@@ -143,9 +143,9 @@
 # with the seats by arrival and the seats' priority would be gone exactly when the pool is overloaded.
 #
 # A funnel ticket has that priority only while the tokens held by funnel-class holders are below a share
-# of the pool, `CAMEL_TOKEN_FUNNEL_SHARE` (default two thirds of the pool, rounded down, and at least one). At or above the
-# share a funnel ticket orders as `build`, so two seats that each ask for sixteen of twenty-four cannot
-# keep every other class out. The class of a holder is the last field of its record beside the token
+# of the pool, `CAMEL_TOKEN_FUNNEL_SHARE` (default half the pool, rounded down, and at least one). At or
+# above the share a funnel ticket orders as `build`, so two seats that each ask for twelve of twenty-four
+# cannot keep every other class out. The class of a holder is the last field of its record beside the token
 # ("$TOKEN_DIR/token-NN.holder"); the count reads the records of the tokens the kernel says are locked,
 # and runs only when a funnel ticket is ordered against other tickets (never on the fast path of a free
 # token for a taker that is not funnel). `show` prints the count against the share. `run`,
@@ -472,9 +472,11 @@ report_take() {
 # to another can be counted under the previous holder's class for that moment.
 count_funnel_held() {
     local locks='' ino j=0 cls n=0 rest
-    # Two thirds rounded down is zero on a pool of one, which would take the priority away before a
-    # seat holds anything; the default is never below one token.
-    local share_default=$((POOL_SIZE * 2 / 3))
+    # Half the pool, not two thirds: a merge reading of 38 to 54 plans runs well on twelve tokens in
+    # parallel, and the other twelve are what the `build` class needs to keep the machine busy while the
+    # seat runs. A pool of one would round to zero and take the priority away before a seat holds
+    # anything, so the default is never below one token.
+    local share_default=$((POOL_SIZE / 2))
     [ "$share_default" -ge 1 ] || share_default=1
     FUNNEL_SHARE="${FUNNEL_SHARE_ENV:-$share_default}"
     FUNNEL_HELD=0
@@ -1390,6 +1392,10 @@ self_test() {
     # own and puts this back.
     FUNNEL_RESERVE=0
     export CAMEL_TOKEN_FUNNEL_RESERVE=0
+    # The share is pinned for the same reason: on a pool of three the default is now one token, and the
+    # check that watches a seat reach the share counts on the second token being the share.
+    FUNNEL_SHARE_ENV=2
+    export CAMEL_TOKEN_FUNNEL_SHARE=2
     POOL_SIZE=3
     export CAMEL_TOKENS=3
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan
