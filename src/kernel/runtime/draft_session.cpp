@@ -2159,10 +2159,10 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // decoded from does not have. The regions it answers for are those nodes' regions and every
     // region around them (`commitViolation`), because an owner node stands for what is under it and
     // a splice deep inside a branch changes what the branch carries outside.
-    // `--commit-check all`: every graph the committed program holds answers every question, the
-    // ones this commit did not encode too (and without the tier of the edit record). The graph a
-    // commit left as it was is read as a graph made whole (`owned`): it has nothing to be
-    // compared against and no draft that says what was edited in it.
+    // `--commit-check all`: every graph of the program this commit produces answers every
+    // question, the ones this commit did not encode too (and without the tier of the edit record).
+    // The graph a commit left as it was is read as a graph made whole (`owned`): it has nothing to
+    // be compared against and no draft that says what was edited in it.
     const bool checkAll = context_->commitChecksAll();
     std::vector<std::pair<GCGraph *, const GCGraph *>> asked(fresh.begin(), fresh.end());
     // A commit that edits nothing still publishes a function, and a block that states a type
@@ -2183,12 +2183,41 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
+    // The program version this commit produces: the one it was made on top of, with the versions it
+    // publishes bound over it. `committed` holds the graphs this commit re-encoded and what the
+    // commit's closure reached beside them, which for a session over one function of a wide program
+    // is little more than the graph it rewrites; the option below is about the whole program, so
+    // the table it is asked of is this one. It is assembled the way a commit that lost the race
+    // assembles its own (`*rebased = *now` with the versions of this commit bound over it, below),
+    // and only when the closure is smaller than the program -- otherwise `committed` holds the
+    // whole of it already and the commit is asked there, as it always was.
+    //
+    // The counts line below names the same program for either reading of the option (the count is a
+    // reading of the program; the option only changes how many graphs of it are asked), so a run
+    // that asks for the line assembles it too.
+    bool wholeWanted = checkAll;
+    if constexpr (camel::profile::kProfile) {
+        wholeWanted = wholeWanted || camel::profile::commitCheckCounts();
+    }
+    const Program *checked = committed;
+    ProgramHold whole;
+    if (wholeWanted && committed->graphs().size() < base->graphs().size()) {
+        whole  = ProgramHold(*context_, context_->reserveProgram());
+        *whole = *base;
+        for (const auto &[graph, copy] : fresh) {
+            whole->bind(graph->id(), copy);
+        }
+        if (const GCGraph *root = committed->root(); root != nullptr) {
+            whole->setRoot(whole->graph(root->id()));
+        }
+        checked = whole.get();
+    }
     if (checkAll) {
         std::unordered_set<const GCGraph *> encoded;
         for (const auto &entry : fresh) {
             encoded.insert(entry.second);
         }
-        for (const GCGraph *held : committed->graphs()) {
+        for (const GCGraph *held : checked->graphs()) {
             if (!encoded.contains(held)) {
                 asked.emplace_back(nullptr, held);
             }
@@ -2207,7 +2236,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
     //
     // The numbers answer the question the paper's table cannot, with no timing in them:
     //   tier       the option's reading for this commit;
-    //   committed  graphs the published program holds (`Program::graphs`, every graph by id);
+    //   committed  graphs the program this commit produces holds (`Program::graphs`, every graph by
+    //              id, with the versions this commit publishes bound over the program it started
+    //              from: `checked`, which is `committed` unless the commit's closure is narrower);
     //   before     graphs the program this session started from held (the same count, before the
     //              commit: a commit that publishes one graph out of a wide program shows up here);
     //   encoded    graphs this commit re-encoded (`fresh`);
@@ -2220,7 +2251,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 "[commit-check-count] tier=%s committed_graphs=%zu before_graphs=%zu encoded=%zu "
                 "asked=%zu\n",
                 checkAll ? "all" : "tiered",
-                committed->graphs().size(),
+                checked->graphs().size(),
                 before != nullptr ? before->graphs().size() : 0,
                 fresh.size(),
                 asked.size());
@@ -2313,12 +2344,15 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 derivedNodes = derivationNodesOf(copy->id());
             }
         }
-        // `graph` is the version this session started from, and `program_` is the program that holds
-        // it: the reading of what the commit started from is taken there and not in `*committed`
-        // (`resources.h`, `beforeProgram`), because this commit is publishing new declarations for
-        // the callees it rewrote.
+        // `graph` is the version this session started from, and `program_` is the program that
+        // holds it: the reading of what the commit started from is taken there and not in the
+        // program the commit produces (`resources.h`, `beforeProgram`), because this commit is
+        // publishing new declarations for the callees it rewrote. Under `--commit-check all` a
+        // callee is resolved in the program this commit produces (a graph the commit left as it was
+        // may call a version it publishes); the tiered reading resolves it in `committed`, as it
+        // always has.
         if (const auto violation = commitViolation(
-                *committed,
+                checkAll ? *checked : *committed,
                 *copy,
                 made,
                 changed,
