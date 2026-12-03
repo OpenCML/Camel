@@ -2110,12 +2110,19 @@ void resolvePlaceForks(GraphDraft &draft) {
             continue;
         }
         if (waitsOn(statements.front(), gate)) {
-            // The statement that follows reads what the gate hands on, so the place cannot move
-            // behind it: its own place is dropped. A gate that follows is a join that waits for
-            // other statements too, and it keeps every wait it has.
+            // The one that follows reads what the gate hands on, so it stands after the gate: the
+            // gate keeps the place it holds and it follows the gate, which keeps it in the chain
+            // without writing a place that waits on itself. A gate that follows is a join and keeps
+            // the other statements it waits for.
             const DraftNodeHeader *followerHeader = draft.header(statements.front());
-            if (followerHeader != nullptr && followerHeader->kind != GCNodeKind::Gate) {
-                draft.setSyncInputs(statements.front(), {});
+            if (followerHeader != nullptr && followerHeader->kind == GCNodeKind::Gate) {
+                if (std::ranges::find(draft.syncInputsOf(statements.front()), gate) ==
+                    draft.syncInputsOf(statements.front()).end()) {
+                    draft.appendInput(DraftEdgeKind::Sync, statements.front(), gate);
+                }
+            } else {
+                const gc_node_ref_t after[1] = {gate};
+                draft.setSyncInputs(statements.front(), after);
             }
             continue;
         }
