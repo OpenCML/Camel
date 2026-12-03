@@ -1,0 +1,79 @@
+// The quantization error of the trained network's two weight layers and of the network's output,
+// measured with the `int8` ruleset's own rule and with nothing else.
+//
+// The weights are the trained float32 parameters read back as float64 (the dtype the rule is
+// declared on) at run time, so the rule is offered the real trained weights and not a literal. Two
+// numbers are printed per layer -- the scale `s = max(|w|) / 127` the rule uses, and the largest
+// `|q - w|` over the layer's elements against `s / 2`, the bound the rule's definition allows -- and
+// the output is compared against the same network evaluated without the rule on the same inputs.
+//
+// The count of rewrites is printed beside the layers: a quantization that reports an error of zero
+// because the rule never fired is not a quantization, so the count is what makes the error readable.
+//
+//     camel measure_loaded_float.cml std::opt std::fvm
+//
+// with `CAMEL_RQ_OUT` naming the directory the training wrote (`<out>/params/w1_f64.npy` and
+// `<out>/params/w2_f64.npy` are the float64 copies of the trained weights).
+
+import { run } from rewrite
+import { matmul_int8 } from rulesets.int8
+import rulesets.int8
+import { get_env } from env
+import { abs, load_npy, matmul, max, minimum, where } from tensor
+
+#[change_precision]
+func model(x: float[4, 16], w1: float[16, 32], w2: float[32, 4]) => float[4, 4] {
+    return matmul(matmul(x, w1), w2)
+}
+
+/// The rule's own arithmetic applied to a weight: `s = max(|w|) / 127`, the code is `round(w / s)`
+/// clamped to `[-127, 127]`, and the value the product would see is the code scaled back by `s`.
+func quantized1(w: float[16, 32]) => float[16, 32] {
+    let s = max(abs(w)) / 127.0
+    return where(w >= 0.0, 1.0, -1.0) * minimum(float(int(abs(w) / s + 0.5)), 127.0) * s
+}
+
+func quantized2(w: float[32, 4]) => float[32, 4] {
+    let s = max(abs(w)) / 127.0
+    return where(w >= 0.0, 1.0, -1.0) * minimum(float(int(abs(w) / s + 0.5)), 127.0) * s
+}
+
+func layer1(label: string, w: float[16, 32]) sync {
+    let s = max(abs(w)) / 127.0
+    let e = max(abs(quantized1(w) - w))
+    println(`layer ${label} elements=${16 * 32} s=${s} half_step=${s / 2.0} max_abs_error=${e} ratio_to_half_step=${e / (s / 2.0)}`)
+}
+
+func layer2(label: string, w: float[32, 4]) sync {
+    let s = max(abs(w)) / 127.0
+    let e = max(abs(quantized2(w) - w))
+    println(`layer ${label} elements=${32 * 4} s=${s} half_step=${s / 2.0} max_abs_error=${e} ratio_to_half_step=${e / (s / 2.0)}`)
+}
+
+func main() sync {
+    let out = get_env('CAMEL_RQ_OUT') ?? '.'
+    let w1 = load_npy::<float>(out + '/params/w1_f64.npy') as float[16, 32]
+    let w2 = load_npy::<float>(out + '/params/w2_f64.npy') as float[32, 4]
+    // Four rows of the standardized features, so the output comparison is on the trained network's
+    // own inputs rather than on numbers chosen to make the difference look good.
+    let xs = load_npy::<float>(out + '/x_std_f64.npy') as float[256, 16]
+    let probe: float[4, 16] = [[xs[0, 0], xs[0, 1], xs[0, 2], xs[0, 3], xs[0, 4], xs[0, 5], xs[0, 6], xs[0, 7], xs[0, 8], xs[0, 9], xs[0, 10], xs[0, 11], xs[0, 12], xs[0, 13], xs[0, 14], xs[0, 15]],
+                               [xs[1, 0], xs[1, 1], xs[1, 2], xs[1, 3], xs[1, 4], xs[1, 5], xs[1, 6], xs[1, 7], xs[1, 8], xs[1, 9], xs[1, 10], xs[1, 11], xs[1, 12], xs[1, 13], xs[1, 14], xs[1, 15]],
+                               [xs[2, 0], xs[2, 1], xs[2, 2], xs[2, 3], xs[2, 4], xs[2, 5], xs[2, 6], xs[2, 7], xs[2, 8], xs[2, 9], xs[2, 10], xs[2, 11], xs[2, 12], xs[2, 13], xs[2, 14], xs[2, 15]],
+                               [xs[3, 0], xs[3, 1], xs[3, 2], xs[3, 3], xs[3, 4], xs[3, 5], xs[3, 6], xs[3, 7], xs[3, 8], xs[3, 9], xs[3, 10], xs[3, 11], xs[3, 12], xs[3, 13], xs[3, 14], xs[3, 15]]]
+    layer1('w1', w1)
+    layer2('w2', w2)
+    let reference = model(probe, w1, w2)
+    let quantized = match (func (x: float[4, 16]) => float[4, 4] { model(x, w1, w2) })->run<[matmul_int8]> {
+        case error e => sync {
+            println(`run<[matmul_int8]> error kind=${e.kind}: ${e.message}`)
+            return reference
+        }
+        case r => sync {
+            println(`output rewrites=${r.rewrites}`)
+            return r.result(probe)
+        }
+    }
+    let d = abs(quantized - reference)
+    println(`output max_abs_error=${max(d)} max_rel_error=${max(d) / max(abs(reference))}`)
+}
