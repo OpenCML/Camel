@@ -129,7 +129,7 @@ struct OptimizeRewriteConfig;
  * That second caller exists because what the fold decides can be the difference between a graph a
  * consumer accepts and one it refuses: `tiles::compile` cuts a `#gpu` scope into segments, a
  * `shape` operator left inside one is an operator no device program exists for
- * (`modules/tiles/src/graph_regions.cpp#operations`), and the constant folded here is a value the
+ * (`src/stdlib/tiles/src/graph_regions.cpp#gpuRefusal`), and the constant folded here is a value the
  * segment reads. It runs there before the cut, once per program: folding a segment for itself
  * would fold again for every segment, and each repetition is an operator call and an allocation,
  * which `fusion_group.profile.none` would read as a worse step.
