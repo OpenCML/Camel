@@ -26,7 +26,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
-| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | DIRTY | workstation | 99bfc0c2cd9a | readings-1204/rq2-3-consistency.meta.json: dirty tree |
+| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
 | RQ2-6 | pending | — | — | — | — | — | — |
@@ -42,7 +42,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
+| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
@@ -385,5 +385,3 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ## Problems
 
 - RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
-- RQ2-3: readings-1204/rq2-3-consistency.meta.json: dirty tree
-- RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
