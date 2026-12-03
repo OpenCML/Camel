@@ -113,7 +113,8 @@ for (const e of entries) {
         if (m.status === 'final' || m.status === 'prelim') {
             if (!p.tree) problems.push(`${meta.name}: names no tree`)
             if (p.clean === 'DIRTY') problems.push(`${meta.name}: dirty tree`)
-            if (p.machine === 'HOST' && /timing|time|ms|ns/i.test(e.claim + e.title)) problems.push(`${meta.name}: timed on the build host`)
+            // Whole words only: "programs" or "transforms" must not read as a time in milliseconds.
+            if (p.machine === 'HOST' && /\b(timing|times?|timed|ms|ns|seconds?|faster|slower)\b/i.test(e.claim + e.title)) problems.push(`${meta.name}: timed on the build host`)
         }
     }
     const first = provs[0] ?? { tree: '', clean: '', machine: '', binary: '' }
