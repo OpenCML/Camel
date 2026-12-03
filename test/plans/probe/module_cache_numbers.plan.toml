@@ -10,6 +10,19 @@ tags = ["probe", "module-cache", "numbering"]
 # units in the two orders, so the digests are comparable case by case: a unit's digest that moves
 # between them says the unit's own numbering depends on the order, and one that stays says only the
 # base moved -- which is the whole difference a load has to relocate.
+#
+# The reading the two orders printed (each digest is taken relative to its block's base, so the two
+# swapped units carry the empty digest wherever they land while the modules keep theirs):
+#   graphs 61 owned 61 nested 0 segments 5
+#   types   graphs 45 base 15 span 45 contiguous 1 rel 90b424d3eb928a71
+#   prelude graphs 13 base  2 span 13 contiguous 1 rel 0256277f60a9cfb8
+#   order_a graphs  1 base 60 span  1 contiguous 1 rel 0000000000000000
+#   order_b graphs  1 base 61 span  1 contiguous 1 rel 0000000000000000
+#   main_ab graphs  1 base 62 span  1 contiguous 1 rel 0000000000000000
+# In the other order the two swapped units exchange those bases (`order_b` at 60, `order_a` at 61)
+# and the entry is `main_ba` at 62: the modules' blocks and digests are the same, and only where the
+# swapped ones start has moved. What both orders answer alike is asserted in each case below; a
+# base itself is the order, not a promise.
 
 [[tests]]
 name = "order_ab.numbers"
@@ -59,7 +72,25 @@ assert(names.length === numbers.segments, 'the counts name ' + numbers.segments 
 for (const name of names) {
     assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
 }
-assert(false, 'READING ' + JSON.stringify(numbers))
+// The blocks the units take are a partition of the ids the program's graphs got: every unit's
+// block is contiguous (its ids are one after another, `span` of them, one per graph), and no two
+// units claim the same id. A build per unit moves a block to a new base; it does not change what
+// the block is made of, so these are what both orders have to answer alike.
+let sumOfGraphs = 0
+for (const name of names) {
+    const unit = numbers.units[name]
+    assert(unit.contiguous === 1, name + ' owns ' + unit.graphs + ' graph(s) in ' + unit.span + ' id(s) and they are not contiguous: a block a load relocates has to be')
+    assert(unit.span === unit.graphs, name + ' owns ' + unit.graphs + ' graph(s) spanning ' + unit.span + ' id(s): a block holds one id per graph')
+    assert(unit.span === 1 ? unit.rel === '0000000000000000' : unit.rel !== '0000000000000000', name + ' has rel ' + unit.rel + ' for ' + unit.span + ' graph(s): a block of one is its own base, and a block of many is not')
+    sumOfGraphs += unit.graphs
+}
+assert(sumOfGraphs === numbers.owned, 'the blocks account for ' + sumOfGraphs + ' graph(s) and the program owns ' + numbers.owned)
+const blocks = names.map((name) => ({ name, base: numbers.units[name].base, span: numbers.units[name].span })).sort((left, right) => left.base - right.base)
+for (let at = 1; at < blocks.length; at++) {
+    const previous = blocks[at - 1]
+    const current = blocks[at]
+    assert(current.base >= previous.base + previous.span, current.name + ' starts at ' + current.base + ', inside ' + previous.name + "'s block " + previous.base + '..' + (previous.base + previous.span - 1))
+}
 '''
 
 [[tests]]
@@ -110,5 +141,23 @@ assert(names.length === numbers.segments, 'the counts name ' + numbers.segments 
 for (const name of names) {
     assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
 }
-assert(false, 'READING ' + JSON.stringify(numbers))
+// The blocks the units take are a partition of the ids the program's graphs got: every unit's
+// block is contiguous (its ids are one after another, `span` of them, one per graph), and no two
+// units claim the same id. A build per unit moves a block to a new base; it does not change what
+// the block is made of, so these are what both orders have to answer alike.
+let sumOfGraphs = 0
+for (const name of names) {
+    const unit = numbers.units[name]
+    assert(unit.contiguous === 1, name + ' owns ' + unit.graphs + ' graph(s) in ' + unit.span + ' id(s) and they are not contiguous: a block a load relocates has to be')
+    assert(unit.span === unit.graphs, name + ' owns ' + unit.graphs + ' graph(s) spanning ' + unit.span + ' id(s): a block holds one id per graph')
+    assert(unit.span === 1 ? unit.rel === '0000000000000000' : unit.rel !== '0000000000000000', name + ' has rel ' + unit.rel + ' for ' + unit.span + ' graph(s): a block of one is its own base, and a block of many is not')
+    sumOfGraphs += unit.graphs
+}
+assert(sumOfGraphs === numbers.owned, 'the blocks account for ' + sumOfGraphs + ' graph(s) and the program owns ' + numbers.owned)
+const blocks = names.map((name) => ({ name, base: numbers.units[name].base, span: numbers.units[name].span })).sort((left, right) => left.base - right.base)
+for (let at = 1; at < blocks.length; at++) {
+    const previous = blocks[at - 1]
+    const current = blocks[at]
+    assert(current.base >= previous.base + previous.span, current.name + ' starts at ' + current.base + ', inside ' + previous.name + "'s block " + previous.base + '..' + (previous.base + previous.span - 1))
+}
 '''
