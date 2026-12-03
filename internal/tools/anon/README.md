@@ -38,19 +38,30 @@ leaving the tree.
 
 ## The replacement table
 
-The names: `Camel→Lang`, `camel→lang`, `CAMEL→LANG`, `CAMEL_→LANG_`, `OpenCML→Orgle`,
-`opencml→orgle`, `opencmlrc→langrc` (so `.opencmlrc` becomes `.langrc` and
-`loadOpenCmlRc` becomes `loadLangRc`), `.cml→.lang`, `workstation→reference machine`.
-Directory and file **names** are renamed from the same table (`camel-lanes` →
-`lang-lanes`, `camel_ast.cpp` → `lang_ast.cpp`, `opencmlrc.cpp` → `langrc.cpp`),
-deepest first.
+The names follow the filter the package already ships (`scrub.pl`), so the copy and the
+filter agree: `Camel→Lang`, `camel→lang`, `CAMEL→LANG`, `CAMEL_→LANG_`, and the
+organisation is the project's own name (`OpenCML→Lang`, `opencml→lang`) rather than a
+second name. `CML→LANG_SRC`, `cml_→lang_src_`, `cml→lang_src` keep the source-tree
+shorthand out of the tree. `opencmlrc→langrc` (so `.opencmlrc` becomes `.langrc` and
+`loadOpenCmlRc` becomes `loadLangRc`), `.cml→.lang`, `workstation→reference machine`,
+`build host`/`build machine`→`reference machine`. Directory and file **names** are
+renamed from the same table, deepest first, and the table carries the config-file name
+first: the first build of this tree asked for `langrc.cpp` while the file on disk was
+still `orglerc.cpp`, and CMake said so.
 
 The machine: the user name, the author, the checkout paths, the tailnet host, the
-repository and package URLs, the container name and the archive directory. Absolute
-paths are rewritten for **every** drive letter and every directory -- the rule that
-only knew `[a-z]:\` left `the temporary directory` and `G:\` in the tree -- and conversation links join
-repository links on the list, because the session is the author's too. The project's own
-item numbers become one placeholder.
+repository and package URLs, the container, the branch word, the archive directory.
+Absolute paths are rewritten for **every** drive letter and every directory -- the rule
+that only knew `[a-z]:\` left `the temporary directory` and `G:\` in the tree -- and conversation links
+join repository links on the list, because the session is the author's too. The
+project's own item numbers become one placeholder.
+
+The process words, as `scrub.pl` spells them: the person becomes the reader in comments
+(and an identifier keeps its name), `CLASSIFIER-RULES.md` becomes the rules document, the
+roles become the maintainer, and the label families are replaced by rule -- `E8-*` to
+`COMMIT-*`, `E8P-` to `COMMIT-PROGRAM-`, the rest of the `E` series to `LABEL-*`, `H365`
+to `TASK-365`, the reading labels to `READING-*` (`READING-2-1` for the first of them),
+`FAULT`/`SUP`/`TILES` to one code each.
 
 Copyright and `SPDX-FileCopyrightText` lines keep the licence identifier and take
 `Lang contributors` as the holder.
@@ -59,19 +70,40 @@ Every commit id that survived in the text is replaced by the null id. A short id
 treated as a commit id only when `git rev-list` can resolve it, so ordinary hex
 constants in the sources are left alone.
 
+**Third-party links stay, and are written down.** The paper keeps the repositories it
+cites so a reader can check the artefact, and its own check greps every `github.com/`
+link. The generator therefore writes `<tree>.anon-known-hits.json` with the file, line
+and column of every `github.com/` link that is not the project's own rewritten name, and
+the check reads it back: a hit still fails the check, but every one of them has an owner
+and a reason beside the tree.
+
 ## What is not text but still arrives as text
 
 **Glyphs.** Outside CJK, and outside `test/` (a fixture that contains a non-ASCII
 character is testing that character), typography is folded to ASCII: dashes, quotes,
 arrows, box drawing, superscripts and subscripts, Greek letters, operator notation,
-currency, emoji. A glyph with no spelling this table knows is left where it is and
-counted, so the run says how many there are instead of a check passing over a tree that
-still has them.
+currency, emoji, and CJK punctuation. A glyph with no spelling this table knows is left
+where it is and counted, so the run says how many there are instead of a check passing
+over a tree that still has them.
 
 **Chinese.** In a code comment it is replaced where it stands, so the line keeps its
 place. Outside a comment -- a string literal, a message a test compares -- it is
 reported in `<tree>.chinese.txt` and never rewritten: that would change what the
-program does. Chinese documents are listed by the check and decided entry by entry.
+program does.
+
+Whether a line is a comment is read once per file, into an index per line, because two
+builds were refused by the compiler for deciding it line by line: a `;` inside a
+diagnostic message became a comment start (`semantic.cpp` stopped matching
+`registry.tsv`), and a line beginning with `*` -- a dereference in C++ -- was taken for a
+block-comment continuation, so `*owner << list;` became `*reader << list;` while its
+parameter kept its name. A character inside a string is not a comment, `/*` opens a block
+comment that stays open until `*/`, and neither a leading `*` nor a leading `;` marks a
+comment.
+
+**Where the non-ASCII bytes are.** `<tree>.anon-nonascii.json` splits them: the project's
+own documents (not shipped with the package) from strings and data in the sources (a
+message the program prints, reported and not rewritten). The paper's check fails on any
+non-ASCII byte, so this list is what a reader has to weigh, file by file.
 
 **The build.** The generated `CMakeLists.txt` gains prefix maps after `project()`, so the
 compiler writes `.` in place of the source directory in `__FILE__` and `build` in place
@@ -80,8 +112,9 @@ The binary is never rewritten afterwards.
 
 ## Compliance, every time
 
-`check.mjs` prints five blocks and exits non-zero unless the first three are zero (and
-the fifth, when it is asked for):
+`check.mjs` prints its blocks and exits non-zero unless the banned words, the third-party
+link accounting, the secrets and the commit ids are clean (and the binary block, when it
+is asked for):
 
 1. **banned words** -- the generator's own table, imported from `anon.mjs`: the
    project's name in any case, the organisation, the author and machine user, the
@@ -89,13 +122,16 @@ the fifth, when it is asked for):
    another project's words are not our identity leaving the tree. There is no second
    copy of the list: a gate with its own list drifts, and a drifted gate starts passing
    trees the generator never cleaned;
-2. **secrets** -- a second scan with its own pattern set (private-key blocks, cloud and
+2. **third-party links** -- how many `github.com/` links the sidecar answers, which files
+   are not in it, and how many point at the rewritten repository name (those are ours);
+3. **secrets** -- a second scan with its own pattern set (private-key blocks, cloud and
    GitHub/Slack token shapes, bearer literals), not the expressions `anon.mjs` rewrites
    with;
-3. **commit ids** -- no id of this repository resolves anywhere in the tree;
-4. **Chinese documents** -- the list, which the owner decides about entry by entry;
-   this block never decides the exit code;
-5. **the tree's binary**, when `--binary` names one: `--version`, the first run of a
+4. **commit ids** -- no id of this repository resolves anywhere in the tree;
+5. **non-ASCII** -- the list of documents and of other text, with the accounting the
+   generator wrote; this block does not decide the exit code, because the documents are
+   the owner's to decide and the strings are the program's to print;
+6. **the tree's binary**, when `--binary` names one: `--version`, the first run of a
    program and one deliberate error, each scanned for the same words and for build
    paths, printing the line, the column and the word of every hit. The paths the check
    itself created are masked -- a diagnostic naming the user's file is naming the user's
