@@ -8,8 +8,9 @@
 
 | 编号 | 规矩 | 负责人原话与日期 | 由谁守住 |
 |---|---|---|---|
-| `merge-seat-no-reading` | 合并是乐观成批合并：合并位只做合并、编译一次、守卫棘轮与静态检查，重生成本批留下的生成物，然后推送。不跑计划，不读红表，不读合并后的尖。合并会发现的红，由之后的晋级发现，`scripts/bisect-merge.mjs` 指出是哪一笔 | 11-26 定，见 `internal/plans/2026-11-26-optimistic-merge.cn.md` | `scripts/merge-batch.mjs` 里根本没有读数路径；`owner-rules.test.mjs` 第 1 节用假的 `camel-remote` 记录调用，只许一次构建、没有计划运行 |
-| `lane-reads-own-tip` | 车道先换底到最近一次晋级之后的尖，自己读 `--changed`，再把工具写的记录交上来。合并的 `Lane-Reading` 行指向 `camel-read/<车道尖 sha>`；记录写明跑数、读数基，以及 `new=`（最新晋级红表里没有的红有几条）。一批合多辆车时，各车的记录用逗号分隔列出，逐个核对 | 同上 | pre-push 钩子与 `scripts/hooks/reading-record-check.mjs`：行里没有记录、记录不是 `new=0`、读数基不是最新晋级的尖或它的后代，都拒；`owner-rules.test.mjs` 第 2、3 节 |
+| `batch-merge-one-fast-read` | 大批量合并：所有已就绪、与尖合并无冲突的车一次合成一批，合并位在合并后的那棵树上编译一次、跑一次整棵树的快层，与最新晋级的红表比。无新红就整批推；有新红就按失败用例与改动文件对到具体那辆车，先针对性修，修不了就把那辆摘出、其余照推，不做二分。各车不再各自读、各自交记录。合并的 `Lane-Reading` 行指向这一次读数的记录 `camel-read/<合并后的尖 sha>`。晋级仍是安全网 | 12-03 负责人问"合并能不能采取更激进的策略，大批量合并，只跑一次快层"，听过方案后定："好，做吧，合并现在过于谨慎，太耽误事儿了" | pre-push 钩子与 `scripts/hooks/reading-record-check.mjs`：行里没有记录、记录读的不是所推的那棵树、不是整棵树快层、不是 `new=0`，都拒 |
+| `merge-seat-no-reading` | （已由 `batch-merge-one-fast-read` 取代）原规矩：合并位只合并、编译一次与静态检查，不读测试 | 11-26 定，见 `internal/plans/2026-11-26-optimistic-merge.cn.md` | — |
+| `lane-reads-own-tip` | （已由 `batch-merge-one-fast-read` 取代）原规矩：车道换底到最近一次晋级之后自己读 `--changed`，交工具写的记录 | 同上 | — |
 | `merge-reading-scope` | 车道读数只有快层，加上 `--changed` 挑出的相关慢层 | 12-02"不要跑全层测试，尤其是压力测试，现阶段没有任何意义" | `test/tools/run-tests.mjs` 的 `approvalNeeds`；`test/tools/run-tests-gate.test.mjs` |
 | `approval-for-whole-tree-and-stress` | 凡是读整棵计划树（不给目标，或给计划根目录）且含慢层或里程碑层的运行，以及任何压力测试，都要 `--approved-by <负责人原话批准的派工号>`。`--changed` 选出的、点名的计划文件或目录，任何层都是普通读数 | 12-02"全量测试、压力测试严禁私自跑，必须经过我同意" | `run-tests.mjs` 的 `approvalNeeds` 与 `approvalRefusal`；`run-tests-gate.test.mjs` |
 | `test-time-cap` | 单次运行纯测试满 45 分钟即截断，没跑的按绿记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
