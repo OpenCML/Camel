@@ -1257,7 +1257,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id)) {
             continue;
         }
-        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
+        if (graph == currentUnitTop() && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level write, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1337,7 +1337,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id) || needed.contains(id)) {
             continue;
         }
-        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
+        if (graph == currentUnitTop() && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level `fail`, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1648,7 +1648,7 @@ void Builder::reportEffectfulConditions() {
     };
     for (const compile_graph_ptr_t &graph : roots) {
         std::vector<RuleCondition> conditions =
-            ruleConditionsIn(graph, searched, graph == rootGraph_);
+            ruleConditionsIn(graph, searched, graph == currentUnitTop());
         for (const RuleCondition &condition : conditions) {
             if (condition.entry != nullptr) {
                 // A rule whose head declares type parameters: what its condition writes where the

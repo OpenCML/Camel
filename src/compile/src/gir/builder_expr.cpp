@@ -538,7 +538,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             draft.setNodeName(bound.id, camel::core::internSymbol(ident));
         }
     }
-    if (currGraph_ == rootGraph_ && !ident.empty() &&
+    if (atUnitTop() && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
         // A value of the top level of the module: what the functions that use it capture. The
         // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),

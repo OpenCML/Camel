@@ -57,6 +57,33 @@ void Builder::ensureRootGraph() {
     }
 }
 
+compile_graph_ptr_t Builder::currentUnitTop() const {
+    if (unit_ != nullptr && unit_->topGraph) {
+        return unit_->topGraph;
+    }
+    return rootGraph_;
+}
+
+compile_graph_ptr_t Builder::unitTopOf(ModuleUnit &unit) {
+    if (unit.topGraph) {
+        return unit.topGraph;
+    }
+    ensureRootGraph();
+    if (unit.entry) {
+        // The entry unit's top level *is* the program's root: one program, one entry, and the tree a
+        // single-module program builds is the tree it built before a unit had a top of its own.
+        unit.topGraph = rootGraph_;
+        return unit.topGraph;
+    }
+    // A unit's own top level: a subgraph of the root, and the graph the unit's functions and generic
+    // instances hang under. Its name is the one the transaction gives it (`__g_<id>__`); the unit it
+    // belongs to is recorded beside the graph (`rootSubGraphOwners_`), not in the name.
+    unit.topGraph =
+        createCompileGraph(context_->graphIds().allocate(), FunctionType::create(), rootGraph_, "");
+    rootSubGraphOwners_[unit.topGraph.get()] = &unit;
+    return unit.topGraph;
+}
+
 void Builder::buildEntryCall() {
     // A program is entered at `main`; a library built as a program of its own (buildLibraryEntry)
     // at the function the caller runs, which is an ordinary top-level function of the module.
@@ -341,7 +368,7 @@ compile_graph_ptr_t Builder::enterScope(
     staticAccessCache_.clear();
     std::string scopeName = name;
     if (name.empty()) {
-        const bool atRoot = currGraph_ == rootGraph_;
+        const bool atRoot = atUnitTop();
         currGraph_        = createCompileGraph(
             context_->graphIds().allocate(),
             funcType,
@@ -374,7 +401,7 @@ compile_graph_ptr_t Builder::enterScope(
                 name,
                 parameterOrigins);
             insertGraph(name, found);
-            if (currGraph_ == rootGraph_) {
+            if (atUnitTop()) {
                 rootSubGraphOwners_[found.get()] = unit_;
             }
         }

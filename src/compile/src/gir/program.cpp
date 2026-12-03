@@ -55,7 +55,7 @@ using namespace camel::core::module;
 
 namespace camel::compile::gir {
 
-/// Puts the builder at the top level of a module (its tree, diagnostics and scopes, the root
+/// Puts the builder at the top level of a unit (its tree, diagnostics and scopes, the unit's top
 /// graph as the current graph, nothing of an enclosing construct in force) for as long as it
 /// lives, and back to where it was. Step two builds one module's declarations from inside
 /// another's body: everything the builder keeps of "where it is" is saved here.
@@ -75,7 +75,9 @@ class Builder::UnitContext {
         builder.module_               = unit.module;
         builder.diags_                = unit.diags;
         builder.tree_                 = unit.tree;
-        builder.currGraph_            = builder.rootGraph_;
+        // The unit's own top level: the program root for the entry unit, and a graph of the unit's
+        // own for every other unit, so whatever the unit's declarations build hangs under the unit.
+        builder.currGraph_            = builder.unitTopOf(unit);
         builder.nodeScope_            = unit.nodeScope;
         builder.graphScope_           = unit.graphScope;
         builder.decoratedScope_       = unit.decoratedScope;

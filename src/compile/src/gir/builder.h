@@ -84,6 +84,23 @@ class Builder {
 
     compile_graph_ptr_t rootGraph() const { return rootGraph_; }
 
+    /// The graph a unit's top level is built into. The entry unit's top level is the program root,
+    /// so a program of one module builds exactly the tree it built before units had tops; every
+    /// other unit gets one of its own, a subgraph of the root, and its functions and generic
+    /// instances hang under it. A unit's subgraph tree is therefore the unit's own, with one edge
+    /// leaving it: its top's outer graph is the root. This is what a generic instance needs in order
+    /// to be built under the unit that asked for it rather than under the one that declared it:
+    /// every graph of a unit hangs under that unit's own top.
+    compile_graph_ptr_t unitTopOf(ModuleUnit &unit);
+
+    /// The top graph of the unit being built, or the program root when it has none yet (a build that
+    /// has not started a body, and every reader that asks about the root).
+    compile_graph_ptr_t currentUnitTop() const;
+
+    /// Whether the build is at the current unit's top level: the graph a unit's top-level bindings
+    /// are made in, which is the program root for the entry unit.
+    bool atUnitTop() const { return currGraph_ != nullptr && currGraph_ == currentUnitTop(); }
+
     /// Records what the program is made of: the root graph's subgraphs as this build left them,
     /// by identity. Called at the end of a build that calls an entry (`buildProgram`,
     /// `buildLibraryEntry`), which is the last moment the program's composition is the build's.
@@ -173,6 +190,10 @@ class Builder {
         std::unordered_map<Reference, Type *> typeDecls;
         // Whether the module is the entry of the program.
         bool entry = false;
+        // The graph this unit's top level is built into, and the graph its functions hang under:
+        // the program root for the entry unit, a graph of its own for every other unit. Made when
+        // the unit is first built, so a unit whose bodies are never built has none.
+        compile_graph_ptr_t topGraph;
         // Its top-level declarations to build, in the order they are written, and the value
         // declaration of each name of its top level.
         std::vector<std::unique_ptr<TopLevelDeclaration>> declarations;
