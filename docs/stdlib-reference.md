@@ -3346,11 +3346,25 @@ pool that split the product; this is what each of its library calls got.
 gemm_library: () => string
 ```
 
-The name of the matrix-multiplication kernel the library path calls: `cblas` in a build with a
-CBLAS, otherwise the canonical kernel's name, which is what the path forwards to.
+The matrix-multiplication kernel the library path calls: `openblas@<path>` when the run opened
+OpenBLAS, otherwise the canonical kernel's name, which is what the path forwards to. The path is
+the file the loader mapped, relative to the executable's directory when it is below it.
 
 - Pure.
 - Example: `gemm_library()`
+
+#### `gemm_library_status`
+
+```camel
+gemm_library_status: () => string
+```
+
+The whole account of the library GEMM's source, as a reading writes its `gemm=` field:
+`openblas@<path> version=<v> sha256=<h>`, or `builtin (openblas not opened: tried "<name>"
+(<error>), ...)` with every candidate name and the loader's error for each.
+
+- Pure.
+- Example: `gemm_library_status()`
 
 #### `fuse`
 
