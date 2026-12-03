@@ -356,6 +356,13 @@ esac
 [ "$BUILD_MAX" -ge 1 ] || BUILD_MAX=1
 [ "$BUILD_MAX" -le "$POOL_SIZE" ] || BUILD_MAX="$POOL_SIZE"
 
+# A ticket that has waited this long while the pool still has a free token is not a busy pool: it is a
+# pool whose queue and whose seats are not being read by the same script. One line, printed by `show`
+# only while both are true -- a full pool has nothing to serve and says nothing.
+QUEUE_STALE_S="${CAMEL_TOKEN_QUEUE_STALE_S:-30}"
+case "$QUEUE_STALE_S" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_QUEUE_STALE_S is not a number of seconds: '$QUEUE_STALE_S'" ;;
+esac
 AGE_S="${CAMEL_TOKEN_AGE_S:-300}"
 case "$AGE_S" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_AGE_S is not a number of seconds: '$AGE_S'" ;;
@@ -742,9 +749,26 @@ queue_list() {
     [ "$n" -gt 0 ] || echo '  (empty)'
 }
 
+# The longest a live ticket has waited, in seconds, for the alarm in `show`.
+queue_longest_wait() {
+    local f name longest=0 w
+    now_ms
+    for f in "$TOKEN_DIR/queue"/t-*; do
+        [ -e "$f" ] || continue
+        name="${f##*/}"
+        ticket_alive "$name" || continue
+        read_ticket "$name"
+        w=$(((NOW_MS - TK_T0) / 1000))
+        [ "$w" -gt "$longest" ] && longest=$w
+    done
+    echo "$longest"
+}
+
+
 show() {
     prepare
     free=0
+    free_open=0
     held=0
     echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE reading=$(read_holder_mode)"
     count_funnel_held
@@ -756,6 +780,9 @@ show() {
         pids=$(holders_of "$i" "$table")
         if [ -z "$pids" ]; then
             free=$((free + 1))
+            # A free token past the reserve is not room a lane is being kept from: it is the seat's, and a
+            # ticket of another class is right to wait for one inside the limit instead.
+            [ "$i" -le "$((POOL_SIZE - FUNNEL_RESERVE))" ] && free_open=$((free_open + 1))
         else
             held=$((held + 1))
             rec=''
@@ -770,6 +797,16 @@ show() {
     done
     echo "queue: (served in this order)"
     queue_list
+    # A pool with room and a ticket that has waited `QUEUE_STALE_S` seconds is the shape that broke the
+    # host's one pool: the queue is written by one version of this script and read by another, so a free
+    # seat is never offered to the ticket that is waiting for it. Said here, on `show`, because that is
+    # the line the run's reporter already prints; and only while it is true, so a full pool is silent.
+    if [ "$free_open" -gt 0 ]; then
+        waited=$(queue_longest_wait)
+        if [ "${waited:-0}" -ge "$QUEUE_STALE_S" ]; then
+            echo "host-tokens: ALARM $free_open token(s) open of $POOL_SIZE ($free free, $FUNNEL_RESERVE kept for the seat) and a ticket waiting ${waited} s: the pool has room it is not giving out"
+        fi
+    fi
     peak_of
     echo "free=$free held=$held peak=$PEAK_N"
 }

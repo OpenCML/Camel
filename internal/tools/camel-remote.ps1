@@ -3136,7 +3136,7 @@ echo "HOST_JOBS=$CAMEL_JOBS"
     $vscodeDeps = if ($planArgs -or $Changed) {
         "if [ -d `"`$R/editors/vscode`" ] && [ ! -d `"`$R/editors/vscode/node_modules/vscode-textmate`" ]; then" + "`n" +
         "    echo '[camel-remote] installing editors/vscode dev dependencies (npm ci) so the grammar snapshot runs'" + "`n" +
-        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`$R/internal/tools/host-tokens.sh`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
+        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
         "fi"
     } else { ':' }
 
@@ -3214,11 +3214,11 @@ echo '__CAMEL_REMOTE_AST_FILE_END__'
             $generatedRegenerate = [string]$generatedEntry.regenerate
             $generatedBlock = @'
 echo '[camel-remote] --- generated REL: CHECK ---'
-if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- REGEN < /dev/null && timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+    if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- REGEN < /dev/null && timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
@@ -3778,6 +3778,19 @@ phase_mark() {
 }
 phase_mark script-start
 R=`$HOME/camel-work/$name
+# The host has one pool script, and a run loads the installed copy of it -- `bin/host-tokens.sh`, put there
+# by `camel-run.sh install` -- not the copy in whichever tree it was told to run. A lane tree carries the
+# bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
+# tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
+# waits. The tree's copy is the fallback, for a host where nothing has been installed yet.
+TOKENS_SH="`${CAMEL_RUN_HOME:-`$HOME/camel-work/bin}/host-tokens.sh"
+if [ -f "`$TOKENS_SH" ]; then
+        if [ -f "`$R/internal/tools/host-tokens.sh" ] && ! cmp -s "`$R/internal/tools/host-tokens.sh" "`$TOKENS_SH"; then
+        echo "[camel-remote] this tree's host-tokens.sh differs from the installed one; the run uses the installed copy `$TOKENS_SH, because the pool is one per host"
+    fi
+else
+        TOKENS_SH="`$R/internal/tools/host-tokens.sh"
+fi
 # One lock per checkout, taken before anything touches the tree and released only at the end: two
 # runs against the same checkout must not overlap at all, because the second one's build replaces
 # out/latest underneath the first one's tests (2026-11-03: that, not the load, is what made a
@@ -4198,8 +4211,8 @@ echo '__CAMEL_REMOTE_SYNCED__'
 (
     while :; do
         sleep 10
-        if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
-            pool_line=`$(CAMEL_LANE='$name' bash "`$R/internal/tools/host-tokens.sh" show 2>/dev/null |
+        if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
+            pool_line=`$(CAMEL_LANE='$name' bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" show 2>/dev/null |
                 awk -v lane='$name' '
                     /^free=/ { seen = 1; for (i = 1; i <= NF; i++) { if (`$i ~ /^free=/) free = substr(`$i, 6); if (`$i ~ /^held=/) held = substr(`$i, 6) } }
                     /held by pid/ { flat = `$0; gsub(/ +/, " ", flat); if (index(flat, " " lane " ") > 0) mine++ }
@@ -4448,9 +4461,9 @@ if [ '$NoBuild' != 'True' ]; then
     # machine with no token pool keeps the width this script has always used.
     build_ask="`${CAMEL_TOKENS:-24}"
     build_width="`$build_ask"
-    if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
+    if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
         build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
-            bash "`$R/internal/tools/host-tokens.sh" take-up-to "`$build_ask" -- true 2>/dev/null \
+            bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" take-up-to "`$build_ask" -- true 2>/dev/null \
             | sed -n 's/^HOST_BUILD_JOBS=//p' | tail -1)
         case "`$build_got" in
             ''|*[!0-9]*) echo "[camel-remote] the token pool named no width; the build runs at `$build_width" ;;
@@ -4464,7 +4477,7 @@ if [ '$NoBuild' != 'True' ]; then
     build_progress=`$(mktemp)
 # `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`$R/internal/tools/host-tokens.sh" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
+    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
     while kill -0 "`$build_pid" 2>/dev/null; do
