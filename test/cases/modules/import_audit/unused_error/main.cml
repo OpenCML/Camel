@@ -1,0 +1,19 @@
+/**
+ * A module imported for its declarations, with an error written in a function nothing calls.
+ *
+ * `never_called` is exported by the imported module and never named here: no path from this
+ * program reaches it. The error in its body is a fact about the module all the same, and the
+ * import declares the module whole, so compiling this program reports it.
+ *
+ * The rule this pins: whatever the compiler defers, the diagnostics must not be deferred with it.
+ * A function's graph may be generated only when something reaches it; the checks that generating
+ * it performs are still asked of every function of every imported module, whether or not the
+ * program calls it -- a program that imports a module with a broken body is refused the same way
+ * it is refused when the body is in the program itself.
+ */
+
+import unused_error_writer
+
+func main() sync {
+    println('the import is all this program does')
+}
