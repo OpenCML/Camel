@@ -23,6 +23,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R4 | pending | — | — | — | — | — | — |
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
+| RQ1-R7 | pending | — | — | — | — | — | — |
 | RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | four-stage-instrumented.meta.json: names no tree |
 | RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
@@ -39,6 +40,19 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L5 | pending | — | — | — | — | — | — |
 | SUP-1 | pending | — | — | — | — | — | — |
+| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
+| RQ1-M11 | pending | — | — | — | — | — | — |
+| RQ1-M12 | void | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
+| RQ1-M13 | void | `perf-matrix.csv` | db6b366e65 | clean | workstation | — | — |
+| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
+| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | no meta for lib-compare/deriv.csv |
+| RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
+| RQ3-L8 | pending | — | — | — | — | — | — |
+| FAULT-1 | prelim | `fault-injection/fault-shapes-by-stage-b2.csv`<br>`fault-injection/fault-stages-b2.csv` | — | — | — | — | fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree |
+| FAULT-2 | prelim | — | — | — | — | — | — |
+| TILES-1 | pending | — | — | — | — | — | — |
+| RQ3-L9 | pending | — | — | — | — | — | — |
 
 ## Entries
 
@@ -123,7 +137,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** pending — version lifetime on the vjp path, 10^5 rounds, after the two leak fixes
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
-- **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, default graph-space threshold and `--gc graph_mb=1`.
+- **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
 
 ### RQ1-R3 Facts per version
@@ -153,6 +167,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** "The compiler takes `\mock{?}` to `\mock{?}` of a complete run of the RQ1 programs." s4: "the time from source to typed graphs divided by the whole-process time of a complete run of each RQ1 program."
 - **Reproduce:** `camel --time-phases=<file> <prog> std::fvm`; front end = parse + compile + encode rows.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
+
+### RQ1-R7 The runtime's own costs as a share of a run
+
+- **Status:** pending — needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation
+- **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
+- **Reproduce:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
+- **Output named by the spec:** `<batch>/runtime-share.csv` + meta.
 
 ### RQ2-1 Training program, cumulative ablation
 
@@ -266,8 +287,102 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Reproduce:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
 - **Output named by the spec:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
 
+### RQ1-M0 Matrix cells
+
+- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4
+- **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M11 Re-read of the +opt cells after the specialization fix
+
+- **Status:** pending — re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix
+- **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M12 Figure 7(a): the B1 size sweep
+
+- **Status:** void — std::opt ran in front of every cell on a tree from before the opt specialization fix (B1 is self-recursive); re-read on a tip with the fix. The cpp column includes about 1.6 s of clang
+- **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M13 Class D against PyTorch and NumPy
+
+- **Status:** void — the matrix batch records no CPU mask for PyTorch (16 threads unpinned) and its tree is inferred; re-read the D rows with the mask in the meta
+- **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-O3 The Lang optimizer against the C++ passes
+
+- **Status:** prelim — isomorphism by jgir canonical form
+- **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-O4 Rewrite quality
+
+- **Status:** prelim
+- **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L6 Differentiation: correctness and cost
+
+- **Status:** prelim
+- **Claim:** tables/tab-libraries.tex:17 (largest errors against central finite differences and JAX) and sections/05-evaluation.tex:78 (a gradient against its forward runtime).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L7 ONNX export coverage and error
+
+- **Status:** prelim
+- **Claim:** tables/tab-libraries.tex:23,29 and tables/gen/libraries-rows.tex:6: programs received, models exported, models comparable, largest difference.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L8 Library sizes
+
+- **Status:** pending — e3_loc.py on the frozen tip
+- **Claim:** tables/gen/libraries-rows.tex: lines of Lang and of C++ per library.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### FAULT-1 Injected stage faults
+
+- **Status:** prelim — final batch: both tiers re-run on the tip (D-1202-826)
+- **Claim:** tables/gen/stage-faults-injected.tex, sections/05-evaluation.tex:36 (72 refused) and supplement s4:118 (7 to 9 times).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### FAULT-2 Root causes of the differential tests
+
+- **Status:** prelim — archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)
+- **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### TILES-1 Tiles against PyTorch CUDA
+
+- **Status:** pending — readings on the Tiles branch (wzj-dev) until it merges
+- **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L9 N1 chain against the C++ engine
+
+- **Status:** pending — the file that holds the 1.0e-6 agreement has to be named
+- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
 ## Problems
 
 - RQ1-M5: no meta for rq1-matrix/alt-lang-table.csv
 - RQ1-M7: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
 - RQ2-1: four-stage-instrumented.meta.json: names no tree
+- RQ1-M0: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
+- RQ3-L6: no meta for lib-compare/deriv.csv
+- FAULT-1: fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree

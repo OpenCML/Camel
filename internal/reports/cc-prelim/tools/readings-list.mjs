@@ -8,7 +8,8 @@
  *   READINGS-SPEC.md     one entry per reading the paper needs: `### <ID> <title>`, then the claim,
  *                        the command that takes it and the output it is written to.
  *   readings-map.json    for each entry: the files under this directory that answer it, a status
- *                        (final | prelim | pending | void) and a one-line note.
+ *                        (final | prelim | pending | void), a one-line note, and optionally the
+ *                        meta the files share when it is not named after them.
  *   the files' metas     each reading's meta, from which the tree, whether it was clean, the machine
  *                        and the binary are read.
  *
@@ -101,7 +102,8 @@ for (const e of entries) {
             problems.push(`missing file ${f}`)
             continue
         }
-        const meta = metaOf(f)
+        // An entry may name the meta its files share (`meta` in the map) when it is not named after them.
+        const meta = m.meta && fs.existsSync(path.join(root, m.meta)) ? { name: m.meta, text: fs.readFileSync(path.join(root, m.meta), 'utf8') } : metaOf(f)
         if (!meta) {
             problems.push(`no meta for ${f}`)
             continue

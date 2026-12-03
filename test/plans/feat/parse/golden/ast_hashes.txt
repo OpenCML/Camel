@@ -324,12 +324,12 @@ a9297b7bf9115e2b no probes/probe_s193.cml
 287b4ec75b2fb3ff ok benchmarks/e10_second.cml
 5b2d47e97901cdd2 ok benchmarks/e10_wrap.cml
 af694ee2d711fd13 ok benchmarks/e10_wrap2.cml
-16fdee19296e865f ok benchmarks/cc/q_a1_inline_capture.cml
-9cbe62e521d87c0e ok benchmarks/cc/q_a2_add_constant.cml
-faa604bcec27dbb5 ok benchmarks/cc/q_a3_inline_literal.cml
+dd54202fea2d8204 ok benchmarks/cc/q_a1_inline_capture.cml
+c131754ba5b4650a ok benchmarks/cc/q_a2_add_constant.cml
+50e971ea75809e51 ok benchmarks/cc/q_a3_inline_literal.cml
 500c5b537e29a756 ok benchmarks/cc/q_b_closure.cml
-7915cc44d1133e35 ok benchmarks/cc/q_c_arg.cml
-0f43b33aab1a07fc ok benchmarks/cc/q_d_with.cml
+f5f5ed23d0dd5ad9 ok benchmarks/cc/q_c_arg.cml
+eab5175c0b03e7ff ok benchmarks/cc/q_d_with.cml
 c3806b005076bc89 ok benchmarks/cc/q_e_ctl.cml
 f59a0f8589d4e05d ok benchmarks/cc/q_e_pass.cml
 45245ee78113248a ok benchmarks/cc/q_f_train.cml
@@ -620,7 +620,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-92c4316526d21145 ok src/stdlib/opt.cml
+89af2bf66c87ccfd ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -2075,6 +2075,7 @@ c3f4e45c5b9a311c ok test/cases/compile/transforms/broadcast_product_gradient_thr
 da30e6e3b1ae0323 ok test/cases/compile/transforms/derivative_of_one_hot.cml
 0628e0254f2da6a3 ok test/cases/compile/transforms/derivative_of_ones_like.cml
 114e2e84d0e9bc23 ok test/cases/compile/transforms/derivative_of_zeros_like.cml
+0eaff38bb2671afc ok test/cases/compile/transforms/device_value_into_transpose.cml
 eb2f3d7ba6e0cd51 ok test/cases/compile/transforms/divide_gradient_both_legs.cml
 30aabbb27e5cbcf6 ok test/cases/compile/transforms/erf_gradient_both_legs.cml
 7512ea26f08fe435 ok test/cases/compile/transforms/erfc_gradient_both_legs.cml
@@ -4592,6 +4593,7 @@ dffcebf13de29805 ok test/cases/opt/generic/hang_branch_00017.cml
 fc9b4d972177d043 ok test/cases/opt/generic/pruned_branch_keeps_condition_effect.cml
 ce4a3ce1904df3a8 ok test/cases/opt/generic/recursion_unroll.cml
 b4229257cfb07117 ok test/cases/opt/generic/rounds_exhausted.cml
+a548a473dd8c0c14 ok test/cases/opt/generic/screen_recursion_branch.cml
 5da1e247568ac524 ok test/cases/opt/generic/shape_unroll.cml
 2571665b3f179399 ok test/cases/opt/generic/simplify_growth_budget.cml
 5eae8878da658471 ok test/cases/opt/generic/specialization_survives_the_round.cml
@@ -4831,6 +4833,13 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
+1031426b8f1a2741 ok test/cases/probe/module-cache-order/main_ab.cml
+925101ed152f8c83 ok test/cases/probe/module-cache-order/main_ba.cml
+6bad32ca2eeedfc2 ok test/cases/probe/module-cache-order/main_ref_ab.cml
+0aa4c14cb4d4793b ok test/cases/probe/module-cache-order/main_ref_ba.cml
+7b676d2c067eec77 ok test/cases/probe/module-cache-order/order_a.cml
+dd4c4d9ae4ab0bf3 ok test/cases/probe/module-cache-order/order_b.cml
+8e616a6282dce7c2 ok test/cases/probe/module-cache-order/uses_b.cml
 65c1ddc15ceac4ea ok test/cases/probe/module-cache-unit-root/fn_only_lib.cml
 a729a56094d40a1a ok test/cases/probe/module-cache-unit-root/single.cml
 4a96b5229ad8da84 ok test/cases/probe/module-cache-unit-root/use_fn_only.cml
@@ -4871,6 +4880,7 @@ ed14119fc4c5d6c3 ok test/cases/runtime/adopt_chain/grad_three_calls.cml
 a912b3991b783d19 ok test/cases/runtime/adopt_chain/jvp_three_calls.cml
 c3abfdf31f7aa9f0 ok test/cases/runtime/adopt_chain/split_three_calls.cml
 d19ba2668ebc2412 ok test/cases/runtime/block_scheduler/returns_41.cml
+49583860b6dbe2ca ok test/cases/runtime/commit_check/all_graphs.cml
 19573f223923bdb1 ok test/cases/runtime/draft_erase_unread/refusal_keeps_the_set.cml
 451db266e8aae5a2 ok test/cases/runtime/draft_node_owner/owner_after_the_graph.cml
 e4c84f415c57b933 ok test/cases/runtime/edit_origin/spliced_write.cml
