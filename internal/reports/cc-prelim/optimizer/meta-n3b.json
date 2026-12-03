@@ -1,0 +1,31 @@
+{
+  "claim": "E3 isomorphism 的函数级份额（plain 行）就是 87.7 / 95.2 / 99.8（reread-plan.cn.md:12，引 e3-summary-29ea0a011.md）",
+  "claim_note": "CC2027/eval/DESIGN.md is not in this repository; the verbatim sentence above is the closest recorded form of the same claim",
+  "programs": "D:\\Temp\\cc-eval\\optimizer\\n3_many.cml (14 functions), p3_call.cml",
+  "measurement": "per function: GIR DOT cluster text, sha256 of that text, and test/tools/gir-dot.mjs#compareGirDotIsomorphic on the two clusters",
+  "sides": "std::cxx::fold|std::cxx::cse|std::cxx::dce (C++ implementations, the ones the CLI runs) vs opt::fold|opt::cse|opt::dce (the same passes written in Camel)",
+  "negative_control": {
+    "result": {
+      "ok": false,
+      "message": "node count mismatch: actual=133, expected=129"
+    },
+    "what": "std::cxx::fold vs std::cxx::cse, whole program"
+  },
+  "in_program_probe": {
+    "what": "a program that calls the pass itself: import { inline } from std::cxx; let h = g->inline",
+    "error2": "error[SyntaxDiag::UnexpectedToken]: Unexpected '!!'; expected an expression. (prefix form !!(g->inline))",
+    "error1": "error[SyntaxDiag::UnexpectedToken]: Unexpected 'let'; expected an expression. (after let h = g->inline!!)",
+    "status": "the pass is importable and callable, but every unwrap/print form tried was rejected by the parser; see errors in the report"
+  },
+  "binary_sha256": "42a03c24b333675c626dbae8a5876dd1a9d9727031361e32a8337e92caa964d5",
+  "install": {
+    "tag": "promotion/123",
+    "revision": "8277a0359f39683c971ecdbadad2334e4f6634d3",
+    "builtAt": "2026-12-02T12:51:59.406Z",
+    "config": "Release"
+  },
+  "host": "KOGLER-WORKSTAT",
+  "load": 20.0,
+  "taken": "2026-12-03T17:46:02",
+  "discipline": "prelim-not-quiet; 1+10 where times are reported"
+}
