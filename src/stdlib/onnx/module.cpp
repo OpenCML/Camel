@@ -745,6 +745,20 @@ bool OnnxModule::load() {
     camel::core::OperatorTable::instance().declareResources(
         "onnx:save",
         camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite));
+    // `onnx::run` computes through the ONNX runtime the model targets: it loads that library and
+    // creates a session for the model's bytes, then runs the session on the arguments. Nothing in
+    // the program is changed, but the runtime is a file outside it -- the library it opens, and what
+    // the runtime keeps beside it -- so the resource is the file system, ambient and
+    // read-modify-written, the access `onnx:save` states above: the vocabulary is the one the other
+    // modules name their ambient resources with (`fs`, as `stdlib/fs.cml` declares it), and a name
+    // of its own here would be a resource no `uses` clause could be written to cover.
+    // The model value it is handed is not a resource: it owns its bytes. Left undeclared, every
+    // operand of the call read conservatively, so a program that ran a model reached a resource no
+    // clause could name (`model_mlp_run.cml`: `no clause can name what node 28 of graph 'main'
+    // (onnx:run) reaches`), and the analysis could prove nothing about the call's own effect.
+    camel::core::OperatorTable::instance().declareResources(
+        "onnx:run",
+        camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite));
     // The type `Model<F>` the module's values have (see model.h).
     camel::core::type::registerNativeType("onnx", "Model", camel::onnx::ModelType::get());
     // export_model translates the graph of the function value it receives: it is handed the
