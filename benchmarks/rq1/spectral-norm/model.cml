@@ -19,7 +19,7 @@ func a(i: int, j: int) => float {
 }
 
 /** out[i] = sum_j a(i, j) * v[j] */
-func multiply_av(v: float[], n: int, var out: float[]) => int {
+export func multiply_av(v: float[], n: int, var out: float[]) => int {
     return loop i = 0 while i < n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
         out[i] = s.1

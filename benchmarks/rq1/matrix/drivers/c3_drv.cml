@@ -1,0 +1,17 @@
+import { timed } from time
+import { train_fold } from kfold
+
+// One work unit of row c3: one fold's whole training. The row's work is the eight folds; the driver
+// takes one of them, so a unit is a fold and not the sum.
+func main(n: int, epochs: int) sync {
+    let unit = func (x: int) => float {
+        return train_fold(0, x, epochs)
+    }
+    let (r0, ns0) = timed(unit, n)
+    'CAMEL_DRV c3 call=0 ns={} result={}'->format<ns0, r0>->println
+    loop i = 1 while i <= 10 do {
+        let (r, ns) = timed(unit, n)
+        'CAMEL_DRV c3 call={} ns={} result={}'->format<i, ns, r>->println
+        i + 1
+    }
+}

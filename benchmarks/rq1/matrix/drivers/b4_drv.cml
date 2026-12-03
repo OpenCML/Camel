@@ -1,0 +1,17 @@
+import { timed } from time
+import { sieve_rounds } from b4_sieve
+
+// The row's whole computation as one unit, timed 1 + 10 times. `timed` takes one argument, so the
+// second one is closed over; start-up, parsing and printing stay outside every span.
+func main(size: int, rounds: int) sync {
+    let unit = func (x: int) => int {
+        return sieve_rounds(x, rounds)
+    }
+    let (r0, ns0) = timed(unit, size)
+    'CAMEL_DRV b4 call=0 ns={} result={}'->format<ns0, r0>->println
+    loop i = 1 while i <= 10 do {
+        let (r, ns) = timed(unit, size)
+        'CAMEL_DRV b4 call={} ns={} result={}'->format<i, ns, r>->println
+        i + 1
+    }
+}

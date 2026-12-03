@@ -16,3 +16,8 @@ func pfib(n: int, cutoff: int) => int {
 func main(n: int, cutoff: int) sync {
     println(pfib(n, cutoff))
 }
+
+// The parallel fib as one unit; already a function, exported so the driver can time it.
+export func fib_unit(n: int, cutoff: int) => int sync {
+    return pfib(n, cutoff)
+}
