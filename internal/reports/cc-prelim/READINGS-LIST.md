@@ -31,7 +31,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
 | RQ2-6 | pending | — | — | — | — | — | — |
 | RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
-| RQ2-8 | pending | — | — | — | — | — | — |
+| RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
@@ -226,7 +226,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-8 Facts of the RQ2 programs
 
-- **Status:** pending
+- **Status:** prelim — facts of the RQ2 programs, each field with value, source and from; two nulls are facts (the four-section program is not a port; training and evaluation use the same data)
 - **Claim:** s4: "ported from public code (`\mock{source}`)"; "(`\mock{data set and sizes}`)"; "iterates a stencil over a grid of `\mock{size}`".
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/rq2-programs.meta.json`.
