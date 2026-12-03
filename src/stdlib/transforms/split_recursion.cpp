@@ -119,21 +119,21 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
 GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Program &program) {
     const GraphId calleeId    = graph.calleeIdOf(call);
     const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
-    return callee != nullptr && rt::isValid(callee->liftedFrom()) ? callee->liftedFrom() : calleeId;
+    return callee != nullptr && rt::isValid(callee->lineage()) ? callee->lineage() : calleeId;
 }
 
 /// Where the user wrote the call `at` of `function`. A lifted graph is made by `jvp`, and the place
 /// its nodes stand at is the lift's, not the program's; the call it lifted is the program's. The
-/// graph was lifted from `function.liftedFrom()`, whose call to the same function -- the k-th one
+/// graph was lifted from `function.lineage()`, whose call to the same function -- the k-th one
 /// of that function, in node order, when it is called more than once -- is the one the reader
 /// wrote. A graph that is not lifted answers its own.
 camel::source::origin_id_t
 userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const rt::Program &program) {
     const auto own = static_cast<camel::source::origin_id_t>(function.nodeOrigin(at));
-    if (!rt::isValid(function.liftedFrom())) {
+    if (!rt::isValid(function.lineage())) {
         return own;
     }
-    const rt::GCGraph *written = program.graph(function.liftedFrom());
+    const rt::GCGraph *written = program.graph(function.lineage());
     if (written == nullptr) {
         return own;
     }

@@ -461,10 +461,10 @@ frameWithBranchSlots(std::span<camel::core::type::Type *const> slots, gc_cnt_t b
 GraphArenaLayout planGraphArenaLayout(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payload,
+    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
     std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
     const size_t refCount = dependencies.size() + subGraphs.size() + staticGraphRefs.size() +
-                            ruleGraphs.size() + liftedFromRefs.size();
+                            ruleGraphs.size() + lineageRefs.size();
     GraphArenaLayout layout{
         .graphBytes = camel::core::mm::alignUp(sizeof(GCGraph), alignof(GCGraph)),
         // Room for every graph the five lists name; a graph named twice takes one entry and
@@ -2599,7 +2599,7 @@ GCGraph *GCGraphBuildAccess::create(
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
     GraphId outerGraph, std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payloadShape,
+    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots) {
     const size_t bytes = requiredBytes(
@@ -2607,7 +2607,7 @@ GCGraph *GCGraphBuildAccess::create(
         subGraphs,
         staticGraphRefs,
         ruleGraphs,
-        liftedFromRefs,
+        lineageRefs,
         payloadShape,
         staticSlots,
         frameSlots);
@@ -2628,7 +2628,7 @@ GCGraph *GCGraphBuildAccess::create(
         subGraphs,
         staticGraphRefs,
         ruleGraphs,
-        liftedFromRefs,
+        lineageRefs,
         payloadShape,
         emitPayload,
         staticSlots);
@@ -2637,14 +2637,14 @@ GCGraph *GCGraphBuildAccess::create(
 size_t GCGraphBuildAccess::requiredBytes(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payload,
+    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
     std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
     return planGraphArenaLayout(
                dependencies,
                subGraphs,
                staticGraphRefs,
                ruleGraphs,
-               liftedFromRefs,
+               lineageRefs,
                payload,
                staticSlots,
                frameSlots)
@@ -2658,7 +2658,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     camel::core::type::TupleType *closureType, GraphId outerGraph,
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payloadShape,
+    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots) {
     EXEC_WHEN_DEBUG(
@@ -2670,14 +2670,14 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     CAMEL_LOG_INFO_S(
         "GCGraphBuild",
         "constructInPlace begin: name='{}' bytes={} deps={} subs={} staticRefs={} ruleRefs={} "
-        "liftedFromRefs={} staticSlots={} nodes={} payloadWords={} edges={}.",
+        "lineageRefs={} staticSlots={} nodes={} payloadWords={} edges={}.",
         debugRecord ? debugRecord->name : std::string{"<null>"},
         bytes,
         dependencies.size(),
         subGraphs.size(),
         staticGraphRefs.size(),
         ruleGraphs.size(),
-        liftedFromRefs.size(),
+        lineageRefs.size(),
         staticSlots.size(),
         payloadShape.nodeCount,
         payloadShape.payloadWordCount,
@@ -2690,7 +2690,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     // them (callees first, in their order, then nested graphs, then constants' graphs, then the
     // graphs a declaration tag names, then the graph a lift took its body from).
     const size_t refCapacity = dependencies.size() + subGraphs.size() + staticGraphRefs.size() +
-                               ruleGraphs.size() + liftedFromRefs.size();
+                               ruleGraphs.size() + lineageRefs.size();
     auto *refStorage         = static_cast<GraphId *>(arena.alloc(
         camel::core::mm::alignUp(bytesForArray<GraphId>(refCapacity), alignof(GCGraph *)),
         alignof(GCGraph *)));
@@ -2718,7 +2718,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     if (payloadShape.base) {
         std::unordered_set<GraphId> named;
         for (const auto list :
-             {dependencies, subGraphs, staticGraphRefs, ruleGraphs, liftedFromRefs}) {
+             {dependencies, subGraphs, staticGraphRefs, ruleGraphs, lineageRefs}) {
             named.insert(list.begin(), list.end());
         }
         for (GraphId ref : payloadShape.base->refs()) {
@@ -2736,7 +2736,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     addRefs(subGraphs, kGraphRefNested);
     addRefs(staticGraphRefs, kGraphRefStatic);
     addRefs(ruleGraphs, kGraphRefRule);
-    addRefs(liftedFromRefs, kGraphRefLiftedFrom);
+    addRefs(lineageRefs, kGraphRefLineage);
     ::Tuple *staticArea               = buildStaticAreaInArena(arena, staticDataType, staticSlots);
     GCGraphNativePayload ownedPayload = allocPayloadInArena(arena, payloadShape);
     PayloadStaging staging;

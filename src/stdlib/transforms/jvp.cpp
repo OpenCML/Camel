@@ -4016,7 +4016,7 @@ bool JvpLift::run() {
     copiedKinds = 0;
     seenKinds   = 0;
     draft.setFuncType(signature);
-    draft.addLiftedFromRef(source);
+    draft.addLineageRef(source);
     parameterCount = sourceType->normTypesCount();
     withCount      = function.funcType() != nullptr ? function.funcType()->withTypesCount() : 0;
     originalWith   = function.view().ports(camel::graph::PortGroup::Context);
@@ -5140,7 +5140,7 @@ bool JvpLift::run() {
        // callee's runtime id is handed out when the program is encoded, which is after this
        // build, and a number here would read as the id of some graph. So the reading is a word
        // for "not assigned yet" rather than a number that looks like an answer.
-       << " liftedFrom="
+       << " lineage="
        << (rt::isValid(source) ? std::to_string(rt::toValue(source)) : std::string("unassigned"))
        << " type=" << signature->toString() << " nodes=" << function.nodeCount()
        << " kinds=" << copiedKinds << '/' << seenKinds

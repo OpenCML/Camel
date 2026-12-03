@@ -700,7 +700,7 @@ class GraphDraft : public camel::graph::Graph {
     const std::vector<GraphId> &ruleGraphs() const { return ruleGraphs_; }
     /// The graph this draft was lifted from, empty when it was not lifted: `jvp` writes it on the
     /// graph it builds from a primal, and it survives into the encoded graph's reference table.
-    const std::vector<GraphId> &liftedFromRefs() const { return liftedFromRefs_; }
+    const std::vector<GraphId> &lineageRefs() const { return lineageRefs_; }
 
     /// The normal-role ports of a node: the view of the data ports that a pass caring about the
     /// role reads (`normInputsOf`); `withInputsOf` is the context-role view of the same list.
@@ -1369,7 +1369,7 @@ class GraphDraft : public camel::graph::Graph {
     void addSubGraph(GraphId graph);
     void addStaticGraphRef(GraphId graph);
     void addRuleGraphRef(GraphId graph);
-    void addLiftedFromRef(GraphId graph);
+    void addLineageRef(GraphId graph);
 
     GCGraph *encode(const std::string &mangledName, const std::string &name) const;
 
@@ -1651,7 +1651,7 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<GraphId> subGraphs_;
     std::vector<GraphId> staticGraphRefs_;
     std::vector<GraphId> ruleGraphs_;
-    std::vector<GraphId> liftedFromRefs_;
+    std::vector<GraphId> lineageRefs_;
 };
 
 /// The port node a *new* parameter is: one node of `GCNodeKind::Port` typed by `type`, in the

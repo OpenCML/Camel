@@ -278,8 +278,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     for (GraphId graph : sourceGraph->ruleGraphs()) {
         owner.addRuleGraphRef(graph);
     }
-    for (GraphId graph : sourceGraph->refsWithRole(kGraphRefLiftedFrom)) {
-        owner.addLiftedFromRef(graph);
+    for (GraphId graph : sourceGraph->refsWithRole(kGraphRefLineage)) {
+        owner.addLineageRef(graph);
     }
     CAMEL_LOG_INFO_S("DraftClone", "Clone copied cross-graph registries.");
 
@@ -488,8 +488,8 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     for (GraphId graph : sourceDraft.ruleGraphs()) {
         owner.addRuleGraphRef(graph);
     }
-    for (GraphId graph : sourceDraft.liftedFromRefs()) {
-        owner.addLiftedFromRef(graph);
+    for (GraphId graph : sourceDraft.lineageRefs()) {
+        owner.addLineageRef(graph);
     }
 
     DraftGraphCloneResult result;
