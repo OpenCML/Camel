@@ -195,5 +195,10 @@
     "status": "pending",
     "files": [],
     "note": "waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation"
+  },
+  "RQ1-R7": {
+    "status": "pending",
+    "files": [],
+    "note": "needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation"
   }
 }

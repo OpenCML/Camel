@@ -23,6 +23,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R4 | pending | — | — | — | — | — | — |
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
+| RQ1-R7 | pending | — | — | — | — | — | — |
 | RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | four-stage-instrumented.meta.json: names no tree |
 | RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
@@ -153,6 +154,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** "The compiler takes `\mock{?}` to `\mock{?}` of a complete run of the RQ1 programs." s4: "the time from source to typed graphs divided by the whole-process time of a complete run of each RQ1 program."
 - **Reproduce:** `camel --time-phases=<file> <prog> std::fvm`; front end = parse + compile + encode rows.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
+
+### RQ1-R7 The runtime's own costs as a share of a run
+
+- **Status:** pending — needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation
+- **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
+- **Reproduce:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
+- **Output named by the spec:** `<batch>/runtime-share.csv` + meta.
 
 ### RQ2-1 Training program, cumulative ablation
 

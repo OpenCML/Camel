@@ -179,6 +179,15 @@ drivers ran 0 of 80 steps; `std::cpp` output must time the work segment with `ti
 - **Not:** start-up (includes passes and exit) as the compiler share.
 - **Output:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
 
+### RQ1-R7 The runtime's own costs as a share of a run
+- **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
+- **Program:** `benchmarks/cc/paper-data/training-residual-chain.cml`, pipeline `std::macro std::opt std::fvm`.
+- **Command:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
+- **Metric:** the sum of commit time, graph-space collection (version management), the first execution of each new version (plan and bytecode), and the passes the program itself calls (in this pipeline they run in the std::macro stage), divided by the whole-process time of the same run; median of protocol rounds with the 95% bootstrap CI. Each of the four parts is reported beside the sum. The Release whole-run median is reported beside the profile one, with a line saying whether they differ by more than the CI.
+- **Not:** a sum taken from different runs; timings on the build host.
+- **Output:** `<batch>/runtime-share.csv` + meta.
+
+
 ## 3. RQ2
 
 ### RQ2-1 Training program, cumulative ablation
