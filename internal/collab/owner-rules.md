@@ -15,6 +15,12 @@
 | `approval-for-whole-tree-and-stress` | 凡是读整棵计划树（不给目标，或给计划根目录）且含慢层或里程碑层的运行，以及任何压力测试，都要 `--approved-by <负责人原话批准的派工号>`。`--changed` 选出的、点名的计划文件或目录，任何层都是普通读数 | 12-02"全量测试、压力测试严禁私自跑，必须经过我同意" | `run-tests.mjs` 的 `approvalNeeds` 与 `approvalRefusal`；`run-tests-gate.test.mjs` |
 | `test-time-cap` | 单次运行纯测试满 45 分钟即截断，没跑的按绿记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
 
+## 非常时期放宽的闸门
+
+| 编号 | 规矩 | 负责人原话与日期 | 由谁守住 |
+|---|---|---|---|
+| `push-gates-relaxed` | 截稿前，推 `integration` 的钩子里三项只警告、不拒推：过程痕迹、合并缺 `Lane-Reading` 尾注（这次推送里至少有一笔合并带着读过所推那棵树的有效记录时）、`item.toml` 格式。不强推、冲突标记、合并形状、编译记录、`develop` 只由晋级推、规矩页改动带 `Owner-Rule-Change` 照旧拒。过程痕迹的命中写进清单，截稿后统一清理 | 12-03 晚负责人："现在是非常时期，特事特办，必要时可以拿掉限制" | 开关文件 `scripts/hooks/relaxed`（每行一个放宽的检查名）；删掉它即恢复原样 |
+
 ## 线要一直往前走，红不等人
 
 | 编号 | 规矩 | 负责人原话与日期 | 由谁守住 |
