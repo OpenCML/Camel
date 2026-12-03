@@ -313,10 +313,13 @@ class RewriteMemo {
 uint64_t graphContentHash(const camel::runtime::GCGraph &graph);
 
 /**
- * Whether the pass named may rewrite something in a graph, read from the frozen graph. They are
- * necessary conditions, not exact ones: false means the pass would find nothing, true means it
- * might. Opening a draft of a graph costs more than looking at it, and most graphs have nothing
- * for a given pass.
+ * Whether the pass named may rewrite something in a graph, read from the frozen graph. The contract
+ * is a superset, not an approximation: the screen answers true whenever any fact its pass reads is
+ * present, so false means the pass would find nothing, while true only means it might. A condition
+ * that is merely nearby -- one the pass does not read, or one read differently -- is a defect of
+ * the screen, and `check_screens` is the test that reports it. Opening a draft of a graph costs
+ * more than looking at it, and most graphs have nothing for a given pass; that is what the screens
+ * buy, and it is bought with a superset of the pass's facts rather than with a shorter list.
  */
 /// What makes two constants of a value type with no identity one value: the text of a string, the
 /// elements of an array of scalars. A program cannot tell two such objects apart, so the merge of

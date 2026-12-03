@@ -1,0 +1,17 @@
+/**
+ * Two nodes with the same pure operator over the same inputs are one value after a fold: the fold
+ * merges them (`MergeSeen` in generic.cpp's `foldDraft`) as the CSE merges them, so a fold given
+ * this graph rewrites it. The fold's screen has to admit the graph for that same reason -- a
+ * screen that reads only constants skips it, and `std::opt check_screens=true` then fails with
+ * "std::cxx::fold rewrote graph 'f', which its screen or memo had skipped".
+ *
+ * The expression is written twice on purpose, and neither copy is a constant: the merge is the
+ * fold's only rewrite here, so the screen is what the test reads.
+ */
+func weighted(a: int, b: int) => int {
+    return (a - b) * (a - b)
+}
+
+func main() sync {
+    println(weighted(9, 4))
+}
