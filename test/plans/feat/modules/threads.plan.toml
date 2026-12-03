@@ -189,7 +189,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "gemm_budget.cli_one"
 tier = "slow"
-desc = "At `-t 1` the whole-work product is one library call on one thread and each call of the batch of four takes one thread: `gemm_threads` reports one chunk and `gemm_library_threads` 1, for both."
+desc = "At `-t 1` the whole-work product is one library call on one thread and each call of the batch of four takes one thread: `gemm_threads` reports one chunk and `gemm_library_threads` 1, for both. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "1", "--arg", "expected=1", "${case}", "tensor::fuse", "std::fvm"]
@@ -200,7 +200,7 @@ const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) ba
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
 const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === 1, 'the whole-work product reports ' + m[2] + ' chunk(s)')
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
 assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
 assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
 assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
@@ -210,7 +210,7 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 [[tests]]
 name = "gemm_budget.cli_four"
 tier = "slow"
-desc = "At `-t 4` the whole-work product is one library call whose pool takes the four threads: `gemm_threads` reports one chunk and `gemm_library_threads` 4, while the batch's calls take one thread each."
+desc = "At `-t 4` the whole-work product is one library call whose pool takes the four threads: `gemm_threads` reports one chunk and `gemm_library_threads` 4, while the batch's calls take one thread each. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "tensor::fuse", "std::fvm"]
@@ -221,7 +221,7 @@ const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) ba
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
 const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === 1, 'the whole-work product reports ' + m[2] + ' chunk(s)')
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
 assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
 assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
 assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
@@ -231,7 +231,7 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 [[tests]]
 name = "gemm_budget.cli_eight"
 tier = "slow"
-desc = "At `-t 8` the whole-work product is one library call on the eight threads the run gave it, while the batch's calls take one each: the run's number is what ran, not a cap."
+desc = "At `-t 8` the whole-work product is one library call on the eight threads the run gave it, while the batch's calls take one each: the run's number is what ran, not a cap. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "8", "--arg", "expected=8", "${case}", "tensor::fuse", "std::fvm"]
@@ -242,7 +242,7 @@ const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) ba
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
 const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === 1, 'the whole-work product reports ' + m[2] + ' chunk(s)')
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
 assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
 assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
 assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
@@ -252,7 +252,7 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 [[tests]]
 name = "gemm_budget.cli_sixteen"
 tier = "slow"
-desc = "At `-t 16` the whole-work product is one library call on the sixteen threads the run gave it, and every call of the batch keeps one: one budget, spent by the library once, and the batch's split over the pool."
+desc = "At `-t 16` the whole-work product is one library call on the sixteen threads the run gave it, and every call of the batch keeps one: one budget, spent by the library once, and the batch's split over the pool. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "16", "--arg", "expected=16", "${case}", "tensor::fuse", "std::fvm"]
@@ -263,7 +263,7 @@ const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) ba
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
 const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === 1, 'the whole-work product reports ' + m[2] + ' chunk(s)')
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
 assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
 assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
 assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
