@@ -48,8 +48,10 @@ def median_or_zero(values):
 
 def fact_counts():
     """The facts the compiled probe stores, counted per (graph, revision) version."""
-    # Options go before the target: a word after it is read as a pass, not as a flag.
-    result = run(['--facts', PROBE])
+    # `--facts` belongs to the `inspect` subcommand (`camel inspect [options] <file>`), not to a
+    # run: the word is the first of the command line, and a flag after the target would be read as
+    # a pass.
+    result = run(['inspect', '--facts', PROBE])
     print('R13 facts exit=' + str(result.returncode))
     if result.returncode != 0:
         tail = (result.stderr or '').strip()
