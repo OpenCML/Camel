@@ -1715,6 +1715,26 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
         }
         setSyncInputs(user, {});
     }
+    const DraftNodeHeader *entryHeader = header(place.entry);
+    if (entryHeader != nullptr && entryHeader->kind == GCNodeKind::Gate) {
+        // A gate that takes the place waits for the node's predecessors as well as for what it
+        // waits for already (the statement whose running it keeps): it is a place several
+        // statements lead into, so the chain that reached the node still reaches what follows.
+        std::vector<gc_node_ref_t> waits(
+            syncInputsOf(place.entry).begin(),
+            syncInputsOf(place.entry).end());
+        for (gc_node_ref_t pred : preds) {
+            if (pred != place.entry && alive(pred) && pred != id &&
+                std::ranges::find(waits, pred) == waits.end() &&
+                (!keepsItsBlock || sameSyncBlock(*this, place.entry, pred))) {
+                waits.push_back(pred);
+            }
+        }
+        if (waits.size() != syncInputsOf(place.entry).size()) {
+            setSyncInputs(place.entry, waits);
+        }
+        return;
+    }
     if (syncInputsOf(place.entry).empty()) {
         for (gc_node_ref_t pred : preds) {
             if (pred != place.entry && alive(pred) &&
