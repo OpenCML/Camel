@@ -118,3 +118,12 @@ internal/tools/camel-remote.ps1 -Path <tree> -NoBuild -Build release \
   with the call and one to time the two calls, so a round's wall time is not their sum.
 - A Release build prints no `exec:plan` / `fvm:bytecode` spans, so this page cannot split the 0.0212
   ms into plan and bytecode; that split exists only in a profile build and is what `R7` reports.
+
+## Citation notes (口径)
+
+The fragments below are copied from the freeze record before it was narrowed: that page now records only the freeze itself, and the notes that keep a number from being misquoted live with the reading they belong to. Read them before citing this page.
+
+- 「它与 R7 的 `first_execution`（0.688/0.770 ms）**不是一个量**：不同构建、不同计时器、不同分母，不得相除或相加」（来自定版页收窄前 §2.4）
+- 「`first_execution 0.738 ms`」＋「旧尖宿主 profile 读数（13 相 `commit` 28.893 ms 那条）；本晚同机同窗工作站是 0.688、宿主 0.770」（来自定版页收窄前 §4，同一行的两栏：不得引 / 为什么）
+
+（以上各条都是定版页收窄前的原文片段，照搬未改写；不改写、不新增判断。）
