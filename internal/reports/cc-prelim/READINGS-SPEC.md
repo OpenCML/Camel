@@ -348,12 +348,12 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 ### RQ1-M12 Figure 7(a): the B1 size sweep
 - **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
 - **Files:** `perf-b1-size.csv`, `perf-b1-size-cpp.csv`
-- **Note:** whole-process wall clock including start-up and compile, as the figure states; the cpp column carries a constant clang compile.
+- **Note:** whole-process wall clock including start-up and compile, as the figure states; the cpp column carries a constant clang compile of about 1.6 s (supplement s4:137). The sweep ran std::opt in front of every cell (`size-sweep.mjs --opt 1`) on a tree from before the opt specialization fix, so it is void until re-read on a tip with the fix.
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
-- **Files:** `perf-e-size.csv`, `perf-e-size-refill.csv`
-- **Note:** batches read with more threads than physical cores in the mask are void (parallel-readings-masks); cite only the single-thread or re-read rows.
+- **Files:** `perf-matrix.csv` (the D rows of the matrix batch); `perf-e-size.csv`, `perf-e-size-refill.csv` for the size sweep
+- **Note:** the matrix batch records no CPU mask for the PyTorch runs (16 threads, unpinned) and its tree is inferred from the runbook, not written in the file; void until the D rows are re-read with the mask written in the meta (threads no more than the physical cores in the mask).
 
 ### RQ3-O3 The Lang optimizer against the C++ passes
 - **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
@@ -389,3 +389,13 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
 - **Files:** archive `CC2027/eval/results/29ea0a011/` (`e9_summary.json`, `e9_reduced.json`, `e9_reduced/`)
 - **Note:** outside this directory; listed here so the paper's values have an entry.
+
+### TILES-1 Tiles against PyTorch CUDA
+- **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
+- **Files:** on the Tiles branch until it merges: `internal/reports/cc-prelim/tiles-c2-standard-b100-*.json` and `.meta.json`, `tiles-c2-*-cuda-timeline-20261203.cn.md`; scripts `benchmarks/e16gpu/c2_*.py`
+- **Note:** prelim on a shared workstation; the official run is in the freeze window.
+
+### RQ3-L9 N1 chain against the C++ engine
+- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
+- **Files:** to be confirmed: the commit-counts chain readings (`commit-counts/`)
+- **Note:** the source of the 1.0e-6 has to be named in the file before it is cited.

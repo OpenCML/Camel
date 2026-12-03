@@ -42,8 +42,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | SUP-1 | pending | — | — | — | — | — | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | prelim | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
-| RQ1-M13 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
+| RQ1-M12 | void | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
+| RQ1-M13 | void | `perf-matrix.csv` | db6b366e65 | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | no meta for lib-compare/deriv.csv |
@@ -51,6 +51,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L8 | pending | — | — | — | — | — | — |
 | FAULT-1 | prelim | `fault-injection/fault-shapes-by-stage-b2.csv`<br>`fault-injection/fault-stages-b2.csv` | — | — | — | — | fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree |
 | FAULT-2 | prelim | — | — | — | — | — | — |
+| TILES-1 | pending | — | — | — | — | — | — |
+| RQ3-L9 | pending | — | — | — | — | — | — |
 
 ## Entries
 
@@ -301,14 +303,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M12 Figure 7(a): the B1 size sweep
 
-- **Status:** prelim — whole-process wall clock; cpp carries a constant clang compile
+- **Status:** void — std::opt ran in front of every cell on a tree from before the opt specialization fix (B1 is self-recursive); re-read on a tip with the fix. The cpp column includes about 1.6 s of clang
 - **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 
-- **Status:** prelim — rows read with more threads than physical cores in the mask are void
+- **Status:** void — the matrix batch records no CPU mask for PyTorch (16 threads unpinned) and its tree is inferred; re-read the D rows with the mask in the meta
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -359,6 +361,20 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** prelim — archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)
 - **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### TILES-1 Tiles against PyTorch CUDA
+
+- **Status:** pending — readings on the Tiles branch (wzj-dev) until it merges
+- **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L9 N1 chain against the C++ engine
+
+- **Status:** pending — the file that holds the 1.0e-6 agreement has to be named
+- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
