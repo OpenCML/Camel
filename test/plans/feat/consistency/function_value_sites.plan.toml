@@ -1,0 +1,25 @@
+id = "consistency.function_value_sites"
+order = 362
+tier = "fast"
+tags = ["feat", "consistency", "call", "function_value"]
+desc = "A call through a function value reaches the callee it is given: one site with several callees, closures, and graphs built at run time, on every back end"
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "function_value_sites.callees_at_one_site"
+desc = "Calls through one site reach functions, closures over different values, and a function value passed on, in rounds that a parallel back end spreads over threads"
+case = "../../../cases/consistency/function_value_sites/callees_at_one_site.cml"
+expect_stdout_exact = "[1, 2, -2, 6, 5, 6, 12, -7, 16, 10, 11, 22]\n[1, 11, 102, 4, 14, 105, 7, 17, 108]\n[2, 13, 100, 10, 19, 111, 19, 10, 124, 20]\n[2, 12, 98, 7, 15, 106, 13, 3, 116, 11]\n8147564\n"
+
+[[tests]]
+name = "function_value_sites.callees_built_at_run_time"
+desc = "One site reaches function values committed at run time, a new graph each, alternately times three and times five: the call runs the graph it is given, not one that stood at the same address"
+case = "../../../cases/consistency/function_value_sites/callees_built_at_run_time.cml"
+expect_stdout_exact = "179550\n"

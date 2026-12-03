@@ -315,6 +315,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// reaches itself through direct calls. Asked once per graph and remembered -- the static
     /// floor of the granularity rule (design principles 3.6), not a walk per activation.
     bool costIsUnbounded(camel::runtime::GCGraph *graph);
+    void dropFreedGraphs();
     std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
     /// The graphs the context freed since an answer was kept: their entries go, as the space may
     /// hand the address to the next graph it builds.
@@ -343,7 +344,36 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         ctx::Frame *callerFrame, ctx::Frame *calleeFrame, Function *func, data_arr_t nargs,
         data_arr_t wargs, camel::runtime::gc_data_idx_t callResult);
 
+  public:
+    // What one indirect CALL site has learned about the callee it last reached: the callee's runtime
+    // graph, its entry, and where each argument goes in its frame. A call through a function value
+    // asks the graph and its ports on every call; a site that keeps reaching one graph answers
+    // from this record instead, and a site that reaches another graph makes the record again, so
+    // the record is a memo of the checks `populateIndirectCallFrame` makes, never a different rule.
+    struct IndirectSite {
+        const void *key                     = nullptr; // the Function's graph the record was made for
+        camel::runtime::GCGraph *target     = nullptr;
+        size_t entryPc                      = 0;
+        struct Port {
+            camel::runtime::gc_data_idx_t dst;
+            camel::runtime::gc_data_idx_t src;
+            camel::core::type::TypeCode code;
+        };
+        std::vector<Port> ports;                       // norm ports, then the with ports
+        std::vector<std::pair<camel::runtime::gc_data_idx_t, camel::core::type::TypeCode>> closure;
+    };
+    // The record of the site at `pc`, made for `function` when there is none or it was made for
+    // another graph. The checks that fail a call whose arguments disagree with its callee run here.
+    IndirectSite &indirectSiteFor(
+        size_t pc, Function *function, ctx::Frame *callerFrame, data_arr_t nargs,
+        data_arr_t wargs, camel::runtime::gc_data_idx_t callResult);
+    // The frame of the call a site makes, filled from its record.
+    void fillIndirectFrame(
+        const IndirectSite &site, ctx::Frame *callerFrame, ctx::Frame *calleeFrame,
+        Function *function);
+
   private:
+    std::vector<IndirectSite> indirectSites_;
     // Frame pool used by the interpreter and JIT trampolines.
     ctx::FramePool framePool_;
 

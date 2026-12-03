@@ -1,0 +1,36 @@
+/**
+ * One call through a function value reaches different callees: the site that makes the call
+ * must follow the callee, whichever graph it is and whatever it closes over.
+ */
+
+func add1(x: int) => int {
+    return x + 1
+}
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func negate(x: int) => int {
+    return 0 - x
+}
+
+func make_adder(k: int) => (x: int) => int {
+    return func (x: int) => int {
+        x + k
+    }
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    let fs = [add1, twice, negate, twice, add1]
+    println([fs[i % 5](i) for i in 0..12])
+    let adders = [make_adder(1), make_adder(10), make_adder(100)]
+    println([adders[i % 3](i) for i in 0..9])
+    println([apply(fs[i % 5], i) + apply(adders[i % 3], i) for i in 0..10])
+    println([adders[i % 3](fs[i % 5](i)) for i in 0..10])
+    println(loop sum = 0 for i in 0..4000 do sum + adders[i % 3](fs[i % 5](i)))
+}

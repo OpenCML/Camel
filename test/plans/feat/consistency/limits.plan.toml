@@ -435,11 +435,27 @@ assert(stopped || finished, `exit ${input.exit_code}: ${input.normalized.stdout.
 [[tests]]
 name = "limit.largest.value.no_crash"
 tier = "slow"
-desc = "The same through a function value, where std::fvm nests on the native stack too."
+desc = "The same through a function value."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "prl"]
+backends = ["nvm", "prl"]
 case = "../../../cases/consistency/limits/depth_value.cml"
 envs = ["N=400000"]
+timeout_ms = 120000
+expect_exit = "script"
+verify_script = """
+assert(input.signal === null, `ended by signal ${input.signal}`)
+assert(input.exit_code === 1, `exit ${input.exit_code}`)
+assert(input.diagnostics.some((d) => d.name === 'RuntimeDiag::MaxRecursionDepthExceeded'), 'no MaxRecursionDepthExceeded')
+"""
+
+[[tests]]
+name = "limit.largest.value.no_crash_beyond_limit"
+tier = "slow"
+desc = "A call through a function value enters its callee on the call stack the interpreter keeps, as a direct call does (std::fvm): a recursion past the limit is the limit's diagnostic, not a crash, and one within it runs."
+args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
+backends = ["fvm"]
+case = "../../../cases/consistency/limits/depth_value.cml"
+envs = ["N=1100000"]
 timeout_ms = 120000
 expect_exit = "script"
 verify_script = """

@@ -354,19 +354,31 @@ void fastVmAbandonPendingFork(ctx::Frame *frame) {
     frame->clearPendingFork();
 }
 
-bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
-    if (graph == nullptr) {
-        return false;
-    }
+// The graphs the context freed since this pass kept an answer about them: what is keyed by the
+// address of a graph goes, as the space may hand the address to the next graph it builds. The watch
+// is made by the first use of a cache that names graphs by address; it is one for all of them.
+void FastVMSchedPass::dropFreedGraphs() {
     if (freedGraphs_ == nullptr) {
         freedGraphs_ = context_->watchFreedGraphs();
     }
     if (freedGraphs_->pending()) [[unlikely]] {
         for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
             costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+            for (auto &site : indirectSites_) {
+                if (site.key == freed || site.target == freed) {
+                    site = IndirectSite{};
+                }
+            }
         }
         freedGraphs_->settled();
     }
+}
+
+bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return false;
+    }
+    dropFreedGraphs();
     const auto known = costIsUnbounded_.find(graph);
     if (known != costIsUnbounded_.end()) [[likely]] {
         return known->second;
@@ -519,14 +531,12 @@ void FastVMSchedPass::populateFunctionClosureFrame(Frame *calleeFrame, Function 
     }
 }
 
-void FastVMSchedPass::populateIndirectCallFrame(
-    Frame *callerFrame, Frame *calleeFrame, Function *func, data_arr_t nargs, data_arr_t wargs,
+// The checks every indirect call makes of its arguments against the callee's ports. They are one
+// function so that the call that asks each time and the site that remembers the answer
+// (`indirectSiteFor`) fail in the same words.
+static void checkIndirectCall(
+    Frame *callerFrame, camel::runtime::GCGraph *targetGraph, data_arr_t nargs, data_arr_t wargs,
     camel::runtime::gc_data_idx_t callResult) {
-    GUARD(callerFrame != nullptr, "FastVM indirect call source frame is null.");
-    GUARD(calleeFrame != nullptr, "FastVM indirect call target frame is null.");
-    GUARD(func != nullptr, "FastVM indirect call callee Function is null.");
-    auto *targetGraph = func->graph();
-    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
     GUARD(!wargs.empty(), "FastVM indirect CALL requires with-arg[0] as Function.");
 
     const auto *callerGraph = callerFrame->graph();
@@ -564,16 +574,6 @@ void FastVMSchedPass::populateIndirectCallFrame(
                 targetGraph->name(),
                 normPorts.size()));
     }
-    for (size_t i = 0; i < normPorts.size(); ++i) {
-        const auto *port = targetGraph->node(normPorts[i]);
-        GUARD(port != nullptr, "FastVM indirect call norm port is null.");
-        calleeFrame->set(
-            port->dataIndex,
-            camel::runtime::formalSlotValue(
-                port->dataType()->code(),
-                callerFrame->get<slot_t>(nargs[i])));
-    }
-
     const auto withPorts = targetGraph->withPorts();
     if (wargs.size() - 1 != withPorts.size()) {
         throw std::runtime_error(
@@ -586,6 +586,28 @@ void FastVMSchedPass::populateIndirectCallFrame(
                 targetGraph->name(),
                 withPorts.size()));
     }
+}
+
+void FastVMSchedPass::populateIndirectCallFrame(
+    Frame *callerFrame, Frame *calleeFrame, Function *func, data_arr_t nargs, data_arr_t wargs,
+    camel::runtime::gc_data_idx_t callResult) {
+    GUARD(callerFrame != nullptr, "FastVM indirect call source frame is null.");
+    GUARD(calleeFrame != nullptr, "FastVM indirect call target frame is null.");
+    GUARD(func != nullptr, "FastVM indirect call callee Function is null.");
+    auto *targetGraph = func->graph();
+    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
+    checkIndirectCall(callerFrame, targetGraph, nargs, wargs, callResult);
+    const auto normPorts = targetGraph->normPorts();
+    for (size_t i = 0; i < normPorts.size(); ++i) {
+        const auto *port = targetGraph->node(normPorts[i]);
+        GUARD(port != nullptr, "FastVM indirect call norm port is null.");
+        calleeFrame->set(
+            port->dataIndex,
+            camel::runtime::formalSlotValue(
+                port->dataType()->code(),
+                callerFrame->get<slot_t>(nargs[i])));
+    }
+    const auto withPorts = targetGraph->withPorts();
     for (size_t i = 0; i < withPorts.size(); ++i) {
         const auto *port = targetGraph->node(withPorts[i]);
         GUARD(port != nullptr, "FastVM indirect call with port is null.");
@@ -597,6 +619,75 @@ void FastVMSchedPass::populateIndirectCallFrame(
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
+}
+
+FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
+    size_t pc, Function *function, Frame *callerFrame, data_arr_t nargs, data_arr_t wargs,
+    camel::runtime::gc_data_idx_t callResult) {
+    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
+        dropFreedGraphs();
+    }
+    if (pc >= indirectSites_.size()) [[unlikely]] {
+        indirectSites_.resize(std::max(bytecodes_.size(), pc + 1));
+    }
+    IndirectSite &site = indirectSites_[pc];
+    auto *targetGraph  = function->graph();
+    if (LIKELY(site.key == targetGraph)) {
+        return site;
+    }
+    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
+    dropFreedGraphs();
+    checkIndirectCall(callerFrame, targetGraph, nargs, wargs, callResult);
+    auto *runtimeTarget = programs_.graphOf(function);
+    GUARD(
+        runtimeTarget != nullptr,
+        "FastVM indirect CALL requires a materialized runtime graph target.");
+    IndirectSite made;
+    made.key     = targetGraph;
+    made.target  = runtimeTarget;
+    made.entryPc = graphEntryPc(runtimeTarget);
+    const auto addPorts = [&](auto ports, data_arr_t from, size_t firstFrom) {
+        for (size_t i = 0; i < ports.size(); ++i) {
+            const auto *port = targetGraph->node(ports[i]);
+            GUARD(port != nullptr, "FastVM indirect call port is null.");
+            made.ports.push_back({port->dataIndex, from[firstFrom + i], port->dataType()->code()});
+        }
+    };
+    addPorts(targetGraph->normPorts(), nargs, 0);
+    addPorts(targetGraph->withPorts(), wargs, 1);
+    for (const auto node : targetGraph->closureNodes()) {
+        const auto *port = targetGraph->node(node);
+        GUARD(port != nullptr, "FastVM closure port is null.");
+        made.closure.emplace_back(port->dataIndex, port->dataType()->code());
+    }
+    site = std::move(made);
+    return site;
+}
+
+void FastVMSchedPass::fillIndirectFrame(
+    const IndirectSite &site, Frame *callerFrame, Frame *calleeFrame, Function *function) {
+    for (const auto &port : site.ports) {
+        calleeFrame->set(
+            port.dst,
+            camel::runtime::formalSlotValue(port.code, callerFrame->get<slot_t>(port.src)));
+    }
+    if (site.closure.empty()) {
+        return;
+    }
+    Tuple *closure = function->tuple();
+    GUARD(closure != nullptr, "FastVM closure tuple is null.");
+    GUARD(
+        closure->size() == site.closure.size(),
+        std::format(
+            "FastVM closure-arity mismatch for graph '{}': expected {}, got {}.",
+            site.target->name(),
+            site.closure.size(),
+            closure->size()));
+    for (size_t i = 0; i < site.closure.size(); ++i) {
+        calleeFrame->set(
+            site.closure[i].first,
+            camel::runtime::formalSlotValue(site.closure[i].second, closure->get<slot_t>(i)));
+    }
 }
 
 void FastVMSchedPass::populateMarkedCallFrame(
