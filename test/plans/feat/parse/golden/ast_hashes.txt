@@ -357,6 +357,7 @@ a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
 fa26263eb919f791 ok benchmarks/cc/paper-data/startup-timed-main.cml
 3a26d8cfadcb9e1c ok benchmarks/cc/paper-data/train-timed.cml
 a0ba545b98a5c050 ok benchmarks/cc/paper-data/training-residual-chain-inproc.cml
+27a30bfed0c8f10f ok benchmarks/cc/paper-data/training-residual-chain-timed.cml
 313d7d15bb855fb2 ok benchmarks/cc/paper-data/training-residual-chain.cml
 4622a525083ee735 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
 caabe9d7119677ae ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
@@ -620,7 +621,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-89af2bf66c87ccfd ok src/stdlib/opt.cml
+155b66758e9fc8db ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -2526,7 +2527,7 @@ c7253265c5c71714 ok test/cases/consistency/attempt/effects.cml
 4d87cfb96ae30a01 ok test/cases/consistency/attempt/fault_in_argument.cml
 f93be0ba33188a3e ok test/cases/consistency/attempt/fault_outside.cml
 c043a35322663980 ok test/cases/consistency/attempt/forms.cml
-3b3fd9c88f935683 ok test/cases/consistency/attempt/in_macro.cml
+bdb8774c0db775bd ok test/cases/consistency/attempt/in_macro.cml
 c8323ffad27ef4b7 ok test/cases/consistency/attempt/kinds.cml
 3ee21b251ca3078e ok test/cases/consistency/attempt/library.cml
 75f8697063d794b9 ok test/cases/consistency/attempt/lowest_index.cml
@@ -5069,6 +5070,7 @@ b30e7180f1b3a25d ok test/cases/trans/macro/failed_evaluation.cml
 f0230e1e5a212ca7 ok test/cases/trans/macro/failed_no_rule.cml
 ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 6e6da989e25f7caa ok test/cases/trans/macro/function_arg.cml
+f9161c398618a4cd ok test/cases/trans/macro/function_constant.cml
 12f1188414caadc6 ok test/cases/trans/macro/functor.cml
 03fedd998f2ab537 ok test/cases/trans/macro/grad_wrapper_graph.cml
 60971fc05ae0b248 ok test/cases/trans/macro/macro_graph_refused.cml
