@@ -1,0 +1,48 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// A program of several graphs with one commit that publishes a single graph out of it: the step's
+// derivative and the exported function are their own sessions, while the program in hand is the
+// whole chain. The counts line is read here (`--commit-check all`, and the tiered reading of the
+// same commit): the option is about every graph of the program the commit produces, so a commit
+// that re-encodes one graph of a wide program is still asked the whole table, and `tiered` is asked
+// fewer.
+//
+//   camel all_graphs.cml "std::profile commit_check_counts=true" opt::cse jit::compile std::fvm
+
+import { get_env } from env
+import { with_grad } from vjp
+import { export_model } from onnx
+
+with <w: float>
+func loss(x: float) => float {
+    return (w * x - 4.0) * (w * x - 4.0) + 0.5 * w * w
+}
+
+/// One training step: the gradient of the loss at `w`, then the update `w - lr * g`.
+func step(w: float) => float {
+    let (_, gradient) = with_grad(loss)<w>(2.0)
+    return w - 0.1 * gradient
+}
+
+/// The value and the gradient together, so one build produces both.
+func chain(w: float) => float sync {
+    let (value, gradient) = with_grad(loss)<w>(2.0)
+    return value + gradient
+}
+
+func main() => float! sync {
+    let w1 = step(1.5)
+    let w2 = step(w1)
+    let value = chain(w2)
+    let exported = export_model<out: get_env('COMMIT_CHECK_ONNX_OUT') ?? ''>(
+        func (x: f32[1]) => f32[1] {
+            let a = x[0] - 4.0
+            return [a * a + 1.5] as f32[1]
+        },
+        [2.0] as f32[1])
+    return match exported {
+        case error e => e
+        case _ => value
+    }
+}
