@@ -306,3 +306,12 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 2. Rewriting strategies (RQ3-O1): tab:implementations and s4 ("Both strategies run as the native C++ passes in these readings") name the C++ passes; the D8 ruling asks for Lang `opt::saturate`. The paper must say which path the reading stands for.
 3. HotSpot: s4 "iterates a stencil over a grid of `\mock{size}` until convergence" against RQ2 "On a 512x512 grid over two steps". Which run configuration the part table uses.
 4. N3 corpus (`\mock{corpus}`): which program set; this spec defaults to `test/cases/opt` (base exit 0).
+
+### SUP-1 A macro that reads a configuration file
+- **Claim:** supplement: a `#macro` reads a configuration file before the run and builds the code that handles run-time input from it; with `std::macro` the file is read exactly once, in the macro pass, and the output equals the run without it.
+- **Path:** `std::macro` evaluating a `#macro` call whose argument is a constant; the effect (the file read, and a print beside it) happens when the macro is evaluated.
+- **Program:** `benchmarks/cc/paper-data/macro-reads-config.cml` with `macro-reads-config.txt`.
+- **Command:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
+- **Metric:** the lines each command prints (the `reading` line twice without `std::macro`, once with it, and only it under `std::nop`); the two scores; `direct_calls` before and after `std::macro` and after `std::opt`. No timing.
+- **Not:** a build whose tree is not the tip that holds the program.
+- **Output:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
