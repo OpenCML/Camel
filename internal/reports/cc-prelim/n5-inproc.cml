@@ -1,0 +1,39 @@
+import std
+import { Node, nodes, graph_of, name } from graph
+
+// N5, program half: the same three steps taken as pass values inside the program, the way
+// test/cases/modules/pass_as_value/cse_call.cml does it, so the chain runs in this same process.
+//
+// `std::macro` and `std::opt` are taken as values and applied to `work`; each call hands back the
+// residual graph, and `!! work` commits it (the pass's own commit, not an edit). The readings the
+// program prints are the ones a program can see from inside: the residual graph is not empty, the
+// optimizer changed it, the sizes it changed between, and the original function's value and effect,
+// which must be intact and exactly once.
+func work(x: int) => int sync {
+    let a = x * 3 + 1 + 1        // sub-computation 1, with a constant to fold
+    let b = (2 + 3) * x - 2      // sub-computation 2, with a constant to fold
+    let c = bump(41)             // expanded by std::macro, not run by std::run
+    println('effect once')
+    return a + b + c
+}
+
+#macro
+func bump(x: int) => int sync {
+    println('macro effect once')
+    return x + 2
+}
+
+func main() => int spelling sync {
+    let m = std::macro
+    let o = std::opt
+    let afterMacro = m(work) !! work
+    let macroNodes = len(nodes(graph_of(afterMacro)))
+    let afterOpt = o(afterMacro) !! afterMacro
+    let optNodes = len(nodes(graph_of(afterOpt)))
+    println('residual nonempty: ' + string(optNodes > 0))
+    println('opt changed it: ' + string(optNodes < macroNodes))
+    println('sizes: ' + string(macroNodes) + ' -> ' + string(optNodes))
+    let before = work(7)
+    println('value: ' + string(before))
+    return before
+}
