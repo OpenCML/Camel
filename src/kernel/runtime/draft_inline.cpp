@@ -1455,9 +1455,14 @@ gc_node_ref_t resolveInlineCtrlExit(
 
 } // namespace
 
-bool specializeDirectFuncInDraft(
+namespace {
+
+/// The one call-specialization path (the public entries below are its two shapes). `preBound` states
+/// values the caller already knows for formals the collection leaves dynamic -- a value a *bound
+/// function value* carries -- and every other formal is collected from the call itself.
+bool specializeFuncCallInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
-    bool functionValuesOnly) {
+    bool functionValuesOnly, std::span<const DraftFormalBinding> preBound) {
     auto &draft                       = transaction.edit();
     const DraftNodeHeader *funcHeader = draft.header(funcNodeId);
     if (!funcHeader || funcHeader->kind != GCNodeKind::Func) {
@@ -1468,8 +1473,27 @@ bool specializeDirectFuncInDraft(
         return false;
     }
 
-    const std::vector<DraftFormalBinding> bindings =
+    std::vector<DraftFormalBinding> bindings =
         collectDirectFuncSpecializations(transaction, funcNodeId, calleeGraph, functionValuesOnly);
+    // The values the caller states for a formal the collection left dynamic: a bound function value
+    // carries them as its closure, and the callee reads them through `with`. The collection keeps
+    // every GC-traced actual dynamic because a *shared* call's argument may be an object another
+    // name also sees; a value the function value itself carries is not shared that way -- it is the
+    // functor's `this`, one for every call of it, which is the closure binding's own case. The copy
+    // writes the carrier the value already is (`materializeStaticValue` keeps the same object), so
+    // nothing is copied and no identity is broken. One binding per formal; the collected one wins
+    // where both name a position.
+    for (const DraftFormalBinding &bound : preBound) {
+        if (!bound.bindsValue()) {
+            continue;
+        }
+        const bool stated = std::ranges::any_of(bindings, [&bound](const DraftFormalBinding &b) {
+            return b.kind == bound.kind && b.index == bound.index;
+        });
+        if (!stated) {
+            bindings.push_back(bound);
+        }
+    }
     CAMEL_LOG_INFO_S(
         "DraftOpt",
         "Specialize FUNC node {} callee='{}' bindings={}.",
@@ -1620,6 +1644,76 @@ bool specializeDirectFuncInDraft(
         }
     }
     return true;
+}
+
+} // namespace
+
+bool specializeDirectFuncInDraft(
+    RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
+    bool functionValuesOnly) {
+    return specializeFuncCallInDraft(session, transaction, funcNodeId, functionValuesOnly, {});
+}
+
+bool specializeBoundFuncCallInDraft(
+    RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
+    const Function *function) {
+    // Only a value the function value carries makes a call specializable this way: the closure it
+    // holds, which the callee reads through `with` (`f<w>`). The argument has to be one of this
+    // graph's captured values (`GraphDraft::closureNodes`), read through any gate.
+    if (function == nullptr || function->tuple() == nullptr || function->tupleType() == nullptr) {
+        return false;
+    }
+    auto &draft                       = transaction.edit();
+    const DraftNodeHeader *funcHeader = draft.header(funcNodeId);
+    if (!funcHeader || funcHeader->kind != GCNodeKind::Func) {
+        return false;
+    }
+    GCGraph *const calleeGraph = draft.calleeGraphOf(funcNodeId);
+    if (calleeGraph == nullptr) {
+        return false;
+    }
+    const std::span<const gc_node_ref_t> closure = draft.closureNodes();
+    if (closure.empty()) {
+        return false;
+    }
+    const std::vector<gc_node_ref_t> actuals = orderedFuncActualInputs(transaction, funcNodeId);
+    const auto formals                       = orderedDirectCallFormalNodes(calleeGraph);
+    if (actuals.size() != formals.size()) {
+        return false;
+    }
+    const Tuple *tuple                          = function->tuple();
+    const auto *tupleType                       = function->tupleType();
+    std::vector<DraftFormalBinding> binder;
+    for (size_t i = 0; i < formals.size(); ++i) {
+        if (formals[i].first != FormalKind::With) {
+            continue;
+        }
+        const gc_node_ref_t actual = ungated(draft, actuals[i]);
+        const auto found           = std::ranges::find(closure, actual);
+        if (found == closure.end()) {
+            continue;
+        }
+        const size_t slot = static_cast<size_t>(found - closure.begin());
+        if (slot >= tuple->size() || slot >= tupleType->size()) {
+            continue;
+        }
+        binder.push_back(
+            DraftFormalBinding{
+                .kind         = FormalKind::With,
+                .index        = i,
+                .formalNodeId = formals[i].second,
+                .staticValue =
+                    DraftStaticValue{
+                        .value        = tuple->get<slot_t>(slot),
+                        .type         = tupleType->typeAt(slot),
+                        .runtimeFlags = kGCNodeFlagConstant,
+                    },
+            });
+    }
+    if (binder.empty()) {
+        return false;
+    }
+    return specializeFuncCallInDraft(session, transaction, funcNodeId, false, binder);
 }
 
 gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) {

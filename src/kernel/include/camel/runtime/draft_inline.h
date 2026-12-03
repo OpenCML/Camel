@@ -58,6 +58,18 @@ inline constexpr size_t kTypeSpecializationFixedPointGuard = 4096;
 bool specializeDirectFuncInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
     bool functionValuesOnly = false);
+/// Specializes a call made by a **bound function value**: `f<w>` carries the value it was bound to
+/// as its closure, and the callee reads it through `with`. That value is the functor's `this` -- one
+/// for every call of the value, the closure binding's own case and not a shared call's argument --
+/// so the copy the call names has that formal erased and the value written as a constant, the same
+/// way `bindFunctionCall` writes a captured value. The carrier the value already is keeps the same
+/// object (nothing is copied), so object identity is untouched; a call that does not read the
+/// function value's own closure is left to `specializeDirectFuncInDraft`, whose rule keeps every
+/// GC-managed argument of a shared call dynamic. `function` is the value whose closure states the
+/// values. Answers whether it specialized the call.
+bool specializeBoundFuncCallInDraft(
+    RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
+    const ::Function *function);
 /// Rewrites a CALL into a direct FUNC when its callee is known: a static Function (its static
 /// captures bound into a specialization), or a closure built in this graph by FILL, whose graph
 /// is lifted so that the captures become trailing norm arguments. With `unwrapGatedCallee` a
