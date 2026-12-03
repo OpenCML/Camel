@@ -1,0 +1,12 @@
+{
+  "claim": "E3 isomorphism 的函数级份额（plain 行）就是 87.7 / 95.2 / 99.8（reread-plan.cn.md:12，引 e3-summary-29ea0a011.md）",
+  "programs": "D:\\Temp\\cc-eval\\optimizer\\n3_many.cml",
+  "tree_sha": "da7c07491f8a30da8849c8f2122fb70388202faa",
+  "tree_clean": "yes",
+  "binary_sha256": "49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a",
+  "sides": "std::cxx::{fold,cse,dce} vs opt::{fold,cse,dce} per function",
+  "summary": "cse 14/14; dce 14/14; fold 14/14",
+  "in_program_probe": "not delivered: the pass is importable and callable in a program, but every unwrap/print form tried was rejected by the parser",
+  "taken": "2026-12-03T18:07:32",
+  "discipline": "prelim-not-quiet"
+}
