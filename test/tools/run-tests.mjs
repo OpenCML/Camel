@@ -1068,6 +1068,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         let stderr = ''
         let cpuReportText = ''
         let timedOut = false
+        // The pid this runner ended at the timeout, kept so the row can say which process it killed.
+        // Only the pid this runner started is killed: no name, no pattern (rule 11).
+        let killedPid = null
         let settled = false
         let timer = null
         let reapTimer = null
@@ -1087,6 +1090,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 signal: signal ?? null,
                 error: error || null,
                 timedOut,
+            killedPid,
                 wallMs: performance.now() - clockStart,
                 ready,
                 readyAfterMs: ready ? clockStart - started : null,
@@ -1146,6 +1150,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (settled || timer || !(timeoutMs > 0)) return
             timer = setTimeout(() => {
                 timedOut = true
+                killedPid = child.pid || null
                 killProcessTree(child)
                 // `close` waits for every holder of the child's output pipes, so a process the
                 // child left behind can keep it from ever coming. The bound is a promise to the
@@ -3017,6 +3022,8 @@ async function runVerification(test, result) {
         exit_code: result.exitCode,
         signal: result.signal,
         timed_out: result.timedOut,
+        killed: result.timedOut ? result.killedPid || null : null,
+        // wall_ms is how long it ran before it was ended, not how long the runner waited.
         error_message: result.errorMessage,
         wall_ms: result.wallMs,
         stdout: result.stdout,
@@ -3757,6 +3764,14 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         // budget: the reason is still recorded, so that `cpu_ms: null` never has to be read as `0`
         // by whoever opens the record later.
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
+    if (proc.timedOut) {
+        // The one line that says a case was cut short and which process was ended for it. A timeout
+        // reported without the pid is what made a process that kept growing look like nobody had ended it.
+        const planLabel = test.plan_path || test.plan || '?'
+        console.error(
+            `[TIMEOUT] ${planLabel} ${test.name} killed: ${proc.killedPid || 'none'} after ${Math.round(proc.wallMs)} ms`,
+        )
+    }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
         tokenWaitMs: noToken ? Math.round(proc.wallMs) : null,
@@ -3974,6 +3989,8 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
+                killed: result.timedOut ? result.killedPid || null : null,
+                // wall_ms is how long it ran before it was ended, not how long the runner waited.
                 error_message: result.errorMessage,
                 verification: result.verification
                     ? {
