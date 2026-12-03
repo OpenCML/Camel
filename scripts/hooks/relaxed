@@ -4,7 +4,8 @@
 # restores every refusal. It is read by `scripts/hooks/pre-push --relaxed <name>` (the one place the
 # rule is implemented) and nothing in the hooks reads a date.
 #
-# Names: process-traces, lane-reading-trailer, work-panel.
+# Names: process-traces, lane-reading-trailer, reading-record, work-panel.
 process-traces
 lane-reading-trailer
+reading-record
 work-panel
