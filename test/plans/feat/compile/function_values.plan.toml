@@ -340,7 +340,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "function_values.two_arguments_to_a_one_port_member"
-desc = "The reported program: `let back = transpose(read_outer)` then `back(1.0, 1.0)`, and the same call written inline as `transpose(read_outer)(1.0, 1.0)`. `read_outer` reads `k` from outside its loop, so the transposed member promises one port today -- the type it answers is `(float) => (float,)` -- and two arguments do not fit it: both writings are refused, at the two calls, as `ArgumentsMismatch`. Neither is an abort. What a member that also takes the values its body reads needs is a two-parameter type, and then the call is the one `jvp(sq)(2.0, 1.0)` already builds: one `CALL` node, the value on a `WITH` edge, the arguments on `NORM` edges."
+desc = "The reported program: `let back = transpose(read_outer)` then `back(1.0, 1.0)`, and the same call written inline as `transpose(read_outer)(1.0, 1.0)`. `read_outer` reads `k` from outside its loop, so the transposed member promises one port today -- the type it answers is `(ct: float) => (float,)`, as the `Transpose` alias spells it -- and two arguments do not fit it: both writings are refused, at the two calls, as `ArgumentsMismatch`. Neither is an abort. What a member that also takes the values its body reads needs is a two-parameter type, and then the call is the one `jvp(sq)(2.0, 1.0)` already builds: one `CALL` node, the value on a `WITH` edge, the arguments on `NORM` edges."
 kind = "negative"
 case = "../../../cases/compile/function_values/two_arguments_to_a_one_port_member.cml"
 args = ["${case}"]
@@ -352,7 +352,7 @@ assert(input.diagnostics[0].line === 28 && input.diagnostics[0].column === 17, J
 assert(input.diagnostics[1].name === 'SemanticDiag::ArgumentsMismatch', input.diagnostics[1].name)
 assert(input.diagnostics[1].line === 29 && input.diagnostics[1].column === 34, JSON.stringify(input.diagnostics[1]))
 """
-expect_output_contains = ["Function of type '(float) => (float,)' cannot be called with argument types: <> (float, float)"]
+expect_output_contains = ["Function of type '(ct: float) => (float,)' cannot be called with argument types: <> (float, float)"]
 expect_output_not_contains = ["Camel Invariant Violation", "Guarantee", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
