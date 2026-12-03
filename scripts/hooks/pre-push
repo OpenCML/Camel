@@ -764,11 +764,20 @@ if [ -n "$develop_local" ]; then
     node "$top/scripts/promotion-record.mjs" "$develop_local" >&2
     state=$?
     if [ "$state" -eq 1 ]; then
-        echo "pre-push: refusing to push $develop_push: 缺晋级记录" >&2
-        echo "pre-push: (the tip $develop_local has no promotion record -- the reading that covers a tip is the" >&2
-        echo "pre-push: layer measured on it, the comparison with the previous promotion, and its timeouts run" >&2
-        echo "pre-push: alone)." >&2
-        exit 1
+        if relaxed_check promotion-record; then
+            # The switch names the gap instead of refusing: the record this tip would need was not read,
+            # and the push was asked for anyway. The unreadable case below stays a refusal -- a record
+            # that cannot be read has not been answered for, and the switch is not an answer either.
+            echo "pre-push: warning: 缺晋级记录 -- the tip $develop_local has no promotion record (promotion-record is relaxed):" >&2
+            echo "pre-push: (the reading that covers a tip is the layer measured on it, the comparison with the" >&2
+            echo "pre-push: previous promotion, and its timeouts run alone; this push publishes the tip without it)." >&2
+        else
+            echo "pre-push: refusing to push $develop_push: 缺晋级记录" >&2
+            echo "pre-push: (the tip $develop_local has no promotion record -- the reading that covers a tip is the" >&2
+            echo "pre-push: layer measured on it, the comparison with the previous promotion, and its timeouts run" >&2
+            echo "pre-push: alone)." >&2
+            exit 1
+        fi
     elif [ "$state" -ne 0 ]; then
         echo "pre-push: refusing to push $develop_push: the promotion record could not be read (node exit $state)." >&2
         echo "pre-push: an unreadable record is not an absent one." >&2

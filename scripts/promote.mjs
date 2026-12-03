@@ -171,7 +171,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'reds', 'reason',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'reds', 'reason', 'unread',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -679,6 +679,14 @@ function doStart(flags) {
             fetch: flags['no-fetch'] !== true,
             verifyPublish: flags['no-verify-publish'] !== true,
             batchReading,
+            // A sentence the record carries instead of the reading's counts: the run measured, and the
+            // owner has not read it, so the record says that rather than four numbers nobody checked.
+            unread: typeof flags.unread === 'string' ? flags.unread : null,
+        }
+        if (typeof config.unread === 'string' && config.unread.trim() && config.publish) {
+            // A publish is made from a reading somebody read: it fast-forwards `develop` on the strength
+            // of the counts. An unread record says the counts were not read, so it cannot carry that.
+            fail(2, '--unread and --publish: an unread record is written to be pushed by hand, not published from a reading')
         }
         createJob(root, id, {
             kind: 'promotion',
@@ -1402,7 +1410,26 @@ async function runWorker(flags) {
             for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
         }
         const developBefore = willPublish ? remoteDevelop(config, repo) : null
-        const record = {
+        const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
+        const record = unreadNote
+            ? {
+                  // The reading was measured and nobody read it: the owner asked for the tip to be
+                  // published before the reading of the layer was read. The record then states what it
+                  // can -- which promotion, which tip, which layer was run, and what it would have been
+                  // compared with -- and carries the sentence verbatim. It states no counts: an unread
+                  // reading has none, and four zeros would be a claim nobody made.
+                  kind: 'promotion',
+                  promotion,
+                  tip,
+                  tier: readTier,
+                  reading_source: config.batchReading ? 'merge batch' : 'layer run',
+                  scope: WHOLE_SCOPE,
+                  measured_at: new Date().toISOString(),
+                  unread: true,
+                  unread_note: unreadNote,
+                  comparison: { against: previous.table || 'nothing (no earlier promotion)' },
+              }
+            : {
             kind: 'promotion',
             promotion,
             tip,
@@ -1484,9 +1511,11 @@ async function runWorker(flags) {
         })
         appendLog(
             dir,
-            `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
-                `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
-                `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+            unreadNote
+                ? `[records] ${prefix}: unread (${unreadNote}); ${red.size} red, ${newReds.length} new -- no counts written`
+                : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                      `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                      `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
         )
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
 
