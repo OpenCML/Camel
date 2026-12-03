@@ -66,20 +66,22 @@
 
 ## N3（两张表分开）
 
-**新表 `n3-cli-vs-inprogram-isomorphism.csv`（命令行用 vs 程序里用，同一个 Lang 遍，14 个函数）**
+**新表 `n3-cli-vs-inprogram-isomorphism.csv`（同一个 Lang 遍：命令行走 vs 程序里用，14 个函数，`compare_form = jgir_canonical + gir-dot isomorphism`）**
 
 | 遍 | 同构/总数 |
 |---|---|
 | `opt::fold` | **14/14** |
-| `opt::cse` | **13/14**（论文正文按 **13/14 + 脚注** 落笔） |
-
+| `opt::cse` | **14/14** |
 | `opt::dce` | **14/14** |
 
-`method`：命令行侧 `camel n3_many.cml opt::<pass> std::gir std::nop`；程序里侧 `let g = <fn>-><pass>->gir !! <fn>; println(g(3))`，**必须用会执行的后端 `std::fvm` 收尾** —— `std::nop` 不执行程序，程序里的打印遍不会跑（这是本轮踩到的坑，照实写在这里）。逐函数按 `cluster_Fnn` 的 `label` 对位；`sha256` 是**结构指纹**（节点 `类型|标签` 与边，去掉 span/origin）；同构判定用 `test/tools/gir-dot.mjs#compareGirDotIsomorphic`。
-**脚注（论文照此写，表不改）**：`cse` 的 `f04` 那一格是**打印形状**差异——程序里那侧打出来的是**扁平 `digraph`、没有 `subgraph cluster_` 块**，因此无法与带名块对位，记 `no`。把那张扁平图直接与命令行侧的 `f04` 簇比对：**结构指纹相同（`634c4825f8e0`）、6 个节点 6 条边、`compareGirDotIsomorphic` 返回 `ok:true`**（出处 `n3-cse-f04-recheck.json`）⇒ **两张图是同一张，只是程序里那侧打印时没有簇**。**表保持 `13/14`，不改 `14/14`，也不动任何归一化。**
+`method`：命令行侧 `camel n3_many.cml opt::<pass> std::gir std::nop`（取每函数的簇）；程序里侧 `let g = <fn>-><pass>->gir !! <fn>; println(g(3))`，**必须用会执行的后端 `std::fvm` 收尾** —— `std::nop` 不执行程序，程序里的打印遍不会跑（本轮踩到的坑）。两侧都另出 `std::jgir canonical=true`；同构判定用 `test/tools/gir-dot.mjs#compareGirDotIsomorphic`（**按 jgir canonical 判同构**的口径，裁决 `D-1202-687`）。
+
+**两条观察（写在此处，不作不同构）**
+1. **DOT 簇布局不同**：程序里那侧打出来是**扁平 `digraph`、没有 `subgraph cluster_` 块**，命令行侧一图一簇。同一张图（结构指纹 `634c4825f8e0`、6 节点 6 边、`ok:true`，见 `n3-cse-f04-recheck.json`）⇒ **是两条打印路径的差别，不是图的差别**。
+2. **规范 SHA 跨两路不可比**：同一张图（`cse/f04`）程序里那侧规范 SHA 为 `83a6716c…`，命令行侧同一功能程序的文档里两个 4 节点图分别是 `54247dbebf…`/`324dac8fb9…`，而 DOT 图 `ok:true` ⇒ **单凭 `jgir canonical` 的 sha 相等判同构会产生假阴性**；所以 verdict 用仓库的比较工具，sha 仍按实测列出。另：`std::jgir canonical=true` **不带图名**，多图文档里无法按名字把某个 sha 归到某个函数（程序里那侧只打一张图，可归属）。
+3. **冻后待办（不进本批修）**：两条打印路径对同一张图给出不同的 DOT 布局（扁平 vs 带簇）—— 记一条"冻后待办"。
 
 **旧表 `n3-cxx-vs-lang-isomorphism.csv`（C++ 遍 vs Lang 遍，另有用处，保留）**：`fold 14/14`、`cse 14/14`、`dce 14/14`。
-
 ## 出不了的项（口径照旧）
 - `time::timed` 包不了"遍"（遍不是可调用函数）⇒ 用 `--time-phases`；其 `cpu_ns=0`，只有墙钟。
 - 程序里调用遍取"值"的语法不成立（`let h = g->inline!!` 后接语句被 parser 拒），本轮改走"程序里把遍链到打印遍"的路，已通。
