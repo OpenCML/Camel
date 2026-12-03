@@ -398,9 +398,17 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // puts it back on exit, so the installation lives for this execution alone: a worker thread
         // carries nothing for the calls that come after it.
         const bool parentWaiting = handle->awaited.load(std::memory_order_acquire) != 0;
+        // A task forked at the ceiling is the last one worth making: below it the recursion runs in
+        // order, so this activation's calls are not offered again -- and this subtree pays for the
+        // asking once, when the scope is installed here, not once per call under it. The ceiling is
+        // read as "at or above": the offer that was taken is the one at the ceiling itself (the
+        // offer side refuses `call.openCalls > ceiling`), so its children are already past it.
+        const bool atCeiling =
+            handle->openCalls >= forkDepthCeiling(forkWorkers_.load(std::memory_order_relaxed));
         const FastVmForkScope nestedForks(
-            parentWaiting || !forksUseful() ? FastVmForkHook{}
-                                            : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
+            parentWaiting || !forksUseful() || atCeiling
+                ? FastVmForkHook{}
+                : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
         // The activation's safepoints leave and re-enter this thread's region through the gate, as
         // a hosted call's do. Without the scope the interpreter's call boundary falls back to the
         // allocator (fvm/hosted.cpp, fastVmSafepointSlowPath) and collects there: that collection
