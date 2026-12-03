@@ -408,7 +408,7 @@ class Array : public rtdata::Object {
     size_t elementSize() const { return elementSize_; }
     /// True when the element is a struct or tuple stored by its layout rather than by a slot
     /// that points at a Struct/Tuple object.
-    bool isAggregateElement() const {
+    CAMEL_ALWAYS_INLINE bool isAggregateElement() const {
         return elemType_ != nullptr &&
                (elemType_->code() == camel::core::type::TypeCode::Struct ||
                 elemType_->code() == camel::core::type::TypeCode::Tuple);
@@ -416,7 +416,20 @@ class Array : public rtdata::Object {
     /// True when one element is exactly the bytes of one slot (i64, f64): the type-level test
     /// that the slot fast paths may use. c64 is 8 bytes but is not slot-resident, so it must
     /// not be read as a slot.
-    bool isSlotResidentElement() const {
+    CAMEL_ALWAYS_INLINE bool isSlotResidentElement() const {
+        // The numeric leaves are the elements every loop writes; their answer is their code, and
+        // asking the layout table for it once an element is a call the element's width does not
+        // pay for (the other types ask the table).
+        switch (elemTypeCode_) {
+        case camel::core::type::TypeCode::Int32:
+        case camel::core::type::TypeCode::Int64:
+        case camel::core::type::TypeCode::Float32:
+        case camel::core::type::TypeCode::Float64:
+        case camel::core::type::TypeCode::Bool:
+            return true;
+        default:
+            break;
+        }
         const camel::core::type::DataLayout *layout =
             elemType_ != nullptr ? camel::core::type::pureDataLayout(elemType_) : nullptr;
         return layout != nullptr && layout->slotResident;
@@ -603,14 +616,14 @@ class Array : public rtdata::Object {
     // it), and writing one stores the pointer into the element's bytes. Both therefore ask
     // isSlotResidentElement as well, and a c64 element is read and written through
     // getSlotSlow/setSlotSlow like every other element that is not one slot.
-    ElementRead elementRead() const {
+    CAMEL_ALWAYS_INLINE ElementRead elementRead() const {
         if (isSlots() ||
             (!isAggregateElement() && isSlotResidentElement() && elementSize_ == sizeof(slot_t))) {
             return ElementRead::Direct;
         }
         return isAggregateElement() ? ElementRead::View : ElementRead::Slow;
     }
-    ElementWrite elementWrite() const {
+    CAMEL_ALWAYS_INLINE ElementWrite elementWrite() const {
         if (isSlots()) {
             return ElementWrite::Slow;
         }

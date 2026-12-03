@@ -24,6 +24,23 @@ const std::string &Frame::graphName() const {
     return layout_->name;
 }
 
+/// The slot index a typed read named lies outside the frame's areas, or names a slot that has no
+/// type. Out of line: no instruction reaches it, and the readers it serves are the interpreters'
+/// per-dispatch path (frame.h, typeAt).
+void Frame::failIndex(data_idx_t index) const {
+    const bool dynamic = index > 0;
+    const size_t at     = dynamic ? static_cast<size_t>(index) : static_cast<size_t>(-index);
+    const size_t size   = dynamic ? dynamicAreaType_->size() : staticArea_->size();
+    ::cml::fail_invariant(
+        "slot index within the frame",
+        std::format(
+            "[{}] {} data index {} is outside the area of {} slots, or has no type.",
+            mm::formatAddress(const_cast<Frame *>(this), true),
+            dynamic ? "Dynamic" : "Static",
+            at,
+            size));
+}
+
 /// The frame's slots as the JIT's fault dump prints them: no instruction reaches this body, so it
 /// is defined here rather than in the class -- an edit to it then rebuilds this unit, not every
 /// unit that includes the class definition.

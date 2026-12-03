@@ -7,6 +7,7 @@
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/runtime/frame_layout.h"
+#include "camel/utils/brpred.h"
 #include "camel/utils/log.h"
 #include "camel/utils/type.h"
 
@@ -60,11 +61,11 @@ class Frame : public rtdata::Object {
     // runs those for every node it executes -- a static-area operand or a typed read costs one
     // call per instruction if the layout lookup is out of line. They read the frame's own record
     // (camel/runtime/frame_layout.h), so this header does not need `runtime/graph.h`.
-    const type::TupleType *runtimeDataLayout() const {
+    CAMEL_ALWAYS_INLINE const type::TupleType *runtimeDataLayout() const {
         GUARD(layout_ != nullptr, "Runtime frame has no runtime graph for data layout.");
         return dynamicAreaType_;
     }
-    const type::TupleType *staticDataLayout() const {
+    CAMEL_ALWAYS_INLINE const type::TupleType *staticDataLayout() const {
         GUARD(layout_ != nullptr, "Runtime frame has no runtime graph for static layout.");
         return layout_->staticDataType;
     }
@@ -98,36 +99,36 @@ class Frame : public rtdata::Object {
         }
     }
 
-    template <typename T> T *typeAt(data_idx_t index) const {
+    // The type a slot holds. Every instruction of an interpreter that reads a typed slot asks, so
+    // the path is the compare and the load; the reports of an index outside the area, or of a slot
+    // with no type, are out of line (frame.cpp) and take no room here.
+    template <typename T> CAMEL_ALWAYS_INLINE T *typeAt(data_idx_t index) const {
         GUARD(index != 0, "Data index is invalid.");
         if (index > 0) {
             size_t idx = static_cast<size_t>(index);
-            GUARD(
-                idx < dynamicAreaType_->size(),
-                std::format(
-                    "[{}] Invalid argument index, idx = {}, size = {}",
-                    mm::formatAddress(const_cast<Frame *>(this), true),
-                    idx,
-                    dynamicAreaType_->size()));
+            if (CAMEL_UNLIKELY(idx >= dynamicAreaType_->size())) {
+                failIndex(index);
+            }
             type::Type *res = runtimeDataLayout()->typeAt(idx);
-            GUARD(res != nullptr, std::format("Type at index {} is null.", idx));
+            if (CAMEL_UNLIKELY(res == nullptr)) {
+                failIndex(index);
+            }
             return tt::as_ptr<T>(res);
         } else {
             size_t idx = static_cast<size_t>(-index);
-            GUARD(
-                idx < staticArea_->size(),
-                std::format(
-                    "[{}] Invalid static data index, idx = {}, size = {}",
-                    mm::formatAddress(const_cast<Frame *>(this), true),
-                    idx,
-                    staticArea_->size()));
+            if (CAMEL_UNLIKELY(idx >= staticArea_->size())) {
+                failIndex(index);
+            }
             type::Type *res = staticDataLayout()->typeAt(idx);
-            GUARD(res != nullptr, std::format("Type at index {} is null.", idx));
+            if (CAMEL_UNLIKELY(res == nullptr)) {
+                failIndex(index);
+            }
             return tt::as_ptr<T>(res);
         }
     }
+    [[noreturn]] void failIndex(data_idx_t index) const;
 
-    template <typename T> T get(data_idx_t index) const {
+    template <typename T> CAMEL_ALWAYS_INLINE T get(data_idx_t index) const {
         GUARD(index != 0, "Data index is invalid.");
         T res;
         if (index > 0) {
@@ -193,7 +194,7 @@ class Frame : public rtdata::Object {
         return res;
     }
 
-    template <typename T> void set(data_idx_t index, T value) {
+    template <typename T> CAMEL_ALWAYS_INLINE void set(data_idx_t index, T value) {
         if (index == 0) {
             // Slot 0 is the canonical "no runtime storage" sentinel. Void-return
             // calls and control-only nodes may still flow through generic write
