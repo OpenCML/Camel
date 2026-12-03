@@ -13,9 +13,8 @@
 
 namespace camel::jit {
 
-/// The kernel of `jit:exec`. In this build it refuses: the rewrite half is here and the machine
-/// code the JIT entry of a function emits is not, and a `#jit` function is never replayed on the
-/// interpreter -- the refusal is the report of the promise, not a fallback.
+/// The kernel of `jit:exec`: the callee as machine code where there is some, and as the original
+/// graph, called as any function value is, where there is none.
 slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 } // namespace camel::jit

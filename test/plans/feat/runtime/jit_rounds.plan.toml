@@ -1,0 +1,55 @@
+id = "feat.runtime.jit_rounds"
+order = 612
+tier = "fast"
+tags = ["feat", "runtime", "jit"]
+
+# The rounds of a loop on `std::jit`. A round runs as native code (the loop events are lowered, no
+# loop helper runs) whatever it holds: arithmetic only, or an element read or write, a member read, a
+# value made every round, a loop inside it. A round that holds one of the runtime's instructions
+# polls the collector at its back edge, which is what the loop helper's end of a round did.
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "jit_rounds.values"
+desc = "Nested loops, element reads and writes, a member read, and an array and a struct made in every round of a loop of twenty thousand: the three back ends print the same three lines."
+case = "../../../cases/runtime/jit_native_rounds.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
+
+[[tests]]
+name = "jit_rounds.poison"
+desc = "The same program with every safepoint moving every young object (--gc-check poison): a round that allocates polls at its back edge and reads its values from the frame again afterwards, so no pointer held across the poll is stale."
+case = "../../../cases/runtime/jit_native_rounds.cml"
+backends = ["jit"]
+args = ["--gc-check", "poison", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
+
+[[tests]]
+name = "jit_direct_call.values"
+desc = "A loop in a graph that runs as framed code calls a small graph with frameless machine code (`weight`, scalars only): the call is made on the spot, with no exit to the driver, and the answers are the interpreter's on the three back ends."
+case = "../../../cases/runtime/jit_direct_call.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["${case}", "--arg", "stop=100", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "8.686634545858748\n4\n"
+
+[[tests]]
+name = "jit_direct_call.fault"
+desc = "A fault inside the callee of a direct call -- the division by zero of `quotient` at the loop round where `stop - i` is 0 -- is reported at the division, as the interpreters report it: the same diagnostic and the same position on the three back ends."
+kind = "negative"
+case = "../../../cases/runtime/jit_direct_call.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--diag-format", "short", "${case}", "--arg", "stop=3", "${backend}"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_stdout_contains = ["8.686634545858748"]
+expect_output_contains = ["RuntimeDiag::DivisionByZero", "jit_direct_call.cml:13:14"]

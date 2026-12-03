@@ -21,6 +21,7 @@
 #include "camel/runtime/formal_slot.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -36,8 +37,10 @@ using namespace camel::core::context;
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
@@ -696,6 +699,75 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
     });
 }
 
+slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
+    auto *jc           = static_cast<JitContext *>(ctx);
+    const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const data_arr_t n = bc.nargs();
+    if (n.size() == 2) {
+        const auto *array = frame->get<Array *>(n[0]);
+        const Int64 raw   = frame->get<Int64>(n[1]);
+        if (array != nullptr && array->rank() == 1 && raw >= 0 && raw < array->dim(0) &&
+            !array->isAggregateElement()) {
+            const slot_t value = array->getSlot(static_cast<uint64_t>(raw));
+            frame->set(bc.result, value);
+            return value;
+        }
+    }
+    return jitHelperOper(slots, ctx, pc);
+}
+
+slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
+    auto *jc           = static_cast<JitContext *>(ctx);
+    const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const data_arr_t n = bc.nargs();
+    // Only the in-place form writes without allocating, and the node says which form it runs by the
+    // operator the plan gave it (BytecodeExtra::func): the copying form is the operator's.
+    static const operator_t inPlace = [&]() -> operator_t {
+        const auto found = jc->vm->context().execMgr().find(std::string(camel::core::uri::SetIndexInPlace));
+        return found ? *found : nullptr;
+    }();
+    if (n.size() == 3 && inPlace != nullptr && bc.extra()->func == inPlace) {
+        auto *array = frame->get<Array *>(n[0]);
+        const Int64 raw = frame->get<Int64>(n[1]);
+        if (array != nullptr && array->rank() <= 1 && raw >= 0 &&
+            static_cast<size_t>(raw) < array->size() && !array->isAggregateElement() &&
+            array->writableInPlace()) {
+            const auto *arrayType = frame->typeAt<ArrayType>(n[0]);
+            array->setSlot(static_cast<size_t>(raw), frame->get<slot_t>(n[2]), arrayType);
+            const slot_t result = rtdata::toSlot(array);
+            frame->set(bc.result, result);
+            return result;
+        }
+    }
+    return jitHelperOper(slots, ctx, pc);
+}
+
+slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
+    auto *jc     = static_cast<JitContext *>(ctx);
+    Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+    Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+    return jc->vm->tryDirectFramelessCall(bc, frame, ctx) ? slot_t{1} : slot_t{0};
+}
+
+slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc) {
+    const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const slot_t value =
+        rtdata::toSlot(static_cast<Float64>(frame->get<Int64>(bc.nargs()[0])));
+    frame->set(bc.result, value);
+    return value;
+}
+
+slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc) {
+    const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
+    Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
+    const slot_t value = rtdata::toSlot(std::sqrt(frame->get<Float64>(bc.nargs()[0])));
+    frame->set(bc.result, value);
+    return value;
+}
+
 slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
     return runJitHelper(ctx, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
@@ -914,6 +986,11 @@ slot_t *prepareDirectJitCall(slot_t *, void *, const Bytecode *) { return nullpt
 slot_t *prepareDirectJitTailCall(slot_t *, void *, const Bytecode *) { return nullptr; }
 slot_t finishDirectJitCall(slot_t, slot_t *, void *) { return {}; }
 slot_t jitHelperOper(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperIndexRead(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperIndexWrite(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperDirectCall(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperIntToFloat(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperSqrt(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBranchArm(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperLoopBegin(slot_t *, void *, size_t) { return {}; }
