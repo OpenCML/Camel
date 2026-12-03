@@ -37,3 +37,9 @@ func main(size: int) sync {
     let r = loop y = 0, sum = 0 while y < size do (y + 1, bit_xor(sum, row_sum(y, size)))
     println(r.1)
 }
+
+// The whole rows sweep as one unit (see `count_queens`).
+export func sweep_rows(size: int) => int sync {
+    let r = loop y = 0, sum = 0 while y < size do (y + 1, bit_xor(sum, row_sum(y, size)))
+    return r.1
+}

@@ -24,3 +24,9 @@ func main(size: int, rounds: int) sync {
     let r = loop k = 0, total = 0 while k < rounds do (k + 1, total + sieve(size))
     println(r.1)
 }
+
+// `rounds` sieves as one unit (see `count_queens`).
+export func sieve_rounds(size: int, rounds: int) => int sync {
+    let r = loop k = 0, total = 0 while k < rounds do (k + 1, total + sieve(size))
+    return r.1
+}

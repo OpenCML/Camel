@@ -30,3 +30,9 @@ func main(n: int) sync {
     var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
     println(permute(v, n))
 }
+
+// The whole permutation count as one unit (see `count_queens`).
+export func count_permutations(n: int) => int sync {
+    var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    return permute(v, n)
+}

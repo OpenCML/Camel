@@ -35,3 +35,9 @@ func main(size: int) sync {
     let total = loop acc = 0 for s in sums do bit_xor(acc, s)
     println(total)
 }
+
+// The whole gather-and-xor as one unit (see `count_queens`).
+export func sweep_sums(size: int) => int sync {
+    let sums = [ row_sum(y, size) for y in 0 .. size ]
+    return loop acc = 0 for s in sums do bit_xor(acc, s)
+}
