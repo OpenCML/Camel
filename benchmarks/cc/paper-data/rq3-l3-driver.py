@@ -163,6 +163,12 @@ def main():
     with open(meta_path, 'w', encoding='utf-8') as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
         f.write('\n')
+    print('===RQ3L3-CSV===')
+    with open(csv_path, 'r', encoding='utf-8') as f:
+        print(f.read().strip())
+    print('===RQ3L3-META===')
+    with open(meta_path, 'r', encoding='utf-8') as f:
+        print(f.read().strip())
     print(f'RQ3L3 {verdict}')
     print(f'RQ3L3 rows={len(rows)} tree={tree} binary_sha256={meta["binary_sha256"][:12]}')
     print(f'RQ3L3 wrote {csv_path} and {meta_path}')
