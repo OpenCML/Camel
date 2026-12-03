@@ -1,4 +1,4 @@
-id`tname`tfile`tcheck_args`tbench_args
+id	name	file	check_args	bench_args
 a1	fib	a1_fib.cml	n=20	n=33
 a2	binary-trees	../binary-trees/model.cml	max_depth=10	max_depth=9
 a3	queens	a3_queens.cml	n=8	n=8
